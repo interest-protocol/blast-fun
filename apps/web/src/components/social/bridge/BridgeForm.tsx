@@ -13,6 +13,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import type { BridgeMainAction } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
+import { OwnAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -1090,7 +1091,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
   children: ReactNode;
 }>) {
   // No wallet, or a read that failed, shows no figure.
-  const balanceText = balance === undefined ? null : `Balance ${bridgeBalanceText(balance, token.decimals)} ${token.symbol}`;
+  const balanceText = balance === undefined ? null : <>Balance <OwnAmount text={bridgeBalanceText(balance, token.decimals)} /> {token.symbol}</>;
   const amountNote = amountError ?? amountWarning;
   return (
     <div className={coinStyles.amt}>

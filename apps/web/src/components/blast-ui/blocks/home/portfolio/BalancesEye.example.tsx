@@ -4,7 +4,7 @@ import { BalancesEye } from "./BalancesEye.tsx";
 const examples: KitExample[] = [
   {
     id: "balances-eye",
-    title: "Hides and shows every own amount (press it, then look at the portfolio examples)",
+    title: "Hides and shows every own amount",
     frame: "both",
     height: 64,
     render: () => <BalancesEye />,

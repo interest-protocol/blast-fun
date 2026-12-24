@@ -11,6 +11,7 @@
  *   the Quick Buy amount, exactly as that coin pays today when it is the Quick Buy coin. When only
  *   another coin could pay, the trade sheet opens on it, so the person sees the route first.
  */
+import { ownAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { previewBuy } from "@interest-protocol/blast-sdk/launchpad";
 import { minimumOut } from "@blast/core/lib/bps.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -104,7 +105,7 @@ function routerSuiUsd(buy: RowBuy, want: bigint, cost: bigint | null): number | 
 
 /** What a coin can spend against what a leg needs, in words. */
 function shortText(coin: WalletCoinView, needed: bigint): string {
-  const can = amountWithSymbol(spendableAtoms(coin), coin.decimals, coin.symbol);
+  const can = ownAmount(amountWithSymbol(spendableAtoms(coin), coin.decimals, coin.symbol));
   const reserve = sameCoinType(coin.coinType, SUI_COIN_TYPE) ? ` (${amountWithSymbol(SUI_FEE_RESERVE_ATOMS, 9, "SUI")} stays for gas)` : "";
   return `${coin.symbol} can spend ${can}${reserve}; this buy needs ${amountWithSymbol(needed, coin.decimals, coin.symbol)}. Nothing was sent.`;
 }

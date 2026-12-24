@@ -5,7 +5,8 @@ import test from "node:test";
 import type { Page } from "playwright-core";
 import type { ReactNode } from "react";
 
-import type { PortfolioCoin, PortfolioSummaryState } from "#web/components/social/app-home/portfolio/portfolio-model.ts";
+import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import { installTestDom } from "./fixtures/social/test-dom.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
@@ -59,7 +60,7 @@ function read(page: Page) {
     const total = sheet.querySelector(".wl-v, .num")!.getBoundingClientRect();
     return {
       stands: [...sheet.querySelectorAll("button, li, .wl-bal")].filter(each => each.checkVisibility())
-        .map(each => [each === eye ? "eye" : each.tagName, Math.round(each.getBoundingClientRect().top - box.top), Math.round(each.getBoundingClientRect().left)]),
+        .map(each => [each === eye ? "eye" : each.tagName, Math.round(each.getBoundingClientRect().top), Math.round(each.getBoundingClientRect().left)]),
       room: total.right <= left && total.left >= box.left && left + width <= box.right,
       answers: [[-21.9, 0], [21.9, 0], [0, -21.9], [0, 21.9]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest("button") === eye),
     };

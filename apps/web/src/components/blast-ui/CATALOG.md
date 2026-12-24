@@ -2549,7 +2549,7 @@ Hides and shows the trader's own amounts on the whole site, remembered on this d
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `balances-eye` | Hides and shows every own amount (press it, then look at the portfolio examples) | both |
+| `balances-eye` | Hides and shows every own amount | both |
 
 ### PortfolioSell
 

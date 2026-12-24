@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { displayPriceCoinSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -464,7 +463,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
-  if (state.status === "unavailable") return { total: hidden ? HIDDEN_AMOUNT : null, today: null, activeWallet, balances: [] };
+  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [] };
   return {
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? null,

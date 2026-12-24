@@ -6,6 +6,7 @@ import { Collapse } from "../../Collapse.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import type { FormFact } from "../../kit/TransactionForm.tsx";
+import { OwnAmount } from "../../use-shell-prefs.ts";
 import styles from "./quote-rows.module.css";
 
 type RouteCoin = Readonly<{ coinType: string; symbol: string; iconUrl: string | null }>;
@@ -107,7 +108,7 @@ export function quoteRows(
       { label: "You get at least", tone: priceChanged ? "warn" : undefined, value: minimum && figure(minimum.text, minimum.exact, "the least you get") },
       { label: feeLabel, value: blastFee },
       networkRow,
-      ...(networkHeld ? [{ label: "SUI you have", value: networkHeld, tone: "down" as const }] : []),
+      ...(networkHeld ? [{ label: "SUI you have", value: <OwnAmount text={networkHeld} />, tone: "down" as const }] : []),
       ...(costly ? [impactRow] : []),
       ...warnings,
     ],

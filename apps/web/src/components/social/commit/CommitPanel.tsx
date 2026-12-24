@@ -12,6 +12,8 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { qty } from "@blast/core/web/format.ts";
@@ -491,6 +493,8 @@ function PendingBalance({ balance }: Readonly<{ balance: WalletCoinBalance }>) {
 
 /** `wrong`: over the balance, or a refused amount. Colour only, so the line never moves. */
 function CommitBalance({ balance, coin, wrong }: Readonly<{ balance: string; coin?: WalletCoinView | null; wrong: boolean }>) {
+  const { amountsHidden } = useShellPrefs();
+  if (amountsHidden) return <span className={styles.balance}>Balance {HIDDEN_AMOUNT}</span>;
   if (!coin) return <span>{balance}</span>;
   const value = { n: coin.atoms, scale: coin.decimals };
   const exact = groupedExact(value, coin.decimals);

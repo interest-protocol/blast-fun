@@ -3,7 +3,9 @@
 import { blastUiRoot, mediaStore, prefersReducedMotion } from "../ui-libraries/browser-prefs.ts";
 export { blastUiRoot, prefersReducedMotion, useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { reportViewTransitionError } from "./view-transition-error.ts";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import type { HeaderAccountState } from "./header-account-state.ts";
 import { EASE_IN_OUT, EASE_OUT, T2, T4 } from "./motion-tokens";
@@ -11,6 +13,8 @@ import { SHELL_PHONE_QUERY } from "./nav";
 
 import {
   DEFAULT_SHELL_PREFS,
+  readShellPrefs,
+  SHELL_PREF_KEYS,
   shellPrefAttributes,
   shellPrefsFromAttributes,
   syncThemeColor,
@@ -78,18 +82,37 @@ export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs
   notifyShellPrefs();
 }
 
+/** One of the wallet's own amounts on a screen: dots while balances are hidden. */
+export function OwnAmount({ text }: Readonly<{ text: string }>): string {
+  return useShellPrefs().amountsHidden ? HIDDEN_AMOUNT : text;
+}
+
+/** The same in a message made at a press, such as why a buy failed: dots while balances are hidden. */
+export function ownAmount(text: string): string {
+  return snapshot().amountsHidden ? HIDDEN_AMOUNT : text;
+}
+
 /**
- * A visitor has no balances to hide and no eye to show prices again. So hidden amounts show to them, and the choice waits
- * on this device for the next sign-in. Nothing changes while nobody knows who is looking.
+ * Whether own amounts show, as the choice this device remembers says, also when another tab changes it. A visitor has no
+ * balances to hide and no eye to show prices again, so amounts show to them and the choice waits for the next sign-in.
+ * Nothing changes while nobody knows who is looking.
  */
-export function useVisitorAmounts(account: HeaderAccountState): void {
-  const waiting = useRef(false);
+export function useRememberedAmounts(account: HeaderAccountState): void {
   useLayoutEffect(() => {
-    const visitor = account === "guest" && snapshot().amountsHidden;
-    if (!visitor && !(account === "signed-in" && waiting.current)) return;
-    waiting.current = visitor;
-    blastUiRoot()?.setAttribute("data-amounts", visitor ? "shown" : "hidden");
-    notifyShellPrefs();
+    if (account !== "guest" && account !== "signed-in") return;
+    const remembered = () => account === "signed-in" && readShellPrefs(storage()).amountsHidden;
+    const apply = (hidden: boolean) => {
+      if (snapshot().amountsHidden === hidden) return;
+      blastUiRoot()?.setAttribute("data-amounts", hidden ? "hidden" : "shown");
+      notifyShellPrefs();
+    };
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key === null || key === SHELL_PREF_KEYS.amountsHidden) apply(remembered());
+    };
+    // A device that refuses storage remembers nothing: a sign-in never shows what this page hides.
+    if (account === "guest" || remembered()) apply(remembered());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [account]);
 }
 

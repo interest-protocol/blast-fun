@@ -31,7 +31,7 @@ import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
 import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { usePhoneLayout, useVisitorAmounts } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useRememberedAmounts } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
@@ -126,7 +126,7 @@ function useSocialHeader({
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
   const state = useHeaderAccountState();
-  useVisitorAmounts(state);
+  useRememberedAmounts(state);
   const switchingWallet = useAccountSwitchPending();
   const headerSession = useHeaderSession(isLaunchOrProfile(pathname) ? null : initialSession, {
     signedIn: viewer.signedIn,

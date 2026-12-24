@@ -4,6 +4,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -21,6 +22,7 @@ import { BackButton } from "../../../PageBack.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
+import { OwnAmount, useShellPrefs } from "../../../use-shell-prefs.ts";
 import { BRIDGE_UNIT_LOGO } from "./bridge-brands.ts";
 import { BRIDGE_FIELD, focusBridgeField } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
@@ -295,6 +297,7 @@ function StepHead({ title, onBack }: Readonly<{ title: string; onBack: () => voi
 }
 
 function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewActions }>) {
+  const { amountsHidden } = useShellPrefs();
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter" || !view.rows[0]) return;
     event.preventDefault();
@@ -324,18 +327,19 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
         </FieldBox>
       ) : null}
       <ul aria-label={view.listLabel} className="ws-cl">
-        {view.rows.map((row) => (
-          <li key={row.key}>
-            <BoardAction surface="walletChoice" aria-current={row.current} aria-label={row.label} onClick={() => on.onPick(row.key)}>
+        {view.rows.map((row) => {
+          const amount = row.amount && amountsHidden ? HIDDEN_AMOUNT : row.amount;
+          return <li key={row.key}>
+            <BoardAction surface="walletChoice" aria-current={row.current} aria-label={amount ? `${row.label}, ${amount} held` : row.label} onClick={() => on.onPick(row.key)}>
               <CoinMark coin={row.coin} size={32} />
               <span className="ws-crn"><b>{row.coin.symbol}</b><span>{row.name}</span></span>
               <span className="num ws-crv">
                 {row.usd ? <b>{row.usd}</b> : null}
-                {row.amount ? <span className={row.usd ? undefined : styles.amount}>{row.amount}</span> : null}
+                {amount ? <span className={row.usd ? undefined : styles.amount}>{amount}</span> : null}
               </span>
             </BoardAction>
-          </li>
-        ))}
+          </li>;
+        })}
       </ul>
       {view.none ? <EmptyState compact icon={<SearchIcon />} role="status" title={view.none}
         action={view.search?.query.trim() && <KitButton onClick={() => { on.onQuery(""); focusBridgeField("query"); }} size="lg">Clear search</KitButton>} /> : null}
@@ -386,7 +390,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         sub={<><span>{pay.usd}</span><WalletLine address={pay.walletAddress} text={pay.wallet} /></>}
         top={(
           <span className="num ws-bl">
-            {pay.balance ? <span className={styles.held}>Balance <b>{pay.balance}</b></span> : null}
+            {pay.balance ? <span className={styles.held}>Balance <b><OwnAmount text={pay.balance} /></b></span> : null}
             {pay.max ? <BoardAction surface="walletLink" onClick={on.onMax}>Max</BoardAction> : null}
           </span>
         )}
