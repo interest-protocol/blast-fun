@@ -7,6 +7,17 @@
   padding-bottom: calc(var(--shell-phone-nav-height) + 5rem);
 }
 
+/* Launches: the lanes take the height the screen has left, down to the lane pill. */
+.paged,
+.paged .section {
+  display: flex;
+  flex-direction: column;
+}
+
+.paged .section {
+  flex: 1 0 auto;
+}
+
 /* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */
 .sentinel {
   display: block;
@@ -22,7 +33,9 @@
 
 /* The shown lane holds its order under a finger. */
 .lanes {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
 }
 
 .gridRank {

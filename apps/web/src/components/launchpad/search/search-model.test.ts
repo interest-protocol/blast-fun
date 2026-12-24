@@ -81,7 +81,7 @@ test("an answer becomes each group's honest state, in the served order", () => {
   const view = afterSearch("toad", answer({ theses: { state: "stale", data: { items: [thesis], nextCursor: null }, provenance: { ...PROVENANCE, reason: "indexer-lag" }, reason: "indexer-lag" } }));
   const groups = results(view);
   assert.deepEqual(groups.map((group) => [group.group, group.state.status]), [["coins", "ready"], ["theses", "stale"], ["profiles", "unavailable"]]);
-  assert.equal(groups[1].state.status === "stale" && groups[1].state.reason, "The indexer is behind the chain");
+  assert.equal(groups[1].state.status === "stale" && groups[1].state.reason, "Live data is behind the chain");
   assert.equal(groups[2].state.status === "unavailable" && groups[2].state.reason, "Blast has no profile records yet");
   assert.equal(searchSummary(view), "3 matches in 2 groups. Profiles are unavailable.");
   assert.deepEqual(afterSearch("toad", null), { status: "failed", query: "toad", reason: "the request did not complete" });
@@ -207,5 +207,5 @@ test("a theses page with no rows but a token is not a finding of nothing: more r
 test("an unavailable primary is worded for people, never as its reason code", () => {
   const down = afterSearch("zebra", answer({ theses: { state: "unavailable", reason: "social-unavailable" } }));
   const theses = results(down)[1];
-  assert.equal(theses.state.status === "unavailable" && theses.state.reason, "the primary database did not answer");
+  assert.equal(theses.state.status === "unavailable" && theses.state.reason, "live data did not answer");
 });

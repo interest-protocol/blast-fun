@@ -1,3 +1,4 @@
+import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -153,7 +154,7 @@ const COINS_SQL = `SELECT o.account_id::text AS account_id, cb.coin_type, coales
 /** The prices of the coins the batch needs, by the prices' key. */
 const PRICES_SQL = `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms
   FROM chain_read_v1.prices
-  WHERE coin_type = ANY($1::text[])`;
+  WHERE coin_type = ANY($1::text[]) AND ${PRICE_TIP_READY}`;
 
 for (const statement of [WATERMARK_SQL, POSITIONS_SQL, COINS_SQL, PRICES_SQL]) assertChainReadThroughViews(statement);
 

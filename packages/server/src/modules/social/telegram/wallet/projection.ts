@@ -17,7 +17,7 @@ export interface WalletProjection {
 }
 
 const TABLE = "social_telegram_wallet_projection";
-const GRANT = `l.bot_id = $1 AND l.account_id = $2 AND l.telegram_id = $3
+export const GRANT = `l.bot_id = $1 AND l.account_id = $2 AND l.telegram_id = $3
   AND l.grant_id = $4 AND l.address = $5`;
 const MEMBER = telegramWalletMemberSql("l.account_id", "l.address");
 // The primary wallet cache is keyed by DID. Conflicting claims to the
@@ -25,7 +25,24 @@ const MEMBER = telegramWalletMemberSql("l.account_id", "l.address");
 const OWNER = `(SELECT min(w.privy_did) FROM presale_embedded_wallets w
   WHERE w.address = l.address HAVING count(*) = 1)`;
 
-function keys(botId: string, link: TelegramLink) {
+export const VERIFIED = `${MEMBER} AND p.primary_address = l.address AND p.address <> l.address
+  AND p.owner_hash = sha256(convert_to(${OWNER},'UTF8'))
+  AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address = p.address)`;
+export const EXPIRED = "p.verified_at <= statement_timestamp() - interval '5 minutes'";
+export const REQUESTED =
+  "p.refresh_requested_at BETWEEN statement_timestamp() - interval '10 seconds' AND statement_timestamp()";
+
+export const PUBLISH = `UPDATE social_telegram_wallet_projection p
+  SET owner_hash = sha256(convert_to($6::text,'UTF8')), address = $7
+  FROM social_telegram_links l
+  WHERE ${GRANT} AND ${MEMBER} AND ${OWNER} = $6 AND l.address <> $7
+    AND p.grant_id = l.grant_id AND p.primary_address = l.address
+    AND p.generation = $8 AND p.address IS NULL
+    AND p.verified_at <= statement_timestamp()
+    AND p.verified_at > statement_timestamp() - interval '5 minutes'
+    AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address = $7)`;
+
+export function projectionKeys(botId: string, link: TelegramLink) {
   return [botId, link.accountId, link.telegramId, link.grantId, link.address];
 }
 
@@ -42,12 +59,8 @@ export function createWalletProjectionReader(
         `
         SELECT p.address FROM social_telegram_wallet_projection p
         JOIN social_telegram_links l USING (grant_id)
-        WHERE ${GRANT} AND ${MEMBER} AND p.primary_address = l.address AND p.address <> l.address
-          AND p.owner_hash = sha256(convert_to(${OWNER},'UTF8'))
-          AND p.verified_at <= statement_timestamp()
-          AND p.verified_at > statement_timestamp() - interval '5 minutes'
-          AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address = p.address)`,
-        keys(botId, link),
+        WHERE ${GRANT} AND ${VERIFIED} AND p.verified_at <= statement_timestamp() AND NOT (${EXPIRED})`,
+        projectionKeys(botId, link),
       );
       return result.rows[0]?.address ?? null;
     },
@@ -59,7 +72,7 @@ export function createWalletProjection(pool: Pool, botId: string): WalletProject
   return {
     ...createWalletProjectionReader(pool, botId),
     async begin(link): Promise<PublishWallet | null> {
-      const values = keys(botId, link);
+      const values = projectionKeys(botId, link);
       const generation = await withTransaction(pool, async (tx) => {
         const db = tx.forModule("social");
         const grant = await db.read(
@@ -84,21 +97,12 @@ export function createWalletProjection(pool: Pool, botId: string): WalletProject
       // can publish, once, within five minutes of starting verification.
       return async (did, address) => {
         if (!isSuiAddress(address) || !/^did:privy:[A-Za-z0-9_-]{1,128}$/.test(did)) return false;
-        const result = await autocommitWrite(
-          pool,
-          "social",
-          TABLE,
-          `UPDATE social_telegram_wallet_projection p
-           SET owner_hash = sha256(convert_to($6::text,'UTF8')), address = $7
-           FROM social_telegram_links l
-           WHERE ${GRANT} AND ${MEMBER} AND ${OWNER} = $6 AND l.address <> $7
-             AND p.grant_id = l.grant_id AND p.primary_address = l.address
-             AND p.generation = $8 AND p.address IS NULL
-             AND p.verified_at <= statement_timestamp()
-             AND p.verified_at > statement_timestamp() - interval '5 minutes'
-             AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address = $7)`,
-          [...values, did, address, generation],
-        );
+        const result = await autocommitWrite(pool, "social", TABLE, PUBLISH, [
+          ...values,
+          did,
+          address,
+          generation,
+        ]);
         return result.rowCount === 1;
       };
     },

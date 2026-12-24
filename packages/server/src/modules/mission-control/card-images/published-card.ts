@@ -66,6 +66,7 @@ export async function publishedCardSnapshot(
         JOIN mission_control_profiles recruited
           ON recruited.profile_id = referral.recruited_profile_id
         WHERE recruited.x_handle IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM social_accounts hidden WHERE hidden.profile_id = recruited.profile_id AND hidden.hide_x)
         ORDER BY referral.created_at DESC, recruited.profile_id DESC
         LIMIT 5
       ) AS recruit_handles

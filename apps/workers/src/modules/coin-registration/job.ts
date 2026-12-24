@@ -18,7 +18,7 @@ import { LaunchpadTransactions } from "@interest-protocol/blast-launchpad-sdk";
 import type { Transaction } from "@mysten/sui/transactions";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
-import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { sharedCurrencyId } from "../blast-keeper/chain.ts";
 import {
   MAX_RECORDS_PER_TRANSACTION,
   SignerRefusal,

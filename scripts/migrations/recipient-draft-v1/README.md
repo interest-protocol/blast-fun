@@ -9,10 +9,8 @@ Pass only the decoded JSON **draft body**, never a database record or guest
 storage envelope:
 
 ```ts
-import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeRecipientDraftV1 } from "./normalize.ts";
 
-installCoinCatalog(savedList.coins); // The saved coin list, below. Without it every draft is refused.
 const { body, changedRecipients } = normalizeRecipientDraftV1(decodedBody);
 ```
 

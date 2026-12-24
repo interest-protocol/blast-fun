@@ -43,7 +43,9 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.blast_pnl_receipt_wallets",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
+  "chain_read_v1.dex_swap_volume",
   "chain_read_v1.wallet_balances",
+  "chain_read_v1.wallet_services",
   "chain_read_v1.wallet_sync",
   "chain_read_v1.coin_holder_history",
   "chain_read_v1.coin_metadata",
@@ -53,6 +55,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.listed_coins",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.lifecycle_planning",
+  "chain_read_v1.pool_activity_sides",
   "chain_read_v1.pool_reserves",
   "chain_read_v1.pools",
   "chain_read_v1.presale_lifecycle",
@@ -209,7 +212,8 @@ export const CHAIN_FIXTURE = `
   CREATE VIEW chain_read_v1.launch_roles AS
   SELECT coin_type, launcher,
     CASE WHEN metadata ? 'dev' THEN metadata->>'dev' ELSE launcher END AS dev
-  FROM public.coins WHERE pool_key IS NOT NULL;
+  FROM public.coins c WHERE pool_key IS NOT NULL
+    AND EXISTS (SELECT 1 FROM public.pools p WHERE p.coin_type = c.coin_type AND p.venue = 'blast_curve');
   ALTER VIEW chain_read_v1.launch_roles OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.launch_roles TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.presale_coin_supply AS
@@ -407,8 +411,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     canonical_market_pool BOOLEAN NOT NULL DEFAULT TRUE,
     origin_kind TEXT NOT NULL DEFAULT 'launch', origin_id TEXT UNIQUE,
     venue TEXT NOT NULL DEFAULT 'cetus', created_tx_slot INTEGER NOT NULL DEFAULT 0,
-    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}',
-    created_timestamp_ms BIGINT, created_tx_digest TEXT
+    created_event_slot INTEGER NOT NULL DEFAULT 0, fee_split JSONB NOT NULL DEFAULT '{"routes":[]}'
   );
   CREATE VIEW chain_read_v1.vaults AS SELECT * FROM blast_infra_fixture.vaults;
   ALTER VIEW chain_read_v1.vaults OWNER TO blast_indexer;
@@ -715,6 +718,15 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     UNION ALL SELECT * FROM blast_infra_fixture.pnl_historical_fills;
   ALTER VIEW chain_read_v1.blast_pnl_trade_evidence OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.blast_pnl_trade_evidence TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.dex_swap_volume (
+    checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, timestamp_ms BIGINT NOT NULL,
+    venue TEXT NOT NULL, pool_id TEXT NOT NULL, coin_type TEXT NOT NULL, quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
+    PRIMARY KEY (checkpoint, tx_slot, event_slot, coin_type)
+  );
+  ALTER TABLE blast_infra_fixture.dex_swap_volume OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;
+  ALTER VIEW chain_read_v1.dex_swap_volume OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.dex_swap_volume TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_receipt_movements (
     owner TEXT NOT NULL, coin_type TEXT NOT NULL, checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL,
     timestamp_ms BIGINT NOT NULL, digest TEXT NOT NULL, counterparty TEXT, received NUMERIC NOT NULL, sent NUMERIC NOT NULL, custody_ambiguous BOOLEAN NOT NULL
@@ -861,6 +873,31 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.pool_reserves OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.pool_reserves FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.pool_reserves TO blast_web, blast_watcher, blast_social, blast_replica;
+  -- blast-infra's pool_activity_minutes ring as \`chain_read_v1.pool_activity_sides\` (2027-01-25-010000): one row
+  -- per pool slot, reused every 1,441 minutes, so readers filter by \`minute\`. Only the social and replica readers may read it.
+  CREATE TABLE blast_infra_fixture.pool_activity_sides (
+    pool_key TEXT NOT NULL, minute BIGINT NOT NULL CHECK (minute % 60000 = 0),
+    volume_quote NUMERIC NOT NULL, bought_quote NUMERIC NOT NULL,
+    PRIMARY KEY (pool_key, minute)
+  );
+  CREATE VIEW chain_read_v1.pool_activity_sides AS
+  SELECT pool_key, minute, volume_quote, bought_quote FROM blast_infra_fixture.pool_activity_sides;
+  ALTER TABLE blast_infra_fixture.pool_activity_sides OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.pool_activity_sides OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.pool_activity_sides FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.pool_activity_sides TO blast_social, blast_replica;
+  -- The view blast-fun asks blast-infra to publish over \`wallet_link_services\` (its
+  -- deploy/wallet-link-services.mainnet.toml): each listed service wallet in coin_balances' owner form.
+  CREATE TABLE blast_infra_fixture.wallet_services (
+    owner TEXT PRIMARY KEY CHECK (owner ~ '^0x[0-9a-f]{64}$'),
+    kind TEXT NOT NULL CHECK (kind IN ('exchange', 'router', 'bridge', 'gas_station', 'payout', 'blast', 'service')),
+    name TEXT NOT NULL
+  );
+  CREATE VIEW chain_read_v1.wallet_services AS SELECT owner, kind, name FROM blast_infra_fixture.wallet_services;
+  ALTER TABLE blast_infra_fixture.wallet_services OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.wallet_services OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.wallet_services FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.activity OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presale_lifecycle OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presales OWNER TO blast_indexer;
@@ -900,6 +937,20 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     timestamp_ms_hi_inclusive, 0, 1, ''::bytea, decode(repeat('00',32),'hex')
   FROM watermarks WHERE pipeline = 'intake';
 `;
+
+/** Replay a fixed UTC day with the same clock for SQL watermark lag and the caller. */
+export async function useFixtureClock(admin: Pool, nowMs: number): Promise<void> {
+  await admin.query(`
+    CREATE TABLE fixture_clock (now_ms bigint NOT NULL);
+    ALTER VIEW chain_read_v1.watermark RENAME TO fixture_watermark;
+    CREATE VIEW chain_read_v1.watermark AS
+      SELECT w.network, w.deployment_fingerprint, w.chain_id, w.checkpoint, w.timestamp_ms,
+        c.now_ms AS observed_ms, CASE WHEN w.timestamp_ms IS NOT NULL THEN greatest(c.now_ms - w.timestamp_ms, 0) END AS lag_ms,
+        w.market_checkpoint, w.market_timestamp_ms, w.presale_checkpoint, w.presale_timestamp_ms
+      FROM chain_read_v1.fixture_watermark w CROSS JOIN fixture_clock c;
+    GRANT SELECT ON chain_read_v1.watermark TO blast_web, blast_watcher, blast_social, blast_replica`);
+  await admin.query("INSERT INTO fixture_clock VALUES ($1)", [nowMs]);
+}
 
 /** blast-infra's `pipeline` committing a checkpoint `ageMs` before now, as its commit path advances the watermark. */
 export function advanceWatermark(
@@ -944,4 +995,84 @@ export async function resetSharedDatabase(admin: Pool): Promise<void> {
     ALTER SCHEMA public OWNER TO pg_database_owner;
     GRANT USAGE ON SCHEMA public TO PUBLIC;
   `);
+}
+
+/**
+ * Stand-in for blast-infra's Release C board ranking (`chain_read_v1.account_pnl_rank`), with the contract's
+ * columns and grants. Not part of `CHAIN_FIXTURE`: a default test database is the "view absent" case, and a
+ * test that needs it creates it (`createAccountPnlRank`), fills it (`seedAccountPnlRank`) and may drop it
+ * (`dropAccountPnlRank`) to see the fallback.
+ */
+const ACCOUNT_PNL_RANK_FIXTURE = `
+  CREATE TABLE blast_infra_fixture.account_pnl_ranks (
+    entity TEXT PRIMARY KEY,
+    entity_kind TEXT NOT NULL CHECK (entity_kind IN ('account', 'wallet')),
+    listed BOOLEAN NOT NULL,
+    -- An entity without a figure (a book infra could not read) still has a row: its figures and ranks are null together.
+    realized_usd NUMERIC,
+    unrealized_usd NUMERIC,
+    total_usd NUMERIC,
+    realized_rank BIGINT,
+    total_rank BIGINT,
+    complete BOOLEAN NOT NULL,
+    wallets INT NOT NULL,
+    as_of_ms BIGINT,
+    -- Not read here.
+    as_of_checkpoint BIGINT NOT NULL DEFAULT 1,
+    CHECK (num_nonnulls(realized_usd, unrealized_usd, total_usd, realized_rank, total_rank) IN (0, 5)),
+    CHECK (total_usd = realized_usd + unrealized_usd),
+    CHECK (entity_kind = 'account' OR NOT listed)
+  );
+  CREATE INDEX account_pnl_ranks_total ON blast_infra_fixture.account_pnl_ranks (total_rank, entity);
+  CREATE INDEX account_pnl_ranks_realized ON blast_infra_fixture.account_pnl_ranks (realized_rank, entity);
+  ALTER TABLE blast_infra_fixture.account_pnl_ranks OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.account_pnl_rank AS
+    SELECT entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms, as_of_checkpoint
+    FROM blast_infra_fixture.account_pnl_ranks;
+  ALTER VIEW chain_read_v1.account_pnl_rank OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.account_pnl_rank FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.account_pnl_rank TO blast_web, blast_replica;
+`;
+
+/** One ranked entity: an account (its id) or a lone wallet (its address). */
+export type AccountPnlRankEntity = Readonly<{
+  entity: string;
+  entity_kind?: "account" | "wallet";
+  listed?: boolean;
+  /** Null: infra has no figure for it, so its other figures and both ranks are null too. */
+  realized_usd: string | null;
+  unrealized_usd?: string;
+  complete?: boolean;
+  as_of_ms: number | null;
+}>;
+
+export async function createAccountPnlRank(admin: Pool): Promise<void> {
+  await admin.query(ACCOUNT_PNL_RANK_FIXTURE);
+}
+
+/**
+ * Replaces the ranking with `rows`, both ranks as the contract defines them: 1 + the number of entities with
+ * a strictly greater figure (`rank()` descending), so ties share a rank; null without a figure.
+ */
+export async function seedAccountPnlRank(admin: Pool, rows: readonly AccountPnlRankEntity[]): Promise<void> {
+  const values = rows.map((row) => ({
+    entity: row.entity, entity_kind: row.entity_kind ?? "account", listed: row.listed ?? (row.entity_kind ?? "account") === "account",
+    realized_usd: row.realized_usd, unrealized_usd: row.realized_usd === null ? null : row.unrealized_usd ?? "0", complete: row.complete ?? true,
+    as_of_ms: row.as_of_ms,
+  }));
+  await admin.query("TRUNCATE blast_infra_fixture.account_pnl_ranks");
+  await admin.query(`INSERT INTO blast_infra_fixture.account_pnl_ranks
+      (entity, entity_kind, listed, realized_usd, unrealized_usd, total_usd, realized_rank, total_rank, complete, wallets, as_of_ms)
+    SELECT r.entity, r.entity_kind, r.listed, r.realized_usd, r.unrealized_usd, r.realized_usd + r.unrealized_usd,
+      CASE WHEN r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd DESC NULLS LAST) END,
+      CASE WHEN r.realized_usd IS NOT NULL THEN rank() OVER (ORDER BY r.realized_usd + r.unrealized_usd DESC NULLS LAST) END,
+      r.complete, 1, r.as_of_ms
+    FROM jsonb_to_recordset($1::jsonb) AS r(entity text, entity_kind text, listed boolean, realized_usd numeric,
+      unrealized_usd numeric, complete boolean, as_of_ms bigint)`, [JSON.stringify(values)]);
+}
+
+/** blast-infra rolls the board's ranking back: the view and its table are gone. */
+export async function dropAccountPnlRank(admin: Pool): Promise<void> {
+  await admin.query(`DROP VIEW IF EXISTS chain_read_v1.account_pnl_rank;
+    DROP TABLE IF EXISTS blast_infra_fixture.account_pnl_ranks`);
 }

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 
 /** Mirrors node-postgres effective-host semantics, including empty query host. */
@@ -39,7 +39,16 @@ export function accessDatabaseUrl(value: string): string {
   }
 }
 
-export function createAccessRedeemer(value: string) {
+export function createAccessRedeemer(value: string, teamPasswordHash?: string) {
+  if (
+    teamPasswordHash !== undefined &&
+    !/^[a-f0-9]{64}$/.test(teamPasswordHash)
+  )
+    throw new Error("Invalid team password configuration");
+  const teamDigest = teamPasswordHash
+    ? Buffer.from(teamPasswordHash, "hex")
+    : null;
+
   const pool = new Pool({
     connectionString: accessDatabaseUrl(value),
     max: 1,
@@ -55,8 +64,10 @@ export function createAccessRedeemer(value: string) {
   return {
     async redeem(code: string): Promise<string | null> {
       if (!/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
+      const digest = createHash("sha256").update(code).digest();
+      const hash = digest.toString("hex");
+      if (teamDigest && timingSafeEqual(digest, teamDigest)) return hash;
       if (pool.waitingCount >= 2) throw new Error("Access unavailable");
-      const hash = createHash("sha256").update(code).digest("hex");
       try {
         const result = await pool.query<{ accepted: boolean }>(
           "SELECT blast_analytics.redeem_access_code($1) AS accepted",

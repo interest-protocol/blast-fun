@@ -1,7 +1,6 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
@@ -13,24 +12,26 @@ import {
   coinNameOrderRequest,
   COIN_NAMES_PATH,
   COIN_NAME_SETTLE_PATH,
+  type CoinNameOrderRequest,
   type CoinNameRecord,
   type CoinNameRefusal,
   type CoinNameSettleResponse,
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 
-import { runtimeConfig, type CoinNameSettings } from "@blast/server/config/runtime-config.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { coinNamesAt, readSalePrice, type CoinNameTerms } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
-import { promotionPaymentKind, shortOfSui } from "@blast/server/modules/social/promotions/payment.ts";
+import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
+import { buyerCannotPay, promotionPaymentKind } from "@blast/server/modules/social/promotions/payment.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorAccountKey } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions, type SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
 import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.ts";
-import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
+import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { coinNameCoin } from "./coin.ts";
 import {
-  COIN_NAME_PAYMENT_SETTLES_WITHIN_MS,
   claimCoinName,
   coinNameVerdict,
   extendCoinNameHold,
@@ -46,9 +47,9 @@ import {
 /**
  * Buying a coin's name (`contracts/coin-names.ts`). Three routes: buy one,
  * settle the payment, and read your own. The money path is a promoted coin's
- * (`promotions/route.ts`) with USDC instead of SUI: the server writes the
- * order, builds the payment from it, and only a payment the chain confirms
- * turns the hold into a name. The browser never reports that it paid.
+ * (`promotions/route.ts`): the server writes the order, builds the payment from
+ * it, and only a payment the chain confirms turns the hold into a name. The
+ * browser never reports that it paid.
  */
 
 function orders(context: SocialRequestContext): <Result>(run: (orders: CoinNameOrders) => Promise<Result>, label: string) => Promise<Result> {
@@ -56,11 +57,15 @@ function orders(context: SocialRequestContext): <Result>(run: (orders: CoinNameO
 }
 
 /**
- * Always closed on this branch. Its copy of the server only knows the USDC price, and names cost SUI since
- * 2026-12-23. The server that sells them is released from main.
+ * The price list we are selling at, or null while names are closed. Nothing is
+ * sold before the coin page can show a name, or to a page that names no
+ * `currency`: it still shows its buyer USDC, and nobody signs SUI under that.
  */
-function sellingNow(): CoinNameSettings | null {
-  return null;
+async function sellingNow(currency: CoinNameOrderRequest["currency"]): Promise<CoinNameTerms | null> {
+  const { coinNames, coinNamesRead } = runtimeConfig();
+  if (currency === undefined || !coinNamesRead || coinNames === null) return null;
+  const reader = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.coin_name_price" });
+  return coinNamesAt(coinNames, await readSalePrice(reader, "coin_name"));
 }
 
 const refused = (context: SocialRequestContext, reason: CoinNameRefusal) => context.json({ status: "refused", reason });
@@ -68,15 +73,15 @@ const refused = (context: SocialRequestContext, reason: CoinNameRefusal) => cont
 /** How long past its payment's own window a hold waits to be settled (`promotions/route.ts`). */
 const SETTLE_GRACE_MS = 15_000;
 
-async function buy(context: SocialRequestContext): Promise<Response> {
+export async function buy(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  const settings = sellingNow();
+  const { coin_key: requestedKey, name, currency } = await readSocialJsonWithSchema(context.request, coinNameOrderRequest);
+  const settings = await sellingNow(currency);
   if (settings === null) return refused(context, "closed");
 
-  const { coin_key: requestedKey, name } = await readSocialJsonWithSchema(context.request, coinNameOrderRequest);
   const wallet = await blastWalletOf(caller);
   if (wallet === null) throw new SocialRouteError("invalid_request");
   const buyer = normalizeSuiAddress(wallet);
@@ -88,33 +93,21 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   const issue = coinNameIssue(name, ticker);
   if (issue) return refused(context, issue);
 
-  const owed = await owedName(context, { caller, buyer, now });
+  const owed = await owedName(context, { buyer, now });
   if (owed) return owed;
 
   const inTransaction = orders(context);
   const claim = await inTransaction((named) => claimCoinName(named, {
-    name, coinKey, buyer, amountUnits: settings.priceUnits, priceVersion: settings.priceVersion, days: settings.days, now,
+    name, coinKey, buyer, priceMist: settings.priceMist, priceVersion: settings.priceVersion, days: settings.days, now,
   }), "social.coin_name_claim");
   if (claim.status === "refused") return refused(context, claim.reason);
   if (claim.status === "paid") return context.json(record(claim.order));
   const order = claim.order;
 
   try {
-    const sponsor = sponsorService();
-    const retained = await sponsor.recoverCoinName({ reservationId: order.order_id, accountKey: sponsorAccountKey(caller), sender: buyer });
-    const sponsorship = retained ?? await sponsor.sponsorCoinName({
-      caller,
-      intent: "coin_name",
-      presaleId: null,
-      sender: buyer,
-      kindBytes: await promotionPaymentKind(
-        { buyer, treasury: settings.treasury, amountMist: BigInt(order.price_units), coinType: USDC_COIN_TYPE },
-        socialMainnetClient("social.coin-names-fullnode"),
-      ),
-      ip: context.client.rateKey,
-      signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
-      reservationId: order.order_id,
-    });
+    const sponsorship = await orderPayment(context, { caller, buyer, order, treasury: settings.treasury });
+    // A first answer whose time ran out cannot be paid any more; its hold lapses seconds later.
+    if (sponsorship.expires_at_ms <= Date.now()) return refused(context, "payment_pending");
     const held = await inTransaction((named) => extendCoinNameHold(
       named, order.order_id, new Date(sponsorship.expires_at_ms + SETTLE_GRACE_MS), new Date(),
     ), "social.coin_name_extend");
@@ -123,16 +116,39 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       status: "ready",
       order_id: order.order_id,
       name: order.name,
-      price_units: order.price_units,
+      price_mist: order.price_units,
       price_version: order.price_version,
       days: order.days,
       sponsorship,
     });
   } catch (error) {
     if (claim.created) await inTransaction((named) => releaseCoinNameHold(named, order.order_id, new Date()), "social.coin_name_release");
-    if (shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed")) return refused(context, "cannot_pay");
+    if (buyerCannotPay(error)) return refused(context, "cannot_pay");
     throw refusePayment(error);
   }
+}
+
+/** The order's sponsored payment: the bytes its first ask got, or new ones. The claim hands out only orders in SUI. */
+async function orderPayment(
+  context: SocialRequestContext,
+  { caller, buyer, order, treasury }: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; order: CoinNameRecord; treasury: string }>,
+) {
+  const sponsor = sponsorService();
+  const reservationId = order.order_id;
+  const retained = await sponsor.recoverCoinName({ reservationId, accountKey: sponsorAccountKey(caller), sender: buyer });
+  return retained ?? sponsor.sponsorCoinName({
+    caller,
+    intent: "coin_name",
+    presaleId: null,
+    sender: buyer,
+    kindBytes: await promotionPaymentKind(
+      { buyer, treasury, amountMist: BigInt(order.price_units) },
+      socialMainnetClient("social.coin-names-fullnode"),
+    ),
+    ip: context.client.rateKey,
+    signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
+    reservationId,
+  });
 }
 
 /** The gas pool's refusals, in the words the buying route answers with. */
@@ -148,31 +164,29 @@ function refusePayment(error: unknown): unknown {
 }
 
 /**
- * Before charging again: this buyer's recent lapsed orders, any name and any
- * coin. A payment that landed after its hold ran out becomes the name it paid
- * for when that name is still free; a payment still confirming stops a second
+ * Before charging again: this buyer's lapsed orders, any name and any coin. A
+ * payment that landed after its hold ran out becomes the name it paid for when
+ * that name is still free; a payment still confirming stops a second
  * charge until it settles. A paid order whose name was taken since does not
  * block a new purchase, but the buyer was told so when it settled, and the
  * order is on the operator list for a refund. Null when the sale may go ahead.
  */
 async function owedName(
   context: SocialRequestContext,
-  request: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; now: Date }>,
+  request: Readonly<{ buyer: string; now: Date }>,
 ): Promise<Response | null> {
-  const { caller, buyer, now } = request;
+  const { buyer, now } = request;
   const reader = autocommitReader(databaseFor("write"), "launchpad-coin-names", { label: "social.coin_name_own_lapsed" });
   const lapsed = await readOwnLapsedCoinNames(reader, { buyer, now });
   if (lapsed.length === 0) return null;
   const store = new PostgresSponsorExecutions(databaseFor("write"));
   for (const order of lapsed) {
-    const reservation = await store.find(order.order_id, sponsorAccountKey(caller));
+    const reservation = await store.findForSender(order.order_id, buyer);
     const verdict = coinNameVerdict(order, buyer, reservation);
     if (reservation === null || (verdict !== "pay_out" && verdict !== "ask_chain")) continue;
-    const paid = verdict === "pay_out" || await chainHasPayment(context, store, reservation);
-    if (!paid) {
-      if (now.getTime() - order.createdAtMs < COIN_NAME_PAYMENT_SETTLES_WITHIN_MS) return refused(context, "payment_pending");
-      continue;
-    }
+    const payment = verdict === "pay_out" ? "paid" : await chainPayment({ signal: context.request.signal, store, reservation });
+    if (payment === "unknown") return refused(context, "payment_pending");
+    if (payment !== "paid") continue;
     const settled = await orders(context)((named) => settleCoinName(named, { id: order.order_id, digest: reservation.digest, now }), "social.coin_name_settle_owed");
     if (settled.status === "paid") return context.json(record(settled.order));
   }
@@ -192,7 +206,7 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   const order = await inTransaction((named) => readCoinNameOrder(named, id), "social.coin_name_read");
   const store = new PostgresSponsorExecutions(databaseFor("write"));
   const reservation = order && (order.state === "held" || order.state === "expired")
-    ? await store.find(id, sponsorAccountKey(caller))
+    ? await store.findForSender(id, buyer)
     : null;
   const verdict = coinNameVerdict(order, buyer, reservation);
   if (verdict === "not_mine" || order === null) throw new SocialRouteError("not_found");
@@ -218,20 +232,11 @@ async function settlePayment(context: SocialRequestContext, request: Readonly<{
 }>): Promise<CoinNameSettleResponse | null> {
   const { id, order, verdict, reservation, store } = request;
   const paid = reservation !== null &&
-    (verdict === "pay_out" || (verdict === "ask_chain" && await chainHasPayment(context, store, reservation)));
+    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment({ signal: context.request.signal, store, reservation }) === "paid"));
   if (!paid) return verdict === "ask_chain" && order.state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
   const settled = await orders(context)((named) => settleCoinName(named, { id, digest: reservation.digest, now: new Date() }), "social.coin_name_settle");
   if (settled.status === "paid") return record(settled.order);
   return settled.status === "taken" ? { status: "refused", reason: "paid_name_taken" } : null;
-}
-
-/** Whether the chain has this payment, settled and successful, by the digest the server itself registered. */
-async function chainHasPayment(context: SocialRequestContext, store: PostgresSponsorExecutions, reservation: SponsorExecutionRow): Promise<boolean> {
-  const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
-  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
-  if (effects?.digest !== reservation.digest) return false;
-  await store.settle(reservation.id, { status: effects.status, gasUsed: effects.gasUsed }, new Date());
-  return effects.status === "success";
 }
 
 const record = (order: CoinNameRecord): CoinNameRecord => ({
@@ -240,6 +245,7 @@ const record = (order: CoinNameRecord): CoinNameRecord => ({
   name: order.name,
   state: order.state,
   price_units: order.price_units,
+  ...(order.currency && { currency: order.currency }),
   price_version: order.price_version,
   days: order.days,
   digest: order.digest,
@@ -248,21 +254,21 @@ const record = (order: CoinNameRecord): CoinNameRecord => ({
   revoked_reason: order.revoked_reason,
 });
 
-/** The caller's own names and what a name costs today; the offer is null while names are closed. */
+/** The caller's own names and what a name costs today; the sale is null while names are closed. */
 async function mine(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
-  const settings = sellingNow();
-  const offer = settings === null ? null : {
-    price_units: settings.priceUnits.toString(),
+  const settings = await sellingNow("SUI");
+  const sale = settings === null ? null : {
+    price_mist: settings.priceMist.toString(),
     price_version: settings.priceVersion,
     days: settings.days,
   };
-  if (!runtimeConfig().coinNamesRead) return context.json({ names: [], offer });
+  if (!runtimeConfig().coinNamesRead) return context.json({ names: [], sale, offer: null });
   const wallet = await blastWalletOf(caller);
   const reader = autocommitReader(databaseFor("write"), "launchpad-coin-names", { label: "social.coin_name_mine" });
   const names = wallet === null ? [] : await readBuyerCoinNames(reader, normalizeSuiAddress(wallet));
-  return context.json({ names, offer });
+  return context.json({ names, sale, offer: null });
 }
 
 export function coinNameRoutes() {

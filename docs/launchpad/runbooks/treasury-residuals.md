@@ -13,7 +13,7 @@ It returns the coins to the caller, so the claim and the transfer to the
 treasury must be one transaction. By the owner's decision (LP-20, 2026-10-27)
 this stays a manual multisig step: the operational worker holds no admin
 capability and never signs it. The worker claims everything else
-(`docs/launchpad/operational-worker.md`, "Fee-claim job").
+([worker contract](../../deploy/workers.md), `blast-keeper` row).
 
 ## 1. Find the residuals
 

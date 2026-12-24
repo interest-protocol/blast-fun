@@ -116,13 +116,14 @@ test("stale wallet and Privy credentials cause no session work or Set-Cookie on 
 test("admitted reads preserve the owner request and the public, partner and HEAD response shapes", async () => {
   const query = "?coin=0x2%3a%3Asui%3A%3ASUI&coin=0x3&cursor=a%2fb%2B%26";
   const path = `/api/v1/prices${query}`;
+  let owned = query;
   const failure = new Error("Synthetic read failure");
   let ownerFailure = false;
   let cancelled = 0;
   const fullPrice = { value: 10, price_as_of_ms: 1 };
   const unused = async () => assert.fail("Only the prices owner may run");
   const prices = async (request: Request) => {
-    assert.equal(request.url, `https://backend.test/api/social/prices${query}`);
+    assert.equal(request.url, `https://backend.test/api/social/prices${owned}`);
     assert.equal(request.method, "GET");
     for (const name of ["cookie", "authorization", "origin", "x-blast-internal-user"]) {
       assert.equal(request.headers.has(name), false, name);
@@ -148,11 +149,18 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
       { headers: { "cache-control": "public, max-age=10" } },
     );
   };
-  const prepaid = { consume: async () => assert.fail("The fixture owner does not charge quota") };
   const reads = createReadHandlers((port) => {
-    assert.equal(port, prepaid);
     return {
-      prices,
+      prices: async (request, client) => {
+        const paid = await port.consume("social_read_prices", { ip: client.rateKey });
+        assert.deepEqual(paid, {
+          allowed: true,
+          bucket: "social_read_prices",
+          policyVersion: 7,
+          retryAfterSeconds: 0,
+        });
+        return prices(request);
+      },
       coin_metadata: unused,
       daily_stats: unused,
       defillama: unused,
@@ -180,7 +188,7 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
     request,
     client: testClient("198.51.100.7"),
     endpoint: "social_read_prices",
-    prepaid,
+    policyVersion: 7,
     headers: new Headers({ "access-control-allow-origin": "https://partner.test" }),
   };
   try {
@@ -194,6 +202,17 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
     assert.equal(partner.headers.get("x-blast-api-version"), "1");
     assert.equal(partner.headers.get("access-control-allow-origin"), "https://partner.test");
     assert.deepEqual(await partner.json(), { prices: [{ value: 10 }] });
+
+    // Opening prices are first-party: a partner's parameter for them stays ignored.
+    const opens = {
+      ...admission,
+      request: new Request("https://backend.test/api/v1/prices?coin=0x3&opens=1"),
+    };
+    owned = "?coin=0x3";
+    assert.equal((await reads.readPartner(opens)).status, 200);
+    owned = "?coin=0x3&opens=1";
+    assert.equal((await reads.readFirstParty(opens)).status, 200);
+    owned = query;
 
     const head = await reads.readPartner({
       ...admission,
@@ -256,7 +275,7 @@ test("market paths with dedicated partner handlers reach their own reads", async
         request: new Request(`https://backend.test${path}`),
         client: testClient("198.51.100.7"),
         endpoint,
-        prepaid: { consume: async () => assert.fail("The fixture does not charge quota") },
+        policyVersion: 1,
         headers: new Headers(),
       });
       assert.equal(response.status, 200, path);

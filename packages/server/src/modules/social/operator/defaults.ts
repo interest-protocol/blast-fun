@@ -43,7 +43,7 @@ const ENSURE_MEMBER_ACCOUNTS = `
 const ACCOUNTS_BY_CALLSIGN = `
   SELECT i.account_id
   FROM unnest($1::text[]) WITH ORDINALITY AS input(callsign, position)
-  JOIN social_account_identities i ON i.callsign = input.callsign
+  JOIN social_account_callsigns i ON i.callsign = input.callsign
   ORDER BY input.position`;
 
 export const defaultsSet = socialOperatorCommand<{ callsigns: string[] }>({
@@ -58,6 +58,8 @@ export const defaultsSet = socialOperatorCommand<{ callsigns: string[] }>({
     const accounts = await transaction.read<{ account_id: string }>(ACCOUNTS_BY_CALLSIGN, [callsigns]);
     if (accounts.rows.length !== callsigns.length) throw new OperatorError("OPERATOR_TARGET_NOT_FOUND");
     const accountIds = accounts.rows.map((row) => row.account_id);
+    // Two names of one account are one account.
+    if (new Set(accountIds).size !== accountIds.length) throw new OperatorError("OPERATOR_INPUT_INVALID");
     await transaction.write("social_default_accounts", "DELETE FROM social_default_accounts");
     await transaction.write(
       "social_default_accounts",

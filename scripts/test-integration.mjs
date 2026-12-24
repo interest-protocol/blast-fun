@@ -33,7 +33,6 @@ const SETUP = [
   // The public read cache requires a real Valkey; no skip.
   ["packages/server/src/modules/social/home/home.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/public-reads/runtime.", { redis: true }],
-  ["packages/server/src/modules/launchpad-market/home-lanes.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/private/coin-name.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/read-routing/replica-streaming.", { ...PLAIN, replica: true }],
   ["packages/server/src/modules/read-routing/", { hooks: false }],
@@ -84,7 +83,8 @@ function shardFiles(files, shard) {
 function command(file, cwd) {
   const path = relative(ROOT, file);
   const { replica = false, redis = false, hooks = true, serial = true, bun = false, timeout = 30000 } = SETUP.find(([prefix]) => path.startsWith(prefix))?.[1] ?? {};
-  const coins = join(ROOT, "scripts/register-listed-coins.mjs");
+  // Every process starts with a coin list; the website's tests bring their own.
+  const coins = join(ROOT, path.startsWith("apps/web/") ? "apps/web/test/register-listed-coins.mjs" : "scripts/register-listed-coins.mjs");
   return [
     ...(redis ? [join(ROOT, "scripts/with-disposable-redis.sh"), "bash"] : []),
     join(ROOT, "scripts", replica ? "with-streaming-replica.sh" : "with-disposable-postgres.sh"),
@@ -196,20 +196,20 @@ function selfCheck() {
   const db = "<root>/scripts/with-disposable-postgres.sh node --no-warnings";
   const loader = "--import <root>/scripts/test-tsx-hooks.mjs";
   const coins = "--import <root>/scripts/register-listed-coins.mjs";
+  const webCoins = "--import <root>/apps/web/test/register-listed-coins.mjs";
   for (const [file, want] of [
-    ["apps/web/src/app/(launchpad)/coin/coin-route.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} ${loader} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
-    ["apps/web/src/components/social/blast-mode/workspace/PresalesData.integration.test.ts", `${db} ${loader} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
+    ["apps/web/src/app/(launchpad)/coin/coin-route.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} ${loader} ${webCoins} --test --test-concurrency=1 --experimental-strip-types`],
+    ["apps/web/src/components/social/blast-mode/workspace/PresalesData.integration.test.ts", `${db} ${loader} ${webCoins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/social/feed/feed.integration.test.ts", `${db} --import <root>/scripts/register-runtime-types.mjs ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/read-routing/replica-streaming.integration.test.ts", `<root>/scripts/with-streaming-replica.sh node --no-warnings ${coins} --test --experimental-strip-types`],
     ["packages/server/src/modules/read-routing/read-routing.integration.test.ts", `${db} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
-    ["apps/web/src/lib/web-security/web-security.integration.test.ts", `${db} ${coins} --test --experimental-strip-types`],
+    ["apps/web/src/lib/web-security/web-security.integration.test.ts", `${db} ${webCoins} --test --experimental-strip-types`],
     ["packages/server/src/modules/launchpad-search/launchpad-search.integration.test.ts", `${db} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/launchpad-telemetry/launchpad-telemetry.integration.test.ts", `${db} --import <root>/scripts/register-runtime-types.mjs ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/social/social-schema.integration.test.ts", `${db} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["apps/workers/src/modules/social/worker/social-worker.integration.test.ts", `${db} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
-    ["apps/web/src/modules/social/commit/commits.integration.test.ts", "<root>/scripts/with-disposable-postgres.sh bun --no-env-file test --preload <root>/scripts/register-listed-coins.mjs --max-concurrency 1 --timeout 120000"],
+    ["apps/web/src/modules/social/commit/commits.integration.test.ts", "<root>/scripts/with-disposable-postgres.sh bun --no-env-file test --preload <root>/apps/web/test/register-listed-coins.mjs --max-concurrency 1 --timeout 120000"],
     ["packages/server/src/modules/partner-api-keys/usage.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs ${coins} --test --test-concurrency=1 --experimental-strip-types`],
-    ["packages/server/src/modules/launchpad-market/home-lanes.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/lib/web-security/redis-rate-limits.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/modules/database/runtime-roles.integration.test.ts", `${db} ${coins} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/modules/database/database.integration.test.ts", `${db} ${coins} --test --experimental-strip-types`],

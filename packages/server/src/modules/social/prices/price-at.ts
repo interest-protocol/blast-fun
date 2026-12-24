@@ -37,3 +37,28 @@ export function rollingPriceAtSql(coin: string, cutoff: string, windowEnd?: stri
 export function latestWindowPriceSql(coin: string, from: string, to: string): string {
   return `SELECT usd_price, as_of_ms FROM chain_read_v1.coin_price_in_window(${coin}, ${from}, ${to}, FALSE)`;
 }
+
+/**
+ * The time of a coin's first or last priced trade by `cutoff`, sought through activity_coin. Five-minute curve closes
+ * expire, but at an actual trade timestamp the native reader can still use the USD stamp recorded on that swap.
+ * Never use an execution average as a closing price.
+ */
+export function tradeAnchorSql(coin: string, cutoff: string, checkpoint: string, direction: "ASC" | "DESC"): string {
+  // Bound work even if pricing went offline or this coin has never been priced.
+  // Never read a mark from a millisecond that straddles the checkpoint fence.
+  return `SELECT candidate.timestamp_ms
+    FROM (
+      SELECT edge.timestamp_ms FROM (
+        SELECT a.timestamp_ms, a.usd_value
+        FROM chain_read_v1.activity a
+        WHERE a.coin_type = ${coin} AND a.kind IN ('trade_buy', 'trade_sell')
+          AND a.timestamp_ms <= ${cutoff} AND a.checkpoint <= ${checkpoint}
+        ORDER BY a.timestamp_ms ${direction}, a.checkpoint, a.tx_slot, a.event_slot, a.part LIMIT 64
+      ) edge WHERE edge.usd_value > 0 ORDER BY edge.timestamp_ms ${direction} LIMIT 1
+    ) candidate
+    WHERE NOT EXISTS (
+      SELECT 1 FROM chain_read_v1.activity later
+      WHERE later.coin_type = ${coin} AND later.timestamp_ms = candidate.timestamp_ms
+        AND later.kind IN ('trade_buy', 'trade_sell') AND later.checkpoint > ${checkpoint}
+    )`;
+}

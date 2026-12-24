@@ -1,3 +1,4 @@
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import type { LaunchIdentity } from "@blast/core/modules/launchpad-social/launch-identity.ts";
 import type { PublicPost, ThesisAuthor } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { z } from "zod";
@@ -237,7 +238,7 @@ async function canonicalLaunches(
   const result = await views.read(
     `SELECT p.pool_key, ${LAUNCH_IDENTITY_COLUMNS}
      FROM chain_read_v1.pools p
-     JOIN chain_read_v1.coins c ON c.coin_type = p.coin_type
+     JOIN chain_read_v1.coins c ON c.coin_type = p.coin_type AND ${liveOriginSql("p.coin_type", "p.quote_type")}
      WHERE p.venue = 'blast_curve' AND p.pool_key = ANY($1::text[])`,
     [launchIds.map((launchId) => `${CURVE_POOL}${launchId}`)],
   );

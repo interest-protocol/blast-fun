@@ -56,7 +56,7 @@ blast-infra's versioned `chain_read_v1` views; `0034_chain_read_views`
 retires the web app's former `chain_v1` views. The operational worker's
 tables (`0035_operational_worker`) are the exception to the `blast_web` rule:
 they are granted to `blast_watcher` only
-([operational-worker.md](launchpad/operational-worker.md)), and
+([worker contract](deploy/workers.md)), and
 `npm run db:reset -w @blast/web` leaves them as they are. See
 [capacity.md](mission-control/capacity.md#shared-neon-runtime) for the endpoints, logins,
 read routing and cache policy.

@@ -3,23 +3,25 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 
+import { readPriceOpens } from "@blast/server/modules/social/prices/opens.ts";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
 import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, ACCOUNT_WALLETS_SQL, CONSENT_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
 import { readHomeTerms } from "./runtime.ts";
@@ -92,6 +94,7 @@ const trade = (side: "buy" | "sell", actor: string, dollars: number, at: number,
 const terms: PresaleTermsReader = async (presaleId) => (presaleId === ORBIT_ID ? { presaleId, supply: { total: "1000000000000000000" }, burnable: false } as unknown as PresaleTerms : null);
 
 type Fixture = Readonly<{
+  replica: ReadableDatabase;
   now: number;
   admin: ReturnType<typeof createPool>;
   activity: readonly ChainActivityRow[];
@@ -100,6 +103,8 @@ type Fixture = Readonly<{
   setNow(ms: number): void;
   cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
+  holdersSql(query: string): Promise<readonly { sql: string; params: readonly unknown[] }[]>;
+  scansOf(statements: readonly { sql: string; params: readonly unknown[] }[], relation: string): Promise<number>;
   trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -192,11 +197,39 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => routeNow, terms: termsSource };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
-    /* The production runtime gives HOLDERS a 10 s in-process cache (runtime.ts). With no cache here the
-       key is never exercised, so a key missing a parameter looks correct however carefully it is read. */
+    /* The production runtime gives HOLDERS a 10 s in-process cache. Without one here the cache key
+       is never exercised, so a key that forgets a parameter reads as correct however carefully. */
     const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { market: createReadCache<HomeCoinMarket>(10_000, 128), holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
+    /* A reader that records the SQL it is handed. The response is identical whichever why shape ran,
+       so no assertion on the body can tell them apart: forcing the flagged shape on every read left
+       both suites green. Only the statement itself shows which one the read chose. */
+    const sqlSeen: { sql: string; params: readonly unknown[] }[] = [];
+    const recording = (target: ReadableDatabase) => new Proxy(target, {
+      get(inner, key, receiver) {
+        if (key !== "read") {
+          const value = Reflect.get(inner, key, receiver) as unknown;
+          return typeof value === "function" ? value.bind(inner) : value;
+        }
+        return (sql: string, params?: readonly unknown[]) => {
+          sqlSeen.push({ sql, params: params ?? [] });
+          return inner.read(sql, params as never);
+        };
+      },
+    });
+    /* Both handles record into one list, rather than the second being counted. Counting the
+       handle counts acquisitions, not reads: taking it once when the routes are built
+       (`const ledger = ledgerDatabase()`) left the counter at zero for every later read. A
+       statement is what matters, so record statements from either handle and let the one content
+       guard below judge them all. */
+    const recorded = createSocialHomeRoutes({
+      ...common,
+      kit: kitWith(true),
+      database: () => recording(replica),
+      ledgerDatabase: () => recording(autocommitReader(webPool, "social")),
+    });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
+      replica,
       setNow(ms) { routeNow = ms; },
       now,
       admin,
@@ -205,6 +238,46 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       cachedMarket: (query) => cached.MARKET(get(`/api/social/home/market${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      /*
+       * Runs the recorded statements and asks the server what they touched, rather than reading
+       * their text or their plan. `pg_stat_xact_user_tables` reports the current transaction's own
+       * scan counts immediately, with none of the cross-backend flush delay of
+       * `pg_stat_user_tables`, and it counts a scan however the statement reached the table: an
+       * upper-cased name, a view, a SQL or plpgsql function, or dynamic SQL inside a built-in like
+       * `query_to_xml`. The plan does not show any of the last three -- a function body is not
+       * inlined when it holds a subquery, and dynamic SQL is a string until it runs.
+       *
+       * Rolled back, so nothing a statement did survives into the next assertion.
+       */
+      scansOf: async (statements, relation) => {
+        /* One connection, not the pool: `pool.query` takes a fresh checkout per call, so BEGIN,
+           the replays, the stat read and ROLLBACK could land on different backends, and the stat
+           read would then see none of the scans. It happens to work on an idle pool, which is
+           exactly the kind of accident this file exists to not rely on. */
+        const client = await admin.connect();
+        try {
+          await client.query("BEGIN");
+          for (const statement of statements) {
+            await client.query(statement.sql, [...statement.params]);
+          }
+          /* coalesce on idx_scan itself: it is NULL for a table with no index, and NULL would make
+             the sum read 0 -- the positive control would catch that, but loudly rather than never. */
+          const counted = await client.query(
+            "SELECT coalesce(sum(seq_scan + coalesce(idx_scan, 0)), 0)::int AS n FROM pg_stat_xact_user_tables WHERE relname = $1",
+            [relation],
+          );
+          return Number((counted.rows[0] as { n: number }).n);
+        } finally {
+          await client.query("ROLLBACK").catch(() => undefined);
+          client.release();
+        }
+      },
+      holdersSql: async (query) => {
+        sqlSeen.length = 0;
+        const response = await recorded.HOLDERS(get(`/api/social/home/holders${query}`), testClient());
+        assert.equal(response.status, 200, await response.clone().text());
+        return [...sqlSeen];
+      },
       trades: (query, shown = true) => (shown ? all : hidden).TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
     });
@@ -322,7 +395,7 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
   }));
 
 test("old curve returns use stamped trades before the cutoff even after short-lived closes expire", { skip }, () =>
-  withFixture(async ({ admin, now, market }) => {
+  withFixture(async ({ admin, now, market, replica }) => {
     const returns = `${coin}&returns=1`;
     const first = now - 23 * DAY;
     const prior = now - 9 * DAY;
@@ -342,6 +415,7 @@ test("old curve returns use stamped trades before the cutoff even after short-li
     }
     const answer = await (await market(returns)).json();
     assert.deepEqual([answer.launch_usd, answer.open_7d_usd], ["0.01", "0.025"]);
+    assert.equal((await readPriceOpens(replica, ORBIT, now, 80_000))["7d"], "0.025", "the coin page's week opens on the same trade");
     assert.deepEqual([answer.change_launch_bps, answer.change_7d_bps], [40000, 10000]);
     await seedChainRead(admin, { activity: [
       { ...trade("buy", W.mayaB, 10, first), checkpoint: 40_014 },
@@ -403,7 +477,7 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: every holder carries its basis by the portfolio's rule; a holder is named only when its account shares its portfolio", { skip }, () =>
-  withFixture(async ({ admin, now, holders }) => {
+  withFixture(async ({ admin, now, holders, replica }) => {
     // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
     const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address" && holder.actor.address === W.anon).map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
@@ -424,6 +498,79 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
     const anon = byKey.get(W.anon)!;
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
+    // buys=1: every claim and buy at its own dollars. Maya paid $40 + $20 + $4; the whale's transfer in was not bought.
+    const bought = async () => Object.fromEntries((await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&buys=1`), "home-holders-page", "public, s-maxage=10"))
+      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.bought_usd, holder.first_buy_ms]]));
+    // Maya's first is her claim, two days ago; the whale's its buy (its later ones are past the watermark).
+    assert.deepEqual(await bought(), { [W.anon]: ["1500.00", now - 90 * MINUTE], maya: ["64.00", now - 2 * DAY], [W.leo]: [null, null] });
+    assert.ok(page.holders.every((holder) => !("bought_usd" in holder) && !("first_buy_ms" in holder)), "a reader that did not ask never sees them");
+    // Who shares is the primary's answer: a replica still showing Maya sharing after she withdrew publishes nothing of hers.
+    const noSharing: ReadableDatabase = { read: (text, values, rowMode) => (text === CONSENT_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
+    const mayaFrom = async (db: ReadableDatabase, primary: ReadableDatabase | (() => ReadableDatabase)) => (await readHomeHolders(db, ORBIT, 10, { nowMs: Date.now(), terms, hiddenKinds: [], buys: true, primary: typeof primary === "function" ? primary : () => primary }))
+      .holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    const withdrawn = await mayaFrom(replica, noSharing);
+    assert.deepEqual([withdrawn.basis_usd, withdrawn.average_entry_usd, withdrawn.bought_usd, withdrawn.first_buy_ms], [null, null, null, null]);
+    assert.deepEqual([(await mayaFrom(replica, replica)).bought_usd], ["64.00"]);
+    // The replica, which grouped her balance, naming other wallets than the primary (a link it has not seen) withholds her figures.
+    const lagging: ReadableDatabase = { read: (text, values, rowMode) => (text === ACCOUNT_WALLETS_SQL ? replica.read(text, [[], values?.[1]]) : replica.read(text, values, rowMode)) as never };
+    const mismatched = await mayaFrom(lagging, replica);
+    assert.deepEqual([mismatched.balance, mismatched.basis_usd, mismatched.bought_usd], ["1350000000000", null, null]);
+    // The primary failing withholds the accounts' figures; the page of balances still answers.
+    // It is observed: the consent read reports itself unavailable. A primary that cannot even be opened does the same.
+    const sources: string[] = [];
+    const info = console.info;
+    const metrics = process.env.MISSION_CONTROL_METRICS;
+    console.info = (line: unknown) => {
+      try {
+        const metric = JSON.parse(String(line)) as Record<string, unknown>;
+        if (metric.metric === "social.source") sources.push(`${String(metric.source)}:${String(metric.outcome)}`);
+      } catch { /* Not a metric line. */ }
+    };
+    process.env.MISSION_CONTROL_METRICS = "on";
+    try {
+      const down: ReadableDatabase = { read: () => Promise.reject(new Error("primary down")) };
+      const unreachable = await mayaFrom(replica, down);
+      assert.deepEqual([unreachable.balance, unreachable.basis_usd, unreachable.bought_usd], ["1350000000000", null, null]);
+      const unopened = await mayaFrom(replica, () => { throw new Error("no primary"); });
+      assert.deepEqual([unopened.balance, unopened.basis_usd, unopened.bought_usd], ["1350000000000", null, null]);
+    } finally {
+      console.info = info;
+      if (metrics === undefined) delete process.env.MISSION_CONTROL_METRICS;
+      else process.env.MISSION_CONTROL_METRICS = metrics;
+    }
+    assert.deepEqual(sources.filter((source) => source.startsWith("home_holders_consent")), ["home_holders_consent:unavailable", "home_holders_consent:unavailable"]);
+    // A claim paid by a commitment stamped at no dollars would read as free: unknown instead.
+    const freeRider = hex("bb07");
+    await seedChainRead(admin, {
+      activity: [
+        row("presale_commit", freeRider, now - 3 * HOUR, { checkpoint: 59_001, quote_amount: "1000000", usd_value: "0" }),
+        row("presale_claim", freeRider, now - 2 * HOUR, { checkpoint: 59_002, coin_amount: "25000000000", quote_refund: "0" }),
+      ],
+      coin_balances: [{ coin_type: ORBIT, owner: freeRider, balance: "25000000000", updated_checkpoint: 50_000 }],
+    });
+    assert.deepEqual((await bought())[freeRider], [null, null]);
+    // avg_buy=1: a claim counts at its commitments' dollars less the refund.
+    const claimer = hex("bb08");
+    await seedChainRead(admin, {
+      activity: [
+        row("presale_commit", claimer, now - 3 * HOUR, { checkpoint: 59_003, quote_amount: "2000000", usd_value: "2.00" }),
+        row("presale_claim", claimer, now - 2 * HOUR, { checkpoint: 59_004, coin_amount: "10000000000", quote_refund: "1000000" }),
+      ],
+      coin_balances: [{ coin_type: ORBIT, owner: claimer, balance: "10000000000", updated_checkpoint: 50_000 }],
+    });
+    const averages = async () => new Map((await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&avg_buy=1`), "home-holders-page", "public, s-maxage=10"))
+      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.average_buy_usd]));
+    const average = await averages();
+    assert.deepEqual([claimer, freeRider, "maya", W.leo].map((who) => average.get(who)), ["0.1", null, "0.04", null]);
+    // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
+    assert.deepEqual((await bought()).maya, [null, null]);
+    // Her average leaves that claim out, and still counts one her other wallet made since.
+    await seedChainRead(admin, { activity: [
+      row("presale_commit", W.mayaB, now - 90 * MINUTE, { checkpoint: 59_005, quote_amount: "4000000", usd_value: "4.00" }),
+      row("presale_claim", W.mayaB, now - 80 * MINUTE, { checkpoint: 59_006, coin_amount: "700000000000", quote_refund: "0" }),
+    ] });
+    assert.equal((await averages()).get("maya"), "0.0215384615385");
 
     // Kai: named in the feed, two wallets, portfolio not shared. Each wallet is its own unnamed holder with its own
     // figures; no answer sums them, names them or carries his why.
@@ -506,10 +653,68 @@ test("presale exits respect the wallet snapshot and the pool accounting cutoff",
       [lateWallet, A.maya, new Date(now + HOUR).toISOString()]);
     await seedChainRead(admin, { activity: [{ ...trade("sell", lateWallet, 1, now - HOUR), checkpoint: 57_010 }] });
     assert.equal((await read()).proceeds_usd, "10.00");
+    // A trade of the sale's coin counts even when its row does not name the sale.
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_009, presale_id: null }] });
+    assert.equal((await read()).proceeds_usd, "11.00");
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57012");
     await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_011, event_slot: 4_294_967_295 }] });
     const guarded = await read();
     assert.deepEqual([guarded.basis_usd, guarded.sold_atoms, guarded.proceeds_usd], [null, null, null]);
+  }));
+
+test("a holder reward costs nothing, and coins somebody sent stay out of the entry, the cost and the PnL", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [keeper, gifted] = [hex("cc02"), hex("cc03")];
+    const tokens = (count: number) => String(count * 1_000_000_000);
+    await launchCurve(admin, now, hex("de02"));
+    // $4 for 100 tokens, 25 paid as rewards, 10 sent by somebody: 135 held.
+    await seedChainRead(admin, {
+      activity: [onCurve(now - 8 * HOUR, "buy", keeper, 4, 57_002)],
+      coin_balances: [{ owner: keeper, count: 135 }, { owner: gifted, count: 10 }].map(({ owner, count }) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 })),
+    });
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id,meme_type,venue_type,pool_id,quote_type,created_checkpoint)
+      VALUES ('vault',$1,'cetus','pool',$2,1), ('other','0x9::other::OTHER','cetus','pool-2',$2,1)`, [CURVE, QUOTE]);
+    await admin.query("INSERT INTO blast_infra_fixture.vault_rounds VALUES ('round','vault',1), ('round-2','other',1)");
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES
+      ('round',1,'vault',$1,$2,0,57003,1,1,$4,'Paid',NULL), ('round-2',1,'other',$1,$3,0,57003,1,2,$4,'Paid',NULL)`, [keeper, tokens(25), tokens(900), now - 7 * HOUR]);
+    const read = async (extra: string) => (await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10${extra}`), "home-holders-page", "public, s-maxage=10")).holders;
+    const figures = (await read("&received=1")).map(({ basis_usd, basis_complete, average_entry_usd, received_atoms }) => [basis_usd, basis_complete, average_entry_usd, received_atoms]);
+    assert.deepEqual(figures, [["4.00", true, "0.032", tokens(10)], [null, true, null, tokens(10)]]);
+    assert.ok((await read("")).every((holder) => !("received_atoms" in holder)), "only a caller that asks gets the field");
+    // A reward the balances may hold and the ledger does not is no gift: the figures wait until the reads agree.
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES ('round',2,'vault',$1,$2,0,9000000,1,1,$3,'Paid',NULL)`, [keeper, tokens(25), now]);
+    const [late] = await read("&received=1");
+    assert.deepEqual([late!.basis_usd, late!.basis_complete, late!.received_atoms], [null, false, undefined]);
+  }));
+
+test("what a swap's route keeps is its fee, no sale, and a swap the wallet signed needs no other proof", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [routed, signed, split] = [hex("cc02"), hex("cc03"), hex("cc04")];
+    const at = now - 6 * HOUR;
+    const milli = (count: number) => String(count * 1_000_000);
+    await launchCurve(admin, now, hex("de02"));
+    await graduateCurve(admin);
+    // Every row read from balance changes is unclassified here, as one of a transaction the indexer cannot parse.
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57100");
+    const swap = (actor: string, checkpoint: number) => onCurve(at, "buy", actor, 4, checkpoint, { venue: "cetus" });
+    const leftover = (actor: string, checkpoint: number, kept: number) => offCurve(at, "sell", actor, 4, checkpoint, { venue: "other", coin_amount: milli(kept), usd_value: null });
+    await seedChainRead(admin, {
+      activity: [
+        // $4 for 100 tokens, 0.3 of them kept by the route.
+        swap(routed, 57_002), leftover(routed, 57_002, 300),
+        // A swap only its balance changes show, beside the pool's own $4 swap.
+        offCurve(at, "buy", signed, 4, 57_003),
+        // 40 of the 100 left the wallet: too many for a fee, so what they were sold for is not known.
+        swap(split, 57_004), leftover(split, 57_004, 40_000),
+      ],
+      coin_balances: [[routed, 99_700], [signed, 100_000], [split, 60_000]].map(([owner, count]) => ({ coin_type: CURVE, owner: String(owner), balance: milli(Number(count)), updated_checkpoint: 50_000 })),
+    });
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES (57003, 0, 3, $2, 'cetus', 'pool', $1, $3, 4000000, 4)", [CURVE, at, QUOTE]);
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&received=1`), "home-holders-page", "public, s-maxage=10");
+    const of = new Map(page.holders.map((holder) => [holder.actor.type === "address" ? holder.actor.address : "", [holder.basis_usd, holder.basis_complete, holder.received_atoms, holder.sold_atoms, holder.proceeds_usd]]));
+    assert.deepEqual(of.get(routed), ["4.00", true, "0", "0", "0.00"], "the whole price for the 99.7 that arrived");
+    assert.deepEqual(of.get(signed), ["4.00", true, "0", "0", "0.00"]);
+    assert.deepEqual(of.get(split), [null, false, undefined, null, null]);
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
@@ -545,7 +750,7 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [keeper]: ["4.00", true, "0.04", "0", "0.00"],
       maya: ["1.00", true, "0.04", tokens(25), "1.00"],
       [W.leo]: ["0.96", true, "0.04", "0", "0.00"], // his portfolio is private, so his wallet is unnamed, with its own figures
-      [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
+      [gifted]: [null, true, null, "0", "0.00"], // a transfer in: no cost to measure, and nothing sold
     };
     assert.deepEqual(await figures(), filling);
     const prices = async () => {
@@ -562,6 +767,22 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     };
     assert.equal("average_buy_usd" in await cached(), false);
     assert.equal((await cached("&avg_buy=1")).average_buy_usd, "0.04");
+    const buys = async (suffix: string, trading = true) => {
+      const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10${suffix}`, trading), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map(holder => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+        "bought_usd" in holder || "first_buy_ms" in holder ? [holder.bought_usd, holder.first_buy_ms] : "absent"]));
+    };
+    assert.deepEqual(await buys("&buys=1"), {
+      [trader]: ["10.00", now - 9 * HOUR], // a sale changes nothing bought
+      [keeper]: ["4.00", now - 8 * HOUR],
+      maya: ["2.00", now - 8 * HOUR], // bought on one wallet, sold from the other: one holder
+      [W.leo]: ["1.00", now - 7 * HOUR], // keeps his portfolio private: his figures, unnamed
+      [gifted]: ["0.00", null], // a transfer in was not bought
+    });
+    assert.ok(Object.values(await buys("")).every(value => value === "absent"), "a reader that did not ask never sees them");
+    assert.ok(Object.values(await buys("&buys=1", false)).every(value => Array.isArray(value) && value[0] === null && value[1] === null), "trading hidden: no buys");
+    assert.equal((await cached("&buys=1")).bought_usd, "2.00");
+    assert.equal("bought_usd" in await cached(), false, "the cache keeps the two shapes apart");
     assert.equal((await cached("&holder_wallet=1")).holder_wallet, W.mayaA);
     assert.equal("holder_wallet" in await cached(), false);
     const named = await cachedOk(await cachedHolders(plain + "&holder_wallet=1"));
@@ -574,9 +795,14 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     const before = await prices();
     assert.deepEqual([before[trader], before.maya, before[W.leo], before[gifted]], ["0.04", "0.04", "0.04", null]);
     await setBalance(trader, 175);
-    assert.equal((await figures())[trader]![2], null);
+    assert.equal((await figures())[trader]![2], "0.04", "25 tokens somebody sent change no figure");
     assert.equal((await prices())[trader], "0.04");
     await setBalance(trader, 150);
+    // What the wallet proved it paid, fee included, comes before the swap's own price, as in the portfolio.
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_settlements
+      SELECT checkpoint, tx_slot, event_slot, part, quote_type, 5000000, 5 FROM blast_infra_fixture.activity WHERE checkpoint = 57002`);
+    assert.deepEqual((await figures())[keeper], ["5.00", true, "0.05", "0", "0.00"]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements");
     const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&avg_buy=1`, false), "home-holders-page", "public, s-maxage=10");
     assert.ok(tradesHidden.holders.every(holder => holder.average_buy_usd === null));
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
@@ -612,6 +838,10 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.deepEqual((await figures())[keeper], unknown);
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - HOUR), A.maya]);
     assert.equal((await prices()).maya, null, "the buy predates public sharing");
+    assert.deepEqual((await buys("&buys=1")).maya, [null, null], "so does what she paid");
+    // A buy stamped at no dollars is taken for unpriced, as the average buy takes it.
+    await seedChainRead(admin, { activity: [onCurve(now - 3 * HOUR, "buy", gifted, 1, 57_014, { usd_value: "0" })] });
+    assert.deepEqual((await buys("&buys=1"))[gifted], [null, null]);
     // A trade the indexer could not resolve.
     await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
     assert.deepEqual((await figures()).maya, unknown);
@@ -645,24 +875,6 @@ test("parity: a named holder's why is its latest active why on its own post abou
     const whyOf = new Map(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.why]));
     // Maya's newest. Leo keeps his portfolio private, so his wallet is unnamed and carries no why: his why would name it.
     assert.deepEqual([...whyOf], [[W.anon, null], ["maya", "Adding on the breakout"], [W.leo, null]]);
-    // Without why=1 the three fields never appear, so a tab from before this change parses the row unchanged.
-    assert.ok(page.holders.every((holder) => !("why_entry_id" in holder)));
-    // With why=1 the row also answers the post the why is on, when it was written and that post's rockets,
-    // so a reader can open and rocket the thesis it is showing. A key that is not 'rocket' is not a rocket.
-    await admin.query(
-      "INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1, $2, 'rocket'), ($1, $3, 'rocket'), ($4, $2, 'fire')",
-      [entry(mayaBuy!), A.leo, A.maya, entry(leoBuy!)],
-    );
-    const asked = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
-    const rowOf = new Map(asked.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder]));
-    const maya = rowOf.get("maya")!;
-    assert.equal(maya.why_entry_id, entry(mayaBuy!));
-    assert.equal(maya.why_rockets, 2);
-    assert.ok(typeof maya.why_at_ms === "number" && maya.why_at_ms > 0, "a why carries when it was written");
-    assert.equal(rowOf.get(W.leo)!.why_rockets, null, "an unnamed wallet has no why, so no rockets");
-    // A holder with no why answers all three as null, never a 0 that would read as "nobody rocketed it".
-    const anon = rowOf.get(W.anon)!;
-    assert.deepEqual([anon.why, anon.why_entry_id, anon.why_at_ms, anon.why_rockets], [null, null, null, null]);
     // While trading is hidden, a why on a trade is no thesis: maya's commit why is the line.
     const hiddenPage = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`, false), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(hiddenPage.holders.map((holder) => holder.why), [null, "Early to the team", null]);
@@ -688,6 +900,7 @@ test("gap 7: big trades are the span's trades of at least $1,000; my swaps are e
     assert.equal(own.min_usd, null);
     assert.equal((await mine(null, span)).status, 401);
   }));
+
 
 test("creator=1: a sale creator's trades at any size but dust, newest first, cut at the cap and said so", { skip }, () =>
   withFixture(async ({ admin, now, trades }) => {
@@ -718,12 +931,14 @@ test("creator=1: a sale creator's trades at any size but dust, newest first, cut
     assert.deepEqual([rest.trades.map((row) => row.usd), rest.truncated], [["400.00", "3.00"], false], "an earlier to_ms reads on");
   }));
 
-test("creator=1: a curve coin answers its launcher's trades, filling or graduated; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
+test("creator=1: a curve coin answers its dev's trades, the launcher's until the fee cap moves; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
   withFixture(async ({ admin, now, trades }) => {
     const launcher = hex("de02");
     const claimer = hex("de03");
     await launchCurve(admin, now, launcher, claimer);
-    await seedChainRead(admin, { activity: [onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
+    // The launcher sent the coins of its buy on: the row its balances left is no sale of the dev's.
+    const sentOn = { ...onCurve(now - HOUR, "buy", launcher, 20, 57_000), kind: "trade_sell", event_slot: 4_294_967_295, part: 1, venue: "other", usd_value: null };
+    await seedChainRead(admin, { activity: [sentOn, onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
     const span = `&from_ms=${now - DAY}&to_ms=${now}&creator=1`;
     const sides = async (coinType: string) => (await ok<HomeChartTradesPage>(await trades(`?coin=${encodeURIComponent(coinType)}${span}`), "home-chart-trades-page")).trades.map((row) => [row.side, row.usd]);
     const launched = [["sell", "15.00"], ["buy", "20.00"]];
@@ -731,13 +946,16 @@ test("creator=1: a curve coin answers its launcher's trades, filling or graduate
     await graduateCurve(admin);
     assert.deepEqual(await sides(CURVE), launched);
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [claimer, CURVE]);
-    assert.deepEqual(await sides(CURVE), [["buy", "9.00"]], "fee cap transfer changes the Dev markers");
+    assert.deepEqual(await sides(CURVE), [["buy", "9.00"]], "the markers follow the fee cap to its new owner");
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',NULL) WHERE coin_type=$1", [CURVE]);
-    assert.deepEqual(await sides(CURVE), [], "no address owner means no Dev");
-    assert.deepEqual(await sides(trackedPoolCoins()[0]!.coinType), []);
+    assert.deepEqual(await sides(CURVE), [], "a cap no wallet owns leaves no dev");
+    const tracked = trackedPoolCoins()[0]!.coinType;
+    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)`, [tracked, launcher, trackedPoolCoins()[0]!.poolKey, now - DAY]);
+    await seedChainRead(admin, { activity: [{ ...onCurve(now - HOUR, "buy", launcher, 30, 57_004), coin_type: tracked, venue: "cetus" }] });
+    assert.deepEqual(await sides(tracked), [], "partial pool history cannot identify creator trades from metadata");
     assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
   }));
-
 
 test("Home keeps market and holder data when its runtime terms source is unavailable", { skip }, async (t) => {
   installRuntimeConfig();
@@ -757,8 +975,8 @@ test("Home keeps market and holder data when its runtime terms source is unavail
   }, readHomeTerms);
 });
 
-/* A cache hit answers with what is LEFT of the entry's ten seconds, so the edge and this cache expire
-   together. That number counts down, which is why this matches the header's shape, not a fixed 10. */
+/* A cache hit answers with what is left of the entry's ten seconds, so its s-maxage counts down
+   and this matches the header's shape rather than a fixed 10. */
 async function cachedOk(response: Response): Promise<HomeHoldersPage> {
   const body: unknown = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
@@ -767,26 +985,113 @@ async function cachedOk(response: Response): Promise<HomeHoldersPage> {
   return body as HomeHoldersPage;
 }
 
-test("the holders cache keeps why=1 and a plain read apart, so neither answer reaches the other's caller", { skip }, () =>
-  withFixture(async ({ admin, activity, cachedHolders }) => {
+test("why=1 answers each thesis's post, age and rockets, and never reaches a caller that did not ask", { skip }, () =>
+  withFixture(async ({ admin, activity, holders, cachedHolders }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [, , mayaBuy, , , leoBuy] = activity;
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)",
+      [uuid(0xd0), entry(mayaBuy!), A.maya, "Adding on the breakout", uuid(0xd1), entry(leoBuy!), A.leo, "Leo's case"]);
+    /* Two rockets on maya's post and a fire that is not one, so the count is of rockets and not of
+       reactions. Leo's post has none, which must read as 0 rather than null: he has a why. He shares his
+       portfolio here, so his holder row is named and carries it. */
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.leo]);
+    await admin.query("INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1,$2,'rocket'),($1,$3,'rocket'),($1,$2,'fire')",
+      [entry(mayaBuy!), A.maya, A.leo]);
+    const byName = (page: HomeHoldersPage, callsign: string) =>
+      page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === callsign)!;
+
+    const asked = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(byName(asked, "maya").why_entry_id, entry(mayaBuy!));
+    assert.equal(byName(asked, "maya").why_rockets, 2, "rockets only, not every reaction");
+    assert.equal(typeof byName(asked, "maya").why_at_ms, "number");
+    assert.equal(byName(asked, "leo").why_rockets, 0, "a why nobody reacted to is 0, not null");
+    /* The anonymous wallet has no account and so no why: all three null, never absent, because the
+       caller asked and a missing key would be indistinguishable from the read having failed. */
+    const anon = asked.holders.find((holder) => holder.actor.type === "address")!;
+    assert.deepEqual([anon.why_entry_id, anon.why_at_ms, anon.why_rockets], [null, null, null]);
+
+    /* A caller that did not ask gets no such keys at all. Absent, not null: the holder schema is
+       strict, so an older tab refuses the whole page over a key it does not know. */
+    const plain = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(plain.holders.every((holder) => !("why_entry_id" in holder)), true);
+    assert.equal(byName(plain, "maya").why, "Adding on the breakout", "the text is answered either way");
+
+    /* And the cache keeps them apart. Plain first, then why=1 on the same instance inside the
+       window: a key without `why` would hand the second caller the first answer. */
+    assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
+    assert.equal(byName(await cachedOk(await cachedHolders(`${coin}&limit=10&why=1`)), "maya").why_entry_id, entry(mayaBuy!));
+    assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
+  }));
+
+test("a plain holders read never sends the reaction-counting statement to the database", { skip }, () =>
+  withFixture(async ({ admin, activity, holdersSql, scansOf }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
     const [, , mayaBuy] = activity;
-    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)", [uuid(0xd0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
-    const whyOf = (page: HomeHoldersPage) => page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
-    /* Plain first, then why=1 on the same instance inside the window. A key without `why` would hand
-       the second caller the first answer, and the thesis could not be opened or rocketed. */
-    const plain = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10`)));
-    assert.equal("why_entry_id" in plain, false, "a reader that did not ask gets no new fields");
-    const asked = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10&why=1`)));
-    assert.equal(asked.why_entry_id, entry(mayaBuy!), "why=1 is answered in full even behind a warm plain entry");
-    /* And back the other way: the cached why=1 answer must never reach a tab that did not ask, because
-       a holder parses strictly and one unknown field makes that tab refuse the whole page. */
-    const again = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10`)));
-    assert.equal("why_entry_id" in again, false, "the why=1 answer never leaks back to a plain read");
-    /* exits and why are independent keys, so asking for both is its own entry, not either one's. */
-    const both = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10&exits=1&why=1`)));
-    assert.equal(both.why_entry_id, entry(mayaBuy!));
-    assert.equal("sold_atoms" in both, true, "exits=1 still answers what the holder sold");
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)",
+      [uuid(0xe0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
+
+    /* The point of two shapes is which statement runs, and that is invisible in the response. This
+       is the assertion that fails if the read stops choosing: replacing the
+       `context.why === true ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL` expression in
+       `readHomeHolders` with the flagged shape alone left every other test in both suites
+       passing. Named rather than cited by line, because a line number is how the comment this
+       replaces went stale within the hour. */
+    const plain = await holdersSql(`${coin}&limit=10`);
+    const asked = await holdersSql(`${coin}&limit=10&why=1`);
+    const textOf = (statements: readonly { sql: string }[]) => statements.map((statement) => statement.sql);
+    const plainSql = textOf(plain);
+    const askedSql = textOf(asked);
+
+    /* Set difference against the two constants, not a search for "social_reactions": a count moved
+       behind a view whose text does not name the table would slip past a substring check, and so
+       would a second statement added alongside. The two reads must differ in exactly one
+       statement, and it must be these two. */
+    assert.equal(askedSql.length, plainSql.length, "why=1 added or dropped a statement");
+    assert.deepEqual(plainSql.filter((sql) => !askedSql.includes(sql)), [HOLDER_WHYS_PLAIN_SQL],
+      "the plain read did not send HOLDER_WHYS_PLAIN_SQL, or sent something else alongside it");
+    assert.deepEqual(askedSql.filter((sql) => !plainSql.includes(sql)), [HOLDER_WHYS_SQL],
+      "the why=1 read did not send HOLDER_WHYS_SQL, or sent something else alongside it");
+
+    /*
+     * The assertion that holds the claim, and the only one that survives an author who does not
+     * spell the table the way this test does. The set difference above pins *which constant ran*
+     * and cannot see what the constant does, since editing a constant moves both sides at once.
+     * Reading the SQL text missed an upper-cased name; reading the plan missed a function body and
+     * dynamic SQL. Running the statements and asking the server what they scanned misses none of
+     * those, because by then the table has been read or it has not.
+     */
+    assert.equal(await scansOf(plain, "social_reactions"), 0,
+      `a plain holders read scanned social_reactions:\n${plainSql.join("\n---\n")}`);
+    /* The positive control. Without it a `scansOf` that silently returned 0 -- a renamed stat
+       view, a relation spelled differently -- would make the assertion above unfalsifiable. */
+    assert.ok(await scansOf(asked, "social_reactions") > 0,
+      "why=1 did not scan social_reactions, so the check above proves nothing");
+
+    /* The count belongs outside the DISTINCT ON, or it runs once per candidate thesis instead of
+       once per answered holder. Position, not the outer wrapper: the regex this replaces matched
+       as long as a wrapper existed, so moving the count back inside and keeping the wrapper passed
+       it -- which is not what its message claimed. */
+    assert.ok(HOLDER_WHYS_SQL.indexOf("social_reactions") < HOLDER_WHYS_SQL.indexOf("DISTINCT ON"),
+      "the rockets count moved back inside the DISTINCT ON");
+  }));
+
+test("a holder's rockets are its newest thesis's, not an older post's", { skip }, () =>
+  withFixture(async ({ admin, activity, holders }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [mayaCommit, , mayaBuy] = activity;
+    /* Older post, two rockets; newer post, one. The answer must be the newer post and its own
+       count -- a join that counted across a holder's posts would say three, and a count bound to
+       the wrong row would say two. */
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text, created_at) VALUES ($1,$2,$3,$4, now() - interval '1 hour'), ($5,$6,$7,$8, now())",
+      [uuid(0xe1), entry(mayaCommit!), A.maya, "Early to the team", uuid(0xe2), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
+    await admin.query("INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1,$2,'rocket'),($1,$3,'rocket'),($4,$2,'rocket')",
+      [entry(mayaCommit!), A.maya, A.leo, entry(mayaBuy!)]);
+
+    const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
+    const maya = page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    assert.equal(maya.why, "Adding on the breakout");
+    assert.equal(maya.why_entry_id, entry(mayaBuy!));
+    assert.equal(maya.why_rockets, 1, "the count must be the newest thesis's own, not summed across posts");
   }));
 
 test("coin insights count distinct first-day buyers and rank every wallet even after a complete exit", { skip }, () =>
@@ -865,6 +1170,19 @@ test("public trader totals include live holdings and omit missing costs, unclass
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57001");
     assert.deepEqual(await read(), []);
   }, terms, Date.UTC(2026, 0, 15, 12)));
+
+test("General scanner resolves Blast coin and pool identities through the replica", { skip }, () =>
+  withFixture(async ({ replica, now }) => {
+    const { scannerMarket } = await import("../telegram/scanner/market.ts");
+    for (const key of [ORBIT, POOL_ID, ORBIT_ID]) {
+      const coin = await scannerMarket(replica, key, now);
+      assert.equal(coin?.type, ORBIT);
+      assert.equal(coin?.market.windows["24h"].buys, 5);
+      assert.equal(coin?.market.windows["24h"].sells, 1);
+    }
+    assert.equal(await scannerMarket(replica, QUOTE, now), null);
+  }),
+);
 
 test("all_traders ranks a wallet that traded before its account was named on its own, unnamed; past the row cap nothing is ranked", { skip }, () =>
   withFixture(async ({ admin, now, holders }) => {

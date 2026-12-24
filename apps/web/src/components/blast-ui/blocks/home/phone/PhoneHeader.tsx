@@ -30,7 +30,7 @@ export type PhoneHeaderProps = Readonly<{
   barRef?: Ref<HTMLElement>;
   /** A page's way back, after the helmet (`PageBack`). */
   lead?: ReactNode;
-  /** The 24h strip. It has its own row under the bar on every page and scrolls away with the page; without it there is no row. */
+  /** The live strip. It has its own row under the bar on every page and scrolls away with the page; without it there is no row. */
   ticker?: ReactNode;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
@@ -47,7 +47,7 @@ export type PhoneHeaderProps = Readonly<{
 /**
  * The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home, a page's
  * way back (`lead`), and the wallet button with today's move when signed in, or Sign in for guests.
- * Nothing sits between them but a service warning (Jose, 2026-12-23): the 24h strip has its own
+ * Nothing sits between them but a service warning (Jose, 2026-12-23): the live strip has its own
  * row below. Notifications sit in the tab bar's profile menu (`PhoneProfileMenu`), not here
  * (Jose, 2026-12-11).
  */

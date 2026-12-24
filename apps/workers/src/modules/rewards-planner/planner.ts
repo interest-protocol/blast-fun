@@ -11,7 +11,8 @@ import { objectIdSchema } from "#workers/lib/validation.ts";
 import { answerEvery, type AddressIdentity, type CheckIdentities } from "#workers/modules/reward-plan/beneficiaries.ts";
 import { completeCut, MissingRewardHistory, requireRewardCut } from "#workers/modules/reward-plan/evidence.ts";
 import { PAGE_SIZE, CLAIM_WINDOW_MS, frozenSchema, hasHolderAllocation, json, planCommitment, type Cut, type Frozen, type Plan } from "#workers/modules/reward-plan/plan.ts";
-import { DAY_MS, MAX_POSITIVE_LEAVES, gasReserveFits, meetsPayoutMinimum, minimumWeight } from "./economics.ts";
+import { DAY_MS, MAX_POSITIVE_LEAVES, gasReserveFits, minimumWeight } from "./economics.ts";
+import { canPublish, meetsPayoutMinimum, MINIMUM_PAYOUT_USD, payoutDue } from "#workers/modules/reward-plan/budget.ts";
 import { historicalFunds, historicalTreasury, nativeEvent } from "./history.ts";
 
 export type PlannerSettings = Readonly<{
@@ -20,15 +21,13 @@ export type PlannerSettings = Readonly<{
   maxAgeMs: number;
   maxConfidenceBps: number;
   exclusions: readonly string[];
-  noMinimumVaults: readonly string[];
-  catchUpAtMs: string | null;
 }>;
 type Holder = { owner: string; weight: string; start_checkpoint: string; start_digest: string; end_checkpoint: string; end_digest: string };
 type Vault = { vault_id: string; origin_id: string; origin_kind: string; meme_type: string; quote_type: string; pool_id: string; next_round: string; created_timestamp_ms: string; created_checkpoint: string };
 
 async function boundary(tx: TransactionContext, timestamp: string): Promise<Cut> {
   const { rows } = await tx.read<{ checkpoint: string; digest: string; timestamp_ms: string }>(
-    "SELECT checkpoint::text,digest,timestamp_ms::text FROM chain_read_v1.checkpoint_headers WHERE timestamp_ms<=$1 ORDER BY timestamp_ms DESC,checkpoint DESC LIMIT 1", [timestamp]);
+    "SELECT checkpoint::text,digest,timestamp_ms::text FROM chain_read_v1.checkpoint_headers h WHERE h.timestamp_ms<=$1 ORDER BY h.timestamp_ms DESC,h.checkpoint DESC LIMIT 1", [timestamp]);
   const row = rows[0];
   if (!row) throw new MissingRewardHistory("daily-boundary");
   return { checkpoint: row.checkpoint, digest: row.digest, timestampMs: row.timestamp_ms };
@@ -46,7 +45,6 @@ async function price(tx: TransactionContext, settings: PlannerSettings, coin: st
   return { numerator: numerator.toString(), denominator: denominator.toString(), evidence: value.data };
 }
 
-const MINIMUM_PAYOUT_USD = 100;
 const MINIMUM_HOLDING_USD = 10;
 const LEGACY_MINIMUM_HOLDING_USD = 5;
 
@@ -57,24 +55,29 @@ async function holderEconomics(
   end: Cut,
   endMs: string,
   funds: { meme: bigint; quote: bigint },
-  noMinimum: boolean,
+  startMs: string,
 ) {
-  if (noMinimum) {
-    const hasFunds = funds.meme > 0n || funds.quote > 0n;
-    const memePrice = hasFunds ? await price(tx, settings, vault.meme_type, end, endMs) : null;
-    return { reserve: 0n, gasReserveBps: 0, quotePrice: null, memePrice, canPayHolders: memePrice !== null };
-  }
-
+  // Before the first payout, start with the first daily window under this policy.
+  // Only a funded period resets the clock. Never derive it from a worker's wall clock.
+  const { rows } = await tx.read<{ anchor: string | null }>(
+    `SELECT coalesce(
+       (SELECT max(d.end_ms)::text FROM vault_reward_periods d
+        WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=$2
+          AND d.status='funded' AND d.end_ms<=$3),
+       (SELECT p.inputs->>'payoutAnchorMs' FROM vault_reward_periods d JOIN vault_reward_plans p USING(period_id)
+        WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=$2
+          AND d.status='skipped' AND d.end_ms=$3)
+     ) AS anchor`,
+    [settings.fingerprint, vault.vault_id, startMs]);
+  const payoutAnchorMs = rows[0]?.anchor ?? startMs;
   const { gasReserveBps } = settings;
   const reserve = funds.quote * BigInt(gasReserveBps) / 10000n;
   const quote = funds.quote - reserve;
-  const quotePrice = quote === 0n ? null : await price(tx, settings, vault.quote_type, end, endMs);
-  const quoteMeetsMinimum = meetsPayoutMinimum(quote, quotePrice, MINIMUM_PAYOUT_USD);
-  const memePrice = quote > 0n && (funds.meme > 0n || quoteMeetsMinimum)
-    ? await price(tx, settings, vault.meme_type, end, endMs, !quoteMeetsMinimum)
-    : null;
-  const canPayHolders = memePrice !== null && meetsPayoutMinimum(quote, quotePrice, MINIMUM_PAYOUT_USD, funds.meme, memePrice);
-  return { reserve, gasReserveBps, quotePrice, memePrice, canPayHolders };
+  const quotePrice = quote === 0n ? null : await price(tx, settings, vault.quote_type, end, endMs, true);
+  // Even a Quote-only round needs the Meme price for the holding minimum.
+  const memePrice = funds.meme > 0n || quote > 0n ? await price(tx, settings, vault.meme_type, end, endMs, true) : null;
+  return { reserve: reserve.toString(), gasReserveBps, quotePrice, memePrice, payoutAnchorMs, endMs,
+    grossMeme: funds.meme.toString(), grossQuote: funds.quote.toString() };
 }
 
 async function launchTeamWallets(tx: TransactionContext, deployment: BlastDeployment, vault: Vault, cut: Cut): Promise<string[]> {
@@ -139,25 +142,18 @@ async function reservationsAtCut(tx: TransactionContext, fingerprint: string, va
 export async function discoverPeriods(pool: Pool, settings: PlannerSettings, limit: number): Promise<void> {
   await withTransaction(pool, async (tx) => {
     const cut = await completeCut(tx, settings.fingerprint);
-    // The catch-up can cover an already skipped window. Its fixed end makes discovery idempotent
-    // and becomes the anchor for the next daily window.
     const { rows } = await tx.read<{ vault_id: string; start_ms: string; end_ms: string }>(
-      `SELECT v.vault_id,(next.end_ms-$6::numeric)::text AS start_ms,next.end_ms::text
+      `SELECT v.vault_id,history.last_end::text AS start_ms,(history.last_end+$4::numeric)::text AS end_ms
        FROM chain_read_v1.vaults v
        CROSS JOIN LATERAL (
          SELECT coalesce(max(d.end_ms),v.created_timestamp_ms) AS last_end
          FROM vault_reward_periods d
          WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=v.vault_id
        ) history
-       CROSS JOIN LATERAL (
-         SELECT CASE WHEN v.vault_id=ANY($4::text[]) AND history.last_end<$5::numeric
-                      AND v.created_timestamp_ms<=$5::numeric-$6::numeric THEN $5::numeric
-                     ELSE history.last_end+$6::numeric END AS end_ms
-       ) next
-       WHERE next.end_ms<=$2
+       WHERE history.last_end+$4::numeric<=$2
        AND NOT EXISTS(SELECT 1 FROM vault_reward_periods d WHERE d.network='mainnet' AND d.deployment_fingerprint=$1 AND d.vault_id=v.vault_id AND d.status NOT IN ('funded','skipped'))
        ORDER BY v.created_timestamp_ms,v.vault_id LIMIT $3`,
-      [settings.fingerprint, cut.timestampMs, limit, settings.noMinimumVaults, settings.catchUpAtMs, DAY_MS.toString()]);
+      [settings.fingerprint, cut.timestampMs, limit, DAY_MS.toString()]);
     for (const v of rows) {
       await tx.forModule("rewards-planner").write("vault_reward_periods",
         `INSERT INTO vault_reward_periods(period_id,network,deployment_fingerprint,vault_id,start_ms,end_ms,status)
@@ -192,14 +188,14 @@ export async function freezePeriod(pool: Pool, deployment: BlastDeployment, sett
     const { rows: previous } = await tx.read<{ end_checkpoint: string }>("SELECT end_checkpoint::text FROM chain_read_v1.vault_rounds WHERE vault_id=$1 ORDER BY number DESC LIMIT 1", [vault.vault_id]);
     const roundStart = previous[0]?.end_checkpoint ?? start.checkpoint;
     if (BigInt(roundStart) >= BigInt(end.checkpoint)) throw new MissingRewardHistory("round-overlap");
-    const noMinimum = settings.noMinimumVaults.includes(vault.vault_id);
-    if (noMinimum && BigInt(roundStart) > BigInt(start.checkpoint)) throw new MissingRewardHistory("holder-window-overlap");
-    const { reserve, gasReserveBps, quotePrice, memePrice, canPayHolders } = await holderEconomics(tx, settings, vault, end, period.end_ms, funds, noMinimum);
-    const holderExclusions = canPayHolders ? await excludedHolders(tx, deployment, vault, end) : [];
+    if (BigInt(roundStart) > BigInt(start.checkpoint)) throw new MissingRewardHistory("holder-window-overlap");
+    const budget = await holderEconomics(tx, settings, vault, end, period.end_ms, funds, period.start_ms);
+    const holderExclusions = payoutDue(budget) ? await excludedHolders(tx, deployment, vault, end) : [];
     const exclusions = [...new Set([...settings.exclusions, ...holderExclusions, ...policy.destinations, vault.vault_id, vault.origin_id, vault.pool_id])].sort();
     exclusions.forEach((value) => objectIdSchema.parse(value));
     const frozen = frozenSchema.parse({ network: "mainnet", fingerprint: settings.fingerprint, vaultId: vault.vault_id, memeType: vault.meme_type, quoteType: vault.quote_type, poolId: vault.pool_id, originId: vault.origin_id, number: vault.next_round,
-      startMs: period.start_ms, endMs: period.end_ms, start, end, roundStart, treasury: policy.treasury, exclusions, memePrice, quotePrice, grossMeme: funds.meme.toString(), grossQuote: funds.quote.toString(), reserve: reserve.toString(), gasReserveBps, claimWindowMs: CLAIM_WINDOW_MS, globalWeight: "0", qualifiers: 0, sourceEvidence: funds.evidence, payoutPolicy: noMinimum ? "no-minimum" : "combined-value-to-holders",
+      ...budget, startMs: period.start_ms, start, end, roundStart, treasury: policy.treasury, exclusions,
+      claimWindowMs: CLAIM_WINDOW_MS, globalWeight: "0", qualifiers: 0, sourceEvidence: funds.evidence, payoutPolicy: "weekly-or-usd",
       holderMinimumUsd: MINIMUM_HOLDING_USD });
     const planId = randomUUID();
     await tx.forModule("rewards-planner").write("vault_reward_plans", "INSERT INTO vault_reward_plans(plan_id,period_id,number,stage,inputs) VALUES($1,$2,$3,'qualifying',$4)", [planId, periodId, frozen.number, json(frozen)]);
@@ -235,9 +231,10 @@ function rewardFloor(f: Frozen): bigint {
 }
 
 function meetsHolderBudget(f: Frozen, minimumUsd: number): boolean {
-  if (f.memePrice === null) return false;
+  if (f.payoutPolicy === "weekly-or-usd") return payoutDue(f);
+  if (f.memePrice === null || f.payoutPolicy === "no-minimum") return false;
   const quote = BigInt(f.grossQuote) - BigInt(f.reserve);
-  if (f.payoutPolicy === "no-minimum") return BigInt(f.grossMeme) > 0n || quote > 0n;
+  if (quote <= 0n) return false;
   const meme = f.payoutPolicy === "combined-value-to-holders" ? BigInt(f.grossMeme) : 0n;
   return meetsPayoutMinimum(quote, f.quotePrice, minimumUsd, meme, f.memePrice);
 }
@@ -267,7 +264,7 @@ export async function retrySkippedPeriod(pool: Pool, fingerprint: string, vaultI
     if (!plan) throw new Error("No latest, untouched low-budget reward plan matches this period.");
     const f = frozenSchema.parse(plan.inputs);
     if (f.fingerprint !== fingerprint || f.vaultId !== vaultId) throw new Error("The frozen plan does not match the vault and deployment.");
-    const updated = { ...f, payoutPolicy: "combined-value-to-holders" } as const;
+    const updated = { ...f, payoutPolicy: "weekly-or-usd", payoutAnchorMs: f.startMs } as const;
     if (f.payoutPolicy !== "both-assets-to-holders" || holderQuoteBudget(f) !== null || holderQuoteBudget(updated) === null) {
       throw new Error("The frozen budget does not qualify for a combined-value retry.");
     }
@@ -396,6 +393,7 @@ export async function allocatePage(pool: Pool, planId: string): Promise<boolean>
     if (BigInt(index + allocations.length) > MAX_POSITIVE_LEAVES) throw new Error("Reward allocations exceed the contract leaf cap.");
     for (const a of allocations) await tx.forModule("rewards-planner").write("vault_reward_allocations", "INSERT INTO vault_reward_allocations(plan_id,leaf_index,beneficiary,meme_amount,quote_amount) VALUES($1,$2,$3,$4,$5)", [planId, index++, a.beneficiary, a.memeAmount.toString(), a.quoteAmount.toString()]);
     let stage = complete ? "proofs" : "allocating";
+    let reserve = f.reserve;
     if (complete) {
       const { rows: amounts } = await tx.read<{ meme: string; quote: string }>("SELECT coalesce(sum(meme_amount),0)::text AS meme,coalesce(sum(quote_amount),0)::text AS quote FROM vault_reward_allocations WHERE plan_id=$1", [planId]);
       const { meme, quote } = amounts[0]!;
@@ -403,10 +401,12 @@ export async function allocatePage(pool: Pool, planId: string): Promise<boolean>
         stage = "skipped";
         await skipPeriod(tx, plan.period_id, "low-budget");
       } else if (!gasReserveFits(BigInt(f.reserve), BigInt(quote))) {
-        throw new Error("Reward gas reserve exceeds a tenth of allocated holder Quote.");
+        // Per-holder rounding can shrink a small payout below the original reserve cap.
+        // Leave the excess in the vault without changing any allocated leaf.
+        reserve = (BigInt(quote) / 10n).toString();
       }
     }
-    await tx.forModule("rewards-planner").write("vault_reward_plans", "UPDATE vault_reward_plans SET inputs=$2,stage=$3 WHERE plan_id=$1", [planId, json({ ...f, reserve: stage === "skipped" ? "0" : f.reserve, allocationCursor: last }), stage]);
+    await tx.forModule("rewards-planner").write("vault_reward_plans", "UPDATE vault_reward_plans SET inputs=$2,stage=$3 WHERE plan_id=$1", [planId, json({ ...f, reserve: stage === "skipped" ? "0" : reserve, allocationCursor: last }), stage]);
     return complete;
   }, { isolationLevel: "REPEATABLE READ", retry: true });
 }
@@ -420,7 +420,7 @@ export async function reservePlan(pool: Pool, deployment: BlastDeployment, planI
     const f = frozenSchema.parse(p.inputs);
     const manifest = validateRewardManifestSummary(p.manifest as Parameters<typeof validateRewardManifestSummary>[0]);
     if (!hasHolderAllocation(f.payoutPolicy, manifest.memeAmount, manifest.quoteAmount)) throw new Error("Reward reservation requires a holder Quote payout.");
-    if (!f.payoutPolicy) throw new MissingRewardHistory("reward-payout-policy-cutover");
+    if (!canPublish(f)) throw new MissingRewardHistory("reward-payout-policy-cutover");
     await tx.read("SELECT period_id FROM vault_reward_periods WHERE period_id=$1 FOR UPDATE", [p.period_id]);
     await tx.read("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`${f.fingerprint}:${f.vaultId}`]);
     const unfunded = await tx.read("SELECT p.plan_id FROM vault_reward_plans p JOIN vault_reward_periods d USING(period_id) WHERE d.deployment_fingerprint=$1 AND d.vault_id=$2 AND p.plan_id<>$3 AND p.stage IN ('reserved','scheduled') LIMIT 1", [f.fingerprint, f.vaultId, planId]);

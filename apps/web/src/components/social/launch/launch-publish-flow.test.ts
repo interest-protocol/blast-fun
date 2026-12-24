@@ -54,6 +54,28 @@ test("a new device verifies the owning draft’s creation digest without prepari
   assert.deepEqual(await launchReceipt(checkpoint({ ...saved, digest: "invalid" }), progress), { launchId });
 });
 
+test("a launch signed here that landed is found after another device replaced it", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const replacement = TransactionDataBuilder.getDigestFromBytes(Uint8Array.of(4, 5, 6));
+  const client = { core: { async getTransaction({ digest: asked }: { digest: string }) {
+    if (asked !== digest) throw new TransactionError("notFound", asked);
+    return { $kind: "Transaction", Transaction: {
+      digest,
+      effects: { status: { success: true }, changedObjects: [{
+        idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+      }] },
+      objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+    } };
+  } } } as unknown as ClientWithCoreApi;
+  const saved = JSON.stringify({ version: 1, transactions: { create_launch: { digest, package: pkg, bytes: toBase64(bytes) } } });
+  const storage = { getItem: () => saved, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  assert.deepEqual(await launchReceipt(input, { creator: CREATOR, create_launch: { digest: replacement, package: pkg } }), { launchId });
+});
+
 /** A transaction already resolved by the server: only its gas budget matters here. */
 function planned(budget: bigint | null): Transaction {
   const transaction = new Transaction();

@@ -1,4 +1,3 @@
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
   SOCIAL_DRAFT_COVER_PATH,
@@ -17,14 +16,16 @@ import { z } from "zod";
 import { bluefinDraftIssue, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusDraftIssue, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 import { isValidStructTag, isValidSuiObjectId, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, createQuotes, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateFeePolicy, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -40,10 +41,11 @@ import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/soc
 import { CREATE_LOGO_FOLDER, CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
 import { DraftShapeError, parseDraft, sameDraft } from "@blast/core/modules/social/create/model.ts";
 import { createIssues, presaleArgs } from "@blast/core/modules/social/create/presale-args.ts";
+import { addTreasuryPayment, shortOfSui } from "@blast/server/modules/social/promotions/payment.ts";
 import { deleteDraft, draftDetailColumns, parseDraftPage, readDraft, readDraftPage, recordDraftPublished, saveDraft, setDraftCover, setDraftLogo, type DraftRow } from "@blast/server/modules/social/create/store.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
-import { coinKindProof, legacySponsorshipTime, readPublishApproval, recordPublishApproval, sponsoredCoinDigest, type CoinPublication, type PublicationCoin } from "./publish-approval.ts";
+import { coinKindProof, legacySponsorshipTime, readDraftPublications, readPublishApproval, readSaleOfCoin, recordPublishApproval, sponsoredCoinDigest, type CoinPublication, type PublicationCoin } from "./publish-approval.ts";
 
 /** The public store the coin logos go to (the launch-asset Blob store). */
 export type CreateLogoStore = Readonly<{
@@ -66,7 +68,7 @@ export type SocialCreateRoutesDependencies = Readonly<{
   /** The deployment identity once its node answers with the same chain (`PresaleDeploymentGate.authorize`). */
   authorize: (venue: CreateDraft["venue"], signal: AbortSignal) => Promise<PresaleRuntimeIdentity>;
   creationPolicy: CreationPolicyReader;
-  cetusTiers: () => Promise<CreateCetusTiers | null>;
+  cetusTiers: (quotes: readonly CreateQuote[]) => Promise<CreateCetusTiers | null>;
   bluefinOptions: () => Promise<BluefinCreateOptions>;
   /** The standalone presale coin template. */
   template: CoinTemplate | null;
@@ -91,12 +93,20 @@ export type SocialCreateRoutesDependencies = Readonly<{
   quotePrice: () => Promise<CreateQuotePrice | null>;
   raiseQuotePrice: (quoteType: string) => Promise<CreateQuotePrice | null>;
   coinPublication: (coin: PublicationCoin, creator: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<CoinPublication | null>;
+  /** The coin an approved publication made, once a presale took it (`readUsedCoin`). */
+  usedCoin: (digest: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<string | null>;
   prepareWalletPublication: (transaction: Transaction, signal: AbortSignal) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<CreatePublishPlan["steps"][number]["sponsorship"]>>;
+  /** What a presale costs now, where that goes and the node that finds the creator's SUI, or null while no treasury is set. */
+  presaleFee?: () => Promise<PresaleFee | null>;
   /** The clock a draft's scheduled start is checked against (default `Date.now`). */
   now?: () => number;
 }>;
+
+export type PresaleFee = Readonly<{ treasury: string; client: ClientWithCoreApi; amountMist: bigint }>;
+/** `amountMist` is what the creator agreed to and pays; `currentMist` what a presale costs now. */
+type AgreedPresaleFee = PresaleFee & Readonly<{ currentMist: bigint }>;
 
 /**
  * R3-42: an uploaded list's caps in whole coins of the list's own quote (to
@@ -111,10 +121,20 @@ export function allowlistCapRange(found: Readonly<{ root: string; leafCount: num
   return { root: found.root, leaf_count: found.leafCount, min_cap: coins(found.minCap), max_cap: coins(found.maxCap), quote_type: quoteType };
 }
 
-/** Quotes admitted by the deployed policy, with a conversion price when required. */
-export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null): readonly string[] {
+export function catalogRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(CREATE_CATALOG_QUOTES_CAPABILITY) === "1";
+}
+
+export function presaleFeeRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(CREATE_PRESALE_FEE_CAPABILITY) === "1";
+}
+
+const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? TEST_SUI_COIN_TYPES : [...catalogQuoteTypes(), ...TEST_SUI_COIN_TYPES];
+
+/** Only opt-in clients with a live policy can offer catalog quotes. */
+export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null, catalog = false): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return createQuotes().filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.quote_type !== SUI_COIN_TYPE || price !== null)).map((quote) => quote.quote_type);
+  return (catalog && allowed ? createQuotes() : presaleQuotes()).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.quote_type !== SUI_COIN_TYPE || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;
@@ -210,14 +230,22 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     return minimumRaiseIssue(draft, rate);
   }
 
-  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<boolean> {
-    const { creator, identity } = input;
+  /** The coin's publication on Sui and the approval saved for it. */
+  async function publicationApproval(context: Context, row: DraftRow, { creator, identity }: StepInput, coin: PublicationCoin) {
     const publication = await dependencies.coinPublication(coin, creator, identity, context.request.signal);
-    if (!publication) return false;
-    const accountId = context.account!.account_id;
-    const { digest } = publication;
-    const approval = await read(context, "social.create_publish_approval", (db) => readPublishApproval(db, row, creator, digest, accountId));
+    if (!publication) return null;
+    const approval = await read(context, "social.create_publish_approval", (db) => readPublishApproval(db, row, creator, publication.digest, context.account!.account_id));
+    return { publication, approval };
+  }
+
+  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<boolean> {
+    const found = await publicationApproval(context, row, input, coin);
+    if (!found) return false;
+    const { publication, approval } = found;
     if (approval.matches) return true;
+    const { creator } = input;
+    const { digest } = publication;
+    const accountId = context.account!.account_id;
 
     // Older clients have the on-chain coin but no admission record. Match the
     // old publish template and only recover terms saved before the rollout.
@@ -231,13 +259,49 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     const startedAt = sponsoredAt ?? publication.timestampMs;
     if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return false;
     if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return false;
-    return context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest), { label: "social.create_legacy_publish_approval" });
+    return context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest, null), { label: "social.create_legacy_publish_approval" });
   }
 
-  async function preparePublishStep(context: Context, row: DraftRow, creator: string, sponsored: boolean, plan: CreatePublishPlan["steps"][number]) {
+  /**
+   * A draft makes one presale. When it was created but never recorded (the page
+   * closed, and another browser starts over), publishing again would pay the
+   * fee twice, so it answers with the presale there is. Asked for the coin, and
+   * again for the creation that pays. Newest first, one read at a time.
+   */
+  async function refuseSecondSale(context: Context, row: DraftRow): Promise<void> {
+    const identity = mainnetIdentity(dependencies.deployment());
+    if (!identity) return;
+    const digests = await read(context, "social.create_draft_publications", (db) => readDraftPublications(db, row.draftId));
+    for (const digest of digests) {
+      const coin = await dependencies.usedCoin(digest, identity, context.request.signal);
+      if (coin === null) continue;
+      const presaleId = await read(context, "social.create_sale_of_draft", (db) => readSaleOfCoin(db, coin));
+      throw new SocialRouteError("draft_published", { extra: { presale_id: presaleId } });
+    }
+  }
+
+  /**
+   * The fee this request agreed to pay, or null when it names none. The first
+   * step already refuses another price and a wallet that cannot pay the last
+   * step, so nobody publishes a coin for a presale they cannot afford to create.
+   */
+  async function agreedPresaleFee(body: Record<string, unknown>, creator: string, signal: AbortSignal): Promise<AgreedPresaleFee | null> {
+    if (body.presale_fee === undefined) return null;
+    const amountMist = BigInt(socialInput(z.string().regex(/^[1-9][0-9]{0,18}$/), body.presale_fee));
+    const fee = await dependencies.presaleFee?.() ?? null;
+    if (!fee) throw new SocialRouteError("service_unavailable");
+    if (body.step === "publish_coin") {
+      if (amountMist !== fee.amountMist) refuseOldPrice(fee.amountMist);
+      const { balance } = await fee.client.core.getBalance({ owner: creator, coinType: SUI_COIN_TYPE, signal });
+      if (BigInt(balance.balance) < amountMist) refusePresaleFee();
+    }
+    return { ...fee, amountMist, currentMist: fee.amountMist };
+  }
+
+  async function preparePublishStep(context: Context, row: DraftRow, creator: string, sponsored: boolean, presaleFee: PresaleFee | null, plan: CreatePublishPlan["steps"][number]) {
     async function approveCoin(digest: string) {
       const saved = await context.transaction((db) =>
-        recordPublishApproval(db, row, context.account!.account_id, creator, digest),
+        recordPublishApproval(db, row, context.account!.account_id, creator, digest, presaleFee?.amountMist ?? null),
       { label: "social.create_publish_approval" });
       if (!saved) throw new SocialRouteError("draft_conflict");
     }
@@ -249,6 +313,8 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
           throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
         }
+        // The simulation's verdict (`move_abort`), not an outage.
+        if (error instanceof PresaleRouteError && error.code === "dry_run_failed") throw new SocialRouteError("dry_run_failed", { extra: error.extra });
         throw error;
       });
       if (plan.kind === "publish_coin") await approveCoin(sponsoredCoinDigest(sponsorship.transaction_bytes));
@@ -262,14 +328,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     return plan;
   }
 
-  async function respond(row: DraftRow, fees?: CreateFeePolicy): Promise<CreateDraftResponse> {
+  async function respond(context: Context, row: DraftRow): Promise<CreateDraftResponse> {
     const draft = storedDraftOf(row.body);
     const identity = mainnetIdentity(dependencies.deployment());
     const [feePolicy, suiPrice, policy, cetusTiers, bluefinOptions] = await settledAll([
-      fees ?? dependencies.feePolicy(),
+      dependencies.feePolicy(),
       dependencies.quotePrice(),
       identity ? dependencies.creationPolicy(identity) : Promise.resolve(undefined),
-      dependencies.cetusTiers(),
+      dependencies.cetusTiers(catalogRequested(context.request) ? createQuotes() : presaleQuotes()),
       dependencies.bluefinOptions(),
     ]);
     return {
@@ -284,7 +350,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
       allowlist: row.allowlist,
       issues: [...createIssues(draft, { fees: feePolicy, allowlist: row.allowlist, nowMs: now() }), ...[cetusDraftIssue(draft, cetusTiers), bluefinDraftIssue(draft, bluefinOptions)].filter((issue) => issue !== null)],
       fee_policy: feePolicy,
-      quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null),
+      quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null, catalogRequested(context.request)),
       sui_price: suiPrice,
       cetus_tiers: cetusTiers,
       bluefin_options: bluefinOptions,
@@ -292,7 +358,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
   }
 
   async function ownedDraft(context: Context, label: string): Promise<DraftRow> {
-    const row = await read(context, label, (db) => readDraft(db, context.account!.account_id, draftIdOf(context.request)));
+    const row = await read(context, label, (db) => readDraft(db, context.account!.account_id, draftIdOf(context.request), hiddenQuotes(context)));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -304,9 +370,9 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
 
   /** R3-25: sets or removes the draft's cover; a draft that is gone is not found, a published one keeps its cover. */
   async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null) {
-    const changed = await context.transaction((social) => setDraftCover(social, accountId, draftId, cover), { label: "social.create_cover" });
+    const changed = await context.transaction((social) => setDraftCover(social, accountId, draftId, cover, hiddenQuotes(context)), { label: "social.create_cover" });
     if (changed) return changed;
-    const row = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+    const row = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
     throw new SocialRouteError(row ? "draft_published" : "not_found");
   }
 
@@ -338,7 +404,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const page = parseDraftPage(new URL(context.request.url).searchParams);
         const body = await timed(
           "social.create",
-          () => read(context, "social.create_list", (db) => readDraftPage(db, context.account!.account_id, page)),
+          () => read(context, "social.create_list", (db) => readDraftPage(db, context.account!.account_id, page, hiddenQuotes(context))),
           { operation: "list" },
           { sampleRate: 0.1 },
         );
@@ -348,7 +414,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
 
     draft: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_READ_ROUTE, bucket: "social_read" }, async (context) => {
-        const body = await timed("social.create", async () => respond(await ownedDraft(context, "social.create_read")), { operation: "read" }, { sampleRate: 0.1 });
+        const body = await timed("social.create", async () => respond(context, await ownedDraft(context, "social.create_read")), { operation: "read" }, { sampleRate: 0.1 });
         return context.json(body);
       }),
 
@@ -358,12 +424,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         exactKeys(body, ["version", "draft"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
+        const hidden = hiddenQuotes(context);
+        if (hidden.includes(draft.quote_type)) throw new SocialRouteError("invalid_request", { extra: { field: "quote_type" } });
         const accountId = context.account!.account_id;
         const answer = await timed("social.create", async () => {
-          const before = version === 0 ? null : await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+          const before = version === 0 ? null : await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
           const allowlist = await allowlistFor(context, draft, before?.allowlist ?? null);
           const outcome = await context.transaction(
-            (social) => saveDraft(social, { accountId, draftId, version, draft, allowlist, limit: dependencies.draftLimit }),
+            (social) => saveDraft(social, { accountId, draftId, version, draft, allowlist, hidden, limit: dependencies.draftLimit }),
             { label: "social.create_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
@@ -372,18 +440,18 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             // A retry of a save that already landed: the stored draft is this one.
             if (sameDraft(storedDraftOf(outcome.stored.body), draft)) return { status: 200, row: outcome.stored };
             recordMetric("social.create", { operation: "save", outcome: "conflict" });
-            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
+            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, outcome.stored) } });
           }
           return { status: version === 0 ? 201 : 200, row: outcome.row };
         }, { operation: version === 0 ? "create" : "save" });
-        return context.json(await respond(answer.row), answer.status);
+        return context.json(await respond(context, answer.row), answer.status);
       }),
 
       DELETE: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         await timed(
           "social.create",
-          () => context.transaction((social) => deleteDraft(social, context.account!.account_id, draftId), { label: "social.create_delete" }),
+          () => context.transaction((social) => deleteDraft(social, context.account!.account_id, draftId, hiddenQuotes(context)), { label: "social.create_delete" }),
           { operation: "delete" },
         );
         return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store", "X-Request-ID": context.requestId } });
@@ -398,16 +466,16 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
         const bytes = await readSocialBody(context.request, CREATE_LOGO_MAX_BYTES);
         const accountId = context.account!.account_id;
-        if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId)))) throw new SocialRouteError("not_found");
+        if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context))))) throw new SocialRouteError("not_found");
         const row = await timed("social.create", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
           const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
-          return context.transaction((social) => setDraftLogo(social, accountId, draftId, url), { label: "social.create_logo" });
+          return context.transaction((social) => setDraftLogo(social, accountId, draftId, url, hiddenQuotes(context)), { label: "social.create_logo" });
         }, { operation: "logo" });
         if (!row) throw new SocialRouteError("not_found");
-        return context.json(await respond(row));
+        return context.json(await respond(context, row));
       }),
     }),
 
@@ -418,7 +486,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
         const accountId = context.account!.account_id;
-        const draft = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId));
+        const draft = await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context)));
         if (!draft) throw new SocialRouteError("not_found");
         if (draft.publishedPresaleId) throw new SocialRouteError("draft_published");
         const changed = await timed("social.create", async () => {
@@ -429,14 +497,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           return coverChange(context, accountId, draftId, cover);
         }, { operation: "cover" });
         await removeReplaced(changed.replaced, changed.row.cover);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const accountId = context.account!.account_id;
         const changed = await timed("social.create", () => coverChange(context, accountId, draftId, null), { operation: "cover_delete" });
         await removeReplaced(changed.replaced, null);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
     }),
 
@@ -459,7 +527,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
         const tagline = line.ok && line.value && (await dependencies.findBlockedTerm(line.value)) === null ? line.value : null;
         const answer = await timed("social.create", () =>
           context.transaction(async (social) => {
-            const outcome = await recordDraftPublished(social, accountId, row.draftId, presaleId);
+            const outcome = await recordDraftPublished(social, accountId, row.draftId, presaleId, hiddenQuotes(context));
             if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
             if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
             if (outcome.kind === "already") return readStoredSaleMetadata(social, presaleId);
@@ -479,7 +547,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
       POST: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, bucket: "social_create" }, async (context) => {
         const { row, body } = await ownedDraftRequest(context, 4 * 1_024);
         if (row.publishedPresaleId !== null) throw new SocialRouteError("draft_published");
-        exactKeys(body, ["version", "step", "creator"], ["coin", "fee"]);
+        exactKeys(body, ["version", "step", "creator"], ["coin", "fee", "presale_fee"]);
         if (body.fee !== undefined && body.fee !== "wallet" && body.fee !== "sponsored") throw new SocialRouteError("invalid_request");
         const draft = storedDraftOf(row.body);
         const availability = publishAvailability({ state: dependencies.deployment(), template: dependencies.template, draft });
@@ -487,9 +555,11 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           recordMetric("social.create", { operation: "publish", outcome: "unavailable", reasons: availability.reasons.join(",") });
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: availability.reasons } });
         }
-        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const creator = addressOf(body.creator);
         if (!(await dependencies.wallets(context.account!.account_id)).includes(creator)) throw new SocialRouteError("invalid_request", { extra: { field: "creator" } });
+        // Before the draft is judged: one already on-chain may no longer be publishable, like a start that has passed.
+        if (body.step !== "register_currency") await refuseSecondSale(context, row);
         const fees = await dependencies.feePolicy();
         const nowMs = now();
         const issues = createIssues(draft, { fees, allowlist: row.allowlist, creator, nowMs });
@@ -498,12 +568,13 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           const issue = await raiseIssue(draft);
           if (issue) refuseRaise(issue);
         }
+        const presaleFee = await agreedPresaleFee(body, creator, context.request.signal);
         const plan = await timed("social.create", async () => {
           const identity = await dependencies.authorize(draft.venue, context.request.signal);
           if (!mainnetIdentity({ status: "ready", identity })) throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["presale_not_deployed"] } });
           const policy = await dependencies.creationPolicy(identity);
           const witness = normalizeStructTag(`${identity.presale.migrators.originalPackageId}::${draft.venue}::Venue`);
-          // R3-42: the chain's CreationPolicy must admit the coin this draft raises (USDC or SUI).
+          // R3-42: the chain's CreationPolicy must admit the coin this draft raises.
           if (!policy) throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"] } });
           if (!policy.quotes.includes(normalizeStructTag(draft.quote_type))) {
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"], contract_error: "EQuoteNotAllowed" } });
@@ -512,7 +583,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"], contract_error: "EMigrationWitnessNotAllowed" } });
           }
           if (draft.venue === "cetus") {
-            const supported = await dependencies.cetusTiers();
+            const supported = await dependencies.cetusTiers(catalogRequested(context.request) ? createQuotes() : presaleQuotes());
             const issue = cetusDraftIssue(draft, supported);
             if (issue) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1, issues: [issue] } });
           } else {
@@ -525,9 +596,14 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           if (identity.manifest && !route?.tiers.some(({ tickSpacing, feeRate }) => tickSpacing === args.tickSpacing && feeRate === String(args.poolFeeRate))) {
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"] } });
           }
-          const stepInput = { identity, args, creator, template: dependencies.template! };
+          const stepInput = { identity, args, creator, template: dependencies.template!, presaleFee };
           return {
             ...await stepPlan(body, stepInput, async (coin) => {
+              // What moved after the coin was published does not stop its presale: the fee first, then the raise floor.
+              if (presaleFee && presaleFee.amountMist !== presaleFee.currentMist) {
+                const published = await publicationApproval(context, row, stepInput, coin);
+                if (published?.approval.presaleFeeMist !== presaleFee.amountMist) refuseOldPrice(presaleFee.currentMist);
+              }
               const issue = await raiseIssue(draft);
               if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
             }),
@@ -540,7 +616,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             },
           };
         }, { operation: "publish" });
-        const prepared = await preparePublishStep(context, row, creator, body.fee === "sponsored", plan);
+        const prepared = await preparePublishStep(context, row, creator, body.fee === "sponsored", presaleFee, plan);
         const answer: CreatePublishPlan = { draft_id: row.draftId, version: row.version, steps: [prepared] };
         return context.json(answer);
       }),
@@ -564,7 +640,15 @@ function refuseRaise(issue: CreateIssue): never {
   throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1, issues: [issue], reason: "minimum_raise" } });
 }
 
-type StepInput = Readonly<{ identity: PresaleRuntimeIdentity; args: ReturnType<typeof presaleArgs>; creator: string; template: CoinTemplate }>;
+function refusePresaleFee(): never {
+  throw new SocialRouteError("insufficient_balance", { extra: { reason: "presale_fee" } });
+}
+
+function refuseOldPrice(currentMist: bigint): never {
+  throw new SocialRouteError("price_changed", { extra: { presale_fee: currentMist.toString() } });
+}
+
+type StepInput = Readonly<{ identity: PresaleRuntimeIdentity; args: ReturnType<typeof presaleArgs>; creator: string; template: CoinTemplate; presaleFee: PresaleFee | null }>;
 
 async function coinPublishTransaction(input: StepInput): Promise<string> {
   const { modules, dependencies } = await input.template.bytecode(input.args.coin, input.identity.presale);
@@ -582,12 +666,13 @@ async function coinPublishTransaction(input: StepInput): Promise<string> {
  *   the coin can never change.
  * - `register_currency`: shares the coin's `Currency` (`coin.currency` is the
  *   `Receiving` reference the publish's effects show).
- * - `create_presale`: the venue's `new` and `share`, the cap to the creator.
+ * - `create_presale`: the venue's `new` and `share`, the cap to the creator,
+ *   and the presale fee to the treasury when the request agreed to it.
  */
 async function stepPlan(
   body: Record<string, unknown>,
   input: StepInput,
-  authorizeRaise: (coin: PublicationCoin) => Promise<void>,
+  authorizeCreation: (coin: PublicationCoin) => Promise<void>,
 ): Promise<CreatePublishPlan["steps"][number]> {
   const rawCoin = body.coin;
   if (body.step === "publish_coin") {
@@ -614,7 +699,7 @@ async function stepPlan(
       coinType: normalizeStructTag(coin.coin_type),
       sealedTreasuryCap: { objectId: objectIdOf(sealedCap.object_id), version: sealedCap.version, digest: sealedCap.digest },
     };
-    await authorizeRaise(publicationCoin);
+    await authorizeCreation(publicationCoin);
     const tx = createPresaleTransaction({
       identity: input.identity,
       args: input.args,
@@ -625,7 +710,15 @@ async function stepPlan(
       },
     });
     tx.setSenderIfNotSet(input.creator);
-    return { kind: "create_presale", transaction: await tx.toJSON() };
+    const { presaleFee } = input;
+    if (!presaleFee) return { kind: "create_presale", transaction: await tx.toJSON() };
+    addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
+    // The node picks the creator's coins here, so the sponsored bytes and the ones the browser checks are the same.
+    const transaction = await tx.toJSON({ client: presaleFee.client }).catch((error: unknown) => {
+      if (shortOfSui(error)) refusePresaleFee();
+      throw error;
+    });
+    return { kind: "create_presale", transaction };
   }
   throw new SocialRouteError("invalid_request");
 }

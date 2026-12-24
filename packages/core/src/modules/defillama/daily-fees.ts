@@ -9,6 +9,11 @@ const launchpadSources = new Set(["creation", "curve_swaps", "migration", "presa
 // DeFiLlama's Sui core asset uses the short form for native SUI.
 const nativeSuiToken = "sui:0x2::sui::SUI";
 
+export function dailyFeeToken(coinType: string): string {
+  const coin = normalizeStructTag(coinType);
+  return coin === SUI_COIN_TYPE ? nativeSuiToken : `sui:${coin}`;
+}
+
 /** Amounts by source and token. `null` means the amount is unknown, never zero. */
 type Breakdown = Record<string, Record<string, string | null>>;
 export type DailyFees = {
@@ -85,8 +90,7 @@ export function summarizeDailyFees(snapshot: Snapshot): DailyFees | undefined {
       continue;
     }
 
-    const coin = normalizeStructTag(item.coin_type);
-    const token = coin === SUI_COIN_TYPE ? nativeSuiToken : `sui:${coin}`;
+    const token = dailyFeeToken(item.coin_type);
     const key = `${item.component}:${token}`;
     if (seen.has(key)) {
       throw new Error(`Duplicate DeFiLlama fee row: ${key}`);

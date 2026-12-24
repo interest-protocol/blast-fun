@@ -29,7 +29,8 @@ function proxyNetwork(value: string): Network {
   const prefix = width === undefined ? maximum : Number(width) - (mapped ? 96 : 0);
   // A trusted range can set any client key, so deployment supplies the actual ingress ranges and
   // nothing implicitly trusts private IPs. A /13 inside 10/8 assumes that space carries only the
-  // platform's edge proxies; the Render probe saw nothing else there (live-data-delivery.md).
+  // platform's edge proxies; a probe of Render's ingress found its proxies in 10.24.0.0/13 and
+  // nothing else there.
   let minimum = 64;
   if (parsed.kind() === "ipv4") minimum = parsed.match(PRIVATE_PROXY_SPACE) ? PRIVATE_PROXY_MIN_PREFIX : 24;
   if (prefix < minimum || prefix > maximum) throw new Error("Trusted proxy CIDRs must be IPv4 /24+ (/13+ inside 10.0.0.0/8) or IPv6 /64+ ranges.");

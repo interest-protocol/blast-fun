@@ -37,7 +37,7 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "held-precise" }, lane: "new", held: true, quickBuy: { amount: "12345678901.123456789", coin: "SUI", enough: true, signs: true } },
   { coin: { ...EMBER, key: "held-usdc" }, lane: "new", held: true, quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
-  // A 75% share and a whole USDC wallet: the pill shows them cut short ("105", "1.9K"), clear of the market cap.
+  // A 75% share and a whole USDC wallet: the pill shows them cut short ("105", "1.93K"), clear of the market cap.
   { coin: { ...RAD, key: "share" }, lane: "new", quickBuy: { amount: "105.075", coin: "SUI", enough: true, signs: true } },
   { coin: { ...EMBER, key: "usdc" }, lane: "new", quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...EMBER, key: "pop" }, lane: "new", pop: { id: 1, side: "buy", usd: 250 } },

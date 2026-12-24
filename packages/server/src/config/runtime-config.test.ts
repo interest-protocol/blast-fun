@@ -17,6 +17,7 @@ test("disabled Telegram ignores staged credentials while enabled configuration f
     BLAST_TELEGRAM_CLIENT_ID: "12345678",
     BLAST_TELEGRAM_BOT_USERNAME: "PilotBot",
     BLAST_TELEGRAM_AI_WALLET: "true",
+    BLAST_TELEGRAM_WALLET_REFRESH: "true",
     BLAST_TELEGRAM_AI_DEPOSITS: "true",
     BLAST_TELEGRAM_TRIAL_IDS: "invalid",
     BLAST_TELEGRAM_SIGNER_ID: "staged",
@@ -32,6 +33,20 @@ test("disabled Telegram ignores staged credentials while enabled configuration f
   const on = { ...staging, BLAST_TELEGRAM_ENABLED: "true" };
   assert.throws(() => parseRuntimeConfig(on), /INVALID_TELEGRAM_TRIAL_IDS/);
   assert.throws(() => parseRuntimeConfig({ ...on, BLAST_TELEGRAM_TRIAL_IDS: "1234" }), /AGENT/);
+});
+
+test("Telegram wallet refresh is a separate opt-in", () => {
+  const telegram = {
+    ...base,
+    BLAST_TELEGRAM_ENABLED: "true",
+    BLAST_TELEGRAM_CLIENT_ID: "12345678",
+    BLAST_TELEGRAM_BOT_USERNAME: "PilotBot",
+    BLAST_TELEGRAM_AI_WALLET: "true",
+  };
+  assert.equal(parseRuntimeConfig(telegram).telegramAiWallet?.refreshEnabled, false);
+  const enabled = parseRuntimeConfig({ ...telegram, BLAST_TELEGRAM_WALLET_REFRESH: "true" });
+  assert.equal(enabled.telegramAiWallet?.refreshEnabled, true);
+  assert.equal(enabled.telegramAiWallet?.depositEnabled, false);
 });
 
 test("a missing required value stops boot and names only the variable", () => {
@@ -129,12 +144,13 @@ test("a set but invalid value stops boot, naming the variable and never the valu
     ["BLAST_NETWORK", { BLAST_NETWORK: "leak-network" }],
     ["SOCIAL_CREATE_DRAFT_LIMIT", { SOCIAL_CREATE_DRAFT_LIMIT: "leak-limit" }],
     ["SOCIAL_CREATE_FEE_POLICY", { SOCIAL_CREATE_FEE_POLICY: "leak,1,2" }],
+    ["BLAST_PRESALE_FEE_TREASURY", { BLAST_PRESALE_FEE_TREASURY: "0x1eak" }],
+    ["BLAST_LAUNCH_FEE_TREASURY", { BLAST_LAUNCH_FEE_TREASURY: "0x1eak" }],
     ["SOCIAL_ROUTE_METRIC_SAMPLE_RATE", { SOCIAL_ROUTE_METRIC_SAMPLE_RATE: "7.25" }],
     ["SOCIAL_TRADE_PROVIDERS", { SOCIAL_TRADE_PROVIDERS: "LEAKDEX" }],
     ["PRESALE_DEFAULT_EXPLORER", { PRESALE_DEFAULT_EXPLORER: "leak-explorer" }],
     ["PRESALE_DEFAULT_THEME", { PRESALE_DEFAULT_THEME: "leak-theme" }],
     ["PRESALE_SPONSOR_ADDRESS", { PRESALE_SPONSOR_ADDRESS: "leak-address" }],
-    ["SPONSOR_MAX_GAS_MIST", { PRESALE_SPONSOR_ADDRESS: SPONSOR, SPONSOR_MAX_GAS_MIST: "leak-gas" }],
     ["PRESALE_SPONSOR_MAX_GAS_MIST", { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "leak-gas" }],
     ["PRESALE_SPONSOR_SWAP_TARGETS", { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_SWAP_TARGETS: "leak-targets" }],
     ["PRESALE_SPONSOR_DAILY_CAP", { PRESALE_SPONSOR_DAILY_CAP: "leak-cap" }],
@@ -189,6 +205,43 @@ test("a paid spot is sold only where it can be shown, and to the test buyers alo
   for (const typo of ["", "0xa1", `${tester},`]) {
     assert.throws(() => parseRuntimeConfig({ ...testing, BLAST_PROMOTION_TEST_BUYERS: typo }), /^Error: BLAST_PROMOTION_TEST_BUYERS must be full Sui addresses/, typo);
   }
+});
+
+test("Home's net from pool sides is on by default; BLAST_HOME_NET_FROM_SIDES=0 forces the per-trade net, and a typo stops boot", () => {
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: undefined }).homeNetFromSides, true);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "1" }).homeNetFromSides, true);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "0" }).homeNetFromSides, false);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: " false " }).homeNetFromSides, false);
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "off" }), /^Error: BLAST_HOME_NET_FROM_SIDES must be 1, true, 0 or false\.$/);
+});
+
+test("the board's blast-infra ranking switch is off by default, on with 1 or true, and a typo stops boot", () => {
+  for (const [value, on] of [[undefined, false], ["", false], ["0", false], ["1", true], [" TRUE ", true]] as const) {
+    assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_TRADERS_INFRA_RANK: value }).homeTradersInfraRank, on, String(value));
+  }
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_TRADERS_INFRA_RANK: "off" }), /^Error: BLAST_HOME_TRADERS_INFRA_RANK must be 1, true, 0 or false\.$/);
+});
+
+test("filtered App Home builds are bounded per process", () => {
+  assert.equal(parseRuntimeConfig(base).homeFilteredBuilds, 1);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: " 2 " }).homeFilteredBuilds, 2);
+  for (const value of ["0", "5", "1.5"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: value }), /BLAST_HOME_FILTERED_BUILDS/);
+  }
+});
+
+test("App Home build reads are bounded per process, four by default", () => {
+  assert.equal(parseRuntimeConfig(base).homeBuildReads, 4);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: " 6 " }).homeBuildReads, 6);
+  for (const value of ["0", "51", "1.5"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: value }), /BLAST_HOME_BUILD_READS/);
+  }
+});
+
+test("Home pool-sides reads use a bounded per-process limit", () => {
+  assert.equal(parseRuntimeConfig(base).homePoolSidesReads, 2);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: " 3 " }).homePoolSidesReads, 3);
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: "0" }), /BLAST_HOME_POOL_SIDES_READS must be an integer from 1 to 16/);
 });
 
 test("Home traders price at most a bounded number of candidates per window", () => {

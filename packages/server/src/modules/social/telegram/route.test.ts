@@ -29,6 +29,8 @@ const account = {
 } as const;
 const address = `0x${"21".repeat(32)}`;
 const config = {
+  ownerAccountId: account.account_id,
+  ownerDid: did,
   clientId: "123456",
   botUsername: "test_bot",
   secret: "never return",

@@ -95,7 +95,8 @@ the key.
 | --- | --- | --- | --- |
 | `GET /api/launchpad/market/coins/{coin_type}/holders?view=snapshot&limit&cursor` | `/v1/coins/{coin_type}/holders` | `launchpad_market_holders`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/coins/{coin_type}/links` | `/v1/coins/{coin_type}/links` | `launchpad_market_links`, 240/min | 60 s, then 60 s stale (origin shares each read 10 s) |
-| `GET /api/launchpad/market/launches/{launch_id}/activity?view=classified&limit&cursor` | `/v1/launches/{launch_id}/activity` | `launchpad_market_activity`, 240/min | 5 s, then 5 s stale |
+| `GET /api/launchpad/market/coins/{coin_type}/links?day=YYYY-MM-DD`: the same when that UTC day ended | `/v1/coins/{coin_type}/links?at_ms=` | as above | 1 h, then 1 day stale; a 503 (`no-store`) when the answer is not from that day |
+| `GET /api/launchpad/market/launches/{launch_id}/activity?view=classified&limit&cursor`, with `wallet_labels=true`, `label_reasons=true` and `volume_usd=true` for each trade's labels, their reasons and its recorded dollars | `/v1/launches/{launch_id}/activity` | `launchpad_market_activity`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/pools/blast_curve/{launch_id}` | `/v1/pools/blast_curve/{launch_id}` | `launchpad_market_pool`, 240/min | 5 s, then 5 s stale |
 | `GET /api/launchpad/market/pools/{venue}/{pool_id}/candles?interval&from&to&limit` | `/v1/pools/{venue}/{pool_id}/candles` | `launchpad_market_candles`, 480/min | 5 s; a page ending (`to`) at or before blast-infra's committed checkpoint 5 min, then 1 h stale |
 | `GET /api/launchpad/market/pools/{blast_curve, cetus or bluefin}/{pool_id}/trades?before&limit` | `/v1/pools/{venue}/{pool_id}/trades` | `launchpad_market_trades`, 240/min | 5 s, then 5 s stale |
@@ -134,7 +135,7 @@ pool's swaps into the classified list.
 The chart slot (`apps/web/src/components/launchpad/chart/`) reads each source pool's
 own candles in the browser, through the candles route
 (`GET /v1/pools/{venue}/{pool_id}/candles` through the validated `/v1` client,
-`launchpad-contract/browser-chart.ts`): the curve pool `blast_curve:<launch_id>`
+`chart/chart-client.ts`): the curve pool `blast_curve:<launch_id>`
 and, after migration, the venue pool the committed migration recorded. The
 coin-merged `/v1/coins/{coin_type}/candles` is never read, and nothing is
 computed from SQL or on the server.
@@ -197,7 +198,7 @@ loaded rows or inferred from trades.
   has none.
 - Amounts (held supply, top-holder amounts, balances) are cut to two decimal
   places, as the page says; shares are floored to 0.01%.
-- The header's and overview's "Indexed holders" is the coin summary's
+- The header's and overview's "Holders" is the coin summary's
   `holders` (addresses with a balance, no completeness or checkpoint stated);
   only this destination's count is checkpointed and complete.
 
@@ -211,7 +212,7 @@ blast-infra origin.
 
 The Activity destination (`apps/web/src/components/launchpad/activity/`; on mobile it
 sits in the Theses view) reads, in the browser, through the market routes and
-the validated `/v1` client (`launchpad-contract/browser-activity.ts`):
+the validated `/v1` client (`activity/activity-client.ts`):
 
 1. `GET /v1/launches/{launch_id}/activity?view=classified`: the launch's
    completed events, newest first by chain position, 25 a page with
@@ -270,7 +271,7 @@ venue list is gone, and blast-infra does not merge them yet.
 
 ## Fees
 
-**Fees and payouts**, the Overview's last group (`apps/web/src/components/launchpad/fees/`),
+**Fees and payouts**, the Overview's last group (`apps/web/src/components/social/bonding/CreatorFees.tsx`),
 reads `GET /v1/launches/{launch_id}/rewards` in the browser, through the market
 route and the validated client (`launchpad-contract/browser-rewards.ts`), and
 re-reads it every 15 s while visible, like Activity and Holders:
@@ -455,7 +456,7 @@ classified activity (`activity-fixtures.ts`: every kind, an equal-time group
 across the first page's end, a settlement with its curve effects) follows
 `indexed`, and after migration it serves the Bluefin pool's trades
 (`venue: down` refuses them). The same server is the outcomes route's fixture
-node ([telemetry.md](telemetry.md)). Only the app's server reads the fixture
+node (`packages/server/src/modules/launchpad-telemetry/outcomes.ts`). Only the app's server reads the fixture
 `/v1` (it sends no CORS headers); the browser reads it through the market
 routes. Start both with the same `BLAST_INFRA_API_KEY` and the fixture refuses
 a `/v1` request without it (401), as a keyed blast-infra does. A production server
