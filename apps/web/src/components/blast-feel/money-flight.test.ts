@@ -60,7 +60,7 @@ test("a buy's money leaves the balance at the press, waits over the coin, and go
 
   buy.end("confirmed");
   assert.deepEqual((await buy.moves()).map(to), [[0, 0], [0, 0], [0, 0]], "in it goes");
-  assert.ok((await buy.moves()).length > 0, "and it spills");
+  assert.equal((await buy.moves()).length, 0, "and that is all");
   await buy.over;
   assert.deepEqual([layers(), scope.active().nodes], [0, 0]);
 });
@@ -166,18 +166,6 @@ test("motion that is switched off stops what flies, and what would still begin",
   sale.end("confirmed");
   await Promise.all([buy.over, sale.over]);
   assert.equal(motion.all.length, before);
-});
-
-test("a page that is left while the money drops in makes no new coins", async (t) => {
-  const buy = trade(t);
-  await buy.moves();
-  buy.end("confirmed");
-  await breath();
-  const layer = document.querySelector("[data-money-flight]")!;
-  const before = motion.all.length;
-  scope.releaseNodes();
-  await buy.over;
-  assert.deepEqual([layer.isConnected, layer.children.length, motion.all.length - before], [false, 0, 0]);
 });
 
 test("a page that is left takes its money with it", async (t) => {

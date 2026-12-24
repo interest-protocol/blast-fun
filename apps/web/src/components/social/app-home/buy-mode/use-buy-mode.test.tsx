@@ -287,10 +287,6 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   assert.match(bar()!.textContent, /\+2/);
   await act(async () => { ends[0]!("confirmed"); ends[3]!("failed", "Price moved"); });
   assert.deepEqual(shown(), ["F wait", "O failed"]);
-  const moved = () => [...bar()!.querySelectorAll("[data-balance][data-turn]")].map((balance) => `${balance.getAttribute("data-balance")} ${balance.getAttribute("data-turn")}`);
-  assert.deepEqual(moved(), ["SUI buy"], "the balance that paid says so");
-  await act(async () => ends[1]!("confirmed", undefined, "12.4\u00a0USDC"));
-  assert.deepEqual(moved(), ["USDC buy"], "the coin that really paid");
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {

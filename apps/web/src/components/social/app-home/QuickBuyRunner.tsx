@@ -251,7 +251,7 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
       const kept = curveKept(read, session.curve.status === "ok" ? session.curve.curve.quote : undefined);
       if (kept) {
         job.show("confirmed", undefined, kept);
-        correctPaid(job.buy, landed, kept);
+        correctPaid(job, landed, kept);
       }
       onDone(job);
       return;
