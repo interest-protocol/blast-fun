@@ -30,7 +30,6 @@ import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/deskt
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
-import { BuyModeBar } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
@@ -57,6 +56,8 @@ import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useHomeWalletIdentity } from "../use-trading-portfolio";
 import { closeWallet, WalletHost } from "../wallet";
+import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
+import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
@@ -148,6 +149,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   // Posts holds no coin lists, so the mode has no place there.
   const { address } = useHomeWalletIdentity();
   const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, wallet: address, guest, onSignIn: signIn });
+  const { blank, ...typing } = useAmountDraft(buyMode.on);
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
@@ -184,7 +186,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet, blank,
     // Shift opens the buy dialog for a coin that trades; a presale has none, so Shift joins as a press does.
     tap: (buy, coin, dialog) => dialog && buy.route !== "join" ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
@@ -220,10 +222,12 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
-        onPortfolio={onPortfolio} presetTrigger={presetTrigger}
-        launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      <BuyModeBar on={buyMode.on} news={buyMode.news} wallet={address ?? ""} amount={home.quick.amount} coin={quickPayCoin(home.quick.pay).symbol} onExit={buyMode.leave} />
+      {buyMode.on
+        ? <HomeBlastBar {...typing} aim={buyMode.aim} balances={balances} news={buyMode.news} onExit={buyMode.leave}
+          presetKey={keys.actions.preset} presetTrigger={presetTrigger} wallet={address} />
+        : <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
+          onPortfolio={onPortfolio} presetTrigger={presetTrigger}
+          launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />}
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>

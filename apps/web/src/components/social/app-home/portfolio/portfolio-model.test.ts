@@ -19,6 +19,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  walletReadAt,
   portfolioPriceCoins,
   presaleFundsNote,
   sellAtoms,
@@ -336,6 +337,14 @@ test("a pool or curve found for a holding is kept, and a coin without a market i
   const swap = keptPlans(new Map(), STONE, { route: "swap" });
   assert.deepEqual([...swap], [[STONE, { route: "swap" }]]);
   assert.equal(keptPlans(swap, STONE, { route: "none", why: "STONE has no market yet." }).size, 0);
+});
+
+test("only a finished read says what the wallet does not hold, and a failed one takes that back", () => {
+  const read = { ...PORTFOLIO, coins: [] };
+  assert.equal(walletReadAt(null, undefined, false), undefined);
+  assert.equal(walletReadAt(read, read, false), read.wallet_sync?.as_of_ms ?? 0, "read to the end, and empty");
+  assert.equal(walletReadAt(read, read, true), undefined);
+  assert.equal(walletReadAt(read, { ...read, coins: null }, false), undefined, "an answer whose coins could not be read");
 });
 
 test("a migrated presale holding can use its matching Trending or Theses row outside Launches", () => {

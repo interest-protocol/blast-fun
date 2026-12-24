@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DONE_MS, LATE_MS, LONGEST_MS, newestTradeOf, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
+import { boughtAt, DONE_MS, LATE_MS, latestNews, LONGEST_MS, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
 
 const WALLET = "0xme";
 const CAT = { side: "buy", coin: "cat", symbol: "CAT", wallet: WALLET, amount: "2 SUI" } as const;
 const now = (coin = "cat") => ownTradeOf(ownTrades.getState(), WALLET, coin);
+const newest = () => [...ownTrades.getState().values()].at(-1)?.symbol;
 
 test("a trade is on its coin from the press, lets the coin be read when it is slow, and leaves its answer there for a moment", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -32,19 +33,44 @@ test("only the newest trade of a coin speaks, and only its first end counts", (t
   first("failed", "Too late");
   assert.deepEqual([now()?.side, now()?.end], ["sell", null]);
   const dog = showTrade({ ...CAT, coin: "dog", symbol: "DOG" });
-  assert.equal(newestTradeOf(ownTrades.getState(), WALLET)?.symbol, "DOG");
+  assert.equal(newest(), "DOG");
   second("confirmed");
   second("failed", "No");
   assert.equal(now()?.end, "confirmed");
   dog("unknown");
   assert.equal(now("dog"), undefined, "nobody knows, so nothing is claimed");
-  assert.equal(newestTradeOf(ownTrades.getState(), WALLET)?.symbol, "CAT");
+  assert.equal(newest(), "CAT");
   t.mock.timers.tick(DONE_MS);
 });
 
-test("a trade nobody answers for stops waiting", (t) => {
+test("the news is the trade that ended last, whichever began first, and what it brought in may come after", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  showTrade(CAT);
-  t.mock.timers.tick(LONGEST_MS);
+  const news = () => latestNews([...ownTrades.getState().values()].filter(({ end }) => end === "confirmed"));
+  const cat = showTrade({ ...CAT, side: "sell", amount: "25%" });
+  const dog = showTrade({ ...CAT, coin: "dog", symbol: "DOG" });
+  assert.equal(news(), undefined);
+  dog("confirmed");
+  assert.equal(news()?.symbol, "DOG");
+  cat("confirmed");
+  assert.equal(news()?.symbol, "CAT");
+  dog("confirmed", undefined, "3.1 USDC");
+  assert.deepEqual([now("dog")?.money, news()?.symbol], ["3.1 USDC", "CAT"], "a figure is no news of its own");
+  t.mock.timers.tick(DONE_MS);
+  cat("confirmed", undefined, "1.2 USDC");
   assert.equal(now(), undefined);
+});
+
+test("a trade nobody answers for stops waiting, and an answer that comes later still counts for the coin", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const slow = { ...CAT, coin: "slow" };
+  const buy = showTrade(slow);
+  t.mock.timers.tick(LONGEST_MS);
+  assert.deepEqual([now("slow"), boughtAt(WALLET, "slow")], [undefined, 0]);
+  buy("confirmed");
+  assert.equal(now("slow"), undefined, "it does not come back on the coin");
+  assert.ok(boughtAt(WALLET, "slow") > 0);
+  const sale = showTrade({ ...slow, side: "sell", amount: "25%" });
+  t.mock.timers.tick(LONGEST_MS);
+  sale("confirmed");
+  assert.equal(boughtAt(WALLET, "slow"), 0);
 });

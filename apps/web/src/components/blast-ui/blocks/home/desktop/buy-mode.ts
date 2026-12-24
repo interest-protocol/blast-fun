@@ -3,7 +3,8 @@
  * left button buys and the right one sells, on the whole coin. `BuyMode.tsx` draws it; `social/app-home/buy-mode` listens and sends.
  */
 
-import { forgetTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { forgetTrade, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import type { PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
 /** What one mouse button does on a coin. */
@@ -24,17 +25,27 @@ export type BuyModeCoin = Readonly<{
   /** The coin's type, which the trader's own trades go by, "" for a coin the list can only show. */
   coinType: string;
   symbol: string;
+  logo?: string | null;
+  /** The wallet holds some. Null while nobody read the wallet to the end: such a coin is never gray. */
+  held: boolean | null;
+  /** The moment the wallet stood as `held` says, 0 while nobody can say. */
+  readAt: number;
   /** The coin's page: a link there is the coin itself, not a control of its own. */
   href: string;
   /** The wallet that trades, "" while it is not known. */
   wallet: string;
-  /** Everything else a trade stands on (wallet, coin to pay with, slippage). A press trades only while it stays the same. */
+  /** What else a trade stands on (wallet, slippage). A press trades only while this and its side's `setting` stay the same, and not right after this changed. */
   terms: string;
+  /** The amount and the coin a buy pays with, and the coin a sale pays out in. The trader sets them in the bar on the way to a coin, so the next click counts at once. */
+  setting: Readonly<{ buy: string; sell: string }>;
   buy: BuyModeSide;
   sell: BuyModeSide;
   /** Takes away why the last trade failed. While there is one, a press does only that: it was made on the words. */
   clear?: () => void;
 }>;
+
+/** The wallet is being read, so nobody can say yet what it covers. */
+export const READING = "Reading your balance";
 
 /** What the coin shows over itself: the trade under the finger, on its way or done, a short note, or nothing. */
 export type BuyModeView =
@@ -42,15 +53,39 @@ export type BuyModeView =
   | Readonly<{ note: string; failed?: true }>
   | null;
 
-const UNDERWAY = { buy: "Buying", sell: "Selling" } as const;
-const DONE = { buy: "Bought", sell: "Sold" } as const;
+/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in. */
+function doneText({ side, amount, money }: OwnTrade): string {
+  const verb = TRADE_VERBS[side].confirmed;
+  return side === "sell" && money ? `${verb} for ${money}` : `${verb} ${money ?? amount}`;
+}
 
-/** The trader's own trade, from the press to its answer: "Buying 2 SUI", then "Bought 2 SUI" or why nobody saw it done. */
-export function ownTradeView({ side, amount, end, why = "" }: OwnTrade): NonNullable<BuyModeView> {
+/** The trader's own trade, from the press to its answer: "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
+export function ownTradeView(trade: OwnTrade): NonNullable<BuyModeView> {
+  const { side, amount, into, end, late, why = "" } = trade;
   // Nobody saw it done: it failed, or nobody could say.
   if (end && end !== "confirmed") return { note: splitDiagnostic(why).text, failed: true };
-  const [words, is] = end ? [DONE, "done" as const] : [UNDERWAY, "underway" as const];
-  return { side, text: `${words[side]} ${amount}`, step: 0, steps: 1, is };
+  const shown = { side, step: 0, steps: 1 };
+  if (end) return { ...shown, text: doneText(trade), is: "done" };
+  const verb = TRADE_VERBS[side].pending;
+  return { ...shown, into, text: `${late ? `Still ${verb.toLowerCase()}` : verb} ${amount}`, is: "underway" };
+}
+
+const PAID = /^(?:(.+)\s)?(\S+)\s(SUI|USDC)$/;
+
+/** A trade's words as they are drawn: the pay coin's own mark stands in the place of its name. An amount alone has no verb. */
+export function tradeWords({ text }: Pick<Exclude<BuyModeView, null | { note: string }>, "text">): Readonly<{ verb: string; pay?: PayCoin; figure?: string }> {
+  const [, verb = "", figure, pay] = PAID.exec(text) ?? [];
+  return figure ? { verb, figure, pay: pay as PayCoin } : { verb: text };
+}
+
+function coinLine(symbol: string, into?: string): string {
+  return into ? `${symbol} for ${into}` : symbol;
+}
+
+/** What a coin says, in one line: "Sell 50% · CAT for SUI". */
+export function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
+  if (!("note" in view)) return `${view.text} · ${coinLine(symbol, view.into)}`;
+  return view.note.endsWith(symbol) ? view.note : `${view.note} · ${symbol}`;
 }
 
 /**
@@ -61,8 +96,17 @@ export function pressedCoin(coin: BuyModeCoin, trade: OwnTrade | undefined): Buy
   if (!trade || trade.end === "confirmed") return coin;
   const terms = `${coin.terms},${trade.id}`;
   if (trade.end) return { ...coin, terms, clear: () => forgetTrade(trade) };
-  const blocked = `Already ${UNDERWAY[trade.side].toLowerCase()}, one click is enough`;
+  const blocked = `Already ${TRADE_VERBS[trade.side].pending.toLowerCase()}, one click is enough`;
   return { ...coin, terms, buy: { ...coin.buy, blocked }, sell: { ...coin.sell, blocked } };
+}
+
+/** Clocks differ: only a wallet read as it stood this long after a buy has surely seen it. */
+export const SEEN_MS = 60_000;
+
+/** A coin bought here a moment ago, while the wallet as it was read does not show it: it is held, and can be sold once it does. */
+export function boughtCoin(coin: BuyModeCoin, boughtAt: number): BuyModeCoin {
+  if (coin.held !== false || !boughtAt || coin.readAt > boughtAt + SEEN_MS) return coin;
+  return { ...coin, held: true, sell: { ...coin.sell, blocked: coin.sell.blocked && READING } };
 }
 
 /** One coin on screen: its trades as they are now, where it stands, and what it shows. */
@@ -70,10 +114,12 @@ export type BuyModeFaceHandle = Readonly<{
   coin: () => BuyModeCoin;
   /** Its place in the page, whatever is scrolled. */
   box: () => Readonly<{ left: number; top: number }>;
+  /** Since when the trader can see the amount and the pay coin it would trade with now, infinite before that. */
+  setAt: () => number;
   show: (view: BuyModeView) => void;
 }>;
 
-/** The coin being pressed and what it shows, for the bar that says it aloud. */
+/** The coin being pressed and what it shows, for the bar that follows it. */
 export type BuyModeNews = Readonly<{ symbol: string; view: NonNullable<BuyModeView> }> | null;
 
 /** Marks a whole coin that takes presses. */

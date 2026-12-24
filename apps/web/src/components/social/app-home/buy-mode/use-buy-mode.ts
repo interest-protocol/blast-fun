@@ -19,14 +19,19 @@ function taken(target: EventTarget | null): boolean {
 }
 
 /** Hears the mouse until the returned function runs. */
-function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>): () => void {
+function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>, aim: StoreApi<boolean | null>): () => void {
   const scope = new FeelScope(window);
   const press = new BuyModePress({
     scope, events: window, clicks: document,
     faces, taken, mac: isMac(),
     focused: () => document.hasFocus() && !document.hidden,
     now: () => performance.now(),
-    tell: (now) => news.setState(now, true),
+    tell: (now) => {
+      // A press on a coin moves no focus by itself. Once it holds a trade, the next key is the page's and not the amount field's.
+      if (now && !("note" in now.view) && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      news.setState(now, true);
+    },
+    aim: (held) => aim.setState(held, true),
     leave: turnOffBlastMode,
   });
   scope.on(document, "visibilitychange", () => press.rest());
@@ -58,6 +63,7 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
   const on = mode.on && mine && place && !guest;
   const faces = useRef(new Map<Element, BuyModeFaceHandle>());
   const [news] = useState(() => createStore<BuyModeNews>()(() => null));
+  const [aim] = useState(() => createStore<boolean | null>()(() => null));
   const register = useCallback<BuyModeRegister>((element, face) => {
     faces.current.set(element, face);
     return () => { faces.current.delete(element); };
@@ -67,7 +73,7 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
     if (signer) claimBlastMode(signer);
   }, [signer, mode]);
 
-  useEffect(() => on ? startBuyMode(faces.current, news) : undefined, [news, on]);
+  useEffect(() => on ? startBuyMode(faces.current, news, aim) : undefined, [aim, news, on]);
 
   /** The key and the menu entry. Says what it did, or null when Buy mode has no place here. */
   const toggle = (): string | null => {
@@ -83,5 +89,5 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
     turnOnBlastMode();
     return "Blast mode on";
   };
-  return { on, news, wallet: on ? signer : null, leave: turnOffBlastMode, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
+  return { on, news, aim, wallet: on ? signer : null, leave: turnOffBlastMode, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
 }

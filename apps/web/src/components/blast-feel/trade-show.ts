@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 /**
@@ -7,8 +8,14 @@ import { createStore } from "zustand/vanilla";
 
 /** `unknown`: nobody could say how it ended. */
 export type TradeEnd = "confirmed" | "failed" | "unknown";
-/** Says how the shown trade ended, and for a failure why. Only the first word counts. */
-export type TradeShow = (end: TradeEnd, why?: string) => void;
+/**
+ * Says how the shown trade ended, and for a failure why. `money` is what a sale brought in, or what a buy paid when that
+ * was not its `amount`. Only the first word counts, but the money may still come after it.
+ */
+export type TradeShow = (end: TradeEnd, why?: string, money?: string) => void;
+
+/** What a trade is called on its way and done, wherever it is said. */
+export const TRADE_VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
 
 export type ShownTrade = Readonly<{
   side: "buy" | "sell";
@@ -19,17 +26,20 @@ export type ShownTrade = Readonly<{
   wallet: string;
   /** How much, in the button's own words: "2 SUI", "25%". */
   amount: string;
+  /** What a sale pays out in: "SUI". */
+  into?: string;
+  iconUrl?: string | null;
 }>;
 
-/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to give the coin its face back. */
-export type OwnTrade = ShownTrade & Readonly<{ id: number; end: TradeEnd | null; why?: string; late: boolean }>;
+/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so; `at` counts up with every news of any trade. */
+export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; late: boolean }>;
 
-/** A trade slower than this leaves only its light on the coin. */
-export const LATE_MS = 8_000;
+/** A trade slower than this says "Still buying". */
+export const LATE_MS = 5_000;
 /** Still open after this, nobody is waiting for the answer any more: the toast has it. */
 export const LONGEST_MS = 90_000;
 /** How long "Bought 2 SUI" stays on the coin. */
-export const DONE_MS = 1_600;
+export const DONE_MS = 2_600;
 /** How long a reason does: there is more to read. */
 export const REASON_MS = 5_000;
 
@@ -44,9 +54,40 @@ export function ownTradeOf(trades: Trades, wallet: string, coin: string): OwnTra
   return trades.get(keyOf(wallet, coin));
 }
 
-/** The wallet's newest trade still shown. */
-export function newestTradeOf(trades: Trades, wallet: string): OwnTrade | undefined {
-  return [...trades.values()].findLast((trade) => trade.wallet === wallet);
+/** The trade a coin shows now. */
+export function useOwnTrade(wallet: string, coin: string): OwnTrade | undefined {
+  return useStore(ownTrades, (trades) => ownTradeOf(trades, wallet, coin));
+}
+
+/** Every trade of the wallet still shown, the newest last. */
+export function useOwnTrades(wallet: string): readonly OwnTrade[] {
+  const trades = useStore(ownTrades, (all) => all);
+  return [...trades.values()].filter((trade) => trade.wallet === wallet);
+}
+
+/** The trade of these with the newest news, whichever began first. */
+export function latestNews(trades: readonly OwnTrade[]): OwnTrade | undefined {
+  return trades.reduce<OwnTrade | undefined>((latest, trade) => latest && latest.at > trade.at ? latest : trade, undefined);
+}
+
+/** When each coin was last bought here, until it is sold here: the wallet as it was read may not show it yet. */
+const bought = createStore<ReadonlyMap<string, number>>()(() => new Map());
+
+/** When the last buy of the coin here was confirmed, 0 for none since its last sale. */
+export function boughtAt(wallet: string, coin: string, coins: ReadonlyMap<string, number> = bought.getState()): number {
+  return coins.get(keyOf(wallet, coin)) ?? 0;
+}
+
+/** `boughtAt`, followed as it changes. */
+export function useBoughtAt(wallet: string, coin: string): number {
+  return useStore(bought, (coins) => boughtAt(wallet, coin, coins));
+}
+
+function rememberTraded({ side, wallet, coin }: ShownTrade): void {
+  const coins = new Map(bought.getState());
+  if (side === "buy") coins.set(keyOf(wallet, coin), Date.now());
+  else coins.delete(keyOf(wallet, coin));
+  bought.setState(coins, true);
 }
 
 /** Takes a trade off its coin, unless a newer one stands there. */
@@ -59,6 +100,7 @@ export function forgetTrade({ wallet, coin, id }: OwnTrade): void {
 }
 
 let last = 0;
+let news = 0;
 
 /** Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. */
 export function showTrade(shown: ShownTrade): TradeShow {
@@ -74,17 +116,23 @@ export function showTrade(shown: ShownTrade): TradeShow {
   };
   const trades = new Map(ownTrades.getState());
   trades.delete(key);
-  ownTrades.setState(trades.set(key, { ...shown, id, end: null, late: false }), true);
+  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false }), true);
 
   let over = false;
-  const end: TradeShow = (how, why) => {
-    if (over) return;
+  let traded = false;
+  const end: TradeShow = (how, why, money) => {
+    // It counts however late it comes: also long after the coin stopped showing it.
+    if (how === "confirmed" && !traded) {
+      traded = true;
+      rememberTraded(shown);
+    }
+    if (over) return money ? change({ money }) : undefined;
     over = true;
     for (const timer of timers) clearTimeout(timer);
-    if (how === "confirmed") change({ end: how, late: false });
-    else change(why ? { end: how, why, late: false } : null);
+    if (how === "confirmed") change({ end: how, money, late: false, at: ++news });
+    else change(why ? { end: how, why, late: false, at: ++news } : null);
     setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
   };
-  const timers = [setTimeout(() => change({ late: true }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
+  const timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
   return end;
 }
