@@ -20,7 +20,7 @@ it again. `--plan <file>` writes the decision for every file that differs; `--co
 | Docs and guides | Both sides' changes; on the same lines `main` wins, except for the design system. |
 | Library versions | `dev`'s, because that is what the new website was tested with. |
 
-A stored hand version records the two files it was made from. When a side moves, the script applies that side's
+Hand versions carry the ending `.hand`, so no check runs or lints them where they lie. A stored hand version records the two files it was made from. When a side moves, the script applies that side's
 change to it and lists it under "Look at these"; when the change does not apply, it stops under "Not settled".
 Edit a file in `hand/` freely while neither side moved. After a side moved, also write the two new blob hashes in
 `rules.json`, or that side's change is applied twice.

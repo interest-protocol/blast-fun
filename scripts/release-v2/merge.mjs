@@ -72,7 +72,7 @@ const review = [];
 /** A stored hand-made file, carried onto a side that moved since it was written. */
 function handMade(file) {
   const { main: oldMain, dev: oldDev } = rules.hand[file];
-  let text = fs.readFileSync(path.join(here, "hand", file));
+  let text = fs.readFileSync(path.join(here, "hand", `${file}.hand`));
   for (const [side, old, now] of [["main", oldMain, M.get(file)?.blob ?? null], ["dev", oldDev, D.get(file)?.blob ?? null]]) {
     if (old === now) continue;
     if (old === null || now === null) { problems.push(`${file}: ${side} added or removed it since its hand-made version`); continue; }

@@ -377,7 +377,7 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
   const newAccount = new ReadonlyWalletAccount({ address, chains, features, publicKey });
   slush.change([slush.primary, newAccount]);
   nightly.change([newAccount]);
-  assert.equal(await suiWalletSigner(slush.uiWallet, onlyAddress).connect(), ADDRESS);
+  assert.equal(await suiWalletSigner(slush.uiWallet, async () => ADDRESS).connect(), ADDRESS);
   const { dappKitWalletAdapter, subscribeLinkWallets } = await import("../social/settings/link-wallet-dapp-kit.ts");
   const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
   let choices: readonly LinkWalletChoice[] = [];
