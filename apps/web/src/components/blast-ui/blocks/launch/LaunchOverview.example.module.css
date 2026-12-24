@@ -1,0 +1,10 @@
+.frame {
+  composes: surface from "../../FadeCard.module.css";
+}
+[data-blast-ui] .frame:global(.k-card) {
+  container-type: inline-size;
+  border-radius: var(--rd-f);
+  max-width: 45rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}

@@ -1,9 +1,12 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
+import { ClockIcon, ExternalIcon, GiftIcon, NextIcon } from "#web/components/blast-ui/Icons.tsx";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
 
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -13,16 +16,17 @@ import { PayoutSkeleton } from "./RewardsSkeleton";
 export { RewardsSkeleton } from "./RewardsSkeleton";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
+import { agoText } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH, HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ChevIcon } from "../profile/ProfileIcons";
+import { AmountUnit as AmountUnitMark, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import {
   amountsText,
   coinPart,
@@ -31,17 +35,14 @@ import {
   grandText,
   masked,
   exactAmountsText,
-  moreText,
   payoutLabel,
   payoutSub,
   quoteText,
   relayOwed,
   waitReason,
-  whenText,
   anyUsd,
   WAIT_KINDS,
   RW_PAGE_N,
-  RW_MORE,
   type RewardAmountsView,
   type RewardCoinView,
   type RewardPayoutView,
@@ -54,30 +55,6 @@ import styles from "./Rewards.module.css";
  * `rwSummaryHTML`, `rwEmptyHTML`, `rwSkelHTML`, `rwTabHTML`, `rwSideHTML`
  * and `rwHowHTML`). Presentational: the reads are `use-rewards.ts`'s.
  */
-
-/* ---------------- icons (the gate's `I` table: 24 px, stroke 1.8, decorative) ---------------- */
-
-function LineIcon({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.8"
-      viewBox="0 0 24 24"
-    >
-      {children}
-    </svg>
-  );
-}
-export const ClockIcon = () => (
-  <LineIcon>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 7.5V12l3 2" />
-  </LineIcon>
-);
 
 /* ---------------- rows ---------------- */
 
@@ -99,33 +76,43 @@ export function useRowContext(nowMs: number, hidden: boolean): RowContext {
   };
 }
 
-function Amounts({
-  amounts,
-  symbol,
-  quoteSymbol,
-  hidden,
-}: Readonly<{
-  amounts: RewardAmountsView;
-  symbol: string;
-  quoteSymbol: string;
-  hidden: boolean;
-}>) {
+type AmountUnit = AmountUnitCoin;
+
+/** An amount's number without the ticker the text helpers end it with: the logo stands in for it. */
+function figure(text: string, symbol: string): string {
+  return text.endsWith(` ${symbol}`) ? text.slice(0, -(symbol.length + 1)) : text;
+}
+
+/** "+1,254 [coin] · +$2.10 [quote]": each side's number then its logo; a zero side is left out; masked under the eye. */
+function AmountParts({ amounts, coin, quote, hidden }: Readonly<{ amounts: RewardAmountsView; coin: AmountUnit; quote: AmountUnit; hidden: boolean }>) {
+  if (hidden) return <>{masked("", true)}</>;
+  const parts = [
+    amounts.coin > 0 ? { key: "coin", text: figure(coinPart(amounts.coin, coin.symbol), coin.symbol), unit: coin } : null,
+    amounts.quote > 0 || amounts.coin === 0 ? { key: "quote", text: figure(quoteText(amounts.quote, quote.symbol), quote.symbol), unit: quote } : null,
+  ].filter((part) => part !== null);
+  return (
+    <span className={styles.parts}>
+      {parts.map((part, index) => (
+        <span className={styles.part} key={part.key}>
+          {index > 0 ? <span aria-hidden="true" className={styles.dot}>·</span> : null}+{part.text}
+          <AmountUnitMark unit={part.unit} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function unitsOf(view: Readonly<{ sourceId: string; symbol: string; iconUrl: string | null; quoteSymbol: string; quoteType?: string }>) {
+  return {
+    coin: { id: view.sourceId, symbol: view.symbol, iconUrl: view.iconUrl },
+    quote: { id: `${view.sourceId}:quote`, symbol: view.quoteSymbol, coinType: view.quoteType },
+  };
+}
+
+function Amounts({ payout, hidden }: Readonly<{ payout: RewardPayoutView; hidden: boolean }>) {
   return (
     <span className={styles.v}>
-      <b className="num">
-        +
-        {masked(
-          amounts.coin === 0
-            ? quoteText(amounts.quote, quoteSymbol)
-            : coinPart(amounts.coin, symbol),
-          hidden,
-        )}
-      </b>
-      {amounts.coin > 0 && amounts.quote > 0 ? (
-        <span className={clsx("num", styles.muted)}>
-          +{masked(quoteText(amounts.quote, quoteSymbol), hidden)}
-        </span>
-      ) : null}
+      <b className="num"><AmountParts amounts={payout.amounts} hidden={hidden} {...unitsOf(payout)} /></b>
     </span>
   );
 }
@@ -166,12 +153,7 @@ export function PayoutRow({
         )}
         <span>{payoutSub(payout, ctx.nowMs)}</span>
       </span>
-      <Amounts
-        amounts={payout.amounts}
-        hidden={ctx.hidden}
-        quoteSymbol={payout.quoteSymbol}
-        symbol={payout.symbol}
-      />
+      <Amounts hidden={ctx.hidden} payout={payout} />
       <ExternalIcon />
     </a>
   );
@@ -195,12 +177,7 @@ function WaitRow({
       <span className={styles.t}>
         <b>
           Waiting{" "}
-          <span className="num">
-            {masked(
-              amountsText(amounts, coin.symbol, coin.quoteSymbol),
-              ctx.hidden,
-            )}
-          </span>
+          <span className="num"><AmountParts amounts={amounts} hidden={ctx.hidden} {...unitsOf(coin)} /></span>
         </b>
         <span>{waitReason(kind)}</span>
       </span>
@@ -221,7 +198,11 @@ export type CoinRounds = Readonly<{
   retry: () => void;
 }>;
 
-/** The rounds inside an open coin: five, then "Show 10 more"; new rows ease in, and the last batch takes the focus. */
+/**
+ * The rounds inside an open coin: five, then ten more each time "Show more" is pressed, until every round shows
+ * (Jose, 2026-12-18: "I should be able to see everything"). The list grows with the page; the button keeps its place
+ * and size while the next page reads, and goes once the read has no next page. New rows ease in.
+ */
 function RoundsList({
   coin,
   rounds,
@@ -236,7 +217,7 @@ function RoundsList({
     if (from === null || !el || rounds.rows.length <= from) return;
     before.current = null;
     const added = Array.from(el.children).slice(from) as HTMLElement[];
-    if (!instantFeedback()) {
+    if (!instantFeedback() && !behindModal(el)) {
       added.forEach((row, index) =>
         row.animate(
           [
@@ -252,46 +233,45 @@ function RoundsList({
         ),
       );
     }
-    if (!(rounds.more && left > 0)) added[0]?.focus({ preventScroll: true });
-  }, [rounds.rows.length, rounds.more, left]);
+  }, [rounds.rows.length]);
   if (rounds.status === "error" && rounds.rows.length === 0) {
     return (
       <div role="alert">
         <p className={styles.panelNote}>{rounds.errorMessage ?? diagnosticMessage("Its rounds couldn’t load. Try again.")}</p>
-        <Button className={styles.more} onClick={rounds.retry} size="sm">
+        <KitButton className={styles.more} onClick={rounds.retry} size="xs">
           Try again
-        </Button>
+        </KitButton>
       </div>
     );
   }
+  const loadMore = () => {
+    before.current = rounds.rows.length;
+    rounds.loadMore();
+  };
   return (
     <>
-      <div aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined} className={styles.list} ref={list}>
-        {rounds.rows.map((payout) => (
-          <PayoutRow ctx={ctx} inCoin key={payout.key} payout={payout} />
-        ))}
-        {rounds.status === "loading" || rounds.loadingMore ? (
+      <div aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined}>
+        <div className={styles.list} ref={list}>
+          {rounds.rows.map((payout) => (
+            <PayoutRow ctx={ctx} inCoin key={payout.key} payout={payout} />
+          ))}
+        </div>
+        {rounds.status === "loading" ? (
           <div aria-label="Loading payouts" role="status">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-              .slice(0, Math.min(Math.max(left, 1), rounds.loadingMore ? RW_MORE : RW_PAGE_N))
-              .map((slot) => <PayoutSkeleton key={slot} />)}
+            {[1, 2, 3, 4, 5].slice(0, Math.min(Math.max(left, 1), RW_PAGE_N)).map((slot) => <PayoutSkeleton key={slot} />)}
           </div>
         ) : null}
       </div>
-      {rounds.pageError ? <p className={styles.panelNote} role="alert">More payouts couldn’t load. Try loading them again.</p> : null}
-      {rounds.more && left > 0 ? (
-        <Button
-          className={styles.more}
-          aria-busy={rounds.status === "loading" || rounds.loadingMore || undefined}
-          disabled={rounds.status === "loading" || rounds.loadingMore}
-          onClick={() => {
-            before.current = rounds.rows.length;
-            rounds.loadMore();
-          }}
-          size="sm"
-        >
-          {moreText(left)}
-        </Button>
+      {rounds.pageError ? (
+        <div role="alert">
+          <p className={styles.panelNote}>More payouts couldn’t load.</p>
+          <KitButton className={styles.more} onClick={loadMore} size="xs">Try again</KitButton>
+        </div>
+      ) : rounds.status === "ready" && rounds.more ? (
+        <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
+          {/* The count comes from the cached summary, so it can lag the pages: the read's cursor decides, the count only says. */}
+          Show more{left > 0 ? ` (${left.toLocaleString("en-US")} left)` : ""}
+        </KitButton>
       ) : null}
     </>
   );
@@ -349,7 +329,7 @@ export function CoinGroup({
           {showHistorySummary ? <span>{coinSub(coin, ctx.nowMs)}</span> : null}
         </span>
         <span className={styles.v}>
-          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num">{value.top}</b>
+          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num"><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></b>
           {value.bottom ? <span className={clsx("num", styles.muted)}>{value.bottom}</span> : null}
         </span>
       </DisclosureButton>
@@ -395,12 +375,12 @@ export function SummaryFigures({
       <div className={styles.fig}>
         <span>Received</span>
         <b className="num">{masked(grandText(coins), hidden)}</b>
-        <em>{anyUsd(coins) ? "At today’s prices" : "Prices not known yet"}</em>
+        {anyUsd(coins) ? null : <em>Prices not known yet</em>}
       </div>
       {last ? (
-        <div className={styles.fig}>
+        <div className={styles.fig} data-secondary="">
           <span>Last payout</span>
-          <b>{whenText(last.atMs, nowMs)}</b>
+          <b>{agoText(last.atMs, nowMs)}</b>
           <em>{`${last.name} · Round ${last.round}`}</em>
         </div>
       ) : null}
@@ -411,7 +391,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<Link className="btn btn-line" href={HOME_PATH}>See what’s trending</Link>} title="No rewards yet" />
+    <EmptyState action={<KitButtonLink href={HOME_PATH}>Browse coins</KitButtonLink>} icon={<GiftIcon />} title="No rewards yet" />
   );
 }
 
@@ -422,7 +402,7 @@ export function RewardsFailed({
   message,
 }: Readonly<{ onRetry: () => void; card?: boolean; message?: string }>) {
   return (
-    <EmptyState action={<Button onClick={onRetry}>Try again</Button>} framed={card} role="alert" title="Couldn’t load your rewards">
+    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Couldn’t load your rewards">
       {message ?? diagnosticMessage("Your payouts are safe in your wallet. This page could not read them right now. Try again.")}
     </EmptyState>
   );
@@ -430,7 +410,7 @@ export function RewardsFailed({
 
 /** Signed out: the page asks to sign in. */
 export function RewardsSignedOut({ signIn }: Readonly<{ signIn: ReactNode }>) {
-  return <EmptyState action={signIn} framed title="Sign in to see your rewards" />;
+  return <EmptyState icon={<GiftIcon />} action={signIn} framed title="Sign in to see your rewards" />;
 }
 
 /* ---------------- right column ---------------- */
@@ -456,7 +436,7 @@ export function RewardsSideCard({
   return (
     <section
       aria-labelledby="rewards-side-heading"
-      className={clsx("card", styles.side)}
+      className={clsx("card", fadeCard.surface, styles.side)}
       data-aside-card=""
     >
       <h3 className={styles.sideH} id="rewards-side-heading">Rewards</h3>
@@ -467,7 +447,7 @@ export function RewardsSideCard({
         {["Received", `${payouts.toLocaleString("en-US")} ${payouts === 1 ? "payout" : "payouts"}`, ...headline.rest.map((part) => masked(part, ctx.hidden))].join(" · ")}
       </span>
       <a
-        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${whenText(last.atMs, ctx.nowMs)}. Opens the transaction`}
+        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${agoText(last.atMs, ctx.nowMs)}. Opens the transaction`}
         className={styles.sideLast}
         href={ctx.href(last.digest) ?? undefined}
         rel="noopener noreferrer"
@@ -480,7 +460,7 @@ export function RewardsSideCard({
         <span className={styles.sideT}>
           <b className="num">{amounts}</b>
           <span>
-            Last payout · {last.name} · {whenText(last.atMs, ctx.nowMs)}
+            Last payout · {last.name} · {agoText(last.atMs, ctx.nowMs)}
           </span>
         </span>
       </a>
@@ -491,8 +471,8 @@ export function RewardsSideCard({
         </div>
       ) : null}
       <Link className={styles.see} href={CLAIMS_PATH}>
-        Open rewards
-        <ChevIcon />
+        Open Claims
+        <NextIcon />
       </Link>
     </section>
   );

@@ -1,30 +1,24 @@
-import type { ReactNode } from "react";
+import { Suspense, use, type ComponentProps, type ReactNode } from "react";
 import { curvePrice, formatPrice } from "@interest-protocol/blast-sdk/launchpad";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
+import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
+
 import type { TerminalSlots } from "../LaunchpadTerminal";
 import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
-import { CoinHeader } from "./CoinHeader";
-import { CoinOverview } from "./CoinOverview";
 import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view";
-import { CoinActivity, type ActivitySource } from "../activity/CoinActivity";
+import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/LaunchpadActivity";
 import type { PageOutcome } from "../activity/activity-model";
 import type { TransactionExplorer } from "../activity/ActivityView";
-import { CoinChart } from "../chart/CoinChart";
+import { CoinChart, CompactChartLoading } from "../chart/CoinChart";
 import type { ChartSnapshot, ChartSource } from "../chart/chart-client";
 import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model";
-import { CoinFees } from "../fees/CoinFees";
-import type { FeesSource } from "../fees/fees-client";
-import { FeesSection } from "../fees/FeesView";
-import { CoinHolders } from "../holders/CoinHolders";
-import type { HoldersSource } from "../holders/holders-client";
 import { DataState } from "../primitives/DataState";
-import { placeholderTerminalSlots } from "../terminal-placeholders";
-import { CoinTheses } from "../theses/CoinTheses";
 
 export type { BidSlotContext, CoinActionSlots, MigrationSlotContext, TradeSlotContext } from "./CoinExecution";
 
@@ -38,41 +32,35 @@ export type BrowserMarket = Readonly<{ expected: ExpectedDeployment | null }>;
 /** What the Activity destination needs beyond the page: the configured explorer and a durable link's record. */
 export type ActivityOptions = Readonly<{ explorer: TransactionExplorer | null; anchor: string | null }>;
 
+type ChartEntry = Readonly<{ controls: ChartControls; snapshot: ChartSnapshot }>;
+
 /** The page request's own choices for its slots; each defaults when absent. */
 export type CoinSlotOptions = Readonly<{
   chartControls?: ChartControls;
-  initialChart?: ChartSnapshot;
-  initialActivity?: PageOutcome<ActivityRow>;
+  initialChart?: Promise<ChartEntry | undefined>;
+  holderNode?: Pick<SigningChainConfig, "network" | "baseUrl"> | null;
+  initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
   compact?: boolean;
   quoteLabel?: string;
   activity?: ActivityOptions;
-  /** Renders a confirmed launch's Theses; the page's renders them with posting. Default: read only. */
+  /** Renders a confirmed launch's Theses. */
   theses?: ThesesSlot;
 }>;
 
-/** A confirmed launch's Theses destination, from its launch ID and ticker (null when unknown). */
-export type ThesesSlot = (launch: Readonly<{ launchId: string; symbol: string | null }>) => ReactNode;
+/** A confirmed launch's Theses destination, from its launch ID, its coin and ticker. */
+export type ThesesSlot = (launch: Readonly<{ launchId: string; coinType: string; symbol: string; dev: string | null }>) => ReactNode;
 
-const READ_ONLY_THESES: ThesesSlot = ({ launchId, symbol }) => (
-  <CoinTheses launchId={launchId} symbol={symbol} posting={{ unavailable: "Posting is not configured here." }} />
-);
-
-/**
- * The Theses destination: the launch's public posts, which the browser reads
- * from this app (social records joined to the launch's canonical identity),
- * and the post form where posting is configured. Without a confirmed launch
- * it is Unavailable.
- */
+/** The Theses destination: the coin's one thesis box and list. Without a confirmed launch and its coin it is Unavailable. */
 function thesesSlot(page: CoinPage, theses: ThesesSlot) {
-  if (!page.confirmed) {
+  const { coinType, symbol } = coinIdentity(page);
+  if (!page.confirmed || !coinType) {
     return (
       <DataState state={{ status: "unavailable", reason: "neither live data nor the node confirms this launch" }} subject="thesis" recovery="">
         {() => null}
       </DataState>
     );
   }
-  const { coinType, symbol } = coinIdentity(page);
-  return theses({ launchId: page.launchId, symbol: coinType ? symbol : null });
+  return theses({ launchId: page.launchId, coinType, symbol, dev: sectionData(page.coin)?.dev ?? null });
 }
 
 /** Where the browser reads the launch's activity, or why it cannot. */
@@ -95,6 +83,7 @@ function activitySource(page: CoinPage, market: BrowserMarket | null, options: A
     explorer: options.explorer,
     anchor: options.anchor,
     livePools: marketPools(page),
+    publicStartMs: Number(sectionData(page.curve)?.launch.publicStartMs ?? NaN),
   };
 }
 
@@ -111,9 +100,9 @@ function marketPools(page: CoinPage): string[] {
  * this app's market routes. Without blast-infra or a confirmed launch it is
  * Unavailable, never empty.
  */
-function activitySlot(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string, compact?: boolean, initialActivity?: PageOutcome<ActivityRow>) {
+function activitySlot(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string, compact?: boolean, initialActivity?: CoinSlotOptions["initialActivity"]) {
   const source = activitySource(page, market, options, quoteLabel);
-  if (typeof source !== "string") return <CoinActivity source={source} compact={compact} initialActivity={initialActivity} />;
+  if (typeof source !== "string") return <CoinActivitySlot source={source} compact={compact} initialActivity={initialActivity} />;
   return (
     <DataState state={{ status: "unavailable", reason: source }} subject="launch activity" recovery="">
       {() => null}
@@ -121,69 +110,34 @@ function activitySlot(page: CoinPage, market: BrowserMarket | null, options: Act
   );
 }
 
-/** Where the browser reads the coin's holder snapshot, or why it cannot. */
-function holdersSource(page: CoinPage, market: BrowserMarket | null): HoldersSource | string {
-  // Null when the origin or the expected deployment is not configured (`runtime.ts`).
-  if (!market) return "this app's live data connection is not configured";
-  if (!page.confirmed) return "neither live data nor the node confirms this launch";
-  const identity = coinIdentity(page);
-  if (!identity.coinType) return describeReason("coin type unknown");
-  return {
-    launchId: page.launchId,
-    coinType: identity.coinType,
-    expected: market.expected,
-    symbol: identity.symbol,
-    decimals: identity.memeDecimals,
-  };
+type ActivityProps = Pick<ComponentProps<typeof CoinActivity>, "source" | "compact">;
+
+function CoinActivitySlot({ source, compact, initialActivity }: ActivityProps & Pick<CoinSlotOptions, "initialActivity">) {
+  return <Suspense fallback={<TradeListSkeleton />}><CoinActivityWithSeed source={source} compact={compact} seed={initialActivity} /></Suspense>;
 }
 
-/** Where the browser reads the launch's fees, or why it cannot. */
-function feesSource(page: CoinPage, market: BrowserMarket | null, quoteLabel?: string): FeesSource | string {
-  if (!market) return "this app's live data connection is not configured";
-  if (!page.confirmed) return "neither live data nor the node confirms this launch";
-  const identity = coinIdentity(page);
-  return {
-    launchId: page.launchId,
-    expected: market.expected,
-    units: {
-      symbol: identity.symbol,
-      memeDecimals: identity.memeDecimals,
-      coinType: identity.coinType,
-      iconUrl: identity.iconUrl,
-      quoteSymbol: quoteLabel ?? identity.quoteSymbol,
-      quoteDecimals: identity.quoteDecimals,
-      quoteType: identity.quoteType,
-    },
-  };
+function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSlotOptions["initialActivity"] }) {
+  return <CoinActivity {...props} initialActivity={seed ? use(seed) : undefined} />;
 }
 
-/**
- * The launch's fees under its overview: the curve's ledger and, after migration, the vault's,
- * which the browser reads through this app's market routes. Without blast-infra or a confirmed
- * launch they are Unavailable, never zero.
- */
-function CoinFeesSlot({ page, market, quoteLabel }: Readonly<{ page: CoinPage; market: BrowserMarket | null; quoteLabel?: string }>) {
-  const source = feesSource(page, market, quoteLabel);
-  if (typeof source !== "string") return <CoinFees source={source} />;
+/** Accounts include a holder’s cost and thesis. The native snapshot pages individual wallets. */
+function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly<{ page: CoinPage; market: BrowserMarket | null }> & Pick<CoinSlotOptions, "initialActivity" | "holderNode">) {
+  const { coinType, memeDecimals, symbol } = coinIdentity(page);
+  // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
+  // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
+  // than an answer about its holders.
+  if (page.confirmed && coinType) {
+    const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
+    const { dev, launcher } = sectionData(page.coin) ?? {};
+    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
+      launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,
+      dev: dev ? { address: dev, symbol, node: holderNode } : undefined,
+      launcher: launcher && launcher !== dev ? { address: launcher, symbol, node: holderNode } : undefined,
+    }} />;
+  }
+  const reason = page.confirmed ? describeReason("coin type unknown") : "neither live data nor the node confirms this launch";
   return (
-    <FeesSection launchId={page.launchId}>
-      <DataState state={{ status: "unavailable", reason: source }} subject="fees" recovery="">
-        {() => null}
-      </DataState>
-    </FeesSection>
-  );
-}
-
-/**
- * The Holders destination: the coin's native holder snapshot, which the
- * browser reads through this app's market routes. Without blast-infra, a confirmed
- * launch or a known coin type, it is Unavailable, never zero.
- */
-function CoinHoldersSlot({ page, market, compact }: Readonly<{ page: CoinPage; market: BrowserMarket | null; compact?: boolean }>) {
-  const source = holdersSource(page, market);
-  if (typeof source !== "string") return <CoinHolders source={source} compact={compact} />;
-  return (
-    <DataState state={{ status: "unavailable", reason: source }} subject="holders" recovery="">
+    <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
       {() => null}
     </DataState>
   );
@@ -245,11 +199,14 @@ function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Rea
   market: BrowserMarket | null;
   controls: ChartControls;
   compact?: boolean;
-  initialSnapshot?: ChartSnapshot;
+  initialSnapshot?: CoinSlotOptions["initialChart"];
 }>) {
   const chart = coinChartOptions(page, market, controls);
   if (typeof chart !== "string") {
-    return <CoinChart key={chart.coinType} {...chart} compact={compact} initialSnapshot={initialSnapshot} />;
+    // Keep the chart mounted when a refresh of the same coin omits the seed.
+    return <Suspense fallback={<CompactChartLoading controls={chart.initialControls} />}>
+      <CoinChartWithSeed {...chart} compact={compact} seed={initialSnapshot} />
+    </Suspense>;
   }
   return (
     <DataState state={{ status: "unavailable", reason: chart }} subject="price chart" recovery="">
@@ -258,31 +215,29 @@ function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Rea
   );
 }
 
-/**
- * The permanent coin page's terminal slots for one launch: the selected-coin
- * header, the price chart, the native holder snapshot and the launch activity
- * (all three through `market`, this app's market routes), the overview, and
- * the execution slot with its action slots. `options` carries the request's
- * own choices: the chart's controls (`chartControls`, from the URL) and the
- * Activity destination's explorer and durable link (`activity`), and the
- * Theses with posting (`theses`). Every lifecycle uses this same page.
- */
-export function coinTerminalSlots(
+function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinChart>, "initialSnapshot"> & { seed: CoinSlotOptions["initialChart"] }) {
+  const entry = seed ? use(seed) : undefined;
+  return <CoinChart key={props.coinType} {...props} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
+}
+
+/** The social coin screen owns its header, overview and navigation. Passing those
+ * terminal slots here would serialize their unused trees and load their client code. */
+export function coinScreenSlots(
   page: CoinPage,
-  actions?: CoinActionSlots,
-  market: BrowserMarket | null = null,
-  options: CoinSlotOptions = {},
+  actions: CoinActionSlots | undefined,
+  market: BrowserMarket | null,
+  options: CoinSlotOptions & { theses: ThesesSlot },
 ): TerminalSlots {
   const chartControls = options.chartControls ?? DEFAULT_CHART_CONTROLS;
   const activity = options.activity ?? { explorer: null, anchor: null };
   return {
-    ...placeholderTerminalSlots(page.launchId),
-    market: <CoinHeader page={page} expected={market ? market.expected : undefined} />,
+    discovery: null,
+    market: null,
+    overview: null,
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
-    overview: <CoinOverview page={page} fees={<CoinFeesSlot page={page} market={market} quoteLabel={options.quoteLabel} />} />,
-    theses: thesesSlot(page, options.theses ?? READ_ONLY_THESES),
+    theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
-    holders: <CoinHoldersSlot page={page} market={market} compact={options.compact} />,
+    holders: <CoinHoldersSlot page={page} market={market} holderNode={options.holderNode} initialActivity={activity.anchor ? undefined : options.initialActivity} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,
   };
 }

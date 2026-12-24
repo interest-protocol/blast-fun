@@ -1,33 +1,35 @@
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import clsx from "clsx";
+"use client";
+
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { SELL_PRESETS } from "../trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
+import { CoinTradeCard, TradeBalance, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { OrderModeTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import styles from "./coins.module.css";
 
-/** One amount box as the form draws it: the label and balance, the amount and its coin, the dollar value. */
-function LoadingAmount({ label, out = false }: Readonly<{ label: string; out?: boolean }>) {
-  return <div className={clsx(styles.amt, out && styles.amtOut)}>
-    <div className={styles.amtTop}><span className={styles.lbl}>{label}</span><SkeletonText>Balance 0.00</SkeletonText></div>
-    <div className={clsx(styles.amtRow, styles.loadingAmount)}><span className={styles.loadingValue}><SkeletonText>0.00</SkeletonText></span><span className={styles.loadingChip}><SkeletonText>COIN ▾</SkeletonText></span></div>
-    <div className={styles.amtFoot}><SkeletonText>≈ $0.00</SkeletonText></div>
-  </div>;
-}
+const NOTHING = { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null };
+/** One side before its coin is known: no amount yet, as the card opens. */
+const SIDE = { kind: "receive", value: "0", muted: true, balance: <TradeBalance pending />, usd: null, coin: <span className={styles.loadingChip}><SkeletonText>COIN ▾</SkeletonText></span> } as const;
 
 /**
- * The trading form before it loads (MA-8): the form's own boxes, slots and rows at their
- * final size, so nothing moves when it arrives, and the placeholders show only after
- * 300 ms. Assistive technology hears the operation's name; nothing reads it on screen.
+ * A coin's trade card before it loads (MA-8): the card's own parts at their final size, so nothing moves
+ * when it arrives, and the placeholders show only after 300 ms. Assistive technology hears the
+ * operation's name; nothing reads it on screen.
  */
 export function SwapLoading() {
-  // Inside the Swap board's frame, as the form draws itself, so its boxes, presets and slot take the form's sizes.
-  return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
-    <div aria-hidden="true" className={styles.swapPair}>
-      <LoadingAmount label="Pay" />
-      <div className={styles.presets}>{SELL_PRESETS.map(([, label]) => <ButtonBase className={styles.preset} disabled key={label}>{label}</ButtonBase>)}</div>
-      <div className={styles.flipSlot}><span className={styles.swapFlip} /></div>
-      <LoadingAmount label="Receive" out />
+  const phone = usePhoneLayout();
+  return <div aria-busy="true" aria-label="Loading trading form" className={styles.swapLoading} role="status">
+    <div aria-hidden="true" inert>
+      <CoinTradeCard id="loading" modes={<OrderModeTabs mode="market" onMode={() => undefined} />} onSide={() => undefined} side="buy" data-trade-dock={phone || undefined}>
+        <div role="tabpanel"><TransactionForm aria-label="Buy" waiting {...quoteRows({ facts: NOTHING })} action={{ verb: "Buy", waiting: true, onPress() {} }}
+          dock={(end) => <TradeDock docked={phone}>{end}</TradeDock>}
+          inputs={<TradePair>
+            <TradePanel {...SIDE} label="You pay" presets={<AmountPresets disabled />} />
+            <TradePanel {...SIDE} label="You get" />
+          </TradePair>} /></div>
+      </CoinTradeCard>
     </div>
-    <div aria-hidden="true" className={styles.validationSlot} />
-    <div aria-hidden="true"><ButtonBase look="widePrimary" data-trade="" disabled><SkeletonText>Swap</SkeletonText></ButtonBase></div>
-  </div></div>;
+  </div>;
 }

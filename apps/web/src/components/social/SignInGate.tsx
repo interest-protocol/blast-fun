@@ -2,7 +2,8 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
@@ -10,11 +11,12 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { ButtonLink, type ButtonLinkProps } from "#web/components/blast-ui/Button.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
 import { ViewerStateProvider } from "./ViewerState";
+import { viewerSession } from "./viewer-session";
 
 /**
  * Who is reading a social page. A visitor (not signed in) reads everything
@@ -23,14 +25,25 @@ import { ViewerStateProvider } from "./ViewerState";
  * session's `signOut` and its Privy access token source (`getAccessToken`),
  * for owner-only reads such as the portfolio.
  */
+/**
+ * Leaves this tab's wallet session after the server ended it, reloading the tab. `beforeReload` runs first with
+ * whether the tab lands signed in (this browser's X or Google sign-in) or signed out.
+ */
+export type LeaveWallet = (beforeReload?: (landsSignedIn: boolean) => void) => Promise<void>;
+
 export type SocialViewer = Readonly<{
   signedIn: boolean;
   sessionIdentity?: string;
   sessionPending?: boolean;
+  signingOut?: boolean;
   callsign: string | null;
-  /** The signed-in viewer's Blast Account id, null until known (and for a visitor). */
-  accountId?: string | null;
   signOut?: () => Promise<void>;
+  /**
+   * After the server ended this tab's wallet session (an unlink revoked it): leave only that session. Unlike
+   * `signOut`, it never ends another session this browser holds (a Privy sign-in to another account, or a
+   * wallet another tab opened since).
+   */
+  leaveWallet?: LeaveWallet;
   getAccessToken?: AccessTokenSource;
 }>;
 
@@ -54,25 +67,29 @@ export function useCaptureViewerScope(): () => () => boolean {
 export function SocialViewerProvider({
   signedIn,
   sessionPending = false,
+  signingOut = false,
   sessionIdentity,
   callsign = null,
   accountId = null,
   getAccessToken,
   signOut,
+  leaveWallet,
   children,
 }: Readonly<{
   signedIn: boolean;
   sessionPending?: boolean;
+  signingOut?: boolean;
   sessionIdentity?: string;
   callsign?: string | null;
   accountId?: string | null;
   getAccessToken?: AccessTokenSource;
   signOut?: () => Promise<void>;
+  leaveWallet?: LeaveWallet;
   children: ReactNode;
 }>) {
   const viewer = useMemo<SocialViewer>(
-    () => ({ signedIn, sessionPending, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, accountId: signedIn ? accountId : null, signOut, getAccessToken }),
-    [signedIn, sessionPending, sessionIdentity, callsign, accountId, signOut, getAccessToken],
+    () => ({ signedIn, sessionPending, signingOut, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, leaveWallet, getAccessToken }),
+    [signedIn, sessionPending, signingOut, sessionIdentity, callsign, signOut, leaveWallet, getAccessToken],
   );
   const captureScope = useViewerQueryScope(signedIn, accountId ?? callsign, sessionIdentity);
   return (
@@ -95,7 +112,9 @@ export function SocialViewerProvider({
  * (`["blast","me",…]`) is dropped, so nothing one viewer read shows for
  * another. A visitor never reads any, and a callsign arriving for the same
  * session (null, then known) is the same viewer. A layout effect, so it runs
- * before the new viewer's reads subscribe.
+ * before the new viewer's reads subscribe, but after a child's layout effect:
+ * a read a child starts in its own layout effect in the same commit is
+ * cancelled here, and must read again (`readWalletOnce`).
  */
 function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionIdentity?: string): () => () => boolean {
   const client = useAppQueryClient();
@@ -112,7 +131,7 @@ function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionI
     if (signedOut || switched || principalChanged) {
       // The first confirmed Privy principal can already have its own account query.
       const keepAccount = !signedOut && !switched && before.sessionIdentity === "" &&
-        signedIn && sessionIdentity?.startsWith("did:privy:");
+        signedIn && viewerSession({ sessionIdentity }) === "privy";
       clearViewerQueries(client, keepAccount ? queryKeys.me.account(sessionIdentity) : undefined);
     }
   }, [client, signedIn, ownerId, sessionIdentity]);
@@ -149,6 +168,19 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
 }
 
 /**
+ * Opens sign-in from a button (no link to follow): the shell's sign-in sheet, or the `/sign-in` page when no
+ * sheet is mounted (no Privy session).
+ */
+export function useOpenSignIn(): () => void {
+  const run = useShellActions();
+  const router = useRouter();
+  const href = signInHref(usePublicPathname());
+  return useCallback(() => {
+    if (!run("openSignIn")) router.push(href);
+  }, [run, router, href]);
+}
+
+/**
  * A control only a signed-in viewer can use (follow, react, "why", "Commit
  * too"). A visitor gets a link to `/sign-in?next=<current path>` with the
  * same label, which opens the sign-in sheet under the app shell; a signed-in
@@ -175,14 +207,15 @@ export function GatedAction({
   );
 }
 
-/** The header's sign-in link for a visitor, returning to the current path; nothing once signed in. */
-export function SignInLink({ className, variant }: Readonly<{ className?: string; variant?: ButtonLinkProps["variant"] }>) {
+/** A signed-in viewer can still need a callsign before using their account. */
+export function ContinueSetup() {
+  const gate = useSignInGate();
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Continue setup</KitButtonLink>;
+}
+
+/** The sign-in link under every "Sign in to see…" message, returning to the current path; nothing once signed in. */
+export function SignInLink() {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  if (variant) return <ButtonLink className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="sm" variant={variant}>Sign in</ButtonLink>;
-  return (
-    <Link className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>
-      Sign in
-    </Link>
-  );
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</KitButtonLink>;
 }

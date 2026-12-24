@@ -1,3 +1,4 @@
+import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { parseOpeningRound, type OpeningRound } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -7,6 +8,13 @@ import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comp
 
 import type { StreamChartPage } from "./chart-client.ts";
 import type { ChartRequest } from "./chart-model.ts";
+
+/** Source progress expires independently of transport liveness or the age of the last swap. */
+export function chartPriceRemaining(provenance: Provenance, now: number): number {
+  const { checkpoint, timestampMs, lagMs } = provenance;
+  if (checkpoint === null || timestampMs === null || lagMs === null) return 0;
+  return WORKLOAD_ROUTES.market.maxLagMs - Math.max(lagMs, now - timestampMs);
+}
 
 type Envelope = Readonly<{ cursor: string; checkpoint: number; timestampMs: number; poolKey: string; provenance: Provenance }>;
 export type ChartFrame = Envelope & { historical?: true } & (

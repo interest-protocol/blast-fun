@@ -1,0 +1,101 @@
+/* The thumb's place and width: the kit reads --i and --n; the control sets
+ * them through data attributes so the server render carries no inline style.
+ * Doubled class to outrank the kit's own defaults on .k-seg. */
+.root {
+  display: contents;
+}
+
+.seg.seg[data-n="1"] {
+  --n: 1;
+}
+
+.seg.seg[data-n="2"] {
+  --n: 2;
+}
+
+.seg.seg[data-n="3"] {
+  --n: 3;
+}
+
+.seg.seg[data-n="4"] {
+  --n: 4;
+}
+
+.seg.seg[data-n="5"] {
+  --n: 5;
+}
+
+.seg.seg[data-n="6"] {
+  --n: 6;
+}
+
+/* The All range's intervals: 1m to 1w. */
+.seg.seg[data-n="7"] {
+  --n: 7;
+}
+
+.seg.seg[data-i="0"] {
+  --i: 0;
+}
+
+.seg.seg[data-i="1"] {
+  --i: 1;
+}
+
+.seg.seg[data-i="2"] {
+  --i: 2;
+}
+
+.seg.seg[data-i="3"] {
+  --i: 3;
+}
+
+.seg.seg[data-i="4"] {
+  --i: 4;
+}
+
+.seg.seg[data-i="5"] {
+  --i: 5;
+}
+
+.seg.seg[data-i="6"] {
+  --i: 6;
+}
+
+/* The open form's choices: no track, the thumb is the picked word's fill. The last word meets the line's edge. */
+[data-blast-ui] .seg.seg.plain {
+  --h: 2.25rem;
+  --r: var(--rd-m);
+  --pad: 0px;
+  margin-inline-end: -0.5rem;
+  background: none;
+  box-shadow: none;
+}
+[data-blast-ui] .plain.plain > button { min-inline-size: 2.75rem; padding-inline: 0.5rem; }
+[data-blast-ui] .plain.plain > :global(.k-thumb) { background: var(--board-tint-10); }
+
+/* Many short labels in one row: each segment as wide as its label. */
+.seg.seg.tight > button {
+  padding-inline: .5rem;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  [data-blast-ui] .seg.seg.touch {
+    --h: 2.25rem;
+  }
+
+  /* The gap between two segments answers a press too. */
+  [data-blast-ui] .seg.seg.touch > button::after {
+    right: -.25rem;
+    left: -.25rem;
+  }
+}
+
+[data-desktop-home] .seg:global(.hm-view) { background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); }
+[data-desktop-home] .seg:global(.hm-view) :global(.k-thumb) { border-radius: var(--rd-inset); }
+[data-phone-home] .seg.seg[aria-label="View"] { width:5.5rem; min-width:5.5rem; max-width:5.5rem; height:44px; padding:0; border-radius:var(--rd-toolbar); background:var(--home-control); }
+[data-phone-home] .seg[aria-label="View"] > button { height:44px; }
+[data-phone-home] .seg.seg[aria-label="View"] > :global(.k-thumb) { top:0; left:0; box-sizing:border-box; width:50%; height:100%; padding:.25rem; border-radius:var(--rd-toolbar); background:var(--home-control-on) content-box; box-shadow:none; }
+@media (prefers-contrast: more) {
+  [data-phone-home] .seg.seg[aria-label="View"] > :global(.k-thumb) { outline:1px solid var(--muted); outline-offset:-.25rem; }
+}

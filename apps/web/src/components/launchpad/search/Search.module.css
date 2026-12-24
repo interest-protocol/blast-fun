@@ -87,7 +87,6 @@
   min-width: 0;
 }
 
-.hint,
 .note,
 .order {
   margin: 0;
@@ -232,7 +231,7 @@
   padding: 0 6px;
   border-radius: 6px;
   background: var(--lp-badge);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
@@ -269,6 +268,11 @@
 .identity {
   grid-area: identity;
   margin-top: 4px;
+}
+
+/* A long line on its way wraps where the real one does. */
+.pendingWrap > span {
+  white-space: normal;
 }
 
 .identity code {

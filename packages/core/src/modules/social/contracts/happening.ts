@@ -42,7 +42,7 @@ import type { z } from "zod";
 export const SOCIAL_HAPPENING_ROUTE = "GET /api/social/happening";
 export const SOCIAL_HAPPENING_PATH = "/api/social/happening";
 export const HAPPENING_RECENT_PRESALES_PARAM = "recent_presales";
-export const SOCIAL_HAPPENING_DISCOVER_PATH = `${SOCIAL_HAPPENING_PATH}?${HAPPENING_RECENT_PRESALES_PARAM}=2`;
+export const SOCIAL_HAPPENING_DISCOVER_PATH = `${SOCIAL_HAPPENING_PATH}?${HAPPENING_RECENT_PRESALES_PARAM}=2&community_only=1`;
 
 /** The tape's newest events (four show; the rest let a refresh slide in what it missed). */
 export const HAPPENING_TAPE_MAX = 8;

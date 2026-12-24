@@ -2,41 +2,44 @@ import type { SocialAccountWallet, SocialWalletKind } from "@blast/core/web/cont
 import {
   NOTIFICATION_PREFERENCE_KEYS,
   type NotificationPreferenceKey,
-  type ShellPreferences,
   type SocialSettingsResponse,
-  type TradePresets,
 } from "@blast/core/web/contracts/settings.ts";
 
-import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/blast-ui/nav.ts";
 
 /**
  * The settings page's copy and formats (FEATURE-MAP §7, verbatim from the
  * canonical UI) and the pure rules behind its controls.
  */
 
-/** The notification switches, in the design's order, with their title and line. */
+// Keep the stored keys so existing notification preferences carry over. A switch the servers obey always has a row: without
+// one, whoever turned it off could never turn it on again.
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
-  { key: "almost_full", title: "80% filled" },
-  { key: "last_hour", title: "Last hour" },
-  { key: "funded", title: "Funded" },
-  { key: "claims_open", title: "Claims open" },
-  { key: "unlocks", title: "Unlocks" },
   // `FEATURE-MAP-R3.md` §7 (R3-05): "When someone you follow commits" became this.
-  { key: "people_you_follow", title: "People you follow" },
-  // A coin you called rising past +50%, +100%, +200%, +500% or +1,000% ("WAL is up 100% since your call").
+  // Coins you follow (their watchlist stars) answer to the same switch (2026-12-18).
+  { key: "people_you_follow", title: "People and coins you follow" },
+  { key: "almost_full", title: "Near bonding (90%)" },
+  // Stored as `funded`: the curve filling is what finishes a launch now.
+  { key: "funded", title: "Coin bonded" },
+  // A coin you called rose past +50%, +100%, +200%, +500% or +1,000%.
   { key: "call_moves", title: "Up since your call" },
+  { key: "claims_open", title: "Ready to claim" },
+  { key: "last_hour", title: "Last hour of a presale" },
+  { key: "unlocks", title: "Token unlocks" },
 ];
-// Every stored switch that decides something has a row: `opens_soon` no longer does, a follow always sends its alert.
-if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_KEYS.filter((key) => key !== "opens_soon").join()) {
-  throw new Error("NOTIFICATION_ROWS must list every notification preference in order.");
+// Every shown switch is a stored one; the stored set may be larger.
+for (const row of NOTIFICATION_ROWS) {
+  if (!NOTIFICATION_PREFERENCE_KEYS.includes(row.key)) {
+    throw new Error(`NOTIFICATION_ROWS names ${row.key}, which is not a stored notification preference.`);
+  }
 }
 
 export const COPY = {
   celebrations: { title: "Celebrations" },
-  buyAlerts: { title: "Buy alerts from people you follow" },
-  holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
-  explorer: { title: "Explorer" },
-  confirmTrades: { title: "Confirm Blast mode trades", sub: "Review before every buy and sell" },
+  buyAlerts: { title: "Show trader names" },
+  cursorGlow: { title: "Mouse glow" },
+  // The Settings board's lines: sentence fragments, no closing period.
+  explorer: { title: "Explorer", sub: "For transactions and wallets" },
+  transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },
   theme: { title: "Theme" },
   link: { title: "Link a Sui wallet" },
   signIn: { title: "Sign in" },
@@ -96,34 +99,25 @@ export function walletRows(wallets: readonly SocialAccountWallet[]): SocialAccou
 
 /** A change the page sends: any subset of the settings `PUT` accepts. */
 export type SettingsPatch = Readonly<{
-  commit_too_coin_type?: string | null;
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
-  blast_mode_confirm_actions?: boolean;
-  /** Any of the shell's own preferences; the ones left out keep their value. */
-  shell?: Partial<ShellPreferences>;
-  /** Both rows of amount presets, which the editor always saves together. */
-  trade_presets?: TradePresets;
+  withdrawal_undo?: boolean;
   notifications?: Partial<Record<NotificationPreferenceKey, boolean>>;
 }>;
 
-/** Two patches as one: later values win, notification switches and shell preferences merge. */
+/** Two patches as one: later values win, notification switches merge. */
 export function mergePatches(first: SettingsPatch, second: SettingsPatch): SettingsPatch {
   const notifications = first.notifications || second.notifications ? { ...first.notifications, ...second.notifications } : undefined;
-  const shell = first.shell || second.shell ? { ...first.shell, ...second.shell } : undefined;
-  return { ...first, ...second, ...(notifications ? { notifications } : {}), ...(shell ? { shell } : {}) };
+  return { ...first, ...second, ...(notifications ? { notifications } : {}) };
 }
 
 /** `settings` with `patch` applied, as the page shows it before the server answers. */
 export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatch): SocialSettingsResponse {
   return {
     ...settings,
-    ...(patch.commit_too_coin_type === undefined ? {} : { commit_too_coin_type: patch.commit_too_coin_type }),
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),
-    ...(patch.blast_mode_confirm_actions === undefined ? {} : { blast_mode_confirm_actions: patch.blast_mode_confirm_actions }),
-    ...(patch.trade_presets === undefined ? {} : { trade_presets: patch.trade_presets }),
-    shell: { ...settings.shell, ...patch.shell },
+    ...(patch.withdrawal_undo === undefined ? {} : { withdrawal_undo: patch.withdrawal_undo }),
     notifications: { ...settings.notifications, ...patch.notifications },
   };
 }
@@ -131,19 +125,5 @@ export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatc
 /** Whether a patch changes nothing. */
 export function isEmptyPatch(patch: SettingsPatch): boolean {
   return Object.entries(patch).every(([key, value]) =>
-    value === undefined || ((key === "notifications" || key === "shell") && Object.keys(value as object).length === 0));
-}
-
-
-/**
- * The back bar over Settings (oa41 `backbar`, R3-76) names the page a path is
- * — the gate's `routeTitle`, with Portfolio — or null for a page the path
- * alone cannot name (a sale, someone else's profile: their names are not in
- * the path), which leaves the bar at its default, "‹ Profile".
- */
-export function backLabelOf(pathname: string, ownCallsign: string | null): string | null {
-  const label = pathname === SETTINGS_PATH ? null : pageLabel(pathname);
-  if (label !== null) return label;
-  const callsign = profileCallsignOf(pathname);
-  return callsign !== null && ownCallsign !== null && callsign.toLowerCase() === ownCallsign.toLowerCase() ? "Profile" : null;
+    value === undefined || (key === "notifications" && Object.keys(value as object).length === 0));
 }

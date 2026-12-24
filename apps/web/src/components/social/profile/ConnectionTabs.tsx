@@ -1,14 +1,20 @@
 "use client";
 
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
+import { UnderlineLinks } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { connectionsPagePath, type ConnectionTab, type SocialConnectionCounts } from "@blast/core/web/contracts/connections.ts";
+import { CONNECTIONS } from "./connection-list.ts";
 import styles from "./Connections.module.css";
 
 const MODES = ["followers", "following"] as const;
 
+function countOf(tab: ConnectionTab, counts: SocialConnectionCounts | undefined, loading: boolean) {
+  if (counts) return counts[tab].toLocaleString("en-US");
+  return loading ? <><span className="sr">Count loading</span><SkeletonText>00</SkeletonText></> : undefined;
+}
+
 /**
- * Followers and Following are places (the shared `SegmentedLinks`). Hovering
+ * Followers and Following are places (the shared `UnderlineLinks`). Hovering
  * or focusing a tab reads its first page ahead; a client navigation selects
  * it at once (the link prevented the browser's own navigation).
  */
@@ -21,14 +27,13 @@ export function ConnectionTabs({ callsign, tab, counts, countsLoading = false, p
   prefetch?: (tab: ConnectionTab) => void;
   select?: (tab: ConnectionTab) => void;
 }>) {
-  return <div className={styles.tabsHost}>
-    <SegmentedLinks className={styles.tabs} label="Profile connections" items={MODES.map((mode) => ({
-      href: connectionsPagePath(callsign, mode),
-      current: tab === mode,
-      onFocus: () => prefetch?.(mode),
-      onMouseEnter: () => prefetch?.(mode),
-      onNavigate: () => select?.(mode),
-      label: <>{mode === "followers" ? "Followers" : "Following"}{counts ? <span className="num">{counts[mode].toLocaleString("en-US")}</span> : countsLoading ? <span><span className="sr">Count loading</span><SkeletonText>00</SkeletonText></span> : null}</>,
-    }))} />
-  </div>;
+  return <UnderlineLinks className={styles.tabs} label="Profile connections" links={MODES.map(mode => ({
+    href: connectionsPagePath(callsign, mode),
+    current: tab === mode,
+    onFocus: () => prefetch?.(mode),
+    onMouseEnter: () => prefetch?.(mode),
+    onNavigate: () => select?.(mode),
+    label: CONNECTIONS[mode],
+    count: countOf(mode, counts, countsLoading),
+  }))} />;
 }

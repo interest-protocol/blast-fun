@@ -8,7 +8,7 @@ import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoins
 import { isValidStructTag } from "@mysten/sui/utils";
 
 import { isTradeCoinPage } from "../coins/swap-client";
-import { SEARCH_COINS_LIMIT } from "./search-model";
+import { SEARCH_COINS_ASKED, SEARCH_COINS_LIMIT } from "./search-model";
 import { readSaleCoins } from "../coin-home/home-client.ts";
 import { withoutTestSearchPresales, withoutTestTradeCoins, type ReadSaleCoins } from "#web/lib/test-launches.ts";
 
@@ -48,9 +48,9 @@ export function createSearchClient(
   const coinMemory = new Map<string, { at: number; coins: readonly SocialTradeCoin[] }>();
   const failures = new Map<string, unknown>();
   return {
-    failure(raw: string): unknown {
-      const term = normalizeSearchQuery(raw);
-      const coin = coinTerm(raw);
+    failure(raw: string, scope: "people" | "coins" | "all" = "all"): unknown {
+      const term = scope === "coins" ? null : normalizeSearchQuery(raw);
+      const coin = scope === "people" ? null : coinTerm(raw);
       return (term === null ? undefined : cache?.getQueryState(queryKeys.search(term))?.error)
         ?? (coin === null ? undefined : cache?.getQueryState(coinsKey(coin))?.error)
         ?? (term === null ? null : failures.get(term));
@@ -102,7 +102,7 @@ export function createSearchClient(
       const hit = coinMemory.get(term);
       return hit && clock() - hit.at < MEMORY_MS ? hit.coins : null;
     },
-    /** Reads the sale coins for `raw` (at most the group's five); none on any failure or a term the route cannot read. */
+    /** Reads the sale coins for `raw` (more than the group shows, for `realCoinsFirst`); none on any failure or a term the route cannot read. */
     async coins(raw: string, signal?: AbortSignal): Promise<readonly SocialTradeCoin[]> {
       const term = coinTerm(raw);
       if (term === null || signal?.aborted) return [];
@@ -127,12 +127,13 @@ export function createSearchClient(
   /** The Coins group for `term` ("" lists the first coins); a throw on any failure. */
   async function readCoins(term: string, signal?: AbortSignal): Promise<readonly SocialTradeCoin[]> {
     const page = await readCoinPage(term, signal);
-    // A complete coin type is an exact lookup and stays unfiltered, as in the pickers.
-    return (isValidStructTag(term) ? page : await withoutTestTradeCoins(page, saleCoins)).coins;
+    // The coin a complete type names stays unfiltered, as in the pickers. A type that names none answers the coins it starts.
+    const named = page.coins.some((coin) => coin.coin_type === term);
+    return (named ? page : await withoutTestTradeCoins(page, saleCoins)).coins;
   }
 
   async function readCoinPage(term: string, signal?: AbortSignal) {
-    const path = socialTradeCoinsPath({ q: term || null, limit: SEARCH_COINS_LIMIT, includeLaunch: term !== "" });
+    const path = socialTradeCoinsPath(term ? { q: term, limit: SEARCH_COINS_ASKED, includeLaunch: true, sort: "volume" } : { limit: SEARCH_COINS_LIMIT });
     const response = await fetcher(path, { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
@@ -187,8 +188,12 @@ export function exactCoinSearchTerm(raw: string): string | null {
   return coinType.length <= SOCIAL_TRADE_COINS_MAX_QUERY ? coinType : trimmed;
 }
 
+/** The coins read's term. An address runs past the search route's 64 characters, and with a letter missing it is no complete type. */
 function coinTerm(raw: string): string | null {
-  return exactCoinSearchTerm(raw) ?? normalizeSearchQuery(raw);
+  const term = exactCoinSearchTerm(raw) ?? normalizeSearchQuery(raw);
+  if (term !== null) return term;
+  const address = normalizeTradeCoinQuery(raw);
+  return address.startsWith("0x") && address.length <= SOCIAL_TRADE_COINS_MAX_QUERY ? address : null;
 }
 
 const coinsKey = (term: string) => [...queryKeys.search(term), "coins"] as const;

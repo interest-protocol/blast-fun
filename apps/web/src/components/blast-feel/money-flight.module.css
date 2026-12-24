@@ -1,0 +1,56 @@
+/* Money on its way between the balance and a coin. The layer stands on the coin and moves with it. */
+.layer {
+  position: fixed;
+  /* Over an open dialog, under the messages. */
+  z-index: 89;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.coin {
+  position: absolute;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.coin * { position: absolute; inset: 0; border-radius: 50%; }
+
+.coin .body {
+  inset: -50%;
+  border-radius: 0;
+  transform: scale3d(.5, .5, .5);
+  transform-style: preserve-3d;
+  animation: spin 1.1s linear infinite;
+}
+@keyframes spin { to { rotate: y 1turn; } }
+
+/* Seen from its edge, a round coin is this upright band. */
+.coin .core { inset: 0 auto; left: 50%; border-radius: 0; translate: -50%; }
+
+.coin .face {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  backface-visibility: hidden;
+  background: var(--card);
+}
+
+.coin .face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--coin-shine);
+  box-shadow: var(--ring-coin);
+}
+
+.coin img { width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+.coin img[data-open] { object-fit: contain; }
+.coin img[data-ink] { filter: brightness(0) invert(1); }
+
+/* No money flies for a reader who asked for less motion. This is for one who asks while it does. */
+@media (prefers-reduced-motion: reduce) {
+  .coin .body { animation: none; }
+}

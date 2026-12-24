@@ -1,0 +1,372 @@
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
+import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
+import { ago, shortAddress } from "@blast/core/web/format.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
+import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import { coinTypeStartsWith, normalizeTradeCoinQuery } from "@blast/core/web/contracts/trades.ts";
+import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
+
+import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import type { PostView } from "../../post/post-model.ts";
+import { exactCoinSearchTerm } from "../../search/search-client.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
+import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
+import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
+
+/**
+ * Home's search panel, as the board (V60) builds it: with nothing typed, the Hot strip (the day's
+ * Trending), Recent (picked rows), People and Posts; with a term, Coins, People and Posts. All shows 4
+ * coins and 3 of the rest, one topic up to 8. Empty groups drop out. Pure, so each rule is tested
+ * without a DOM.
+ */
+
+/** The term as matched: trimmed, lower case, a leading `$` or `@` dropped. */
+export function searchTerm(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^[$@]/, "");
+}
+
+/** What the coins read asks for: a whole coin type as written (the exact lookup matches its case), else the term. */
+export function coinSearchQuery(raw: string): string {
+  return exactCoinSearchTerm(raw) ?? searchTerm(raw);
+}
+
+const has = (text: string | null | undefined, term: string) => (text ?? "").toLowerCase().includes(term);
+
+/** Home's coins whose ticker or name holds the term (or whose type starts with a typed `0x…` of 4+), ticker-prefix first. */
+export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): HomeCoinView[] {
+  const seen = new Set<string>();
+  const unique = coins.filter((coin) => !seen.has(coin.address) && seen.add(coin.address));
+  if (!term) return unique;
+  const type = normalizeTradeCoinQuery(term);
+  const hit = unique.filter((coin) => has(coin.symbol, term) || has(coin.name, term)
+    || coinTypeStartsWith(coin.address, type));
+  const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
+  return hit.sort((a, b) => lead(a) - lead(b));
+}
+
+/** A matching coin: drawn from Home's live figures when Home has it, else from what the coins route found. */
+export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: SearchCoinListing; href: string }>;
+
+/**
+ * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
+ * volume, and Home's own matches it did not name follow. A found coin with no page is left out.
+ */
+export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string, answered = true): CoinMatch[] {
+  const term = coinQuery.toLowerCase();
+  // A whole coin type names one coin, in its own letter case. `…::qsui::QSU` is a whole type too: once the service
+  // answered that it names none, it is text. Until then a coin that only starts with it must not be one press away.
+  const namedOnHome = coins.filter((coin) => coin.address === coinQuery);
+  const namedFound = found.filter((listing) => listing.coinType === coinQuery);
+  const unanswered = !answered && exactCoinSearchTerm(coinQuery) !== null;
+  const whole = unanswered || namedOnHome.length > 0 || namedFound.length > 0;
+  const homeMatches = whole ? namedOnHome : homeCoinMatches(coins, term);
+  const onHome = new Map(coins.map((coin) => [coin.address, coin]));
+  const matches = new Map<string, CoinMatch>();
+  for (const listing of whole ? namedFound : found) {
+    const home = onHome.get(listing.coinType);
+    const href = searchCoinHref(listing);
+    if (home) matches.set(listing.coinType, { home: withMarks(home, listing) });
+    else if (href) matches.set(listing.coinType, { found: listing, href });
+  }
+  for (const coin of homeMatches) {
+    if (!matches.has(coin.address)) matches.set(coin.address, { home: withMarks(coin) });
+  }
+  return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
+}
+
+/** Some Home rows do not know the coin's marks: the search service or our catalog does. */
+function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
+  const postQuantum = listing?.postQuantum ?? coin.postQuantum;
+  return {
+    ...coin,
+    verified: coin.verified || listing?.verifiedTeam === true || teamInCatalog(coin.address),
+    ...(postQuantum && { postQuantum }),
+  };
+}
+
+const homeListing = (coin: HomeCoinView) => ({ symbol: coin.symbol, name: coin.name, coinType: coin.address, verifiedTeam: coin.verified });
+
+export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
+  const value = coin.marketCap;
+  return {
+    key: `c:${coin.address}`,
+    verified: coin.verified,
+    ...communityMarks(coin.address),
+    ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
+    href: coin.href,
+    face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
+    kind: coin.kind,
+    name: coin.name,
+    sub: coin.symbol,
+    label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null].filter(Boolean).join(", "),
+    ...(value || coin.change ? { figures: { value: value ?? "", change: coin.change } } : {}),
+  };
+}
+
+/** How many cards the Hot strip holds: what fits a scan without becoming a list. */
+export const HOT_COINS_MAX = 8;
+
+/**
+ * The Hot strip's cards: Home's coins in the order Home ranks them, each with the line and
+ * figures its row already carries.
+ */
+export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
+  const seen = new Set<string>();
+  return coins
+    .filter((coin) => !seen.has(coin.address) && seen.add(coin.address))
+    .slice(0, limit)
+    .map((coin) => ({
+      key: `c:${coin.address}`,
+      href: coin.href,
+      name: coin.name,
+      symbol: coin.symbol,
+      logo: coin.logo,
+      toneKey: coin.address,
+      kind: coin.kind,
+      verified: coin.verified || !!coin.verifiedCommunity,
+      ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
+      spark: coin.spark,
+      sparkTrend: coin.sparkTrend,
+      value: coin.marketCap,
+      change: coin.change,
+      label: [
+        coin.name,
+        coin.symbol,
+        coin.verifiedCommunity ? "Verified community" : null,
+        coin.postQuantum ? "Post-quantum publishing" : null,
+        coin.marketCap ? `market cap ${coin.marketCap}` : null,
+        // The move is only meaningful with the window it covers, which Home lets the trader choose.
+        coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null,
+      ].filter(Boolean).join(", "),
+    }));
+}
+
+/**
+ * Where the Hot strip shows. With a term typed the results are the answer, and on People or Posts a
+ * coin card belongs to neither.
+ */
+export function showsHot(term: string, topic: SearchTopic): boolean {
+  return term === "" && (topic === "all" || topic === "coins");
+}
+
+/** Match by immutable identifiers. A unit price never fills the market cap column. */
+export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
+  const match = market && matchesListing(coin, market) ? market : null;
+  const cap = searchMarketCap(match);
+  const move = changeView(match?.change_24h_bps ?? null);
+  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
+  const change = move && { ...move, ...(period && { period }) };
+  const type = coin.coinType ?? coin.key;
+  return {
+    key: `c:${type}`,
+    verified: coin.verifiedTeam === true,
+    ...communityMarks(type),
+    ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
+    href,
+    face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
+    ...(match && { kind: openingKind(match) }),
+    name: coin.name,
+    sub: coin.symbol,
+    label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),
+    ...(cap || change ? { figures: { value: cap ?? "", change } } : {}),
+  };
+}
+
+export function personRow(person: Pick<SocialPresalePerson, "callsign" | "display_name" | "avatar_url">): SearchPanelRow {
+  const name = person.display_name?.trim() || person.callsign;
+  return {
+    key: `p:${person.callsign}`,
+    href: profilePath(person.callsign),
+    face: { kind: "person", name, src: person.avatar_url, toneKey: person.callsign },
+    name,
+    sub: `@${person.callsign}`,
+    label: `${name}, @${person.callsign}`,
+  };
+}
+
+const VERB = { buy: "Bought", sell: "Sold", call: "Called", blast: "Blasted", claim: "Claimed" } as const;
+
+/** A post's line: what happened ("Bought 12M $STONE", "Called $AUG") or a news headline. */
+export function postTitle(post: PostView): string {
+  const body = post.body;
+  if (body.kind === "news") return body.headline;
+  return [VERB[body.chip], body.amount, body.presale ? `$${body.presale.symbol}` : null].filter(Boolean).join(" ");
+}
+
+function postWho(post: PostView): string {
+  const header = post.header;
+  return header.kind === "account" ? header.name : header.kind === "presale" ? header.presale.name : header.short;
+}
+
+/** A post someone wrote a thesis on. */
+export type ThesisView = PostView & Readonly<{ why: string }>;
+
+export function postRow(post: ThesisView, nowMs: number): SearchPanelRow {
+  const who = postWho(post);
+  const title = postTitle(post);
+  const when = ago(post.occurredAtMs, nowMs);
+  const lead = post.lead;
+  const face: SearchPanelRow["face"] = lead.kind === "account"
+    ? { kind: "person", name: lead.name || lead.callsign, src: lead.avatarUrl, toneKey: lead.callsign }
+    : lead.kind === "presale"
+      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
+      : { kind: "person", name: lead.short, toneKey: lead.short };
+  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, text: post.why, ago: when, label: `Thesis by ${who}, ${title}: ${post.why}, ${when}` };
+}
+
+/** Written theses whose author, line, coin or words hold the term. A trade with no words is not a thesis. */
+export function postMatches(posts: readonly PostView[], term: string): ThesisView[] {
+  return posts.filter((post): post is ThesisView => {
+    if (!post.why?.trim()) return false;
+    if (!term) return true;
+    const presale = post.body.kind === "action" ? post.body.presale : null;
+    return has(postWho(post), term) || has(postTitle(post), term) || has(presale?.name, term) || has(presale?.symbol, term) || has(post.why, term);
+  });
+}
+
+export type PanelInput = Readonly<{
+  raw: string;
+  topic: SearchTopic;
+  recents: readonly SearchPanelRow[];
+  coins: readonly SearchPanelRow[];
+  people: readonly SearchPanelRow[];
+  posts: readonly SearchPanelRow[];
+}>;
+
+/** Match the original input before searchTerm strips a leading @ or $. Wallets stay out of saved picks. */
+function withWallet(raw: string, people: readonly SearchPanelRow[]): readonly SearchPanelRow[] {
+  const address = searchedAddress(raw);
+  if (!address) return people;
+  const name = shortAddress(address);
+  return [{
+    key: `w:${address}`,
+    href: walletPagePath(address),
+    prefetch: true,
+    face: { kind: "person", name, toneKey: address },
+    name,
+    sub: "Wallet profile",
+    label: `Wallet profile, ${address}`,
+  }, ...people];
+}
+
+/** How many coins a topic lists. */
+export function coinRowLimit(topic: SearchTopic): number {
+  return topic === "all" ? 4 : 8;
+}
+
+/** The picked rows a topic shows. */
+export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic): SearchPanelRow[] {
+  return picks
+    .filter((row) => topic === "all" || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")))
+    .slice(0, 3);
+}
+
+/** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
+export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
+  const term = searchTerm(raw);
+  const all = topic === "all";
+  const limit = coinRowLimit(topic);
+  const groups: SearchPanelGroup[] = [];
+  if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
+  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
+  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
+  if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
+  return groups.filter((group) => group.rows.length);
+}
+
+/**
+ * Each option's id ("group/key"), in the order the highlight walks them: the Hot cards first,
+ * where they show, then the rows. A coin can sit under Hot and Recent at once, so the group
+ * is part of the id.
+ */
+export function panelRowIds(groups: readonly SearchPanelGroup[], hot: readonly HotCoinCard[] = []): string[] {
+  return [
+    ...hot.map((coin) => `${HOT_GROUP}/${coin.key}`),
+    ...groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`)),
+  ];
+}
+
+/** The group id the Hot cards are numbered under. */
+export const HOT_GROUP = "hot";
+
+/** Alt+1..4 picks All, Coins, People, Posts (read from `code`, so a Mac's Option symbols count); null for any other key. */
+export function topicKey(event: Readonly<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; code: string }>): SearchTopic | null {
+  if (!event.altKey || event.ctrlKey || event.metaKey) return null;
+  const match = /^Digit([1-4])$/.exec(event.code);
+  return match ? (["all", "coins", "people", "posts"] as const)[Number(match[1]) - 1]! : null;
+}
+
+/** The board's key for picked rows (coins and people), newest first. */
+export const PICKS_KEY = "blast.srRecent";
+export const PICKS_MAX = 5;
+
+type PickStorage = Pick<Storage, "getItem" | "setItem">;
+
+function isRow(value: unknown): value is SearchPanelRow {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  const face = row.face as Record<string, unknown> | undefined;
+  return typeof row.key === "string" && /^[cp]:/.test(row.key) && typeof row.href === "string" && row.href.startsWith("/")
+    && typeof row.name === "string" && typeof row.sub === "string" && typeof row.label === "string"
+    && typeof face === "object" && face !== null && (face.kind === "coin" || face.kind === "person");
+}
+
+/** The picks kept on this device; anything unreadable is dropped. */
+export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(PICKS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts `row` first (once) and keeps five. Figures are not kept: they are read live. */
+export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
+  if (!/^[cp]:/.test(row.key)) return [...picks];
+  const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
+  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label,
+    // The one stage that never changes.
+    ...(row.kind === "graduated" && { kind: row.kind }) };
+  const next = [kept, ...picks.filter((pick) => pick.key !== row.key)].slice(0, PICKS_MAX);
+  try {
+    storage?.setItem(PICKS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage full or blocked: the pick lasts this visit only.
+  }
+  return next;
+}
+
+const SALE_PAGE = presalePath("");
+
+/**
+ * A picked coin as the coins route lists one, so its figures are read and matched the same way. A pick does not say
+ * whether only our catalog knew the coin, so its market is always asked for.
+ */
+export function pickedListing(pick: SearchPanelRow): SearchCoinListing | null {
+  if (pick.face.kind !== "coin") return null;
+  const coinType = pick.key.slice(2);
+  return {
+    key: coinType, coinType, name: pick.name, symbol: pick.sub, iconUrl: pick.face.src ?? null, usdPrice: null,
+    // A sale coin's page is its sale's, and its market is read by that id.
+    presaleId: pick.href.startsWith(SALE_PAGE) ? pick.href.slice(SALE_PAGE.length) : null,
+  };
+}
+
+/** Recent rows with a coin's live figures: Home's when it shows the coin, else from the market read. */
+export function livePicks(
+  picks: readonly SearchPanelRow[],
+  homeRows: readonly SearchPanelRow[],
+  marketFor: (coin: SearchCoinListing) => DatedMarket | undefined,
+): SearchPanelRow[] {
+  const live = new Map(homeRows.map((row) => [row.key, row]));
+  return picks.map((pick) => {
+    const onHome = live.get(pick.key);
+    if (onHome) return onHome;
+    const listing = pickedListing(pick);
+    if (listing) return { ...listedCoinRow(listing, pick.href, marketFor(listing)), ...(pick.kind && { kind: pick.kind }) };
+    return { ...pick, verified: false, verifiedCommunity: false, postQuantum: undefined };
+  });
+}

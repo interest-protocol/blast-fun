@@ -1,10 +1,9 @@
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
 import {
-  PUBLIC_PREFERRED_COINS,
+  publicPreferredCoins,
   type WalletCoinView,
 } from "#web/components/social/coins/coin-model.ts";
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
@@ -27,15 +26,14 @@ export async function resolveVestingCoin(
     signal,
   });
   signal?.throwIfAborted();
-  const preferred = PUBLIC_PREFERRED_COINS.find(
+  const preferred = publicPreferredCoins().find(
     (coin) => coin.coinType === coinType,
   );
-  const alias = coinDisplayAlias(coinType);
   return {
     key: preferred?.key ?? coinType,
     coinType,
-    symbol: alias?.symbol || meta?.symbol || coinType.split("::").at(-1)!,
-    name: (meta && alias?.name) || meta?.name || "Metadata unavailable · atomic units",
+    symbol: meta?.symbol || coinType.split("::").at(-1)!,
+    name: meta?.name || "Metadata unavailable · atomic units",
     decimals: meta?.decimals ?? 0,
     metadataAvailable: meta !== null,
     atoms,

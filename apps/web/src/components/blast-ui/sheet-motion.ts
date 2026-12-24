@@ -50,6 +50,12 @@ export function liveOpacity(element: Element, read: SheetStyleReader = computedS
   return Number.isFinite(value) ? value : 1;
 }
 
+/** Below the screen, with the shadow it casts upwards. A sheet may rest on the bottom edge or in the middle, so this is measured. */
+function offScreen(sheet: HTMLElement, y: number): string {
+  const restTop = sheet.getBoundingClientRect().top - y;
+  return `translateY(${Math.ceil(window.innerHeight - restTop) + 40}px)`;
+}
+
 function cancelAll(element: Element): void {
   for (const animation of element.getAnimations()) animation.cancel();
 }
@@ -79,7 +85,7 @@ export function openSheetMotion(scrim: HTMLElement, sheet: HTMLElement, { phone,
   }
   sheet.animate(
     phone
-      ? [{ transform: "translateY(100%)" }, { transform: "none" }]
+      ? [{ transform: offScreen(sheet, 0) }, { transform: "none" }]
       : [{ opacity, transform: `translateY(${resume ? y : 6}px)` }, { opacity: 1, transform: "none" }],
     { duration: phone ? SHEET_RISE_MS : SHEET_POP_MS, easing: phone ? SHEET_EASE_RISE : SHEET_EASE_OUT },
   );
@@ -100,6 +106,7 @@ export function closeSheetMotion(
   const o0 = liveOpacity(scrim, read);
   const sheetOpacity = liveOpacity(sheet, read);
   const height = sheet.offsetHeight || window.innerHeight;
+  const away = offScreen(sheet, y0);
   cancelAll(sheet);
   cancelAll(scrim);
   const timing = exitTiming(fling, height, y0, phone);
@@ -113,7 +120,7 @@ export function closeSheetMotion(
           { opacity: 0, transform: `translateY(${y0}px)` },
         ]
       : phone
-        ? [{ transform: `translateY(${y0}px)` }, { transform: "translateY(100%)" }]
+        ? [{ transform: `translateY(${y0}px)` }, { transform: away }]
         : [
             { opacity: sheetOpacity, transform: `translateY(${y0}px)` },
             { opacity: 0, transform: "translateY(6px)" },

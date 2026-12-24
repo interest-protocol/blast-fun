@@ -30,4 +30,11 @@ export default defineConfig([
       "outtrue/one-way-imports": ["error", { layers }],
     },
   },
+  // These catalog demos compose feature adapters, just like the app routes.
+  {
+    files: ["apps/web/src/components/blast-ui/{WalletMenuFrame.example.client,kit/catalog/BridgeLiveFrame}.tsx"],
+    rules: {
+      "outtrue/one-way-imports": ["error", { layers: ["src/components", "src/app"] }],
+    },
+  },
 ]);

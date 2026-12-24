@@ -1,0 +1,56 @@
+.kit { display: contents; }
+/* Where the dock stands, and Blast mode's bar in its place. */
+.place {
+  /* On a screen wider than Home's measure the dock keeps the header's edges, not the window's. */
+  --dock-lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2);
+  position:fixed; z-index:25; inset:auto calc(var(--home-gutter-right) + var(--dock-lead)) .75rem calc(var(--rail-track) + var(--home-gutter-left) + var(--dock-lead));
+}
+.dock {
+  display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
+  border-radius: var(--rd-toolbar);
+  background: var(--raised);
+  color:var(--ink-2); font-size:.8125rem; font-weight:500;
+}
+[data-blast-ui] .dock .launch {
+  display:flex; align-items:center; justify-content:center; gap:.25rem; white-space:nowrap; height:2.25rem; padding:0 .75rem; min-width:6rem; border-radius: var(--rd-toolbar); color:var(--pink-text);
+  background:var(--ink-tint-6); font-weight:650;
+}
+
+@media (width <= 760px) {
+  .place.place { display:none; }
+}
+
+[data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
+.market { display:flex; margin-inline-start:auto; }
+.quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
+.quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
+.quote b, .cash span, .preset b { color:var(--ink); font-weight:550; }
+.dock .cash.cash, .quote, .preset { font-variant-numeric:tabular-nums; }
+/* At every width it holds the two longest figures (999,999), so dots in their place move nothing in the dock. */
+.dock .cash.cash { display:flex; align-items:center; justify-content:center; min-width:20.25rem; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
+.dock .cash .balanceSlots { gap:inherit; }
+.dock .cash .available, .quickLabel { color:var(--ink-2); font-weight:500; }
+.dock .pricePlaceholder, .dock .balancePlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
+.pricePlaceholder, .balancePlaceholder { width:4.5rem; height:.875rem; }
+.dock .presetPlaceholder { width:12.75rem; height:2.25rem; border-radius:var(--rd-toolbar); }
+.dock .preset.preset { min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
+.preset b { margin-inline-start:.25rem; }
+.bolt { color:var(--pink-text); }
+.preset[aria-expanded="false"] [data-ui-chevron] { transform:rotate(180deg); }
+.preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }
+@media (width > 760px) { :global(html):has(.place) { scroll-padding-bottom:5rem; } }
+@media (width < 1080px) {
+  .dock { gap:.5rem; }
+  .dock .cash.cash { min-width:18.5rem; gap:.5rem; padding:0 .25rem; }
+}
+@media (width < 970px) {
+  .dock .cash.cash { min-width:14rem; }
+  .dock .quote, .dock .cash .available { display:none; }
+}
+@media (width < 880px) {
+  .dock .preset.preset { min-width:11.5rem; }
+  .dock .presetPlaceholder { width:11.5rem; }
+}
+@media (pointer: coarse) {
+  [data-blast-ui] .dock .launch, .dock .preset.preset, .dock .cash.cash, .dock .presetPlaceholder { min-height:44px; }
+}

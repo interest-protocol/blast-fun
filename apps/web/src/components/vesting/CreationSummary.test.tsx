@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.ts";
-import { LiveSummary } from "./CreationSummary";
+import { publicPreferredCoins } from "#web/components/social/coins/coin-model.ts";
+import { LiveSummary } from "#web/components/blast-ui/blocks/vesting/CreationSummary.tsx";
 import type { CreationInput } from "./creation-model";
 
-const coin = PUBLIC_PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
+const coin = publicPreferredCoins().find((item) => item.symbol === "SUI")!;
 const draft: CreationInput = {
   coinType: coin.coinType,
   decimals: coin.decimals,
@@ -27,7 +27,8 @@ const draft: CreationInput = {
 };
 test("a valid custom summary retains the exact amount and completed dates", () => {
   const html = renderToStaticMarkup(<LiveSummary draft={draft} coin={coin} />);
-  assert.match(html, />0\.000000003 SUI<\/div>/);
+  assert.match(html, /&lt;0\.01 SUI/);
+  assert.match(html, /aria-label="Copy full vesting amount: 0\.000000003 SUI"/);
   assert.doesNotMatch(html, /title="0\.000000003 SUI"/);
   assert.match(html, /2 release dates/);
   assert.doesNotMatch(html, /Add a valid amount|Complete schedule/);
@@ -61,8 +62,8 @@ test("a single checkpoint has one date and retains its exact amount", () => {
       coin={coin}
     />,
   );
-  assert.match(html, /≈ 124.9683M SUI/);
-  assert.match(html, /aria-label="Inspect full vesting amount: 124968397\.112711982 SUI"/);
+  assert.match(html, /≈ 124.96M SUI/);
+  assert.match(html, /aria-label="Copy full vesting amount: 124968397\.112711982 SUI"/);
   assert.doesNotMatch(html, /title="124968397\.112711982 SUI"/);
   assert.match(html, /1 release date/);
   assert.match(html, /Release date/);

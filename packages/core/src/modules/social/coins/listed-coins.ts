@@ -1,7 +1,7 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { installCoinCatalog, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { CoinCatalogInvalid, installCoinCatalog, installedCoinCatalog, withoutWrongCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 /** How often a process asks. A process on the copy (`database: null`) hears of a new coin up to two such times later. */
 export const LISTED_COINS_REFRESH_MS = 60_000;
@@ -45,15 +45,27 @@ export type ListedCoinsDependencies = Readonly<{
 
 /**
  * Reads the coin list into this process's catalog. A pass that brings no usable list leaves the last good one in place,
- * whatever its age; an empty answer is such a pass. There is no list in the code to fall back to.
+ * whatever its age; an empty answer is such a pass. There is no list in the code to fall back to: a process that has none
+ * and finds no copy takes the refused list without its wrong coins.
  */
 export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
   let databaseAnswered = false;
+  /** The last list that was refused, from the database or, without one, from the copy. */
+  let refused: unknown;
+
+  function install(list: unknown, fromCopy: boolean): void {
+    try {
+      installCoinCatalog(list, { fromCopy });
+    } catch (error) {
+      if (Array.isArray(list) && list.length) refused ??= list;
+      throw error;
+    }
+  }
 
   async function readDatabase(source: () => ReadableDatabase): Promise<void> {
     const { rows } = await source().read<{ coin: unknown; revision: string }>(LISTED_COINS_SQL);
     const list = rows.map((row) => row.coin);
-    installCoinCatalog(list);
+    install(list, false);
     databaseAnswered = true;
     // An empty answer was refused above, so there is a first row.
     if (copy) await writeCopy(copy, JSON.stringify(list), rows[0]!.revision).catch((error: unknown) => failed("copy_write", error));
@@ -69,11 +81,12 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
 
   async function readCopy({ redis, namespace }: NonNullable<typeof copy>): Promise<void> {
     const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES - 1)]);
-    installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : [], { fromCopy: true });
+    install(typeof json === "string" && json ? JSON.parse(json) : [], true);
   }
 
   return {
     async refresh(): Promise<void> {
+      refused = undefined;
       if (database) {
         try {
           return await readDatabase(database);
@@ -84,12 +97,21 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
         }
       }
       if (copy) await readCopy(copy).catch((error: unknown) => failed("copy", error));
+      if (installedCoinCatalog() || refused === undefined) return;
+      try {
+        const { rows, wrong } = withoutWrongCoins(refused);
+        // As from a copy: it fixes no number, and the next good answer replaces it.
+        installCoinCatalog(rows, { fromCopy: true, partial: true });
+        observeMetric("social.listed_coins", { source: "refused_list", outcome: "coins_left_out", count: wrong.length, reason: wrong.join("; ").slice(0, 500) });
+      } catch (error) {
+        failed("refused_list", error);
+      }
     },
   };
 }
 
-function failed(source: "database" | "copy" | "copy_write" | "pass", error: unknown): void {
-  observeMetric("social.listed_coins", { source, outcome: "failed", held: installedCoinCatalog() !== null, error: errorLabel(error) });
+function failed(source: "database" | "copy" | "copy_write" | "refused_list" | "pass", error: unknown): void {
+  observeMetric("social.listed_coins", { source, outcome: "failed", held: installedCoinCatalog() !== null, error: errorLabel(error), ...(error instanceof CoinCatalogInvalid && { reason: error.reason }) });
 }
 
 /** Keeps the list fresh for the life of a process. `ready` settles with the first good list. */

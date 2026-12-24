@@ -69,6 +69,14 @@ temporary outage can say:
 > Blast is temporarily unavailable. Try again soon. Code: service_unavailable.
 > Reference: 94ecbfea-df02-4b14-ae2f-7775b3914dc3.
 
+In toasts, show only the actionable message and any recovery action. Keep
+diagnostic codes and references out of both the visible and spoken text.
+
+On a trading screen (a coin page's trade panel), the trader reads only the
+sentence and its retry (trader-arcade TRUE-6: what happened and what to do, in
+at most two sentences). The code and reference stay on the alert element as
+`data-diagnostic`, where a support check or browser capture reads them.
+
 Messages for writes must describe the real outcome: whether a draft is saved,
 nothing was submitted, network fees were spent, or execution remains
 unconfirmed. An unknown transaction outcome must preserve its digest and
@@ -81,6 +89,18 @@ Retry safe reads according to their HTTP status and published code. Do not
 automatically replay money-moving mutations after ambiguous failures. Wallet-paid
 withdrawals sign exact prebuilt bytes and retain their digest before submission;
 a lost execution reply checks that transaction instead of signing again.
+
+## Local validation codes
+
+- `invalid_home_hotkey` means a key is unsupported for the selected Home
+  shortcut or conflicts with another shortcut that cannot take the old key.
+  The existing shortcuts stay in place.
+- `invalid_preset_amount` means a custom Home Preset amount is malformed,
+  nonpositive, or exceeds nine whole digits or six decimal places. The previous
+  preset stays in place so the trader can correct the draft.
+- `invalid_swap_slippage` means the Home Swap percentage is outside the allowed
+  range or cannot be expressed as a whole number of basis points. The input
+  shows the valid range. No quote or trade is submitted for that value.
 
 ## Coverage in this change
 

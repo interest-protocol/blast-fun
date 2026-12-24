@@ -1,5 +1,5 @@
 .pill {
-  --solid-color: var(--up);
+  --solid-color-33: var(--up-tint-33); --solid-color-57: var(--up-tint-57);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -17,22 +17,22 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.125rem;
 }
-.pill[data-solid-activity="sell"] { --solid-color: var(--down); background: var(--down-soft); }
+.pill[data-solid-activity="sell"] { --solid-color-33: var(--down-tint-33); --solid-color-57: var(--down-tint-57); background: var(--down-soft); }
 .pill[data-solid-activity="commit"] {
-  --solid-color: var(--pink-text);
+  --solid-color-33: var(--pink-text-tint-33); --solid-color-57: var(--pink-text-tint-57);
   padding-inline: .1875rem;
   background: var(--chip);
 }
-.commitLabel { font-size: .6875rem; }
+.commitLabel { font-size: .75rem; }
 .fill {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: color-mix(in srgb, var(--solid-color) 33%, transparent);
+  background: var(--solid-color-33);
   opacity: 0;
 }
-.pill[data-large] .fill { background: color-mix(in srgb, var(--solid-color) 57%, transparent); }
+.pill[data-large] .fill { background: var(--solid-color-57); }
 .amount { position: relative; min-inline-size: 0; }
 .venue { position: relative; display: inline-flex; flex: none; }
 .venue img { inline-size: .8125rem; block-size: .8125rem; }

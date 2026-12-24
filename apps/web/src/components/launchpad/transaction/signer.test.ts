@@ -7,7 +7,7 @@ import { verifyTransactionSignature } from "@mysten/sui/verify";
 
 import type { SignRawHash } from "#web/components/mission-control/privy-sui-wallet.ts";
 
-import { isUserRejection, privySigner, walletSigner, type LaunchpadSigner } from "./signer.ts";
+import { privySigner, walletSigner, type LaunchpadSigner } from "./signer.ts";
 
 const keypair = Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => index + 7));
 const BYTES = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -48,7 +48,8 @@ async function assertSignsExactBytes(signer: LaunchpadSigner) {
 test("Privy and direct wallets expose the same signer contract and sign the exact bytes", async () => {
   const embedded = privy();
   const direct = wallet().signer;
-  assert.deepEqual(Object.keys(embedded).sort(), Object.keys(direct).sort());
+  // An embedded key also signs messages (an order service's sign-in); a direct wallet does when its state can.
+  assert.deepEqual(Object.keys(embedded).sort(), ["address", "chain", "kind", "label", "signPersonalMessage", "signTransaction"]);
   assert.deepEqual(Object.keys(direct).sort(), ["address", "chain", "kind", "label", "signTransaction"]);
   assert.equal(embedded.kind, "privy");
   assert.equal(direct.kind, "wallet");
@@ -86,11 +87,3 @@ test("the wallet is asked to sign the reviewed bytes, not a rebuilt transaction"
   assert.deepEqual(requests, [toBase64(BYTES)]);
 });
 
-test("user rejections are told apart from other signing failures", () => {
-  assert.equal(isUserRejection(new Error("User rejected the request.")), true);
-  assert.equal(isUserRejection(Object.assign(new Error("x"), { code: 4001 })), true);
-  assert.equal(isUserRejection(new Error("The user cancelled the signature")), true);
-  assert.equal(isUserRejection(new Error("Denied by user")), true);
-  assert.equal(isUserRejection(new Error("Network request failed")), false);
-  assert.equal(isUserRejection("rejected"), false);
-});

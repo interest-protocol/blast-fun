@@ -1,0 +1,36 @@
+/* The unit as a mark: the face is a toolbar chip one mark wide; the native select lies unseen over it and owns the picker. */
+.mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 3.75rem;
+  block-size: 2.25rem;
+  padding-inline: .75rem;
+}
+.markSelect { position: absolute; inset: 0; }
+.mark.mark .markSelect > select { inline-size: 100%; block-size: 100%; min-block-size: 0; opacity: 0; cursor: pointer; }
+.mark:has(select:focus-visible) { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
+.face { display: grid; place-items: center; pointer-events: none; }
+.dollar {
+  display: grid;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1;
+}
+.plain { color: var(--muted); }
+.plain .dollar { background: transparent; color: inherit; font-size: .875rem; }
+@media (hover: hover) and (pointer: fine) {
+  .plain:hover { color: var(--ink); }
+}
+/* A finger gets 44 px: the select reaches 4 px past the 36 px face, above and below, as the kit's `.hit` does. */
+@media (pointer: coarse) {
+  .markSelect { inset-block: -4px; }
+}

@@ -1,15 +1,16 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { useCallback, useRef } from "react";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useCallback, useRef, type ReactNode } from "react";
 
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { claimButtonText, claimRefusalDescription, type ClaimPath, type ClaimTarget, type ClaimView } from "./claims.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSocialViewer } from "../SignInGate";
+import { walletIdentityQuery, walletIdentityScope } from "../queries";
+import { walletClaims } from "./claim-projection";
 import { useClaimsController, type Claims } from "./use-claims.tsx";
 
 import styles from "./ClaimButton.module.css";
@@ -18,7 +19,8 @@ import styles from "./ClaimButton.module.css";
  * A claim's button (R3-63), wherever a sale's claim is pressed in place: the
  * sale page's side box, Portfolio's Presales and Vestings rows, "Your
  * presales". A centered indicator while it runs, `Claimed` once it
- * landed. The side box draws a refusal under it (`role="alert"`); a row
+ * landed. The side box draws a refusal under it (`role="alert"`; a cancel in
+ * the wallet is no failure, so it reads calm as `role="status"`); a row
  * (`small`) has no room for one, so its host toasts it. Null when the path
  * cannot claim this kind (no button). With `keepVisible`, unavailable and
  * completed actions remain visible as disabled buttons.
@@ -30,6 +32,8 @@ type ClaimButtonProps = Readonly<{
   ariaLabel?: string;
   describedBy?: string;
   small?: boolean;
+  quiet?: boolean;
+  leadingIcon?: ReactNode;
   disabled?: boolean;
   keepVisible?: boolean;
 }>;
@@ -44,43 +48,53 @@ export function ClaimButton({ claims, target, keepVisible = false, ...props }: C
   return <ClaimAction {...props} claims={claims} disabled={props.disabled || !supported} target={target} view={view} />;
 }
 
-function ClaimAction({
-  claims,
-  target,
-  label,
-  ariaLabel,
-  describedBy,
-  small = false,
-  disabled = false,
-  view,
-}: Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>) {
+type ClaimActionProps = Omit<ClaimButtonProps, "keepVisible"> & Readonly<{ view: ClaimView }>;
+
+function claimControl({ view, target, label, ariaLabel, describedBy, disabled = false, claims }: ClaimActionProps) {
   const busy = view.state === "claiming";
   const done = view.state === "done";
   const blocked = disabled || done;
   const inactive = busy || blocked;
   const progress = claimButtonText(view, label, target.kind);
   const progressLabel = ariaLabel ? `${progress} · ${ariaLabel}` : progress;
+  const action = {
+    "aria-label": busy || done ? progressLabel : ariaLabel,
+    "aria-describedby": describedBy,
+    "data-claim": done ? undefined : target.kind,
+    "data-claim-complete": done ? target.kind : undefined,
+    disabled: blocked,
+    onClick: () => { if (!inactive) claims.run(target); },
+  };
+  return { busy, done, inactive, progress, progressLabel, action };
+}
+
+/** In a row it is small, beside figures it is quiet, and the page's one action is large. */
+function claimSize(small: boolean, quiet: boolean) {
+  if (small) return "xs";
+  return quiet ? "lg" : "xl";
+}
+
+function ClaimAction(props: ClaimActionProps) {
+  const { label, small = false, quiet = false, leadingIcon, view } = props;
+  const { busy, done, inactive, progress, progressLabel, action } = claimControl(props);
   return (
     <>
-      <ButtonBase
-        aria-label={busy || done ? progressLabel : ariaLabel}
-        aria-describedby={describedBy}
-        aria-busy={busy ? true : undefined}
-        aria-disabled={inactive ? true : undefined}
-        className={small ? actionClasses.smallPrimary : actionClasses.widePrimary}
-        data-claim={done ? undefined : target.kind}
-        data-claim-complete={done ? target.kind : undefined}
-        disabled={blocked}
-        onClick={() => {
-          if (!inactive) claims.run(target);
-        }}
-      >
-        <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : label}</LoadingIndicator>
-      </ButtonBase>
-      {!small && view.state === "failed" ? (
-        <p className={styles.refusal} data-claim-refusal={view.code} role="alert">{view.message}</p>
-      ) : null}
+      <KitButton {...action} aria-disabled={inactive} block={!small} icon={busy || done ? undefined : leadingIcon}
+        loading={busy} loadingLabel={progressLabel} size={claimSize(small, quiet)}
+        variant={quiet && !small ? "default" : "primary"} wrap={!small}>
+        {done ? progress : label}
+      </KitButton>
+      {!small && <ClaimFeedback view={view} />}
     </>
+  );
+}
+
+function ClaimFeedback({ view }: Readonly<{ view: ClaimView }>) {
+  if (view.state !== "failed") return null;
+  return view.code === "rejected" ? (
+    <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>
+  ) : (
+    <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert">{view.message}</p>
   );
 }
 
@@ -92,12 +106,11 @@ function ClaimAction({
  */
 export function useToastedClaims(
   path: ClaimPath | undefined,
-  options: Readonly<{ onSettled?: () => void; toastRefusals?: boolean; mobileTargetId?: (target: ClaimTarget) => string | undefined }> = {},
+  options: Readonly<{ onSettled?: () => void; toastRefusals?: boolean }> = {},
 ): Claims {
   const toast = useToast();
   const resultToasts = useRef(new Map<string, string>());
-  const { explorer } = useDevicePrefs();
-  const { onSettled, toastRefusals = false, mobileTargetId } = options;
+  const { onSettled, toastRefusals = false } = options;
   const settled = useCallback(
     (target: ClaimTarget, view: ClaimView, retry?: () => void) => {
       onSettled?.();
@@ -107,23 +120,42 @@ export function useToastedClaims(
         // A previous toast can still be exiting when a fast retry settles.
         const id = `claim:${target.key}:${crypto.randomUUID()}`;
         resultToasts.current.set(target.key, id);
-        toast(title, { ...result, id, mobileTargetId: mobileTargetId?.(target) });
+        toast(title, { ...result, id });
       };
-      if (view.state === "failed" && toastRefusals) {
-        const href = view.digest ? explorerTransactionUrl(explorer, view.digest) ?? undefined : undefined;
-        showResult(view.digest || view.code === "claim_pending" ? "Claim awaiting confirmation" : view.code === "rejected" ? "Claim cancelled" : "Claim failed", {
+      if (view.state === "failed" && toastRefusals && view.code === "rejected") {
+        // A no in the wallet is a cancel: calm, and it closes on its own. The button is still there.
+        showResult("Claim cancelled", { tone: "neutral", sub: claimRefusalDescription(view.code) });
+      } else if (view.state === "failed" && toastRefusals) {
+        showResult(view.digest || view.code === "claim_pending" ? "Claim awaiting confirmation" : "Claim failed", {
           tone: "error",
           sub: view.digest ? "Check your transaction on Sui before claiming again." : claimRefusalDescription(view.code),
-          href,
-          link: `View on ${EXPLORER_NAMES[explorer]}`,
+          transaction: view.digest ? { digest: view.digest, status: "pending" } : undefined,
           action: retry ? { label: "Retry", onClick: retry } : undefined,
         });
       }
       if (view.state !== "done") return;
-      const href = explorerTransactionUrl(explorer, view.digest) ?? undefined;
-      showResult(target.done.title, { sub: target.done.sub, href, link: href === undefined ? undefined : `View on ${EXPLORER_NAMES[explorer]}` });
+      showResult(target.done.title, { sub: target.done.sub, transaction: { digest: view.digest, status: "confirmed" } });
     },
-    [explorer, onSettled, toast, toastRefusals, mobileTargetId],
+    [onSettled, toast, toastRefusals],
   );
   return useClaimsController(path, settled);
+}
+
+/** The shell runner uses the same wallet key across Profile, Backed, sale details and Blast mode. */
+export function usePresaleClaims(path: ClaimPath | undefined, options?: Parameters<typeof useToastedClaims>[1]) {
+  const viewer = useSocialViewer();
+  const enabled = Boolean(path?.requiresWallet && viewer.signedIn && !viewer.sessionPending);
+  const identity = useQuery({
+    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
+    enabled,
+  }, useAppQueryClient());
+  const claims = useToastedClaims(path, options);
+  const wallet = enabled && !identity.isError ? identity.data?.address ?? null : null;
+  return {
+    ...walletClaims(claims, path?.requiresWallet ? wallet : undefined),
+    wallet, walletPending: enabled && identity.isPending, walletFailed: enabled && identity.isError,
+    /** Asks for the wallet again; null unless its read failed or named none. */
+    retryWallet: enabled && !identity.isPending && wallet === null ? () => void identity.refetch() : null,
+    walletRetrying: identity.isFetching,
+  };
 }

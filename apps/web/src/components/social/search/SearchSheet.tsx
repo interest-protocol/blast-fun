@@ -4,10 +4,12 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { PasteChip, usePasteSupport } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
@@ -15,21 +17,25 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
-import { px, signPct, personName } from "@blast/core/web/format.ts";
-import { CloseIcon, CoinIdentityMarks, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { Sheet } from "#web/components/blast-ui/Sheet.tsx";
+import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
+import { ClockIcon, CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { normalizeSearchQuery, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { OFFICIAL_CALLSIGN } from "../onboarding/onboarding-flow";
@@ -37,6 +43,7 @@ import { priceQuery } from "../prices/price-client";
 import { useSocialViewer } from "../SignInGate";
 
 import { createSearchClient, exactCoinSearchTerm, type SearchClient } from "./search-client";
+import { useListedMarkets } from "./use-listed-markets.ts";
 import {
   coinPriceAsk,
   listedCoins,
@@ -49,6 +56,7 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
+  isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
   type SearchRow,
@@ -58,15 +66,6 @@ import styles from "./Search.module.css";
 /** Typing settles this long before a read (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
 
-function ClockIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </svg>
-  );
-}
-
 function storage(): Storage | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
@@ -75,7 +74,7 @@ function storage(): Storage | null {
   }
 }
 
-type Read = Readonly<{ term: string; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
+type Read = Readonly<{ term: string; peopleOnly: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
 
 /**
  * The answer for `raw` and its sale coins (OA-41), landing together so the
@@ -83,26 +82,28 @@ type Read = Readonly<{ term: string; answer: SocialSearchResponse | null; coins:
  * screen while the next one is read (no flicker as one types), a remembered
  * answer shows at once, and a failed read is reported for Try again.
  */
-function useSearch(client: SearchClient, raw: string, active: boolean) {
-  const coinType = exactCoinSearchTerm(raw);
-  const coinOnly = coinType !== null;
+function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnly: boolean) {
+  const coinType = peopleOnly ? null : exactCoinSearchTerm(raw);
+  // An address, whole or with letters missing, is longer than a search term may be: it has no presales or people
+  // to ask for, only its wallet row (`searchGroups`) and the coins it starts.
+  const noAnswer = coinType !== null || normalizeSearchQuery(raw) === null;
   const term = coinType ?? normalizeSearchQuery(raw) ?? raw;
-  const [read, setRead] = useState<Read>(() => ({ term, answer: client.remembered(term), coins: client.rememberedCoins(term), failed: false }));
+  const [read, setRead] = useState<Read>(() => ({ term, peopleOnly, answer: client.remembered(term), coins: peopleOnly ? [] : client.rememberedCoins(term), failed: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    const rememberedAnswer = coinOnly ? null : client.remembered(term);
-    const rememberedCoins = client.rememberedCoins(term);
-    const remembered = (coinOnly || rememberedAnswer !== null) && rememberedCoins !== null;
+    const rememberedAnswer = noAnswer ? null : client.remembered(term);
+    const rememberedCoins = peopleOnly ? [] : client.rememberedCoins(term);
+    const remembered = (noAnswer || rememberedAnswer !== null) && rememberedCoins !== null;
     const run = async () => {
       const [answer, coins] = await Promise.all([
-        coinOnly ? null : rememberedAnswer ?? client.search(term, controller.signal),
+        noAnswer ? null : rememberedAnswer ?? client.search(term, controller.signal),
         rememberedCoins ?? client.coins(term, controller.signal),
       ]);
       if (controller.signal.aborted) return;
-      const error = client.failure(term);
-      setRead({ term, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
+      const error = client.failure(term, peopleOnly ? "people" : "all");
+      setRead({ term, peopleOnly, answer, coins, failed: (!noAnswer && answer === null) || Boolean(error), error });
     };
     const cancelRead = remembered ? null : scheduleDelay(() => void run(), term === "" ? 0 : DEBOUNCE_MS);
     if (remembered) void run();
@@ -110,33 +111,54 @@ function useSearch(client: SearchClient, raw: string, active: boolean) {
       controller.abort();
       cancelRead?.();
     };
-  }, [client, term, coinOnly, active, attempt]);
-  const settled = read.term === term;
-  const loading = !settled || (!read.failed && (read.coins === null || (!coinOnly && read.answer === null)));
+  }, [client, term, noAnswer, active, attempt, peopleOnly]);
+  const settled = read.term === term && read.peopleOnly === peopleOnly;
+  const loading = !settled || (!read.failed && (read.coins === null || (!noAnswer && read.answer === null)));
   const failed = settled && read.failed;
   const ready = active && !loading;
   const answered = !loading && !failed;
-  return { read, loading, failed, ready, answered, coinOnly, retry: () => setAttempt((n) => n + 1) };
+  return { read, loading, failed, ready, answered, coinOnly: coinType !== null || (noAnswer && /^0x/i.test(raw.trim())), retry: () => setAttempt((n) => n + 1) };
 }
 
-/** The listed coins' prices and 24-hour moves (R3-20's batched, shared reads), while the sheet is open. */
-function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean): SearchCoin[] {
-  const client = useAppQueryClient();
-  const prices = useQueries(
-    { queries: coins.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: active })) },
-    client,
-  );
-  return pricedCoins(coins, prices.map((price) => price.data));
+/** History is only a unit-price and move fallback. Never source a cap from its cache. */
+function historyQuote(history: SocialPriceHistory | null) {
+  if (!history || "retainedMarketAsOf" in history) return null;
+  const { coin_type, presale_id, price_usd, change_24h_bps } = history;
+  return { coin_type, presale_id, price_usd, change_24h_bps };
 }
 
-/** A coin row's figures: `SYM · $price` (the price omitted when unknown) and the move, right-aligned, when known. */
+/** Typed matches share Home search's batched market read. Keep the existing price read
+ * for untyped suggestions and coins missing from the market response. */
+function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean, typed: boolean): SearchCoin[] {
+  const { marketFor, settled } = useListedMarkets(typed ? coins : [], active);
+  const markets = coins.map(marketFor);
+  const prices = useQueries({
+    queries: coins.map((coin, index) => ({
+      ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }),
+      select: historyQuote,
+      enabled: active && settled && !markets[index] && !coin.catalogOnly,
+    })),
+  }, useAppQueryClient());
+  return pricedCoins(coins, prices.map((price, index) => markets[index] ?? (price.isSuccess ? price.data : null)));
+}
+
+/** Unit price stays beside the ticker, separate from the market cap and move. */
 function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
 
+function postQuantumCoinOptionLabel(coin: SearchCoin) {
+  return [
+    coin.name,
+    coinSearchDetails(coin),
+    coin.marketCap ? `Market cap ${coin.marketCap}` : null,
+    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? VERIFIED_MARK_LABEL : null,
+    COIN_POST_QUANTUM_LABEL,
+    coin.changePct === null ? null : signPct(coin.changePct),
+  ].filter(Boolean).join(", ");
+}
+
 function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
-  const poolCoin = coin.coinType ? indexedPoolCoin(coin.coinType) : undefined;
-  const verifiedCommunity = poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
   return (
     <>
       {coin.presaleId ? (
@@ -147,13 +169,16 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks verified={coin.verifiedTeam} community={verifiedCommunity} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={isVerifiedCommunity(coin.coinType)} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>
-      {coin.changePct === null ? null : (
-        <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
-      )}
+      <span className={styles.figures}>
+        {coin.marketCap && <span><span className="sr-only">Market cap </span><span aria-hidden="true">MC </span>{coin.marketCap}</span>}
+        {coin.changePct === null ? null : (
+          <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
+        )}
+      </span>
     </>
   );
 }
@@ -169,8 +194,42 @@ function SearchResultsLoading() {
 
 function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ loading: boolean; hasResults: boolean; openingCoin: boolean }>) {
   if (openingCoin) return <div className={styles.status}><LoadingIndicator label="Opening coin…" /></div>;
-  const message = hasResults ? "Loading results… Previous matches are shown." : "Loading results…";
-  return <>{loading ? hasResults ? <div className={styles.status}><LoadingIndicator label={message} /></div> : <SearchResultsLoading /> : null}</>;
+  if (!loading) return null;
+  if (!hasResults) return <SearchResultsLoading />;
+  return <div className={styles.status}><LoadingIndicator label="Loading results. Previous matches are shown." /></div>;
+}
+
+function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Readonly<{
+  answer: SocialSearchResponse | null;
+  groups: readonly SearchGroup[];
+  raw: string;
+  peopleOnly: boolean;
+  coinOnly: boolean;
+  clear: () => void;
+}>) {
+  if (groups.length === 0 && !raw.trim()) return <EmptyState compact icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
+    {peopleOnly ? "Enter a name or @handle to open a profile." : "Search by ticker, coin type or @handle."}
+  </EmptyState>;
+  const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);
+  if (!title) return null;
+  return <EmptyState icon={<SearchIcon />} role="status" title={title} action={<KitButton onClick={clear}>Start over</KitButton>}>
+    {peopleOnly ? "Try a name or @handle." : coinOnly ? "Check the address or try a ticker." : "Try a shorter name or a ticker."}
+  </EmptyState>;
+}
+
+function SearchHeading({ id, close, title }: Readonly<{ title: string; id: string; close: () => void }>) {
+  return <div className={styles.head}>
+    <SheetClose onClick={close} />
+    <SheetHeading id={id} title={title} />
+  </div>;
+}
+
+function SearchClear({ empty, clear }: Readonly<{ empty: boolean; clear: () => void }>) {
+  // Clear holds its place while empty so nothing moves; where Paste shows, Paste holds it instead.
+  const pasting = usePasteSupport();
+  if (empty && pasting) return null;
+  return <IconButton aria-hidden={empty || undefined} aria-label="Clear search" className={styles.clear} disabled={empty} size="xs" title="Clear search"
+    onClick={clear}><CloseIcon /></IconButton>;
 }
 
 /**
@@ -182,7 +241,16 @@ function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ lo
  * remembers it on this device (five, newest first). Slash, Escape, the scrim or
  * opening a result closes it, and focus returns to where it was.
  */
-export function SearchSheet() {
+function searchLabels(topic: string | undefined) {
+  if (topic === "markets") return { title: "Markets", placeholder: "Search coins" };
+  if (topic === "people") return { title: "Find traders", placeholder: "Search by name or @handle" };
+  return { title: "Search", placeholder: "Coins, presales, people" };
+}
+
+const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
+
+export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
+  const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -197,27 +265,39 @@ export function SearchSheet() {
   const results = useRef<HTMLDivElement>(null);
   const ids = useId();
 
-  useShellAction("openSearch", () => {
+  const [topic, setTopic] = useState<string>();
+  const peopleOnly = topic === "people";
+  const markets = topic === "markets";
+  const labels = searchLabels(topic);
+  useShellAction("openSearch", (next) => {
+    if (!next && trading !== undefined) {
+      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+      return;
+    }
+    setTopic(next);
     setRaw("");
     setComposing(false);
     setHighlight(0);
     setRecents(readRecents(storage()));
     setOpen(true);
   });
-  const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing);
+  const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing, peopleOnly);
   const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.
   const answer = read.answer;
   // The coins listed for the term the read was for (the last ones stay while the next are read).
   const listed = useMemo(() => listedCoins(read.term, read.coins), [read.term, read.coins]);
-  const coins = useCoinPrices(listed, ready);
-  const groups = useMemo(() => searchGroups(read.term, answer, recents, viewer.callsign, coins), [read.term, answer, recents, viewer.callsign, coins]);
+  const coins = useCoinPrices(listed, ready && !peopleOnly, read.term.trim() !== "");
+  const groups = useMemo(() => {
+    const matches = searchGroups(read.term, answer, recents, viewer.callsign, coins);
+    if (markets) return matches.filter(group => group.id === "coins");
+    return peopleOnly ? matches.filter(group => group.id === "people") : matches;
+  }, [read.term, answer, recents, viewer.callsign, coins, peopleOnly, markets]);
   const rows = useMemo(
     () => groups.flatMap((group) => group.rows).filter((row) => row.kind !== "coin" || row.href !== null),
     [groups],
   );
   const current = Math.min(highlight, Math.max(rows.length - 1, 0));
-  const empty = answered && searchEmptyTitle(raw, answer, groups, coinOnly);
   const noCoins = noCoinMatches(read.term, answered, groups);
   useFeedbackReveal(`${read.term}:${loading}`, results);
 
@@ -256,7 +336,8 @@ export function SearchSheet() {
       if (row.href) openCoinPage(row.href);
       return;
     }
-    pick(row);
+    if (row.kind === "wallet") close();
+    else pick(row);
     router.push(searchHref(row));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -303,7 +384,7 @@ export function SearchSheet() {
         const { className, onMouseMove, ...option } = common;
         return <div className={clsx(className, "coinActionSurface")} key={row.key} onMouseMove={onMouseMove}>
           <CoinRowBody coin={row.coin} />
-          <Link {...option} aria-label={`${row.coin.name}, ${coinSearchDetails(row.coin)}`} className={uiSlots.coinAction} href={href} onNavigate={navigate} />
+          <Link {...option} aria-label={postQuantumCoinOptionLabel(row.coin)} className={uiSlots.coinAction} href={href} onNavigate={navigate} />
         </div>;
       }
       return href === null ? (
@@ -326,6 +407,17 @@ export function SearchSheet() {
               {row.presale.verified_team ? <CoinVerifiedMark /> : null}
             </b>
             <span>{row.presale.symbol} · {PHASE_LABEL[row.presale.phase]}</span>
+          </span>
+        </Link>
+      );
+    }
+    if (row.kind === "wallet") {
+      return (
+        <Link key={row.key} {...common} href={searchHref(row)} onClick={close}>
+          <PersonAvatar person={{ callsign: row.address, avatar_url: null }} size={34} />
+          <span className={styles.t}>
+            <b><span className="nm">{shortAddress(row.address)}</span></b>
+            <span>Wallet profile</span>
           </span>
         </Link>
       );
@@ -354,6 +446,9 @@ export function SearchSheet() {
     </div>
   );
 
+  if (rail) return <Suspense fallback={<span className="sr" role="status">Opening search…</span>}>
+    <RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
+  </Suspense>;
   return (
     <Sheet
       className={styles.sheet}
@@ -368,7 +463,7 @@ export function SearchSheet() {
       onRequestClose={close}
       open={open}
     >
-      <span hidden id={`${ids}-title`}>Search</span>
+      <SearchHeading title={labels.title} close={close} id={`${ids}-title`} />
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -388,7 +483,7 @@ export function SearchSheet() {
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
-          placeholder="Search coins, presales and people"
+          placeholder={labels.placeholder}
           ref={input}
           role="combobox"
           size="lg"
@@ -397,23 +492,22 @@ export function SearchSheet() {
           inputMode="search"
           value={raw}
         />
-        {raw ? <IconButton size="xs" onClick={() => { setRaw(""); setHighlight(0); input.current?.focus(); }} aria-label="Clear search" title="Clear search"><CloseIcon /></IconButton> : null}
+        <SearchClear clear={() => fill("")} empty={!raw} />
+        <PasteChip target={input} value={raw} />
       </FieldGroup>
-      {groups.length || empty || failed || loading ? (
-        <div className={styles.res} ref={results}>
-          {noCoins ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
-          <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">
-            {groups.map(groupOf)}
-          </div>
-          <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
-          {empty ? <EmptyState role="status" title={empty} /> : null}
-          {failed ? (
-            <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Search isn’t available right now">
-              {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
-            </EmptyState>
-          ) : null}
+      <div className={clsx(styles.res, peopleOnly && styles.people)} ref={results}>
+        {noCoins && !peopleOnly ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
+        <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">
+          {groups.map(groupOf)}
         </div>
-      ) : null}
+        <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
+        {answered ? <SearchFeedback answer={answer} groups={groups} raw={raw} peopleOnly={peopleOnly} coinOnly={coinOnly} clear={() => fill("")} /> : null}
+        {failed ? (
+          <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title="Search isn’t available right now">
+            {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
+          </EmptyState>
+        ) : null}
+      </div>
     </Sheet>
   );
 }

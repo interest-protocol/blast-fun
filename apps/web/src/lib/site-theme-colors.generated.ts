@@ -2,5 +2,5 @@
 export const MISSION_THEME_COLOR = "#03080a";
 export const LANDING_THEME_COLOR = "#10171e";
 export const INSTALLED_THEME_COLOR = "#fbfaf7";
-export const SHELL_STATUS_LIGHT = "#f4f3f7";
+export const SHELL_STATUS_LIGHT = "#f8f9fd";
 export const SHELL_STATUS_DARK = "#0b0a0f";

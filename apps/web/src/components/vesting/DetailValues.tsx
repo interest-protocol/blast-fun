@@ -1,17 +1,16 @@
 "use client";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import {
   compactAmount,
   exactAmount,
-  readableAmount,
   readableDate,
 } from "./detail-format";
-import { MAX_DATE_MS } from "./schedule-display";
+import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { MAX_DATE_MS } from "#web/lib/vesting/schedule-display.ts";
 import styles from "./VestingDetail.module.css";
 
 export function TokenAmount({
@@ -25,15 +24,12 @@ export function TokenAmount({
   decimals: number | null;
   symbol: string;
   label: string;
-  compact?: boolean | "readable";
+  compact?: boolean | "gain";
 }>) {
   const exact = exactAmount(value, decimals);
   const short =
-    compact === "readable"
-      ? readableAmount(value, decimals)
-      : compact
-        ? compactAmount(value, decimals)
-        : exact;
+    compact === "gain" ? "+" + compactVestingAmount(value, decimals)
+    : compact ? compactAmount(value, decimals) : exact;
   const text = (
     <span className={styles.token}>
       <span className={compact ? styles.numeric : styles.exactNumber}>
@@ -45,9 +41,9 @@ export function TokenAmount({
   return short === exact ? (
     text
   ) : (
-    <InspectValue value={`${exact} ${symbol}`} label={label}>
+    <CopyValue value={`${exact} ${symbol}`} label={label}>
       {text}
-    </InspectValue>
+    </CopyValue>
   );
 }
 
@@ -62,38 +58,33 @@ export function Identifier({
   value,
   label,
   href,
+  explorer = "the explorer",
   isWallet = false,
+  compact = false,
 }: Readonly<{
   value: string;
   label: string;
   href?: string;
+  /** The name of the explorer `href` opens (the viewer's choice in Settings). */
+  explorer?: string;
   isWallet?: boolean;
+  compact?: boolean;
 }>) {
-  const short = value.includes("::")
-    ? `${value.slice(0, 8)}…::${value.split("::").slice(-2).join("::")}`
+  const short = compact ? (isWallet ? "You" : value.slice(0, 4) + "…" + value.slice(-3)) : value.includes("::")
+    ? `${value.slice(0, 4)}…::${value.split("::").slice(-2).join("::")}`
     : `${value.slice(0, 8)}…${value.slice(-6)}`;
   return (
-    <span className={styles.identifier}>
-      <InspectValue value={value} label={label}>
-        <span className={styles.shortIdentifier}>{short}</span>
-      </InspectValue>
-      {isWallet ? <small>Your wallet</small> : null}
-      <CopyButton
-        size="md"
-        label={`Copy full ${label}`}
-        onCopy={async () => {
-          await navigator.clipboard.writeText(value);
-          return true;
-        }}
-      />
+    <span className={styles.identifier} data-coin-type={value.includes("::") || undefined}>
+      <CopyValue value={value} label={label}><span className={styles.shortIdentifier}>{short}</span></CopyValue>
+      {isWallet && !compact ? <small>Your wallet</small> : null}
       {href ? (
         <IconButtonLink
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          size="touch"
-          aria-label={`View ${label} on Suiscan (opens in new tab)`}
-          title={`View ${label} on Suiscan`}
+          size="lg"
+          aria-label={`View ${label} on ${explorer} (opens in new tab)`}
+          title={`View ${label} on ${explorer}`}
         >
           <ExternalIcon />
         </IconButtonLink>

@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { catalogIssues } from './catalog-coverage.mjs';
+
+const file = 'apps/web/src/components/blast-ui/kit/Badge.tsx';
+const fixture = file.replace('.tsx', '.example.tsx');
+const src = 'export function Badge(props: {tone: "up" | "down"}) { return <span/>; }';
+const example = 'export default [{id:"badge-up", render:()=><Badge tone="up"/>}]';
+
+test('a new shared component needs an example that renders it', () => {
+  assert.match(catalogIssues(file, '', src, () => '')[0], /Missing catalog examples for Badge/);
+  assert.deepEqual(catalogIssues(file, '', src, () => '<Other/>'), ['Exercise Badge in its example.']);
+  assert.deepEqual(catalogIssues(file, '', src, () => example), []);
+  for (const suffix of ['export default Badge', 'export { Badge }', 'export { Badge as Banner }']) {
+    assert.match(catalogIssues(file, '', 'const Badge = () => <div/>; ' + suffix, () => '')[0], /Missing/);
+  }
+});
+
+test('feature code, private helpers and new variants owe nothing', () => {
+  assert.deepEqual(catalogIssues(file.replace('blast-ui/kit', 'feature'), '', src, () => ''), []);
+  assert.deepEqual(catalogIssues(file, '', 'function Internals() {}', () => ''), []);
+  assert.deepEqual(catalogIssues(file, src, src.replace('"up"', '"flat" | "up"'), () => example), []);
+  assert.deepEqual(catalogIssues(file, src, src + ' ', () => ''), []);
+});
+
+test('existing example states stay while their component exists', () => {
+  assert.match(catalogIssues(fixture, example, '', () => src)[0], /badge-up/);
+  assert.match(catalogIssues(fixture, example, example.replace('badge-up', 'badge-x'), () => '')[0], /badge-up/);
+  assert.match(catalogIssues(fixture, example, example.replace('tone="up"', ''), () => '')[0], /tone=up/);
+  assert.deepEqual(catalogIssues(fixture, example, '', () => ''), []);
+});
+
+test('only IDs on exported catalog entries count as states', () => {
+  const before = 'const data = {id:"payment"}; const items = [{id:"story", props:{id:"record"}}] as const; export default items;';
+  const after = before.replace('payment', 'deposit').replace('record', 'account');
+  assert.deepEqual(catalogIssues(fixture, before, after, () => ''), []);
+  assert.match(catalogIssues(fixture, before, after.replace('story', 'other'), () => '')[0], /state story/);
+});
+
+test('a variant may move into the example\'s client sibling', () => {
+  const before = 'export default [{id:"badge-up", render:()=><Frame state="open"/>}]';
+  const after = 'export default [{id:"badge-up", render:()=><FrameExample/>}]';
+  const client = '"use client"; export const FrameExample = () => <Frame state="open"/>;';
+  assert.deepEqual(catalogIssues(fixture, before, after, path => path.endsWith('.client.tsx') ? client : src), []);
+  assert.match(catalogIssues(fixture, before, after, () => src)[0], /Frame state=open/);
+});
+
+test('a story may stop borrowing a variant its own component still shows, never the last example of it', () => {
+  const story = fixture.replace('Badge', 'Card');
+  const own = 'import { Badge } from "./Badge.tsx"; ' + example;
+  const before = 'import { Badge } from "./Badge.tsx"; export default [{id:"card", render:()=><Card><Badge tone="up"/></Card>}]';
+  const after = 'export default [{id:"card", render:()=><Card/>}]';
+  const issues = (from, examples) => catalogIssues(story, from, after, path => path === fixture ? examples : src);
+  assert.deepEqual(issues(before, own), []);
+  assert.deepEqual(issues(before.replace('./Badge.tsx', '#web/components/blast-ui/kit/Badge.tsx'), own), []);
+  assert.match(issues(before, '')[0], /Badge tone=up/);
+  // A renamed import is still the same component, and a namesake is not.
+  const renamed = before.replace('{ Badge }', '{ Badge as Pill }').replace('<Badge', '<Pill');
+  assert.deepEqual(issues(renamed, own), []);
+  assert.match(issues(renamed, own.replace('./Badge.tsx', './Other.tsx').replaceAll('Badge }', 'Pill }').replace('<Badge', '<Pill'))[0], /Pill tone=up/);
+  // The component's own examples cannot vouch for a variant they just dropped.
+  assert.match(catalogIssues(fixture, own, own.replace('tone="up"', ''), path => path === fixture ? own.replace('tone="up"', '') : '')[0], /Badge tone=up/);
+});
+
+test('a variant leaves the catalog once its component stops offering it, and not before', () => {
+  const imported = 'import { Badge } from "./Badge.tsx"; ' + example;
+  const issues = component => catalogIssues(fixture, imported, imported.replace('tone="up"', ''), path => path === file ? component : '');
+  assert.deepEqual(issues(src.replace('"up" | ', '')), []);
+  assert.match(issues(src)[0], /Badge tone=up/);
+  // Named, shared and narrowed props are read through; another type's field of the same name is not this one's.
+  assert.deepEqual(issues('type Tone = "down" | "flat"; type Look = Readonly<{ tone?: Tone }>; export function Badge({ tone }: Look & { id: string }) { return <span/>; }'), []);
+  assert.match(issues('type Row = { tone: "quiet" }; ' + src)[0], /Badge tone=up/);
+  assert.match(issues('type Row = { tone: "quiet" }; export function Badge(props: BadgeProps) { return <span/>; }')[0], /Badge tone=up/);
+  // A value list kept in another file proves nothing either way.
+  assert.match(issues('import type { Tone } from "./tones.ts"; export function Badge(props: { tone: Tone }) { return <span/>; }')[0], /Badge tone=up/);
+});

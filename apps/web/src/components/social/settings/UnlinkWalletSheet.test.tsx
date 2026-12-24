@@ -1,137 +1,217 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import type { LinkWalletChoice } from "./link-wallet-flow";
 import type { UnlinkAttempt } from "./use-unlink-wallet";
 
-/**
- * The unlink sheet. A wallet linked before Blast stored its app has no app
- * name, so the sheet asks which app holds it instead of a dead-end "Unlink"
- * the server can never verify. Once the wallet has signed and the request is
- * sending, the sheet stays put: Escape and Cancel cannot hide a live unlink.
- */
-
 const { document } = installTestDom();
-const motion = recordAnimations();
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { UnlinkWalletSheet } = await import("./UnlinkWalletSheet");
+type Props = Parameters<typeof UnlinkWalletSheet>[0];
 
-const ADDRESS = `0x51c0ffee${"00".repeat(24)}1829e4d2`;
+const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" };
 
-type Calls = { apps: (string | undefined)[]; attempts: UnlinkAttempt[]; resolves: ((failure: string | null) => void)[]; closes: number };
+type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "needsMain" | "onConfirm" | "signer">>;
 
-async function mount(t: TestContext, props: Readonly<{ app: string | null; name: string }>) {
-  const calls: Calls = { apps: [], attempts: [], resolves: [], closes: 0 };
+async function mount(t: TestContext, props: Shown) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
-  await act(async () =>
-    root.render(
-      <UnlinkWalletSheet
-        address={ADDRESS}
-        app={props.app}
-        callsign="degen"
-        deleteAccount={false}
-        name={props.name}
-        onClose={() => void calls.closes++}
-        onConfirm={(app, attempt) => {
-          calls.apps.push(app);
-          calls.attempts.push(attempt);
-          return new Promise<string | null>((resolve) => void calls.resolves.push(resolve));
-        }}
-      />,
-    ),
-  );
-  await settle();
+  const base = { address: `0x${"88".repeat(32)}`, callsign: "trader", closesAccount: false, deleteAccount: false };
+  const render = (next: Shown) =>
+    act(async () =>
+      root.render(
+        <UnlinkWalletSheet
+          {...base}
+          onConfirm={async () => null}
+          // Unless a test names another signer, the unlinked wallet signs itself (an older server).
+          signer={{ address: base.address, blast: false, app: next.app, name: next.name }}
+          {...next}
+          onClose={() => undefined}
+          onRetry={() => undefined}
+        />,
+      ),
+    );
+  await render(props);
+  let mounted = true;
   const unmount = async () => {
+    if (!mounted) return;
+    mounted = false;
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
   };
   t.after(unmount);
-  return { calls, unmount };
+  return { render, unmount };
 }
 
-const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]') as TestElement | null;
-const buttons = () => [...(sheet()?.querySelectorAll<HTMLElement>("button") ?? [])] as TestElement[];
-const button = (label: string) => buttons().find((element) => element.textContent.trim() === label) ?? null;
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent.includes(label));
 
-async function click(element: TestElement | null): Promise<void> {
-  assert.ok(element !== null, "the control is on the page");
-  element.focus();
-  await act(async () => element.click());
-}
-
-async function escape(): Promise<void> {
-  const target = document.activeElement ?? document.body;
-  await act(async () => void target.dispatchEvent(testEvent("keydown", { key: "Escape", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })));
-}
-
-async function settle(): Promise<void> {
-  await act(async () => motion.finishAll());
-}
-
-test("a wallet with no app: the sheet asks which app holds it, with no dead-end Unlink", async (t) => {
-  const { calls } = await mount(t, { app: null, name: "External wallet" });
-  const text = sheet()!.textContent;
-  assert.match(text, /Unlink wallet\?/);
-  assert.match(text, /Pick the app that holds it\./);
-  assert.doesNotMatch(text, /asks for one signature/);
-  assert.equal(button("Unlink wallet"), null, "no danger button until an app is picked");
-
-  await click(sheet()!.querySelector<HTMLElement>("button.wallet") as TestElement);
-  assert.equal(calls.apps.length, 1);
-  assert.equal(typeof calls.apps[0], "string", "the picked app's name reaches the unlink");
+test("unlink with the linked app installed: one button signs with it", async (t) => {
+  await mount(t, { app: "Suiet", known: SUIET, name: "Suiet", wallets: [SUIET] });
+  assert.ok(dialog()?.textContent.includes("Suiet asks for one signature"));
+  assert.equal(button("Unlink wallet")?.disabled, false);
 });
 
-test("a wallet with its app: one Unlink, and the name never reads 'wallet wallet'", async (t) => {
-  await mount(t, { app: "Phantom wallet", name: "Phantom wallet" });
-  const text = sheet()!.textContent;
-  assert.match(text, /Unlink Phantom wallet\?/);
-  assert.doesNotMatch(text, /wallet wallet/);
-  assert.match(text, /Phantom wallet asks for one signature, with no gas\./);
-  assert.ok(button("Unlink wallet"));
-  assert.equal(sheet()!.querySelector("button.wallet"), null, "no picker when the app is known");
+test("unlink explains wallet discovery and enables the same button when the wallet is found", async (t) => {
+  const { render } = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
+  const unlink = button("Unlink wallet");
+  assert.equal(unlink?.disabled, true);
+  assert.match(unlink?.querySelector('[role="status"]')?.textContent ?? "", /Finding Sui wallets/, "the ring on the button says it, not a line of text");
+  assert.doesNotMatch(dialog()?.textContent ?? "", /asks for one signature/);
+
+  await render({ app: "Suiet", known: SUIET, name: "Suiet", wallets: [SUIET] });
+  assert.equal(button("Unlink wallet"), unlink);
+  assert.equal(unlink?.disabled, false);
+  assert.doesNotMatch(dialog()?.textContent ?? "", /Finding Sui wallets/);
+  assert.match(dialog()?.textContent ?? "", /Suiet asks for one signature/);
 });
 
-test("Escape before the wallet signs cancels the attempt and closes", async (t) => {
-  const { calls } = await mount(t, { app: "Slush", name: "Slush" });
-  await click(button("Unlink wallet"));
-  assert.equal(calls.attempts.length, 1);
-  await escape();
-  assert.equal(calls.attempts[0]!.cancelled, true, "a late wallet reply starts nothing");
-  await act(async () => calls.resolves[0]!(null));
-  await settle();
-  assert.equal(calls.closes, 1);
+test("unlink when the linked app is not installed here: the trader picks the app that holds it", async (t) => {
+  await mount(t, { app: "Phantom", known: undefined, name: "Phantom", wallets: [SUIET] });
+  assert.ok(dialog()?.textContent.includes("Pick the app that holds it."));
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(button("Suiet"));
 });
 
-test("once the unlink is sending, Escape and Cancel cannot hide it", async (t) => {
-  const { calls } = await mount(t, { app: null, name: "External wallet" });
-  await click(sheet()!.querySelector<HTMLElement>("button.wallet") as TestElement);
-  await act(async () => {
-    calls.attempts[0]!.sending = true;
-    calls.attempts[0]!.onSend?.();
+test("unlink when the wallet list failed: retry instead of a button that cannot sign", async (t) => {
+  await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: "unavailable" });
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(button("Try again"));
+});
+
+test("unlink when the picker reloads: it keeps its place instead of flipping back to the button", async (t) => {
+  const { render } = await mount(t, { app: "Phantom", known: undefined, name: "Phantom", wallets: [SUIET] });
+  await render({ app: "Phantom", known: undefined, name: "Phantom", wallets: null });
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(document.querySelector('[aria-label="Finding Sui wallets"]'));
+});
+
+test("unlink when the linked app no longer holds the address: every wallet is offered", async (t) => {
+  await mount(t, { app: "Suiet", known: SUIET, name: "Suiet", onConfirm: async () => "Switch Suiet to 0x8888…8888. Code: request_failed. Reference: sample.", wallets: [SUIET] });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.ok(dialog()?.textContent.includes("Switch Suiet"));
+  assert.doesNotMatch(dialog()?.textContent ?? "", /Code:|Reference:|request_failed/);
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(button("Suiet"));
+});
+
+test("the picked wallet announces the unlink request in flight", async (t) => {
+  let finish: ((result: string | null) => void) | undefined;
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: [SUIET],
+    onConfirm(_choice, attempt) {
+      attempt.sending = true;
+      attempt.onSend?.();
+      return new Promise((resolve) => { finish = resolve; });
+    },
   });
-  assert.equal((button("Cancel") as HTMLButtonElement | null)?.disabled, true);
-  const busy = sheet()!.querySelector<HTMLElement>("button[aria-busy=true]");
-  assert.ok(busy, "the picked app shows it is working");
-  assert.match(busy.textContent + (busy.getAttribute("aria-label") ?? ""), /Unlinking wallet/);
-
-  await escape();
-  await settle();
-  assert.ok(sheet(), "still open while sending");
-  assert.equal(calls.attempts[0]!.cancelled, false);
-
-  await act(async () => calls.resolves[0]!(null));
-  await settle();
-  assert.equal(calls.closes, 1, "it closes once the unlink lands");
+  await act(async () => button("Suiet")?.click());
+  assert.equal(button("Cancel")?.disabled, true);
+  assert.ok(dialog()?.querySelector('button[aria-busy="true"] [aria-label="Unlinking wallet"]'));
+  await act(async () => finish?.(null));
 });
 
-test("leaving the page mid-attempt cancels a request that has not started sending", async (t) => {
-  const { calls, unmount } = await mount(t, { app: "Slush", name: "Slush" });
-  await click(button("Unlink wallet"));
+test("leaving Settings cancels an unlink before sending", async (t) => {
+  let attempt: UnlinkAttempt | undefined;
+  let finish: ((result: string | null) => void) | undefined;
+  const { unmount } = await mount(t, {
+    app: "Suiet",
+    known: SUIET,
+    name: "Suiet",
+    wallets: [SUIET],
+    onConfirm(_choice, started) {
+      attempt = started;
+      return new Promise((resolve) => { finish = resolve; });
+    },
+  });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.equal(attempt?.cancelled, false);
   await unmount();
-  assert.equal(calls.attempts[0]!.cancelled, true);
+  assert.equal(attempt?.cancelled, true);
+  await act(async () => finish?.(null));
+});
+
+const SIGNED_IN = `0x${"77".repeat(32)}`;
+
+test("the signed-in wallet confirms an unlink of another wallet: one button in its app, named in the lead", async (t) => {
+  await mount(t, {
+    app: "Phantom",
+    known: SUIET,
+    name: "Phantom",
+    wallets: [SUIET],
+    signer: { address: SIGNED_IN, blast: false, app: "Suiet", name: "Suiet", via: "session" },
+  });
+  assert.match(dialog()?.textContent ?? "", /Unlink Phantom wallet\?/);
+  assert.match(dialog()?.textContent ?? "", /Confirm in Suiet with your signed-in wallet 0x77777777…77777777\. No gas\./);
+  assert.equal(button("Unlink wallet")?.disabled, false);
+});
+
+test("the signed-in wallet's app missing here: the trader picks the app that holds the signed-in wallet", async (t) => {
+  await mount(t, {
+    app: "Phantom",
+    known: undefined,
+    name: "Phantom",
+    wallets: [SUIET],
+    signer: { address: SIGNED_IN, blast: false, app: "Slush", name: "Slush", via: "session" },
+  });
+  assert.match(dialog()?.textContent ?? "", /Pick the app that holds your signed-in wallet 0x77777777…77777777 to confirm\./);
+  assert.ok(button("Suiet"));
+});
+
+test("an X or Google sign-in confirms with its Blast wallet: no app to find, the button is ready", async (t) => {
+  let picked: LinkWalletChoice | undefined | null = null;
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    signer: { address: SIGNED_IN, blast: true, app: null, name: "Blast wallet", via: "session" },
+    onConfirm: async (choice) => { picked = choice; return null; },
+  });
+  assert.match(dialog()?.textContent ?? "", /Your Blast wallet confirms it\. No gas\./);
+  assert.equal(dialog()?.querySelector('[role="status"]'), null, "no wallet search");
+  assert.equal(button("Unlink wallet")?.disabled, false);
+  await act(async () => button("Unlink wallet")?.click());
+  assert.equal(picked, undefined, "nothing to pick");
+});
+
+test("a Blast wallet that could not sign keeps its button to try again, never a wallet search", async (t) => {
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    signer: { address: SIGNED_IN, blast: true, app: null, name: "Blast wallet", via: "session" },
+    onConfirm: async () => "Your Blast wallet couldn't sign here. Sign in again, then try again. Nothing was unlinked.",
+  });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.match(dialog()?.querySelector('[role="alert"]')?.textContent ?? "", /couldn't sign here/);
+  assert.equal(button("Unlink wallet")?.disabled, false);
+  assert.equal(document.querySelector('[aria-label="Finding Sui wallets"]'), null);
+});
+
+test("a session on another wallet cannot unlink: the sheet names the main wallet's sign-in and only closes", async (t) => {
+  const { render } = await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: null,
+    needsMain: { main: SIGNED_IN, blast: true },
+  });
+  assert.match(dialog()?.textContent ?? "", /Use your main wallet/);
+  assert.match(dialog()?.textContent ?? "", /Only your Blast wallet can unlink External wallet 0x88888888…88888888\. Sign in with X or Google, then unlink it\./);
+  assert.equal(button("Unlink wallet"), undefined, "nothing to sign here");
+  assert.equal(dialog()?.querySelector('[role="status"]'), null, "no wallet search");
+  assert.ok(button("Close"));
+
+  await render({ app: "Slush", known: undefined, name: "Slush", wallets: null, needsMain: { main: SIGNED_IN, blast: false } });
+  assert.match(dialog()?.textContent ?? "", new RegExp(`Only your main wallet ${SIGNED_IN.slice(0, 10)}…${SIGNED_IN.slice(-8)} can unlink Slush 0x88888888…88888888\\.`));
 });

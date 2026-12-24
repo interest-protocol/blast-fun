@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import test from "node:test";
 
 import type { Pool } from "pg";
@@ -132,7 +132,7 @@ test("the CSP is byte-identical to the policy without a market origin, in every 
   const nonce = "a".repeat(32);
   // Baseline policy with the approved inline styles in style-src.
   const withoutMarket =
-    "default-src 'self'; script-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'strict-dynamic' https://auth.privy.io https://challenges.cloudflare.com; style-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='; style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://auth.privy.io https://api.privy.io https://fullnode.mainnet.sui.io:443 https://api-sui.cetus.zone https://explorer-api.walletconnect.com wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org https://*.rpc.privy.systems https://challenges.cloudflare.com; frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; media-src 'self'; upgrade-insecure-requests";
+    "default-src 'self'; script-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'strict-dynamic' https://auth.privy.io https://challenges.cloudflare.com; style-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='; style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk=' 'sha256-5F9GrKBhqyaNOeYUtJnXqF6zx18El+yIK5QJdjPDOus='; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://auth.privy.io https://api.privy.io https://fullnode.mainnet.sui.io:443 https://api-sui.cetus.zone https://aftermath.finance https://explorer-api.walletconnect.com wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org https://*.rpc.privy.systems https://challenges.cloudflare.com; frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; media-src 'self'; upgrade-insecure-requests";
   assert.equal(createContentSecurityPolicy({ nonce }), withoutMarket);
   const { VERCEL: vercel, VERCEL_ENV: vercelEnvironment } = process.env;
   process.env.VERCEL = "1";
@@ -860,11 +860,28 @@ test("a non-ASCII CSRF header is refused instead of crashing timingSafeEqual", (
   assert.throws(() => assertTrustedMutationRequest(request, ORIGIN), (error) => error instanceof WebSecurityError && error.code === "CSRF_INVALID");
 });
 
-test("dynamic CSP permits only Next/image's exact style attribute", () => {
-  const hash = createHash("sha256").update("color:transparent").digest("base64");
+test("same-origin framing opens only what the dev catalog asks for", () => {
+  const nonce = "a".repeat(32);
+  const directive = (csp: string, name: string) => csp.split("; ").find((part) => part.startsWith(`${name} `));
+  const plain = securityHeaders({ nonce });
+  const embed = securityHeaders({ nonce, framing: "embed" });
+  const embedded = securityHeaders({ nonce, framing: "embedded" });
+  for (const name of ["frame-src", "child-src"]) {
+    assert.doesNotMatch(directive(plain["Content-Security-Policy"], name) ?? "", /'self'/);
+    assert.match(directive(embed["Content-Security-Policy"], name) ?? "", /^\S+ 'self' https:\/\/auth\.privy\.io /);
+    assert.doesNotMatch(directive(embedded["Content-Security-Policy"], name) ?? "", /'self'/);
+  }
+  for (const headers of [plain, embed]) {
+    assert.match(headers["Content-Security-Policy"], /frame-ancestors 'none'/);
+    assert.equal(headers["X-Frame-Options"], "DENY");
+  }
+  assert.match(embedded["Content-Security-Policy"], /frame-ancestors 'self'/);
+  assert.equal(embedded["X-Frame-Options"], "SAMEORIGIN");
+});
+
+test("dynamic CSP allows no style attribute but by its hash; only a page without a nonce allows them all", () => {
   const csp = createContentSecurityPolicy({ nonce: "a".repeat(32) });
-  assert.equal(csp.split("; ").find((part) => part.startsWith("style-src-attr ")),
-    `style-src-attr 'unsafe-hashes' 'sha256-${hash}'`);
+  assert.match(csp, /; style-src-attr 'unsafe-hashes'( 'sha256-[^']+')+;/);
   assert.doesNotMatch(csp, /'unsafe-inline'/);
   assert.match(createContentSecurityPolicy({ nonce: null }), /style-src-attr 'unsafe-inline';/);
 });

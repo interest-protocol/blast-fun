@@ -1,34 +1,35 @@
 /*
  * Where a menu on base-ui's `Menu` sits (OA-28 M2b). base-ui's positioner
  * places it beside its trigger through the CSSOM (`position: fixed`, `top`,
- * `left`); the popup inside it is the menu's box (`AppShell.module.css`'s
- * `.menu`, `PostMenu.module.css`'s `.menu`).
+ * `left`); the popup inside it is the menu's box (the caller's class).
  */
-.positioner { z-index: 70; }
-.submenuPositioner { z-index: 71; }
+/* Above sheets (80), so a menu opens inside one; below toasts (90). */
+.positioner { z-index: 85; }
+.backdrop { display: none; }
 
 /*
  * The menu grows from its trigger: base-ui's `--transform-origin`, the trigger's
  * spot on the edge that faces it, whichever side the menu landed on. Without it,
  * `--menu-ox` (the trigger's spot along the menu's edge, set per menu) on the
- * facing edge; beside the collapsed rail the Create menu grows from 24px down
- * its left edge.
+ * facing edge; beside the rail More grows from 24px down its left edge.
  */
 .popup { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 0%); }
 .popup[data-side="top"] { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 100%); }
 .popup[data-side="right"] { transform-origin: var(--transform-origin, 0px 1.5rem); }
 
-.submenuTrigger > svg { width: 1.125rem; height: 1.125rem; color: var(--muted); flex: none; transform: scaleX(-1); }
+/* Home's menu (`surface="kit"`): kit.css's thick glass with the kit popover's corners and inset (`.k-pop.am`). */
+.kit { padding: 0.25rem; border-radius: var(--rd-l, 0.75rem); }
+/* Docked as a phone sheet, it takes the floating phone surfaces' corner. */
 @media (max-width: 760px) {
-  .submenuTrigger > svg { transform: rotate(-90deg); }
+  .positioner:not([data-anchored]) .kit { border-radius: var(--rd-f, 1rem); }
+  /* Anchored (the Sell menu), it keeps the 12px corner: its rows inside the 4px inset take the 8px corner, not the sheet row's. */
+  :global([data-blast-ui]) .positioner[data-anchored] .kit :global(.mm-i) { border-radius: var(--rd-m, 0.5rem); }
 }
-.submenuPopup {
-  transition: opacity var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-.submenuPopup:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: scale(.97); }
-.submenuPopup[data-instant] { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .submenuPopup:is([data-starting-style], [data-ending-style]) { transform: none; }
+/* Touch on a desktop-width screen: every kit row is a 44px target (the desktop board draws `.mm-i` at 40px
+   for the mouse; the phone board draws it at 48px). 760.02px is the complement of the phone query (max-width:760px),
+   fractional widths included, in syntax older Safari still reads. */
+@media (pointer: coarse) and (min-width: 760.02px) {
+  :global([data-blast-ui]) .kit :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
 }
 
 /*
@@ -37,9 +38,35 @@
  * ≤760px). Its rise and sink are `menu-motion.ts`.
  */
 @media (max-width: 760px) {
+  /*
+   * The sheets' scrim (`Sheet.module.css`): the page dims and blurs behind the docked menu, and a
+   * drag on it does not scroll the page underneath. base-ui unmounts it when the menu's own exit
+   * ends (`menu-motion.ts`: 180 ms sink, 100 ms fade under reduced motion), so its fade out is
+   * 100 ms to finish inside both, and a closing scrim lets presses through, as a closing sheet's
+   * does, so the trigger can catch the menu again.
+   */
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 84;
+    background: var(--scrim);
+    -webkit-backdrop-filter: blur(0.5rem) saturate(25%);
+    backdrop-filter: blur(0.5rem) saturate(25%);
+    touch-action: none;
+    transition: opacity var(--t2) var(--ease-std);
+  }
+  .backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+  .backdrop[data-ending-style] { pointer-events: none; transition-duration: 100ms; }
+  /* A menu opened inside a sheet: the sheet's scrim already dims the page, so this one only catches the press. */
+  :root:has([data-sheet-scrim]:not([data-closing])) .backdrop { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .positioner:not([data-anchored]) {
     position: fixed !important;
     inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) 0.5rem !important;
     transform: none !important;
   }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

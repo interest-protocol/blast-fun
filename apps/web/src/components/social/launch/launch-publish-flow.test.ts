@@ -1,16 +1,80 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
+import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchFundingError } from "./launch-funding.ts";
-import { assertGasCovered, refusalMessage } from "./launch-publish-flow.ts";
+import { assertGasCovered, launchReceipt, publishLaunch, recordConfirmedLaunch, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
+
+test("a new device verifies the owning draft’s creation digest without preparing another transaction", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const progress = { creator: CREATOR, create_launch: { digest, package: pkg } };
+  const transaction = {
+    digest,
+    effects: { status: { success: true }, changedObjects: [{
+      idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+    }] },
+    objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+  };
+  let online = false;
+  let indexed = false;
+  const client = { core: { async getTransaction({ digest }: { digest: string }) {
+    assert.equal(digest, progress.create_launch.digest);
+    if (!online) throw new Error("offline");
+    if (!indexed) throw new TransactionError("notFound", digest);
+    return { $kind: "Transaction", Transaction: transaction };
+  } } } as unknown as ClientWithCoreApi;
+  const storage = { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  await assert.rejects(launchReceipt(input, progress), /offline/);
+  online = true;
+  await assert.rejects(launchReceipt({ ...input, creator: pkg }, progress), /original launching wallet/);
+  assert.deepEqual(await launchReceipt(input, progress), { launchId: null, coinPublished: false, unconfirmed: true });
+  indexed = true;
+  assert.deepEqual(await launchReceipt(input, progress), { launchId });
+
+  // Another tab saved creation after the server read. Only a matching local digest counts.
+  const partial = { creator: CREATOR };
+  const saved = { ...progress.create_launch, bytes: toBase64(bytes) };
+  const checkpoint = (step: typeof saved) => ({
+    ...input, storage: { ...storage, getItem: () => JSON.stringify({ version: 1, transactions: { create_launch: step } }) },
+  });
+  assert.deepEqual(await launchReceipt(checkpoint(saved), partial), { launchId });
+  await assert.rejects(launchReceipt(checkpoint({ ...saved, digest: "invalid" }), partial), /invalid/);
+  assert.deepEqual(await launchReceipt(checkpoint({ ...saved, digest: "invalid" }), progress), { launchId });
+});
+
+test("a launch signed here that landed is found after another device replaced it", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const replacement = TransactionDataBuilder.getDigestFromBytes(Uint8Array.of(4, 5, 6));
+  const client = { core: { async getTransaction({ digest: asked }: { digest: string }) {
+    if (asked !== digest) throw new TransactionError("notFound", asked);
+    return { $kind: "Transaction", Transaction: {
+      digest,
+      effects: { status: { success: true }, changedObjects: [{
+        idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+      }] },
+      objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+    } };
+  } } } as unknown as ClientWithCoreApi;
+  const saved = JSON.stringify({ version: 1, transactions: { create_launch: { digest, package: pkg, bytes: toBase64(bytes) } } });
+  const storage = { getItem: () => saved, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  assert.deepEqual(await launchReceipt(input, { creator: CREATOR, create_launch: { digest: replacement, package: pkg } }), { launchId });
+});
 
 /** A transaction already resolved by the server: only its gas budget matters here. */
 function planned(budget: bigint | null): Transaction {
@@ -38,11 +102,11 @@ test("a wallet short of the launch's network fee is told the amount before anyth
 
   await assert.rejects(
     assertGasCovered(wallet(0n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "You have 0 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
   await assert.rejects(
     assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget), "publish_coin"),
-    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "You have 1 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
+    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "Unused gas stays in your wallet. Code: insufficient_gas." },
   );
 
   // Enough, exactly enough, no budget to check, and a balance that cannot be
@@ -139,4 +203,137 @@ test("so does the node-selected shape: a Validity window with allowed proposers"
 
   await roundTrips([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: DIGEST }]);
   await roundTrips([]);
+});
+
+test("a launch an earlier approval already created is recorded, never signed again", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000601";
+  const launchId = `0x${"d1".repeat(32)}`;
+  const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const recordedDraft = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: { ...blankLaunchDraft("0x2::sui::SUI"), first_buy: 2 },
+    logo_url: null, cover: null, publishing: true, published_launch_id: launchId, issues: [], rules,
+    recovery: { unresolved: 0, recovered: {
+      kind: "launch", digest, coin_type: `${launchId}::pip::PIP`, launch_id: launchId,
+      first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed", recovered_at_ms: 3,
+    } },
+  };
+  let body: unknown = recordedDraft;
+  const requests: string[] = [];
+  const removed: string[] = [];
+  const recorded: unknown[] = [];
+  const run = (refusal: Record<string, unknown>) => publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async (url, init) => {
+      const path = new URL(String(url), "https://blast.test").pathname;
+      requests.push(`${init?.method} ${path} ${String(init?.body)}`);
+      if (path.endsWith("/publish")) return Response.json({ error: { code: "draft_published", ...refusal } }, { status: 409 });
+      return Response.json(body);
+    } },
+    client: {} as ClientWithCoreApi,
+    storage: { getItem: () => null, setItem: () => assert.fail("nothing to checkpoint"), removeItem: (key) => removed.push(key) },
+    draftId, version: 2, creator: CREATOR, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("an existing launch is never signed for"),
+    recorded: (draft) => recorded.push(draft),
+  });
+
+  // The server names the launch: the flow records it as a confirmed creation would be, and signs nothing.
+  assert.equal(await run({ published_launch_id: launchId }), launchId);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1], `POST /api/social/me/launches/${draftId}/published {"launch_id":"${launchId}"}`);
+  assert.deepEqual(recorded, [recordedDraft], "the page gets the recorded draft, recovery figures and all");
+  assert.equal(removed.length, 1, "the saved progress for bytes that never landed is dropped");
+
+  // A record that cannot save keeps the creator from launching again.
+  requests.length = 0;
+  body = {};
+  await assert.rejects(run({ published_launch_id: launchId }), /banner and links couldn’t save yet/);
+  assert.equal(requests.length, 2);
+
+  // Without a launch id, or with a malformed one, it is the refusal it always was.
+  for (const refusal of [{}, { published_launch_id: "0x1" }]) {
+    requests.length = 0;
+    await assert.rejects(run(refusal), /already created, from this draft on another device/);
+    assert.equal(requests.length, 1, "nothing is recorded on a guess");
+  }
+  assert.equal(recorded.length, 1);
+});
+
+test("a recorded launch leaves unlanded create_launch bytes unsigned and unsaved", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000602";
+  const launchId = `0x${"d2".repeat(32)}`;
+  const pkg = `0x${"a1".repeat(32)}`;
+  const transaction = new Transaction();
+  transaction.setSender(CREATOR);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${pkg}::example::call` });
+  const built = await transaction.build();
+  const saved = { bytes: toBase64(built), digest: TransactionDataBuilder.getDigestFromBytes(built), package: pkg, corePackage: pkg };
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const recordedDraft = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: blankLaunchDraft("0x2::sui::SUI"),
+    logo_url: null, cover: null, publishing: true, published_launch_id: launchId, issues: [], rules,
+  };
+  const lookups: string[] = [];
+  const removed: string[] = [];
+  const launched = await publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async (url) => new URL(String(url), "https://blast.test").pathname.endsWith("/publish")
+      ? Response.json({ error: { code: "draft_published", published_launch_id: launchId } }, { status: 409 })
+      : Response.json(recordedDraft) },
+    // The saved creation bytes never landed: whatever is asked of the chain, they are not there.
+    client: { core: { getTransaction: async ({ digest }: { digest: string }) => {
+      lookups.push(digest);
+      throw new TransactionError("notFound", digest);
+    } } } as unknown as ClientWithCoreApi,
+    storage: {
+      getItem: () => JSON.stringify({ version: 2, transactions: { create_launch: saved } }),
+      setItem: () => assert.fail("nothing is checkpointed over the recorded launch"),
+      removeItem: (key) => removed.push(key),
+    },
+    draftId, version: 2, creator: CREATOR, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("the unlanded bytes are never signed"),
+  });
+  assert.equal(launched, launchId);
+  assert.equal(removed.length, 1, "the progress holding those bytes is dropped once the launch is recorded");
+  assert.ok(lookups.every((digest) => digest === saved.digest), "nothing else is looked up");
+});
+
+test("a record naming another launch is refused, never taken as this one", async () => {
+  const draftId = "00000000-0000-4000-8000-000000000603";
+  const launchId = `0x${"d3".repeat(32)}`;
+  const rules = {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6500, pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
+    quotes: ["0x2::sui::SUI"], cetus_tiers: null, bluefin_options: { status: "unavailable" },
+  };
+  const other = {
+    draft_id: draftId, version: 3, created_at_ms: 1, updated_at_ms: 2, draft: blankLaunchDraft("0x2::sui::SUI"),
+    logo_url: null, cover: null, publishing: true, published_launch_id: `0x${"e3".repeat(32)}`, issues: [], rules,
+  };
+  await assert.rejects(recordConfirmedLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json(other) },
+    storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail("progress stays until this launch is recorded") },
+    draftId, creator: CREATOR, recorded: () => assert.fail("another launch's draft is not adopted"),
+  }, launchId), { code: "draft_published", message: /recorded as another launch/ });
+});
+
+test("a refunded publication says what to do for the server that answered it", async () => {
+  const terms = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  for (const [refundsToDraft, words] of [[true, /You can edit and launch again\./], [false, /Start a new draft\./]] as const) {
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async () => Response.json({ refunded: true }) },
+      client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      draftId: "00000000-0000-4000-8000-000000000604", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+      postQuantum: terms, paymentState: "paid", refundsToDraft, sign: () => assert.fail(),
+    }), words);
+  }
 });

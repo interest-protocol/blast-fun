@@ -5,13 +5,17 @@ import test from "node:test";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 import type { SocialSearchResponse } from "@blast/core/modules/social/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
+import { listedCoins as catalogCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { createSearchClient, isSearchResponse } from "./search-client";
 import {
   RECENTS_KEY,
   coinPriceAsk,
+  isVerifiedCommunity,
   listedCoins,
+  listedMarketBatches,
   moveHighlight,
   noCoinMatchText,
   noCoinMatches,
@@ -34,14 +38,58 @@ const ANSWER: SocialSearchResponse = {
   as_of: AS_OF,
 };
 
-test("a JustOneSui search result opens the indexed coin page", () => {
-  const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  const listing = listedCoins("JustOneSui", [{
-    coin_type: coinType, name: "JustOneSui", symbol: "ONE", decimals: 6,
+test("a Bitcoin coin whose type says BTC opens from typed search without a Trending row", () => {
+  const coinType = listedType("vaultBTC");
+  const api = { coin_type: coinType, name: "Vault BTC", symbol: "vaultBTC", decimals: 8, presale_id: null, icon_url: null, usd_price: null };
+  const coins = pricedCoins(listedCoins("vault", [api]), []);
+  const [row] = searchGroups("vault", null, [], null, coins)[0]!.rows;
+  assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+});
+
+test("a tracked coin opens from exact search before the API catalog catches up", () => {
+  const coinType = listedType("BELL");
+  for (const term of ["$BELL", "bell", coinType]) {
+    const listed = listedCoins(term, []);
+    assert.deepEqual(listed.map((coin) => coin.coinType), [coinType]);
+    assert.deepEqual(coinPriceAsk(listed[0]!), { kind: "coin", id: coinType });
+    const [row] = searchGroups(term, null, [], null, pricedCoins(listed, []))[0]!.rows;
+    assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+  }
+  const mixed = [...listedCoins("bell", []), ...listedCoins("sui", [])];
+  assert.deepEqual(listedMarketBatches([...mixed, ...mixed]), [[SUI_COIN_TYPE], [coinType]]);
+  const api = { coin_type: coinType, name: "Bell", symbol: "BELL", decimals: 9, presale_id: null, icon_url: null, usd_price: "0.001" };
+  assert.deepEqual(listedCoins("bell", [api]).map((coin) => coin.usdPrice), ["0.001"]);
+  assert.deepEqual(listedCoins("bell", [{ ...api, coin_type: "other" }]).map((coin) => coin.coinType), [coinType, "other"]);
+});
+
+test("a coin the route lists without a tracked market still opens its page", () => {
+  for (const [term, name, symbol, coinType, decimals] of [
+    ["harbor", "Harbor Token", "HARBOR", listedType("HARBOR"), 9],
+    ["suitether", "Tethered", "suiTETHER", listedType("suiTETHER"), 6],
+  ] as const) {
+    const api = { coin_type: coinType, name, symbol, decimals, presale_id: null, icon_url: null, usd_price: null };
+    // By ticker, and by the whole coin type; from the route, and from the catalog when the route fails.
+    for (const raw of [term, coinType]) {
+      for (const answer of [[api], []]) {
+        const listed = listedCoins(raw, answer);
+        assert.equal(listed.length, 1, `one row for ${raw}`);
+        const [row] = searchGroups(raw, null, [], null, pricedCoins(listed, []))[0]!.rows;
+        assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
+      }
+    }
+  }
+  assert.deepEqual(listedCoins("sui", []).map((coin) => coin.key), ["sui"], "SUI is listed once");
+  assert.deepEqual(listedCoins("usdc", []).map((coin) => coin.key), ["usdc"]);
+});
+
+test("a search by a coin's name on chain opens its page under the name we give it", () => {
+  const coinType = listedType("SOLO");
+  const listing = listedCoins("JustOneCoin", [{
+    coin_type: coinType, name: "JustOneCoin", symbol: "SOLO", decimals: 6,
     presale_id: null, icon_url: null, usd_price: null,
   }]);
-  assert.equal(listing[0]?.name, "Just One Sui");
-  const [row] = searchGroups("JustOneSui", null, [], null, pricedCoins(listing, []))[0]!.rows;
+  assert.equal(listing[0]?.name, "Just One Coin");
+  const [row] = searchGroups("JustOneCoin", null, [], null, pricedCoins(listing, []))[0]!.rows;
   assert.equal(row?.kind === "coin" ? row.href : null, `/coin/${encodeURIComponent(coinType)}`);
 });
 
@@ -81,7 +129,7 @@ test("UI-12 (§12): the sheet's groups: Recent only while nothing is typed, Pres
   // Typing hides Recent; a presale remembers its name, a person its callsign.
   const typed = searchGroups(" me ", { ...ANSWER, people: [person("lucaromano")] }, ["Meridian"], null);
   assert.deepEqual(typed.map((group) => group.title), ["Presales", "People"]);
-  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.pick))), ["Meridian", "Tidal", "lucaromano"]);
+  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.kind === "wallet" ? row.address : row.pick))), ["Meridian", "Tidal", "lucaromano"]);
   // Before any answer only Recent shows.
   assert.deepEqual(searchGroups("", null, ["a"], null).map((group) => group.id), ["recent"]);
 });
@@ -151,6 +199,25 @@ const history = (presaleId: string | null, coinType: string, usd: string | null,
   presale_id: presaleId, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: usd, price_24h_usd: null, change_24h_bps: bps, day_open_usd: null, day_open_ms: null,
 });
 
+test("only the exact coin and sale supply a market cap and move, separate from the trade price", () => {
+  const listed = listedCoins("nim", [NIMBUS]);
+  const market = {
+    coin_type: NIMBUS.coin_type, presale_id: NIMBUS.presale_id, price_usd: "0.001", change_24h_bps: 500,
+    mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null },
+  };
+  const [row] = pricedCoins(listed, [market]);
+  assert.match(row!.marketCap ?? "", /^\$16\.7K$/);
+  assert.deepEqual([row!.price, row!.changePct], [0.0031, 5]);
+  for (const other of [{ ...market, coin_type: KESTREL.coin_type }, { ...market, presale_id: null }]) {
+    const [wrong] = pricedCoins(listed, [other]);
+    assert.deepEqual([wrong!.marketCap, wrong!.price, wrong!.changePct], [undefined, 0.0031, null]);
+  }
+  for (const cap of [null, "0.00"]) {
+    const mobile_market = { ...market.mobile_market, market_cap_usd: cap };
+    assert.equal(pricedCoins(listed, [{ ...market, mobile_market }])[0]!.marketCap, undefined);
+  }
+});
+
 test("R3-82-AC-1: typing a coin's name or ticker lists it under Coins, before Presales, with its price and 24-hour move", () => {
   // "nim": the coins route answered Nimbus; SUI does not match. Its price is the route's, its move R3-20's change_24h_bps.
   const listed = listedCoins("Nim", [NIMBUS]);
@@ -168,8 +235,8 @@ test("R3-82-AC-1: typing a coin's name or ticker lists it under Coins, before Pr
   assert.deepEqual(sui.map((coin) => [coin.key, coin.name, coin.symbol]), [["sui", "Sui", "SUI"]], "the route's SUI row does not list SUI twice");
   assert.deepEqual(coinPriceAsk(sui[0]!), { kind: "coin", id: SUI_COIN_TYPE });
   // Ecosystem rows retain their own keys: `usdc` for USDC, the coin type for other coins.
-  const wal = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
-  assert.deepEqual(listedCoins("usd", [{ ...NIMBUS, coin_type: USDC_COIN_TYPE, symbol: "USDC", presale_id: null }, { ...NIMBUS, coin_type: wal, symbol: "WAL", presale_id: null }]).map((coin) => coin.key), ["usdc", wal]);
+  const brook = listedType("BROOK");
+  assert.deepEqual(listedCoins("usd", [{ ...NIMBUS, coin_type: USDC_COIN_TYPE, symbol: "USDC", presale_id: null }, { ...NIMBUS, coin_type: brook, symbol: "BROOK", presale_id: null }]).map((coin) => coin.key), ["usdc", brook]);
   const [suiRow] = pricedCoins(sui, [history(null, SUI_COIN_TYPE, "3.42", 241)]);
   assert.deepEqual([suiRow!.price, suiRow!.changePct], [3.42, 2.41]);
 });
@@ -178,7 +245,7 @@ test("R3-82: the Coins group: SUI first, three with nothing typed and five with 
   const many = [1, 2, 3, 4, 5, 6].map((n) => tradeCoin(n, `Coin ${n}`, `C${n}`, "1.5"));
   assert.deepEqual(listedCoins("", many).map((coin) => coin.symbol), ["SUI", "C1", "C2"]);
   assert.deepEqual(listedCoins("c", many).map((coin) => coin.symbol), ["C1", "C2", "C3", "C4", "C5"]);
-  assert.deepEqual(listedCoins("s", many).map((coin) => coin.symbol), ["SUI", "C1", "C2", "C3", "C4"]);
+  assert.deepEqual(listedCoins("su", many).map((coin) => coin.symbol), ["SUI", "C1", "C2", "C3", "C4"]);
   // No coin read yet: no group (the presales answer lands with it).
   assert.deepEqual(listedCoins("", null), []);
   assert.deepEqual(searchGroups("", null, [], null, []).map((group) => group.id), []);
@@ -189,6 +256,17 @@ test("R3-82: the Coins group: SUI first, three with nothing typed and five with 
   assert.deepEqual(pricedCoins(listedCoins("sui", []), [null]).map((coin) => [coin.price, coin.changePct]), [[null, null]]);
   // A falling coin keeps its sign.
   assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, -182)])[0]!.changePct, -1.82);
+  // A move that would read +0% is left out, as an unknown one is; the smallest that reads is kept.
+  assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, 0)])[0]!.changePct, null);
+  assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, 1)])[0]!.changePct, 0.01);
+});
+
+test("the suggested presales leave cancelled sales out; a typed term still finds them", () => {
+  const cancelled = { ...sale("Gone", "GONE"), phase: "cancelled" as const };
+  const answer: SocialSearchResponse = { query: "", presales: [sale("Live", "LIVE"), cancelled], people: [], as_of: AS_OF };
+  const names = (raw: string) => searchGroups(raw, answer, [], null).find((group) => group.id === "presales")?.rows.map((row) => row.kind === "presale" && row.presale.name);
+  assert.deepEqual(names(""), ["Live"]);
+  assert.deepEqual(names("g"), ["Live", "Gone"]);
 });
 
 test("R3-82: no-match copy: when a coin matches, no \"No coins, presales or people match\" line", () => {
@@ -212,7 +290,7 @@ test("WS-4: a term that finds people but no coin says no coin matched, once the 
   assert.equal(noCoinMatchText(" Kai "), "No coins match “kai”.");
 });
 
-test("R3-82: the coins read: the coins route for the term five at most, no credentials, remembered, failures as none", async () => {
+test("R3-82: the coins read: the coins route for the term by volume, no credentials, remembered, failures as none", async () => {
   const calls: { url: string; init: RequestInit | undefined }[] = [];
   let now = 0;
   const client = createSearchClient(async (input, init) => {
@@ -221,7 +299,7 @@ test("R3-82: the coins read: the coins route for the term five at most, no crede
   }, () => now, undefined, async () => []);
   assert.equal(client.rememberedCoins("nim"), null);
   assert.deepEqual(await client.coins("  $NIM "), [NIMBUS]);
-  assert.equal(calls[0]!.url, "/api/social/trades/coins?q=nim&limit=5&include_launch=1");
+  assert.equal(calls[0]!.url, "/api/social/trades/coins?q=nim&limit=20&include_launch=1&sort=volume");
   assert.equal(calls[0]!.init?.credentials, "same-origin");
   assert.deepEqual(client.rememberedCoins("nim"), [NIMBUS]);
   assert.deepEqual(await client.coins("nim"), [NIMBUS]);
@@ -235,7 +313,13 @@ test("R3-82: the coins read: the coins route for the term five at most, no crede
   assert.deepEqual(await createSearchClient(async () => new Response("{}", { status: 503 })).coins("a"), []);
   assert.deepEqual(await createSearchClient(async () => { throw new TypeError("offline"); }).coins("a"), []);
   assert.deepEqual(await createSearchClient(async () => Response.json({ coins: [{ symbol: "X" }], next_cursor: null })).coins("a"), []);
+  // An address with letters missing is past the search route's 64 characters, and still a coin search.
+  for (const typed of [`0x${"AB".repeat(32)}::moon::`, `0x${"AB".repeat(32)}`]) {
+    await client.coins(typed);
+    assert.equal(new URL(calls.at(-1)!.url, "https://blast.test").searchParams.get("q"), typed.toLowerCase());
+  }
   const before = calls.length;
+  assert.deepEqual(await client.coins("x".repeat(65)), []);
   assert.deepEqual(await client.coins("x".repeat(513)), []);
   assert.deepEqual(client.rememberedCoins("x".repeat(513)), []);
   assert.equal(calls.length, before);
@@ -268,4 +352,82 @@ test("uncached search preserves safe failure diagnostics and clears them after a
   assert.equal(attempts, 2, "a failure is not cached as an empty result");
   assert.equal(client.failure("diagnosticsearch"), undefined);
   assert.deepEqual(client.remembered("diagnosticsearch"), answer);
+});
+
+test("a pasted address leads People and opens that wallet's profile, before and after the answer", () => {
+  const address = `0x${"3C".repeat(32)}`;
+  const lower = address.toLowerCase();
+  for (const answer of [null, { ...ANSWER, people: [person("kai")] }]) {
+    const people = searchGroups(` ${address} `, answer, [], null).find((group) => group.id === "people");
+    const row = people?.rows[0];
+    assert.equal(row?.kind, "wallet");
+    if (row?.kind !== "wallet") continue;
+    assert.equal(row.address, lower);
+    assert.equal(searchHref(row), `/wallet/${lower}`);
+  }
+  assert.equal(noMatches(address, { ...ANSWER, people: [], presales: [] }, searchGroups(address, { ...ANSWER, people: [], presales: [] }, [], null)), false);
+  for (const term of ["0x3c", "kai", `0x${"zz".repeat(32)}`]) {
+    assert.ok(!searchGroups(term, null, [], null).some((group) => group.rows.some((entry) => entry.kind === "wallet")), term);
+  }
+});
+
+test("local and API search grant the external marks only to the listed types", () => {
+  for (const [symbol, proof] of [
+    ["BELL", undefined],
+    ["MEOW", "MeowProof11111111111111111111111111111111111"],
+  ] as const) {
+    const type = listedType(symbol);
+    const api = { coin_type: type, name: symbol, symbol, decimals: 6, presale_id: null, icon_url: null, usd_price: null };
+    const other = { ...api, coin_type: type.replace(/^0x[^:]+/, "0x1") };
+    for (const source of [[other], [api, other]]) {
+      const [coin, copy] = pricedCoins(listedCoins(symbol, source), []);
+      assert.equal(coin?.coinType, type);
+      assert.equal(isVerifiedCommunity(coin?.coinType), true);
+      assert.equal(coin?.verifiedTeam, undefined);
+      assert.equal(coin?.postQuantum, proof);
+      assert.equal(copy?.coinType, other.coin_type);
+      assert.equal(isVerifiedCommunity(copy?.coinType), false);
+      assert.equal(copy?.postQuantum, undefined);
+    }
+  }
+});
+
+test("typing the start of SUI shows SUI first, then a launch with that ticker", () => {
+  const launch = { coin_type: `0x${"4e".repeat(32)}::su::SU`, name: "Su", symbol: "SU", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  assert.deepEqual(listedCoins("su", [launch]).map((coin) => coin.symbol).slice(0, 2), ["SUI", "SU"]);
+  assert.deepEqual(listedCoins("sui", [launch], 20).map((coin) => coin.symbol).slice(0, 1), ["SUI"]);
+});
+
+test("a team the catalog checked is found from its first letters, with its mark, whatever the service answers", () => {
+  for (const coin of catalogCoins().filter((row) => row.verifiedTeam)) {
+    const answer = { coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+    for (const found of [[], [answer]]) {
+      for (const term of [coin.symbol, coin.symbol.slice(0, 3)]) {
+        const listed = listedCoins(term, found).find((row) => row.coinType === coin.coinType);
+        assert.equal(listed?.verifiedTeam, true, term);
+      }
+    }
+  }
+});
+
+test("catalog coins keep one order whether the service names them or leaves one out", () => {
+  const answer = ["BROOK", "BELL"].map((symbol) => catalogCoins().find((coin) => coin.symbol === symbol)!)
+    .map((coin) => ({ coin_type: coin.coinType, name: coin.name, symbol: coin.symbol, decimals: 9, presale_id: null, icon_url: null, usd_price: null }));
+  const symbols = (found: typeof answer) => listedCoins("b", found).map((coin) => coin.symbol);
+  assert.deepEqual(symbols(answer), ["BROOK", "BELL"]);
+  assert.deepEqual(symbols(answer.slice(0, 1)), ["BROOK", "BELL"], "the fallback's own row takes the same place");
+});
+
+test("the start of a verified coin's name finds it, checks first, before the service lists it", () => {
+  const copy = { coin_type: `0x${"5f".repeat(32)}::bell::BELL`, name: "Bell", symbol: "BELL", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  const listed = listedCoins("bel", [copy]);
+  assert.deepEqual(listed.map((coin) => isVerifiedCommunity(coin.coinType)), [true, false]);
+});
+
+test("a coin only the catalog answers asks for no market", () => {
+  const catalog = listedCoins("harbor", []);
+  assert.equal(catalog.length, 1);
+  assert.deepEqual(listedMarketBatches(catalog), []);
+  const answered = { coin_type: catalog[0]!.coinType, name: "Harbor Token", symbol: "HARBOR", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
+  assert.deepEqual(listedMarketBatches(listedCoins("harbor", [answered])), [[answered.coin_type]], "an answered coin is still read");
 });

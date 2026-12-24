@@ -20,7 +20,7 @@ function accessWallet(wallet: Pick<UseQueryResult, "status" | "error">, address:
 }
 
 /**
- * The viewer's access to an upcoming whitelisted sale: their Blast wallet (the
+ * The viewer's access to an upcoming allowlisted sale: their Blast wallet (the
  * shared `/me/wallet` read the commit flow uses) and its allowlist leaf (the
  * shared proof query), each read once per session. A public sale, or a
  * signed-out viewer, reads nothing.

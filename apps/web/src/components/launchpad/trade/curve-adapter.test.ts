@@ -73,6 +73,74 @@ function facts(state: Awaited<ReturnType<typeof review>>) {
   return state.phase === "review" ? Object.fromEntries(state.review.facts.map((fact) => [fact.key, fact.value])) : {};
 }
 
+test("quick trades read both balances while the fresh launch is still in flight", async () => {
+  const fixture = createTradeFixtureChain();
+  const { core } = fixture.client;
+  const getObject = core.getObject.bind(core);
+  const getBalance = core.getBalance.bind(core);
+  const called: string[] = [];
+  let readingLaunch = false;
+  Object.assign(core, {
+    async getObject(input: Parameters<typeof getObject>[0]) {
+      if (input.objectId !== TRADE_LAUNCH_ID) return getObject(input);
+      readingLaunch = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      readingLaunch = false;
+      return getObject(input);
+    },
+    getBalance(input: Parameters<typeof getBalance>[0]) {
+      if (readingLaunch && input.coinType) called.push(input.coinType);
+      return getBalance(input);
+    },
+  });
+  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
+  const h = harness({ balanceTypes }, { fixture });
+  const state = await review(h);
+  assert.equal(state.phase, "review", state.phase === "blocked" ? state.block.message : "");
+  assert.deepEqual(called, [balanceTypes.quoteType, balanceTypes.memeType]);
+  assert.equal(h.counts.signatures, 0);
+});
+
+test("Home Quick Buy reads the spend balance and never invents an output balance", async () => {
+  const fixture = createTradeFixtureChain();
+  const { core } = fixture.client;
+  const getBalance = core.getBalance.bind(core);
+  const called: string[] = [];
+  Object.assign(core, { getBalance(input: Parameters<typeof getBalance>[0]) {
+    if (input.coinType) called.push(input.coinType);
+    return getBalance(input);
+  } });
+  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
+  const state = await review(harness({ balanceTypes, quickBuy: true }, { fixture }));
+  assert.equal(state.phase, "review");
+  assert.ok(called.includes(balanceTypes.quoteType));
+  assert.ok(!called.includes(balanceTypes.memeType));
+  assert.equal(facts(state)["balance-meme"], undefined);
+  const sale = await review(harness({ balanceTypes, direction: "sell", quickBuy: true }, { fixture }));
+  assert.ok(called.includes(balanceTypes.memeType));
+  assert.equal(sale.phase, "blocked");
+});
+
+test("a stale direct-buy quote token stops before simulation or signing", async () => {
+  const fixture = createTradeFixtureChain();
+  const h = harness({ balanceTypes: { quoteType: SOCIAL_TRADE_BASE_COINS.usdc, memeType: TRADE_MEME_TYPE } }, { fixture, kind: "privy" });
+  const state = await review(h);
+  assert.equal(state.phase, "blocked");
+  assert.equal(state.block.code, "fresh-read-unavailable");
+  assert.equal(fixture.calls.simulate, 0);
+  assert.equal(h.counts.signatures, 0);
+});
+
+test("a different coin on the fresh launch blocks a quick trade before signing", async () => {
+  const fixture = createTradeFixtureChain();
+  const h = harness({ balanceTypes: { quoteType: fixture.state.quoteType, memeType: SOCIAL_TRADE_BASE_COINS.usdc } }, { fixture, kind: "privy" });
+  const state = await review(h);
+  assert.equal(state.phase, "blocked");
+  assert.equal(state.block.code, "fresh-read-unavailable");
+  assert.equal(fixture.calls.simulate, 0);
+  assert.equal(h.counts.signatures, 0);
+});
+
 test("a buy review shows the SDK's exact fresh consequences, signs once, and completes on the Bought event", async () => {
   const h = harness({ amount: "10", slippageBps: 100n });
   const state = await review(h);
@@ -124,7 +192,8 @@ test("a sell review shows the received SUI, the burn, and the fees from the SDK,
   assert.equal(shown["meme-in"], "1,000,000 TOAD");
   assert.equal(shown["quote-out"], `${atomsGrouped(expected.quoteOutNet, 9)} SUI`);
   assert.equal(shown["minimum-out"], "5.588289097 SUI");
-  assert.equal(shown.burn, `${atomsGrouped(expected.pendingBurnDelta, 9)} TOAD (2% of the sale after the fee)`);
+  assert.equal(shown.burn, `${atomsGrouped(expected.pendingBurnDelta, 9)} TOAD`);
+  assert.equal(shown["burn-rate"], "2% of the sale, after fee");
   if (state.phase === "review") h.controller.approve(state.review.id);
   assert.equal((await settle(h)).phase, "succeeded");
   assert.equal(fixture.state.meme[owner], 4_000_000_000_000_000n);

@@ -1,0 +1,3 @@
+/* The catalog frame only: the trigger sits where the header's does, and the menu takes the account menu's width. */
+.frame { display: flex; justify-content: flex-end; padding: 1rem; }
+.menu { inline-size: min(20rem, calc(100vw - 1rem)); }

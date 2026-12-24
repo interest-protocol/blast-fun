@@ -20,7 +20,30 @@ import {
   type ClaimTarget,
   type ClaimView,
 } from "./claims";
+import { claimDone, walletClaims } from "./claim-projection";
 import { createClaimRunner } from "./claim-runner";
+
+test("navigation shares the pending claim while another wallet keeps its own allocation", async () => {
+  const receipt = deferred();
+  const signers: (string | undefined)[] = [];
+  const runner = createClaimRunner(target => {
+    signers.push(target.expectedWallet);
+    return receipt.promise;
+  });
+  const shared = { available: true, supports: () => true, view: runner.view, run: runner.run };
+  const target = saleClaimTarget("claim_tokens", { presale_id: "sale", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI");
+  assert.equal(walletClaims(shared, null).supports("claim_tokens"), false);
+  walletClaims(shared, "a").run(target);
+  const nextScreen = walletClaims(shared, "a");
+  assert.equal(nextScreen.view(target.key).state, "claiming");
+  nextScreen.run(target);
+  assert.deepEqual(signers, ["a"]);
+  receipt.resolve({ status: "confirmed", digest: "receipt" });
+  await tick();
+  assert.equal(claimDone(nextScreen, "sale", "claim_tokens"), true);
+  assert.equal(claimDone(walletClaims(shared, "b"), "sale", "claim_tokens"), false);
+  runner.dispose();
+});
 
 test("a token claim toast names the indexed amount and where it went", () => {
   const target = saleClaimTarget("claim_tokens", { presale_id: "0xlake", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI", "440,000,000 LAKE");
@@ -32,9 +55,9 @@ test("a vested presale claim starts escrow and keeps the action labels accurate"
   const target = saleClaimTarget("claim_tokens", { presale_id: "0xlake", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI", "440,000,000 LAKE", true);
   assert.equal(target.done.title, "Your buyer vesting has started");
   assert.equal(target.done.sub, "Lake · tokens in your vesting schedule");
-  assert.equal(claimButtonText({ state: "claiming" }, "Start your vesting", "claim_tokens"), "Starting vesting");
-  assert.equal(claimButtonText({ state: "done", digest: "d" }, "Start your vesting", "claim_tokens"), "Vesting started");
-  assert.equal(claimButtonText({ state: "failed", code: "rejected", message: "" }, "Start your vesting", "claim_tokens"), "Start your vesting");
+  assert.equal(claimButtonText({ state: "claiming" }, "Start vesting", "claim_tokens"), "Starting vesting");
+  assert.equal(claimButtonText({ state: "done", digest: "d" }, "Start vesting", "claim_tokens"), "Vesting started");
+  assert.equal(claimButtonText({ state: "failed", code: "rejected", message: "" }, "Start vesting", "claim_tokens"), "Start vesting");
 });
 
 /**

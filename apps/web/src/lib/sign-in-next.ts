@@ -3,17 +3,15 @@ export const SIGN_IN_DEFAULT_NEXT = "/";
 
 const ORIGIN = "https://sign-in.invalid";
 
-/** Path prefixes sign-in may return to: the presale's areas and social profiles (`/@<callsign>`, OA-4, and `/crew/<callsign>`). */
+/** Path prefixes sign-in may return to: sale pages, Settings and social profiles (`/@<callsign>`, OA-4, and `/crew/<callsign>`). */
 const NEXT_PREFIXES = ["/presale/", "/settings/", "/crew/", "/@"];
 
-/** Paths sign-in may return to exactly: the home feed, the presale's area roots and Create (UI-20). */
+/** Paths sign-in may return to exactly: Home, Settings, Create and Launch. */
 const NEXT_EXACT = [
   "/",
-  "/presale",
   "/settings",
   "/create",
   "/launch",
-  "/bonding",
 ];
 
 function isAllowedPathname(pathname: string): boolean {
@@ -30,7 +28,7 @@ function isAllowedPathname(pathname: string): boolean {
  * The same-origin path sign-in returns to for a `next` search parameter, or
  * `null` when it is refused. `raw` is the already-decoded parameter value.
  *
- * Accepted: `/` exactly, `/presale` and `/settings` and paths under them, and
+ * Accepted: `/` exactly, `/settings` and paths under it, paths under `/presale`, and
  * paths under `/crew/` and `/@`, each with an optional query string (a fragment is
  * dropped). Refused: everything else, including absolute and protocol-relative
  * URLs, backslashes, whitespace or control characters, dot segments, and

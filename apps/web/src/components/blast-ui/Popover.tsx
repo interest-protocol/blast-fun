@@ -1,6 +1,7 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -13,12 +14,19 @@ type PopoverSurfaceProps = Readonly<{
   children: ReactNode;
 }>;
 
+/** Every popover is the shared thick glass (Jose, 2026-12-08: glass everywhere); the caller's class sets size and spacing. */
 export function PopoverSurface({ positioner, popup, children }: PopoverSurfaceProps) {
   const container = usePortalContainer();
+  const className = popup?.className;
   return (
     <Popover.Portal container={container}>
       <Popover.Positioner {...positioner}>
-        <Popover.Popup {...popup}>{children}</Popover.Popup>
+        <Popover.Popup
+          {...popup}
+          className={typeof className === "function" ? (state) => clsx("k-glass-thick", className(state)) : clsx("k-glass-thick", className)}
+        >
+          {children}
+        </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
   );

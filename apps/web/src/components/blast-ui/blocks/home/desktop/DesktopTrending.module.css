@@ -1,0 +1,376 @@
+.pop.pop { --pop-r: 0.25rem; }
+
+/* The Boosted mark stands on the lower right corner of the picture. */
+.picture { position: relative; flex: none; display: inline-flex; }
+.picture > .paid { inset: auto -.75rem -.75rem auto; }
+@media (pointer: coarse) {
+  .picture > .paid::after { content: ""; position: absolute; inset: 0 0 0 -1rem; }
+}
+
+.coinTitle {
+  container: trending-coin-title / inline-size;
+}
+
+.paired { composes: pair from "../../../kit/QuickTrade.module.css"; }
+.away { visibility: hidden; }
+
+:global([data-blast-ui]) .coinTitle .buyDock {
+  --quick-trade-height: 1.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  flex: none;
+  position: relative;
+  z-index: 2;
+  margin-inline-start: .25rem;
+  overflow: visible;
+}
+
+:global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
+  height: var(--quick-trade-height);
+  min-inline-size: 2rem;
+  padding-inline: .5rem;
+}
+
+:global([data-blast-ui]) .buyDock > :global(.k-qbuy):not(:active) {
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(.tr-r:not(:hover, :focus-within)) .buyDock:not(:has([aria-busy="true"], [aria-expanded="true"])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Reserve Buy beside the name and Sell beside the byline, even while
+     hidden. Hover and focus change opacity only, never the tap targets.
+     Two 24px buttons and the 4px gap fit the existing 56px row. */
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] {
+    --quick-trade-height: 1.5rem;
+    margin-inline-start: auto;
+  }
+
+  :global([data-blast-ui]) .coinTitle .buyDock[data-sell] > [data-compact] {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + .25rem);
+    inline-size: 2.75rem;
+    block-size: var(--quick-trade-height);
+  }
+
+  .coinTitle:has(.buyDock[data-sell]) + .coinSub {
+    min-block-size: 1.75rem;
+    margin-inline-end: 3rem;
+  }
+}
+
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .withBuy :global(.tr-r) {
+    padding-block: .25rem;
+  }
+
+  :global([data-blast-ui]) .coinTitle .buyDock {
+    --quick-trade-height: 2.75rem;
+  }
+
+  :global([data-blast-ui]) .buyDock > :is(:global(.k-qbuy), [data-compact]) {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    touch-action: manipulation;
+  }
+}
+
+/* A coin's name keeps its room: below these widths the button is its bolt alone, and its tip says the rest. */
+@container trending-coin-title (width < 11rem) {
+  .buyDock [data-form="desktop"] { min-inline-size: 0; }
+  .buyDock [data-form="desktop"] > span { display: none; }
+}
+
+@container trending-coin-title (width < 18rem) {
+  .buyDock[data-sell] [data-form="desktop"] { min-inline-size: 0; }
+  .buyDock[data-sell] [data-form="desktop"] > span { display: none; }
+}
+
+/* The Coin header's Holders sort shows only where the Holders column rides the byline. */
+.coinHead { display: flex; align-items: center; gap: .5rem; }
+.bylineSort { display: none; }
+
+.holdersCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.holderTotal {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.holderTotal > svg { color: var(--muted); }
+
+.inlineHolders,
+.inlineRecentVolume { display: none; }
+
+@container (max-width: 840px) {
+  .coinSub {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+  }
+  .identity {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inlineHolders:not(:empty) { display: inline-flex; }
+}
+
+@container (max-width: 640px) {
+  .inlineRecentVolume { display: block; min-inline-size: 0; }
+}
+
+/* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */
+.buys[data-buys="0"] { width: 0%; }
+.buys[data-buys="1"] { width: 1%; }
+.buys[data-buys="2"] { width: 2%; }
+.buys[data-buys="3"] { width: 3%; }
+.buys[data-buys="4"] { width: 4%; }
+.buys[data-buys="5"] { width: 5%; }
+.buys[data-buys="6"] { width: 6%; }
+.buys[data-buys="7"] { width: 7%; }
+.buys[data-buys="8"] { width: 8%; }
+.buys[data-buys="9"] { width: 9%; }
+.buys[data-buys="10"] { width: 10%; }
+.buys[data-buys="11"] { width: 11%; }
+.buys[data-buys="12"] { width: 12%; }
+.buys[data-buys="13"] { width: 13%; }
+.buys[data-buys="14"] { width: 14%; }
+.buys[data-buys="15"] { width: 15%; }
+.buys[data-buys="16"] { width: 16%; }
+.buys[data-buys="17"] { width: 17%; }
+.buys[data-buys="18"] { width: 18%; }
+.buys[data-buys="19"] { width: 19%; }
+.buys[data-buys="20"] { width: 20%; }
+.buys[data-buys="21"] { width: 21%; }
+.buys[data-buys="22"] { width: 22%; }
+.buys[data-buys="23"] { width: 23%; }
+.buys[data-buys="24"] { width: 24%; }
+.buys[data-buys="25"] { width: 25%; }
+.buys[data-buys="26"] { width: 26%; }
+.buys[data-buys="27"] { width: 27%; }
+.buys[data-buys="28"] { width: 28%; }
+.buys[data-buys="29"] { width: 29%; }
+.buys[data-buys="30"] { width: 30%; }
+.buys[data-buys="31"] { width: 31%; }
+.buys[data-buys="32"] { width: 32%; }
+.buys[data-buys="33"] { width: 33%; }
+.buys[data-buys="34"] { width: 34%; }
+.buys[data-buys="35"] { width: 35%; }
+.buys[data-buys="36"] { width: 36%; }
+.buys[data-buys="37"] { width: 37%; }
+.buys[data-buys="38"] { width: 38%; }
+.buys[data-buys="39"] { width: 39%; }
+.buys[data-buys="40"] { width: 40%; }
+.buys[data-buys="41"] { width: 41%; }
+.buys[data-buys="42"] { width: 42%; }
+.buys[data-buys="43"] { width: 43%; }
+.buys[data-buys="44"] { width: 44%; }
+.buys[data-buys="45"] { width: 45%; }
+.buys[data-buys="46"] { width: 46%; }
+.buys[data-buys="47"] { width: 47%; }
+.buys[data-buys="48"] { width: 48%; }
+.buys[data-buys="49"] { width: 49%; }
+.buys[data-buys="50"] { width: 50%; }
+.buys[data-buys="51"] { width: 51%; }
+.buys[data-buys="52"] { width: 52%; }
+.buys[data-buys="53"] { width: 53%; }
+.buys[data-buys="54"] { width: 54%; }
+.buys[data-buys="55"] { width: 55%; }
+.buys[data-buys="56"] { width: 56%; }
+.buys[data-buys="57"] { width: 57%; }
+.buys[data-buys="58"] { width: 58%; }
+.buys[data-buys="59"] { width: 59%; }
+.buys[data-buys="60"] { width: 60%; }
+.buys[data-buys="61"] { width: 61%; }
+.buys[data-buys="62"] { width: 62%; }
+.buys[data-buys="63"] { width: 63%; }
+.buys[data-buys="64"] { width: 64%; }
+.buys[data-buys="65"] { width: 65%; }
+.buys[data-buys="66"] { width: 66%; }
+.buys[data-buys="67"] { width: 67%; }
+.buys[data-buys="68"] { width: 68%; }
+.buys[data-buys="69"] { width: 69%; }
+.buys[data-buys="70"] { width: 70%; }
+.buys[data-buys="71"] { width: 71%; }
+.buys[data-buys="72"] { width: 72%; }
+.buys[data-buys="73"] { width: 73%; }
+.buys[data-buys="74"] { width: 74%; }
+.buys[data-buys="75"] { width: 75%; }
+.buys[data-buys="76"] { width: 76%; }
+.buys[data-buys="77"] { width: 77%; }
+.buys[data-buys="78"] { width: 78%; }
+.buys[data-buys="79"] { width: 79%; }
+.buys[data-buys="80"] { width: 80%; }
+.buys[data-buys="81"] { width: 81%; }
+.buys[data-buys="82"] { width: 82%; }
+.buys[data-buys="83"] { width: 83%; }
+.buys[data-buys="84"] { width: 84%; }
+.buys[data-buys="85"] { width: 85%; }
+.buys[data-buys="86"] { width: 86%; }
+.buys[data-buys="87"] { width: 87%; }
+.buys[data-buys="88"] { width: 88%; }
+.buys[data-buys="89"] { width: 89%; }
+.buys[data-buys="90"] { width: 90%; }
+.buys[data-buys="91"] { width: 91%; }
+.buys[data-buys="92"] { width: 92%; }
+.buys[data-buys="93"] { width: 93%; }
+.buys[data-buys="94"] { width: 94%; }
+.buys[data-buys="95"] { width: 95%; }
+.buys[data-buys="96"] { width: 96%; }
+.buys[data-buys="97"] { width: 97%; }
+.buys[data-buys="98"] { width: 98%; }
+.buys[data-buys="99"] { width: 99%; }
+.buys[data-buys="100"] { width: 100%; }
+
+/* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
+   A line's period is drawn only where it differs from the column head's. */
+:global([data-blast-ui]) .withStats :global(.tr-cap) {
+  display: grid;
+  grid-template-rows: 1.25rem;
+  justify-items: end;
+  align-items: center;
+}
+.stage,
+.period {
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--muted);
+}
+.stage { grid-row: 2; min-block-size: 1rem; }
+.moved { display: block; }
+:global([data-blast-ui]) .withStats :global(.tr-sp) {
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+}
+:global([data-blast-ui]) .withStats :global(.tr-sp) > svg {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 2rem;
+}
+
+/* Rank, identity, trend, cap, selected change, second change, volume, holders,
+   price, liquidity, trades and three trader stats. Give extra width to the
+   line and figures as well as the name. Empty variables remove a whole track. */
+:global([data-blast-ui]) .withStats {
+  --t-sp: minmax(6.5rem, 1.5fr);
+  --t-c2: minmax(4.25rem, .8fr);
+  --t-hold: minmax(4.5rem, .9fr);
+  --t-price: minmax(6rem, 1fr);
+  --t-liq: minmax(5rem, 1fr);
+  --t-st: repeat(3, minmax(3.75rem, .75fr));
+}
+:global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
+
+@container (width > 740px) {
+  .withStats.withStats.withStats.withStats {
+    --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
+      minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) var(--t-st);
+  }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-hd) :global(.tr-tx) { display: flex; }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-tx) { display: flex; }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-hold) { display: flex; }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-c2) { display: block; }
+  :global([data-blast-ui]) .withStats.withStats :global(.tr-h.tr-c2) { display: flex; }
+}
+/* Price leaves before Liquidity: the market cap already says it, and nothing else says how much real money
+   is there. Price stays, and Liquidity leaves, where no coin has liquidity or the list is sorted by Price. */
+@container (740px < width <= 1240px) {
+  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) { --t-price: ; }
+  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) :global(.tr-pr) { display: none; }
+  .withStats:not(.noLiq):not(.byPrice) .narrowPrice { display: inline; flex: none; color: var(--ink); }
+  :global([data-blast-ui]) .withStats.byPrice { --t-liq: ; }
+  :global([data-blast-ui]) .withStats.byPrice :global(.tr-liq) { display: none; }
+}
+@container (740px < width <= 1120px) {
+  :global([data-blast-ui]) .withStats { --t-c2: ; }
+  :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-c2) { display: none; }
+}
+@container (740px < width <= 1060px) {
+  :global([data-blast-ui]) .withStats.withStats { --t-price: ; --t-liq: ; }
+  :global([data-blast-ui]) .withStats.withStats :global(:is(.tr-pr, .tr-liq)) { display: none; }
+}
+/* The one figure of a coin with no market here, wherever the Price column is hidden. */
+@container (width <= 1060px) {
+  .withStats .narrowPrice { display: inline; flex: none; color: var(--ink); }
+}
+@container (740px < width <= 900px) {
+  :global([data-blast-ui]) .withStats { --t-sp: ; }
+  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
+}
+/*
+ * Holders ride the byline below 960 px, so Home's 920 px main column gives the coin name about 20
+ * letters beside the Quick Buy chip instead of 9.
+ */
+@container (740px < width <= 960px) {
+  :global([data-blast-ui]) .withStats { --t-hold: ; }
+  :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
+  :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
+  :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
+}
+/* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
+   the list is sorted by one of them, so its arrow is there to see and to undo. */
+@container (740px < width <= 860px) {
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) :is(.sideStat, .old[data-side]) { display: none; }
+}
+/* A narrow desktop list keeps the selected change beside the cap. */
+@container (640px < width <= 740px) {
+  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
+}
+@container (width <= 640px) {
+  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6rem 4.25rem; }
+  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
+}
+@container (width <= 740px) {
+  :global([data-blast-ui]) .withStats :is(:global(.tr-st), :global(.tr-pr), .old) { display: none; }
+  /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
+  .withStats .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
+  .withStats .narrowTrades { display: inline; }
+  .withStats .coinSub:has(.narrowActivity) .rowCreator { display: none; }
+}
+@container (width <= 640px) {
+  .withStats .narrowVolume { display: inline; }
+}
+.narrowActivity,
+.narrowPrice,
+.narrowVolume,
+.narrowTrades { display: none; }
+
+.stat[data-tone="up"] { color: var(--up); }
+.stat[data-tone="down"] { color: var(--down); }
+.stat[data-sold] { color: var(--down); font-weight: 600; }
+.stat[data-old] { color: var(--muted); }
+.old { flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.old::before { content: "· "; }
+
+/* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
+.withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
+.withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.rowCreator { flex: 0 1 auto; }
+.rowCreator::before { content: "·"; color: var(--muted); }
+/* The other window's move, spoken inside the first change cell once the kit hides its own column (840px). */
+.otherMove { display: none; }
+@container (width <= 840px) {
+  .otherMove { display: inline; }
+}
+/* The trader-stat table hides that column from 1120px down (above), so it speaks the move there too. */
+@container (width <= 1120px) {
+  .withStats .otherMove { display: inline; }
+}
+

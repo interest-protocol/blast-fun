@@ -11,7 +11,7 @@ export function spreadMs(baseMs: number, at: number, from = 1, width = 0.2): num
   return Math.round(baseMs * (from + width * ((((at % 1_000) + 1_000) % 1_000) / 1_000)));
 }
 
-type AnsweredQuery = Readonly<{ state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number; dataUpdateCount: number; errorUpdateCount: number }> }>;
+export type AnsweredQuery = Readonly<{ state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number; dataUpdateCount: number; errorUpdateCount: number }> }>;
 
 /**
  * A `refetchInterval` of `baseMs`, spread by when the query last answered.

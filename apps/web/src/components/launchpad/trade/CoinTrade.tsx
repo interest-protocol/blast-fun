@@ -1,12 +1,12 @@
 "use client";
 
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import {
   defineBlastDeployment,
   deploymentFingerprint,
 } from "@interest-protocol/blast-sdk/deployments";
 import { useRouter } from "next/navigation";
+import { useSoftRefresh } from "#web/components/shared-copy/SharedCopy.tsx";
 import {
   createContext,
   use,
@@ -19,20 +19,18 @@ import {
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
-import { useSoftRefresh } from "#web/components/shared-copy/SharedCopy.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { CoinsHost } from "#web/components/social/coins/CoinsHost.tsx";
 import { coinIdentity, sectionData } from "../coin/coin-view";
-import { LaunchpadWalletSignerProvider } from "../transaction/LaunchpadWalletSignerProvider";
-import type { LaunchpadChain } from "../transaction/preflight";
+import { CoinTradeSignerProvider } from "./CoinTradeSignerProvider";
+import { useLaunchpadChain } from "./use-launchpad-chain";
 import type { ActionController } from "../transaction/controller";
-import { useCurvePayment } from "./CurvePayment";
+import { useCurvePayment, type CurvePayPrefill } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
 import { indicativeEstimate } from "./curve-trade-rail-model";
-import { CurveTradeFill } from "./CurveTradeFill";
 import type { TradeAvailability } from "./server-availability";
 import { TradeRail, type KnownCoin } from "./TradeRail";
 import {
@@ -42,6 +40,9 @@ import {
   type TradeTarget,
 } from "./trade-session.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
+
+/** Home's quick buy: Buy's amount and slippage, and the wallet coin it pays with when only that one covers. */
+type BuyPrefill = Readonly<{ amount?: string; slippageBps?: number; payKey?: string; seq: number }>;
 
 export type CoinTradeConnection = Readonly<{
   privyAppId: string | null;
@@ -100,14 +101,14 @@ function ConnectedExecution({
   connection: CoinTradeConnection;
   children: ReactNode;
 }>) {
-  const refresh = useSoftRefresh();
   const chain = useLaunchpadChain(config);
   const target = tradeTarget(page.availability, page.launchId);
   const [active, setActive] = useState<TradeTarget | null>(target);
+  const refresh = useSoftRefresh();
   if (!active && target) setActive(target);
   const execution = { target, enabled, fallback: children, setActive };
   return (
-    <LaunchpadWalletSignerProvider
+    <CoinTradeSignerProvider
       privyAppId={connection.privyAppId}
       nonce={connection.nonce}
       network={config.network}
@@ -133,7 +134,7 @@ function ConnectedExecution({
       ) : (
         children
       )}
-    </LaunchpadWalletSignerProvider>
+    </CoinTradeSignerProvider>
   );
 }
 
@@ -233,20 +234,6 @@ function CurveSession({
   );
 }
 
-/** One node client per mounted execution, built from the server's signing config. */
-function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
-  const [chain] = useState<LaunchpadChain>(() => ({
-    client: new SuiGrpcClient({
-      network: config.network,
-      baseUrl: config.baseUrl,
-      format: "text",
-    }),
-    manifest: config.manifest,
-    mode: config.mode,
-  }));
-  return chain;
-}
-
 /** The coin page's own coin, so the rail names it before the route read lands. */
 function pageCoin(page: CoinPage): KnownCoin | null {
   const { coinType, symbol, iconUrl } = coinIdentity(page);
@@ -258,10 +245,11 @@ function useCurveRail(
   session: CurveTradeSession,
   gate: Readonly<{ enabled: boolean; controllers: CurveTradeSession["controllers"] }>,
   coin: KnownCoin | null,
+  payPrefill?: CurvePayPrefill,
 ): ReactNode {
   const curve = session.curve.status === "ok" ? session.curve.curve : null;
   const buy = useSyncExternalStore(session.controllers.buy.subscribe, session.controllers.buy.getState, session.controllers.buy.getState);
-  const payment = useCurvePayment(session, curve, buy, gate.enabled);
+  const payment = useCurvePayment(session, curve, buy, gate.enabled, payPrefill);
   const controllers = { ...gate.controllers, buy: { ...gate.controllers.buy, submit: (options?: Parameters<ActionController<unknown>["submit"]>[0]) => {
     if (!payment.ready) return;
     session.controllers.buy.edit({ ...session.controllers.buy.getState().input, payment: payment.payment });
@@ -285,23 +273,12 @@ function useCurveRail(
       problem={
         session.curve.status === "unavailable" ? session.curve.message : null
       }
-      paymentControl={payment.control}
-      paymentNote={payment.note}
-      payAsset={payment.payAsset}
-      payBalance={payment.payBalance}
-      payPrice={payment.payPrice}
-      paymentReady={payment.ready}
+      payment={payment}
       estimate={(input, direction) => {
         if (!curve) return null;
         const funding = direction === "buy" ? payment.funding : undefined;
         if (funding === null) return null;
         return indicativeEstimate(curve, funding ? { ...input, amount: atomsGrouped(BigInt(funding), curve.quote.decimals) } : input, direction);
-      }}
-      receipt={(digest) => {
-        const trade = session.completed[digest];
-        return trade && trade !== "unavailable" && curve
-          ? <><CurveTradeFill trade={trade} curve={curve} iconUrl={session.coinIconUrl} />.</>
-          : null;
       }}
     />
   );
@@ -325,6 +302,7 @@ export function StandaloneCurveTrade({
   onMigrated,
   onHeldChange,
   fallback,
+  prefill,
 }: Readonly<{
   config: SigningChainConfig;
   connection: Pick<CoinTradeConnection, "privyAppId" | "nonce">;
@@ -339,18 +317,20 @@ export function StandaloneCurveTrade({
   onMigrated: () => void;
   onHeldChange?: (held: boolean) => void;
   fallback: ReactNode;
+  /** Home's quick buy: start Buy with this amount (in `payKey`'s coin when set, else the quote coin) or on that coin; a new `seq` sets it again. */
+  prefill?: BuyPrefill;
 }>) {
   const chain = useLaunchpadChain(config);
   return (
-    <LaunchpadWalletSignerProvider
+    <CoinTradeSignerProvider
       privyAppId={connection.privyAppId}
       nonce={connection.nonce}
       network={config.network}
     >
       <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate}>
-        <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
+        <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} prefill={prefill} />
       </CurveTradeProvider>
-    </LaunchpadWalletSignerProvider>
+    </CoinTradeSignerProvider>
   );
 }
 
@@ -360,7 +340,8 @@ function StandaloneCurveSession({
   onMigrated,
   onHeldChange,
   fallback,
-}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode }>) {
+  prefill,
+}: Readonly<{ coin: KnownCoin; live: boolean; onMigrated: () => void; onHeldChange?: (held: boolean) => void; fallback: ReactNode; prefill?: BuyPrefill }>) {
   const session = useCurveTrade();
   const mismatched = session.curve.status === "ok" && !sameCoinType(session.curve.curve.launch.memeType, coin.coinType);
   const live = listed && !mismatched;
@@ -368,10 +349,22 @@ function StandaloneCurveSession({
   const buyState = useSyncExternalStore(buy.subscribe, buy.getState, buy.getState);
   const sellState = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const held = sessionHeld(buyState, sellState);
+  // An amount in another wallet coin is entered by the payment once that coin is picked (`useCurvePayment`).
+  const prefillAmount = prefill?.payKey ? undefined : prefill?.amount;
+  const prefillSlippage = prefill?.slippageBps;
+  const prefillSeq = prefill?.seq;
+  useEffect(() => {
+    // Each quick-buy press starts Buy at the saved amount and slippage, unless a buy is already under way.
+    const state = buy.getState();
+    if (prefillSeq === undefined || !["editing", "blocked", "rejected", "failed"].includes(state.phase)) return;
+    if (prefillAmount === undefined && prefillSlippage === undefined) return;
+    buy.edit({ ...state.input, ...(prefillAmount === undefined ? {} : { amount: prefillAmount }), ...(prefillSlippage === undefined ? {} : { slippageBps: BigInt(prefillSlippage) }) });
+  }, [buy, prefillAmount, prefillSlippage, prefillSeq]);
+  const payPrefill = prefill ? { payKey: prefill.payKey, amount: prefill.amount, seq: prefill.seq } : undefined;
   const rail = useCurveRail(session, {
     enabled: live,
     controllers: { buy: gatedController(buy, live), sell: gatedController(sell, live) },
-  }, coin);
+  }, coin, payPrefill);
   const migrated = session.curve.status === "ok" && session.curve.curve.launch.lifecycle === "Migrated";
   const migratedRef = useRef(onMigrated);
   const heldRef = useRef(onHeldChange);
@@ -419,7 +412,7 @@ function GraduatedSession({ page, active, children }: Readonly<{
       iconUrl={identity.iconUrl}
     />
   ) : (
-    <EmptyState title="Trading couldn't load" role="alert" action={<Button onClick={() => router.refresh()}>Try again</Button>}>
+    <EmptyState title="Trading couldn't load" role="alert" action={<KitButton onClick={() => router.refresh()}>Try again</KitButton>}>
       The coin details could not be read. Try again shortly.
     </EmptyState>
   );
@@ -427,11 +420,14 @@ function GraduatedSession({ page, active, children }: Readonly<{
 }
 
 
-export function GraduatedCoinTrade({ active = true, coinType, name, symbol, decimals, iconUrl }: Readonly<{
+export function GraduatedCoinTrade({ active = true, coinType, name, symbol, decimals, iconUrl, signing }: Readonly<{
   active?: boolean; coinType: string; name: string; symbol: string; decimals: number; iconUrl: string | null;
+  /** A listed coin's page has no launch session above it: Limit and DCA sign through this one. */
+  signing?: Readonly<{ network: string; privyAppId: string | null; nonce: string }>;
 }>) {
   const visible = use(CoinTradeVisibility);
-  return <CoinsHost active={active && visible} inlineTrade={{ side: "buy", coin: {
+  const host = <CoinsHost active={active && visible} inlineTrade={{ side: "buy", coin: {
     coin_type: coinType, name, symbol, decimals, icon_url: iconUrl, usd_price: null, presale_id: null,
   } }} />;
+  return signing ? <CoinTradeSignerProvider {...signing}>{host}</CoinTradeSignerProvider> : host;
 }
