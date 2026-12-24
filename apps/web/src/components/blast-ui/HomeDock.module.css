@@ -1,8 +1,11 @@
 .kit { display: contents; }
-.dock {
+/* Where the dock stands, and Blast mode's bar in its place. */
+.place {
   /* On a screen wider than Home's measure the dock keeps the header's edges, not the window's. */
   --dock-lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2);
   position:fixed; z-index:25; inset:auto calc(var(--home-gutter-right) + var(--dock-lead)) .75rem calc(var(--rail-track) + var(--home-gutter-left) + var(--dock-lead));
+}
+.dock {
   display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
   border-radius: var(--rd-toolbar);
   background: var(--raised);
@@ -14,7 +17,7 @@
 }
 
 @media (width <= 760px) {
-  .dock { display:none; }
+  .place.place { display:none; }
 }
 
 [data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
@@ -34,7 +37,7 @@
 .bolt { color:var(--pink-text); }
 .preset[aria-expanded="false"] [data-ui-chevron] { transform:rotate(180deg); }
 .preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }
-@media (width > 760px) { :global(html):has(.dock) { scroll-padding-bottom:5rem; } }
+@media (width > 760px) { :global(html):has(.place) { scroll-padding-bottom:5rem; } }
 @media (width < 1080px) {
   .dock { gap:.5rem; }
   .dock .cash.cash { min-width:18.5rem; gap:.5rem; padding:0 .25rem; }
