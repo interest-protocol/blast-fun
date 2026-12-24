@@ -8,6 +8,7 @@ const { act } = await import("react");
 const { toast } = await import("sonner");
 const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { tradeToastId } = await import("./own-trades.ts");
 const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 const { showBuyResult } = await import("./quick-buy-result.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
