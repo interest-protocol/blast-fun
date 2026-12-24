@@ -3,9 +3,11 @@ import test from "node:test";
 
 import { CREATE_QUOTE_TYPE, createQuotes, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, type CreateAllowlistSummary, type CreateDraft } from "@blast/core/modules/social/contracts/create.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, pctText, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { minimumPresaleTarget } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { createIssues, presaleArgs, quoteAtoms, tokenAtoms, usdcAtoms, vestingTerms } from "@blast/core/modules/social/create/presale-args.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
-import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
 
 const BUCK = listedType("BUCK");
 const LEAF = listedType("LEAF");
@@ -526,6 +528,19 @@ test("a bitcoin target keeps four decimal places through the draft and transacti
   assert.equal(parseDraft(usdc).target, 0.01);
 });
 
+test("the least raise stays worth $1,000 on chain in a coin with two decimals", (t) => {
+  const VAULT = listedType("vaultBTC");
+  clearCoinCatalog();
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === VAULT ? { ...row, decimals: 2 } : row)));
+  t.after(() => {
+    clearCoinCatalog();
+    installCoinCatalog(LISTED_COIN_ROWS);
+  });
+  // $1,000 at $30,000 a coin is 0.0333… of it: three atoms are too few, four are enough.
+  assert.equal(minimumPresaleTarget(VAULT, "30000"), 0.04);
+  const draft = { ...filled(), quote_type: VAULT, target: 0.04, wallet_cap: 0.01, min_commitment: 0.01 };
+  assert.equal(presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null }).raiseTarget, 4n);
+});
 
 test("LEAF drafts retain explicit amounts across coin switches and publish with nine decimals", () => {
   const original = { ...filled(), target: 400_000.25, wallet_cap: 25_000.25, min_commitment: 20.25, lift_min: 12.34 };

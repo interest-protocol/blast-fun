@@ -15,7 +15,7 @@ const COPY_MAX_BYTES = 1_000_000;
  *
  * `revision` puts the answers of one database in order. It grows with the first transaction an answer does not know;
  * between two answers with the same one, the later has fewer unfinished transactions before it. Read it on the primary: a
- * replica does not name its unfinished transactions.
+ * replica does not name its unfinished transactions. The order holds below 10,000 of them, more than a server has room for.
  */
 const LISTED_COINS_SQL = `SELECT to_jsonb(l) AS coin, seen.revision
   FROM chain_read_v1.listed_coins l CROSS JOIN (
