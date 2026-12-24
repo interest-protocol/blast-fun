@@ -193,12 +193,14 @@ function coinMarketSummary({ live, params }: RouteRequest): Response {
   if (!coin) return json({ error: { code: "not_found", message: "Unknown market" } }, 404);
   const venue = coin.presale?.venue ?? (coin.lane === "graduated" ? "cetus" : "blast_curve");
   const pool = `${venue}:${launchIdOf(coin.n)}`;
+  // A graduated launch keeps its curve in the list; a presale's coin never had one.
+  const pools = coin.lane === "graduated" && !coin.presale ? [`blast_curve:${launchIdOf(coin.n)}`, pool] : [pool];
   const window = { volume_quote: "0", volume_usd: null, buys: 0, sells: 0, trades: 0 };
   const body = {
     provenance: marketProvenance(),
     coin: coin.coinType,
     current_pool: pool,
-    pools: [pool],
+    pools,
     decimals: "9",
     quote_decimals: "9",
     creator: null,
