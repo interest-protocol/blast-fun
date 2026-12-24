@@ -129,14 +129,14 @@ function tradeRows(trades: readonly Trade[], assets: readonly PnlAssetMetadata[]
   });
 }
 
-/** Someone who holds many coins gets fewer cuts, evenly spread, so that each one still counts every coin. */
+/** Someone who holds many coins gets fewer cuts, evenly spread, so that each one still counts every coin. Too many coins get no line. */
 function affordable(cuts: readonly Cut[]): readonly Cut[] {
   const last = cuts.length - 1;
-  for (let step = 1; step < last; step++) {
+  for (let step = 1; step <= last; step++) {
     const kept = cuts.filter((_, i) => i === 0 || (last - i) % step === 0);
     if (kept.reduce((marks, cut) => marks + cut.marks.length, 0) <= MAX_MARKS) return kept;
   }
-  return cuts.filter((_, i) => i === 0 || i === last);
+  return [];
 }
 
 /** The portfolio: trading PnL over the range at evenly spaced cuts, counting the coins that can be valued. */
