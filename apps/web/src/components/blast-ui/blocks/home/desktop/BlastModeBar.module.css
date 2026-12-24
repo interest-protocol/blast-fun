@@ -112,7 +112,7 @@
 [data-blast-ui] .pays > button::after { content: ""; position: absolute; inset: -.75rem 0; }
 
 /* Where the trades on their way stand: from "Hold" to Exit, all of it that is free. What shows of them asks this room. */
-.room { grid-column: 5 / 7; display: flex; align-items: center; justify-content: flex-end; min-inline-size: 0; padding-inline: .75rem 1rem; container: blast-room / inline-size; pointer-events: none; }
+.room { grid-column: 5 / 7; display: flex; align-items: center; justify-content: flex-end; min-inline-size: 0; padding-inline: .5rem 1rem; container: blast-room / inline-size; pointer-events: none; }
 .exit.exit { position: relative; grid-column: 7; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
 
 @media (hover: hover) {
@@ -122,6 +122,7 @@
 .bar[data-waits]:not([data-waits="one"]) > .hold { opacity: 0; }
 @container blast-bar (width < 108rem) { .bar:is([data-waits="many"], [data-waits="most"]) > [data-sell] { opacity: 0; } .bar:is([data-waits="many"], [data-waits="most"]) > .room { grid-column-start: 4; } }
 @container blast-bar (width < 70rem) { .bar[data-waits] > .hold { opacity: 0; } }
+@container blast-bar (width < 67rem) { .bar[data-waits="some"] > [data-sell] { opacity: 0; } .bar[data-waits="some"] > .room { grid-column-start: 4; } }
 @container blast-bar (width < 64rem) { .bar[data-waits="few"] > [data-sell] { opacity: 0; } .bar[data-waits="few"] > .room { grid-column-start: 4; } }
 @container blast-bar (width < 53.75rem) { .hold { display: none; } }
 @container blast-bar (width < 48.75rem) {

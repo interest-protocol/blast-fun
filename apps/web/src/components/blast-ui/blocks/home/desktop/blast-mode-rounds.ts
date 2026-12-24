@@ -27,13 +27,14 @@ const NAMES = {
 /** `gather`: nothing has left yet, and each coin can still be taken out. `wait`: on their way. */
 export type TradesEnd = "gather" | "wait" | TradeEnd;
 
-/** How much room several trades take, by their pictures: up to 3, up to 8, or more. Null for a coin alone, which shows its own trade. */
-export function roundsSize({ out, next }: Rounds): "few" | "many" | "most" | null {
+/** How much room several trades take, by their pictures ("+5" is one): up to 3, up to 5, up to 8, or more. Null for a coin alone, which shows its own trade. */
+export function roundsSize({ out, next }: Rounds): "few" | "some" | "many" | "most" | null {
   const [going, gathering] = [out?.coins.length ?? 0, next?.coins.length ?? 0];
   if (going + gathering < 2) return null;
   // The count stands in the place of a fourth picture.
   const pictures = Math.min(going, 4) + gathering;
   if (pictures <= 3) return "few";
+  if (pictures <= 5) return "some";
   return pictures <= 8 ? "many" : "most";
 }
 

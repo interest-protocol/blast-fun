@@ -35,15 +35,20 @@
 @media (hover: hover) { .take:hover + .cross { opacity: 1; } }
 
 /* The least needed part goes first: the words, which the ring, the check and the cross say alone, then the coins on their
-   way before others, which each show their own trade. Those that gather stay, because each can be taken out. */
+   way before others, which each show their own trade. Those that gather stay, because each can be taken out.
+   From the sixth picture on they have the room of "Sell" too, 9 rem more: words that went with a coin before do not come back. */
 @container blast-room (width < 27.5rem) { [data-rounds="most"] .words { display: none; } }
-/* More than three coins have the room of "Sell" too: 9 rem more, so the words do not come or go with the fourth. */
-@container blast-room (width < 22rem) { [data-rounds="many"] .words { display: none; } }
+@container blast-room (width < 25.5rem) { [data-rounds="many"] .words { display: none; } }
 @container blast-room (width < 20.5rem) { [data-rounds="most"] .round:not(:last-child) { display: none; } }
+@container blast-room (width < 16.5rem) { [data-rounds="some"] .round:not(:last-child) > .words { display: none; } }
+@container blast-room (width < 14.5rem) { [data-rounds="some"] .words { display: none; } }
 @container blast-room (width < 13.5rem) { [data-rounds="many"] .round:not(:last-child) { display: none; } }
 @container blast-room (width < 13rem) { .words { display: none; } }
-@container blast-room (width < 12.75rem) { .coins[data-end="gather"] > b { display: block; } .coins > [data-counted] { display: none; } }
+@container blast-room (width < 12.75rem) { :is([data-rounds="many"], [data-rounds="most"]) .coins[data-end="gather"] > b { display: block; } :is([data-rounds="many"], [data-rounds="most"]) .coins > [data-counted] { display: none; } }
+@container blast-room (width < 9rem) { [data-rounds="some"] .round:not(:last-child) { display: none; } }
+@container blast-room (width < 8rem) { .coins[data-end="gather"] > b { display: block; } .coins > [data-counted] { display: none; } }
 @container blast-room (width < 5.5rem) { .round:not(:last-child) { display: none; } }
+@container blast-bar (width < 67rem) { [data-rounds="some"] .words { display: none; } }
 @container blast-bar (width < 64rem) { .words { display: none; } }
 @container blast-bar (width < 58.75rem) { .trades > b, .trades > .coins:nth-last-child(n + 3) { display: none; } }
 /* A coin alone shows its own trade. */
