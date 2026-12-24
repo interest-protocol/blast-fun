@@ -381,7 +381,7 @@ export const FollowIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M14.5 20a6 6 0 0 0-12 0M8.5 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM18.5 9v6M15.5 12h6" /></LineIcon>
 );
 
-/** Followed, a person with a check: the coins the traders you follow bought (Trending's Following chip). */
+/** Followed, a person with a check: the coins you follow and the coins people you follow bought (Home's Following chip). */
 export const FollowingIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M14.5 20a6 6 0 0 0-12 0M8.5 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM15.5 12l2 2 4-4" /></LineIcon>
 );

@@ -16,7 +16,7 @@ export const steps = [
   },
   {
     title: "Find your coins",
-    text: "On Launches, Positions shows what you hold. Following shows coins bought by traders you follow.",
+    text: "On Launches, Positions shows what you hold. Following shows coins you follow, and coins people you follow bought.",
     targets: ['[aria-label="Filter launches"]', launches, home, profile],
   },
   {
