@@ -40,6 +40,10 @@ test("only coins that launched here join: a listed token and a curve with no kno
     [[], [], [type(6), legacy]]);
 });
 
+test("Positions still shows a coin the public lanes leave out for its name", () => {
+  assert.deepEqual(lanesOf(NO_LANES, [{ ...graduated(6, "9.00"), name: "Mysten Fags", symbol: "FAGS" }]), [[], [], [type(6)]]);
+});
+
 test("a kept row whose coin the wallet has sold is gone at once", () => {
   assert.deepEqual(names(coinsPastLanes(NO_LANES, [curve(1, 100), curve(2, 100)], new Set([statKey(type(2))]))), [type(2)]);
   assert.deepEqual(coinsPastLanes(NO_LANES, [curve(1, 100)], null), []);

@@ -17,8 +17,8 @@ import { trendingQuery } from "./phone-home-model.ts";
 const AT = 1_800_000_000_000;
 const SUI = "0x2::sui::SUI";
 
-function coin(index: number, quote = SUI) {
-  return { coin_type: `0x${index}::c::C`, quote: { type: quote } };
+function coin(index: number, quote = SUI, symbol = "C") {
+  return { coin_type: `0x${index}::c::C`, symbol, quote: { type: quote } };
 }
 
 function page(coins: readonly ReturnType<typeof coin>[], total = 40): HomeCoinsPage {
@@ -96,13 +96,16 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
   client.clear();
 });
 
-test("each tree drops test coins from its own rows, as its browser read does", () => {
+test("each tree drops test coins and slurs from its own rows, as its browser read does", () => {
   // A test coin at row 11 is past the phone's ten rows: only the desktop drops it.
   const rows = Array.from({ length: 12 }, (_, index) => coin(index, index === 10 ? CREATE_TEST_SUI_QUOTE_TYPE : SUI));
   const client = hydrated({ trending: { query: trendingSeedQuery("1h", "trending"), page: page(rows) }, posts: null }, AT);
   const of = (limit: number) => client.getQueryData<HomeCoinsPage>(discoverQuery(trendingQuery("1h", "trending", limit), true).queryKey);
   assert.equal(of(HOME_PAGE_DEFAULT)?.coins.length, 10);
   assert.equal(of(shownRows("trending", 0))?.coins.length, 11);
+  const slur = hydrated({ trending: { query: trendingSeedQuery("1h", "trending"), page: page([coin(1), coin(2, SUI, "FAGS")]) }, posts: null }, AT);
+  const shown = slur.getQueryData<HomeCoinsPage>(discoverQuery(trendingQuery("1h", "trending", HOME_PAGE_DEFAULT), true).queryKey);
+  assert.deepEqual(shown?.coins.map((row) => row.coin_type), ["0x1::c::C"]);
 });
 
 test("Posts is seeded as the feed's first page; nothing read seeds nothing", () => {
