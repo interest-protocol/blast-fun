@@ -414,6 +414,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
   "chain_read_v1.wallet_sync",
+  // Each balance change of a linked wallet beside its own swap: the cost of a listed coin (`portfolio/listed-basis.ts`).
+  "chain_read_v1.wallet_coin_changes",
   "chain_read_v1.wallet_route_history",
   "chain_read_v1.wallet_route_live",
   "chain_read_v1.coin_holder_history",
