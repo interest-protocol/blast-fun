@@ -486,7 +486,7 @@ function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: stri
 function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly DesktopPortfolioCoin[] {
   const wallet = state.status === "ready" ? state.summary.wallet : undefined;
   if (!wallet) return [];
-  return [["SUI", wallet.sui] as const, ["USDC", wallet.usdc] as const]
+  return [["sui", wallet.sui] as const, ["usdc", wallet.usdc] as const]
     .filter(([, coin]) => coin.units > 0)
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
 }

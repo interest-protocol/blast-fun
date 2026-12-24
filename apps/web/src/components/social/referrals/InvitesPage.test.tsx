@@ -56,7 +56,7 @@ test("Invites shares the owner’s referral link and lists people and payments l
         { month: "2026-11", payment: {
           amount_atoms: "0", digest, assets: [
             { coin_type: USDC_COIN_TYPE, symbol: "USDC", decimals: 6, amount_atoms: "1740000" },
-            { coin_type: listedType("BROOK"), symbol: "BROOK", decimals: 6, amount_atoms: "175" },
+            { coin_type: listedType("MEOW"), symbol: "MEOW", decimals: 6, amount_atoms: "175" },
           ],
         } },
         { month: "2026-10", payment: { amount_atoms: "500000000", digest } },
@@ -181,12 +181,12 @@ test("Invites shares the owner’s referral link and lists people and payments l
   assert.match(list().querySelector(".err-code")!.textContent!, /service_unavailable/);
   failed = false;
   await press("Try again");
-  assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 20261.74", "BROOKNovember 20260.000175", "SUIOctober 20260.5"]);
+  assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 20261.74", "MEOWNovember 20260.000175", "SUIOctober 20260.5"]);
   assert.equal(rows()[0].querySelector("time")?.getAttribute("datetime"), "2026-11");
   assert.ok(rows()[0].querySelector('image[href="/blast-ui/coins/usdc.svg"]'));
-  assert.ok(rows()[1].querySelector('img[src*="/logo/"]'));
+  assert.ok(rows()[1].querySelector('img[src*="pictures.test"]'));
   await act(async () => setShellPref("amountsHidden", true));
-  assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 2026••••", "BROOKNovember 2026••••", "SUIOctober 2026••••"]);
+  assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 2026••••", "MEOWNovember 2026••••", "SUIOctober 2026••••"]);
   await act(async () => setShellPref("amountsHidden", false));
   const link = rows()[0].querySelector("a");
   assert.equal(link?.getAttribute("aria-label"), "View the November 2026 USDC payment");

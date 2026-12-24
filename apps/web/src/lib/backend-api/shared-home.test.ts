@@ -4,17 +4,25 @@ import { test } from "node:test";
 
 const fixture = "blast.test.sharedHome";
 type Read = { path: string; headers: number; relay: string; bounded: boolean };
-const state = { reads: [] as Read[], status: 200, body: "{}" };
+const state = { reads: [] as Read[], status: 200, body: "{}", kept: null as unknown };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
 }
 
-test("the shared Home copy reads Launches with no visitor, and a failed, missing or unknown answer is no board", async () => {
+test("the shared Home copy reads Launches with no visitor, and a failed, missing or unknown answer is no new board", async () => {
   Object.defineProperty(globalThis, fixture, { value: state, configurable: true });
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "server-only") return localModule("export {}");
+      // As the real one: a call that fails leaves the kept value.
+      if (specifier === "next/cache") {
+        return localModule(`export const unstable_cache = (read) => async () => {
+          const state = globalThis[${JSON.stringify(fixture)}];
+          try { state.kept = JSON.stringify(await read()); } catch (error) { if (state.kept === null) throw error; }
+          return JSON.parse(state.kept);
+        };`);
+      }
       if (specifier === "next/headers") return localModule(`export async function headers() { throw new Error("a shared copy has no request"); }`);
       if (specifier === "@blast/server/private/relay.ts") {
         return localModule(`const relay = (name) => async (request) => {
@@ -30,7 +38,7 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
   });
 
   try {
-    const { readSharedAppHome } = await import("./shared-home.ts");
+    const { readSharedAppHome, readSharedHomeBoard } = await import("./shared-home.ts");
     const board = {
       columns: { new: [], graduating: [], graduated: [] }, window: "24h", clock_ms: 1_766_490_000_000,
       as_of: { checkpoint: 1, timestamp_ms: 1_766_490_000_000, lag_ms: 0 },
@@ -52,6 +60,15 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
     state.status = 200;
     state.body = "{}";
     assert.equal(await readSharedAppHome(), null, "an answer outside the contract");
+
+    assert.deepEqual(await readSharedHomeBoard(1_000), { home: null, readAtMs: 1_000 }, "no board yet: an empty one, never an error page");
+    state.body = JSON.stringify(board);
+    assert.equal((await readSharedHomeBoard(2_000)).readAtMs, 2_000);
+    state.status = 503;
+    const kept = await readSharedHomeBoard(9_000);
+    assert.deepEqual([kept.home?.columns, kept.readAtMs], [board.columns, 2_000], "the last good board, with the time it was read");
+    state.kept = JSON.stringify({ home: { columns: "an older build's" }, readAtMs: 3_000 });
+    assert.deepEqual(await readSharedHomeBoard(9_000), { home: null, readAtMs: 9_000 });
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

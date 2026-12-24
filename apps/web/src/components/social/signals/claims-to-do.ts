@@ -9,7 +9,7 @@ import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import type { PendingCreatorClaim, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import { quoteSymbol } from "../../launchpad/discovery/discovery-model.ts";
 import { creatorCapsClaimTarget, type ClaimTarget } from "../claim/claims.ts";
-import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "../creator-earnings/earning-claims.ts";
+import { allocationTarget, creatorTarget, quoteTypeOf } from "../creator-earnings/earning-claims.ts";
 import { combined, rowClaimTarget, settled } from "../launch-rewards/launch-ledgers.ts";
 import { positionView } from "../profile/profile-model.ts";
 import type { ToDo } from "./signals-model.ts";
@@ -42,7 +42,7 @@ export function earningToDo(row: CreatorEarning, rateOf: RateOf): readonly ToDo[
   const mark = { key: row.presale_id, coinType: null, symbol: row.symbol, icon: row.icon_url || null };
   const claim = (name: string, amounts: Readonly<{ meme: string; quote: string }> | null | undefined, kind: "collect_fees" | "claim_residuals") => {
     const parts: Part[] = amounts ? [
-      { amount: Number(amounts.quote), symbol: row.quote_symbol, type: PAY_COIN_TYPES[row.quote_symbol] }, { amount: Number(amounts.meme), symbol: row.symbol, type: null },
+      { amount: Number(amounts.quote), symbol: row.quote_symbol, type: quoteTypeOf(row.quote_symbol) }, { amount: Number(amounts.meme), symbol: row.symbol, type: null },
     ] : [];
     return someOf(parts).length ? [claimRow({ mark, name, detail: amountText(parts), ...worth(parts, rateOf), href: CLAIMS_PATH, target: creatorTarget(row, kind) })] : [];
   };

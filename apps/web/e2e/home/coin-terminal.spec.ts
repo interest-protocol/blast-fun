@@ -17,18 +17,15 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
 test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
-  const coins = ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({
-    coinType: COINS[symbol]!.coinType, symbol, iconUrl: null,
-  }));
   const { page } = await openHome(t, { frame: "phone", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins, pin: null }) },
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({ coinType: COINS[symbol]!.coinType, symbol, iconUrl: null })), pin: null }) },
   });
   const recent = page.getByRole("navigation", { name: "Recent coins" });
   const links = recent.getByRole("link");
   const saved = Promise.withResolvers<void>();
   t.after(() => saved.resolve());
   await page.route("**/social/home/coins?*", async route => {
-    if (decodeURIComponent(route.request().url()).includes(coins[0]!.coinType)) await saved.promise;
+    if (decodeURIComponent(route.request().url()).includes(COINS.MOON!.coinType)) await saved.promise;
     await route.fallback();
   });
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
@@ -371,7 +368,7 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
-  const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
+  const count = (await stub.state()).coins.find(coin => coin.coinType === COINS.AUG!.coinType)!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
     await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

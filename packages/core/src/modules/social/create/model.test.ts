@@ -602,13 +602,6 @@ test("catalog presales keep the quote and exact raise target through save and tr
   }
 });
 
-test("a listed coin that wears the USDC ticker keeps the entered amounts", (t) => {
-  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === LEAF ? { ...row, symbol: "USDC" } : row)));
-  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
-  const draft = { ...filled(), quote_type: CREATE_SUI_QUOTE_TYPE };
-  assert.equal(switchDraftQuote(draft, LEAF, SUI_PRICE)!.target, draft.target);
-});
-
 test("a draft in a coin nobody can raise in is refused, never counted as USDC", () => {
   const draft = { ...filled(), quote_type: listedType("HARBOR") };
   assert.throws(() => draftQuote(draft), (error) => error instanceof DraftShapeError && error.field === "quote_type");

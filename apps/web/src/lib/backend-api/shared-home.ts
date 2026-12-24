@@ -1,6 +1,8 @@
 import "server-only";
 
-import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { unstable_cache } from "next/cache";
+
+import { appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { LAUNCHES_WINDOW } from "#web/components/social/app-home/app-home-model.ts";
 
 import { readAppHomeFromBackend } from "./launches-read.ts";
@@ -8,6 +10,31 @@ import { sharedPageRead } from "./private-page-read.ts";
 
 /** Ours: no visitor waits for this read, so it may take longer than the strict page's one second. */
 const SHARED_READ_BUDGET_MS = 5_000;
+const KEPT_BOARD_SECONDS = 30;
+
+type SharedBoard = Readonly<{ home: AppHome | null; readAtMs: number }>;
+let lastRead: SharedBoard | null = null;
+
+/** The region's last good board. A call without a new one leaves it as it is. */
+const keptBoard = unstable_cache(async () => {
+  if (!lastRead) throw new Error("This instance has read no Home board.");
+  return lastRead;
+}, ["shared-home-board"], { revalidate: KEPT_BOARD_SECONDS });
+
+/**
+ * The board a shared copy of Home shows, and when it was read. A failed read answers with the last good board. With none
+ * (the first visit after a deploy during an outage) the board is empty and the visitor's browser reads it, as on the
+ * strict page: never an error page.
+ */
+export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
+  const home = await readSharedAppHome();
+  lastRead = home && { home, readAtMs: nowMs };
+  const kept = await keptBoard().catch(() => null);
+  if (lastRead || !kept) return { home, readAtMs: nowMs };
+  // An older build may have kept it.
+  const checked = appHomeSchema.safeParse(kept.home);
+  return checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : { home: null, readAtMs: nowMs };
+}
 
 /**
  * Launches for the shared copy of `/` and `/feed` (docs/security/page-cache.md):

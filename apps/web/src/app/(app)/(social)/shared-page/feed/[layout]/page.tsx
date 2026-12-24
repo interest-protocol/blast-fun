@@ -6,9 +6,8 @@ import { SharedCopyMark } from "#web/components/shared-copy/SharedCopy.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
 import { APP_HOME_DEFAULT_PREFS } from "#web/components/social/app-home/app-home-model.ts";
 import { HeldHomeFigures } from "#web/components/social/app-home/HeldHomeFigures.tsx";
-import { readSharedAppHome } from "#web/lib/backend-api/shared-home.ts";
+import { readSharedHomeBoard } from "#web/lib/backend-api/shared-home.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
-import { webConfig } from "#web/lib/server-config.ts";
 import { SHARED_PAGE_LAYOUTS } from "#web/lib/web-security/shared-page-path.ts";
 
 /**
@@ -33,14 +32,9 @@ export function generateStaticParams() {
 const buildTime = cache((): number => Date.now());
 
 export default async function SharedHomePage({ params }: Readonly<{ params: Promise<{ layout: string }> }>) {
-  const nowMs = buildTime();
-  const [{ layout }, { trading }, initial] = await Promise.all([params, requestLaunchFlags(), readSharedAppHome()]);
+  const { layout } = await params;
   if (!SHARED_PAGE_LAYOUTS.some((each) => each === layout)) notFound();
-  // A failed read on a rebuild keeps the last good copy instead of storing an
-  // empty board for every visitor.
-  if (initial === null && !webConfig().development) {
-    throw new Error("The shared Home copy kept its last good version: the Launches read failed.");
-  }
+  const [{ trading }, { home: initial, readAtMs: nowMs }] = await Promise.all([requestLaunchFlags(), readSharedHomeBoard(buildTime())]);
   return (
     <>
       <SharedCopyMark builtAt={nowMs} />

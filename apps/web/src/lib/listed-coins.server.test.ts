@@ -43,6 +43,7 @@ test("a visitor waits for the list only while the instance has none", async () =
   assert.equal(coreCoin(listedType("BROOK"))?.logoUrl, "/blast-ui/coins/wal.webp", "the site's own picture of a coin");
   assert.equal(site.reads, 1);
   site.answer = renamed;
+  mock.timers.tick(60_000);
   await keepListedCoins();
   assert.equal(site.reads, 1, "the page is sent before the next read");
   assert.equal(coreCoin(LEAF)?.name, "Leaf");
