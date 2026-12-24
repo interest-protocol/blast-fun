@@ -17,6 +17,7 @@ it again. `--plan <file>` writes the decision for every file that differs; `--co
 | `packages/`, file both sides changed | A version made by hand in `hand/`: `main`'s behaviour for the servers, plus what the website needs. |
 | `packages/`, one name with two meanings | Split (`split` in `rules.json`): the website keeps the old path, the servers' copy gets its own path and their imports follow. |
 | Tests | Follow the file they test. For a file made by hand, and those under `both` in `rules.json`, both sides' tests run (`*.website.test.ts` holds `dev`'s). |
+| Website tests that run the servers' code (`apps/web/src/modules/social/`) | `main`'s, like the code they test. |
 | Docs and guides | Both sides' changes; on the same lines `main` wins, except for the design system. |
 | Library versions | The servers' own package files are `main`'s. The website's are `dev`'s. The two that both load are named below. |
 

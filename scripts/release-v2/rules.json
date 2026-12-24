@@ -31,7 +31,14 @@
     "apps/web/src/modules/partner-api/v1/contract-baseline.json",
     "apps/web/test/partner-api/",
     "packages/core/src/modules/live/live.test.ts",
-    "packages/server/package.json"
+    "packages/server/package.json",
+    "apps/web/src/modules/social/claims/claims.integration.test.ts",
+    "apps/web/src/modules/social/commit/commits.integration.test.ts",
+    "apps/web/src/modules/social/create/create.integration.test.ts",
+    "apps/web/src/modules/social/portfolio/vesting.integration.test.ts",
+    "apps/web/src/modules/social/trades/swap.integration.test.ts",
+    "apps/web/src/modules/social/trades/coin-list.test.ts",
+    "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts"
   ],
   "dev": [
     "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
@@ -100,6 +107,10 @@
     "packages/core/src/modules/live/live.test.ts"
   ],
   "hand": {
+    "apps/web/e2e/stub/server.ts": {
+      "main": null,
+      "dev": "eca1ed1c34d0f473a63192fc02ef04151f727b7c"
+    },
     "apps/web/next.config.ts": {
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
       "dev": "500bfb59b1fa3b50caa4082a608ef357590de2a9"
@@ -280,9 +291,21 @@
       "main": null,
       "dev": "7db221297d6957c658e003e3572251d8a9c9688e"
     },
+    "apps/web/src/components/social/buy-alerts/tape-names.test.ts": {
+      "main": null,
+      "dev": "fc8365c0e4069dc48a81ff6a5f655eb8c19ef1ab"
+    },
+    "apps/web/src/components/social/buy-alerts/tape-names.ts": {
+      "main": null,
+      "dev": "f282b4b5ca190984f57314cf2caf60e5762f3d89"
+    },
     "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx": {
       "main": "60b0264ee75cabf3ae05eda5590397dce5f3b549",
       "dev": "d035c57d939ae9bf99315e8a71e04d020665d928"
+    },
+    "apps/web/src/components/social/search/search-model.test.ts": {
+      "main": "e827656cc769ba7ef9438f8a4d050e7d04d7c8cd",
+      "dev": "c3218362a1aeecf95a8fc8768b5dd1033867f6b9"
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
@@ -307,6 +330,14 @@
     "apps/web/src/modules/launchpad-coin/share.ts": {
       "main": "74de35ed00d53d32fede6d52521c57c6e770586b",
       "dev": "8beb97cd66c96f4f853afb162d2a515ee0c5ee6e"
+    },
+    "apps/web/src/modules/social/portfolio/portfolio.integration.test.ts": {
+      "main": "bb2115dfe6790a42159b0aed6a0ac0a0efca442f",
+      "dev": "c1f19f7a9bf7dd064c4775f3c0ce53fd819f4f3d"
+    },
+    "apps/web/src/modules/social/portfolio/summary.test.ts": {
+      "main": "f32b9f29d9f71dec5bc7315fdb3eb77f1bada96c",
+      "dev": "243901a7c54004cd0197b366d1fe75e5c5ccd921"
     },
     "package.json": {
       "main": "ea95a5d898d333c103459bc74bf1b1d91085a551",
