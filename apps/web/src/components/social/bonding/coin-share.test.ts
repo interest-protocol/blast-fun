@@ -10,7 +10,7 @@ import { CARD_NOTE_LIMIT, shortNote, wrapNote } from "#web/components/blast-ui/b
 
 const LAUNCH_ID = `0x${"ab".repeat(32)}`;
 const page = (sellBurnBps: bigint) => ({ launchId: LAUNCH_ID, confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
-const economics = { price: "0.000002", inputs: { currencySupply: 1_200_000_000_000_000_000n, pendingBurnTotal: 150_000_000_000_000_000n, balance0x0: 50_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
+const economics = { price: "0.000002", supply: 1_000_000_000_000_000_000n, inputs: { currencySupply: 1_200_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
 
 const input = (over: Partial<CoinShareInput> = {}): CoinShareInput => ({
   page: page(200n), coinType: "0xabc::qsui::QSUI", symbol: "QSUI", name: "Quantum SUI", iconUrl: null,

@@ -44,7 +44,11 @@ async function checkComposition(card: Locator, size: 20 | 24) {
     const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
     const trigger = pair.getBoundingClientRect();
     const field = buy.getBoundingClientRect();
-    const facts = [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect();
+    // Launch floats over the form until its end, so its distance to the facts counts there.
+    const place = scrollY;
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    const beforeAction = (action.getBoundingClientRect().top - [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect().bottom) / rem;
+    scrollTo({ top: place, behavior: "instant" });
     return {
       boxes: [trigger, field].map(({ x, width, height }) => ({ x, width, height })),
       aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
@@ -53,7 +57,7 @@ async function checkComposition(card: Locator, size: 20 | 24) {
       figureSize: parseFloat(figure.fontSize) / rem,
       cardGap: gap(node),
       formGap: gap(form),
-      beforeAction: (action.getBoundingClientRect().top - facts.bottom) / rem,
+      beforeAction,
     };
   });
   assert.ok(layout.aligned, `Trading pair and First buy share edges and corners, and height but for a touch target in pixels: ${JSON.stringify(layout.boxes)}`);
@@ -177,6 +181,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
+    await visibleAboveBar(settings.locator("[data-launch]"));
     assert.ok(await button(page, /^Trading pair, SUI/).isVisible());
     const figures = settings.locator('dl[aria-label="Market cap"] dd');
     await figures.filter({ hasText: /^\$[\d.]+K$/ }).nth(1).waitFor();

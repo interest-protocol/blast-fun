@@ -62,7 +62,7 @@ import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTheses } from "./SaleTheses.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -150,9 +150,9 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
   async function copy(value: string, message: string) {
     try {
       await navigator.clipboard.writeText(value);
-      toast(message);
+      toast(message, { id: COPY_TOAST });
     } catch {
-      toast("Copying isn't allowed here");
+      toast("Copying isn't allowed here", { id: COPY_TOAST, tone: "error", life: 7000 });
     }
   }
   return (
@@ -1346,10 +1346,10 @@ function TradingSale(props: TradingProps) {
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
       {supported && <CoinTradePlacement claim={besideChart ? due : null} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
-        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
+        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
-        {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
+        {phone && supported && <SaleRewards coinType={sale.sale_token} source={detail} />}
         <PresaleDetails {...props} claims={due ? null : claims} metadata={details.metadata} />
         <LiveCoinPromotions coin={promotedSale(sale)} />
       </div>

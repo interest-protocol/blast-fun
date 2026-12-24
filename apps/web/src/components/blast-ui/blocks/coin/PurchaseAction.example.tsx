@@ -8,7 +8,6 @@ const examples: KitExample[] = [
   { id: "purchase-action-block", title: "Pay is off, and why", frame: "both", height: 96, render: () => <PurchaseActionExample block={{ reason: "Not enough SUI", tone: "wrong" }} /> },
   { id: "purchase-action-retry", title: "It failed", frame: "both", height: 96, render: () => <PurchaseActionExample press="retry" /> },
   { id: "purchase-action-check", title: "Paid, and the answer is not in yet", frame: "both", height: 96, render: () => <PurchaseActionExample press="check" /> },
-  { id: "purchase-action-after", title: "Paid", frame: "both", height: 96, render: () => <PurchaseActionExample after="Done" /> },
 ];
 
 export default examples;

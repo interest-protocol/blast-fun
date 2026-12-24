@@ -480,6 +480,7 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | --- | --- | --- |
 | `toast-transaction` | Transaction toast | both |
 | `toast-transaction-after-buy` | Transaction toast of a buy, with a second link | both |
+| `toast-transaction-name` | Transaction toast of a coin's name | both |
 | `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
 | `toast-transaction-failed` | Transaction toast, failed on Sui | both |
 | `toast-transaction-long` | Transaction toast, long coin name | both |
@@ -1222,7 +1223,6 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
-| `boost-form-paid` | Paid | both |
 
 ### ChartIndicatorsMenu
 
@@ -1378,7 +1378,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
-| `coin-name-bought` | Bought | both |
 
 ### CoinPosition
 
@@ -1758,6 +1757,8 @@ The price grid and axes, with no line that could read as a trade.
 
 [blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
 
+`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-pool-traders` | Volume by trader | both |
@@ -1835,7 +1836,6 @@ The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then
 | `purchase-action-block` | Pay is off, and why | both |
 | `purchase-action-retry` | It failed | both |
 | `purchase-action-check` | Paid, and the answer is not in yet | both |
-| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 
@@ -1956,7 +1956,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers-pending` | New to Blast on its way | both |
@@ -2972,8 +2972,9 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades-loading` | Loading trade history | both |
-| `leaderboard-trades` | Wallet with no realized sales | both |
-| `leaderboard-trades-account` | Account’s closed trades | both |
+| `leaderboard-trades-holding` | Nothing sold yet | both |
+| `leaderboard-trades-account` | Wins, losses and coins still held | both |
+| `leaderboard-trades-long` | More wins than an open row shows at first | both |
 
 ### ClaimsLoadError
 
@@ -3057,8 +3058,10 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `replay-loading` | Its place while the trades load | both |
 | `replay-trade-gain` | Trade video, open in profit | both |
 | `replay-trade-loss` | Trade video, closed at a loss | both |
+| `replay-trade-amounts` | Trade video, no prices to draw | both |
 | `replay-portfolio-approx` | Portfolio video, approximate total | both |
 | `replay-portfolio-skips` | Portfolio video, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
@@ -3178,6 +3181,7 @@ How much money this person made, first and largest, for one wallet or all of the
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-long` | Long figures and names | both |
 | `profile-pnl-wallet` | One wallet’s record, on its page | both |
+| `profile-pnl-unlinked` | A wallet not linked to your account | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
 | `profile-claim-only` | Known claim without trading results | both |

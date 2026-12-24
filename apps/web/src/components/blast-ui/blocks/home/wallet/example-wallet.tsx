@@ -10,7 +10,7 @@ import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
 import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
-import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView } from "./WalletWithdraw.tsx";
+import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawFrom } from "./WalletWithdraw.tsx";
 
 const ADDRESS = sampleWallet(0x7a3f);
 const FRIEND = sampleWallet(0x5c3e);
@@ -157,13 +157,13 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
   };
 }
 
-/** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's. */
-export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
+/** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's, which alone names the wallet it sends `from`. */
+export function WalletPanelExample({ tab, withdraw, from, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; from?: WithdrawFrom; onBridge: () => void }>) {
   const [query, setQuery] = useState("");
   if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} />;
   if (tab === "withdraw") {
     const view = withdrawView(withdraw);
-    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw onDeposit={withdraw === "empty" ? noop : undefined} view={view} />;
+    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw from={from} onDeposit={withdraw === "empty" ? noop : undefined} view={view} />;
     const term = query.trim().toLowerCase();
     const rows = ROWS.filter((row) => `${row.name} ${row.mark.symbol}`.toLowerCase().includes(term));
     return <WalletWithdraw view={{

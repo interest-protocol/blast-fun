@@ -13,6 +13,9 @@ import type { HolderService } from "./service-wallets.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
+/** What List and Map say until a coin's holders have all been read once. It names no time: a count can wait its turn. */
+export const COUNTING_HOLDERS = "Still counting this coin’s holders";
+
 export function compactBalance(amount: string) {
   const value = exactDecimal(amount.replaceAll(",", ""));
   if (!value) return amount;
@@ -170,6 +173,28 @@ export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<S
   const named = new Map(names);
   for (const { address } of account.wallets) named.set(address, own);
   return named;
+}
+
+type Viewer = Readonly<{ status: string; account: Readonly<{ callsign: string; wallets: readonly Readonly<{ address: string }>[] }> | null }>;
+
+/**
+ * Who the viewer is in a public list: their callsign and each of their wallets, nobody when signed out, and null
+ * while we cannot tell, as their account is still being read or its read failed.
+ */
+export type OwnKeys = ReadonlySet<string> | null;
+
+export function ownKeys(viewer: Viewer | null): OwnKeys {
+  if (viewer?.account) return new Set([viewer.account.callsign, ...viewer.account.wallets.map(({ address }) => address)]);
+  return !viewer || viewer.status === "signed_out" ? new Set() : null;
+}
+
+/** Whether a callsign or wallet is the viewer's own, or may be while we cannot tell. A list with no viewer owns nothing. */
+export function mayBeOwn(own: OwnKeys | undefined, key: string): boolean {
+  return own === null || !!own?.has(key);
+}
+
+export function isOwnRow(own: OwnKeys | undefined, actor: HomeHolderPosition["actor"]): boolean {
+  return mayBeOwn(own, actor.type === "account" ? actor.callsign : actor.address);
 }
 
 /** A positive holding below one basis point floors to zero in the snapshot. */

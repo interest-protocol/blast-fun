@@ -26,6 +26,7 @@ import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import dock from "../../../kit/window-dock.module.css";
 import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
@@ -295,7 +296,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
       error={view.error}
       notice={view.notice}
       action={{ ...action, block: action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }, onPress: on.onPress }}
-      dock={(end) => <div className={styles.dock}>{end}</div>}
+      dock={(end) => <div className={dock.dock}>{end}</div>}
     />
   </div>;
 }

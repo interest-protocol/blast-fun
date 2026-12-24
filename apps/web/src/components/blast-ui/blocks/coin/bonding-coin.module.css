@@ -262,8 +262,6 @@
 .priceHold { display: inline-grid; min-width: 0; }
 .priceHold > * { grid-area: 1 / 1; }
 .priceHold > [aria-hidden], .marketPrice [data-held], .chartFoot [data-held] { visibility: hidden; }
-:global([data-amounts="hidden"]) .priceFigure > * { display: none; }
-:global([data-amounts="hidden"]) .priceFigure::after { content: "••••"; }
 .marketPrice .amount { flex-wrap: wrap; }
 .marketPrice .amount > span:last-child { font-family: var(--font); font-size: .875rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 /* The price under the market cap: small, in the chosen currency; its line is kept while the rate loads. */
