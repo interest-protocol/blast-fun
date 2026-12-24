@@ -20,6 +20,8 @@
 .from { justify-self: start; align-self: start; }
 .resolved.resolved { min-block-size: 1.25rem; }
 .line.line { min-block-size: 2.5rem; }
+/* What leaves and that it can't be undone, always beside the button that sends it. */
+.send { display: flex; flex-direction: column; gap: .75rem; }
 
 /* Sent: Done keeps a full tap target beside View transaction, or takes its own row on a 320px phone. */
 .sent { flex-wrap: wrap; }

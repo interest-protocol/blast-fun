@@ -137,13 +137,13 @@
     width: 100%;
     border-radius: var(--rd-f);
     max-height: calc(var(--sheet-viewport-height, 100dvh) * .92);
-    /* The pull bar and its room, then the head. */
-    --sheet-top: calc(1.5rem + 0.25rem);
+    /* The pull bar and its room, then the head: both where the kit's sheet has them (`KitSheet.module.css`). */
+    --sheet-top: 1.5rem;
     padding: var(--sheet-top) var(--sheet-px) 1rem;
   }
   .sheet.hasCta { padding-bottom: 0; }
   /* OA-31 (the gate's version 5): the grabber, the sign a phone sheet can be pulled down (`sheet-gesture.ts`). */
-  .sheet::before { content: ""; position: absolute; z-index: 3; top: 0.4375rem; left: 50%; width: 2.25rem; height: 0.3125rem; margin-left: -1.125rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--muted) 45%, transparent); pointer-events: none; }
+  .sheet::before { content: ""; position: absolute; z-index: 3; top: 0.5rem; left: 50%; width: 2.25rem; height: 0.3125rem; margin-left: -1.125rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--muted) 45%, transparent); pointer-events: none; }
   /* While it is held, nothing under the finger gets selected. */
   .sheet[data-dragging] { -webkit-user-select: none; user-select: none; }
   .cta, .dock { padding-bottom: 1rem; }

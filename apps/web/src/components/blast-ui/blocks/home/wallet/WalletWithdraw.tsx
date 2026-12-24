@@ -273,10 +273,12 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
-      <div className="ws-go">
-        <MainAction {...view.action} id={ACTION_ID} />
-        {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+      <div className={styles.send} data-ws-dock="">
+        <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
+        <div className="ws-go">
+          <MainAction {...view.action} id={ACTION_ID} />
+          {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+        </div>
       </div>
     </>
   );
