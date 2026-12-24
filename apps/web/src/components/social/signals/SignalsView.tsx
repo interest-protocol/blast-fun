@@ -61,8 +61,8 @@ export type SignalsViewProps = Readonly<{
   onShow: () => void;
   /** Whether older weeks can be read. */
   hasOlder: boolean;
-  /** The opened group's older rows. */
-  older: Readonly<{ more: () => unknown; reading: "idle" | "busy" | "failed" }> | null;
+  /** What brings more rows of the opened group. Null when that was all; `opening` while the page finds out. */
+  older: Readonly<{ more: () => unknown; reading: "idle" | "busy" | "failed" }> | "opening" | null;
   message?: string;
   onRetry: () => unknown;
   signIn?: ReactNode;
@@ -184,8 +184,9 @@ function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<
     if (!days.has(day)) days.set(day, key);
   }
   const rest = rows.length ? missing : null;
+  const more = older === "opening" ? null : older;
   return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]} pending={pending}
-    end={rest || older ? <>{rest}{older ? <MoreButton failed={older.reading === "failed"} loading={older.reading === "busy"} onMore={older.more} /> : null}</> : undefined}
+    end={rest || more ? <>{rest}{more ? <MoreButton failed={more.reading === "failed"} loading={more.reading === "busy"} onMore={more.more} /> : null}</> : undefined}
     row={row => <>{days.get(dayOf(row.at, now)) === row.key ? <ListDay>{dayOf(row.at, now)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
 }
 
@@ -259,7 +260,7 @@ function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim,
   return <>
     {doing ? <div className={styles.opened}><DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /></div> : null}
     {group === "moves" ? <Heading title={SIGNAL_GROUPS.moves} /> : null}
-    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} missing={group === "you" ? missingOf(you, onRetryYou) : null} now={now} older={older} pending={group === "you" && you === "loading"} section={section} />}
+    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} missing={group === "you" ? missingOf(you, onRetryYou) : null} now={now} older={older} pending={(group === "you" && you === "loading") || (older === "opening" && !section.rows.length)} section={section} />}
   </>;
 }
 

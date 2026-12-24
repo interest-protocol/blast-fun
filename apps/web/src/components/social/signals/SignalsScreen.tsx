@@ -35,6 +35,7 @@ import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./Signals
 import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
 import { NO_WALLET, useOwnSignals } from "./use-own-signals.ts";
 import { stillNew, useSeenPage } from "./use-seen-page.ts";
+import { useOlderSignals } from "./use-older-signals.ts";
 import { useSignalPages } from "./use-signal-pages.ts";
 
 /** Rows an opened group shows at first, and more on each press. */
@@ -133,10 +134,11 @@ function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToD
   return { shown: hidden ? shown.map(maskedToDo) : shown, later: live.filter(({ key }) => !known.has(key)) };
 }
 
-/** What more of an opened group is: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
-function nextRows(here: boolean, { hasMore, more }: Pick<ReturnType<typeof useSignalPages>, "hasMore" | "more">, wanted: (item: SignalItem) => boolean): (() => Promise<boolean>) | null {
-  if (here) return async () => true;
-  return hasMore ? () => more(wanted) : null;
+/** What brings more of an opened group: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
+function nextRows(here: boolean, { hasMore, more, opening, reading }: ReturnType<typeof useOlderSignals>, wanted: (item: SignalItem) => boolean, grow: () => void): SignalsViewProps["older"] {
+  if (here) return { more: grow, reading: "idle" };
+  if (opening) return "opening";
+  return hasMore ? { more: () => { grow(); return more(wanted); }, reading } : null;
 }
 
 /** Everything worth a press now, and what of it the page opens with. */
@@ -306,7 +308,8 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
 
   const filters = useFilters(`signals:${accountId ?? ""}`);
   const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.still);
-  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, news } = picked(filters, first, you, live, pages.olderItems);
+  const older = useOlderSignals({ accountId: accountId ?? "", kind: filters.choice.kind, cursor: pages.cursor, fresh: pages.fresh !== null, getAccessToken: viewer.getAccessToken ?? noToken });
+  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, news } = picked(filters, first, you, live, older.items);
   useSeenPage(accountId, pages.fresh, news, { whole, unseen });
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
@@ -322,19 +325,17 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
 
   const { act, bolt, runner } = useRowActions({ claims, market, now });
 
-  const moreRows = nextRows(groups.some(({ total }) => total > limit), pages, item => signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0));
-
   return <>
     <SignalsView
       act={act}
       allClaims={claimRows.some(({ key }) => !first.todo.some(shown => shown.key === key)) ? CLAIMS_PATH : null}
       buy={bolt}
-      hasOlder={pages.hasMore}
+      hasOlder={pages.cursor !== null}
       kind={kind}
       message={pages.message}
       mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
       now={now}
-      older={moreRows && { more: () => { grow(); return moreRows(); }, reading: pages.reading }}
+      older={nextRows(groups.some(({ total }) => total > limit), older, item => signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0), grow)}
       onKind={next => choose({ kind: next })}
       onPerson={next => choose({ person: next })}
       onRetry={account ? pages.retry : refresh}
@@ -349,7 +350,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       todo={todo.map(row => withSale(row, soldBy))}
       waiting={opened ? waitingFor(kind, waiting, later) : 0}
       you={who ? null : you}
-      week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
+      week={who ? personWeek(uniqueItems([...live, ...older.items]), who, now) : null}
     />
     {runner}
   </>;
