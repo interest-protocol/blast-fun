@@ -4,6 +4,7 @@ import { use } from "react";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { OwnTradeHistory } from "#web/components/charts/kline/chart-coin.ts";
@@ -978,6 +979,44 @@ test("coins with counted holders have a list and a map, and the others no Holder
     ["V1", true],
     ["uncounted", false],
   ]);
+});
+
+// Fails if a coin whose holders are being counted says that nobody holds it, in the list or on the map, or if the
+// page needs a reload to show the finished count.
+test("a coin whose holders are being counted says so, until the count is in", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const coin = poolCoin("BELL");
+  const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, average_entry_usd: null, why: null };
+  let holders: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now() } })
+    : Response.json({}, { status: 404 }));
+  const timers: (() => void)[] = [];
+  const setTimer = globalThis.setInterval;
+  t.mock.method(globalThis, "setInterval", ((run: () => void, ms: number) => { timers.push(run); return setTimer(run, ms); }) as typeof setInterval);
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const press = async (button: HTMLButtonElement | undefined | null) => {
+    await act(async () => button!.click());
+    await act(async () => settleQueries(client));
+  };
+  const view = (name: string) => press([...container.querySelectorAll<HTMLButtonElement>('[aria-label="Holders view"] button')].find((button) => button.textContent === name));
+  const text = (part: string) => container.querySelector(part)?.textContent ?? "";
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
+  await press(container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]'));
+  assert.match(text("[data-holders-list]"), /Still counting this coin’s holders/);
+  await view("Map");
+  assert.equal(text("[data-holders-map]"), "Still counting this coin’s holders");
+  await view("List");
+  holders = [holder];
+  await act(async () => { for (const run of timers) run(); await settleQueries(client); });
+  assert.doesNotMatch(text("[data-holders-list]"), /Still counting/);
+  assert.match(text("[data-holders-list]"), /0xabab/);
 });
 
 for (const symbol of ["BROOK", "BELL"]) {

@@ -5,7 +5,7 @@ import { holderAddress } from "./holder-address.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
-import { compactBalance, holderShare } from "./holders-tape.ts";
+import { compactBalance, COUNTING_HOLDERS, holderShare } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
@@ -78,7 +78,7 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
 function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed, counting }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
-  if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>Counting holders. This can take a few minutes.</p></>;
+  if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>{COUNTING_HOLDERS}.</p></>;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
