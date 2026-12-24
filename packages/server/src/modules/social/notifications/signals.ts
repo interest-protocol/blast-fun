@@ -38,12 +38,12 @@ const WINDOW_MS = SIGNALS_WINDOW_DAYS * 86_400_000;
  */
 const SCAN = 2_000;
 
-/** The list a notification's signal is on (`SIGNAL_LISTS`). */
+/** The list a notification's signal is on (`SIGNAL_LISTS`). A payout first: it alone has neither coin nor sale, so no other list's key can be missing. */
 const LIST = (row: string) => `CASE
+        WHEN ${row}.kind = 'referral_paid' THEN 'payout'
         WHEN ${row}.kind = 'follow' AND ${COIN_ROW(row)} AND ${row}.data->>'action' IS NULL THEN CASE WHEN ${row}.data->>'side' = 'sell' THEN 'sell' ELSE 'buy' END
         WHEN ${row}.launch_id IS NOT NULL AND (${row}.kind IN ('fill', 'graduated') OR ${row}.data->>'action' = 'launch') THEN 'bonding'
         WHEN ${row}.presale_id IS NOT NULL AND NOT ${COIN_ROW(row)} THEN 'presale'
-        WHEN ${row}.kind = 'referral_paid' THEN 'payout'
         ELSE 'move'
       END`;
 /** A trade's dollars; null when they are unknown. */
@@ -117,16 +117,18 @@ const TOLD_PLACE = (row: string) => `string_to_array(substr(${row}.entry_id, 3),
 const COINS = "($4::boolean OR n.launch_id IS NULL)";
 const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))";
 
+/** With `$6` bonding or presale: each coin's or sale's newest row of that list. Read once, for the page's start and its end. */
+const NEWEST = `newest AS MATERIALIZED (
+    SELECT DISTINCT ON (n.launch_id, n.presale_id) n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${LIST("n")} = $6
+    ORDER BY n.launch_id, n.presale_id, n.occurred_at_ms DESC, n.notification_id DESC)`;
 /**
  * With a list (`$6`), the rows that bring it one the pages before do not have: a trade that is worth showing by itself,
  * and of a coin's bonding or a sale only the newest, since the page shows each of those once. Trades that are worth a
- * row only together are on a page another one opens.
+ * row only together show on a page that another one opens, and are not offered by themselves.
  */
 const OPENS = `($6::text IS NULL OR ${LIST("n")} = $6 AND CASE
     WHEN $6 IN ('buy', 'sell') THEN coalesce(${USD("n")} >= ${SIGNAL_MIN_USD}, true)
-    WHEN $6 IN ('bonding', 'presale') THEN n.notification_id IN (
-      SELECT DISTINCT ON (n.launch_id, n.presale_id) n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${LIST("n")} = $6
-      ORDER BY n.launch_id, n.presale_id, n.occurred_at_ms DESC, n.notification_id DESC)
+    WHEN $6 IN ('bonding', 'presale') THEN n.notification_id IN (SELECT newest.notification_id FROM newest)
     ELSE true
   END)`;
 
@@ -136,7 +138,7 @@ const OPENS = `($6::text IS NULL OR ${LIST("n")} = $6 AND CASE
  * the account may see, so neither the page nor its cursor tells of a hidden one.
  * Like the bell, it calls nothing older than `SIGNALS_WINDOW_DAYS` new.
  */
-const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
+const PAGE_SQL = `SELECT page.* FROM (WITH ${NEWEST}, ${signalRows(`
     SELECT ${COLUMNS}, (n.read_at IS NULL AND n.occurred_at_ms > $5::bigint - ${WINDOW_MS}
       AND n.notification_id > CASE WHEN n.launch_id IS NULL THEN ${READ_THROUGH} ELSE ${CURVE_THROUGH} END) AS fresh
     FROM social_notifications n

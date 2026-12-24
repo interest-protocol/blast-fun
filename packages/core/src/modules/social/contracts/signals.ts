@@ -28,8 +28,10 @@ import { socialCountSchema } from "./primitives.ts";
  *
  * With `&list=` the page starts at the newest event before the cursor that
  * gives that list a row the pages before do not have, and `next_cursor` is set
- * only when an older one does. The page still holds the whole window: a
- * bonding row's people are its buys.
+ * only when an older one does. Trades under `SIGNAL_MIN_USD` that are a row only
+ * together show on a page that another one opens, and set no cursor. The page
+ * still holds the whole window: a bonding row's people are its buys, and a coin
+ * of an earlier page can be on it again with an older note.
  *
  * One signal is one row. `new` and the bell (`?signals=1` on the unread and
  * mark-read routes) count rows, never trades.

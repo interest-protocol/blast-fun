@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { isWholeSuiAddressInput, wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { autocommitReader, withTransaction, type TransactionContext } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
@@ -59,7 +59,7 @@ const actionSchema = z.discriminatedUnion("action", [
     /** The coin's coin type, or a presale's id; stored under the key its page reads. */
     coin_key: z.string().max(512).regex(COIN_KEY),
     /** The whole address: a short one would give the name to somebody else. */
-    owner: z.string().trim().refine(isWholeSuiAddressInput),
+    owner: z.string().trim().refine(isWholeSuiAddressInput, { error: ({ input }) => `Owner wallet: ${wholeSuiAddressProblem(String(input))}.` }),
     days: z.number().int().min(1).max(3660).default(COIN_NAME_DEFAULT_DAYS),
     /** Who granted it and why, kept on the row: "0xabc… · partner launch". */
     note: z.string().trim().min(1).max(200),
@@ -155,7 +155,8 @@ async function act(request: Request, pool: Pool): Promise<Response> {
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return invalid("Send a revoke (order id and a note), a refunded (order id and a note), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
+    const owner = parsed.error.issues.find(({ code, path }) => code === "custom" && path[0] === "owner");
+    return invalid(owner?.message ?? "Send a revoke (order id and a note), a refunded (order id and a note), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
   }
   const body = parsed.data;
   const now = new Date();

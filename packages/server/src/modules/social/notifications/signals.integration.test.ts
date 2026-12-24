@@ -5,7 +5,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotificationUnreadNewest } from "@blast/core/modules/social/contracts/notifications.ts";
-import type { SignalList, SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
+import { SIGNAL_LISTS, type SignalList, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -326,6 +326,9 @@ test("read on for one list, a page starts at its next row, and says whether anot
     await notify({ kind: "referral_paid", key: "referral_paid:2026-10", ago: 30 * DAY, data: { month: "2026-10" } });
     await notify({ kind: "fill", key: "near:y", launch: OTHER.launch, ago: 35 * DAY, data: { progress: 80 } });
     await trade({ who: MIRA, side: "sell", usd: null, ago: 45 * DAY });
+    await trade({ who: MIRA, usd: "3", ago: 55 * DAY });
+    await notify({ kind: "fill", key: "fill:x", presale: FIXTURE_PRESALE_ID, ago: 65 * DAY, data: { m: "filled", v: 50 } });
+    await notify({ kind: "follow", key: "vest:x", launch: COIN.launch, actor: MIRA, ago: 75 * DAY, data: { action: "vest" } });
     const { next_cursor: cursor } = await read();
     const sold = await read({ cursor, list: "sell" });
     assert.deepEqual([sold.trades.map((row) => [row.side, row.usd]), sold.next_cursor === null], [[["sell", "5"]], false]);
@@ -335,8 +338,14 @@ test("read on for one list, a page starts at its next row, and says whether anot
     assert.deepEqual([bonding.bonding.map(({ note }) => note.coin?.symbol), bonding.next_cursor], [["SABL"], null]);
     const paid = await read({ cursor, list: "payout" });
     assert.deepEqual([paid.payouts.length, paid.next_cursor], [1, null]);
-    for (const list of ["buy", "presale", "move"] as const) {
-      const none = await read({ cursor, list });
+    const bought = await read({ cursor, list: "buy" });
+    assert.deepEqual([bought.trades.map((row) => [row.side, row.usd]), bought.next_cursor], [[["buy", "3"]], null]);
+    const sale = await read({ cursor, list: "presale" });
+    assert.deepEqual([sale.presales.map((row) => row.note.kind), sale.next_cursor], [["fill"], null]);
+    const moved = await read({ cursor, list: "move" });
+    assert.deepEqual([moved.moves.map((note) => note.title), moved.next_cursor], [["mirachen locked MRDN in vesting"], null]);
+    for (const list of SIGNAL_LISTS) {
+      const none = await read({ cursor: encodeNotificationCursor({ occurredAtMs: NOW - 76 * DAY, id: "1" }), list });
       assert.deepEqual([none.from_ms, none.next_cursor, none.trades], [null, null, []], `no older ${list}`);
     }
     await assert.rejects(read({ cursor, list: "sold" as SignalList }), /invalid_parameter/, "a list the page does not have");

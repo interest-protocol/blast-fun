@@ -1,5 +1,3 @@
-import { normalizeSuiAddress } from "@mysten/sui/utils";
-
 /** A canonical Sui object id or address: `0x` and 64 lowercase hex digits. */
 export const SUI_OBJECT_ID_SOURCE = "0x[0-9a-f]{64}";
 export const SUI_OBJECT_ID_PATTERN = new RegExp(`^${SUI_OBJECT_ID_SOURCE}$`);
@@ -22,29 +20,27 @@ export function isSuiAddressInput(value: unknown): value is string {
 
 /** Typed input that spells a whole Sui address, `0x` and 64 hex digits in either case, trimmed, before it is normalized. */
 export function isWholeSuiAddressInput(value: string): boolean {
-  return /^0x[0-9a-f]{64}$/i.test(value.trim());
+  return wholeSuiAddressProblem(value) === null;
 }
 
-/**
- * The most digits Sui's own addresses have after their leading zeros: 0x2, 0x403, 0xdee9. A wallet shown
- * as 0x7a3f…0b3d and copied without its dots has eight, so this stays below that.
- */
-const SYSTEM_DIGITS = 4;
-
-export type SuiAddressReading =
-  | Readonly<{ kind: "wallet" | "system"; address: string }>
-  | Readonly<{ kind: "missing"; count: number }>
-  | Readonly<{ kind: "other" }>;
+export const NOT_AN_ADDRESS = "Not a Sui address";
 
 /**
- * Reads a typed or pasted address. Only a system address may be short, and is written out with its zeros.
- * Anything longer that is not whole is a wallet address that lost characters: filling it up would name a
- * stranger's wallet, so it comes back as what is missing and never as an address.
+ * Why typed or pasted text is no whole Sui address, for the person who sent it; null when it is one. A wallet that
+ * lost characters is never filled up with zeros: that would name a stranger's wallet.
  */
-export function readSuiAddress(value: string): SuiAddressReading {
-  const digits = /^0x([0-9a-f]{1,64})$/i.exec(value.trim())?.[1];
-  if (digits === undefined) return { kind: "other" };
-  if (digits.replace(/^0+/, "").length <= SYSTEM_DIGITS) return { kind: "system", address: normalizeSuiAddress(digits) };
-  if (digits.length < 64) return { kind: "missing", count: 64 - digits.length };
-  return { kind: "wallet", address: normalizeSuiAddress(digits) };
+export function wholeSuiAddressProblem(value: string): string | null {
+  const text = value.trim();
+  const digits = /^0x([0-9a-f]{1,64})$/i.exec(text)?.[1];
+  if (digits === undefined) return unreadableProblem(text);
+  const missing = 64 - digits.length;
+  if (missing === 0) return null;
+  // Never which one to add: a zero in front of an address that lost its last character is a stranger's wallet too.
+  return missing === 1 ? "1 character missing. Copy the full address again" : `${missing} characters missing`;
+}
+
+function unreadableProblem(text: string): string {
+  if (/^[0-9a-f]{64}$/i.test(text)) return "Add 0x in front";
+  if (/^0x[0-9a-f]+(?:…|\.{2,3})[0-9a-f]+$/i.test(text)) return "Paste the full address, not the short one";
+  return NOT_AN_ADDRESS;
 }
