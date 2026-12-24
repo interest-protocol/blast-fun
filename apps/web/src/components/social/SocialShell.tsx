@@ -62,6 +62,7 @@ import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
+import { AfterBuy } from "./theses/AfterBuy.tsx";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
@@ -93,7 +94,7 @@ const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
-  return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
+  return <ToastProvider afterBuy={AfterBuy}><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {

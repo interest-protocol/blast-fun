@@ -6,8 +6,12 @@ import type { ThesisCard, ThesisFeed, ThesisPosted, ThesisTurn } from "@blast/co
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { healsByItself } from "#web/lib/query/client.ts";
+import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { coinLink } from "#web/lib/coin-link.ts";
+import { copyText } from "#web/lib/copy-text.ts";
+import { readBoughtName } from "../coin-names/coin-names-client.ts";
 import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportWhyFailureMessage } from "../post/why-client.ts";
 import type { SocialApiOptions } from "../social-api.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
@@ -61,10 +65,10 @@ function usePostedThesis(scope: string): ThesisCard | undefined {
 }
 
 /**
- * Whether the signed-in viewer may post now: null until it is known, else when their next turn comes, or `open`. Read
- * once a visit; each post writes the next one, and the clock opens it.
+ * Whether the signed-in viewer may post now, or when they next may: undefined until it is known, null when it could not
+ * be read. Read once a visit; each post writes the next one, and the clock opens it.
  */
-export function useThesisTurn(active = true): Readonly<{ open: boolean; nextAtMs: number | null }> | null {
+export function useThesisTurn(active = true): Readonly<{ open: true } | { open: false; nextAtMs: number }> | null | undefined {
   const viewer = useSocialViewer();
   const turn = useQuery<ThesisTurn>({
     queryKey: queryKeys.me.thesisTurn(scopeOf(viewer)),
@@ -75,8 +79,9 @@ export function useThesisTurn(active = true): Readonly<{ open: boolean; nextAtMs
   }, useAppQueryClient());
   const next = turn.data?.next_at_ms ?? null;
   const clock = useBoundaryClock(next, turn.dataUpdatedAt);
-  if (!viewer.signedIn || !turn.data) return null;
-  return next === null || next <= clock ? { open: true, nextAtMs: null } : { open: false, nextAtMs: next };
+  if (!viewer.signedIn || hasFailed(turn)) return null;
+  if (!turn.data) return undefined;
+  return next === null || next <= clock ? { open: true } : { open: false, nextAtMs: next };
 }
 
 /** What a post, or a refusal that names the next turn, changes for every place that shows theses. */
@@ -118,10 +123,10 @@ export function useThesisActions() {
     toast(await write({ getAccessToken }).finally(() => { busy.current = false; }));
   }, [getAccessToken, toast]);
   return useMemo(() => ({
-    /** Copies a link to the page; a blocked clipboard shows it to copy by hand. */
-    share: (path: string) => {
-      const link = `${window.location.origin}${path}`;
-      return navigator.clipboard.writeText(link).then(() => true, () => { toast(link); return false; });
+    /** Copies the link of the thesis's coin, by the name bought for it when it has one; a blocked clipboard shows it to copy by hand. */
+    share: (coin: ThesisCard["coin"], page: string) => {
+      const link = readBoughtName(client, coin.presale_id ?? coin.coin_type).then((name) => coinLink(name, page));
+      return copyText(link).then(() => true, async () => { toast(await link); return false; });
     },
     remove: (thesisId: string) => void run(async (options) => {
       const result = await deleteThesis(options, thesisId).catch(() => ({ status: "error" }) as const);

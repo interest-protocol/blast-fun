@@ -41,7 +41,7 @@ export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
     <PostedThesis thesis={postedThesisView(card, figures, nowMs)} {...thesisAuthor(author)} coin={coin} press={press} buy={buy}
       actions={<>
         <RocketButton count={likes} entryId={thesisEntryId(id)} />
-        <ThesisActions onCopyLink={() => share(thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />
+        <ThesisActions onCopyLink={() => share(card.coin, thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />
       </>} />
   );
 }

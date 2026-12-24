@@ -11,8 +11,8 @@ import { STANCE_LABELS, stanceTone } from "#web/components/blast-ui/blocks/coin/
 import { ThesisList, ThesisPost, ThesisTag } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
-import { OlderTheses } from "#web/components/social/bonding/ListedTheses.tsx";
-import { TradingCoinTheses } from "#web/components/social/bonding/PoolActivity.tsx";
+import { OlderTheses } from "#web/components/social/theses/ThesisPages.tsx";
+import { TradingCoinTheses } from "#web/components/social/theses/CoinTheses.tsx";
 import { thesisAuthor, walletAuthor } from "#web/components/social/theses/thesis-author.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

@@ -2,45 +2,41 @@
 
 import { useContext, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
+import { localTime } from "@blast/core/web/format.ts";
+import { COIN_THESIS_REFUSAL_COPY, type CoinThesisEligibility, type CoinThesisRefusal, type CoinThesisStamp, type ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
 import { personName } from "@blast/core/lib/format.ts";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { PositionStamp, type StampLive } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
 import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
-import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
-import { factsOf } from "./thesis-facts.tsx";
-import { HOLDS_NOW, positionOf, refusalCopy, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
-import styles from "./ListedThesisPost.module.css";
+import { postFailureMessage } from "./post-failure.ts";
+import { fetchThesisEligibility, postThesis } from "./thesis-client.ts";
+import { useThesisTurn, useThesisWritten } from "./use-theses.ts";
+import styles from "./ThesisWriter.module.css";
 
 const signedOut = async () => null;
 /** How long the position a thesis would carry stays fresh, and how often wallets still syncing are asked again. */
 const ELIGIBILITY_MS = 30_000;
 
-type Props = Readonly<{ coinType: string; symbol: string; onPosted: (thesis: CoinThesis) => void }>;
+type Props = Readonly<{ coinType: string; symbol: string }>;
 
 /**
- * A listed coin's thesis box, mounted only once its theses have loaded. A visitor gets the sign-in action; a signed-in
- * viewer the box with the position their thesis will carry, or what stops them. Nothing when the server won't say.
+ * A coin's thesis box, mounted only once its theses have loaded. A visitor gets the sign-in action; a signed-in viewer
+ * the box with what people will see of their position, or what stops them. Nothing when the server won't say.
  */
-export function ListedThesisPost(props: Props) {
+export function ThesisWriter(props: Props) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   if (viewer.signingOut) return <EmptyBox />;
@@ -49,12 +45,14 @@ export function ListedThesisPost(props: Props) {
   return <SignedInBox key={viewer.sessionIdentity} {...props} />;
 }
 
-function SignedInBox({ coinType, symbol, onPosted }: Props) {
+function SignedInBox({ coinType, symbol }: Props) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? signedOut;
   // Kept here, so a draft outlives a reading that says the wallets are syncing.
   const [text, setText] = useState("");
+  const turn = useThesisTurn();
+  const written = useThesisWritten();
   const eligibilityKey = queryKeys.me.thesisEligibility(viewer.sessionIdentity ?? viewer.callsign ?? "", coinType);
   const eligibility = useQuery({
     queryKey: eligibilityKey,
@@ -65,16 +63,21 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
   }, client);
   // Once its retries ran out the box waits empty, through each recheck, rather than shimmer on.
   if (eligibility.isPending) return eligibility.isFetchedAfterMount ? <EmptyBox /> : <BoxSkeleton />;
+  if (turn === undefined) return <BoxSkeleton />;
   const refusal = refusalOf(eligibility.data, eligibility.error);
   if (refusal) return <ClosedBox symbol={symbol}><Refusal reason={refusal} symbol={symbol} /></ClosedBox>;
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
   if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
+  if (turn && !turn.open) return <ClosedBox symbol={symbol}><p className={styles.note} role="status">{`Your next thesis opens at ${localTime(turn.nextAtMs)}`}</p></ClosedBox>;
   return (
-    <Composer coinType={coinType} position={positionOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText}
-      post={(body) => postCoinThesis({ getAccessToken }, coinType, body)}
-      onPosted={(thesis) => { setText(""); onPosted(thesis); }}
-      // Either answer is newer than the position the box shows.
-      onAnswered={() => void client.invalidateQueries({ queryKey: eligibilityKey })} />
+    <Composer shows={showsOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText}
+      post={(body) => postThesis({ getAccessToken }, coinType, body)}
+      onPosted={(posted) => { setText(""); written.posted(posted); }}
+      onRefused={(code) => {
+        if (code === "thesis_limit") written.limited();
+        // The answer is newer than the one that opened the box.
+        if (code === "not_eligible" || code === "position_syncing") void client.invalidateQueries({ queryKey: eligibilityKey });
+      }} />
   );
 }
 
@@ -82,6 +85,16 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
 function refusalOf(data: CoinThesisEligibility | undefined, error: Error | null): CoinThesisRefusal | null {
   if (data) return data.reason === "holds" || data.reason === "traded" ? null : data.reason;
   return error instanceof QueryRefusal && error.code === "account_required" ? "no_callsign" : null;
+}
+
+/** Why the viewer can't post, naming the coin. */
+export function refusalCopy(reason: CoinThesisRefusal, symbol: string): string {
+  return COIN_THESIS_REFUSAL_COPY[reason].replace("{symbol}", () => `$${symbol}`).replaceAll("'", "’");
+}
+
+/** What people will see of the writer's position. Nobody sees an amount, and wallets kept private show nothing but that a post takes a holder or a past trader. */
+function showsOf(stamp: CoinThesisStamp): string {
+  return stamp.position === "shared" && stamp.balance_atoms !== "0" ? "Shows if you add or sell" : "Shows you hold or traded";
 }
 
 /** What stops them: the fix itself when there is one to press, else one quiet sentence. */
@@ -98,42 +111,37 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
 }
 
 /**
- * The thesis as it will be posted: who writes it and the position it carries, in the posted row's own columns, over
- * the words. What stops the words is on Post; what stopped the post is on the line kept under them.
+ * The thesis as it will be posted: who writes it and what it shows of them, over the words. What stops the words is on
+ * Post; what stopped the post is on the line kept under them.
  */
-function Composer({ coinType, position, symbol, text, onText, post, onPosted, onAnswered }: Readonly<{
-  coinType: string;
-  position: ThesisPosition;
+function Composer({ shows, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
+  shows: string;
   symbol: string;
   text: string;
   onText: (text: string) => void;
-  post: (text: string) => Promise<ApiResult<CoinThesis>>;
-  onPosted: (thesis: CoinThesis) => void;
-  onAnswered: () => void;
+  post: (text: string) => Promise<ApiResult<ThesisPosted>>;
+  onPosted: (posted: ThesisPosted) => void;
+  onRefused: (code: string) => void;
 }>) {
   const [failure, setFailure] = useState<string | null>(null);
-  const client = useAppQueryClient();
-  const write = useMutation({
-    mutationFn: post,
-    onSuccess: (result) => { if (result.status === "ok") void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }); },
-  }, client);
-  const stamp = useId();
+  const write = useMutation({ mutationFn: post }, useAppQueryClient());
+  const position = useId();
   const checked = checkThesis(text);
 
   async function submit() {
     if (!checked.text || write.isPending) return;
     setFailure(null);
     const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
-    if (result.status === "ok" || (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing"))) onAnswered();
     if (result.status === "ok") return onPosted(result.body);
+    if (result.status === "refused") onRefused(result.code);
     setFailure(postFailureMessage(result));
   }
 
   return (
     <form className={styles.box} aria-label="Post a thesis" {...mainActionForm}>
-      <ThesisCard open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
+      <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
         <ThesisField text={text} onText={(next) => { onText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
-          describedBy={stamp} disabled={write.isPending} failure={failure} onSubmit={() => void submit()}
+          describedBy={position} disabled={write.isPending} failure={failure} onSubmit={() => void submit()}
           action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
@@ -157,20 +165,6 @@ function Me() {
   );
 }
 
-/** What a post tells people about a writer whose shared wallets show no position. */
-const SHOWS_HOLDER: StampLive = { text: "Shows you hold or traded" };
-
-/** The position the thesis will carry for good, and under it whatever a post tells people that the figures here don't. */
-function MyStamp({ position, symbol }: Readonly<{ position: ThesisPosition; symbol: string }>) {
-  const { amountsHidden } = useShellPrefs();
-  const label = "Position on your thesis";
-  if (position.kind === "private") return <PositionStamp label={label} figures={stampFigures(position)} live={SHOWS_HOLDER} facts={[]} />;
-  if (position.kind === "none") return <PositionStamp label={label} figures={stampFigures(position)} live={stampLive(position, null) ?? SHOWS_HOLDER} facts={factsOf(position, symbol)} />;
-  if (amountsHidden) return <PositionStamp label={label} figures={{ share: null, value: HIDDEN_AMOUNT }} live={{ text: "Shows your size" }} facts={[]} />;
-  // Quiet in a list, a dust position is the viewer's own here.
-  return <PositionStamp label={label} figures={{ ...stampFigures(position), muted: false }} live={{ ...HOLDS_NOW, tone: "up" }} facts={factsOf(position, symbol)} />;
-}
-
 /** The box when there is nothing to write yet: what goes here, over the one thing to do or to know first. */
 function ClosedBox({ symbol, children }: Readonly<{ symbol: string; children: ReactNode }>) {
   return (
@@ -191,27 +185,8 @@ function BoxSkeleton() {
     <SkeletonRegion className={styles.box} label="Checking your position">
       <ThesisCard open head={<>
         <div className={styles.me}><SkeletonBox className={styles.face} round /><ThesisCardTitle><SkeletonText>Your name</SkeletonText></ThesisCardTitle></div>
-        <SkeletonText>1.2% $4.3K</SkeletonText>
+        <span className={styles.shows}><SkeletonText>Shows if you add or sell</SkeletonText></span>
       </>}><SkeletonText>Why this coin?</SkeletonText></ThesisCard>
     </SkeletonRegion>
   );
-}
-
-/** The refusals a viewer can meet here, each short enough for the line beside Post on a phone. */
-const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
-  ["position_syncing", "Your wallets are syncing."],
-  ["not_eligible", "For holders and past traders."],
-  ["thesis_limit", `${COIN_THESES_PER_ACCOUNT_DAY} theses per 24 hours.`],
-  ["coin_busy", "Busy now. Try again soon."],
-  ["not_found", "Theses are closed here."],
-  ["blocked_term", "One word isn’t allowed."],
-  ["rate_limited", "Too fast. Try again soon."],
-  ["unauthorized", "Sign in again to post."],
-  ...Object.entries(WHY_TEXT_MESSAGES),
-]);
-
-/** The words for a refused or failed post; one nobody expected comes with its code, on the same line. */
-function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  const known = result.status === "refused" ? POST_REFUSALS.get(result.code) : undefined;
-  return known ?? diagnosticMessage(result.status === "refused" || result.httpStatus ? "Couldn’t post. Try again." : "Couldn’t connect. Try again.", result);
 }

@@ -32,6 +32,7 @@ import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { BuyModeBar } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
+import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
