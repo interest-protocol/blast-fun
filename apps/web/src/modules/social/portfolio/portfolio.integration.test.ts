@@ -28,6 +28,7 @@ import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/s
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { periodPnlWithEstimateSchema, pnlReplaySchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
+import { publicReplayReader } from "@blast/server/modules/social/portfolio/public-replay.ts";
 import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfolio/route.ts";
@@ -197,8 +198,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       read: () => Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })),
     };
     const routeDown = createSocialPortfolioRoute({ kit, wallets: accounts, activeWallet, database: () => down, now: () => NOW });
-    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, now: () => NOW });
-    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, now: () => NOW });
+    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, publicReplay: publicReplayReader("profile", () => primary, undefined, () => NOW), now: () => NOW });
+    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, publicReplay: publicReplayReader("profile", () => down), now: () => NOW });
     const request = (headers: Record<string, string>, query = "") =>
       new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
@@ -1052,7 +1053,7 @@ test("live markets exclude test-quoted launches from profiles, wallets, periods 
 });
 
 test("selecting a linked wallet isolates its closed trade from the account total", { skip }, async () => {
-  await withFixture(async ({ admin, getPnl }) => {
+  await withFixture(async ({ admin, getPnl, publicPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1072,7 +1073,9 @@ test("selecting a linked wallet isolates its closed trade from the account total
       assert.equal(body.assets[0].tracked_balance, "0");
       // The card's replay counts the same wallets.
       const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + (wallet ? "&wallet=" + wallet : "");
-      const { points, trades } = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
+      const owners = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
+      const { points, trades } = owners;
+      if (!wallet) assert.deepEqual(await (await publicPnl("kai", "?" + replay)).json(), owners, "a visitor's card plays what the owner's does");
       assert.deepEqual([points.at(-1)!.pnl_usd, trades.length], [Number(expected), wallet ? 2 : 4]);
       for (const bad of ["&trade=open", "&range=1w&replay=1w"]) assert.equal((await getPnl({ authorization: KAI }, "?" + replay + bad)).status, 400);
     }

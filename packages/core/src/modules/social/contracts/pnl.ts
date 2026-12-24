@@ -109,11 +109,11 @@ export const periodPnlWithEstimateSchema = periodPnlSchema.extend({ estimate: pe
 export type PeriodPnlEstimate = z.infer<typeof periodPnlEstimateSchema>;
 
 /**
- * Owner-only. `?replay=1w|1m|all` or `?replay=coin&coin=<type>`: what the PnL card replays. The
- * portfolio line is trading PnL since the range opened; a coin's line is its USD market cap from the
- * first buy to the last sale (or now). Display only: values are JSON numbers, never accounting, and the
- * card ends on the exact PnL figures. A null value is a cut Blast could not price. `wallet=<linked wallet>` replays
- * that wallet alone.
+ * `?replay=1w|1m|all` or `?replay=coin&coin=<type>`: what the PnL card replays, on the owner's `/me/pnl` and, for
+ * anyone, on `/profiles/{callsign}/pnl` (all its wallets) and `/wallets/{address}`. The portfolio line is trading PnL
+ * since the range opened; a coin's line is its USD market cap from the first buy to the last sale (or now). Display
+ * only: values are JSON numbers, never accounting, and the card ends on the exact PnL figures. A null value is a cut
+ * Blast could not price. On `/me/pnl`, `wallet=<linked wallet>` replays that wallet alone.
  *
  * `trade` picks which of a coin's trades: `all` since launch, the `open` position, or the last one sold out (`closed`).
  * Only then does each point say what the position had made (`pnl_usd`).

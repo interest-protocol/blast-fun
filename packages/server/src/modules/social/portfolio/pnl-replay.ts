@@ -7,7 +7,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { rollingPriceAtSql } from "../prices/price-at.ts";
 import { costBasisBook, usdOf, type CostBasisLedger, type CoinLedgerState } from "./cost-basis.ts";
 import { readPnlBook, type PnlAssetMetadata } from "./pnl.ts";
-import { readWalletHoldings } from "./wallet-holdings.ts";
+import { readWalletHoldings, type readChainHoldings } from "./wallet-holdings.ts";
 
 /**
  * The PnL card's replay: a line to draw and the trades to land on it. Display only: the card ends on
@@ -235,8 +235,8 @@ export async function coinReplay(db: ReadableDatabase, ledger: CostBasisLedger, 
 export type ReplayRequest = Readonly<{ range: PnlReplayRange } | { coin: string; trade?: CoinTrade }>;
 
 export async function readPnlReplay(db: ReadableDatabase, addresses: readonly string[], now: number,
-  request: ReplayRequest, liveMarkets = false): Promise<PnlReplay> {
-  const wallet = await readWalletHoldings(db, addresses);
+  request: ReplayRequest, liveMarkets = false, readHoldings: typeof readChainHoldings = readWalletHoldings): Promise<PnlReplay> {
+  const wallet = await readHoldings(db, addresses);
   const { ledger, metadata: assets } = await readPnlBook(db, addresses, wallet, liveMarkets);
   if (!("coin" in request)) return portfolioReplay(db, ledger, assets, now, request.range);
   const price = wallet.holdings.find(holding => holding.coin_type === request.coin)?.price;

@@ -8,6 +8,7 @@ import { readPublicPortfolioOwner } from "@blast/server/modules/social/portfolio
 import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { readPeriodPnl } from "./pnl-period.ts";
 import { readPnlReplay, type ReplayRequest } from "./pnl-replay.ts";
+import type { PublicReplayReader } from "./public-replay.ts";
 import { PNL_REPLAY_RANGES, PNL_REPLAY_TRADES } from "@blast/core/modules/social/contracts/pnl.ts";
 import { readLifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
 
@@ -16,11 +17,13 @@ export type SocialPnlDependencies = Readonly<{
   wallets: SocialAccountWalletLister;
   /** Primary: the owner and public profile use the same indexed wallet history. */
   database: () => ReadableDatabase;
+  /** The replica: a card on a profile, for anyone. */
+  publicReplay: PublicReplayReader;
   now?: () => number;
 }>;
 
 /** `replay=1w|1m|all` for the portfolio or `replay=coin&coin=<type>`, with `trade=all|open|closed` for one of its positions. */
-function replayRequest(params: URLSearchParams): ReplayRequest {
+export function replayRequest(params: URLSearchParams): ReplayRequest {
   const replay = params.get("replay");
   const range = PNL_REPLAY_RANGES.find(value => value === replay);
   const coin = params.get("coin");
@@ -43,7 +46,7 @@ export function livePnlMarkets(params: URLSearchParams) {
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: "markets" } });
 }
 
-export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }: SocialPnlDependencies) {
+export function createSocialPnlRoutes({ kit, wallets, database, publicReplay, now = Date.now }: SocialPnlDependencies) {
   return Object.freeze({
     GET: kit.route(
       { name: "GET /api/social/me/pnl", auth: "account", account: "required", bucket: "social_read", cache: "private" },
@@ -84,8 +87,10 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
         const owner = await readPublicPortfolioOwner(database(), callsign);
         if (!owner) throw new SocialRouteError("not_found");
         if (owner.private || !owner.portfolio_public) throw new SocialRouteError("portfolio_private");
-        const live = livePnlMarkets(new URL(context.request.url).searchParams);
-        return context.json(await readLifetimePnl(database(), await wallets.wallets(owner.account_id), now(), "summary", live));
+        const params = new URL(context.request.url).searchParams;
+        const linked = await wallets.wallets(owner.account_id);
+        if (params.has("replay")) return context.json(await publicReplay(linked.map(wallet => wallet.address), params));
+        return context.json(await readLifetimePnl(database(), linked, now(), "summary", livePnlMarkets(params)));
       },
     ),
   });
