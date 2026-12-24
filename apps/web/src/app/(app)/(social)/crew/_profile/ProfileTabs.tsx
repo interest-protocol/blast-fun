@@ -58,7 +58,7 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
   const { selected, addresses } = wallets;
   const trade = own ? { portfolio, shown: !selected || selected === portfolio?.address, several: !selected && addresses.length > 1 } : undefined;
   return <ActivityTabs section={section} select={select} orders={own}>
-    {section === "positions" ? <ProfilePositions callsign={callsign} hidden={hidden} read={read} trade={trade} wallet={!!selected} /> : null}
+    {section === "positions" ? <ProfilePositions callsign={callsign} hidden={hidden} read={read} trade={trade} wallet={selected || undefined} /> : null}
     {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} withheld={read.withheld} /> : null}
     {section === "theses" ? <ProfileTheses callsign={loading ? null : callsign} /> : null}
     {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} withheld={read.withheld} /> : null}

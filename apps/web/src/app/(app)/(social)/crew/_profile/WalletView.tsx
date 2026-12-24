@@ -77,7 +77,7 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
   const pnl = wallet?.pnl ?? period.interval?.pnl;
   const scope: ProfileWallets = { addresses: [address], selected: "", choose: () => {}, scope: [address], pending: false, failed: false, retry };
   return <div className={styles.overview} hidden={!!receipts && !hydrated} data-wallet-preview={receipts ? "" : undefined}>
-    <ProfileRecordCard hidden={hidden} period={period} pnl={read.pnl} retry={retry} wallet worth={read.worth} />
+    <ProfileRecordCard hidden={hidden} period={period} pnl={read.pnl} retry={retry} worth={read.worth} />
     <ActivityTabs section={section} select={select}>
       {section === "positions" ? <ProfilePositions hidden={hidden} read={read} /> : null}
       {section === "trades" ? hidden ? <TradesFrame empty={AMOUNTS_HIDDEN} />

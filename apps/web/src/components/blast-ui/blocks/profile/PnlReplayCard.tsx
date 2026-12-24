@@ -61,7 +61,6 @@ function Footer({ replay, frame }: FrameProps) {
 function Header({ replay, frame }: FrameProps) {
   const clip = useId();
   const label = replay.coin ? "$" + replay.coin.symbol.replace(/^\$/, "") : "Portfolio";
-  const status = replay.kind === "trade" ? replay.status + " position" : replay.status;
   const showStatus = !replay.sale || frame.x === 1;
   return <g>
     {replay.coin && <>
@@ -72,7 +71,7 @@ function Header({ replay, frame }: FrameProps) {
       </> : <text x="39" y="45" fontSize="16" fontWeight="800" textAnchor="middle">{[...label.slice(1)][0]?.toUpperCase()}</text>}
     </>}
     <text x={replay.coin ? 65 : 22} y="46" fontSize={fitText(label, 150, 21)} fontWeight="800" letterSpacing="-.035em">{label}</text>
-    {showStatus && <text x="338" y="44" fontSize="13" fontWeight="700" fill={pnlPaint.subtle} textAnchor="end">{status}</text>}
+    {showStatus && <text x="338" y="44" fontSize="13" fontWeight="700" fill={pnlPaint.subtle} textAnchor="end">{replay.status}</text>}
   </g>;
 }
 
@@ -155,12 +154,12 @@ function Chart({ replay, frame }: FrameProps) {
   </g>;
 }
 
-/** With no known buys, reveal the two actual receipt amounts instead of simulating a trade. */
-function ReceiptBars({ replay, frame }: FrameProps) {
-  if (!replay.sale || frame.x === 0) return null;
-  const { cost, proceeds } = replay.sale;
-  const largest = Math.max(cost, proceeds);
-  return <g>{[cost, proceeds].map((amount, index) => {
+/** With no line to draw, reveal the two actual amounts instead of simulating a trade. */
+function AmountBars({ replay, frame }: FrameProps) {
+  const amounts = replay.sale ? [replay.sale.cost, replay.sale.proceeds] : replay.amounts;
+  if (!amounts || frame.x === 0) return null;
+  const largest = Math.max(...amounts);
+  return <g>{amounts.map((amount, index) => {
     const y = 247 + index * 64;
     const progress = Math.max(0, Math.min(1, frame.x * 2 - index));
     const [label, value] = replay.facts[index]!;
@@ -255,7 +254,7 @@ export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: 
     <rect width={REPLAY_W} height={REPLAY_H} fill={pnlPaint.canvas} />
     <Header replay={replay} frame={frame} />
     <Figures replay={replay} frame={frame} />
-    {charted ? <Chart replay={replay} frame={frame} /> : <ReceiptBars replay={replay} frame={frame} />}
+    {charted ? <Chart replay={replay} frame={frame} /> : <AmountBars replay={replay} frame={frame} />}
     <Footer replay={replay} frame={frame} />
   </svg>;
 }

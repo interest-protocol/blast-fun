@@ -113,7 +113,7 @@ test("coin identity survives export, including closed positions and unavailable 
 
 test("a wallet coin card names the public address and selected period on both surfaces", () => {
   const asset = PROFILE_PNL.assets[0]!;
-  const wallet = { ...card, address: "0xaaaa…bbbb", wallet: true, asset, figures: asset, days: 30 as const, period: "Since launch" as const };
+  const wallet = { ...card, address: "0xaaaa…bbbb", wallet: "0xaaaa", asset, figures: asset, days: 30 as const, period: "Since launch" as const };
   const svg = pnlCardSvg(wallet);
   assert.match(svg, />30D</);
   assert.match(svg, />0xaaaa…bbbb</);

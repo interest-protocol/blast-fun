@@ -13,8 +13,8 @@ export type PnlCard = Readonly<{
   address?: string;
   avatar?: string | null;
   figures: PnlFigures;
-  /** One wallet's result, rather than the account's across its linked wallets. */
-  wallet?: boolean;
+  /** One wallet's result, by its address, rather than the account's across its linked wallets. */
+  wallet?: string;
   days?: 7 | 30;
   values?: readonly number[];
   period?: "Open trade" | "Last closed trade" | "Since launch";

@@ -100,7 +100,7 @@ function returnText({ value, slice, approximate, waiting }: ReturnType<typeof re
  * The card for the figure the record shows, never another number (owner rule, 2026-12-18): an approximate total
  * reads "≈" on the card too, with the badge's own words ("Skips BCAT, NPCS and 4 more") on it. No total, no card.
  */
-function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet: boolean): PnlCard | null {
+function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet?: string): PnlCard | null {
   if (!figures || !canCreatePnlCard(figures)) return null;
   const note = approximate ? cardSkipNote(excluded) : undefined;
   if (slice) return {
@@ -115,7 +115,7 @@ function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<
   return { callsign, figures, note, wallet, returnText: approximate ? null : portfolioReturn(value) };
 }
 
-function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet: boolean) {
+function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet?: string) {
   if (record.waiting) return cardActionPlaceholder();
   const snapshot = shownCard(record, callsign, wallet);
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
@@ -211,7 +211,7 @@ const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted."
  * How much money this person made, first and largest, for one wallet or all of them. The card is
  * always here and always one height: no trades reads $0.00, so nothing under it moves.
  */
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet = false, withheld = false }: Readonly<{
+export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet, withheld = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: RecordPeriod;
@@ -224,8 +224,8 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
   retry?: () => void;
   /** What the same wallets hold now ("$3.75"); null while unknown. */
   worth?: string | null;
-  /** One wallet's record, rather than an account's across its linked wallets. */
-  wallet?: boolean;
+  /** One wallet's record, by its address, rather than an account's across its linked wallets. */
+  wallet?: string;
   /** This account does not share its results. */
   withheld?: boolean;
 }>) {

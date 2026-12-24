@@ -20,12 +20,50 @@ const { createRoot } = await import("react-dom/client");
 const { default: PnlCardSheet } = await import("./PnlCardSheet");
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 
-test("closing a card finishes the sheet exit and restores the opener, including after a render failure", async (t) => {
+/** Answers every read of the page, and hands back what was asked. */
+function answer(t: TestContext, read: () => Response) {
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => { paths.push(String(path)); return read(); });
+  return paths;
+}
+/** An account whose trades leave no line to draw keeps the still card. */
+const noLine = () => Response.json({ replay: "portfolio", range: "all", coin_type: null, start_ms: 0, end_ms: 1, points: [], trades: [] });
+function mount(t: TestContext) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
+  return { container, root };
+}
+
+test("a failed read says so with Retry, and the answer plays the position on the card", async t => {
+  const asset = { ...PROFILE_PNL.assets[0]!, open_trade: { invested_usd: "240.00", realized_usd: "0.00" } };
+  let up = false;
+  const paths = answer(t, () => up ? Response.json({
+    replay: "coin", range: null, coin_type: asset.coin_type, start_ms: 0, end_ms: 86_400_000,
+    points: [{ at_ms: 0, value_usd: 10_000, pnl_usd: 0 }, { at_ms: 86_400_000, value_usd: 13_300, pnl_usd: 80 }],
+    trades: [{ at_ms: 0, side: "buy", coin_type: asset.coin_type, symbol: asset.symbol, icon_url: null, usd: 240 }],
+  }) : new Response(null, { status: 503 }));
+  const { container, root } = mount(t);
+  const position = { callsign: "nova", asset, figures: asset, period: "Open trade" as const, returnText: "+33.3%" };
+  await act(async () => root.render(<PnlCardSheet card={position} onClose={() => {}} />));
+  assert.match(container.querySelector('[role="alert"]')!.textContent!, /Your trades could not load\..*Try again/);
+  assert.equal(container.querySelector("a[download]"), null, "no other card stands in for the one that failed");
+  assert.doesNotMatch(container.textContent!, /Creating PnL card/);
+  up = true;
+  await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Try again")!.click());
+  assert.equal(container.querySelector('[role="alert"]'), null);
+  assert.ok(container.querySelector('svg[role="img"][aria-label^="@nova $KSTL PnL"]'));
+  assert.ok(container.querySelector('input[type="range"]'));
+  const [first, second] = paths.map(path => new URL(path, "https://blast.test").searchParams);
+  assert.deepEqual([first!.get("replay"), first!.get("coin"), first!.get("trade"), first!.has("wallet")], ["coin", asset.coin_type, "open", false]);
+  assert.equal(String(first), String(second));
+});
+
+test("closing a card finishes the sheet exit and restores the opener, including after a render failure", async (t) => {
+  answer(t, noLine);
+  const { container, root } = mount(t);
   function Page() {
     const [show, setShow] = useState(false);
     return <><ButtonBase onClick={() => setShow(true)}>Create card</ButtonBase>{show ? <PnlCardSheet card={card} onClose={() => setShow(false)} /> : null}</>;
@@ -102,6 +140,7 @@ test("replay PNG rasterizes the full portrait at download resolution without res
 });
 
 test("sharing and cancellation always use the current card", async (t) => {
+  answer(t, noLine);
   const { decoded, sizes } = recordExports(t);
   Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
   let complete = () => {};
@@ -120,11 +159,7 @@ test("sharing and cancellation always use the current card", async (t) => {
     Reflect.deleteProperty(navigator, "canShare");
     Reflect.deleteProperty(navigator, "share");
   });
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
+  const { container, root } = mount(t);
   await act(async () => root.render(<PnlCardSheet card={card} onClose={() => {}} />));
   const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share")!;
   const status = container.querySelector('[role="status"]')!;
