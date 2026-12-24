@@ -10,8 +10,8 @@ import { IdentityGradient } from "./IdentityGradient";
 import { coinLogoUrl, useCoinImages } from "./coin-images";
 
 /** One image policy and deterministic fallback across every coin surface. */
-export function CoinArtwork({ coinType, fallbackId, initial, network = "mainnet", src, detail, size = 34 }: Readonly<{
-  coinType?: string; fallbackId: string; initial?: string; network?: string; src: string | null; size?: number; detail?: boolean;
+export function CoinArtwork({ coinType, fallbackId, initial, network = "mainnet", src, detail, lazy, size = 34 }: Readonly<{
+  coinType?: string; fallbackId: string; initial?: string; network?: string; src: string | null; size?: number; detail?: boolean; lazy?: boolean;
 }>) {
   const images = useCoinImages();
   const brand = coinBrand(coinType ?? fallbackId, network);
@@ -28,7 +28,7 @@ export function CoinArtwork({ coinType, fallbackId, initial, network = "mainnet"
     // Public metadata can use any HTTPS host; image dimensions are reserved by the mark.
     // The image stays transparent until it has decoded (`data-coin-img` in blast-ui.css): a failure the
     // browser reports late, or not at all, leaves an empty mark instead of the broken-image glyph.
-    <CoinMedia alt="" detail={detail} data-coin-img="" decoding="async" height={size} key={url} width={size} src={url} referrerPolicy="no-referrer"
+    <CoinMedia alt="" detail={detail} data-coin-img="" decoding="async" height={size} key={url} loading={lazy ? "lazy" : undefined} width={size} src={url} referrerPolicy="no-referrer"
       onError={() => images.fail(url)} onLoad={event => { event.currentTarget.dataset.ready = ""; }} ref={image => { if (image?.complete) imageSettled(image, url, images.fail); }} />
   );
   if (identity === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, "", "mainnet"))

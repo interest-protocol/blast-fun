@@ -1,8 +1,10 @@
-import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { poolPrices } from "../candle-data.ts";
+
+const HOUR_MS = 3_600_000;
 
 /** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a dollar price, its `tradedRate` and their count. */
 export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number; trades?: number }>;
@@ -156,16 +158,39 @@ export function opensAtTrade(sources: readonly DrawnSeries[]): boolean {
 }
 
 /**
+ * Whether a bar's high times its rate is a dollar price somebody paid. A bar has one rate, the average of its trades, and
+ * within a longer bar the quote coin moves away from it: a day's high can be over the dollars of its best trade.
+ */
+export function preciseDollars(interval: CandleInterval): boolean {
+  return candleIntervalMs(interval) <= HOUR_MS;
+}
+
+/** What each bar traded up to, 0 for a quiet one: see `tradedHigh`. */
+function tradedHighs(bars: readonly Bar[], openTraded: boolean): readonly number[] {
+  return bars.map(({ open, high, close, volume }, index) => {
+    if (volume === 0) return 0;
+    const carried = index > 0 ? open === bars[index - 1]!.close : !openTraded;
+    return carried && high === open ? close : high;
+  });
+}
+
+const highestOf = (highs: readonly number[]) => highs.reduce((highest, high) => Math.max(highest, high), 0);
+
+/**
  * The highest the bars traded at, 0 when none traded. An open can be the close before it, carried in from a time when
  * the quote coin had another rate, so a high that is only such an open does not count. Nor does a quiet bar.
  * `openTraded` says the first bar opens at a trade, not at a close from before the range: see `opensAtTrade`.
  */
 export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
-  return bars.reduce((highest, { open, high, close, volume }, index) => {
-    if (volume === 0) return highest;
-    const carried = index > 0 ? open === bars[index - 1]!.close : !openTraded;
-    return Math.max(highest, carried && high === open ? close : high);
-  }, 0);
+  return highestOf(tradedHighs(bars, openTraded));
+}
+
+/**
+ * The highest a dollar chart's bars prove, for the high's line: their own highs, or on bars too long to say it
+ * (`preciseDollars`) the last trade at the price now. The line itself starts from a nearer read.
+ */
+export function provenHigh(bars: readonly Bar[], openTraded: boolean, precise: boolean): number {
+  return precise ? tradedHigh(bars, openTraded) : bars.findLast((bar) => bar.volume > 0)?.close ?? 0;
 }
 
 /**
@@ -182,8 +207,14 @@ export function dollarOpen(bars: readonly Bar[]): number | null {
   return bars[0] && rate ? bars[0].open * rate : null;
 }
 
+/** What each bar traded up to in dollars, at its own time's price. Empty when none has a dollar price. */
+export function dollarHighs(bars: readonly Bar[], openTraded: boolean): readonly number[] {
+  const rates = barRates(bars);
+  return rates.length ? tradedHighs(barsAt(bars, rates, rates), openTraded) : [];
+}
+
 /** The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. */
 export function dollarHigh(bars: readonly Bar[], openTraded: boolean): number | null {
-  const rates = barRates(bars);
-  return rates.length ? tradedHigh(barsAt(bars, rates, rates), openTraded) : null;
+  const highs = dollarHighs(bars, openTraded);
+  return highs.length ? highestOf(highs) : null;
 }
