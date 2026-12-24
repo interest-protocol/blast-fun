@@ -228,10 +228,29 @@ test("a DCA limit too small to hold blocks the order; it never leaves the reques
   const draft = { side: "sell" as const, amount: 1_000_000n, trades: 255, everyMs: 60_000, limit: 6_850, limitOn: true };
   const held = funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: 5_000_000n, spendable: 5_000_000n });
   assert.equal(dcaBlock(market, draft, held)?.reason, "Each sell is too small");
-  assert.equal(dcaBlock(market, { ...draft, limit: null, limitOn: false }, held), null);
-  const enough = { ...draft, amount: 5_000_000_000n };
+  assert.equal(dcaBlock(market, { ...draft, limit: null, limitOn: false }, held)?.reason, "Each sell needs at least $0.10");
+  const enough = { ...draft, amount: 100_000_000_000_000n };
   assert.equal(dcaBlock(market, enough, { ...held, balance: enough.amount, spendable: enough.amount }), null);
   assert.ok(dcaRequest(market, enough, wallet, null).strategy, "a limit that passes is in the request");
+});
+
+test("each trade of a DCA is worth at least $0.10, on both sides, once its price is known", () => {
+  const says = (side: "buy" | "sell", amount: bigint, on = market) => {
+    const held = side === "buy" ? funds(20n * SUI) : funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: amount, spendable: amount });
+    return dcaBlock(on, { ...dca, side, amount }, held)?.reason ?? null;
+  };
+  // Five trades of $0.10 are 0.892857… SUI at $0.56, or 1,785,714.3 JOEY.
+  assert.deepEqual([says("buy", 890_000_000n), says("buy", 895_000_000n)], ["Each buy needs at least $0.10", null]);
+  assert.deepEqual([says("sell", 1_785_000_000_000n), says("sell", 1_786_000_000_000n)], ["Each sell needs at least $0.10", null]);
+  assert.equal(says("buy", 1_000_000n, { ...market, quoteUsd: null }), null, "no price, no claim");
+});
+
+test("an order that spends no SUI still needs SUI for its gas, and says so before the press", () => {
+  const paid = (sui: bigint | null) => funds(null, { pay: { symbol: "USDC", decimals: 6, price: 1 }, balance: 90_000_000n, spendable: 90_000_000n, sui });
+  assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(79_999_999n))?.reason, "You need 0.08\u00a0SUI for gas");
+  assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(80_000_000n)), null);
+  assert.equal(dcaBlock(usdcMarket, { ...dca, amount: 10_000_000n }, { ...paid(279_999_999n), keeper: keeperSui(5) })?.reason, "You need 0.28\u00a0SUI for gas");
+  assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(null)), null, "a balance nobody could read refuses nothing");
 });
 
 test("what a swap brings must place the order: $5 for a limit, an atom a trade for a DCA", () => {
@@ -311,7 +330,7 @@ test("a swapped order is judged on the least it brings, and shows what it should
   const spend = swappedSpend(market, 6_000_000n, held)!;
   assert.ok(spend > swapFloor(6_000_000n, usdc, market, 30)! - 100_000_000n && spend < swapEstimate(6_000_000n, usdc, market)!);
   assert.ok(limitReceive(market, "buy", spend, buy.target)! > 0n, "the ticket says what the order gets, never a dash");
-  assert.equal(dcaBlock(market, { ...dca, amount: 4_000_000n }, held), null, "DCA has no dollar minimum");
+  assert.equal(dcaBlock(market, { ...dca, amount: 4_000_000n }, held), null, "$4 in five trades is under a limit order's minimum, and enough here");
   assert.equal(dcaBlock(market, { ...dca, amount: 40_000n }, held)?.reason, "Enter more: 0.08\u00a0SUI goes to gas");
 });
 

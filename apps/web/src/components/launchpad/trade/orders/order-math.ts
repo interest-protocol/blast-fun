@@ -212,7 +212,7 @@ export type OrderFunds = Readonly<{
   /** The wallet's balance of the paid coin and what of it can go after gas; null while read. */
   balance: bigint | null;
   spendable: bigint | null;
-  /** The wallet's SUI for a sell's gas, when the page knows it. */
+  /** The wallet's SUI for the order's gas, when neither the amount nor the swap keeps that back. Null while read, or when one of them does. */
   sui: bigint | null;
   /** SUI the order holds for its keeper. */
   keeper: bigint;
@@ -317,7 +317,7 @@ export function limitBlock(market: OrderMarket, draft: LimitDraft, funds: OrderF
   if (draft.stop !== null && draft.stop >= market.cap) return wrong("stop", `Set the stop loss below ${now(draft.stop)}`);
   return spanBlock("expiry", draft.expiryMs, 1, { name: "Expiry", missing: "Set when it expires" })
     ?? minimumBlock(market, draft, funds)
-    ?? fundsBlock(market, draft.side, draft.amount, funds, (amount) => (limitPlaces(market, draft.side, amount, funds) === false ? shortOfMinimum(market, draft.side, funds) : null));
+    ?? fundsBlock(draft.amount, funds, (amount) => (limitPlaces(market, draft.side, amount, funds) === false ? shortOfMinimum(market, draft.side, funds) : null));
 }
 
 /** Whether Aftermath takes a limit order that spends `amount`: $5 or more. Without a dollar rate only it can say. */
@@ -368,7 +368,7 @@ const exactAmount = (atoms: bigint, { symbol, decimals }: OrderFunds["pay"]) => 
 const unpriced = ({ pay }: OrderFunds) => wrong("coin", `No price for ${pay.symbol}: pay with another coin`);
 
 /** `without`: why what is left after gas cannot go either; then that is the reason, never a fix that leads to a second one. */
-function fundsBlock(market: OrderMarket, side: OrderSide, amount: bigint, { pay, balance, spendable, sui, keeper }: OrderFunds, without: (spendable: bigint) => OrderBlock | null): OrderBlock | null {
+function fundsBlock(amount: bigint, { pay, balance, spendable, sui, keeper }: OrderFunds, without: (spendable: bigint) => OrderBlock | null): OrderBlock | null {
   if (balance !== null && amount > balance) return lacking(`Not enough ${pay.symbol}`);
   if (spendable !== null && amount > spendable) {
     // Only SUI keeps something back: the keeper's gas and the network fee.
@@ -376,7 +376,7 @@ function fundsBlock(market: OrderMarket, side: OrderSide, amount: bigint, { pay,
     const most = neatMost(spendable, (amount) => without(amount) === null);
     return without(most) ?? { reason: `Use ${exactAmount(most, pay)}, keep the rest for gas`, field: "amount", fix: most };
   }
-  return side === "sell" && sui !== null && orderGas(keeper) > sui ? wrong("amount", `You need ${amountWithSymbol(orderGas(keeper), market.quoteDecimals, market.quoteSymbol)} for gas`) : null;
+  return sui !== null && orderGas(keeper) > sui ? wrong("amount", `You need ${amountWithSymbol(orderGas(keeper), 9, "SUI")} for gas`) : null;
 }
 
 export function limitRequest(market: OrderMarket, draft: LimitDraft, walletAddress: string, fee: OrderFee | null): LimitOrderRequest {
@@ -429,7 +429,7 @@ export function dcaBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds
   if (draft.limitOn && draft.limit === null) return missing("limit", "Set a market cap limit");
   if (draft.limit !== null && draft.side === "buy" && draft.limit <= market.cap) return wrong("limit", `Set the limit above ${now(draft.limit)}`);
   if (draft.limit !== null && draft.side === "sell" && draft.limit >= market.cap) return wrong("limit", `Set the limit below ${now(draft.limit)}`);
-  return dcaSizeBlock(market, draft, funds) ?? fundsBlock(market, draft.side, draft.amount, funds, (amount) => dcaSizeBlock(market, { ...draft, amount }, funds));
+  return dcaSizeBlock(market, draft, funds) ?? fundsBlock(draft.amount, funds, (amount) => dcaSizeBlock(market, { ...draft, amount }, funds));
 }
 
 /** Under this many atoms, a whole atom more or less moves a limit by over 1%: no floor can hold the cap that was typed. */
@@ -481,7 +481,10 @@ export function dcaMost(market: OrderMarket, draft: DcaDraft): bigint {
   return most < U64_MAX ? most : U64_MAX;
 }
 
-/** A DCA has no dollar minimum, but every trade must be worth an atom, and a swap into SUI must bring more than the gas its proceeds also pay. */
+/** Ours: Aftermath names no minimum for a DCA. Placing one costs about half a cent, so smaller trades would lose a good part of themselves to gas. */
+const DCA_TRADE_MIN_USD = 0.1;
+
+/** Every trade must be worth its gas, and a swap into SUI must bring more than the gas its proceeds also pay. */
 function dcaSizeBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds): OrderBlock | null {
   const { amount } = draft;
   const [least, expected] = funds.swapping ? [swappedFloor(market, amount, funds), swappedSpend(market, amount, funds)] : [amount, amount];
@@ -489,6 +492,8 @@ function dcaSizeBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds): 
   if (least === null || expected === null) return paysSui(market) ? unpriced(funds) : null;
   if (funds.swapping && least <= 0n && paysSui(market)) return wrong("amount", `Enter more: ${amountWithSymbol(orderGas(funds.keeper), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
   if (!dcaFunded(market, draft, least)) return wrong("amount", `Each ${draft.side} is too small`);
+  const eachUsd = spendUsd(market, draft.side, expected / BigInt(draft.trades));
+  if (eachUsd !== null && eachUsd < DCA_TRADE_MIN_USD) return wrong("amount", `Each ${draft.side} needs at least $${DCA_TRADE_MIN_USD.toFixed(2)}`);
   return expected > dcaMost(market, draft) ? wrong("amount", "Enter a smaller amount") : null;
 }
 

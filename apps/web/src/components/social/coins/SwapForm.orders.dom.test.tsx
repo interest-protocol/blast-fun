@@ -657,6 +657,24 @@ for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place 
   });
 }
 
+// Seen on the dev site on 24 Dec 2026: Market opened on USDC with 0 beside a wallet full of SUI.
+for (const [holds, usdc, atoms, pays] of [["SUI only", "0", "140000000000", "SUI"], ["USDC and SUI", "310000000", "140000000000", "USDC"], ["neither", "0", "0", "USDC"]] as const) {
+  test(`Market on a coin page opens on what the wallet can pay with: ${holds}`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: usdc, sui: atoms }), { down: false });
+    const { choose, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+    await choose("Market");
+    await settle();
+    assert.match(document.querySelector(PAY_COIN)?.getAttribute("aria-label") ?? "", new RegExp(`^Pay with ${pays}\\b`));
+  });
+}
+
+test("a DCA says what its network fee is and what comes back", async (t) => {
+  const { row, type } = await openTicket(t, { tab: "DCA", side: "buy" });
+  await type("amount", "100");
+  assert.deepEqual([row("Network fee"), row("Refundable gas")].map((each) => each?.replace(/\u00a0/g, " ")), ["Up to 0.03 SUI", "≈ 0.25 SUI"]);
+});
+
 test("a buy is never refused for a SUI balance nobody could read", async (t) => {
   const { address, signers } = orderDesk(t, refused);
   suiWallet(t, () => ({ address, usd: "0", sui: "0" }), { down: true });
