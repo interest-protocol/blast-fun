@@ -38,7 +38,7 @@ const examples: KitExample[] = [
   { id: "history-trades", title: "Trading activity", frame: "both", height: 440, render: () => list([trade, { ...trade, id: "2", kind: "trade_sell" }]) },
   { id: "history-movement", title: "Sent and received", frame: "both", height: 440, render: () => list([{ ...moved, kind: "transfer_out" }, { ...moved, id: "2", kind: "transfer_in" }]) },
   { id: "history-rewards", title: "Rewards and presales", frame: "both", height: 440, render: () => list([
-    { ...trade, kind: "reward_paid", coin_atoms: null, quote_type: SUI_COIN_TYPE, quote_symbol: null, venue: null, usd_value: null },
+    { ...trade, kind: "reward_paid", coin_atoms: null, quote_type: SUI_COIN_TYPE, quote_atoms: "9500000000", quote_decimals: 9, quote_symbol: null, venue: null, usd_value: null },
     { ...trade, id: "2", kind: "presale_claim", refund_atoms: "4000000", venue: null },
     { ...trade, id: "3", kind: "presale_commit", coin_atoms: "0", usd_value: null, venue: null },
   ]) },

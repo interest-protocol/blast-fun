@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const fixture = "blast.test.sharedHome";
 type Read = { path: string; headers: number; relay: string; bounded: boolean };
-const state = { reads: [] as Read[], next: [] as number[], pause: undefined as Promise<void> | undefined, status: 200, body: "{}", kept: null as unknown };
+const state = { reads: [] as Read[], next: [] as number[], pause: undefined as Promise<void> | undefined, status: 200, body: "{}", kept: null as unknown, fresh: false };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -15,10 +15,11 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "server-only") return localModule("export {}");
-      // As the real one: a call that fails leaves the kept value.
+      // As the real one: a fresh value is answered without a call, and a call that fails leaves the kept value.
       if (specifier === "next/cache") {
         return localModule(`export const unstable_cache = (read) => async () => {
           const state = globalThis[${JSON.stringify(fixture)}];
+          if (state.fresh) return JSON.parse(state.kept);
           try { state.kept = JSON.stringify(await read()); } catch (error) { if (state.kept === null) throw error; await state.pause; }
           return JSON.parse(state.kept);
         };`);
@@ -62,6 +63,8 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
     assert.equal(await readSharedAppHome(), null, "an answer outside the contract");
 
     assert.deepEqual(await readSharedHomeBoard(1_000), { home: null, readAtMs: 1_000 }, "no board yet: an empty one, never an error page");
+    state.kept = JSON.stringify({ home: { columns: "an older build's" }, readAtMs: 500 });
+    assert.deepEqual(await readSharedHomeBoard(1_500), { home: null, readAtMs: 1_500 });
     state.body = JSON.stringify(board);
     assert.equal((await readSharedHomeBoard(2_000)).readAtMs, 2_000);
     state.status = 503;
@@ -74,8 +77,14 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
     assert.equal((await readSharedHomeBoard(11_000)).readAtMs, 11_000);
     pause.resolve();
     assert.deepEqual((await phone).home?.columns, board.columns, "a read of the other layout meanwhile does not empty this one");
-    state.kept = JSON.stringify({ home: { columns: "an older build's" }, readAtMs: 3_000 });
-    assert.deepEqual(await readSharedHomeBoard(9_000), { home: null, readAtMs: 9_000 });
+
+    state.fresh = true;
+    state.status = 200;
+    assert.equal((await readSharedHomeBoard(20_000)).readAtMs, 20_000);
+    state.status = 503;
+    assert.equal((await readSharedHomeBoard(21_000)).readAtMs, 20_000, "the region's copy is still an older board");
+    state.kept = JSON.stringify({ home: board, readAtMs: 20_500 });
+    assert.equal((await readSharedHomeBoard(22_000)).readAtMs, 20_500, "another instance read a newer board");
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

@@ -21,6 +21,8 @@
 //
 // The database must be a disposable loopback Postgres (seed resets it). bench writes
 // loadtest/results/social-coin-market-scale-timings.json and -plans.txt.
+import "../test/register-listed-coins.mjs";
+
 import fs from "node:fs";
 
 import pg from "pg";

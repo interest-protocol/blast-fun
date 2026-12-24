@@ -1,6 +1,6 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
-import { coreCoin, listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, installCoinCatalog, listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -21,7 +21,7 @@ import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { NO_COST_BASIS, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -981,15 +981,22 @@ test("coin pages rank linked wallets, limit transfer, and search beyond the firs
 });
 
 
-test("canonical positive balances bypass cutoff before paging, but zero and copycat tickers do not", { skip }, async () => {
+test("canonical positive balances bypass cutoff before paging, but zero and copycat tickers do not", { skip }, async (t) => {
+  // More coins than one page of 20 holds.
+  const plain = LISTED_COIN_ROWS.find((row) => row.symbol === "HARBOR")!;
+  const more = Array.from({ length: 10 }, (_, index) => ({
+    ...plain, coin_type: `${hex(`ab${index}`)}::more::MORE`, symbol: `MORE${index}`, position: LISTED_COIN_ROWS.length + index,
+  }));
+  installCoinCatalog([...LISTED_COIN_ROWS, ...more]);
+  t.after(() => { installCoinCatalog(LISTED_COIN_ROWS); });
   await withFixture(async ({ admin, getCoins }) => {
     const core = listedCoins().filter(coin => coin.symbol !== "USDC" && coin.symbol !== "SUI");
     for (const coin of core) {
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coin.coinType, coin.symbol]);
       await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,1,80001)", [coin.coinType, W.kai]);
     }
-    const fake = `${hex("dead") }::coin::WAL`;
-    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'Walrus','WAL',9)", [fake]);
+    const fake = `${hex("dead") }::coin::BROOK`;
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'Brook','BROOK',9)", [fake]);
     await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,1,80001)", [fake, W.kai]);
     const headers = { authorization: KAI };
     assert.equal((await (await getCoins(headers, `?hide_small=true&q=${fake}`)).json()).total, 0);
@@ -1000,7 +1007,7 @@ test("canonical positive balances bypass cutoff before paging, but zero and copy
     assert.deepEqual(first.coins.slice(0, 2).map((coin: { symbol: string }) => coin.symbol), ["USDC", "SUI"]);
     const types = new Set([first, ...later].flatMap((page: { coins: { coin_type: string }[] }) => page.coins).map(coin => coin.coin_type));
     for (const coin of listedCoins()) assert.ok(types.has(coin.coinType));
-    const found = await (await getCoins(headers, "?hide_small=true&q=vsui")).json();
+    const found = await (await getCoins(headers, "?hide_small=true&q=vaultbtc")).json();
     assert.equal(found.total, 1);
     assert.equal(found.coins[0].balance, "1");
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance=0 WHERE coin_type=$1", [core[1]!.coinType]);

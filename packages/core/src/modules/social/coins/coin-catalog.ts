@@ -187,7 +187,8 @@ export function withoutWrongCoins(input: unknown): Readonly<{ rows: readonly Lis
 const isPayCoin = (row: ListedCoinRow) => row.coin_type === SUI_COIN_TYPE || row.coin_type === USDC_COIN_TYPE;
 
 function catalogOf(unsorted: readonly ListedCoinRow[]): CoinCatalog {
-  const rows = unsorted.toSorted((left, right) => left.position - right.position);
+  // Not `toSorted`: Firefox has it from 115, the floor is 111, and every page needs this list.
+  const rows = [...unsorted].sort((left, right) => left.position - right.position);
   onlyOnce(rows, "coin_type");
   onlyOnce(rows, "position");
   onlyOnce(rows, "raise_order");
@@ -249,7 +250,7 @@ function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position
 /** Where two coins claim one thing, the first of these keeps it: SUI and USDC, then the older raise coin. */
 function olderFirst(rows: readonly ListedCoinRow[]): readonly ListedCoinRow[] {
   const age = (row: ListedCoinRow) => (isPayCoin(row) ? -1 : row.raise_order ?? Infinity);
-  return rows.toSorted((left, right) => age(left) - age(right) || left.position - right.position);
+  return [...rows].sort((left, right) => age(left) - age(right) || left.position - right.position);
 }
 
 /** The first coin that has what a coin before it already has. */

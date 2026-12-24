@@ -14,6 +14,8 @@ const KEPT_BOARD_SECONDS = 30;
 
 type SharedBoard = Readonly<{ home: AppHome | null; readAtMs: number }>;
 let lastRead: SharedBoard | null = null;
+/** This instance's last good board: the region's copy takes a new one only every 30 seconds. */
+let newest: SharedBoard | null = null;
 
 /** The region's last good board. A call without a new one leaves it as it is. */
 const keptBoard = unstable_cache(async () => {
@@ -22,20 +24,23 @@ const keptBoard = unstable_cache(async () => {
 }, ["shared-home-board"], { revalidate: KEPT_BOARD_SECONDS });
 
 /**
- * The board a shared copy of Home shows, and when it was read. A failed read answers with the last good board. With none
- * (the first visit after a deploy during an outage) the board is empty and the visitor's browser reads it, as on the
- * strict page: never an error page.
+ * The board a shared copy of Home shows, and when it was read. A failed read answers with the newest good board, this
+ * instance's or the region's. With none (the first visit after a deploy during an outage) the board is empty and the
+ * visitor's browser reads it, as on the strict page: never an error page.
  */
 export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
   const home = await readSharedAppHome();
   // Another layout's read may change `lastRead` while this one waits below.
   const read = { home, readAtMs: nowMs };
   lastRead = home && read;
+  if (home && nowMs >= (newest?.readAtMs ?? 0)) newest = read;
   const kept = await keptBoard().catch(() => null);
-  if (home || !kept) return read;
+  if (home) return read;
   // An older build may have kept it.
-  const checked = appHomeSchema.safeParse(kept.home);
-  return checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : { home: null, readAtMs: nowMs };
+  const checked = appHomeSchema.safeParse(kept?.home);
+  const region = kept && checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : null;
+  if (!newest || (region && region.readAtMs > newest.readAtMs)) return region ?? read;
+  return newest;
 }
 
 /**
