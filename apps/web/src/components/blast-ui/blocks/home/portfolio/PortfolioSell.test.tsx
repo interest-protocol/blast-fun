@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, testEvent } from "../../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -16,18 +16,15 @@ test("the key that opened Sell sells nothing until it is let go and pressed agai
   t.after(() => act(async () => root.unmount()));
   const sold: number[] = [];
   await act(async () => root.render(<PortfolioSell name="NOVA" onSell={(pct) => sold.push(pct)} />));
-  const frames = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-  const down = async (key: string, repeat: boolean) => {
-    await act(async () => { document.activeElement!.dispatchEvent(testEvent("keydown", { key, repeat })); });
-    await frames();
-  };
+  const trigger = page.querySelector("button")!;
+  const down = (key: string, repeat: boolean) => act(async () => { document.activeElement!.dispatchEvent(testEvent("keydown", { key, repeat })); });
   for (const key of ["Enter", " "]) {
-    await act(async () => { page.querySelector("button")!.click(); });
-    await frames();
-    assert.match(document.activeElement!.textContent ?? "", /25%/, "the first row has the focus");
+    await act(async () => trigger.click());
+    await waitFor(() => /25%/.test(document.activeElement?.textContent ?? ""), "the first row has the focus");
     await down(key, true);
     assert.deepEqual(sold, [], `held ${key}`);
     await down(key, false);
     assert.deepEqual(sold.splice(0), [25], `pressed again: ${key}`);
+    await waitFor(() => trigger.getAttribute("aria-expanded") === "false", "the menu closes");
   }
 });
