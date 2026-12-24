@@ -98,7 +98,7 @@
 @media (max-width: 760px) {
   :global([data-blast-ui]) .m-commitbar { bottom: calc(var(--shell-phone-nav-height, 5.25rem) + .375rem); transition: transform var(--t3) var(--ease-drawer); }
   /* While the tab bar slides away, Sell / Buy follows it down to the bottom edge. */
-  :global(html[data-tabbar="hidden"] [data-kit]:has(> [data-shell-tabbar]):not(:has([data-shell-tabbar] :focus-visible)) ~ #main) .m-commitbar:not(:global([data-coin-page] *)) { transform: translateY(calc(var(--shell-phone-nav-height, 5.25rem) + .375rem - max(.625rem, env(safe-area-inset-bottom, 0px)))); }
+  :global(html[data-tabbar="hidden"] [data-kit]:has([data-shell-tabbar]):not(:has([data-shell-tabbar] :focus-visible)) ~ #main) .m-commitbar:not(:global([data-coin-page] *)) { transform: translateY(calc(var(--shell-phone-nav-height, 5.25rem) + .375rem - max(.625rem, env(safe-area-inset-bottom, 0px)))); }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .m-commitbar { transition: none; }

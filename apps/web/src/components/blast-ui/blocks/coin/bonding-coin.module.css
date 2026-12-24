@@ -697,9 +697,8 @@
     background: linear-gradient(transparent, var(--bg) .5rem);
     pointer-events: none;
   }
-  .layout:has(.tradeDock) { --trade-dock-room: calc(5rem + var(--shell-dock-clearance, 0px)); padding-block-end: 4rem; }
-  /* `:where()`: without a dock, any other rule for the same margin wins. */
-  :where(.layout) :is(a, button, input, select, [tabindex]) { scroll-margin-block-end: var(--trade-dock-room, 0); }
+  .layout:has(.tradeDock) { padding-block-end: 4rem; }
+  .layout:not([data-no-trade]) :is(a, button, input, select, [tabindex]) { scroll-margin-block-end: calc(5rem + var(--shell-dock-clearance, 0px)); }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "market" "aside" "details"; }
   .layout[data-no-market] { grid-template-areas: "aside" "details"; }
 }
