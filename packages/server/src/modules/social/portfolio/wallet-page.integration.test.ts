@@ -159,6 +159,9 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
     const syncing = (await page(await read(STRANGER))).pnl;
     assert.notEqual(syncing?.wallet_sync.status, "ready");
     assert.equal(syncing?.totals.total_usd, null);
+    for (const replay of ["1m", "coin&trade=all&coin=" + encodeURIComponent(AGED_COIN)]) {
+      assert.equal((await read(STRANGER + "?replay=" + replay)).status, 503, "no line that says it made nothing");
+    }
 
     // A balance row gone after the cut (sold to zero, then deleted) leaves the receipts' holding unmatched: no figure.
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = 80001 WHERE owner = $1", [STRANGER]);

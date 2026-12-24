@@ -21,7 +21,11 @@ export function publicReplayReader(page: keyof typeof HOLDINGS, database: () => 
     const live = livePnlMarkets(params);
     const wallets = addresses.toSorted();
     const key = "pnl-replay:v1:" + JSON.stringify([page, wallets, request]);
-    const load = () => readPnlReplay(database(), wallets, now(), request, live, HOLDINGS[page]);
+    const load = async () => {
+      const replay = await readPnlReplay(database(), wallets, now(), request, live, HOLDINGS[page]);
+      // An icon can be a whole image, and here it would come once per trade. The page has each coin's own.
+      return { ...replay, trades: replay.trades.map(trade => ({ ...trade, icon_url: null })) };
+    };
     return cache.read(key, sharedLoad(shared, key, load));
   };
 }

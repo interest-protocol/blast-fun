@@ -103,6 +103,14 @@ test("a point where the cost was not known has no result, instead of a part of i
   const at = (time: number) => replay!.points.find(point => point.at_ms === time)!.pnl_usd;
   assert.equal(at(NOW - 6 * DAY), 100);
   assert.equal(at(NOW - 5 * DAY), null);
+  assert.deepEqual(ends(replay), { span: [NOW - 6 * DAY, NOW - 4 * DAY], trades: [["buy", 100], ["buy", null], ["sell", 220]], made: null });
+  // The next position is whole again.
+  const again = [...rows, row("trade_buy", "50", "50", NOW - 2 * DAY), row("trade_sell", "50", "70", NOW - DAY)];
+  const made = async (trade: "all" | "closed") => ends(await coinReplay(db, { rows: again, truncated: false }, assets, NOW, COIN, trade)).made;
+  assert.deepEqual([await made("closed"), await made("all")], [20, null]);
+  // Without the wallet's balance history no sale of the coin has a known gain.
+  const uncovered = await coinReplay(db, { rows: reopened, truncated: false, uncoveredAssets: new Set([SALE]) }, assets, NOW, COIN, "closed");
+  assert.equal(ends(uncovered).made, null);
 });
 
 test("a position of many trades fits the contract and keeps its exact profit", async () => {

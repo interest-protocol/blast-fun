@@ -116,7 +116,10 @@ export type PeriodPnlEstimate = z.infer<typeof periodPnlEstimateSchema>;
  * Blast could not price. On `/me/pnl`, `wallet=<linked wallet>` replays that wallet alone.
  *
  * `trade` picks which of a coin's trades: `all` since launch, the `open` position, or the last one sold out (`closed`).
- * Only then does each point say what the position had made (`pnl_usd`).
+ * Only then does each point say what the position had made (`pnl_usd`). It is null where that is not known, as after a
+ * sale whose cost was not. A history that is not read yet, or too long to read, answers 503.
+ *
+ * Only `/me/pnl` names a picture per trade, and only for the portfolio.
  */
 export const PNL_REPLAY_RANGES = ["1w", "1m", "all"] as const;
 export type PnlReplayRange = typeof PNL_REPLAY_RANGES[number];

@@ -21,11 +21,13 @@ const USD_UNIT = 1e18;
 
 /** `price`: what the trade itself paid or got for one whole coin. */
 type Trade = { at: number; id: string; side: "buy" | "sell"; usd: bigint | null; price?: number };
-/** One holding of a coin, from the row that brought its first bought coins until none was left. */
-type Position = { start: number; end: number; firstTrade: number; trades: number; realizedBefore: bigint };
+/** What sales have made so far, and how many of them made something nobody knows. */
+type Sold = Readonly<{ realized: bigint; unknown: number }>;
+/** One holding of a coin, from the row that brought its first bought coins until none was left. `before`: the sales made by then. */
+type Position = { start: number; end: number; firstTrade: number; trades: number; before: Sold };
 type Mark = { id: string; coin: string; at: number; atoms: string; decimals: number; basis: bigint };
 /** `unknown`: coins were held whose cost is not known, so the cut has no whole result. */
-type Cut = { at: number; marks: Mark[]; realized: bigint; unknown: boolean };
+type Cut = { at: number; marks: Mark[]; sold: Sold; unknown: boolean };
 
 const dollars = (units: bigint) => Math.round(Number(units) / USD_UNIT * 100) / 100;
 
@@ -38,13 +40,13 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   const closed = new Map<string, Position>();
   /** When each coin was first held, bought or not. */
   const since = new Map<string, number>();
-  let realized = 0n;
+  let sold: Sold = { realized: 0n, unknown: 0 };
   let now = 0;
   let budget = MAX_MARKS;
   // The PnL withholds a coin whose balance history is missing, so the line leaves it out too.
   const covered = (id: string) => !ledger.uncoveredAssets?.has(id);
   function cut(coins: ReadonlyMap<string, CoinLedgerState>) {
-    const point: Cut = { at: times[cuts.length]!, marks: [], realized, unknown: false };
+    const point: Cut = { at: times[cuts.length]!, marks: [], sold, unknown: false };
     for (const [id, state] of coins) {
       const item = metadata.get(id);
       // An unpriced or unknown-cost coin is left out of the line; the card's ≈ already says so.
@@ -65,7 +67,7 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   };
   const holds = (id: string) => {
     if (!since.has(id)) since.set(id, now);
-    if (!open.has(id)) open.set(id, { start: now, end: now, firstTrade: trades.length, trades: 0, realizedBefore: realized });
+    if (!open.has(id)) open.set(id, { start: now, end: now, firstTrade: trades.length, trades: 0, before: sold });
   };
   const book = costBasisBook(ledger, {
     beforeRow(row, coins) {
@@ -85,7 +87,11 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
       else holds(state.asset_id);
     },
     onSale(state, _cost, gain) {
-      if (gain !== null && covered(state.asset_id) && included(state.asset_id)) realized += gain;
+      if (included(state.asset_id)) {
+        sold = gain !== null && covered(state.asset_id)
+          ? { ...sold, realized: sold.realized + gain }
+          : { ...sold, unknown: sold.unknown + 1 };
+      }
       const position = open.get(state.asset_id);
       if (state.tracked > 0n || !position) return;
       closed.set(state.asset_id, { ...position, end: now, trades: trades.length - position.firstTrade });
@@ -140,7 +146,7 @@ export async function portfolioReplay(db: ReadableDatabase, ledger: CostBasisLed
       const value = price === undefined ? null : usdOf(atomsToUsdExact(mark.atoms, mark.decimals, price));
       if (value !== null) open += value - mark.basis;
     }
-    return point.realized + open;
+    return point.sold.realized + open;
   });
   const opening = pnl[0] ?? 0n;
   return {
@@ -153,7 +159,7 @@ export async function portfolioReplay(db: ReadableDatabase, ledger: CostBasisLed
 /** Which of a coin's trades a card shows: every one since launch, the open position or the last one sold out. */
 export type CoinTrade = typeof PNL_REPLAY_TRADES[number];
 
-type CoinSpan = Readonly<{ start: number; stop: number; trades: readonly Trade[]; realizedBefore: bigint }>;
+type CoinSpan = Readonly<{ start: number; stop: number; trades: readonly Trade[]; before: Sold }>;
 
 function coinSpan(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], ids: readonly string[], coin: string, end: number, trade: CoinTrade): CoinSpan | null {
   const { book, trades, open, closed, since } = walk(ledger, assets, [], coin);
@@ -164,21 +170,22 @@ function coinSpan(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], 
     if (start === undefined) return null;
     // A closed position replays to its last sale: the trade ends there.
     const held = ids.some(id => (book.coins.get(id)?.tracked ?? 0n) > 0n);
-    return { start, stop: held ? end : trades.at(-1)?.at ?? end, trades, realizedBefore: 0n };
+    return { start, stop: held ? end : trades.at(-1)?.at ?? end, trades, before: { realized: 0n, unknown: 0 } };
   }
   const position = ids.map(id => (trade === "open" ? open : closed).get(id)).find(found => found !== undefined);
   if (!position) return null;
-  const { start, firstTrade, realizedBefore } = position;
+  const { start, firstTrade, before } = position;
   return trade === "open"
-    ? { start, stop: end, trades: trades.slice(firstTrade), realizedBefore }
-    : { start, stop: position.end, trades: trades.slice(firstTrade, firstTrade + position.trades), realizedBefore };
+    ? { start, stop: end, trades: trades.slice(firstTrade), before }
+    : { start, stop: position.end, trades: trades.slice(firstTrade, firstTrade + position.trades), before };
 }
 
-/** What a cut had made: sold for more or less than it cost, plus what was still held at that price. */
-function profitAt(cut: Cut, price: number | undefined, realizedBefore: bigint): number | null {
-  if (cut.unknown || (cut.marks.length && price === undefined)) return null;
+/** What a cut had made since `before`: sold for more or less than it cost, plus what was still held at that price. */
+function profitAt(cut: Cut, price: number | undefined, before: Sold): number | null {
+  // After one sale with no known gain there is no whole result any more, as on the card.
+  if (cut.unknown || cut.sold.unknown > before.unknown || (cut.marks.length && price === undefined)) return null;
   const open = cut.marks.reduce((total, mark) => total + Number(mark.atoms) / 10 ** mark.decimals * price! - Number(mark.basis) / USD_UNIT, 0);
-  return Math.round((Number(cut.realized - realizedBefore) / USD_UNIT + open) * 100) / 100;
+  return Math.round((Number(cut.sold.realized - before.realized) / USD_UNIT + open) * 100) / 100;
 }
 
 async function readCirculating(db: ReadableDatabase, coin: string, decimals: number): Promise<number | null> {
@@ -204,7 +211,7 @@ export async function coinReplay(db: ReadableDatabase, ledger: CostBasisLedger, 
   const end = ledger.observation?.as_of_ms ?? now;
   const span = coinSpan(ledger, assets, ids, coin, end, trade ?? "all");
   if (!span) return null;
-  const { start, stop, realizedBefore } = span;
+  const { start, stop, before } = span;
   // The contract carries so many trades, and a point for each of them.
   const trades = span.trades.slice(-REPLAY_TRADES);
   const times = [...new Set([...spread(start, Math.max(stop, start + 60_000), REPLAY_POINTS), ...trades.map(t => t.at)])].sort((a, b) => a - b);
@@ -224,7 +231,7 @@ export async function coinReplay(db: ReadableDatabase, ledger: CostBasisLedger, 
       const known = priceAt(at);
       return {
         at_ms: at, value_usd: known === undefined || whole === null ? null : Math.round(known * whole * 100) / 100,
-        ...(cuts && { pnl_usd: profitAt(cuts[index]!, known, realizedBefore) }),
+        ...(cuts && { pnl_usd: profitAt(cuts[index]!, known, before) }),
       };
     }),
     // One coin, so its icon is the card's own: an icon can be a whole image, and here it would come once per trade.
@@ -238,6 +245,8 @@ export async function readPnlReplay(db: ReadableDatabase, addresses: readonly st
   request: ReplayRequest, liveMarkets = false, readHoldings: typeof readChainHoldings = readWalletHoldings): Promise<PnlReplay> {
   const wallet = await readHoldings(db, addresses);
   const { ledger, metadata: assets } = await readPnlBook(db, addresses, wallet, liveMarkets);
+  // The history is not read yet, or too long to read. A line from no rows would say the trader made nothing.
+  if (ledger.truncated) throw new SocialRouteError("service_unavailable");
   if (!("coin" in request)) return portfolioReplay(db, ledger, assets, now, request.range);
   const price = wallet.holdings.find(holding => holding.coin_type === request.coin)?.price;
   const replay = await coinReplay(db, ledger, assets, now, request.coin, request.trade, price ? Number(price.usd_price) : undefined);
