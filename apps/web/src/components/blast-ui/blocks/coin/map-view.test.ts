@@ -5,7 +5,7 @@ import { csvLine } from "#web/lib/csv.ts";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS } from "./linked-holders.example-data.ts";
 import { linkedDetail, mediumKey, sortedMedium } from "./linked-holders.ts";
 import {
-  connectedWallets, filterCount, findWallets, keepFlows, linksCsv, mapPath, mapSearch, movedCoins, NO_FILTER, narrowed, readMapView, shownLinks,
+  connectedWallets, filterCount, findWallets, keepFlows, linksCsv, mapLink, mapSearch, movedCoins, NO_FILTER, narrowed, readMapView, shownLinks,
   walletsCsv, type MapFilter,
 } from "./map-view.ts";
 import { SUI } from "./wallet-activity.ts";
@@ -86,9 +86,9 @@ test("search finds a holder by rank, name, service, tag or either end of the add
 test("a shared link opens the same wallet, group, tie and filters, and a broken one opens the whole map", () => {
   const filter = only({ coin: usdc, min: "0.5", flow: "both", proof: "payment", services: false });
   for (const target of [{ kind: "all" } as const, { kind: "wallet", address: LINKED_DEV } as const, { kind: "group", address: LINKED_DEV } as const, ...sortedMedium(full).map(tie => ({ kind: "tie", key: mediumKey(tie) }) as const)]) {
-    const url = new URL(mapPath(full.coin, { target, filter }), "https://blast.fun");
+    const url = new URL(mapLink("https://blast.fun/coin/x69", { target, filter }));
     assert.deepEqual(readMapView(url.search), { target, filter });
-    assert.equal(decodeURIComponent(url.pathname), "/coin/" + full.coin);
+    assert.equal(url.pathname, "/coin/x69");
   }
   assert.equal(readMapView("?ref=abc"), null, "a page without the parameter opens as usual");
   // A tie is every wallet in it: one with another member is another tie. Two wallets are one pair whichever send comes first,

@@ -39,10 +39,10 @@ import { FriendsCard, SHOW_FOLLOWING_EVENT } from "./SaleView";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SaleTransition } from "./SaleTransition";
 import { CreatorStepCard } from "#web/components/blast-ui/blocks/launch/CreatorStepCard.tsx";
-import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
 import { creatorNextStep } from "./creator-next-step.tsx";
 import { useSaleDetails } from "./SaleDetails";
 import { shareSale } from "./share-sale.ts";
+import { useSaleLink } from "./use-sale-link.ts";
 
 /** The right column’s box. It holds the main button, so it keeps one fill. */
 const SIDE_BOX = clsx(cx("card side-box"), fade.surface, fade.solid);
@@ -433,12 +433,13 @@ export function SaleAside({
   const { editable, metadata } = useSaleDetails(detail.presale);
   const toast = useToast();
   const step = editable ? creatorNextStep(detail, now) : null;
+  const link = useSaleLink(detail.presale, metadata, step?.share === true);
   if (!compact && detail.presale.phase === "trading") return null;
   return (
     <>
       <CspStyles />
       {step ? <CreatorStepCard
-        onShare={step.share ? () => void shareSale(presalePreviewUrl({ ...detail.presale, metadata }), detail.presale.name, toast) : undefined}
+        onShare={step.share ? () => void shareSale(link, detail.presale.name, toast) : undefined}
         stage={step.title}
         tone={step.tone}
       >{step.say}</CreatorStepCard> : null}

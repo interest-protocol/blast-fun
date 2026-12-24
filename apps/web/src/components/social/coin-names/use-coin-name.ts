@@ -12,12 +12,13 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
-import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { coinNameUrl } from "#web/lib/coin-link.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
 import { promotionPrice } from "../promotions/promotion-flow.ts";
+import { promotionKeys, type PromotedCoin } from "../promotions/promoted-coin.ts";
 import { blockedBy, failedButton, failureText, purchaseFailure, readAgain } from "../purchase-failure.ts";
 import { NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
 import { buyCoinName, checkCoinName, type CoinNameFailure, type CoinNameOutcome } from "./coin-name-flow.ts";
@@ -48,8 +49,10 @@ function untilNextName(read: CoinNameRead | undefined): number | false {
   return left > 0 ? left + 1_000 : 15_000;
 }
 
-/** The full link a bought name copies. */
-export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
+/** The name a coin's link goes by (`coinLink`): the one its header shows, from the same shared read. Null without one, and until that read answers. */
+export function useBoughtName(coin: PromotedCoin | null): string | null {
+  return useCoinNameRead(coin && promotionKeys(coin).name).live?.name ?? null;
+}
 
 /**
  * `paying`: what the payment under way, or one without an answer, was asked for. The form shows it until that ends,

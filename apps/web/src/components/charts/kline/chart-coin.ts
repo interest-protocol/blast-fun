@@ -6,6 +6,9 @@ import type { PersonTrade } from "./people-bubbles.ts";
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
 
+/** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
+export const OwnTradeHistory = createContext(true);
+
 /** Selected window start when the plot also shows earlier activity. */
 export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
 
