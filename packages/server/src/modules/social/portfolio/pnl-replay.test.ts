@@ -4,7 +4,7 @@ import test from "node:test";
 import { pnlReplaySchema } from "@blast/core/modules/social/contracts/pnl.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { CostBasisRow } from "./cost-basis.ts";
-import { coinReplay, portfolioReplay, REPLAY_POINTS } from "./pnl-replay.ts";
+import { coinReplay, portfolioReplay, REPLAY_POINTS, REPLAY_TRADES } from "./pnl-replay.ts";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -47,4 +47,58 @@ test("a closed coin replays its market cap from the first buy to the last sale",
   assert.deepEqual([replay.start_ms, replay.end_ms], [NOW - 3 * DAY, NOW - DAY]);
   assert.ok(replay.points.every(point => point.value_usd === 2000));
   assert.equal(await coinReplay(db, { rows, truncated: false }, assets, NOW, `0x${"b".repeat(64)}::coin::COIN`), null);
+});
+
+/** Sold out for $120, bought again for $50. The coin stands at $2. */
+const reopened = [row("trade_buy", "100", "100", NOW - 6 * DAY), row("trade_sell", "100", "120", NOW - 5 * DAY), row("trade_buy", "50", "50", NOW - 3 * DAY)];
+const ends = (replay: Awaited<ReturnType<typeof coinReplay>>) => ({
+  span: [replay!.start_ms, replay!.end_ms], trades: replay!.trades.map(t => [t.side, t.usd]), made: replay!.points.at(-1)!.pnl_usd,
+});
+
+test("a coin sold out and bought again replays one position at a time, each with its own profit", async () => {
+  const read = (trade: "all" | "open" | "closed") => coinReplay(db, { rows: reopened, truncated: false }, assets, NOW, COIN, trade);
+  const open = await read("open");
+  assert.deepEqual(pnlReplaySchema.parse(open), open);
+  assert.deepEqual(ends(open), { span: [NOW - 3 * DAY, NOW], trades: [["buy", 50]], made: 50 });
+  assert.deepEqual(ends(await read("closed")), { span: [NOW - 6 * DAY, NOW - 5 * DAY], trades: [["buy", 100], ["sell", 120]], made: 20 });
+  const all = await read("all");
+  assert.deepEqual(ends(all), { span: [NOW - 6 * DAY, NOW], trades: [["buy", 100], ["sell", 120], ["buy", 50]], made: 70 });
+  assert.equal(all!.points.find(point => point.at_ms === NOW - 5 * DAY)!.pnl_usd, 20, "nothing was held between the two");
+  assert.ok(all!.trades.every(trade => trade.icon_url === null), "the card has the coin's icon already");
+  const neverSold = await coinReplay(db, { rows: reopened.slice(2), truncated: false }, assets, NOW, COIN, "closed");
+  assert.equal(neverSold, null);
+  // An open tab that names no trade gets what it got before.
+  const before = await coinReplay(db, { rows: reopened, truncated: false }, assets, NOW, COIN);
+  assert.ok(before!.points.every(point => !("pnl_usd" in point)));
+});
+
+test("a position that coins came back to starts on their return, at what they cost", async () => {
+  const rows = [row("trade_buy", "100", "100", NOW - 6 * DAY), row("pnl_transfer_out", "100", "0", NOW - 5 * DAY), row("pnl_transfer_in", "100", "0", NOW - 2 * DAY)];
+  const open = await coinReplay(db, { rows, truncated: false }, assets, NOW, COIN, "open");
+  assert.deepEqual(ends(open), { span: [NOW - 2 * DAY, NOW], trades: [], made: 100 });
+});
+
+test("a coin without market prices has a point at each trade's own price and at the price now, and nothing between", async () => {
+  const unpriced = { read: async (sql: string, params: unknown[]) => sql.includes("presale_coin_supply") ? db.read(sql, params) : { rows: [] } } as unknown as ReadableDatabase;
+  const known = async (rows: CostBasisRow[], trade: "open" | "closed", price?: number) =>
+    (await coinReplay(unpriced, { rows, truncated: false }, assets, NOW, COIN, trade, price))!.points
+      .filter(point => point.value_usd !== null).map(point => [point.at_ms, point.value_usd, point.pnl_usd]);
+  assert.deepEqual(await known(reopened, "closed"), [[NOW - 6 * DAY, 1000, 0], [NOW - 5 * DAY, 1200, 20]]);
+  assert.deepEqual(await known(reopened, "open", 3), [[NOW - 3 * DAY, 1000, 0], [NOW, 3000, 100]]);
+});
+
+test("a point where the cost was not known has no result, instead of a part of it", async () => {
+  const rows = [row("trade_buy", "100", "100", NOW - 6 * DAY), { ...row("trade_buy", "10", "10", NOW - 5 * DAY), usd_value: null }, row("trade_sell", "110", "220", NOW - 4 * DAY)];
+  const replay = await coinReplay(db, { rows, truncated: false }, assets, NOW, COIN, "all");
+  const at = (time: number) => replay!.points.find(point => point.at_ms === time)!.pnl_usd;
+  assert.equal(at(NOW - 6 * DAY), 100);
+  assert.equal(at(NOW - 5 * DAY), null);
+});
+
+test("a position of many trades fits the contract and keeps its exact profit", async () => {
+  const rows = Array.from({ length: 300 }, (_, i) => row("trade_buy", "1", "1", NOW - 3 * DAY + i * 1000));
+  const replay = await coinReplay(db, { rows, truncated: false }, assets, NOW, COIN, "open");
+  assert.deepEqual(pnlReplaySchema.parse(replay), replay);
+  assert.equal(replay!.trades.length, REPLAY_TRADES);
+  assert.equal(replay!.points.at(-1)!.pnl_usd, 300);
 });

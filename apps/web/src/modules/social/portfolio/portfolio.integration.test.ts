@@ -26,7 +26,7 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { periodPnlWithEstimateSchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { periodPnlWithEstimateSchema, pnlReplaySchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
 import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
@@ -1070,7 +1070,15 @@ test("selecting a linked wallet isolates its closed trade from the account total
       assert.deepEqual(body.assets[0].last_closed_trade, wallet ? { invested_usd: "100.00", realized_usd: expected, bought: true, prices: [1e-7, wallet === W.kai ? 1.45e-7 : 9e-8] } : undefined);
       assert.equal(body.totals.total_usd, expected);
       assert.equal(body.assets[0].tracked_balance, "0");
+      // The card's replay counts the same wallets.
+      const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + (wallet ? "&wallet=" + wallet : "");
+      const { points, trades } = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
+      assert.deepEqual([points.at(-1)!.pnl_usd, trades.length], [Number(expected), wallet ? 2 : 4]);
+      for (const bad of ["&trade=open", "&range=1w&replay=1w"]) assert.equal((await getPnl({ authorization: KAI }, "?" + replay + bad)).status, 400);
     }
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&trade=open")).status, 400);
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.kai)).status, 200);
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.nova)).status, 404);
   });
 });
 

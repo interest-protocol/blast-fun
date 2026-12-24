@@ -112,17 +112,23 @@ export type PeriodPnlEstimate = z.infer<typeof periodPnlEstimateSchema>;
  * Owner-only. `?replay=1w|1m|all` or `?replay=coin&coin=<type>`: what the PnL card replays. The
  * portfolio line is trading PnL since the range opened; a coin's line is its USD market cap from the
  * first buy to the last sale (or now). Display only: values are JSON numbers, never accounting, and the
- * card ends on the exact PnL figures. A null value is a cut Blast could not price.
+ * card ends on the exact PnL figures. A null value is a cut Blast could not price. `wallet=<linked wallet>` replays
+ * that wallet alone.
+ *
+ * `trade` picks which of a coin's trades: `all` since launch, the `open` position, or the last one sold out (`closed`).
+ * Only then does each point say what the position had made (`pnl_usd`).
  */
 export const PNL_REPLAY_RANGES = ["1w", "1m", "all"] as const;
 export type PnlReplayRange = typeof PNL_REPLAY_RANGES[number];
+export const PNL_REPLAY_TRADES = ["all", "open", "closed"] as const;
 export const pnlReplaySchema = z.strictObject({
   replay: z.enum(["portfolio", "coin"]),
   range: z.enum(PNL_REPLAY_RANGES).nullable(),
   coin_type: z.string().nullable(),
   start_ms: z.number().int().nonnegative(),
   end_ms: z.number().int().nonnegative(),
-  points: z.array(z.strictObject({ at_ms: z.number().int().nonnegative(), value_usd: z.number().finite().nullable() })).max(200),
+  points: z.array(z.strictObject({ at_ms: z.number().int().nonnegative(), value_usd: z.number().finite().nullable(),
+    pnl_usd: z.number().finite().nullable().optional() })).max(200),
   trades: z.array(z.strictObject({
     at_ms: z.number().int().nonnegative(),
     side: z.enum(["buy", "sell"]),
