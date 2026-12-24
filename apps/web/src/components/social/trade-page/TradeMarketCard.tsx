@@ -14,7 +14,7 @@ import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.t
 import { ChartCoin, OwnTradeHistory } from "#web/components/charts/kline/chart-coin.ts";
 import { GraduationLevel, OrderLevels } from "#web/components/charts/kline/key-levels.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
-import { ChartPriceLaunch, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinChart, CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
@@ -24,6 +24,7 @@ import { coinChartOptions } from "#web/components/launchpad/coin/coin-chart-opti
 import { useLiveCoin } from "#web/components/launchpad/coin/live-coin.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
+import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
 import type { LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-at.tsx";
 
@@ -87,7 +88,9 @@ function OpenMarket({ coin, view, onMoved, limits, expected }: Pick<CardProps, "
   useReportListening(live.live);
   const discovery = useLegacyMarket(coinType, !launch && !major, useLiveListening());
   const market = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const read = useChartPriceRead(poolKey, null, launch?.launchId);
+  // A curve nobody has traded stands at its opening price, as on the coin's page.
+  const traded = useTradedSince(launch && coinType, poolKey, launch?.curve.provenance?.checkpoint ?? null);
+  const read = useChartPriceRead(poolKey, null, launch?.launchId, launch ? openingCurvePrice(launch, traded) : undefined);
   const tradeId = livePriceCursor(read);
   // Home's supply is the newer one. A coin it does not list has its launch's own.
   const supply = market.supply == null && view.supply ? view.supply : market.supply;
