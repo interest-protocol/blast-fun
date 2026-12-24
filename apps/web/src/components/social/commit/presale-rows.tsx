@@ -1,7 +1,7 @@
 "use client";
 
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
-import { qty, timeLeft } from "@blast/core/web/format.ts";
+import { qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { capLabel, commitTerms, minimumLabel, toAtoms, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
 
@@ -36,12 +36,13 @@ export function unlockRows(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_
 
 const REFUND: FormFact = { label: "If target missed", value: "Full refund" };
 
-/** Who may buy, and when everyone may. An open sale has nothing to say here. */
-function accessRows({ detail, input: { sale, viewer, nowMs } }: Readonly<{ detail: CommitSaleRead; input: CommitInput }>): FormFact[] {
+/** Who may buy, which wallet that was checked for, and when everyone may. An open sale has nothing to say here. */
+function accessRows({ detail, input: { sale, viewer, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
   if (!sale.allowlisted) return [];
   const opensMs = detail.terms?.public_buy?.from_ms;
   return [
     { label: "Who can join", value: viewer.allowlist?.on ? "Allowlist, you’re on it" : "Allowlist only", tone: viewer.allowlist?.on === false ? "warn" : undefined },
+    ...(viewer.allowlist && wallet ? [{ label: "Wallet checked", value: shortAddress(wallet) }] : []),
     ...(opensMs !== undefined && opensMs > nowMs ? [{ label: "Open to everyone", value: `In ${timeLeft(opensMs - nowMs)}` }] : []),
   ];
 }
@@ -52,10 +53,10 @@ function filledRow({ fill }: CommitTerms): FormFact {
   return { label: "Filled now", ...(percent < 100 ? { value: `${percent}%, rest refunded`, tone: "warn" as const } : { value: "100%" }) };
 }
 
-/** What a commitment made now comes to. `held`: the trader already has one, whose own rows say when it unlocks. */
-export function presaleFacts({ detail, input, terms, held }: Readonly<{ detail: CommitSaleRead; input: CommitInput; terms: CommitTerms; held: boolean }>): FormFact[] {
+/** What a commitment made now comes to. `held`: the trader already has one, whose own rows say when it unlocks. `wallet`: the address it comes from. */
+export function presaleFacts({ detail, input, terms, held, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; terms: CommitTerms; held: boolean; wallet: string | null }>): FormFact[] {
   return [
-    ...accessRows({ detail, input }),
+    ...accessRows({ detail, input, wallet }),
     filledRow(terms),
     { label: "Locked", value: input.sale.endMs > input.nowMs ? `Until close, ${timeLeft(input.sale.endMs - input.nowMs)}` : "Until launch" },
     ...(held ? [] : [...unlockRows(detail.terms?.buyer_vesting), REFUND]),

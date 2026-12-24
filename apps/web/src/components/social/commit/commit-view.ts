@@ -237,9 +237,6 @@ export function commitViewerOf(input: Readonly<{
   const sui = walletCoin(input.wallet, SUI_COIN_TYPE);
   const sale = input.sale;
   const quote = sale?.quoteType ? walletCoin(input.wallet, sale.quoteType) : null;
-  // R3-41: what the wallet already holds in the sale, in the sale's own coin from its atoms (no price needed).
-  const atoms = input.entry?.mine?.claim_wallet_commitment_atoms;
-  const committed = input.sale === null ? null : atomsValue(atoms, input.sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[input.sale.quoteCoin]);
   return {
     usdc: usdc.amount,
     sui: sui.amount,
@@ -249,8 +246,20 @@ export function commitViewerOf(input: Readonly<{
       quoteBalance: quote.amount,
       quoteUsd: commitQuoteUsd(sale, { quoteCoin: sale.quoteCoin, quoteUsd: quote.usdPrice, suiUsd: sui.usdPrice }),
     } : {}),
-    committed: committed ?? 0,
+    committed: sale ? ownCommitment(sale, input.entry).wallet : 0,
     allowlist: input.allowlist,
+  };
+}
+
+/**
+ * R3-41: what the viewer has in the sale, in its own coin from its atoms (no price needed). `wallet`: from the wallet
+ * they pay with, which its limit and minimum count. `total`: from all their linked wallets, as the presale's page says it.
+ */
+export function ownCommitment(sale: CommitSale, entry: SocialPresaleViewerEntry | null | undefined): Readonly<{ wallet: number; total: number }> {
+  const decimals = sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[sale.quoteCoin];
+  return {
+    wallet: atomsValue(entry?.mine?.claim_wallet_commitment_atoms, decimals) ?? 0,
+    total: atomsValue(entry?.mine?.commitment_atoms, decimals) ?? 0,
   };
 }
 

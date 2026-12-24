@@ -11,7 +11,7 @@ import { PresalePageLink } from "./PresalePageLink";
 /**
  * Buying a coin that is still in presale, wherever a coin can be bought: the coin window, Swap, a trade page. It has
  * no market yet, so none of them quotes it; they draw this in place of their own form. Once the coin trades,
- * `openPresaleOf` answers null and the ordinary form is back.
+ * `presaleOf` answers null and the ordinary form is back.
  */
 export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active, place = "window", onClose, closes = true, onChangeCoin, onPendingChange }: Readonly<{
   coin: WalletCoinView;

@@ -12,7 +12,9 @@ import type { QuoteSnapshot } from "./commit-quote";
 import { commitFactsAt, viaEntryOf } from "./commit-view";
 import { panelClass, type CommitPlace } from "./CommitFormParts";
 import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPanel";
+import { PresalePageLink } from "./PresalePageLink";
 import { SaleRaise } from "./SaleRaise";
+import { useWhileActive } from "./use-while-active.ts";
 import { QueryRefusal } from "#web/lib/query/client.ts";
 import styles from "./commit.module.css";
 
@@ -37,28 +39,30 @@ import styles from "./commit.module.css";
  * The loading fallback is replaced by an explicit, retryable error or
  * unavailable state when the read finishes. USD prices are not required.
  *
- * After a blast lands, the panel starts afresh, the quote is read again and
- * `onCommitted` lets the page read the viewer's position again. In a window
- * that closes on it, the form stays as it was sent until it is gone.
+ * After a blast lands, the panel starts afresh; the host has the sale, the
+ * wallet and the viewer's position read again for every form and page. In a
+ * window that closes on it, the form stays as it was sent until it is gone.
  */
 
 const NO_QUOTE: QuoteSnapshot<CommitFacts> = Object.freeze({ facts: null, at: null, loading: false, failed: false });
 
-function presaleReadNotice(snapshot: QuoteSnapshot<CommitFacts>, nowMs: number): Readonly<{ state: "unavailable" | "error"; message: string }> | null {
+/** `elsewhere`: reading it again changes nothing, and the presale's own page says the rest. */
+type ReadNotice = Readonly<{ state: "unavailable" | "error"; message: string; elsewhere?: true }>;
+
+function presaleReadNotice(snapshot: QuoteSnapshot<CommitFacts>, nowMs: number): ReadNotice | null {
   if (snapshot.error instanceof QueryRefusal && snapshot.error.code === "not_found") return { state: "unavailable", message: diagnosticMessage("This presale is no longer available.", snapshot.error) };
   if (snapshot.failed) return { state: "error", message: publicErrorMessage(snapshot.error, snapshot.error?.name === "TimeoutError" ? "Presale terms took too long to load." : "Presale terms could not load. Try again.", "service_unavailable") };
   const facts = snapshot.facts;
   if (!facts?.sale || !facts.detail.terms) return { state: "unavailable", message: diagnosticMessage("Presale terms are unavailable.", { code: "service_unavailable" }) };
   if (facts.sale.presalePrice === null || facts.sale.presalePrice <= 0) return { state: "unavailable", message: diagnosticMessage("Presale pricing terms are unavailable.", { code: "service_unavailable" }) };
-  if (facts.sale.lifecycle !== "open" || facts.sale.endMs <= nowMs || facts.detail.presale.start_ms > nowMs) return { state: "unavailable", message: diagnosticMessage("This presale is not open for purchases.", { code: "commit_unavailable" }) };
-  return null;
+  if (facts.sale.lifecycle === "open" && facts.sale.endMs > nowMs && facts.detail.presale.start_ms <= nowMs) return null;
+  return { state: "unavailable", message: shutMessage(facts.detail.presale, nowMs), elsewhere: true };
 }
 
-/** A window on its way out keeps what it showed: what is read behind it is for the next opening. */
-function useWhileActive<T>(value: T, active: boolean): T {
-  const [held, setHeld] = useState(value);
-  if (active && held !== value) setHeld(value);
-  return active ? value : held;
+function shutMessage({ phase, start_ms }: CommitFacts["detail"]["presale"], nowMs: number): string {
+  if (phase === "cancelled") return "This presale was cancelled.";
+  if (phase === "pending" || start_ms > nowMs) return "This presale hasn’t opened yet.";
+  return "This presale has ended.";
 }
 
 /** Purchase-sheet state stays with the coin sheet; sale pages need only the commit lifecycle. */
@@ -76,11 +80,12 @@ type InlineCommitPurchase = Readonly<{
   onConfirmed?: () => void;
 }>;
 
-export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: purchaseState }: Readonly<{
+export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchaseState }: Readonly<{
   kit: CommitKit;
   presaleId: string;
   fallback: ReactNode;
-  onCommitted?: () => void;
+  /** What the trader already has in the sale: it stays on screen when the sale's own read fails. */
+  held?: ReactNode;
   purchase?: InlineCommitPurchase;
 }>) {
   const purchase = purchaseState !== undefined;
@@ -99,25 +104,26 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   }, [quotes, presaleId]);
   // Each landed blast draws a fresh panel (its amount and why reset), as the gate's `panel.outerHTML = panelHTML(…)`.
   const [round, setRound] = useState(0);
-  const [landed, setLanded] = useState<Landed | null>(null);
-  // Once a buy was sent from it, this sale's form stays: a read that fails behind it must not take away what it says about that buy.
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  // Once the trader pressed its button, this sale's form stays: a read that fails behind it must not take away their amount, or what it says about their buy.
+  const [pressedFor, setPressedFor] = useState<string | null>(null);
   // The pay coin the person picked outlives that fresh panel and any re-read: only the amount and why reset.
   const [payCoin, setPayCoin] = useState<WalletCoinView | undefined>(undefined);
   const draftChange = (next: CommitDraft) => { setPayCoin(next.paymentCoin); onDraftChange?.(next); };
   // Its own clock: a second's tick redraws this panel, not the page or sheet around it.
   const nowMs = useCommitClock();
-  const facts = withLanded(commitFactsAt(snapshot.facts, nowMs), presaleId, landed);
+  const facts = commitFactsAt(snapshot.facts, nowMs);
   const sale = facts?.sale ?? null;
   if (facts === null && (snapshot.loading || !snapshot.failed)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
-  const notice = sentTo === presaleId ? null : presaleReadNotice(snapshot, nowMs);
-  if (notice) return <CommitReadNotice notice={notice} place={place} onRetry={() => void quotes.refresh(presaleId)} />;
+  const notice = pressedFor === presaleId ? null : presaleReadNotice(snapshot, nowMs);
+  if (notice) return <CommitReadNotice held={held} notice={notice} place={place} way={notice.elsewhere && onDetails
+    ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} />
+    : <KitButton onClick={() => void quotes.refresh(presaleId)}>Try again</KitButton>} />;
   if (sale === null || facts === null) return null;
 
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
-    setSentTo(presaleId);
+    setPressedFor(presaleId);
     const origin = surface.current;
     let closing = false;
     const sent = await kit.send(facts, input, { onPhase,
@@ -127,19 +133,12 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
         onConfirmed();
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
-    if (sent.status === "pending") {
-      void quotes.refresh(presaleId);
-      return { ok: true, digest: sent.digest, pending: sent.message };
-    }
+    if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
     if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };
-    setLanded({ presaleId, address: facts.wallet?.address ?? null, committed: facts.viewer.committed + input.quote });
-    if (!closing && surface.current === origin && origin?.dataset.presaleId === presaleId) {
-      setRound((count) => count + 1);
-      if (draft) onDraftChange?.({ ...draft, amount: "", why: "" });
-      void Promise.resolve().then(() => onCommitted?.()).catch(() => {});
-    }
-    void Promise.resolve().then(() => quotes.refresh(presaleId)).catch(() => {});
+    // The draft went in: a form opened later starts empty, whatever became of this one.
+    if (draft) onDraftChange?.({ ...draft, amount: "", why: "" });
+    if (!closing && surface.current === origin && origin?.dataset.presaleId === presaleId) setRound((count) => count + 1);
     return { ok: true };
   };
 
@@ -162,6 +161,8 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
         nowMs={nowMs}
         onBlast={blast}
         onDeposit={kit.deposit}
+        onReadAgain={() => { setPressedFor(presaleId); void quotes.refresh(presaleId); }}
+        readingAgain={snapshot.loading}
         sale={sale}
         initialPayCoin={payCoin?.coinType ?? initialPayCoin}
         initialPaymentCoin={payCoin ?? initialPaymentCoin}
@@ -175,20 +176,13 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   );
 }
 
-type Landed = Readonly<{ presaleId: string; address: string | null; committed: number }>;
-
-/** What this wallet has in the sale: the read, or what just went in while the read is still behind it. */
-function withLanded(facts: CommitFacts | null, presaleId: string, landed: Landed | null): CommitFacts | null {
-  if (facts === null || landed === null || landed.presaleId !== presaleId || landed.address !== (facts.wallet?.address ?? null)) return facts;
-  return landed.committed <= facts.viewer.committed ? facts : { ...facts, viewer: { ...facts.viewer, committed: landed.committed } };
-}
-
-/** The sale did not come, or cannot be bought into: its words, and one way to read it again. */
-function CommitReadNotice({ notice, place, onRetry }: Readonly<{ notice: { state: "unavailable" | "error"; message: string }; place: CommitPlace; onRetry: () => void }>) {
+/** The sale did not come, or cannot be bought into: its words, and one way on. */
+function CommitReadNotice({ notice, place, held, way }: Readonly<{ notice: ReadNotice; place: CommitPlace; held?: ReactNode; way: ReactNode }>) {
   return <div className={panelClass(place)} data-presale-state={notice.state}>
+    {held}
     <div className={styles.readNotice}>
       <p role="status">{notice.message}</p>
-      <KitButton onClick={onRetry}>Try again</KitButton>
+      {way}
     </div>
   </div>;
 }

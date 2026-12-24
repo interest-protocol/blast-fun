@@ -106,7 +106,9 @@ test("ALON with nullable USD valuations and TSUI 10 reaches an actionable exact-
 
 test("closed, missing, unpriced terms and failed reads resolve to explicit recoverable states", async (t) => {
   const cases = [
-    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "cancelled" } }), state: "unavailable", text: /not open/ },
+    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "cancelled" } }), state: "unavailable", text: /was cancelled/ },
+    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "settling" } }), state: "unavailable", text: /has ended/ },
+    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "pending", start_ms: ALON_NOW + 60_000 } }), state: "unavailable", text: /hasn’t opened yet/ },
     { read: async () => factsOf({ ...ALON_READ, terms: null }), state: "unavailable", text: /terms are unavailable/ },
     { read: async () => factsOf({ ...ALON_READ, terms: { ...ALON_READ.terms!, presale_price_quote: null } }), state: "unavailable", text: /pricing terms are unavailable/ },
     { read: async (): Promise<CommitFacts> => { throw new QueryRefusal("not_found"); }, state: "unavailable", text: /no longer available/ },
@@ -312,5 +314,5 @@ test("the buy box closes within a second of the sale's end, with no clock from t
   assert.ok(container.querySelector('input[inputmode="decimal"]'), "still open half a second before the end");
   await pass(1_000);
   assert.ok(!container.querySelector('input[inputmode="decimal"]'), "closed half a second after the end");
-  assert.match(container.textContent!, /This presale is not open for purchases\./);
+  assert.match(container.textContent!, /This presale has ended\./);
 });

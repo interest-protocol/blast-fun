@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { commitAmounts, commitRefusal, type CommitInput } from "@blast/core/modules/social/commit/quote.ts";
+import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { commitRefusal, type CommitInput } from "@blast/core/modules/social/commit/quote.ts";
 
 import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
@@ -16,9 +17,9 @@ function said(input: Partial<CommitInput> = {}, state: Partial<CommitButtonState
   const path = (name: string) => () => { calls.push(name); };
   const full: CommitInput = { sale: TIDE, viewer: KAI, payWith: "USDC", typed: "50", why: "", whyError: null, blockers: [], nowMs: STORY_NOW, ...input };
   const { verb, block, waiting, working, onPress } = commitButton({
-    session: SIGNED_IN, active: true, working: null, input: full, refusal: commitRefusal(full), pays: commitAmounts(full).pay,
+    session: SIGNED_IN, active: true, working: null, input: full, refusal: commitRefusal(full), pays: exactDecimal(full.typed),
     route: null, paySymbol: "USDC", balance: READY, short: false, ...state,
-  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), pickCoin: path("coins"), openMessage: path("message"), reload: path("reload") });
+  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), pickCoin: path("coins"), openMessage: path("message"), readAgain: path("read again") });
   if (block) (block.fix ?? block.goTo)?.();
   else if (!waiting && !working) onPress();
   const wait = working ?? waiting;
@@ -27,7 +28,9 @@ function said(input: Partial<CommitInput> = {}, state: Partial<CommitButtonState
 
 test("a covered amount commits, and the button says what leaves the wallet in the coin it pays with", () => {
   assert.deepEqual(said(), ["Buy allocation · $50", "commit"]);
-  assert.deepEqual(said({}, { route: "ready", pays: 12.5, paySymbol: "WAL" }), ["Buy allocation · 12.5 WAL", "commit"]);
+  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("12.5"), paySymbol: "WAL" }), ["Buy allocation · 12.5 WAL", "commit"]);
+  assert.deepEqual(said({ typed: "12.5" }), ["Buy allocation · $12.50", "commit"]);
+  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("0.004"), paySymbol: "SUI" }), ["Buy allocation · 0.004 SUI", "commit"], "a small amount is never 0");
 });
 
 test("an amount that cannot go through says why, and a press leads to the fix", () => {
@@ -44,7 +47,10 @@ test("nothing in the form helps a sale that takes no commitment, so the press le
   assert.deepEqual(said({ sale: { ...TIDE, allowlisted: true }, viewer: { ...KAI, allowlist: { on: false, cap: null } } }), ["You’re not on the allowlist", null]);
   assert.deepEqual(said({}, { refusal: "allocation_used" }), ["Wallet limit reached", null]);
   assert.deepEqual(said({ blockers: ["presale_not_deployed"] }), ["Not open yet", null]);
-  assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }), ["Allowlist didn’t load. Reload page", "reload"]);
+  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: true, remainingAtoms: "0" } }), ["Raise is full", null]);
+  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: false, remainingAtoms: "0" } }), ["Buy allocation · $50", "commit"], "a raise without a cap goes past its target");
+  assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }), ["Allowlist didn’t load. Try again", "read again"]);
+  assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }, { readingAgain: true }), ["… Checking the allowlist", null]);
   assert.deepEqual(said({ blockers: ["wallet_missing"] }), ["… Setting up your wallet…", null]);
 });
 

@@ -53,7 +53,7 @@ export function createTransactionProvider(changed: () => void = () => {}) {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (init?.method === "POST" && !path.endsWith("/viewer") && !path.endsWith("/quote")) writes.push({ path, authorization: new Headers(init.headers).get("authorization") });
     if (path.endsWith("/wallet")) return readWallet(searchParams);
-    if (path.endsWith("/viewer")) return Response.json({ presales: {}, rows: null });
+    if (path.endsWith("/viewer")) return Response.json({ presales: Object.fromEntries((body.presale_ids ?? []).map((id: string) => [id, { following: [], following_total_usd: null, following_total_atoms: "0", mine: null }])), rows: null });
     if (path === `/api/social/presales/${presaleId}`) return Response.json(detail);
     if (path === "/api/social/trades/quote") {
       const quote = { ...fixtureTradeQuote(body, { signedIn: true, fee: "blast", nowMs: Date.now(), wallet }), quote_id: `q1.lifetime_quote_${String(++quoteNumber).padStart(16, "0")}`, slippage_bps: body.slippage_bps ?? 50 };

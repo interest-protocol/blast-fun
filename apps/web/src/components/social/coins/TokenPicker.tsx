@@ -33,6 +33,7 @@ import {
 } from "./coin-model";
 import styles from "./coins.module.css";
 import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { presaleOf } from "./pay-route";
 import {
   canTrade,
   fullName,
@@ -84,7 +85,7 @@ function eligible(
   return (
     purpose === "vesting" ||
     (coin.metadataAvailable !== false &&
-      (canTrade(coin) || (allowPresales && coin.presale?.inPresale === true)))
+      (canTrade(coin) || (allowPresales && presaleOf(coin) !== null)))
   );
 }
 

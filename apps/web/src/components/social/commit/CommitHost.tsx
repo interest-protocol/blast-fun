@@ -35,6 +35,7 @@ import { refreshWalletCoinBalance, walletCoinBalanceReader } from "../coins/use-
 import { readViewerWallet } from "../coins/wallet-read";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { tradableCoinView } from "../coins/swap-model";
+import { committedAtoms, recordLandedBuy } from "../landed-buys.ts";
 import { allowlistLeafQuery, presaleViewerQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import type { FeedOverlays } from "../feed-ui/shell-bridge";
 import { useSignInDraft } from "../sign-in-draft";
@@ -229,7 +230,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const captureViewer = useCaptureViewerScope();
   const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
     [api, captureViewer, queries, walletScope]);
-  const { sale, wallet, facts, walletCoinsState, readAgain } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
+  const { sale, wallet, facts, walletCoinsState, readAgain, readingAgain } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
   // Read only by the open dialog, so with none open the app shell has no clock redrawing it.
   const nowMs = useCommitClock(dialog.kind !== "none");
 
@@ -274,40 +275,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
     if (dialog.kind === "closed" && currentDialog.current === dialog) setDialog({ kind: "none" });
   };
 
-  const blastWith: ReturnType<typeof createCommitSender> = (...args) => {
-    if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A contribution is already pending. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
-    sending.current = true;
-    return createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed })(...args)
-      .finally(() => { sending.current = false; });
-  };
-
-  /** The dialog's own blast: the sale it is showing, and the item it was opened from. */
-  const blast: CommitPanelProps["onBlast"] = (input, onPhase) => {
-    if (!viewer.signedIn || viewer.sessionPending || !detail || !commitSale) {
-      return Promise.resolve({ ok: false, message: diagnosticMessage("This sale could not be read. Close this and try again.", { code: "service_unavailable" }) });
-    }
-    return blastWith(commitSale, input, dialog.kind === "commit" ? dialog.sourceEntryId : null, facts.proof, throughName, {
-      wallet,
-      blockers,
-      onPhase,
-      // The toast says it went in. A dialog opened since then is another one, and stays.
-      onConfirmed() {
-        if (currentDialog.current === dialog) close(true);
-      },
-    }).then((sent) => {
-      if (sent.ok && sent.pending) readAgain();
-      return sent;
-    });
-  };
-
-  /*
-   * The kit (R3-54): Blast mode's composer and quick blast commit through this
-   * host without opening the dialog, and so does hold to blast on every Blast
-   * button (R3-13, `use-held-blast.ts`), crediting the post it came through. Its quote reads the same facts the
-   * dialog reads when it opens — the sale, the Blast wallet, the viewer's own
-   * position and, for an allowlisted sale, their leaf — and its send is
-   * `blastWith`, so nothing about the commit itself is new.
-   */
+  /** The facts a form without the dialog is judged by: the same reads the dialog makes when it opens. */
   const quoteSignedIn = viewer.signedIn;
   const readQuote = useCallback(async (presaleId: string, signal: AbortSignal): Promise<CommitFacts | null> => {
     const signedIn = quoteSignedIn;
@@ -332,14 +300,52 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       wallet: quoteWallet,
     }, Date.now());
   }, [api, presaleDeployed, quoteSignedIn, readIdentity, queries]);
+  // One quote source per viewer, its answers keyed by that viewer: a sign-in or a sign-out drops every cached answer.
+  const quotes = useMemo(() => createCommitQuotes<CommitFacts>({ read: readQuote, client: queries, viewer: walletScope }), [queries, readQuote, walletScope]);
+  useEffect(() => () => quotes.dispose(), [quotes]);
+  /** A buy ended: every form that read this sale reads it again, the window over a post too while it is open. */
+  const readOpenForms = (presaleId: string) => {
+    if (quotes.peek(presaleId).facts !== null) void quotes.refresh(presaleId);
+    const shown = currentDialog.current;
+    if ((shown.kind === "commit" || shown.kind === "sale") && shown.presaleId === presaleId) readAgain();
+  };
+
+  const blastWith: ReturnType<typeof createCommitSender> = (...args) => {
+    if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A contribution is already pending. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
+    sending.current = true;
+    return createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
+      .finally(() => { sending.current = false; });
+  };
+
+  /** The dialog's own blast: the sale it is showing, and the item it was opened from. */
+  const blast: CommitPanelProps["onBlast"] = (input, onPhase) => {
+    if (!viewer.signedIn || viewer.sessionPending || !detail || !commitSale) {
+      return Promise.resolve({ ok: false, message: diagnosticMessage("This sale could not be read. Close this and try again.", { code: "service_unavailable" }) });
+    }
+    return blastWith(commitSale, input, dialog.kind === "commit" ? dialog.sourceEntryId : null, facts.proof, throughName, {
+      wallet,
+      blockers,
+      onPhase,
+      // The toast says it went in. A dialog opened since then is another one, and stays.
+      onConfirmed() {
+        if (currentDialog.current === dialog) close(true);
+      },
+    });
+  };
+
+  /*
+   * The kit (R3-54): Blast mode's composer and quick blast commit through this
+   * host without opening the dialog, and so does hold to blast on every Blast
+   * button (R3-13, `use-held-blast.ts`), crediting the post it came through. Its quote reads the same facts the
+   * dialog reads when it opens — the sale, the Blast wallet, the viewer's own
+   * position and, for an allowlisted sale, their leaf — and its send is
+   * `blastWith`, so nothing about the commit itself is new.
+   */
   // The kit's send runs the host's blast as it is at the call, not as it was when the kit was made.
   const blastRef = useRef(blastWith);
   useEffect(() => {
     blastRef.current = blastWith;
   });
-  // One quote source per viewer, its answers keyed by that viewer: a sign-in or a sign-out drops every cached answer.
-  const quotes = useMemo(() => createCommitQuotes<CommitFacts>({ read: readQuote, client: queries, viewer: walletScope }), [queries, readQuote, walletScope]);
-  useEffect(() => () => quotes.dispose(), [quotes]);
   const kit = useMemo<CommitKit>(
     () => ({
       signedIn: viewer.signedIn,
@@ -418,8 +424,10 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
           nowMs={nowMs}
           onBlast={blast}
           onDeposit={openDeposit}
+          onReadAgain={readAgain}
           onRequestClose={() => close()}
           open={commitOpen}
+          readingAgain={readingAgain}
           followed={followedCount}
           sale={displayedSale}
           through={through}
@@ -472,11 +480,13 @@ function contributionSub(
   return `Paid ${text} · ${receipt.symbol} presale${credit}`;
 }
 
-function createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed }: Readonly<{
+function createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain }: Readonly<{
   api: SocialApiOptions;
   privy: RefObject<PrivyCoinSigner | null>;
   feel: ReturnType<typeof useFeelSound>;
   confirmed: RefObject<Set<string>>;
+  /** Every open form of this sale reads it again: a buy moved it, or it moved before the buy came. */
+  readAgain: (presaleId: string) => void;
   toast: ReturnType<typeof useToast>;
   push: ReturnType<typeof useRoutePush>;
   balances: Balances;
@@ -486,6 +496,10 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
   const viewPresale = (presaleId: string) => {
     const href = `/presale/${presaleId}`;
     return window.location.pathname === href ? undefined : { label: "View presale", onClick: () => push(href) };
+  };
+  /** A buy went in, or may have: the wallet, the page and then the forms read again. */
+  const moved = (presaleId: string) => {
+    void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId })).catch(() => {}).then(() => readAgain(presaleId));
   };
   const showConfirmation = (receipt: ContributionReceipt, digest: string, onConfirmed: (() => void) | undefined, through: string | null, input: CommitBlastInput, landed: Readonly<{ atoms: bigint; decimals: number }>) => {
     // Once execution succeeds, feedback must never make it look retryable.
@@ -525,6 +539,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
       return { ok: false, message: diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }) };
     }
     const { runCommitFor } = await loadCommitRun();
+    const before = committedAtoms(queries, target.presaleId);
     const result = await runCommitFor({
       api,
       signer,
@@ -538,10 +553,11 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     });
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
-      void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId: target.presaleId })).catch(() => {});
+      moved(target.presaleId);
       return { ok: true, digest: result.digest, pending: result.message };
     }
     if (result.status !== "sent") {
+      if (!(result.status === "refused" && result.cancelled)) readAgain(target.presaleId);
       return unsentCommit(result, () => void refreshWalletCoinBalance(queries, address), () => feel.play({ kind: "error" }));
     }
     if (confirmed.current.has(result.digest)) return { ok: true, digest: result.digest };
@@ -550,9 +566,16 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked.
     const landed = { atoms: BigInt(result.amount), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
     showConfirmation(receipt, result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
-    void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId: target.presaleId })).catch(() => {});
+    recordLandedBuy(queries, target.presaleId, BigInt(before) + takenAtoms(target, landed.atoms));
+    moved(target.presaleId);
     return { ok: true, digest: result.digest };
   };
+}
+
+/** What the sale kept of a payment: past its hard cap the rest comes straight back. */
+function takenAtoms({ hardCapped, remainingAtoms }: CommitSale, paid: bigint): bigint {
+  const room = hardCapped && remainingAtoms !== undefined ? BigInt(remainingAtoms) : paid;
+  return room < paid ? room : paid;
 }
 
 function useCommitReadView(sale: SaleState, wallet: SocialWallet | null, facts: ViewerFacts, presaleDeployed: boolean, dialog: Dialog, callsign: string | null, nowMs: number) {
@@ -591,6 +614,7 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
   const [saleRead, setSaleRead] = useState<Readonly<{ presaleId: string; state: SaleState }> | null>(null);
   const [privateRead, setPrivateRead] = useState<Readonly<{ scope: string; presaleId: string; wallet: SocialWallet | null; facts: ViewerFacts }> | null>(null);
   const [reads, setReads] = useState(0);
+  const [readingAgain, setReadingAgain] = useState(false);
   useEffect(() => {
     if (!dialogSaleId) return;
     const controller = new AbortController();
@@ -611,14 +635,14 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
       const nextFacts = await readViewerFacts(queries, { ...api, signal }, read.body, walletRead?.address ?? null);
       if (cancelled) return;
       setPrivateRead({ scope, presaleId: dialogSaleId, wallet: walletRead, facts: nextFacts });
-    })();
+    })().finally(() => { if (!cancelled) setReadingAgain(false); });
     return () => { cancelled = true; controller.abort(); };
   }, [dialogSaleId, api, queries, readIdentity, reads, scope]);
 
   const sale: SaleState = saleRead?.presaleId === dialogSaleId && saleRead !== null ? saleRead.state : { status: "loading" };
   const ownRead = scope !== null && privateRead?.scope === scope && privateRead.presaleId === dialogSaleId ? privateRead : null;
   const walletCoinsState: "loading" | "ready" | "unavailable" = viewer.sessionPending || (scope !== null && ownRead === null) ? "loading" : ownRead?.wallet?.address ? "ready" : "unavailable";
-  return { sale, wallet: ownRead?.wallet ?? null, facts: ownRead?.facts ?? NO_FACTS, walletCoinsState, readAgain: () => setReads((count) => count + 1) };
+  return { sale, wallet: ownRead?.wallet ?? null, facts: ownRead?.facts ?? NO_FACTS, walletCoinsState, readingAgain, readAgain: () => { setReadingAgain(true); setReads((count) => count + 1); } };
 }
 
 function isCommitOpen(dialog: Dialog, detail: CommitSaleRead | null): boolean {

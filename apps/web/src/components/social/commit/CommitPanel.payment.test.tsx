@@ -126,14 +126,14 @@ test("a press sends the amount it began on, or nothing", async (t) => {
   assert.deepEqual(sent, ["20000000000"]);
 });
 
-test("a press never outlives a change of person, though the wallet and the name are the same or the first person is back", async (t) => {
+test("a press never outlives a change of person or wallet, though the name is the same or the first person is back", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const sent: string[] = [];
-  const render = async (person: string) => {
+  const render = async (person: string, walletAddress = props.walletAddress) => {
     await act(async () => root.render(withQueryClient(client,
-      <SocialViewerProvider signedIn callsign="kai" sessionIdentity={person} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(person); return { ok: true }; }} /></SocialViewerProvider>)));
+      <SocialViewerProvider signedIn callsign="kai" sessionIdentity={person} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletAddress={walletAddress} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(person); return { ok: true }; }} /></SocialViewerProvider>)));
     await waitFor(() => !isOff(goOf(container)), "a ready button");
   };
   await render("first");
@@ -141,6 +141,8 @@ test("a press never outlives a change of person, though the wallet and the name 
   assert.deepEqual(sent, [], "it began for someone else");
   await pressDuring(goOf(container), async () => { await render("first"); await render("second"); });
   assert.deepEqual(sent, [], "it began before the account went away and came back");
+  await pressDuring(goOf(container), () => render("second", `0x${"cd".repeat(32)}`));
+  assert.deepEqual(sent, [], "it began for another wallet");
   await act(async () => goOf(container).click());
   assert.deepEqual(sent, ["second"]);
 });

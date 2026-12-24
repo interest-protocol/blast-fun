@@ -34,7 +34,8 @@ import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch.ts";
 import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
-import { openPresaleOf, type OpenPresale } from "../../coins/pay-route.ts";
+import { presaleOf, type OpenPresale } from "../../coins/pay-route.ts";
+import { useLiveTradeCoin } from "../../coins/use-live-trade-coin.ts";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import type { CommitDraft } from "../../commit/CommitPanel.tsx";
@@ -171,6 +172,8 @@ type ViewState = SessionProps & Readonly<{
   /** What was typed into a presale's form, kept while its coin list is open. */
   saleDraft: SaleDraft | null;
   setSaleDraft: (draft: SaleDraft) => void;
+  /** A buy into a presale is on its way from this window. */
+  setBuyingSale: (buying: boolean) => void;
 }>;
 type SaleDraft = Readonly<{ presaleId: string; draft: CommitDraft }>;
 
@@ -183,7 +186,9 @@ function SwapSession(props: SessionProps) {
   const { request, active, onTraded } = props;
   const portfolio = useHomeTradingPortfolio(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
+  const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
+  const [buyingSale, setBuyingSale] = useState(false);
+  const pair = useLivePair(chosen, setPair, active && !buyingSale);
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
@@ -205,9 +210,9 @@ function SwapSession(props: SessionProps) {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen, saleDraft, setSaleDraft };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen, saleDraft, setSaleDraft, setBuyingSale };
 
-  const sale = openPresaleOf(pair.get);
+  const sale = presaleOf(pair.get);
   if (sale) return (
     <Suspense fallback={<SwapLoading state={state} />}>
       <SwapView controls={waitingControls(pair)} sale={sale} state={state} />
@@ -242,6 +247,15 @@ function SwapSession(props: SessionProps) {
       </AggregatorSwap>
     </Suspense>
   );
+}
+
+/** The pair as the bought coin's presale stands. Once that coin trades, the pair is an ordinary one. A buy under way keeps the form it was sent from. */
+function useLivePair(chosen: SwapPair, setPair: (pair: SwapPair) => void, follows: boolean): SwapPair {
+  const inSale = presaleOf(chosen.get) !== null;
+  const get = useLiveTradeCoin(chosen.get, follows && inSale);
+  const pair = useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
+  if (inSale && presaleOf(get) === null) setPair(pair);
+  return pair;
 }
 
 /** Home passes its live lanes directly. Other pages need the same rows only while picking. */
@@ -479,10 +493,10 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
 }
 
 /** The presale's form in Swap's own window: its coin still opens Swap's list, and its button keeps Swap's place. */
-function SwapPresale({ sale, state: { active, onClose, pair, setPicking, saleDraft, setSaleDraft } }: Readonly<{ sale: OpenPresale; state: ViewState }>) {
+function SwapPresale({ sale, state: { active, onClose, pair, setPicking, saleDraft, setSaleDraft, setBuyingSale } }: Readonly<{ sale: OpenPresale; state: ViewState }>) {
   const { presaleId } = sale;
   return pair.get && <PresaleForm active={active} coin={pair.get} draft={saleDraft?.presaleId === presaleId ? saleDraft.draft : undefined} onChangeCoin={() => setPicking({ side: "get", query: "" })}
-    onClose={onClose} onDraftChange={(draft) => setSaleDraft({ presaleId, draft })} payCoin={pair.pay} place={SWAP_PLACE} sale={sale} />;
+    onClose={onClose} onDraftChange={(draft) => setSaleDraft({ presaleId, draft })} onPendingChange={setBuyingSale} payCoin={pair.pay} place={SWAP_PLACE} sale={sale} />;
 }
 const SWAP_PLACE = { dock: swapDock };
 

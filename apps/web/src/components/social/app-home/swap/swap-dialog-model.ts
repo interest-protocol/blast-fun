@@ -18,7 +18,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
-import { canTrade, openPresaleOf } from "../../coins/pay-route.ts";
+import { canTrade, openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
@@ -203,6 +203,7 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
   if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
+  if (presaleOf(coin)) return { coin: swapCoin, top: null, sub: "Not trading yet", dir: "flat", label: `${coin.symbol}, ${coin.name}, not trading yet${check}`, current };
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);
@@ -250,10 +251,10 @@ export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<
 /** A coin with no market yet pays for nothing, so it is no choice on the pay side. One the trader holds is listed all the same, and the button says why it cannot be sold. */
 const canPay = (coin: WalletCoinView): boolean => canTrade(coin) || coin.atoms > 0n;
 
-/** A held coin's own read does not say that its presale is still open; the coins route's answer does. */
+/** A held coin's own read does not say that its presale is still open, and a coin picked earlier may have launched since; the coins route's answer says both. */
 function withPresale(coin: WalletCoinView, results: PickerInput["results"]): WalletCoinView {
-  const presale = openPresaleOf(results?.find((each) => each.coinType === coin.coinType) ?? null);
-  return presale ? { ...coin, presale } : coin;
+  const fresh = results?.find((each) => each.coinType === coin.coinType) ?? null;
+  return fresh && (presaleOf(fresh) || presaleOf(coin)) ? { ...coin, presale: fresh.presale } : coin;
 }
 
 /** Resolve either picker's choices, including base coins the wallet does not hold. */

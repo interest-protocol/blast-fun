@@ -93,7 +93,7 @@ function recordingKit(answer: () => Promise<CommitSendResult>, allowlist: Commit
   return { kit, reads, sends };
 }
 
-async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ signedIn?: boolean; onCommitted?: () => void }> = {}) {
+async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ signedIn?: boolean }> = {}) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -102,7 +102,7 @@ async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ 
   await act(async () =>
     root.render(
       <SocialViewerProvider callsign={signedIn ? "kaimoreno" : null} signedIn={signedIn} getAccessToken={signedIn ? ACCESS_TOKEN : undefined}>
-        <SideBox detail={fixtureDetail("mrdn")} entry={fixtureViewer()[MRDN]} kit={kit} now={FIXTURE_NOW} onCommitted={options.onCommitted} />
+        <SideBox detail={fixtureDetail("mrdn")} entry={fixtureViewer()[MRDN]} kit={kit} now={FIXTURE_NOW} />
       </SocialViewerProvider>,
     ),
   );
@@ -161,8 +161,7 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   const previousWalletReads = wallet.state.reads.length;
   let release: (result: CommitSendResult) => void = () => undefined;
   const { kit, sends } = recordingKit(() => new Promise((resolve) => (release = resolve)));
-  let committed = 0;
-  const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
+  const root = await mount(t, kit);
   await typeCommit(root, "100");
   assert.equal(primary(root)?.textContent, "Buy allocation · $100");
   // Each press is its own event, as in a browser (React renders a discrete event's update before the next one).
@@ -186,10 +185,9 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   }
   await act(async () => release({ status: "sent", digest: "d" }));
   await settle();
-  // Done: the gate draws a fresh, empty panel, and the page reads the position again.
+  // Done: the gate draws a fresh, empty panel; the host has the position read again.
   assert.equal(primary(root)?.textContent, "Enter an amount");
   assert.equal(root.querySelector('[role="status"]')?.textContent, "Enter an amount");
-  assert.equal(committed, 1);
   assert.equal(network.mock.callCount(), 0, "the panel leaves network requests to the kit");
   assert.ok(wallet.state.reads.length - previousWalletReads <= 2, "the panel reads the wallet on open and after the commit, not a stream");
 });
@@ -223,10 +221,9 @@ test("the coin the person picked stays picked after a commit lands: only the amo
   assert.doesNotMatch(root.textContent ?? "", /Choose another coin|Enter an amount for a swap quote/);
 });
 
-test("a refusal stays in an announced error, with a stable action label and no position refresh", async (t) => {
+test("a refusal stays in an announced error, with a stable action label", async (t) => {
   const { kit, sends } = recordingKit(async () => ({ status: "refused", message: "You didn’t confirm it. Nothing was sent." }));
-  let committed = 0;
-  const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
+  const root = await mount(t, kit);
   await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
   await settle();
@@ -235,7 +232,6 @@ test("a refusal stays in an announced error, with a stable action label and no p
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.");
   await settle(2_700);
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.", "the error outlasts the former 2.6s timeout");
-  assert.equal(committed, 0);
   // The blocked wall (no sentence) answers the panel's own fallback, as the dialog's does.
   const blocked = recordingKit(async () => ({ status: "refused", message: null }));
   const other = await mount(t, blocked.kit);

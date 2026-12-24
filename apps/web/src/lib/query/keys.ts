@@ -179,6 +179,8 @@ export const queryKeys = {
     /** `POST /api/social/presales/viewer`: the viewer's position in each sale, by sorted presale ids. */
     presaleViewer: (presaleIds: readonly string[]) => [ROOT, "me", "presale-viewer", sortedIds(presaleIds)] as const,
     presaleViewerAll: [ROOT, "me", "presale-viewer"] as const,
+    /** Buys that went in and that no server read counts yet (`landed-buys.ts`); nothing fetches it. */
+    landedBuys: [ROOT, "me", "landed-buys"] as const,
     /** `GET /api/presale/presales/{id}/proof?wallet=`: the wallet's allowlist leaf for one sale. */
     allowlistLeaf: (presaleId: string, wallet: string) => [ROOT, "me", "allowlist-leaf", presaleId, wallet] as const,
     /**

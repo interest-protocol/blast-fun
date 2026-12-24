@@ -54,11 +54,14 @@ function BoughtCoin({ coin, onChange }: Readonly<{ coin: SaleCoinMark; onChange?
   return onChange ? <CoinChip aria-haspopup="dialog" aria-label={`Receive ${coin.symbol}. Change coin`} coin={coin} onClick={onChange} /> : <TradeCoin coin={coin} />;
 }
 
-const UNREAD = ["Filled now", "Locked", "Tokens unlock", "If target missed", "Network fee"].map((label) => ({ label, value: null }));
+const unread = (labels: readonly string[]) => labels.map((label) => ({ label, value: null }));
+const UNREAD = unread(["Filled now", "Locked", "Tokens unlock", "If target missed", "Network fee"]);
+/** A commitment says for itself when its tokens unlock and how it comes back. */
+const UNREAD_BESIDE_HELD = unread(["Filled now", "Locked", "Network fee"]);
 const nothing = () => undefined;
 
 /** The form while the sale is read: the same rows in the same places, off, with its button saying what it waits for. */
-export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin, place = "page", onChangeCoin }: Readonly<{
+export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin, place = "page", onChangeCoin, held }: Readonly<{
   /** The sale's own coin, where it is known before the sale is read. */
   coin?: SaleCoinMark;
   quoteCoin?: string;
@@ -67,6 +70,8 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
   payCoin?: WalletCoinView;
   place?: CommitPlace;
   onChangeCoin?: () => void;
+  /** What the trader already has in the sale, where that is known first. */
+  held?: ReactNode;
 }>): ReactNode {
   const { signedIn, sessionPending } = useSocialViewer();
   const id = useId();
@@ -77,11 +82,12 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
       aria-label={BUY_VERB}
       details={[]}
       dock={commitDock(place)}
-      facts={UNREAD}
+      facts={held ? UNREAD_BESIDE_HELD : UNREAD}
       inputs={<>
         <AmountField id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
           top={<TradeBalance pending={signedIn || sessionPending === true} />} trailing={<CoinChip coin={payCoin ?? saleQuoteCoin({ quoteCoin, quoteType })} disabled />} value="" />
         <AllocationOutput coin={coin} onChangeCoin={onChangeCoin} tokens={null} />
+        {held}
       </>}
       locked
       settings={<FormSection id={`${id}-thesis`} label="Thesis" onToggle={nothing} open={false} value="Optional">{null}</FormSection>}

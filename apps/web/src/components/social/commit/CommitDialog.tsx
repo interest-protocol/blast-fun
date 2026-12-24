@@ -84,6 +84,8 @@ export type CommitDialogProps = Readonly<{
   through?: Readonly<{ name: string; avatar: React.ReactNode }> | null;
   onBlast: CommitPanelProps["onBlast"];
   onDeposit: (coin: CommitPayCoin) => void;
+  onReadAgain?: CommitPanelProps["onReadAgain"];
+  readingAgain?: boolean;
 }>;
 
 export function CommitDialog({
@@ -104,6 +106,8 @@ export function CommitDialog({
   through = null,
   onBlast,
   onDeposit,
+  onReadAgain,
+  readingAgain,
 }: CommitDialogProps) {
   const labelId = useId();
   // `Sheet` focuses whatever this names when it opens, so the box is ready to
@@ -145,6 +149,8 @@ export function CommitDialog({
         nowMs={nowMs}
         onBlast={onBlast}
         onDeposit={onDeposit}
+        onReadAgain={onReadAgain}
+        readingAgain={readingAgain}
         sale={sale}
         viewer={viewer}
         walletAddress={walletAddress}

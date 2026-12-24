@@ -4,7 +4,7 @@ import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
-import { openPresaleOf } from "../../coins/pay-route.ts";
+import { openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, suiCoin, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
@@ -229,6 +229,18 @@ test("a coin still in presale is found and says so, wherever the picker offers s
   // The wallet's own read of a held coin does not say it is in presale; the coins route's answer does.
   const held = { ...raise, atoms: 5_000_000n, value: 2, presale: null };
   assert.equal(openPresaleOf(pickedCoin(raise.coinType, { ...list, held: [held] }))?.presaleId, PRESALE.presale_id);
+});
+
+test("a coin whose presale has not opened, or is over, is found and says it does not trade; a fresh search clears the mark of one that launched", () => {
+  const list = { side: "get", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], hidden: false } as const;
+  const waiting = tradableCoinView({ ...PRESALE, in_presale: false });
+  const row = pickerView({ ...list, results: [waiting] }).groups[0]!.rows[0]!;
+  assert.deepEqual([row.presale, row.sub, row.label], [undefined, "Not trading yet", "RAISE, RAISE, not trading yet"]);
+  assert.equal(presaleOf(pickedCoin(waiting.coinType, { ...list, results: [waiting] }))?.presaleId, PRESALE.presale_id);
+  // Picked while it was in presale; the search says it trades now.
+  const { in_presale: _, ...launched } = PRESALE;
+  const picked = pickedCoin(waiting.coinType, { ...list, recent: [tradableCoinView(PRESALE)], held: [{ ...tradableCoinView(PRESALE), atoms: 5n }], results: [tradableCoinView(launched)] });
+  assert.equal(presaleOf(picked), null);
 });
 
 test("a presale pays for nothing, so only one the trader holds is offered to pay with", () => {
