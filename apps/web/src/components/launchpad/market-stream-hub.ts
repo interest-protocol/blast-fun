@@ -316,11 +316,11 @@ function upstreamTopics({ pools, priceCoins, tradeCues, swapCoin }: Topics): Set
 
 /** What `wanted` costs the relay: the topics it does not stream yet, once it let go of what `wanted` leaves out. */
 function newTopics(wanted: Topics, held: Topics): string[] {
-  const coins = new Set(held.priceCoins);
+  const [pools, coins] = [new Set(wanted.pools), new Set(held.priceCoins)];
   const kept = upstreamTopics({
     ...held,
     tradeCues: held.tradeCues && wanted.tradeCues,
-    pools: held.pools.filter((pool) => wanted.pools.includes(pool)),
+    pools: held.pools.filter((pool) => pools.has(pool)),
     priceCoins: wanted.priceCoins.filter((coin) => coins.has(coin)),
     swapCoin: held.swapCoin === wanted.swapCoin ? held.swapCoin : undefined,
   });
