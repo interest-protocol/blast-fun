@@ -96,7 +96,7 @@ function settledLanes(bases: AppHomeBases<ColumnBase>, matches: LaneTest): Reado
   ];
   return {
     new: lane("new", (candidate) => !inBonding(candidate)),
-    graduating: lane("graduating", (candidate) => inBonding(candidate) && (isSale(candidate) || !isBlastDust(candidate.facts, candidate.marketCapUsd))),
+    graduating: lane("graduating", (candidate) => inBonding(candidate) && (isSale(candidate) || !isBlastDust(candidate))),
     graduated: graduated.filter(matches("graduated", bases.all)),
   };
 }
@@ -146,7 +146,7 @@ export function paidLaneCoins(bases: AppHomeBases<ColumnBase>): readonly PaidLan
   const byKey = new Map(APP_HOME_COLUMNS.flatMap((column) => lanes[column].map((candidate) => [keyOf(candidate), { column, candidate }] as const)));
   return promotions.flatMap(({ coinKey, endsAtMs }) => {
     const coin = byKey.get(coinKey);
-    return coin && !isBlastDust(coin.candidate.facts, coin.candidate.marketCapUsd) ? [{ ...coin, endsAtMs }] : [];
+    return coin && !isBlastDust(coin.candidate) ? [{ ...coin, endsAtMs }] : [];
   }).slice(0, PROMOTION_SPOTS.length);
 }
 

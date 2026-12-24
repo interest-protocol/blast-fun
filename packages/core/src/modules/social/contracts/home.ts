@@ -280,7 +280,8 @@ export function isHomeTrendingWindow(value: unknown): value is HomeTrendingWindo
  *
  * A Blast coin whose raise, curve target or market cap is under $1,000
  * (`HOME_DUST_USD`) is left out of every order and every stage but `new`; a
- * graduated coin's market cap line is $500 instead.
+ * coin still on its curve is held to its FDV instead of its market cap, and a
+ * graduated coin's market cap line is $500.
  */
 export const HOME_SORTS = ["relevant", "trending", "newest", "held", "progress", "market_cap", "last_trade"] as const;
 export type HomeSort = (typeof HOME_SORTS)[number];

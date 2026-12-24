@@ -850,17 +850,22 @@ export function raiseUsdOf(facts: RaiseFacts): number | null {
   return atoms === null ? null : quoteUsd(atoms, facts);
 }
 
+type DustCandidate = Pick<Candidate, "marketCapUsd" | "fdvUsd"> & Readonly<{ facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only" | "curve_lifecycle"> }>;
+
 /**
  * Blast dust: a coin whose raise (a sale's, or a curve's graduation target)
  * is under `HOME_DUST_USD`, or whose market cap is under `marketCapFloorUsd`
  * (`HOME_DUST_USD` unless given; a graduated coin's is
- * `HOME_GRADUATED_DUST_USD`). Catalog coins are never dust, and a value we
- * cannot compute does not count: unknown is not small.
+ * `HOME_GRADUATED_DUST_USD`). A coin still on its curve is held to its FDV: its
+ * market cap leaves out what the curve can never sell, so a new coin would start
+ * at the line. Catalog coins are never dust, and a value we cannot compute does
+ * not count: unknown is not small.
  */
-export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
+export function isBlastDust({ facts, marketCapUsd, fdvUsd }: DustCandidate, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
   if (facts.tracked_pool_only) return false;
   const raiseUsd = raiseUsdOf(facts);
-  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (marketCapUsd !== null && marketCapUsd < marketCapFloorUsd);
+  const valueUsd = isFillingCurve(facts) ? fdvUsd : marketCapUsd;
+  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (valueUsd != null && valueUsd < marketCapFloorUsd);
 }
 
 /** A quote amount (atoms) in USD at the quote's price now; null without a price. */
@@ -1507,7 +1512,7 @@ export async function readHomeDiscoverBase(
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
     .filter((candidate) => ((stage === "new" || isFillingBase(stage)) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
-      || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
+      || !isBlastDust(candidate, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
@@ -1616,7 +1621,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promotions } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const eligible = eligibleForPage({ candidates, bounds, dexVolumes, promotions }, query);
   // The dust line a coin had to pass to be sold a spot holds while it runs, for a graduated coin too: under it, the coin keeps only the place it earns.
-  const seatable = promotions.length === 0 ? [] : eligible.filter(({ facts, marketCapUsd }) => !isBlastDust(facts, marketCapUsd));
+  const seatable = promotions.length === 0 ? [] : eligible.filter((candidate) => !isBlastDust(candidate));
   const coinTypes = new Map(seatable.map((candidate) => [coinKeyOf(candidate), candidate.coinType]));
   // Earliest payer first, the order the spots are filled in.
   const paidUntil = new Map(promotions.flatMap(({ coinKey, endsAtMs }) => {

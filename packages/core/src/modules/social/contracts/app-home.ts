@@ -29,7 +29,7 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * Curves in neither curve column: a curve in its opening round (its price is
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Bonding a dust curve
- * (target or market cap under the dust line, as Discover's Graduating).
+ * (target or FDV under the dust line, as Discover's Graduating).
  * Each curve column reads the 40 fullest curves on its side of the line, so
  * Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
  *
