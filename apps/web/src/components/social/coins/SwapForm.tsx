@@ -46,7 +46,7 @@ import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coi
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
-import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useTicketMarket } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 import { useSwapWalletFunding, useWalletFundingSwitch } from "./WalletFundingSwitch";
@@ -773,7 +773,7 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   /** Null while the wallet's balances are read. */
   walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
 }>) {
-  const quote = useMarketFigures(coin.coinType)?.quote ?? null;
+  const quote = useTicketMarket(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
   const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); });
   const phone = usePhoneLayout();
