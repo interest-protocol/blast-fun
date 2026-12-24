@@ -2027,6 +2027,81 @@ test("a set naming a coin this server does not list yet streams the rest, and ta
   }
 });
 
+test("a coin listed after its tabs asked for it pays for its topics when they start", async () => {
+  const { live, server, open, subs } = harness();
+  const added = LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!;
+  const watch = (client: Client, seq: number, pools: string[] = []) =>
+    set(client, seq, pools, [added.coin_type], { trade_cues: true });
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row !== added));
+    const [first, second] = [open("activity=true"), open("activity=true")];
+    await admitted(first);
+    await admitted(second);
+    for (const client of [first, second]) {
+      assert.equal((await watch(client, 1)).ok, true, "its price alone costs nothing");
+    }
+    installCoinCatalog(LISTED_COIN_ROWS);
+    const topics =
+      trackedCuePools([added.coin_type], true).length +
+      trackedSwapCoins([added.coin_type], { tradeCues: true }).length;
+    const rows = open(rowsUrl(1, 24));
+    await admitted(rows);
+    const more = open(rowsUrl(101, 25 - topics));
+    await admitted(more);
+    for (const [index, client] of [first, second].entries()) {
+      const refused = await watch(client, 2);
+      assert.equal(refused.reason, "churn", "one more topic than the minute has left");
+      assert.deepEqual(refused.held.price_coins, []);
+      assert.deepEqual(
+        subs[index]!.sets.at(-1)!.priceCoins,
+        [],
+        "nothing started before the check",
+      );
+    }
+    for (const client of [first, second, rows, more]) {
+      await closeAndWait(live, client);
+    }
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+    server.stop(true);
+  }
+});
+
+test("a coin listed after its tabs asked for it starts once, and the second tab joins it free", async () => {
+  const { live, server, open, subs } = harness();
+  const added = LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!;
+  const watch = (client: Client, seq: number, pools: string[] = []) =>
+    set(client, seq, pools, [added.coin_type], { trade_cues: true });
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row !== added));
+    const [first, second] = [open("activity=true"), open("activity=true")];
+    await admitted(first);
+    await admitted(second);
+    for (const client of [first, second]) {
+      assert.equal((await watch(client, 1)).ok, true);
+    }
+    installCoinCatalog(LISTED_COIN_ROWS);
+    const topics =
+      trackedCuePools([added.coin_type], true).length +
+      trackedSwapCoins([added.coin_type], { tradeCues: true }).length;
+    const rows = open(rowsUrl(1, 24));
+    await admitted(rows);
+    const more = open(rowsUrl(101, 24 - topics));
+    await admitted(more);
+    for (const [index, client] of [first, second].entries()) {
+      assert.equal((await watch(client, 2)).ok, true);
+      assert.deepEqual(subs[index]!.sets.at(-1)!.priceCoins, [added.coin_type]);
+    }
+    assert.equal((await watch(first, 3, [pool(400)])).reason, "churn", "the minute is spent");
+    for (const client of [first, second, rows, more]) {
+      await closeAndWait(live, client);
+    }
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+    server.stop(true);
+  }
+});
+
 test("bad set frames close 1008", async () => {
   const { server, open } = harness();
   try {
