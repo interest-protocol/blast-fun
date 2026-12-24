@@ -533,14 +533,4 @@ test("the words on the coin claim nothing the trade path did not say", () => {
   assert.deepEqual(ends({ kind: "failed", message: "Couldn’t check", unsure: true }), [["unknown", "Couldn’t check"]]);
   assert.deepEqual(ends({ kind: "fallback" }), [["failed", FALLBACK]]);
   assert.deepEqual(ends({ kind: "ok" }, false), [["unknown"]], "another account is here now");
-  // The page's root while the trader hides their amounts.
-  const page = Object.getOwnPropertyDescriptor(globalThis, "document");
-  Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelector: () => ({ getAttribute: (name: string) => name === "data-amounts" ? "hidden" : null }) } });
-  try {
-    assert.deepEqual(ends({ kind: "ok", received: "1.2 USDC" }), [["confirmed"]], "a hidden amount is not told");
-  } finally {
-    if (page) Object.defineProperty(globalThis, "document", page);
-    else Reflect.deleteProperty(globalThis, "document");
-  }
-  assert.deepEqual(ends({ kind: "ok", received: "1.2 USDC" }), [["confirmed", "1.2 USDC"]]);
 });

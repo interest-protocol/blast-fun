@@ -56,9 +56,6 @@ export function notifyShellPrefs(): void {
   for (const listener of listeners) listener();
 }
 
-/** The preferences as they are now, for code outside React. */
-export const shellPrefsNow = snapshot;
-
 /** The device's shell preferences (the defaults while hydrating). */
 export function useShellPrefs(): ShellPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_SHELL_PREFS);

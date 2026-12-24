@@ -8,8 +8,9 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
+import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { boughtCoin, BUY_MODE_COIN, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
+import { boughtCoin, BUY_MODE_COIN, failedTradeView, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -41,7 +42,7 @@ function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
   if (says) return "note" in says ? { is: "note", covers: says } : { is: "hold", side: says.side, step: says.step, covers: says };
   if (!trade) return null;
   const { side, end } = trade;
-  if (end && end !== "confirmed") return { is: "failed", side, covers: ownTradeView(trade) };
+  if (end && end !== "confirmed") return { is: "failed", side, covers: failedTradeView(trade) };
   return { is: end ? "done" : "wait", side };
 }
 
@@ -172,7 +173,8 @@ export function BuyModePicture({ coin }: TradeOf) {
 /** The last thing in the coin's lines (`buyModeSlots.lines`): "Buying 2 SUI" in the place of everything under its name. */
 export function BuyModeWords({ coin }: TradeOf) {
   const shown = useShownTrade(coin);
-  const view = shown && ownTradeView(shown.trade);
+  const { amountsHidden } = useShellPrefs();
+  const view = shown && ownTradeView(shown.trade, amountsHidden);
   if (!view || "note" in view) return null;
   return <span aria-hidden="true" className={styles.words} data-is={shown.is} data-side={view.side}><Words view={view} /></span>;
 }

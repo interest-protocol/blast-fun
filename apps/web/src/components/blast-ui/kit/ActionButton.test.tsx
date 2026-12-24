@@ -10,6 +10,7 @@ const { IconButton } = await import("./IconButton.tsx");
 const { KitButton } = await import("./KitButton.tsx");
 const { MainAction } = await import("./MainAction.tsx");
 const { QuickBuy } = await import("./QuickBuy.tsx");
+const { Pager } = await import("../Pager.tsx");
 const { ToastBody } = await import("../Toasts.tsx");
 
 /** The browser makes a click of every keydown it may, repeats too. */
@@ -23,6 +24,7 @@ test("a held Enter presses once, on every button but a stepper", async (t) => {
     "a form's main button": <MainAction onPress={() => {}} verb="Buy" />,
     "a message's button": <ToastBody id="1" options={{ tone: "error", action: { label: "Try again", onClick: () => {} } }} title="Not bought" />,
     "a stepper": <IconButton aria-label="More" steps>+</IconButton>,
+    "a pager's arrow": <Pager onPage={() => {}} page={5} pages={9} what="holdings" />,
   };
   for (const [name, button] of Object.entries(buttons)) {
     await act(async () => root.render(button));
@@ -31,6 +33,6 @@ test("a held Enter presses once, on every button but a stepper", async (t) => {
       container.querySelector("button")!.dispatchEvent(event);
       return !event.defaultPrevented;
     };
-    assert.deepEqual([clicks(false), clicks(true), clicks(true, "Tab")], [true, name === "a stepper", true], name);
+    assert.deepEqual([clicks(false), clicks(true), clicks(true, "Tab")], [true, name === "a stepper" || name === "a pager's arrow", true], name);
   }
 });

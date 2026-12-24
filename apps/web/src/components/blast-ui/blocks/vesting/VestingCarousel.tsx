@@ -98,11 +98,11 @@ export function VestingCarousel({ rows, now }: Readonly<{
       })}
     </div>
     {overflow && <div className={styles.controls}>
-      <IconButton square tone="plain" size="lg" aria-label="Previous schedule" onClick={() => step(-1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Previous schedule" onClick={() => step(-1)} steps><ScheduleIcon name="open" /></IconButton>
       {!reduced && <IconButton square tone="plain" size="lg" aria-label={paused ? "Play carousel" : "Pause carousel"} onClick={() => setPaused(!paused)}>
         <ScheduleIcon name={paused ? "play" : "pause"} />
       </IconButton>}
-      <IconButton square tone="plain" size="lg" aria-label="Next schedule" onClick={() => step(1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Next schedule" onClick={() => step(1)} steps><ScheduleIcon name="open" /></IconButton>
     </div>}
   </section>;
 }

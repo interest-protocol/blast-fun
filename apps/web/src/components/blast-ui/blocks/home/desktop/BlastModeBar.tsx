@@ -17,6 +17,7 @@ import { KitPopoverTrigger, type KitPopoverTriggerProps } from "../../../kit/Kit
 import { Seg } from "../../../kit/Seg.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { useIsMac } from "../../../platform.ts";
+import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { customPresetAmount } from "../quick-preset.ts";
 import { stepAmount } from "./blast-mode-amount.ts";
 import styles from "./BlastModeBar.module.css";
@@ -86,7 +87,8 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
 }
 
 function Said({ news, trade }: Readonly<{ news: BuyModeNews; trade: OwnTrade | undefined }>) {
-  const now = news ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
+  const { amountsHidden } = useShellPrefs();
+  const now = news ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade, amountsHidden) });
   return <span className="vh" role="status">{now && newsLine(now)}</span>;
 }
 
