@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 
 import { showToast } from "../show-toast.tsx";
-import { toastRegion } from "../Toasts.tsx";
+import { toastRegion } from "../toast-region.ts";
 
 /** Why every ⚡ that signs waits right now: the id of a hidden element holding `text`. */
 export type QuickBuyWait = Readonly<{ id: string; text: string }>;
@@ -33,6 +33,6 @@ const EARLY_PRESS_MS = 2_000;
 
 /** The same words for a press the page could not take yet: as soon as a message can show, or never. */
 export async function answerEarlyBuy(pressedAt: number) {
-  await toastRegion;
+  await toastRegion.up;
   if (performance.now() - pressedAt < EARLY_PRESS_MS) showQuickBuyWalletPending(false);
 }
