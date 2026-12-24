@@ -1,4 +1,4 @@
-import { dollarsText } from "@blast/core/lib/format.ts";
+import { bpsShare, dollarsText } from "@blast/core/lib/format.ts";
 import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
 import { labelCutoffs } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -42,10 +42,13 @@ function money(text: string): string {
 /** Where a trade happens: on the coin's curve, or in a pool once it graduated or when we only list it. */
 export type TradePlace = "curve" | "pool";
 
-/** A whale is one trade, never a holding. Its size differs by place, so without one the line gives both. */
+/** The whale rule of an indexer that does not send its sizes yet: it counts a large holding too. */
+const WHALE_BEFORE_SIZES = "A trade met Blast’s large-trade size, or the wallet held a large share of the coin’s supply when it traded.";
+
+/** An indexer that sends its sizes judges one trade, never a holding. The size differs by place, so without one the line gives both. */
 function whaleDetail(place?: TradePlace): string {
   const cutoffs = labelCutoffs();
-  if (!cutoffs) return "One large trade.";
+  if (!cutoffs) return WHALE_BEFORE_SIZES;
   const size = { curve: `${money(cutoffs.whale_curve_trade_usd)} or more`, pool: `${money(cutoffs.whale_pool_trade_usd)} or more` };
   return place ? `One trade of ${size[place]}.` : `One trade of ${size.curve} on a curve, or ${size.pool} in a pool.`;
 }
@@ -64,7 +67,9 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
   const facts: string[] = [];
   if (tag === "whale") {
     for (const reason of reasons?.whale ?? []) {
-      facts.push(`Trade of ${money(reason.value)} · whale size ${money(reason.cutoff)}`);
+      facts.push(reason.rule === "trade_usd"
+        ? `Trade of ${money(reason.value)} · whale size ${money(reason.cutoff)}`
+        : `Held ${bpsShare(Number(reason.value))} of supply after the trade · whale share ${bpsShare(Number(reason.cutoff))}`);
     }
   }
   if (tag === "sniper") {

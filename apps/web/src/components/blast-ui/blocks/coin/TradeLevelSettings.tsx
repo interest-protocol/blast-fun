@@ -81,10 +81,15 @@ function tradeCount(count: number) {
   return count + (count === 1 ? " trade" : " trades");
 }
 
+function noneOf(sample?: number) {
+  if (!sample) return "No trades yet";
+  return sample === 1 ? "Not in the last trade" : "None of the last " + tradeCount(sample);
+}
+
 function describeLevels({ levels, loading, ready, sample }: LevelStatus) {
   if (loading) return FROM_SAMPLE;
   if (!ready) return "Averages unavailable";
-  if (!levels.length) return sample ? "None of the last " + tradeCount(sample) : "No trades yet";
+  if (!levels.length) return noneOf(sample);
   const details = levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
   if (sample) details.push("Last " + tradeCount(sample));
   return details.join(" · ");

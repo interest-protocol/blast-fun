@@ -19,7 +19,7 @@ test("a coin whose fee cap moved names the Dev and the launcher, each with its o
 test("a coin whose first count is running is loading, never a coin that nobody holds", () => {
   const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1 } };
   const draw = (counting: boolean) => renderToStaticMarkup(<HolderResults data={none} isError={false} isPending={false} counting={counting} />);
-  assert.match(draw(true), /Holders are loading.*Counting holders/);
+  assert.match(draw(true), /Holders are loading.*Still counting this coin’s holders\./);
   assert.doesNotMatch(draw(true), /No holders reported/);
   assert.match(draw(false), /No holders reported/);
 });

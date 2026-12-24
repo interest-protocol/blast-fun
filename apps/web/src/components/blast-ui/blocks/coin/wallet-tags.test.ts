@@ -20,6 +20,7 @@ test("a whale and the chart's Smart Money are told in the numbers the server run
     installCoinCatalog(LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs: { whale_curve_trade_usd, whale_pool_trade_usd, top_trader_rank_cutoff } })));
 
   assert.equal(signalDetail("Smart Money"), "Top trader on Blast.");
+  assert.match(signalDetail("Whale", "pool"), /large-trade size, or the wallet held a large share/, "the rule while a holding still counts");
   serverSays("500", "1000", 10);
   assert.equal(signalDetail("Whale", "curve"), "One trade of $500 or more.");
   assert.equal(signalDetail("Whale", "pool"), "One trade of $1,000 or more.");
@@ -32,8 +33,16 @@ test("a whale and the chart's Smart Money are told in the numbers the server run
 });
 
 test("with reasons, each fact gives the trade's figure and the cutoff the engine judged it against", () => {
-  const whale = describeTag("whale", { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "1000" }] });
-  assert.deepEqual(whale.facts, ["Trade of $12,401 · whale size $1,000"]);
+  const whale = describeTag("whale", {
+    whale: [
+      { rule: "trade_usd", value: "12400.5", cutoff: "10000" },
+      { rule: "holding_bps", value: "412", cutoff: "300", balance: "412", liveSupply: "10000" },
+    ],
+  });
+  assert.deepEqual(whale.facts, [
+    "Trade of $12,401 · whale size $10,000",
+    "Held 4.1% of supply after the trade · whale share 3%",
+  ]);
   const sniper = { rule: "first_minute_buy", value: 14, cutoff: 60, amountUsd: "340.12", coinAmount: "1", position: "1:1:1:0" } as const;
   assert.deepEqual(describeTag("sniper", { sniper: [sniper] }).facts, ["First buy 14 s after trading opened ($340) · sniper window 60 s"]);
   assert.deepEqual(describeTag("sniper", { sniper: [{ ...sniper, amountUsd: null }] }).facts, ["First buy 14 s after trading opened · sniper window 60 s"]);

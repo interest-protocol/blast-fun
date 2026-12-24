@@ -133,7 +133,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return <>
     {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, (shownSort?.key === "net" || shownSort?.key === "dev") && styles.bySideStat, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
         : <RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>

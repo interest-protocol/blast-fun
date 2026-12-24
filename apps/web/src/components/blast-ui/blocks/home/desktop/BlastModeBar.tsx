@@ -157,7 +157,7 @@ function SellHint({ aim, says }: Readonly<{ aim: StoreApi<boolean | null>; says:
   </span>;
 }
 
-/** The trades on their way, each as its coin's picture with a light running round it, then a check or a cross. */
+/** The trades on their way, each as its coin's picture with a light running round it, then a check or a cross; a quiet ring alone when nobody can say yet. */
 function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
   const shown = trades.length > 3 ? trades.slice(-2) : trades;
   return <span aria-hidden="true" className={styles.trades}>
@@ -165,7 +165,7 @@ function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
     {shown.map(({ id, side, end, coin, symbol, iconUrl }) => <span className={styles.trade} data-end={end ?? "wait"} data-side={side} key={id}>
       <Tile className={styles.picture} decorative face src={iconUrl} symbol={symbol} toneKey={coin} />
       {end ? <i className={styles.closed} /> : <TradeLight />}
-      {end && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
+      {end && end !== "unknown" && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
     </span>)}
   </span>;
 }

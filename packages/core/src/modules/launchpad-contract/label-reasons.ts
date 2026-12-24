@@ -7,7 +7,9 @@ import { EVENT_CURSOR } from "./cursor.ts";
  * interface never states a threshold of its own. Older rows and engines without the field carry
  * none: the tag is then shown without a reason.
  */
-export type WhaleReason = Readonly<{ rule: "trade_usd"; value: string; cutoff: string }>;
+export type WhaleReason =
+  | Readonly<{ rule: "trade_usd"; value: string; cutoff: string }>
+  | Readonly<{ rule: "holding_bps"; value: string; cutoff: string; balance: string; liveSupply: string }>;
 
 export type SniperReason = Readonly<{
   rule: "first_minute_buy";
@@ -29,6 +31,8 @@ const seconds = z.number().int().nonnegative();
 
 const tradeUsd = z.object({ rule: z.literal("trade_usd"), value: usd, cutoff: usd })
   .transform(({ rule, value, cutoff }): WhaleReason => ({ rule, value, cutoff }));
+const holdingBps = z.object({ rule: z.literal("holding_bps"), value: uint, cutoff: uint, balance: uint, live_supply: uint })
+  .transform(({ rule, value, cutoff, balance, live_supply }): WhaleReason => ({ rule, value, cutoff, balance, liveSupply: live_supply }));
 const firstMinuteBuy = z.object({
   rule: z.literal("first_minute_buy"),
   value: seconds,
@@ -62,7 +66,7 @@ function entries<T>(value: unknown, known: Readonly<Record<string, z.ZodType<T>>
 export function parseLabelReasons(value: unknown, labels: readonly string[]): LabelReasons | undefined {
   if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
-  const whale = labels.includes("whale") ? entries(raw.whale, { trade_usd: tradeUsd }) : [];
+  const whale = labels.includes("whale") ? entries(raw.whale, { trade_usd: tradeUsd, holding_bps: holdingBps }) : [];
   const sniper = labels.includes("sniper") ? entries(raw.sniper, { first_minute_buy: firstMinuteBuy }) : [];
   const reasons = {
     ...(whale.length ? { whale } : {}),

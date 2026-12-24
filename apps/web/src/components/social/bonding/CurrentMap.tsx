@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
+import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { CurrentHolderMap } from "#web/components/blast-ui/blocks/coin/DistributionMap.tsx";
+import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -28,5 +30,6 @@ export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; uni
   if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
     action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
   if (!read.data) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
+  if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
   return <CurrentHolderMap holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
 }

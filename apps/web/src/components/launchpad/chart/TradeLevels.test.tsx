@@ -314,6 +314,10 @@ test("a group with no labelled trade in the sample says so", async () => {
     await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} place="pool" />));
     assert.equal(description("Whale"), `${signalDetail("Whale", "pool")} · None of the last 4 trades`);
     assert.equal(row("Whale"), "WhaleNo recent whale trades");
+    for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
+      await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} place="pool" />));
+      assert.equal(description("Whale"), `${signalDetail("Whale", "pool")} · ${words}`);
+    }
   } finally {
     await act(async () => root.unmount());
     host.remove();
