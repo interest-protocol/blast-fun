@@ -17,10 +17,11 @@ test("a coin whose fee cap moved names the Dev and the launcher, each with its o
 });
 
 test("a coin whose first count is running is loading, never a coin that nobody holds", () => {
-  const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1 } };
-  const draw = (counting: boolean) => renderToStaticMarkup(<HolderResults data={none} isError={false} isPending={false} counting={counting} />);
+  const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+  const draw = (counting: boolean, isError = false) => renderToStaticMarkup(<HolderResults data={none} isError={isError} isPending={false} counting={counting} retry={() => {}} />);
   assert.match(draw(true), /Holders are loading.*Still counting this coin’s holders\./);
-  assert.doesNotMatch(draw(true), /No holders reported/);
+  assert.doesNotMatch(draw(true), /No holders reported|Retry/);
+  assert.match(draw(true, true), /Still counting this coin’s holders\..*Holders delayed\. Showing the last update\..*Retry/, "a refresh that failed still says so");
   assert.match(draw(false), /No holders reported/);
 });
 

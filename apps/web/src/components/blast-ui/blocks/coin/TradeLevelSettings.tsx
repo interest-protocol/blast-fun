@@ -62,7 +62,7 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
 type AveragedGroup = Exclude<SignalName, "Dev">;
 type LevelStatus = { group: AveragedGroup; levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
 
-/** The row's words when a group that is on draws nothing. They share the row with its name and switch, on one line. */
+/** What a group that is on says when no trade in the sample has its label. */
 const NO_RECENT: Readonly<Record<AveragedGroup, string>> = {
   "Smart Money": "No recent Smart Money",
   Whale: "No recent whale trades",
@@ -95,10 +95,10 @@ function describeLevels({ levels, loading, ready, sample }: LevelStatus) {
   return details.join(" · ");
 }
 
-/** Why a group that is on draws nothing; null when it draws, or its trades are still loading. */
-function emptyNote({ group, levels, loading, ready }: LevelStatus) {
+/** Why a group that is on draws nothing; null when it draws, or its trades are still loading. Short: it shares one line with the group's name and switch. */
+function emptyNote({ levels, loading, ready }: LevelStatus) {
   if (loading || levels.length) return null;
-  return ready ? NO_RECENT[group] : "Unavailable";
+  return ready ? "None recent" : "Unavailable";
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {

@@ -981,6 +981,28 @@ test("coins with counted holders have a list and a map, and the others no Holder
   ]);
 });
 
+const holdersAnswer = (coin: Readonly<{ coinType: string; decimals: number }>, holders: readonly unknown[]) =>
+  Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } });
+
+// Fails if a coin that is not in our list, so nobody counts its holders for us, waits for a count that never comes.
+test("a coin outside our list with no holders says that none were reported", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+  const coin = { coinType: `0x${"5a".repeat(32)}::bell::BELL`, decimals: 6 };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
+    ? holdersAnswer(coin, []) : Response.json({}, { status: 404 }));
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
+  await act(async () => settleQueries(client));
+  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.doesNotMatch(container.textContent ?? "", /Still counting/);
+});
+
 // Fails if a coin whose holders are being counted says that nobody holds it, in the list or on the map, or if the
 // page needs a reload to show the finished count.
 test("a coin whose holders are being counted says so, until the count is in", async (t) => {
@@ -992,8 +1014,7 @@ test("a coin whose holders are being counted says so, until the count is in", as
   const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, average_entry_usd: null, why: null };
   let holders: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
-    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } })
-    : Response.json({}, { status: 404 }));
+    ? holdersAnswer(coin, holders) : Response.json({}, { status: 404 }));
   const timers: (() => void)[] = [];
   const setTimer = globalThis.setInterval;
   t.mock.method(globalThis, "setInterval", ((run: () => void, ms: number) => { timers.push(run); return setTimer(run, ms); }) as typeof setInterval);
