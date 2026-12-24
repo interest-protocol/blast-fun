@@ -43,7 +43,7 @@ import { LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type Trending
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
-import { HomePosts } from "../posts";
+import { HomePosts } from "../posts/HomePosts.tsx";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
