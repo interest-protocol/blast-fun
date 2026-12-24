@@ -257,6 +257,14 @@ function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: b
   useTradeSideRequest(canBack && !pending ? dock.restore : null, dock.applied);
 }
 
+/**
+ * A presale's form has an amount of its own. One meant for a swap (Home's quick amount) must not wait behind it: when the
+ * coin launches the swap stands in the same place, and a press meant for the presale would buy that much.
+ */
+function emptyWaitingAmount(outCoin: WalletCoinView, trade: TradeState, setTrade: (trade: TradeState) => void): void {
+  if (presaleOf(outCoin) && trade.field.typed !== "") setTrade({ ...trade, field: EMPTY_TRADE_AMOUNT });
+}
+
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
   const out = props.first.kind === "trade" ? props.first.out : null;
   const coins = [...(props.extraCoins ?? []), ...(props.wallet.status === "ready" ? props.wallet.coins : [])];
@@ -374,6 +382,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const selected = tradeView(trade, [...coins, ...extraCoins, ...picked], coinOf);
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
   usePickerDock(dock, canBack, purchasePending);
+  emptyWaitingAmount(outCoin, trade, setTrade);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);

@@ -1,4 +1,5 @@
-import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import assert from "node:assert/strict";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import test, { mock, type TestContext } from "node:test";
@@ -27,6 +28,7 @@ Object.assign(TestElement.prototype, { setSelectionRange: () => undefined });
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { coinView } = await import("#web/components/social/coins/coin-model.ts");
 const { createCommitQuotes } = await import("#web/components/social/commit/commit-quote.ts");
@@ -190,6 +192,48 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   assert.equal(root.querySelector('[role="status"]')?.textContent, "Enter an amount");
   assert.equal(network.mock.callCount(), 0, "the panel leaves network requests to the kit");
   assert.ok(wallet.state.reads.length - previousWalletReads <= 2, "the panel reads the wallet on open and after the commit, not a stream");
+});
+
+for (const [when, answer, told] of [
+  ["comes after the sale closed", { status: "refused", message: "The buy failed on Sui. Your coins did not move." }, true],
+  ["stands in the form when the sale closes", { status: "refused", message: "The buy failed on Sui. Your coins did not move." }, true],
+  ["is the trader's own no", { status: "refused", message: "You didn’t confirm it. Nothing was sent.", cancelled: true }, false],
+] as const) test(`a refusal that ${when} is ${told ? "said in a toast, once" : "not said again"}`, async (t) => {
+  const sent = Promise.withResolvers<CommitSendResult>();
+  const { kit } = recordingKit(() => sent.promise);
+  const detail = fixtureDetail("mrdn");
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.presales.detail(MRDN), detail);
+  const toasts: string[] = [];
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.parentNode?.removeChild(container); });
+  const draw = (now: number) => act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => { toasts.push(title); }}>
+    <SocialViewerProvider callsign="kaimoreno" signedIn getAccessToken={ACCESS_TOKEN}>
+      <SideBox detail={detail} entry={fixtureViewer()[MRDN]} kit={kit} now={now} />
+    </SocialViewerProvider>
+  </ToastRoute>)));
+  const close = async () => {
+    client.setQueryData(queryKeys.presales.detail(MRDN), { ...detail, presale: { ...detail.presale, phase: "closed" } });
+    await draw(detail.presale.end_ms);
+    assert.equal(primary(container), null, "the box holds the commitment, not the form");
+  };
+  await draw(FIXTURE_NOW);
+  await settle();
+  await typeCommit(container, "100");
+  await act(async () => primary(container)!.click());
+  if (when.startsWith("stands")) {
+    await act(async () => sent.resolve(answer));
+    assert.ok(container.textContent?.includes(answer.message));
+    assert.deepEqual(toasts, [], "the form says it");
+    await close();
+  } else {
+    await close();
+    await act(async () => sent.resolve(answer));
+  }
+  await settle();
+  assert.deepEqual(toasts, told ? [answer.message] : []);
 });
 
 test("the coin the person picked stays picked after a commit lands: only the amount resets", async (t) => {

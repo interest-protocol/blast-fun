@@ -11,6 +11,7 @@ import { PUBLIC_BASE_COINS } from "../coins/coin-model.ts";
 import { commitSaleOf, commitViewerOf } from "./commit-view";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { QueryRefusal } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 
 const dom = installTestDom();
 const motion = recordAnimations();
@@ -247,6 +248,35 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
   assert.match(form.textContent!, /≈ 90,000/);
   await act(async () => buy.click());
   assert.equal(sent[0]?.quoteAtoms, "10000000001");
+});
+
+test("the raise the page reads moves the open form's figures, and the form asks the server for nothing", async (t) => {
+  const client = createTestQueryClient();
+  let reads = 0;
+  const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => { reads++; return factsOf(); } });
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn() {}, deposit() {}, send: async () => assert.fail("preview only") };
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
+  const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ active, initialPayCoin: TSUI.coinType }} fallback={<p>Loading presale terms…</p>} />
+  </SocialViewerProvider>)));
+  const raise = (raised_atoms: string) => act(async () => { client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } }); });
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  await render(true);
+  await typeAmount(container, "10");
+  assert.equal(filled(), "100%");
+  assert.match(container.textContent!, /≈ 90,000/);
+  await raise("200000000000000");
+  assert.equal(filled(), "25%, rest refunded", "four times the target is raised");
+  assert.match(container.textContent!, /≈ 22,\d{3}/);
+  await raise("100000000000000");
+  assert.equal(filled(), "25%, rest refunded", "an older read never takes the raise back");
+  await render(false);
+  await raise("500000000000000");
+  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(reads, 1);
+  assert.equal(client.getQueryState(queryKeys.presales.detail(ALON_ID))?.fetchStatus, "idle");
 });
 
 test("reading an allowlist again keeps the amount, and no press buys before it has answered", async (t) => {

@@ -44,6 +44,7 @@ import { PaymentCoinSelector } from "./PaymentCoinSelector";
 import { HeldCommitment } from "./HeldCommitment.tsx";
 import { presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
 import { useCommitSwap } from "./use-commit-swap";
+import { useRefusal } from "./use-refusal.ts";
 import { useWhileActive } from "./use-while-active.ts";
 
 /**
@@ -303,8 +304,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   // The coin on screen is being paid with: its list closes, and stays closed afterwards.
   if (busy && picking) setPicking(false);
   const [thesisOpen, setThesisOpen] = useState(false);
-  /** The last blast's refusal; `cancelled` when the trader said no in the wallet (a calm status, not an alert). */
-  const [refused, setRefused] = useState<Readonly<{ message: string; cancelled: boolean }> | null>(null);
+  const [refused, setRefused] = useRefusal(sale.presaleId, active);
   const [pending, setPending] = useState<Readonly<{ message: string; digest?: string }> | null>(null);
   const ownAmount = useRef<HTMLInputElement | null>(null);
 

@@ -194,12 +194,21 @@ function refreshCommitQuote(facts: CommitFacts, nowMs: number): CommitFacts {
   };
 }
 
-/** Re-evaluate the cached price and eligibility as the hold or public window progresses. */
-export function commitFactsAt(facts: CommitFacts, nowMs: number): CommitFacts;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null {
+/** The facts with the raise of a newer read of the same sale. Nothing leaves an open sale, so the larger raise is the newer one. */
+function withRaise(facts: CommitFacts, newer: CommitSaleRead | undefined, nowMs: number): CommitFacts {
+  const raised = ({ presale }: CommitSaleRead) => atomsValue(presale.raised_atoms, presale.quote_decimals) ?? 0;
+  if (!newer || raised(newer) <= raised(facts.detail)) return facts;
+  const { raised_atoms, raised_usd, fill_bps, participants } = newer.presale;
+  const detail = { ...facts.detail, presale: { ...facts.detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
+  return { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
+}
+
+/** The cached facts now: their price and eligibility as the hold or public window progresses, and the raise of `newer`, a later read of the sale. */
+export function commitFactsAt(facts: CommitFacts, nowMs: number, newer?: CommitSaleRead): CommitFacts;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null {
   if (!facts) return null;
-  facts = refreshCommitQuote(facts, nowMs);
+  facts = withRaise(refreshCommitQuote(facts, nowMs), newer, nowMs);
   if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
   const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
   const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;

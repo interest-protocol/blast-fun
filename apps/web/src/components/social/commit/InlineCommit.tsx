@@ -1,11 +1,18 @@
 "use client";
 
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
-
+import { useQuery } from "@tanstack/react-query";
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
 
+import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
+
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { isSaleDetail } from "#web/components/presale-pages/presales-client.ts";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { QueryRefusal } from "#web/lib/query/client.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
+import { presaleDetailQuery } from "../queries";
 import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import type { QuoteSnapshot } from "./commit-quote";
@@ -15,7 +22,6 @@ import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPa
 import { PresalePageLink } from "./PresalePageLink";
 import { SaleRaise } from "./SaleRaise";
 import { useWhileActive } from "./use-while-active.ts";
-import { QueryRefusal } from "#web/lib/query/client.ts";
 import styles from "./commit.module.css";
 
 /**
@@ -75,14 +81,18 @@ type InlineCommitPurchase = Readonly<{
   onChangeCoin?: () => void;
   place?: CommitPlace;
   onPendingChange?: (pending: boolean) => void;
-  /** What the form says about a buy that did not go in; null once the next one is sent. */
-  onRefusal?: (words: string | null) => void;
   active?: boolean;
   /** The window around the form closes once a commitment sent from it went in. Without one the form starts afresh. */
   onConfirmed?: () => void;
 }>;
 
 const placeOf = (purchase: InlineCommitPurchase | undefined): CommitPlace => (purchase ? purchase.place ?? "window" : "page");
+
+/** The sale as the page or window around the form last read it. The form only listens: it asks the server for nothing. */
+function useSaleAround(presaleId: string, active: boolean): SocialPresaleDetail | undefined {
+  const { data } = useQuery({ ...presaleDetailQuery(presaleId), enabled: false }, useAppQueryClient());
+  return useWhileActive(isSaleDetail(data, presaleId) ? data : undefined, active);
+}
 
 const stillReading = ({ facts, loading, failed }: QuoteSnapshot<CommitFacts>) => facts === null && (loading || !failed);
 
@@ -96,7 +106,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDetails, onChangeCoin, onPendingChange, onRefusal, active = true, onConfirmed } = purchaseState ?? {};
+    onDetails, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
   const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
@@ -117,7 +127,8 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const draftChange = (next: CommitDraft) => { setPayCoin(next.paymentCoin); onDraftChange?.(next); };
   // Its own clock: a second's tick redraws this panel, not the page or sheet around it.
   const nowMs = useCommitClock();
-  const facts = commitFactsAt(snapshot.facts, nowMs);
+  const saleAround = useSaleAround(presaleId, active);
+  const facts = commitFactsAt(snapshot.facts, nowMs, saleAround);
   const sale = facts?.sale ?? null;
   if (stillReading(snapshot)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
   const notice = pressedFor === presaleId ? null : presaleReadNotice(snapshot, nowMs);
@@ -127,7 +138,6 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
-    onRefusal?.(null);
     setPressedFor(presaleId);
     const origin = surface.current;
     let closing = false;
@@ -137,10 +147,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
         closing = true;
         onConfirmed();
       } : undefined,
-      source: { entryId: viaEntryOf(window.location.search), through: null } }).then((result) => {
-      if (result.status === "refused" && !result.cancelled) onRefusal?.(result.message ?? null);
-      return result;
-    }).finally(() => onPendingChange?.(false));
+      source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
     if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };

@@ -113,6 +113,18 @@ test("a coin selected during presale becomes a swap as soon as fresh wallet meta
   assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
 });
 
+test("the amount a presale's window was opened with never stands in the swap the launch puts there", async t => {
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.presales.detail(ALON_ID), alonRead);
+  const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "sui", out: ALON_ID, amount: "10" }} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => assert.fail("nothing is priced before the trader types"), listCoins: async () => [alon], trade: async () => assert.fail("nothing is bought") }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} /></SocialViewerProvider>)));
+  await settle();
+  assert.equal(container.querySelector("[data-coin-focus]"), null, "the presale's own form stands first");
+  await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...alonRead, presale: { ...alonRead.presale, phase: "trading", sale_decimals: alon.decimals, price_usd: null } })); await settle();
+  assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "");
+});
 
 test("standalone Buy restores its pair and amount after OAuth without a presale identity", async t => {
   const { SIGN_IN_DRAFT_EVENT } = await import("../sign-in-draft");
