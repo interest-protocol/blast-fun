@@ -81,31 +81,38 @@
 :global([data-blast-ui]) .cr-card.cr-token, :global([data-blast-ui]) .cr-card.cr-details { gap: 1.125rem; }
 :global([data-blast-ui]) .cr-card h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.45; }
 
-/* Fields: a 13/600 label over the control, 8px apart, then 12px help and errors; side by side 12px apart. */
-:global([data-blast-ui]) .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
-:global([data-blast-ui]) .cr-grid-target { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+/* Fields: a 13/600 label over the control, 8px apart, then one 12px line for help or for what is wrong; side by side 12px apart. The next label stands farther from that line than the line from its own field. */
+:global([data-blast-ui]) .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 0.75rem; align-items: start; }
+:global([data-blast-ui]) .cr-grid-supply { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, .7fr); }
 :global([data-blast-ui]) .cr-span { grid-column: 1 / -1; }
 :global([data-blast-ui]) .cr-field { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .cr-field > :is([data-ui-field], [data-ui-select], [data-ui-input], [data-ui-button], .cr-quote, .cr-unit) { width: 100%; }
 :global([data-blast-ui]) .cr-label { font-size: 0.8125rem; font-weight: 600; line-height: 1.45; color: var(--ink); }
+:global([data-blast-ui]) .cr-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+:global([data-blast-ui]) .cr-label-aside { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The line under a field keeps its place while it is empty, and an error takes the place of the help: nothing on the page moves for either.
+   It stands in the space the next field keeps from this one, so an empty line costs little. The error comes first in the markup, so the help
+   can step aside for it; a hidden help still sizes the line and is still read with the field. */
+:global([data-blast-ui]) .cr-msg { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 1.0875rem; margin-block: -0.25rem -0.5rem; }
+:global([data-blast-ui]) .cr-msg > * { grid-area: 1 / 1; }
+:global([data-blast-ui]) .cr-msg > .cr-err:not(:empty) + .cr-help { visibility: hidden; }
+:global([data-blast-ui]) .cr-msg.cr-msg .cr-msg { margin-block: 0; }
 :global([data-blast-ui]) .cr-help { font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 :global([data-blast-ui]) .cr-err { font-size: 0.75rem; line-height: 1.45; color: var(--down); overflow-wrap: anywhere; }
-:global([data-blast-ui]) .cr-err:empty { display: none; }
 /* A met condition reads in the neutral ink family, never green. */
-:global([data-blast-ui]) .cr-ok { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); }
+:global([data-blast-ui]) .cr-ok { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-ok svg { width: 0.75rem; height: 0.75rem; }
-/* Both texts size the same cell at the current width and text size. */
+/* Two texts that take turns size the same cell at the current width and text size. */
 :global([data-blast-ui]) .cr-either { display: grid; grid-template-columns: minmax(0, 1fr); }
 :global([data-blast-ui]) .cr-either > span { grid-area: 1 / 1; }
 :global([data-blast-ui]) .cr-either > [aria-hidden="true"] { visibility: hidden; }
-/* Alone beside a switch, the shorter text stands level with it. */
-:global([data-blast-ui]) .cr-toggle-text > .cr-either:only-child { align-items: center; }
 :global([data-blast-ui]) .cr-in { min-width: 0; }
 :global([data-blast-ui]) .cr-in.money input, :global([data-blast-ui]) .cr-in.int input, :global([data-blast-ui]) .cr-in.pct input { font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-in.pct input { text-align: right; }
 :global([data-blast-ui]) .cr-in .pre, :global([data-blast-ui]) .cr-in .suf { flex: none; font-size: 0.875rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
-/* The target's coin after the amount: its mark and symbol. */
-:global([data-blast-ui]) .cr-coin { display: inline-flex; align-items: center; gap: 0.4375rem; font-size: 0.9375rem; font-weight: 600; }
+/* The coin being made after an amount: its logo and ticker, drawn as the raise coin's (`LaunchUnit`). An amount never parts from its coin. */
+:global([data-blast-ui]) .cr-coin { display: inline-flex; align-items: center; gap: 0.25rem; vertical-align: middle; }
+:global([data-blast-ui]) .cr-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A disclosure row (Advanced, Links): the shared trigger across the card, its note quieter. */
 /* Fill or border, never both: the Advanced row keeps the control fill and drops its edge (kept for more contrast). */
 :global([data-blast-ui]) .cr-disclosure { width: 100%; --control-edge: transparent; }
@@ -136,7 +143,6 @@
      scrolls fully above the sticky action instead of half behind it. */
   :global(html):has(.cr-sticky-action) { scroll-padding-bottom: calc(max(5.25rem, calc(3.125rem + env(safe-area-inset-bottom, 0px))) + 4.75rem); }
 }
-:global([data-blast-ui]) .cr-note { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); }
 :global([data-blast-ui]) .muted { color: var(--muted); font-weight: 500; }
 
 /* ---------- Token ---------- */
@@ -161,6 +167,7 @@
 :global([data-blast-ui]) .mk.s44 { width: 2.75rem; height: 2.75rem; border-radius: var(--r-sm); }
 :global([data-blast-ui]) .mk.s56 { width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; }
 :global([data-blast-ui]) .mk.s72 { width: 4.5rem; height: 4.5rem; border-radius: var(--r-md); }
+:global([data-blast-ui]) .mk.s18 { width: 1.125rem; height: 1.125rem; border-radius: 0.3125rem; }
 :global([data-blast-ui]) .mk.s112 { width: 7rem; height: 7rem; border-radius: inherit; }
 :global([data-blast-ui]) .cr-mk-empty { display: grid; place-items: center; background: var(--raised); border: 0.125rem dashed var(--hair-2); color: var(--faint); }
 :global([data-blast-ui]) .cr-mk-empty svg { width: 40%; height: 40%; }
@@ -210,9 +217,9 @@
 @media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .qp-check { transition: none; transform: none; } }
 :global([data-blast-ui]) .cr-check-line { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; line-height: 1.45; text-wrap: pretty; }
 :global([data-blast-ui]) .cr-check-line > svg { flex: none; width: 1rem; height: 1rem; }
-:global([data-blast-ui]) .cr-check-line.ok { color: var(--muted); }
+:global([data-blast-ui]) .cr-check-line { color: var(--muted); }
 :global([data-blast-ui]) .cr-check-line.todo { color: var(--warn); }
-:global([data-blast-ui]) .cr-check-line.todo > i { flex: none; width: 0.4375rem; height: 0.4375rem; margin: 0 0.25rem; border-radius: 50%; background: currentColor; }
+:global([data-blast-ui]) .cr-check-line > i { flex: none; width: 0.4375rem; height: 0.4375rem; margin: 0 0.25rem; border-radius: 50%; background: currentColor; }
 :global([data-blast-ui]) .cr-capacity { display: flex; flex-direction: column; gap: 0.1875rem; color: var(--ink); }
 :global([data-blast-ui]) .cr-capacity > span:last-child { color: var(--muted); font-size: 0.8125rem; }
 /* A switch row: the setting's name (and its line) beside the switch; space, not a hairline, sets the first in a card apart. */
@@ -241,13 +248,11 @@
 :global([data-blast-ui]) .cr-kv dt { color: var(--muted); }
 :global([data-blast-ui]) .cr-kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
-/* Splits: the bar (10px, rounded segments 3px apart) and its total. */
-:global([data-blast-ui]) .cr-bar-row { display: flex; align-items: center; gap: 0.75rem; }
+/* Splits: what the shares add up to, under their ring. */
 :global([data-blast-ui]) .cr-total { flex: none; max-width: 50%; height: 1.5rem; padding: 0 0.625rem; border-radius: 62.4375rem; display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :global([data-blast-ui]) .cr-total svg { flex: none; width: 0.75rem; height: 0.75rem; stroke-width: 3; }
 :global([data-blast-ui]) .cr-total.ok { background: var(--chip); color: var(--ink-2); }
 :global([data-blast-ui]) .cr-total.bad { background: var(--warn-soft); color: var(--warn); }
-:global([data-blast-ui]) .dot { flex: none; display: block; width: 0.5rem; height: 0.5rem; border-radius: 0.1875rem; }
 /* The fixed shares in columns set apart by space, not boxes (no box inside a card where space works, MA-6): buyers and
    the pool editable, Blast and the pool's raise locked (a muted value and the lock). */
 :global([data-blast-ui]) .cr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--blast-space-4) var(--blast-space-6); }
@@ -264,8 +269,7 @@
 
 /* Recipients: one row per wallet in the board's columns, set apart by space. */
 :global([data-blast-ui]) .cr-recs { --cr-cols: 0.625rem minmax(0, .8fr) minmax(0, 1.3fr) 4.75rem 7rem 2.5rem; display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.875rem; }
-:global([data-blast-ui]) .cr-recs.fees { --cr-cols: 0.625rem minmax(0, .8fr) minmax(0, 1.3fr) 4.75rem 8.75rem; padding-top: 0; }
-:global([data-blast-ui]) .cr-recs.fees:has(.cr-x) { --cr-cols: 0.625rem minmax(0, .8fr) minmax(0, 1.3fr) 4.75rem 8.75rem 2.5rem; }
+:global([data-blast-ui]) .cr-recs.fees { --cr-cols: 0.625rem minmax(0, .8fr) minmax(0, 1.3fr) 4.75rem 2.5rem; padding-top: 0; }
 :global([data-blast-ui]) .cr-columns, :global([data-blast-ui]) .cr-rec { display: grid; grid-template-columns: var(--cr-cols); gap: 0.5rem; align-items: center; }
 :global([data-blast-ui]) .cr-columns { font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-columns > span:first-child { grid-column: 1; }
@@ -274,31 +278,30 @@
 :global([data-blast-ui]) .cr-rec-group .cr-vest { margin-top: 0.5rem; }
 :global([data-blast-ui]) .cr-me { min-width: 0; font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-wallet { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .cr-fee-total { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-vest-t { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
 :global([data-blast-ui]) .cr-vest-name { display: none; font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-x { justify-self: center; }
-:global([data-blast-ui]) .cr-errs { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .cr-errs:not(:has(.cr-err:not(:empty))) { display: none; }
+/* The line under a row: what the wallet gets, or what is wrong. The address field draws it (it knows of a name that leads nowhere), so its
+   box steps aside and both stand in the row's own grid. */
+:global([data-blast-ui]) .cr-rec > .cr-addr { display: contents; }
+:global([data-blast-ui]) .cr-rec .cr-msg { grid-column: 2 / -1; grid-row: 2; margin-block: -0.25rem 0; }
 /* A recipient's schedule, inset under its row by space alone (no filled box, MA-6). */
 :global([data-blast-ui]) .cr-vest { margin-left: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 :global([data-blast-ui]) .cr-unit { display: flex; gap: 0.5rem; min-width: 0; }
 :global([data-blast-ui]) .cr-unit .cr-xs { flex: 1; min-width: 0; }
 :global([data-blast-ui]) .cr-unit-select { flex: none; width: 8.25rem; }
-/* The chart scales with its width and its box hugs the drawing (600 by 90 units, never wider than 600px), so the Cliff label, HTML
-   at the top-left corner, sits on the cliff area at any width and stays 12px (Floor 1). */
-:global([data-blast-ui]) .cr-vsum { min-width: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; font-size: 0.75rem; color: var(--muted); }
+/* The line that says a total is wrong and offers to put it right. It is there before it is needed, so nothing moves when it is. */
+:global([data-blast-ui]) .cr-fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2rem; }
+:global([data-blast-ui]) .cr-add > .cr-msg, :global([data-blast-ui]) .cr-fix > .cr-msg { flex: 1; margin-block: 0; }
 /* Trading fees: Blast's locked share, then the split of the rest. */
 :global([data-blast-ui]) .cr-fee-box { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0.875rem; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--hair); }
 :global([data-blast-ui]) .cr-fee-box-text { min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
-:global([data-blast-ui]) .cr-fee-basis { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; font-size: 0.8125rem; }
-:global([data-blast-ui]) .cr-fee-basis b { font-weight: 600; }
-:global([data-blast-ui]) .cr-fee-basis span { color: var(--muted); }
 
 /* ---------- Details (the cover, description and links) ---------- */
 :global([data-blast-ui]) .cr-cover { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
-:global([data-blast-ui]) .cr-cover-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+/* As tall as the buttons a banner brings, so the picture stays where it is. */
+:global([data-blast-ui]) .cr-cover-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2rem; }
 :global([data-blast-ui]) .cr-cover-actions { display: flex; gap: 0.375rem; }
 /* The cover at the 3:1 it is stored and shown at, with the centre safe area (the middle phones keep) outlined. */
 :global([data-blast-ui]) .cr-cover-frame { position: relative; display: block; inline-size: 100%; padding: 0; overflow: hidden; aspect-ratio: 3 / 1; border-radius: 1.125rem; background: var(--bg); box-shadow: inset 0 0 0 1px var(--hair); }
@@ -310,7 +313,6 @@
 :global([data-blast-ui]) .cr-cover-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.25rem; color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-cover-empty svg { inline-size: 1.5rem; block-size: 1.5rem; }
 :global([data-blast-ui]) .cr-cover-busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--on-pink); }
-:global([data-blast-ui]) .cr-desc-foot { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* A quieter line under a value: the rest of a split, after the share that matters. */
 :global([data-blast-ui]) .cr-detail { margin: 0; font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
@@ -345,21 +347,27 @@
 /* ---------- narrower ---------- */
 /* Recipients in a narrow step: name and share on one line, the wallet and vesting under them. */
 @container (max-width: 40.625rem) {
-  :global([data-blast-ui]) .cr-recs, :global([data-blast-ui]) .cr-recs.fees, :global([data-blast-ui]) .cr-recs.fees:has(.cr-x) { --cr-cols: 0.625rem minmax(0, 1fr) 4.75rem 2.5rem; }
+  :global([data-blast-ui]) .cr-recs, :global([data-blast-ui]) .cr-recs.fees { --cr-cols: 0.625rem minmax(0, 1fr) 4.75rem 2.5rem; }
   :global([data-blast-ui]) .cr-columns { display: none; }
   :global([data-blast-ui]) .cr-rec { row-gap: 0.5rem; }
-  :global([data-blast-ui]) .cr-rec > :is(.cr-addr, .cr-wallet) { grid-column: 2 / -1; grid-row: 2; }
+  :global([data-blast-ui]) .cr-rec > .cr-addr > .cr-in, :global([data-blast-ui]) .cr-rec > .cr-wallet { grid-column: 2 / -1; grid-row: 2; }
+  :global([data-blast-ui]) .cr-rec .cr-msg { grid-row: 3; }
   :global([data-blast-ui]) .cr-rec > .cr-pct { grid-column: 3; grid-row: 1; }
   :global([data-blast-ui]) .cr-rec > .cr-x { grid-column: 4; grid-row: 1; }
-  :global([data-blast-ui]) .cr-rec > .cr-fee-total { grid-column: 2 / -1; justify-self: start; width: auto; }
   /* Label left, switch right: aligned with the buyers' vesting row. */
-  :global([data-blast-ui]) .cr-rec > .cr-vest-t { grid-column: 2 / -1; justify-content: space-between; }
+  :global([data-blast-ui]) .cr-rec > .cr-vest-t { grid-column: 2 / -1; grid-row: 4; justify-content: space-between; }
   :global([data-blast-ui]) .cr-vest-name { display: inline; }
-  :global([data-blast-ui]) .cr-tiles { grid-template-columns: minmax(0, 1fr); }
+  :global([data-blast-ui]) .cr-grid-supply { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global([data-blast-ui]) .cr-grid-supply > :first-child { grid-column: 1 / -1; }
   :global([data-blast-ui]) .cr-vest { margin-left: 0; }
 }
 @container (max-width: 30rem) {
-  :global([data-blast-ui]) .cr-grid, :global([data-blast-ui]) .cr-grid-target { grid-template-columns: minmax(0, 1fr); }
+  :global([data-blast-ui]) .cr-grid { grid-template-columns: minmax(0, 1fr); }
+  /* One share a row: its name and amount, then its field on the edge every other field ends on. */
+  :global([data-blast-ui]) .cr-tiles { grid-template-columns: minmax(0, 1fr); }
+  :global([data-blast-ui]) .cr-tile { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: 0.125rem 1rem; }
+  :global([data-blast-ui]) .cr-tile > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; }
+  :global([data-blast-ui]) .cr-tile > .cr-msg { grid-column: 1 / -1; }
 }
 /* Phones (no Mobile board for Create): the same column, 18px in. */
 @media (max-width: 760px) {

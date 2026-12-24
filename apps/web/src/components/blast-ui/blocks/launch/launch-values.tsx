@@ -38,11 +38,12 @@ export function paymentNumber(atoms: bigint, scale: number, available = false) {
   return remainder ? `>${value}` : value;
 }
 
+/** What a launch costs: SUI by its drop alone, any other coin by its name too. */
 export function paymentAmounts(costs: Amounts | null, showSymbol = true) {
   const number = (atoms: bigint | null | undefined, scale = 9, symbol = "SUI", holding = false) => {
     if (atoms == null) return "—";
     const exact = groupedExact({ n: atoms, scale }, scale);
-    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit showSymbol={showSymbol} symbol={symbol} /></span>;
+    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit showSymbol={showSymbol && symbol !== "SUI"} symbol={symbol} /></span>;
   };
   const buyAmount = (atoms: bigint | null, holding = false) =>
     number(atoms, costs?.quote.decimals, costs?.quote.symbol, holding);

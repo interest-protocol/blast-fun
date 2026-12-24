@@ -554,13 +554,12 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   const migration = graduated ? launch.migration : null;
   const recipients = allocationRows(curve.plan);
   const portions = [
-    { key: "curve", label: "Bonding curve", bps: curve.plan.curveMemeBps, tone: "public" as const },
-    { key: "pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps, tone: "pool" as const },
-    { key: "protocol", label: "Blast", bps: curve.plan.protocolMemeBps, tone: "blast" as const },
-    ...recipients.map(row => ({ key: row.key, bps: row.memeBps, tone: "other" as const,
+    { key: "curve", name: "Curve", label: "Bonding curve", bps: curve.plan.curveMemeBps, tone: "public" as const },
+    { key: "pool", name: "Pool", label: "Liquidity pool", bps: curve.plan.lpMemeBps, tone: "pool" as const },
+    { key: "protocol", name: "Blast", bps: curve.plan.protocolMemeBps, tone: "blast" as const },
+    ...recipients.map(row => ({ key: row.key, name: shortId(row.recipient.destination), bps: row.memeBps, tone: "other" as const,
       label: <RecipientAddress address={row.recipient.destination} /> })),
   ];
-  const allocated = portions.reduce((total, part) => total + part.bps, ZERO);
   const burns = burnFigures(fresh, view.economics?.inputs, view.inputs, graduated);
   const amount = (n: bigint) => <CopyValue value={atomsGrouped(n, memeDecimals) + " " + symbol} label="token amount">
     <span className={styles.supplyAmount}>{compactTradeValue({ n, scale: memeDecimals }, symbol)}</span>
@@ -574,8 +573,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
       {migration && <GraduationFacts migration={migration} curveMeme={economics?.curveMeme ?? null} initialSupply={initialSupply} burned={burns.burned} amount={amount} />}
     </dl>
     <p className={styles.splitTitle}>Initial allocation</p>
-    <AllocationDonut label="Initial allocation" total={bpsPercent(allocated)}
-      portions={portions.map(({ key, label, bps, tone }) => ({ key, label, tone, bps: Number(bps), value: bpsPercent(bps) }))} />
+    <div className={styles.breakdown}><AllocationDonut label="Initial allocation"
+      portions={portions.map(({ bps, ...portion }) => ({ ...portion, bps: Number(bps), value: bpsPercent(bps) }))} /></div>
     {!graduated && economics && <dl className={styles.facts}>
       <Fact label="Projected sales at graduation">{amount(economics.curveMemeReleased)}</Fact>
     </dl>}

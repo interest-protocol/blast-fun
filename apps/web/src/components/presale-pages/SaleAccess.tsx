@@ -9,14 +9,15 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { publicBuyActive } from "#web/components/social/commit/commit-view.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
+import { Row } from "./bits";
 import { cx, presaleSlots } from "./cx";
-import { CheckIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, ClockIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon, RocketIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 
@@ -69,8 +70,9 @@ function Figure({ label, value, note, symbol }: Readonly<{ label: string; value:
   );
 }
 
-function PublicOpening({ at, start }: Readonly<{ at: number; start: number }>) {
-  return at <= start ? <>Anyone can buy when the sale opens.</> : <>Anyone can buy from <DateStamp at={at} label="public opening time" />.</>;
+/** When an allowlist sale opens to everyone. */
+export function PublicOpeningRow({ at, start }: Readonly<{ at: number; start: number }>) {
+  return <Row icon={<ClockIcon />} label="Open to everyone">{at <= start ? "From the start" : <DateStamp at={at} label="public opening time" />}</Row>;
 }
 
 type Retry = Readonly<{ retry: () => void; retrying: boolean }>;
@@ -84,20 +86,13 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
       return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
       return (
-        <p className={cx("plain flush", amount && "access-answer")}>
-          {access.publicFrom === null ? (
-            <>You can buy <Ticker symbol={sale.symbol} /> on <DexIdentity venue={sale.venue} /> once it trades.</>
-          ) : (
-            <PublicOpening at={access.publicFrom} start={sale.start_ms} />
-          )}
-        </p>
+        <dl className={cx("kv", amount && "access-answer")}>
+          {access.publicFrom === null ? <Row icon={<RocketIcon />} label="Buy after launch"><DexIdentity venue={sale.venue} /></Row>
+            : <PublicOpeningRow at={access.publicFrom} start={sale.start_ms} />}
+        </dl>
       );
     case "signed_out":
-      return (
-        <p className={cx("plain flush")}>
-          {access.publicFrom === null ? "Sign in to see if you’re on the list and how much you can buy." : <>Sign in to see what you can buy. <PublicOpening at={access.publicFrom} start={sale.start_ms} /></>}
-        </p>
-      );
+      return access.publicFrom === null ? null : <dl className={cx("kv")}><PublicOpeningRow at={access.publicFrom} start={sale.start_ms} /></dl>;
     case "checking":
       return amount && (
         <div aria-hidden="true" className={cx("access-figure")}>
@@ -117,7 +112,7 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
 
 /**
  * The access card's content (approved 2026-11-20): the status line, then the
- * viewer's figure or the one sentence that explains it. The desktop Blast box
+ * viewer's figure or the one row that explains it. The desktop Blast box
  * and the phone card both draw it. `amount` false: only whether they are on
  * the list, for a live sale, where the ticket says what is left to buy.
  */
