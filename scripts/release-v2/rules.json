@@ -27,7 +27,8 @@
     "docs/deploy/telegram.md",
     "apps/web/scripts/presale-bridge-activation.ts",
     "apps/web/src/modules/partner-api/v1/contract-baseline.json",
-    "apps/web/test/partner-api/"
+    "apps/web/test/partner-api/",
+    "packages/core/src/modules/live/live.test.ts"
   ],
   "dev": [
     "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
@@ -92,10 +93,25 @@
     "apps/web/.env.example": "dev",
     "scripts/test-integration.mjs": "main"
   },
+  "both": [
+    "packages/core/src/modules/live/live.test.ts"
+  ],
   "hand": {
+    "apps/web/next.config.ts": {
+      "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
+      "dev": "500bfb59b1fa3b50caa4082a608ef357590de2a9"
+    },
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
       "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
+    },
+    "apps/web/src/components/launchpad/chart/chart-live-price.ts": {
+      "main": "e6a3d37d9d5d4c5707fdb3e21344a076bcf73628",
+      "dev": "e8f798a8f046d6555af90f87962ca949f24be54a"
+    },
+    "apps/web/src/components/launchpad/trade-figures.ts": {
+      "main": "745340eae7143e242e0ddc6275102067bf9f0bec",
+      "dev": "bb4152c190a9b830d85513863adfb7fb7617206f"
     },
     "apps/web/src/components/launchpad/transaction/explorer.test.ts": {
       "main": "514d6c176500e8e88206d0f11912d60b4cf82abb",
@@ -120,6 +136,18 @@
     "apps/web/src/components/sign-in/sui-wallet-signer.ts": {
       "main": "47bb6b9f9f2d831276866ac0d8b2be094e25a8f6",
       "dev": "112d16514b5c84b29f2d1ad60d11acaf89756b61"
+    },
+    "apps/web/src/components/social/blast-mode/workspace/panels/coin-market-reads.ts": {
+      "main": "56a8c0270c42c50805dcc473e84dd0d7e16119b5",
+      "dev": "99af14633c33eea219597a75283479fd024a3aef"
+    },
+    "apps/web/src/components/social/bonding/BondingCoinScreen.live.test.tsx": {
+      "main": "970032bdae1aa6230f88409433de9b077b024270",
+      "dev": "6fe51eb1722bb317d67a9bfc55672b7309b45d52"
+    },
+    "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
+      "main": "051d832f620ac489d194033ab621874478bdc0c8",
+      "dev": "48a02bfb5d41544708006202f00921ee6fe144bd"
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
@@ -260,6 +288,10 @@
     "packages/server/package.json": {
       "main": "a35643fc6cdc929dbc3f7e9c73587e9422e46d6a",
       "dev": "d77c27a6275564bdc64bcc9734aea1af00770696"
+    },
+    "packages/server/src/modules/social/home/coin-market.test.ts": {
+      "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
+      "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
     },
     "scripts/check-page-cache.mjs": {
       "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",

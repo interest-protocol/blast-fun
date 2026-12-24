@@ -57,6 +57,16 @@ const matches = (file, patterns) => patterns.some((p) => (p.endsWith("/") ? file
 const same = (a, b) => a?.blob === b?.blob && a?.mode === b?.mode;
 const store = (text) => execFileSync("git", ["hash-object", "-w", "--stdin"], { input: text, encoding: "utf8" }).trim();
 
+/** `git merge-file` on three texts: { status, stdout }. */
+function mergeText(ours, base, theirs, ...flags) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-v2-"));
+  const at = ["ours", "base", "theirs"].map((name) => path.join(dir, name));
+  [ours, base, theirs].forEach((text, index) => fs.writeFileSync(at[index], text));
+  const merged = spawnSync("git", ["merge-file", "-p", ...flags, ...at], { maxBuffer: 1 << 28 });
+  fs.rmSync(dir, { recursive: true });
+  return merged;
+}
+
 const problems = [];
 const review = [];
 /** A stored hand-made file, carried onto a side that moved since it was written. */
@@ -66,11 +76,8 @@ function handMade(file) {
   for (const [side, old, now] of [["main", oldMain, M.get(file)?.blob ?? null], ["dev", oldDev, D.get(file)?.blob ?? null]]) {
     if (old === now) continue;
     if (old === null || now === null) { problems.push(`${file}: ${side} added or removed it since its hand-made version`); continue; }
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-v2-"));
-    const at = (name, value) => { const p = path.join(dir, name); fs.writeFileSync(p, value); return p; };
     const blobs = readAll([old, now]);
-    const merged = spawnSync("git", ["merge-file", "-p", at("hand", text), at("old", blobs.get(old)), at("new", blobs.get(now))], { maxBuffer: 1 << 28 });
-    fs.rmSync(dir, { recursive: true });
+    const merged = mergeText(text, blobs.get(old), blobs.get(now));
     if (merged.status !== 0) { problems.push(`${file}: ${side} moved and does not apply onto the hand-made version`); continue; }
     review.push(`${file}: ${side} moved; applied onto the hand-made version`);
     text = merged.stdout;
@@ -84,11 +91,8 @@ function joined(file, favour) {
   if (same(m, d) || same(b, d)) return m;
   if (same(b, m)) return d;
   if (!m || !d) return favour === "main" ? m : d;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-v2-"));
   const blobs = readAll([m.blob, d.blob, ...(b ? [b.blob] : [])]);
-  const at = (name, value) => { const p = path.join(dir, name); fs.writeFileSync(p, value); return p; };
-  const merged = spawnSync("git", ["merge-file", "-p", favour === "main" ? "--ours" : "--theirs", at("main", blobs.get(m.blob)), at("base", b ? blobs.get(b.blob) : ""), at("dev", blobs.get(d.blob))], { maxBuffer: 1 << 28 });
-  fs.rmSync(dir, { recursive: true });
+  const merged = mergeText(blobs.get(m.blob), b ? blobs.get(b.blob) : "", blobs.get(d.blob), favour === "main" ? "--ours" : "--theirs");
   return { mode: m.mode, blob: store(merged.stdout) };
 }
 const joinFavour = (file) => rules.join[Object.keys(rules.join).find((p) => matches(file, [p]))];
@@ -139,7 +143,7 @@ for (const file of [...new Set([...M.keys(), ...D.keys()])].sort()) {
 // Dev's tests of a shared file run beside main's, so the joined file answers to both.
 for (const [file, entry] of D) {
   if (!file.startsWith("packages/") || !isTest(file) || !M.has(file) || same(entry, M.get(file)) || matches(file, [...rules.drop, ...rules.main, ...rules.dev])) continue;
-  if (rules.hand[subjectOf(file, (f) => M.has(f) || D.has(f))]) added(file.replace(/\.test\.(tsx?)$/, ".website.test.$1"), "dev's tests of a shared file", entry);
+  if (matches(file, rules.both) || rules.hand[subjectOf(file, (f) => M.has(f) || D.has(f))]) added(file.replace(/\.test\.(tsx?)$/, ".website.test.$1"), "dev's tests of a shared file", entry);
 }
 // A split file: the website reads dev's version at the old path, the servers main's at a path of its own.
 const NOTE = "// The live servers' version of this contract. Tabs opened before the new website still read it, so it stays as it was.\n";

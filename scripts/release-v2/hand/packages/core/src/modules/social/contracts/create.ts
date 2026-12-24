@@ -520,7 +520,8 @@ export const createDraftResponseSchema = z.strictObject({
     lp_fee_quote_bps: z.number().min(0).max(10000).refine(Number.isInteger).meta({"type": "integer"}),
     source: z.enum(["chain", "config"]),
   }),
-  quotes: z.array(z.enum(CREATE_QUOTE_TYPE_LIST)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
+  // Loose on purpose: a tab older than the backend must read a list naming coins it has never heard of.
+  quotes: z.array(z.string().max(512)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
   cetus_tiers: z.record(z.string(), z.array(z.tuple([z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}), z.number().min(1).refine(Number.isInteger).meta({"type": "integer"})]).readonly()).readonly()).nullable().meta({"description": "Live permissioned Cetus tiers keyed by quote type, or null when verification failed."}).optional(),
   bluefin_options: z.xor([
     z.strictObject({
