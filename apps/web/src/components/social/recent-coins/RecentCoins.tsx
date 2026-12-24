@@ -6,6 +6,7 @@ import { HIDDEN_AMOUNT, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CloseIcon, NextIcon, PinIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { namePage } from "#web/components/blast-ui/previous-page.ts";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -166,6 +167,7 @@ export function RecentCoins({ tabs = false, raising = false, ...props }: CoinVis
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
   useRecordVisit(coin, !raising);
+  useEffect(() => { if (coin?.symbol) namePage(coin.symbol); }, [coin?.coinType, coin?.symbol]);
   return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
     {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
       : tabs && coin && <PendingTabs />}

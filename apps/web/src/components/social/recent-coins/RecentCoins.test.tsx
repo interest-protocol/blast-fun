@@ -16,6 +16,7 @@ const { coinsByIdsQuery } = await import("../coin-home/home-client.ts");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 const { RecentCoins } = await import("./RecentCoins.tsx");
 const { dayMove } = await import("./use-recent-moves.ts");
+const { previousPage } = await import("#web/components/blast-ui/previous-page.ts");
 
 const first = recentCoin({ coinType: "0x1::one::ONE", symbol: "ONE", iconUrl: null, presaleId: "0x" + "a".repeat(64) })!;
 const second = recentCoin({ coinType: "0x2::two::TWO", symbol: "INTERSTELLAR", iconUrl: null })!;
@@ -129,6 +130,34 @@ test("a browser that blocks storage still shows the coin being viewed", async (t
     <CoinPageRanges value={{ "24h": 840 }}><RecentCoins {...first} tabs /></CoinPageRanges>
   </SocialAccountContext></QueryProvider>));
   assert.equal(document.querySelector('nav[aria-label="Recent coins"] li a')?.textContent?.includes("ONE"), true);
+});
+
+test("the way back names the coin whose page was left, a presale's as well, and falls back to the kind of page", async (t) => {
+  const client = createTestQueryClient();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const original = window.location.href;
+  const from = window.location.origin;
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    window.history.replaceState(null, "", original);
+  });
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("Unseeded read"); });
+  const visit = async (path: string, coin: typeof first) => {
+    window.history.replaceState(null, "", path);
+    await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={session("back")}>
+      <CoinPageRanges value={{}}><RecentCoins {...coin} tabs /></CoinPageRanges>
+    </SocialAccountContext></QueryProvider>));
+  };
+  await visit("/presale/0xone", first);
+  await visit("/coin/two", second);
+  // Another coin with the same name is another page.
+  await visit("/coin/twin", { ...second, coinType: "0x9::two::TWO" });
+  window.history.replaceState(null, "", "/coin/three");
+  for (const [path, label] of [
+    ["/presale/0xone", "ONE"], ["/coin/two?interval=1d", "INTERSTELLAR"], ["/coin/twin", "INTERSTELLAR"],
+    ["/coin/unseen", "Coin"], ["/presale/0xunseen", "Presale"],
+  ] as const) assert.equal(previousPage(from + path)?.label, label, path);
 });
 
 test("switching coins keeps fresh moves while a different batch loads, then trusts its answer", async (t) => {
