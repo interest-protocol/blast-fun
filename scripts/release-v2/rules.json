@@ -124,7 +124,7 @@
     },
     "apps/web/e2e/home/wallet.spec.ts": {
       "main": null,
-      "dev": "3b37d15dc9d888f2db700837ae43b26f9a86ecad"
+      "dev": "39540221547b8c478a525e4853ffcd1d6b310482"
     },
     "apps/web/e2e/stub/server.ts": {
       "main": null,
