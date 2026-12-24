@@ -197,8 +197,9 @@ function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): Com
 /** How long the button waits for a buy whose answer got lost. */
 const LOST_ANSWER_MS = 30_000;
 
-/** Looks on Sui itself for a buy that was sent and never answered, so nobody pays twice for one that landed. */
-function findLostBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string): Promise<TradeSettlement> {
+/** How a buy that was sent ended. One whose answer got lost is looked for on Sui itself, so nobody pays twice for one that landed. */
+async function settledBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string, executed: "success" | "failure" | "unknown"): Promise<TradeSettlement> {
+  if (executed !== "unknown") return executed === "success" ? "confirmed" : "failed";
   onPhase?.("checking");
   const sui = client();
   return followTrade(() => readTradeSettlement(sui, digest), () => !api.signal?.aborted, LOST_ANSWER_MS);
@@ -278,18 +279,15 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   deps.onPhase?.("executing");
   const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
   if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
-  const ended = sent.executed === "unknown" ? await findLostBuy(deps, digest) : sent.executed;
-  switch (ended) {
+  switch (await settledBuy(deps, digest, sent.executed)) {
     case "pending":
       return {
         status: "pending",
         message: diagnosticMessage("Your last buy may still go through. Check your activity before you buy again.", { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
-    case "failure":
     case "failed":
       return { status: "failed", message: diagnosticMessage("The buy failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
-    case "success":
     case "confirmed":
       return { status: "sent", digest, amount: order.amount, why: recorded?.why ?? null, registered: recorded !== null };
   }
