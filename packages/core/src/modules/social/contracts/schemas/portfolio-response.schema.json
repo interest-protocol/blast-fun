@@ -502,7 +502,7 @@
       ]
     },
     "vesting": {
-      "description": "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims (older APIs send /portfolio/vestings). Public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
+      "description": "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /portfolio/vestings; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
       "oneOf": [
         {
           "type": "null"
@@ -521,7 +521,7 @@
                 {
                   "type": "string",
                   "maxLength": 512,
-                  "pattern": "^(\\/claims|\\/portfolio\\/vestings|https:\\/\\/[^\\s\\/?#@:]+(\\/[^\\s#]*)?)$"
+                  "pattern": "^(/portfolio/vestings|https://[^\\s/?#@:]+(/[^\\s#]*)?)$"
                 }
               ]
             }

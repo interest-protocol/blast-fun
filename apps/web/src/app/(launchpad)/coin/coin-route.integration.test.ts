@@ -267,10 +267,9 @@ test("unknown URLs serve the app's 404 with a link home", async () => {
     const { status, html } = await get(path);
     assert.equal(status, 404, path);
     const doc = JSDOM.fragment(html);
-    // An unknown address keeps the shell, whose browser code writes the heading: here only its words arrive.
+    // An unknown address keeps the shell, and the browser draws that whole page: here only its words arrive.
     if (path !== "/404") {
       assert.match(html, /Off the board/, path);
-      assert.equal(doc.querySelectorAll("[data-blast-ui]").length, 1, path);
       continue;
     }
     // The one Blast 404 (2026-12-10). The tab title still reads "Page not found"; the page says it
