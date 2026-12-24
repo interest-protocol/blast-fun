@@ -193,6 +193,8 @@ function catalogOf(unsorted: readonly ListedCoinRow[]): CoinCatalog {
   onlyOnce(rows, "position");
   onlyOnce(rows, "raise_order");
   onlyOnce(rows, "wallet_order");
+  // A bridge order names a coin by this id: SUI with the id of USDC would buy the wrong one.
+  onlyOnce(rows, "metadata_id");
   const byRowType = new Map(rows.map((row) => [row.coin_type, row]));
   checkPayCoins(rows, byRowType);
 
@@ -242,7 +244,7 @@ function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<strin
   if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`, unpayable);
 }
 
-function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position" | "raise_order" | "wallet_order"): void {
+function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position" | "raise_order" | "wallet_order" | "metadata_id"): void {
   const twice = secondOf(rows.filter((row) => row[field] !== null), (row) => row[field]);
   if (twice) throw new CoinCatalogInvalid(`${field} is there twice`, twice);
 }

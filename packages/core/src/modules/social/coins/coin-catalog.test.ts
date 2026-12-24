@@ -105,6 +105,7 @@ for (const [reason, why, rows] of [
   ["a raise number a Home lane cannot carry", /raise_order too_big/, withRow("LEAF", { raise_order: 256 })],
   ["two raise coins under one ticker", /two raise coins are called USDC/, withRow("LEAF", { symbol: "usdc" })],
   ["two coins in one wallet place", /wallet_order is there twice/, withRow("LEAF", { wallet_order: 0 })],
+  ["SUI with the metadata id of USDC", /metadata_id is there twice/, withRow("SUI", { metadata_id: LISTED_COIN_ROWS[1]!.metadata_id })],
   ["two coins in one place", /position is there twice/, withRow("LEAF", { position: 0 })],
   ["a raise coin whose atoms are bigger than a cent", /cannot be raised in with 1 decimals/, withRow("CENT", { decimals: 1 })],
   ["a raise coin too fine for a 64-bit amount", /cannot be raised in with 10 decimals/, withRow("CENT", { decimals: 10 })],

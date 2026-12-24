@@ -11,7 +11,7 @@ import { BoltIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from "../../../Ic
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
@@ -46,8 +46,6 @@ export type BlastModeBarProps = Readonly<{
   presetKey?: string;
   onExit: () => void;
 }>;
-
-const PAY_COINS: readonly PayCoin[] = ["USDC", "SUI"];
 
 /** Stands in the dock's place while Blast mode is on: what each mouse button does, the amount and the coin it pays with, the trades on their way, and Exit. */
 export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, draft, onDraft, balances, presetTrigger, presetKey, onExit }: BlastModeBarProps) {

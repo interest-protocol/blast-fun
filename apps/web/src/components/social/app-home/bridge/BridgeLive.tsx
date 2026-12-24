@@ -27,8 +27,7 @@ import {
   amountText,
   bridgeAmountField,
   bridgeBalanceText,
-  DESTINATIONS,
-  destinationOf,
+  bridgeDestinations,
   displayAmount,
   lineSignature,
   presetField,
@@ -450,7 +449,7 @@ function inboundView(form: BridgeFormView, panel: Panel, extras: InboundExtras):
               chain: "sui",
               chains: false,
               query: "",
-              tokens: DESTINATIONS.map((option) => ({
+              tokens: Object.values(bridgeDestinations()).map((option) => ({
                 key: option.symbol,
                 symbol: option.symbol,
                 logo: option.logo,
@@ -700,7 +699,7 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, e
               chain: "sui",
               chains: false,
               query: "",
-              tokens: DESTINATIONS.map((option) => ({
+              tokens: Object.values(bridgeDestinations()).map((option) => ({
                 key: option.symbol,
                 symbol: option.symbol,
                 logo: option.logo,
@@ -739,7 +738,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, {
     chain,
     pay: {
       symbol: from,
-      logo: destinationOf(from).logo,
+      logo: bridgeDestinations()[from].logo,
       chain: "sui",
     },
     get: { symbol: output.symbol, logo: outLogo, chain },
