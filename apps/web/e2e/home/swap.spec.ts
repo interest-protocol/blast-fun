@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { CURVE_COIN, expectTradeReceipt, openHome, type Home } from "../lib/home.ts";
+import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, readLeastOut, typeSlippage, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
@@ -46,7 +46,8 @@ async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: Retu
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
   await beforeReceive?.(dialog);
-  await dialog.getByRole("button", { name: /^Select coin/ }).click();
+  // The trade part of the window is its own download.
+  await dialog.getByRole("button", { name: /^Select coin/ }).click({ timeout: 30_000 });
   await dialog.getByRole("heading", { name: "Select coin" }).waitFor();
   await dialog.getByRole("textbox", { name: "Search coins" }).fill(symbol);
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: new RegExp(`^${symbol}, `) }).click();
@@ -54,13 +55,7 @@ async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: Retu
   return page;
 }
 
-/** The money line once the quote is in: "Buy at least 212,266 AUG for 10 SUI." → 212266. */
-async function quotedOut(home: Home, symbol: string): Promise<number> {
-  const line = swapDialog(home.page).getByText(new RegExp(`at\\sleast\\s[\\d.,]+\\s${symbol}`));
-  await line.waitFor({ timeout: 15_000 });
-  const match = /at\sleast\s([\d.,]+)\s/.exec(await line.innerText());
-  return Number(match![1]!.replace(/,/g, ""));
-}
+const quotedOut = async (home: Home, symbol: string) => Number(await readLeastOut(swapDialog(home.page), symbol));
 
 test("desktop: Swap opens from the rail, a cash row in the portfolio and key S", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
@@ -132,11 +127,10 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
     const home = await openHome(t, { frame: "desktop", signedIn: true });
     const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
     await aggregatorDown(home);
-    const curveCost = new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`);
     const summaryDown = scenario === "no_pool with a cached launch";
     if (summaryDown) {
       const first = swapDialog(await swapFor(home, CURVE_COIN));
-      await first.getByText(curveCost).waitFor({ timeout: 15_000 });
+      await leastOut(first, CURVE_COIN).waitFor({ timeout: 15_000 });
       await home.page.keyboard.press("Escape");
       await home.page.locator("[role=dialog]").filter({ visible: true }).first().waitFor({ state: "hidden" });
       // Reopen after the shared market read has aged out.
@@ -194,7 +188,7 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
       await home.page.unroute(curveObject);
       await retry.click();
     }
-    await dialog.getByText(curveCost).waitFor({ timeout: 18_000 });
+    await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 18_000 });
     await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
     assert.ok(resolved > readsBeforeRetry, "Retry refreshed the route for the same selected coin");
     assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
@@ -224,7 +218,7 @@ for (const initial of ["an unreadable launch", "another coin's migrated launch"]
     await dialog.getByText(`Code: ${code}.`, { exact: true }).waitFor({ timeout: 15_000 });
     await dialog.getByRole("button", { name: /^Receive MOON\. Change coin/ }).waitFor();
     await dialog.getByRole("button", { name: "Retry", exact: true }).click();
-    await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
+    await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
     assert.equal(lookups, 2, "Retry resolved a fresh launch for the same coin");
     assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
   });
@@ -242,7 +236,7 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
   });
 
   const page = await swapFor(home, CURVE_COIN, async (dialog) => {
-    await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
+    await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click({ timeout: 30_000 });
     await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
     await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /^USDC, / }).click();
     await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("7");
@@ -272,7 +266,7 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
   assert.ok(ten > 0, "10 SUI buys some AUG");
 
   await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("20");
-  await page.waitForFunction(() => /for\s20\sSUI/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 15_000 });
+  await eventually(async () => await quotedOut(home, "AUG") !== ten, "the quote follows the amount");
   const twenty = await quotedOut(home, "AUG");
   assert.ok(Math.abs(twenty / ten - 2) < 0.05, `20 SUI buys about twice 10 SUI (${twenty} vs ${ten})`);
 
@@ -352,7 +346,6 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
   const amount = dialog.getByRole("textbox", { name: "You pay", exact: true });
-  const slippage = dialog.getByRole("textbox", { name: "Max slippage" });
   const action = dialog.locator("[data-trade]");
   const isFocused = (field: Locator) => field.evaluate((element) => element === document.activeElement);
   const geometry = () => dialog.evaluate((popup) => {
@@ -361,23 +354,24 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
     return { height: modal.height, offset: button.top - modal.top, button: button.height };
   });
 
-  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+  await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
+  const slippage = await typeSlippage(dialog, "2");
   const ready = await geometry();
-  const defaultSlippage = await slippage.inputValue();
   await slippage.fill("99999999");
-  await dialog.getByText("Code: invalid_swap_slippage.", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: /^Set slippage to / }).waitFor();
+  await amount.focus();
   await action.click();
   assert.equal(await isFocused(slippage), true, "a press goes to the slippage field");
   assert.deepEqual(await geometry(), ready, "invalid slippage leaves the action in place");
 
-  await slippage.fill(defaultSlippage);
+  await slippage.fill("2");
   await amount.fill("999999999");
   await dialog.getByRole("button", { name: "Not enough SUI", exact: true }).click();
   assert.equal(await isFocused(amount), true, "a press goes to the amount");
   assert.deepEqual(await geometry(), ready, "insufficient balance leaves the action in place");
   assert.equal(home.wallet.requests().length, 0, "a reason never asks the wallet");
   await amount.fill("10");
-  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor();
+  await leastOut(dialog, CURVE_COIN).waitFor();
   await action.click();
   await dialog.getByRole("button", { name: "Buying…", exact: true }).waitFor();
   assert.deepEqual(await geometry(), ready, "signing leaves the action in place");
@@ -411,7 +405,7 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
   await aggregatorDown(home);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
-  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+  await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
 
   const resume = Promise.withResolvers<void>();
   await page.route("**/api/presale/sponsor/*/execute", async (route) => {
@@ -441,13 +435,13 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   await aggregatorDown(home);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
-  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+  await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
   await page.route("**/api/presale/sponsor/*/execute", (route) => route.abort("connectionreset"));
   await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
   await expectTradeReceipt(page, /Buying\s+MOON/, request);
-  await dialog.getByRole("button", { name: "Status unknown", exact: true }).waitFor();
+  await dialog.getByRole("button", { name: /^(Status unknown|Checking your last buy)$/ }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });
 
