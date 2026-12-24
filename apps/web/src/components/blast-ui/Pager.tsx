@@ -33,7 +33,7 @@ export function Pager({ what, page, onPage, pending = false, alwaysShow = false,
   if (last <= 1 && !alwaysShow) return null;
   return (
     <nav aria-label={`Pages of ${what}`} className={clsx(styles.pager, className)}>
-      <IconButton aria-label="Previous page" disabled={pending || page <= 1} onClick={() => onPage(page - 1)} size="xs">
+      <IconButton aria-label="Previous page" disabled={pending || page <= 1} onClick={() => onPage(page - 1)} size="xs" steps>
         <PreviousIcon />
       </IconButton>
       {pages === undefined ? (
@@ -56,7 +56,7 @@ export function Pager({ what, page, onPage, pending = false, alwaysShow = false,
             </KitButton>
           ))
       )}
-      <IconButton aria-label="Next page" disabled={pending || page >= last} onClick={() => onPage(page + 1)} size="xs">
+      <IconButton aria-label="Next page" disabled={pending || page >= last} onClick={() => onPage(page + 1)} size="xs" steps>
         <NextIcon />
       </IconButton>
     </nav>

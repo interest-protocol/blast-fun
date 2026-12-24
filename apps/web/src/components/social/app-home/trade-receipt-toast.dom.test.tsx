@@ -11,6 +11,7 @@ const { keepToast, lifeOfToast } = await import("#web/components/blast-ui/toast-
 const { tradeToastId } = await import("./own-trades.ts");
 const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 const { showBuyResult } = await import("./quick-buy-result.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
 const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as Parameters<typeof correctPaid>[0];
@@ -72,6 +73,20 @@ test("a sale that fails on Sui takes the place of Selling, and reports itself to
   assert.equal(shown, 0);
   await waitFor(() => shown === 1 && says("Sale failed on Sui."), "the failure");
   await waitFor(() => !says("Selling 25%"), "Selling is gone");
+});
+
+test("hidden amounts take the money out of the corner messages, also of those already there", async (t) => {
+  document.documentElement.setAttribute("data-blast-ui", "");
+  t.after(async () => {
+    await act(async () => setShellPref("amountsHidden", false));
+    document.documentElement.removeAttribute("data-blast-ui");
+  });
+  showTradeReceipt({ id: "quick-buy:hides", coin: NOVA, side: "buy", status: "confirmed", digest: "e".repeat(44), paid: "7 SUI" });
+  showTradeReceipt({ id: "sale:hides", coin: NOVA, side: "sell", status: "confirmed", digest: "f".repeat(44), amount: "1,234" });
+  await waitFor(() => says("Bought NOVA for 7 SUI") && says("Sold 1,234 NOVA"), "both amounts");
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.ok(says("Bought NOVA") && says("Sold •••• NOVA"), words().join(" | "));
+  assert.doesNotMatch(words().join(" "), /7 SUI|1,234/);
 });
 
 test("a result that is never drawn still lets the button go", async (t) => {

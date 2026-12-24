@@ -53,19 +53,24 @@ export type BuyModeView =
   | Readonly<{ note: string; failed?: true }>
   | null;
 
-/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in. */
-function doneText({ side, amount, money }: OwnTrade): string {
+/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in or the trader hides their amounts. */
+function doneText({ side, amount, ...trade }: OwnTrade, amountsHidden: boolean): string {
   const verb = TRADE_VERBS[side].confirmed;
+  const money = amountsHidden ? undefined : trade.money;
   return side === "sell" && money ? `${verb} for ${money}` : `${verb} ${money ?? amount}`;
 }
 
+/** Nobody saw the trade done: it failed, or nobody could say. */
+export function failedTradeView({ why = "" }: OwnTrade): NonNullable<BuyModeView> {
+  return { note: splitDiagnostic(why).text, failed: true };
+}
+
 /** The trader's own trade, from the press to its answer: "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
-export function ownTradeView(trade: OwnTrade): NonNullable<BuyModeView> {
-  const { side, amount, into, end, late, why = "" } = trade;
-  // Nobody saw it done: it failed, or nobody could say.
-  if (end && end !== "confirmed") return { note: splitDiagnostic(why).text, failed: true };
+export function ownTradeView(trade: OwnTrade, amountsHidden: boolean): NonNullable<BuyModeView> {
+  const { side, amount, into, end, late } = trade;
+  if (end && end !== "confirmed") return failedTradeView(trade);
   const shown = { side, step: 0, steps: 1 };
-  if (end) return { ...shown, text: doneText(trade), is: "done" };
+  if (end) return { ...shown, text: doneText(trade, amountsHidden), is: "done" };
   const verb = TRADE_VERBS[side].pending;
   return { ...shown, into, text: `${late ? `Still ${verb.toLowerCase()}` : verb} ${amount}`, is: "underway" };
 }

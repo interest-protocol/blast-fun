@@ -231,16 +231,18 @@ export function balanceDollars(total: number): string {
 export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; hasUnpricedAssets?: boolean; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
-  if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
+  const unpriced = summary.unpriced_assets ? { hasUnpricedAssets: true } : {};
+  const move = portfolioMove(summary.today?.pct ?? null);
+  // Every line the figures had keeps its place, so nothing moves under the eye that hides them.
+  if (hidden) return { total: HIDDEN_AMOUNT, ...unpriced, today: move && { amount: HIDDEN_AMOUNT, dir: "flat" }, todayUsd: null, empty: false };
   const total = portfolioValue(summary);
   if (total === null && !summary.unpriced_assets) return null;
   const usd = summary.today?.usd ?? null;
-  const move = portfolioMove(summary.today?.pct ?? null);
   // A move too small to show in percent still has a direction when its dollars show a cent or more.
   const shownUsd = usd !== null && Number.isFinite(usd) && Math.abs(usd) >= 0.005 ? usd : null;
   return {
     total: total === null ? null : balanceDollars(total),
-    ...(summary.unpriced_assets ? { hasUnpricedAssets: true } : {}),
+    ...unpriced,
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // A confirmed empty portfolio still opens the drawer.

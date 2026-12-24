@@ -33,6 +33,15 @@
   color: var(--market-detail);
 }
 
+/* The links are pictures and stand apart by themselves. A dot before them stood loose, because the turning
+   slot keeps the width of its widest figure. */
+[data-blast-ui] .part + .part[data-part="trail"] {
+  margin-inline-start: 0.25rem;
+}
+[data-blast-ui] .part + .part[data-part="trail"]::before {
+  content: none;
+}
+
 /* One row: parts that do not fit wrap onto a second line that is clipped away, so none is cut mid-figure. */
 [data-blast-ui] .meta[data-one-line] {
   height: 1.125rem;

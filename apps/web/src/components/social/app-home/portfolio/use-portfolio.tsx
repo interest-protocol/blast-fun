@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { displayPriceCoinSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -161,7 +160,8 @@ const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/order
 
 /** The way to the wallet's orders, there before their code is. */
 export function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {
-  if (!owner || !address || hidden) return null;
+  if (!owner || !address) return null;
+  if (hidden) return <OrdersLine disabled note="Hidden" />;
   return <Suspense fallback={<OrdersLine inert />}><PortfolioOrders key={address} address={address} drawer /></Suspense>;
 }
 
@@ -378,7 +378,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     ...figures,
     orders,
     sellSlippagePct,
-    today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
+    // The flash says which way it went, so hidden figures have none.
+    today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
     onSell,
@@ -462,7 +463,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
-  if (state.status === "unavailable") return { total: hidden ? HIDDEN_AMOUNT : null, today: null, activeWallet, balances: [] };
+  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [] };
   return {
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? null,

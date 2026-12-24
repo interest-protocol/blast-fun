@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
 import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
@@ -99,6 +100,13 @@ export function quickBuyPress(input: Readonly<{
   return "buy";
 }
 
+/** What a ⚡ spends on every page: the trader's preset, and whether it may say what the wallet holds. */
+export function useQuickPreset(): QuickBuy {
+  const [preset] = usePresetPrefs();
+  const { amountsHidden } = useShellPrefs();
+  return useMemo(() => ({ ...preset, balancesHidden: amountsHidden }), [preset, amountsHidden]);
+}
+
 /**
  * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
  * Filters sheet choices, each tab's Filters, Trending's sort, timeframe and Following chip and the ⚡ amount per pay
@@ -109,8 +117,8 @@ export function quickBuyPress(input: Readonly<{
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const quickBuys = useQuickBuys();
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
-  const [preset, setPreset] = usePresetPrefs();
-  const quick: QuickBuy = preset;
+  const [, setPreset] = usePresetPrefs();
+  const quick = useQuickPreset();
   return {
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
