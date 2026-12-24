@@ -15,6 +15,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 // Stub the mounted Privy boundary, so the real host still receives its signer through the bridge.
 const reactUrl = import.meta.resolve("react");
 registerHooks({
@@ -141,8 +142,8 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   // The sale is read again afterwards, and a read that fails too leaves the form and its words where they are.
   const reads = refuseSale(t, provider);
   await act(async () => {
-    // Half a minute has passed: nothing read before is fresh.
-    await client.invalidateQueries({ refetchType: "none" });
+    // Half a minute has passed: the sale read before is no longer fresh.
+    await client.invalidateQueries({ queryKey: queryKeys.presales.detail(provider.detail.presale.presale_id), refetchType: "none" });
     lost.end("pending");
   });
   await waitFor(() => provider.counts.moved === 1, "pending outcome returned");
@@ -229,7 +230,7 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   // A tap on the waiting button reads the sale again. The connection that lost the answer loses that read too, and the form stays.
   const reads = refuseSale(t, provider);
   await act(async () => {
-    await client.invalidateQueries({ refetchType: "none" });
+    await client.invalidateQueries({ queryKey: queryKeys.presales.detail(provider.detail.presale.presale_id), refetchType: "none" });
     assert.equal(await quotes!.refresh(provider.detail.presale.presale_id), null);
   });
   assert.ok(reads.count > 0, "the sale was read again");
