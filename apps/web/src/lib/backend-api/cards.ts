@@ -29,7 +29,7 @@ export const readCardPageFromBackend = cardBackendPageRead();
 export function pnlBackendPageRead(dependencies?: BackendPageReadDependencies) {
   return async (id: string) => {
     const response = await readPrivateBackendPage(
-      `/api/social/pnl-card-page/${encodeURIComponent(id)}?replay=1`,
+      `/api/social/pnl-card-page/${encodeURIComponent(id)}?${new URLSearchParams({ replay: "1" })}`,
       dependencies,
     );
     return parsePnlCardPage(
