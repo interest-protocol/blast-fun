@@ -6,7 +6,7 @@ import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRe
 
 import { warmTrade } from "../trade/load-trade";
 import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
-import { isOffered } from "../trades/trade-quote-view";
+import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import { tradeSide } from "../trade/trade-ticket";
@@ -98,9 +98,8 @@ async function quickSwap(
     const answer = await kit.quote(request);
     const failure = { kind: "failed", message: selling ? NOT_SOLD : NOT_SENT } as const;
     if (answer.status !== "ok") return failure;
-    if (answer.quote.offer_refused === "insufficient_balance") {
-      return { kind: "failed", message: `Not enough ${input.coins.in.symbol}. Nothing was sent.` };
-    }
+    const refused = sealRefusalLine(answer.quote, input.coins.in.symbol);
+    if (refused) return { kind: "failed", message: refused };
     if (!usableOffer(answer.quote, request)) return failure;
     if (!input.canSubmit()) return { kind: "fallback" };
     // One tap has no form to say "check first": a trade Sui does not show yet stays "sent", never "failed", so nobody buys twice.

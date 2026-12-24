@@ -33,13 +33,13 @@ test("a held presale coin that no list on Home shows sells in its pool, and one 
     asked.push(new URL(url, "https://blast.test").searchParams.getAll("presale").join());
     return Response.json({ coins, missing: [], window: "24h", clock_ms: 1, as_of });
   });
-  const plan = () => readPlan(client, null, held, true);
+  const plan = () => readPlan(client, null, held);
 
   assert.deepEqual(await plan(), { route: "swap" });
   coins = [{ ...row, tradable: false }];
-  assert.deepEqual(await plan(), { route: "none", why: "LILY has no market yet." });
+  assert.deepEqual(await plan(), { route: "none", why: "LILY is moving to its pool. Try again soon." });
   coins = [{ ...row, lifecycle: "open", tradable: false }];
-  assert.deepEqual(await plan(), { route: "none", why: "LILY trades once its presale is done." });
+  assert.deepEqual(await plan(), { route: "none", why: "LILY is still a presale, with no pool yet." });
   coins = [{ ...row, lifecycle: "cancelled", tradable: false }];
   assert.deepEqual(await plan(), { route: "none", why: "The LILY presale was cancelled." });
   coins = [];

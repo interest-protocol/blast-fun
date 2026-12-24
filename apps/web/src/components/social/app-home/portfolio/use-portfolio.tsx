@@ -138,19 +138,20 @@ export type Portfolio = Readonly<{
 }>;
 
 
-/** How a held coin trades now: the board row when it lists the coin, else a presale's coin as its own page reads it, else its current pool. */
-export async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
+/**
+ * How a held coin trades now: the board row when it lists the coin, else a presale's coin as its own page reads it,
+ * else its curve or pool. Each read skips the cache: the coin may have moved to its pool moments ago.
+ */
+export async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], coin: PortfolioCoin): Promise<SellPlan> {
   const row = board ? boardCoin(board.board, coin.coin_type, coinKey) : null;
   if (row && board) return boardPlan(row, board.nowMs);
   if (coin.presale_id) {
-    const sale = (await coinPageAnswer(client, { coinType: coin.coin_type, presaleId: coin.presale_id }, fresh))?.coins[0];
+    const sale = (await coinPageAnswer(client, { coinType: coin.coin_type, presaleId: coin.presale_id }, true))?.coins[0];
     if (!sale) throw new Error("The presale could not be read.");
     return boardPlan(sale, Date.now());
   }
   if (indexedPoolCoin(coin.coin_type)) return { route: "swap" };
-  // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
-  const stale = fresh ? { staleTime: 0 } : {};
-  const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
+  const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), staleTime: 0 });
   if (!launchId) return { route: "swap" };
   return { route: "curve", launchId };
 }
@@ -203,7 +204,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
 
-  const planOf = (coin: PortfolioCoin, fresh = false) => readPlan(client, board, coin, fresh);
+  const planOf = (coin: PortfolioCoin) => readPlan(client, board, coin);
 
   const keepPlan = (coin: PortfolioCoin, plan: SellPlan) => setPlans((current) => keptPlans(current, coin.coin_type, plan));
 
@@ -237,7 +238,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return bindReplan((key) => {
       const coin = listed(key);
       if (!coin || boardCoin(board?.board, coin.coin_type, coinKey)) return;
-      void planOf(coin, true).then((plan) => keepPlan(coin, plan), () => undefined);
+      void planOf(coin).then((plan) => keepPlan(coin, plan), () => undefined);
     });
   });
 
@@ -267,6 +268,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     // It is read last, so a trade that lands while the route resolves is counted.
     const readSale = async () => {
       const plan = planNow(coin, source) ?? await resolve(coin);
+      if (plan.route === "none") return { plan, from: "0" };
       const from = await exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type);
       return from === null ? null : { plan, from };
     };

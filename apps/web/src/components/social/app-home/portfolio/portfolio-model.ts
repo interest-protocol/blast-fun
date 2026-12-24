@@ -246,9 +246,9 @@ export function boardCoin(board: Board | null | undefined, coinType: string, key
 /** Why a coin has nowhere to trade now. */
 function noMarket({ symbol, lifecycle, presale_id, curve }: AppHomeCoin | HomeCoin): string {
   if (lifecycle === "cancelled") return `The ${symbol} presale was cancelled.`;
-  if (lifecycle !== "migrated" && presale_id !== null) return `${symbol} trades once its presale is done.`;
-  if (curve?.lifecycle === "migration_ready") return `${symbol} is moving to its pool. Try again soon.`;
-  return `${symbol} has no market yet.`;
+  if (lifecycle === "migrated" || curve?.lifecycle === "migration_ready") return `${symbol} is moving to its pool. Try again soon.`;
+  if (presale_id !== null) return `${symbol} is still a presale, with no pool yet.`;
+  return `${symbol} is not trading yet.`;
 }
 
 /** A coin's sell plan from its board row or its page's read: its live curve, its swap, else why there is neither. */
