@@ -262,25 +262,38 @@ test("a coin's press keeps the page behind it one step back until the coin's pag
         <RouteLink href="/coin/moon" destinationCoin={moon} onNavigate={(event) => event.preventDefault()} prefetch={false}>Cancel</RouteLink>
         <RouteLink href="/presale/moon" destinationCoin={moon} prefetch={false}>Raise</RouteLink>
         <RouteLink href="/coin/moon" destinationCoin={moon} prefetch={false}>Coin</RouteLink>
+        <RouteFeedback>{null}</RouteFeedback>
       </RouterContext>,
     ));
     const [cancel, raise, coin] = host.querySelectorAll("a");
+    const press = async () => {
+      rememberListOrigin("/coin/moon");
+      await act(async () => coin!.click());
+    };
+    const back = () => history.length - JSON.parse(dom.window.sessionStorage.getItem("blast:list-origin")!).fromLength;
     const home = history.length;
     await act(async () => cancel!.click());
     await act(async () => raise!.click());
     assert.equal(history.length, home, "only a page shown before it answers needs the step");
-    await act(async () => coin!.click());
-    await act(async () => coin!.click());
+    await press();
+    assert.equal(back(), 1, "the coin's own Back finds the page one step back");
+    await press();
     assert.equal(history.length, home + 1, "a second press adds no second step");
+    assert.equal(back(), 1, "nor does it hide the page from the coin's own Back");
     assert.equal(location.pathname, "/", "the address changes with the page");
     assert.deepEqual(history.state, { __NA: true, blastLists: "home", blastOpening: { over: location.href, at: 0 } });
     assert.deepEqual(steps, ["push", "replace", "replace"]);
-    rememberListOrigin("/coin/sun");
-    const origin = JSON.parse(dom.window.sessionStorage.getItem("blast:list-origin")!);
-    assert.equal(origin.fromLength, home, "the coin's own Back still finds the page one step back");
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS - 1);
+    await press();
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS - 1);
+    await press();
+    assert.equal(history.length, home + 1, "each press starts the wait again");
     t.mock.timers.tick(ABANDONED_NAVIGATION_MS);
-    await act(async () => coin!.click());
+    await press();
     assert.equal(history.length, home + 2, "a page given up leaves the entry to the trader");
+    await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
+    await press();
+    assert.equal(history.length, home + 3, "so does Back or Forward");
   } finally {
     await act(async () => root.unmount());
     dom.window.sessionStorage.removeItem("blast:list-origin");

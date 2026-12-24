@@ -1,6 +1,6 @@
 "use client";
 
-import { isOverviewReturn, standsInForCoin } from "./nav.ts";
+import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
@@ -86,17 +86,22 @@ function homeTab(tab: unknown) {
 
 function stageListOrigin(href: string): void {
   try {
-    const to = new URL(href, window.location.href);
-    // A second coin pressed while the first is on its way takes this entry, not one after it.
-    const takesEntry = standsInForCoin() && to.pathname.startsWith("/coin/");
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
-      fromLength: window.history.length - (takesEntry ? 1 : 0),
+      fromLength: window.history.length,
       fromEntry: window.navigation?.currentEntry?.key,
       tab: savedList<{ tab?: string }>("home")?.value.tab,
-      to: to.href,
+      to: new URL(href, window.location.href).href,
       at: Date.now(),
     }));
+  } catch { /* Storage may be unavailable. */ }
+}
+
+/** The entry of the page being left is already one step back: the page on its way takes the current one. */
+export function originIsBehind(): void {
+  try {
+    const staged = JSON.parse(window.sessionStorage.getItem("blast:list-origin") ?? "null");
+    if (staged) window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ ...staged, fromLength: window.history.length - 1 }));
   } catch { /* Storage may be unavailable. */ }
 }
 

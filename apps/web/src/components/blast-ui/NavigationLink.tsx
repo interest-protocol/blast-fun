@@ -4,6 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { openedOnSharedCopy } from "#web/lib/shared-copy.ts";
 import { isHomePath, standsInForCoin } from "./nav.ts";
+import { originIsBehind } from "./list-restoration.ts";
 import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
@@ -36,9 +37,12 @@ function prefetchOf(href: LinkProps["href"], prefetch: LinkProps["prefetch"]): L
  */
 function keepPageBehind(href: string): void {
   const { history, location } = window;
+  if (new URL(href, location.href).href === location.href) return;
+  const state = { ...history.state, blastOpening: { over: location.href, at: Date.now() } };
   // A second press before the first page answers already has its entry.
-  if (standsInForCoin() || new URL(href, location.href).href === location.href) return;
-  history.pushState({ ...history.state, blastOpening: { over: location.href, at: Date.now() } }, "");
+  if (standsInForCoin()) history.replaceState(state, "");
+  else history.pushState(state, "");
+  originIsBehind();
 }
 
 /** Keep Next's normal link navigation while reporting the click outside the route. */

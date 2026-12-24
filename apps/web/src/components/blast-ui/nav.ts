@@ -27,6 +27,12 @@ export function standsInForCoin(): boolean {
   return opening?.over === window.location.href && Date.now() - opening.at < ABANDONED_NAVIGATION_MS;
 }
 
+/** Back or Forward dropped the coin that was on its way: the entry they lead to stands for its own page. */
+export function dropCoinOnItsWay(): void {
+  const { history } = window;
+  if (history.state?.blastOpening) history.replaceState({ ...history.state, blastOpening: undefined }, "");
+}
+
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
 /** `/@<callsign>`: the canonical profile URL (OA-4). */
