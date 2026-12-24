@@ -4,6 +4,7 @@ import { NOTIFICATION_UNREAD_CAP, type SocialNotificationUnreadNewest } from "@b
 import {
   SIGNAL_MIN_USD,
   SIGNALS_WINDOW_DAYS,
+  type SignalList,
   type SignalPerson,
   type SignalTrade,
   type SocialSignals,
@@ -36,6 +37,17 @@ const WINDOW_MS = SIGNALS_WINDOW_DAYS * 86_400_000;
  * only past that can the two count differently.
  */
 const SCAN = 2_000;
+
+/** The list a notification's signal is on (`SIGNAL_LISTS`). A payout first: it alone has neither coin nor sale, so no other list's key can be missing. */
+const LIST = (row: string) => `CASE
+        WHEN ${row}.kind = 'referral_paid' THEN 'payout'
+        WHEN ${row}.kind = 'follow' AND ${COIN_ROW(row)} AND ${row}.data->>'action' IS NULL THEN CASE WHEN ${row}.data->>'side' = 'sell' THEN 'sell' ELSE 'buy' END
+        WHEN ${row}.launch_id IS NOT NULL AND (${row}.kind IN ('fill', 'graduated') OR ${row}.data->>'action' = 'launch') THEN 'bonding'
+        WHEN ${row}.presale_id IS NOT NULL AND NOT ${COIN_ROW(row)} THEN 'presale'
+        ELSE 'move'
+      END`;
+/** A trade's dollars; null when they are unknown. */
+const USD = (row: string) => `CASE WHEN ${row}.kind = 'follow' AND ${row}.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (${row}.data->>'usd')::numeric END`;
 
 const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_account_id, n.entry_id, n.occurred_at_ms, n.data";
 
@@ -80,17 +92,10 @@ function signalRows(scanned: string): string {
         WHEN t.side = 'sell' AND s.data->>'wallet' = l.launcher THEN 'launcher'
       END AS role,
       coalesce(t.side = 'sell' AND s.data ?| ARRAY['dev', 'launcher'], false) AS dev_sale,
-      CASE WHEN s.kind = 'follow' AND s.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (s.data->>'usd')::numeric END AS usd,
-      CASE
-        WHEN t.side IS NOT NULL THEN t.side || ':' || l.coin_key
-        WHEN s.launch_id IS NOT NULL AND (s.kind IN ('fill', 'graduated') OR s.data->>'action' = 'launch') THEN 'bonding:' || s.launch_id
-        WHEN s.presale_id IS NOT NULL AND NOT ${COIN_ROW("s")} THEN 'presale:' || s.presale_id
-        WHEN s.kind = 'referral_paid' THEN 'payout:' || s.notification_id
-        ELSE 'move:' || s.notification_id
-      END AS signal
+      ${USD("s")} AS usd,
+      t.list || ':' || CASE WHEN t.list IN ('payout', 'move') THEN s.notification_id::text ELSE l.coin_key END AS signal
     FROM scanned s
-    CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'follow' AND ${COIN_ROW("s")} AND s.data->>'action' IS NULL
-      THEN CASE WHEN s.data->>'side' = 'sell' THEN 'sell' ELSE 'buy' END END AS side) t
+    CROSS JOIN LATERAL (SELECT k.list, CASE WHEN k.list IN ('buy', 'sell') THEN k.list END AS side FROM (SELECT ${LIST("s")} AS list) k) t
     LEFT JOIN blast_coins l ON l.coin_key = coalesce(s.launch_id, s.presale_id)
     LEFT JOIN named ON named.account_id = s.actor_account_id
       AND named.wallet IS NOT DISTINCT FROM CASE WHEN ${COIN_ROW("s")} THEN coalesce(s.data->>'wallet', '') END
@@ -112,17 +117,32 @@ const TOLD_PLACE = (row: string) => `string_to_array(substr(${row}.entry_id, 3),
 const COINS = "($4::boolean OR n.launch_id IS NULL)";
 const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))";
 
+/** With `$6` bonding or presale: each coin's or sale's newest row of that list. Read once, for the page's start and its end. */
+const NEWEST = `newest AS MATERIALIZED (
+    SELECT DISTINCT ON (n.launch_id, n.presale_id) n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${LIST("n")} = $6
+    ORDER BY n.launch_id, n.presale_id, n.occurred_at_ms DESC, n.notification_id DESC)`;
+/**
+ * With a list (`$6`), the rows that bring it one the pages before do not have: a trade that is worth showing by itself,
+ * and of a coin's bonding or a sale only the newest, since the page shows each of those once. Trades that are worth a
+ * row only together show on a page that another one opens, and are not offered by themselves.
+ */
+const OPENS = `($6::text IS NULL OR ${LIST("n")} = $6 AND CASE
+    WHEN $6 IN ('buy', 'sell') THEN coalesce(${USD("n")} >= ${SIGNAL_MIN_USD}, true)
+    WHEN $6 IN ('bonding', 'presale') THEN n.notification_id IN (SELECT newest.notification_id FROM newest)
+    ELSE true
+  END)`;
+
 /**
  * The page: the last `SIGNALS_WINDOW_DAYS`, or that many days from the newest
  * row left when it is older, so no page opens empty. It starts and ends at rows
  * the account may see, so neither the page nor its cursor tells of a hidden one.
  * Like the bell, it calls nothing older than `SIGNALS_WINDOW_DAYS` new.
  */
-const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
+const PAGE_SQL = `SELECT page.* FROM (WITH ${NEWEST}, ${signalRows(`
     SELECT ${COLUMNS}, (n.read_at IS NULL AND n.occurred_at_ms > $5::bigint - ${WINDOW_MS}
       AND n.notification_id > CASE WHEN n.launch_id IS NULL THEN ${READ_THROUGH} ELSE ${CURVE_THROUGH} END) AS fresh
     FROM social_notifications n
-    CROSS JOIN (SELECT n.occurred_at_ms, n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${BEFORE}
+    CROSS JOIN (SELECT n.occurred_at_ms, n.notification_id FROM ${LISTED_ROWS} AND ${COINS} AND ${BEFORE} AND ${OPENS}
       ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1) top
     WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS} AND (n.occurred_at_ms, n.notification_id) <= (top.occurred_at_ms, top.notification_id)
       AND n.occurred_at_ms > CASE WHEN top.occurred_at_ms > $5::bigint - ${WINDOW_MS} THEN $5::bigint ELSE top.occurred_at_ms END - ${WINDOW_MS}
@@ -130,7 +150,7 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     LIMIT ${SCAN}`)},
   facts AS (
     SELECT o.occurred_at_ms AS from_ms, o.notification_id AS from_id, (SELECT max(v.notification_id) FROM visible v) AS read_through,
-      EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS}
+      EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS} AND ${OPENS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
     FROM (SELECT v.occurred_at_ms, v.notification_id FROM visible v ORDER BY v.occurred_at_ms, v.notification_id LIMIT 1) o
   ), told AS MATERIALIZED (
@@ -287,19 +307,20 @@ function peopleBySignal(rows: readonly SignalRow[]): ReadonlyMap<string, SignalP
   return people;
 }
 
-/** One window of `accountId`'s signals. `coins` is false while trading is hidden: then only sales and payouts. */
+/** One window of `accountId`'s signals, or the next one with a row for `list`. `coins` is false while trading is hidden: then only sales and payouts. */
 export async function readSignals(
   db: ReadableDatabase,
   accountId: string,
   before: NotificationCursor | null,
   nowMs: number,
   coins: boolean,
+  list: SignalList | null = null,
 ): Promise<SocialSignals> {
-  const { rows } = await db.read<SignalRow>(PAGE_SQL, [accountId, before?.occurredAtMs ?? null, before?.id ?? null, coins, nowMs]);
+  const { rows } = await db.read<SignalRow>(PAGE_SQL, [accountId, before?.occurredAtMs ?? null, before?.id ?? null, coins, nowMs, list]);
   const window = rows[0];
   const people = peopleBySignal(rows);
   const signals = rows.filter((row) => row.whole && row.worth);
-  const listed = (list: string) => signals.filter((row) => row.signal.startsWith(`${list}:`));
+  const listed = (name: SignalList) => signals.filter((row) => row.signal.startsWith(`${name}:`));
   const [bonding, presales, payouts, moves] = [listed("bonding"), listed("presale"), listed("payout"), listed("move")];
 
   const [notes, curves, sales] = await settledAll([
