@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ContextType } from "react";
+import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
@@ -148,12 +151,17 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const { ChartLevels } = await import("./chart-coin.ts");
   const { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME } = await import("./kline-studies.ts");
   const { BLAST_LEVELS } = await import("./level-study.ts");
+  const { LevelControls } = await import("#web/components/launchpad/chart/use-trade-levels.ts");
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" } })));
+  const menu = { place: "pool" } as NonNullable<ContextType<typeof LevelControls>>;
   const media = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: true }));
   t.mock.method(Date, "now", () => NOW);
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 390);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  container.dataset.blastUi = ""; // Where the marker's card is drawn.
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const { promise: pending } = Promise.withResolvers<void>();
@@ -162,9 +170,9 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart Money" }] as const;
   const show = (loading: boolean, marketCap = false) => act(async () => root.render(
     <Suspense fallback="Loading">
-      <ChartLevels value={levels}>
+      <LevelControls value={menu}><ChartLevels value={levels}>
         <KLineCoinChart sources={sources} marketCap={marketCap} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={sources[0]!.page.candles[0]!.bucketStart} />
-      </ChartLevels>
+      </ChartLevels></LevelControls>
       {loading && <Pending />}
     </Suspense>,
   ));
@@ -183,7 +191,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const point = { timestampMs: 120001, value: 1.5 };
   act(() => {
     study.draw!({
-      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], hideLine: true, marks: [point] }] } },
+      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], group: "Whale", hideLine: true, marks: [point] }, { ...levels[0], hideLine: true, marks: [point] }] } },
       chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }) },
       ctx: canvas, bounding: { width: 320, height: 160 }, xAxis: { convertToPixel: () => 310 }, yAxis: { convertToPixel: () => 80 },
     } as unknown as Parameters<NonNullable<typeof study.draw>>[0]);
@@ -191,6 +199,10 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const marker = container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money · Buy"]');
   assert.ok(marker, "the only match on the newest candle is inspectable");
   assert.equal(marker.style.left, (320 - parseFloat(marker.style.width) / 2) + "px");
+  act(() => marker.click()); // Read at once: the chart's next frame redraws its own marks.
+  const card = document.querySelector('[aria-label="Trades on this candle"]')?.textContent ?? "";
+  assert.match(card, /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
+  assert.match(card, /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
