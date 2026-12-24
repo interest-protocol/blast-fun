@@ -16,8 +16,8 @@
 /* A laptop's card is 240px inside: "Edit" leaves its pencil out there, so the percents stand apart beside the dollars. */
 @media (width > 760px) and (not (pointer: coarse)) { .card { --pick-edit: 2rem; --pick-pencil: none; } }
 
-/* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
-.modes { min-block-size: 3.25rem; }
+/* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere; each tab fills it for a thumb. */
+.modes { display: grid; min-block-size: 2.75rem; }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
 @media (width > 760px) { .modes { padding-inline: var(--blast-space-3); } }
 

@@ -25,7 +25,6 @@ const QSUI: Coin = { key: "qsui", round: false, symbol: "QSUI", name: "Quantum S
 
 const MODES = ["market", "limit", "dca"] as const;
 const NAMES = { market: "Market", limit: "Limit", dca: "DCA" } as const;
-const HINTS = { market: "Now", limit: "At your target", dca: "Over time" } as const;
 
 const FILLED: QuoteFacts = {
   minimum: { text: "61,170 JOEY", exact: "61,170.204551 JOEY" },
@@ -112,7 +111,7 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
   const verb = `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
   return (
     <CoinTradeCard id="story-trade" side={side} onSide={setSide} data-trade-dock={story === "docked" || undefined}
-      modes={<UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} onTab={setMode} />}>
+      modes={<UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} onTab={setMode} />}>
       <div id={`story-trade-panel-${side}`} role="tabpanel" aria-labelledby={`story-trade-tab-${side}`} className={styles.card}>
         <TransactionForm aria-label={verb} inputs={<TradePair>
           <TradePanel kind="pay" label={side === "buy" ? "You pay" : "You sell"} labelFor="story-amount"
