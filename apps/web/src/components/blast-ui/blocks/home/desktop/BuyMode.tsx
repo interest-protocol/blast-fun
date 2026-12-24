@@ -100,6 +100,7 @@ export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: bo
   }, [on]);
   if (!on) return null;
   return <>
+    <div aria-hidden="true" className={styles.glow} />
     <div aria-hidden="true" className={styles.frame} />
     <div aria-label="Blast mode" className={styles.bar} role="group">
       <strong className={styles.name}><BoltIcon />Blast mode</strong>

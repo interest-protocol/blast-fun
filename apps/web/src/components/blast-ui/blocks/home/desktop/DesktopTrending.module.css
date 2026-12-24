@@ -51,10 +51,12 @@
     block-size: var(--quick-trade-height);
   }
 
-  .coinTitle:has(.buyDock[data-sell]) + .coinSub {
+  .coinTitle + .coinSub[data-sell] {
     min-block-size: 1.75rem;
     margin-inline-end: 3rem;
   }
+  /* Beside Sell there is no room for the holders and the Boosted tag. */
+  .coinTitle + .coinSub[data-sell][data-paid] > .inlineHolders:not(:empty) { display: none; }
 }
 
 @media (pointer: coarse) {
@@ -126,12 +128,12 @@
 
 /* A boosted coin's second line, at the height of every other row: the tag stands at the end, before the holders.
    The creator makes the room, then the age; where the column is narrow the creator goes whole. */
-.coinSub:has(.beside) { display: flex; align-items: center; gap: .5rem; }
-.identity.beside { min-inline-size: 0; block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
+.coinSub[data-paid] { display: flex; align-items: center; gap: .5rem; }
+.coinSub[data-paid] > .identity { min-inline-size: 0; block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
 .coinSub > .paid { margin-block: -.25rem; margin-inline-start: auto; }
 .coinSub > .paid:focus-visible { outline-offset: -.25rem; }
 @container (width <= 1120px) {
-  .coinSub:has(> .paid) > .rowCreator { display: none; }
+  .coinSub[data-paid] > .rowCreator { display: none; }
 }
 
 @container (max-width: 640px) {

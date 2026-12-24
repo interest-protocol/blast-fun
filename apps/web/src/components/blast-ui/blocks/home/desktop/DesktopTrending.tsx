@@ -331,9 +331,9 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
   const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
     : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null;
   return (
-    <span className={clsx("k-row-sub", styles.coinSub)}>
+    <span className={clsx("k-row-sub", styles.coinSub)} data-paid={boosted || undefined} data-sell={row.quickBuy && row.quickSell ? "" : undefined}>
       {/* The tag takes room from the age, which steps out whole: the space before its dot is the only break. */}
-      <span className={clsx(styles.identity, boosted && styles.beside)}>{boosted ? row.sub.replace(" · ", " ·\u00a0") : row.sub}</span>
+      <span className={styles.identity}>{boosted ? row.sub.replace(" · ", " ·\u00a0") : row.sub}</span>
       {coin.soloPrice ? <span className={clsx("num", styles.narrowPrice)}><span className="vh">Price </span><LiveRollText text={coin.soloPrice} /></span> : null}
       <NarrowActivity row={row} />
       {creator}

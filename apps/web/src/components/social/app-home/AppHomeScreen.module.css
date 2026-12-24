@@ -19,7 +19,8 @@
 .rankStrip > .rankItem { margin-right:.5rem; }
 .rankItem { position:relative; flex:0 0 calc((100% + .5rem) / var(--cards, 5) - .5rem); height:100%; min-width:0; }
 /* The Boosted tag stands at the end of the second line: the name and the day's move never share their line with it. */
-[data-blast-ui] .rankItem > button { position:absolute; inset:auto .5rem .25rem auto; block-size:1.75rem; }
+[data-blast-ui] .rankItem > button { position:absolute; inset:auto .5rem .5rem auto; block-size:1.25rem; }
+[data-blast-ui] .rankItem > button::after { inset:0 0 -.5rem; }
 .rankEmpty { display:flex; gap:.5rem; align-items:center; }
 .rankEmpty svg { width:1rem; height:1rem; }
 .rankStrip a, .rankStrip .placeholder {

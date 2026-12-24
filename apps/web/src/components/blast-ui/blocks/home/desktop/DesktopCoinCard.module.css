@@ -63,13 +63,12 @@
    pink, which the kit's link hover would turn to ink, and its round ends under keyboard focus. */
 [data-blast-ui] .art.art > :global(.gc-hot) { position: absolute; z-index: 2; inset: .5rem auto auto .5rem; color: var(--art-pink); border-radius: 62.4375rem; }
 
-/* The Boosted tag stands on the picture, under HOT when the coin has both. */
-[data-blast-ui] .art.art > .paid { position: absolute; inset: .5rem auto auto .5rem; padding-inline: .5rem; border-radius: 62.4375rem; color: var(--on-art-warn); background: var(--art-85); }
-[data-blast-ui] .art.art > :global(.gc-hot) ~ .paid { inset-block-start: 2.5rem; }
-/* Buy and a holder's Sell fill the top of a narrow picture: both marks stand below them, never under a trade button. */
-@container quick-trade-card (width < 15.5rem) {
-  [data-blast-ui] .art.art > :is(:global(.gc-hot), .paid) { inset-block-start: 2.5rem; }
-  [data-blast-ui] .art.art > :global(.gc-hot) ~ .paid { inset-block-start: 4.5rem; }
+/* The Boosted tag stands on the picture, one line under HOT and the trade buttons, so no amount on Buy and no Sell can reach it. */
+[data-blast-ui] .art.art > .paid { position: absolute; inset: 2.5rem auto auto .5rem; padding-inline: .5rem; border-radius: 62.4375rem; color: var(--on-art-warn); background: var(--art-85); }
+@media (pointer: coarse) {
+  /* The trade buttons stand lower here, and a finger reaches 8px past them. */
+  [data-blast-ui] .art.art > .paid { inset-block-start: 3.5rem; }
+  [data-blast-ui] .art.art > .paid::after { inset-block-start: -.25rem; }
 }
 
 /* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */

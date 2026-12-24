@@ -266,19 +266,19 @@
 [data-phone-home] .wrap .row .paid { position:absolute; inset:auto .5rem .0625rem auto; }
 [data-phone-home] .row .paid::after { inset:0 -.25rem -.25rem; }
 /* A ticker on two lines or the lower Focus row leaves less below the facts. */
-[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) ~ .paid,
-[data-density="focus"] [data-phone-home] .wrap .row .paid { inset-block-end:-.25rem; }
+[data-phone-home] .wrap .row [data-long] ~ .paid,
+[data-density="focus"] [data-phone-home] .wrap .row .paid { inset-block-end:-.25rem; block-size:1.25rem; }
 /* The trade count is a little taller than the other facts: they keep their height whether it is there or steps out. */
 [data-phone-home] .row [data-part="turn"] { margin-block:-.0625rem; }
 /* The Focus row has no third line. The links make the room there, and beside a ticker on two lines the facts do. */
-[data-density="focus"] [data-phone-home] .row [data-one-line]:has(~ .paid) > [data-part="trail"] { display:none; }
-[data-density="focus"] [data-phone-home] .row :global(.lr-l1):has([data-long]) ~ [data-one-line]:has(~ .paid) { padding-inline-end:4rem; }
-[data-density="focus"] [data-phone-home] .row :global(.lr-l1):has([data-long]) ~ [data-one-line]:not([data-press]):has(~ .paid) > [data-part="age"] { display:inline-flex; }
+[data-density="focus"] [data-phone-home] .row [data-paid] > [data-one-line] > [data-part="trail"] { display:none; }
+[data-density="focus"] [data-phone-home] .row [data-paid] > [data-long] ~ [data-one-line] { padding-inline-end:4rem; }
+[data-density="focus"] [data-phone-home] .row [data-paid] > [data-long] ~ [data-one-line]:not([data-press]) > [data-part="age"] { display:inline-flex; }
 /* The chart makes the room: it gets shorter, then goes whole. The widest counts go too on the narrowest phone. */
-[data-phone-home] .row [data-signals]:has(~ .paid) { flex-wrap:wrap; overflow:hidden; padding-inline-end:4.5rem; }
-[data-phone-home] .row [data-signals]:has(~ .paid)::before { content:""; height:1.125rem; margin-inline-end:-.5rem; }
-[data-phone-home] .row [data-signals]:has(~ .paid) > span { align-items:center; height:1.125rem; }
-[data-phone-home] .row [data-signals]:has(~ .paid) > svg { flex:1 1 1.5rem; max-width:3.25rem; }
+[data-phone-home] .row [data-paid] > [data-signals] { flex-wrap:wrap; overflow:hidden; padding-inline-end:4.5rem; }
+[data-phone-home] .row [data-paid] > [data-signals]::before { content:""; height:1.125rem; margin-inline-end:-.5rem; }
+[data-phone-home] .row [data-paid] > [data-signals] > span { align-items:center; height:1.125rem; }
+[data-phone-home] .row [data-paid] > [data-signals] > svg { flex:1 1 1.5rem; max-width:3.25rem; }
 [data-phone-home] .wrap .row .figures:global(.lr-end) {
   position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
   align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
@@ -300,7 +300,7 @@
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main)[data-copy] { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
@@ -341,11 +341,11 @@
 [data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
 /* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
-[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
+[data-phone-home] .wrap .row :global(.lr-l1)[data-long] {
   height:auto;
   align-items:flex-start;
 }
-[data-phone-home] .wrap .row :global(.lr-tk)[data-long] :global(.ticker) {
+[data-phone-home] .wrap .row [data-long] > :global(.lr-tk) :global(.ticker) {
   display:-webkit-box;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:2;
@@ -354,7 +354,7 @@
   overflow-wrap:anywhere;
   white-space:normal;
 }
-[data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
+[data-phone-home] .wrap .row [data-long] ~ [data-signals] { display:none; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
