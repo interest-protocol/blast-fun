@@ -106,7 +106,8 @@ test("a card whose ticker looks like a listed coin's says Unverified where the t
   const { HotCoins } = await import("./HotCoins.tsx");
   const card = { name: "Bell", symbol: "BELL", value: null, change: null, label: "Bell" };
   await act(() => root.render(<HotCoins coins={[{ ...card, key: "0xa" }, { ...card, key: "0xb", warning: "This is not the BELL listed on Blast" }]} onChoose={() => {}} />));
-  assert.deepEqual([...container.querySelectorAll("button")].map((button) => button.textContent), ["Bell$BELL", "BellUnverified"]);
+  // The mark says "B" in place of a picture.
+  assert.deepEqual([...container.querySelectorAll("button")].map((button) => button.textContent), ["BBell$BELL", "BBellUnverified"]);
 });
 
 test("a checked team's coin shows and says its mark, and its copy has none", async (t) => {
