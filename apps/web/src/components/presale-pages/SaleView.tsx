@@ -62,7 +62,7 @@ import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTheses } from "./SaleTheses.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
