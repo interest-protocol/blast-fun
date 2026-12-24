@@ -246,7 +246,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-sell-burn-icon` | Sell burn | both |
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
-| `replay-control-icons` | Replay controls | both |
+| `replay-control-icons` | Video controls | both |
 | `profile-site-icons` | Profile links | both |
 
 ### LinkWalletMenuItem
@@ -891,7 +891,7 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `range-slider-replay` | Replay position (40%) | both |
+| `range-slider-replay` | Position in a video (40%) | both |
 
 ### RetryButton
 
@@ -1761,7 +1761,7 @@ The price grid and axes, with no line that could read as a trade.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-pool-traders` | Indexed volume | both |
+| `coin-pool-traders` | Volume by trader | both |
 | `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
 | `coin-pool-pending` | Top traders on their way, in a row's own columns | both |
@@ -2988,10 +2988,10 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `replay-trade-gain` | Trade replay, open in profit | both |
-| `replay-trade-loss` | Trade replay, closed at a loss | both |
-| `replay-portfolio-approx` | Portfolio replay, approximate total | both |
-| `replay-portfolio-skips` | Portfolio replay, total skips several coins | both |
+| `replay-trade-gain` | Trade video, open in profit | both |
+| `replay-trade-loss` | Trade video, closed at a loss | both |
+| `replay-portfolio-approx` | Portfolio video, approximate total | both |
+| `replay-portfolio-skips` | Portfolio video, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
 | `replay-final-frame` | Final frame (Reduce Motion, PNG) | both |
 

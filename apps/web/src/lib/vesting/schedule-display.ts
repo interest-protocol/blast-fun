@@ -6,12 +6,6 @@ import {
 
 export const MAX_DATE_MS = 8_640_000_000_000_000n;
 
-export function vestingScheduleLabel(terms: VestingTerms): string {
-  if (isContinuousLinear(terms)) return "Linear vesting";
-  return terms.kind === "checkpoints"
-    ? "Checkpoint vesting"
-    : "Stepped vesting";
-}
 export function vestingDate(value: bigint | string): string {
   const ms = BigInt(value);
   if (ms > MAX_DATE_MS) return `Unix ${ms} ms`;

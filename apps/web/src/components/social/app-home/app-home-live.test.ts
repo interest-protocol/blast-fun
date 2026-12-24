@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -789,7 +790,7 @@ test("live board: migration-ready stays in Bonding and migration removes both co
 test("live board: New breaks equal progress by launch time and drops expired fallback rows", () => {
   const indexed = coin(1, { launched_ms: NOW - 1_000 });
   const fallback = coin(2, { launched_ms: NOW - 2_000 });
-  const expired = coin(3, { launched_ms: NOW - 7 * 86_400_000 });
+  const expired = coin(3, { launched_ms: NOW - HOME_NEW_SPAN_MS });
   const board = liveBoard({ new: [indexed], graduating: [], graduated: [] }, [fallback, expired], new Map(), NOW);
   assert.deepEqual(board.new, [indexed, fallback]);
 });
