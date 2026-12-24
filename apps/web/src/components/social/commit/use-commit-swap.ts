@@ -23,7 +23,8 @@ export function useCommitSwap(coin: WalletCoinView | null, quoteCoin: WalletCoin
   const snapshot = useTradeQuoteQuery({ read: tradeQuoteReader(requester ?? read), request, held, ...(timers ? { timers } : {}), scope });
   const { nowMs } = snapshot;
   const refresh = () => snapshot.refresh({ cancel: true });
-  const quote = snapshot.quote;
   const state = active && coin && !canTrade(coin) ? "unsupported" : paymentStatus(snapshot, request, nowMs, held);
+  // An answer that is not for this amount and coin has no figure to show.
+  const quote = state === "temporary-error" ? null : snapshot.quote;
   return { quote, ready: state === "ready", atoms, state, refresh, loading: snapshot.loading };
 }

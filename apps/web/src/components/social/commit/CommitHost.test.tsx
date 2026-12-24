@@ -96,7 +96,7 @@ test("a confirmed contribution closes its window and says so once, and one that 
   await act(async () => { pending.resolve({ status: "failed", code: "insufficient_balance", digest: null, message: "Your balance changed." }); });
   assert.equal(balanceReads, readsBeforeRefusal + 1);
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "1000");
-  assert.match(container.textContent!, /950 TSUI/);
+  assert.match(container.textContent!, /950\sTSUI/);
   assert.equal(container.querySelector('[data-kind="commit"] [id^="go-"]')?.textContent, "Add TSUI");
   atoms = "5000000000000";
   await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });

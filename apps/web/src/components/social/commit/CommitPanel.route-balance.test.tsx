@@ -56,7 +56,8 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
   const press = () => act(async () => buy().click());
   const type = (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
-  const text = () => container.textContent ?? "";
+  const text = () => (container.textContent ?? "").replaceAll("\u00a0", " ");
+  const balance = () => container.querySelector(".balance")?.textContent ?? "";
   const marked = () => [field().getAttribute("aria-invalid"), container.querySelector(".balance")?.getAttribute("data-tone") ?? null];
   const cached = () => client.getQueryCache().findAll({ queryKey: queryKeys.me.wallet() }).map((entry) => entry.state.data as { atoms: bigint } | undefined).find((data) => data?.atoms !== undefined)?.atoms;
   const max = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
@@ -72,7 +73,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   await act(async () => option.click());
   await waitFor(() => container.querySelector('button[aria-label="Pay with WAL"]'), "WAL is the payment coin");
   await waitFor(() => !max().disabled, "the balance read landed");
-  return { container, wallet, client, asked, sent, cached, render, field, buy, press, type, text, marked, max, reread };
+  return { container, wallet, client, asked, sent, cached, render, field, buy, press, type, text, balance, marked, max, reread };
 }
 
 const ok = (request: SocialTradeQuoteRequest, change: Partial<SocialTradeQuote> = {}) =>
@@ -105,7 +106,7 @@ for (const [name, change] of [["no amount", { amount_in: null }], ["another amou
     // Well before the panel's own refresh asks, 18 seconds in.
     await waitFor(() => panel.asked.length > before, "the press asks again", 5_000);
     assert.deepEqual(panel.sent, []);
-    assert.doesNotMatch(panel.text(), /You commit at least/);
+    assert.match(panel.text(), /You commit at least—/, "its figure is not for what was typed");
   });
 }
 
@@ -115,7 +116,7 @@ test("only a confirmed no-route answer says there is no route", async (t) => {
   await waitFor(() => /No route\. Try another coin/.test(panel.text()), "the quote service said there is no route");
   await panel.press();
   assert.deepEqual(panel.sent, []);
-  assert.ok(dom.document.activeElement === panel.field(), "the press leads to the amount");
+  assert.equal(panel.container.querySelector('[aria-label="Pay with WAL"]')?.getAttribute("aria-expanded"), "true", "the press leads to the other coins");
 });
 
 test("a timeout or an error is retryable and never claims there is no route", async (t) => {
@@ -235,7 +236,7 @@ test("switching wallets never shows the previous wallet's balance", async (t) =>
   await panel.render(OTHER_WALLET);
   assert.ok(panel.max().disabled, "no Max while the new wallet's balance is unknown");
   assert.ok(isOff(panel.buy()));
-  assert.doesNotMatch(panel.text(), /100 WAL/);
+  assert.doesNotMatch(panel.balance(), /\d/);
   panel.wallet.state.hold = null;
   release();
   await waitFor(() => !panel.max().disabled, "the new wallet's balance arrived");
@@ -243,37 +244,27 @@ test("switching wallets never shows the previous wallet's balance", async (t) =>
   assert.equal(panel.field().value, "3");
 });
 
-test("an unreadable balance disables balance-dependent actions and says so", async (t) => {
-  const panel = await mount(t, ok);
-  panel.wallet.state.fail = true;
-  await panel.reread();
-  await waitFor(() => /Balance unavailable/.test(panel.text()), "the unreadable balance is shown");
-  assert.ok(panel.max().disabled);
-  assert.ok(isOff(panel.buy()));
-});
-
 test("while the wallet address is still being read the balance is loading, not unavailable", async (t) => {
   const panel = await mount(t, ok);
   await panel.render(null, "loading");
-  assert.doesNotMatch(panel.text(), /Balance unavailable/);
+  assert.doesNotMatch(panel.text(), /Balance didn’t load/);
   assert.ok(panel.max().disabled);
   assert.ok(isOff(panel.buy()));
   await panel.render(WALLET_ADDRESS);
   await waitFor(() => !panel.max().disabled, "the balance read landed");
 });
 
-test("a failed balance read offers Try again, and the retry restores the balance", async (t) => {
+test("a balance that did not load is said beside the amount, and the button reads it again instead of buying", async (t) => {
   const panel = await mount(t, ok);
+  await panel.type("6");
   panel.wallet.state.fail = true;
   await panel.reread();
-  const again = await waitFor(
-    () => [...dom.document.querySelectorAll<HTMLButtonElement>('[role="status"] button')].find((button) =>
-      button.textContent === "Try again" && button.closest('[role="status"]')?.textContent?.startsWith("Balance unavailable."),
-    ),
-    "the unreadable balance offers a retry",
-  );
+  await waitFor(() => panel.buy().textContent === "Balance didn’t load. Try again", "the button offers a retry");
+  assert.equal(panel.balance(), "Balance didn’t load");
+  assert.ok(panel.max().disabled);
   panel.wallet.state.fail = false;
-  await act(async () => again.click());
+  await panel.press();
+  assert.deepEqual(panel.sent, []);
   await waitFor(() => !panel.max().disabled && /Balance 100 WAL/.test(panel.text()), "the retry read the balance");
 });
 

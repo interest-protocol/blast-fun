@@ -14,7 +14,7 @@ import { CoinChip } from "../coins/CoinChip.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import { BUY_VERB } from "./commit-button.ts";
-import { saleQuoteCoin } from "./commit-payment.ts";
+import { routedPayment, saleQuoteCoin } from "./commit-payment.ts";
 import { SaleRaiseLoading } from "./SaleRaise.tsx";
 import styles from "./commit.module.css";
 
@@ -58,10 +58,21 @@ function BoughtCoin({ coin, onChange }: Readonly<{ coin: SaleCoinMark; onChange?
   return onChange ? <CoinChip aria-haspopup="dialog" aria-label={`Receive ${coin.symbol}. Change coin`} coin={coin} onClick={onChange} /> : <TradeCoin coin={coin} />;
 }
 
-const unread = (labels: readonly string[]) => labels.map((label) => ({ label, value: null }));
-const UNREAD = unread(["Filled now", "Locked", "Tokens unlock", "If target missed", "Network fee"]);
-/** A commitment says for itself when its tokens unlock and how it comes back. */
-const UNREAD_BESIDE_HELD = unread(["Filled now", "Locked", "Network fee"]);
+/**
+ * The rows the form will have, before their figures. `routed`: another coin pays, so a swap goes first and has its own.
+ * A commitment already there (`held`) says for itself when its tokens unlock and how it comes back.
+ */
+function unreadFacts({ held, routed }: Readonly<{ held: boolean; routed: boolean }>) {
+  const labels = [
+    ...(routed ? ["You commit at least"] : []),
+    "Filled now", "Locked",
+    ...(held ? [] : ["Tokens unlock", "If target missed"]),
+    ...(routed ? ["Blast fee"] : []),
+    "Network fee",
+  ];
+  return labels.map((label) => ({ label, value: null }));
+}
+
 const nothing = () => undefined;
 
 /** The form while the sale is read: the same rows in the same places, off, with its button saying what it waits for. */
@@ -79,6 +90,7 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
 }>): ReactNode {
   const { signedIn, sessionPending } = useSocialViewer();
   const id = useId();
+  const routed = payCoin !== undefined && routedPayment({ quoteCoin, quoteType }, payCoin);
   return <div className={panelClass(place)}>
     {place === "page" ? null : <SaleRaiseLoading />}
     <TransactionForm
@@ -86,7 +98,7 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
       aria-label={BUY_VERB}
       details={[]}
       dock={commitDock(place)}
-      facts={held ? UNREAD_BESIDE_HELD : UNREAD}
+      facts={unreadFacts({ held: Boolean(held), routed })}
       inputs={<>
         <AmountField {...decimalFieldProps(nothing, { locked: true })} id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
           top={<TradeBalance pending={signedIn || sessionPending === true} />} trailing={<CoinChip coin={payCoin ?? saleQuoteCoin({ quoteCoin, quoteType })} disabled />} value="" />

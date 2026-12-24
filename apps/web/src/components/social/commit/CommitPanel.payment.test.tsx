@@ -200,7 +200,7 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.match(container.textContent!, /Balance didn’t load/);
   assert.doesNotMatch(container.textContent!, /swap route/);
   await render({ active: false });
-  assert.ok(isOff(goOf(container)), "a dismissing modal cannot submit");
+  assert.ok(goOf(container).closest("[inert]"), "a dismissing modal cannot submit");
 });
 
 test("the presets are 25%, 50%, 75% and Max of the balance, and Max stops at what the wallet may still commit", async (t) => {
@@ -377,7 +377,7 @@ test("balance stays compact without a disclosure and preserves the payment curre
   assert.doesNotMatch(disclosure.textContent!, /\$/);
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms: 1n }]} /></SocialViewerProvider>)));
   await heldNow([{ ...TSUI, atoms: 1n }]);
-  assert.match(container.querySelector(".balance")!.textContent!, /Balance <0\.0001\sTSUI/);
+  assert.match(container.querySelector(".balance")!.textContent!, /Balance 0\.000000001\sTSUI/);
   assert.doesNotMatch(container.querySelector(".balance")!.textContent!, /Exact balance/);
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[TSUI]} /></SocialViewerProvider>)));
   await heldNow([TSUI]);

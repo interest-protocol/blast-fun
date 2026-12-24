@@ -69,11 +69,11 @@ for (const [pays, coin] of [["the presale's own coin", TSUI], ["another coin", P
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
     <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: coin.coinType, initialPaymentCoin: coin }} fallback={<CommitFormLoading payCoin={coin} place="window" quoteCoin="TSUI" quoteType={TSUI.coinType} />} />
   </SocialViewerProvider>)));
-  // The labels and controls of the form, in order: the same ones in the same places, whatever they say yet.
-  const rows = () => [...container.querySelectorAll("[data-transaction-form] :is(dt, label, button, input)")].map((row) => row.tagName === "BUTTON" || row.tagName === "INPUT" ? row.tagName : row.textContent);
+  // The labels and controls on screen, in order: the same ones in the same places, whatever they say yet. A closed section takes no room.
+  const rows = () => [...container.querySelectorAll("[data-transaction-form] :is(dt, label, button, input)")].filter((row) => !row.closest("[inert], [hidden]")).map((row) => row.tagName === "BUTTON" || row.tagName === "INPUT" ? row.tagName : row.textContent);
   const waiting = rows();
   assert.ok(waiting.includes("Filled now"));
-  assert.equal(container.querySelector("button:not([inert] *)")?.nextElementSibling?.textContent, "Loading presale terms");
+  assert.ok([...container.querySelectorAll('[role="status"]')].some((status) => status.textContent === "Loading presale terms"));
   await act(async () => { read.resolve(factsOf()); });
   await settle();
   assert.ok(goOf(container), "the real form");
@@ -200,7 +200,7 @@ test("an unavailable restored payment stays selected with its amount until the u
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "10");
   assert.equal(container.querySelector("select"), null);
   assert.ok(container.querySelector('[aria-label="Pay with WAL"]'));
-  assert.match(goOf(container).textContent!, /Pay with another coin|No route|Couldn’t get a price|Finding a route/);
+  assert.equal(goOf(container).textContent, "Not enough WAL");
   assert.ok(isOff(goOf(container)));
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Pay with WAL"]')!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
@@ -271,7 +271,8 @@ test("reading an allowlist again keeps the amount, and no press buys before it h
     assert.match(goOf(container).textContent!, /Allowlist didn’t load. Try again/);
     const answer = next();
     await press();
-    assert.match(goOf(container).textContent!, /Checking the allowlist/);
+    assert.equal(goOf(container).nextElementSibling?.textContent, "Checking the allowlist");
+    assert.ok(isOff(goOf(container)));
     await press();
     assert.deepEqual([reads, typed()], [answers.length, "10"], "one read, and the amount stays");
     await act(async () => { if (end === "fails") answer.reject(new TypeError("Failed to fetch")); else answer.resolve(factsOf()); });
