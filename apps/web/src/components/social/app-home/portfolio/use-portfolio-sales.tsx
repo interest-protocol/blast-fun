@@ -32,7 +32,7 @@ function releaseSale(current: ReadonlyMap<string, Reservation>, job: SellJob): R
 
 type Runner = typeof SellRunner;
 
-export const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
+const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
 const SALE_FAILED = "Sale failed on Sui. You can try again.";
 
 /**
