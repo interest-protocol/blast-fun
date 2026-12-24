@@ -165,11 +165,12 @@ export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: stri
 }
 
 /**
- * That read's answer, for the press that opens the page and for its visit record; null when the read fails. It is
- * watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ * That read's answer, for the press that opens the page, its visit record and a sale from the portfolio; null when the
+ * read fails. It is watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ * `fresh` skips an answer already here.
  */
-export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0]): Promise<MarketPage | null> {
-  const read = coinPageQuery(coin);
+export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0], fresh = false): Promise<MarketPage | null> {
+  const read = { ...coinPageQuery(coin), ...(fresh ? { staleTime: 0 } : {}) };
   const stop = new QueryObserver(client, read).subscribe(() => undefined);
   return client.fetchQuery(read).catch(() => null).finally(stop);
 }
