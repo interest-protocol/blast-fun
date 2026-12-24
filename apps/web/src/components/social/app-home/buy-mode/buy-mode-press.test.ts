@@ -5,7 +5,7 @@ import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeFaceHandle, type BuyModeNe
 import { FEEL_HOLD_ARM_MS, FEEL_HOLD_STEP_MS } from "#web/components/blast-feel/feel-hold.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { BuyModePress, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, NOT_ENOUGH, NOTHING_SENT, SCROLL_MS, SENT_MS, SETTLE_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
+import { BuyModePress, CANCELED, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, PAGE_MOVED, SCROLL_MS, SENT_MS, SETTLE_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
 
 const { document, window } = installTestDom();
 
@@ -200,30 +200,31 @@ test("the mouse never opens a coin while the mode is on, and the keyboard still 
 type Page = ReturnType<typeof home>;
 /** What happens between the press and the release, and what the coin then says. */
 const CALLED_OFF: Readonly<Record<string, readonly [(page: Page) => void, string]>> = {
-  "Esc": [({ key }) => key("Escape"), NOTHING_SENT],
-  "any other key": [({ key }) => key("Shift", { shiftKey: true }), NOTHING_SENT],
-  "a slide onto another coin": [({ fire, dog }) => fire(dog.element, "pointerover", { buttons: 1 }), NOTHING_SENT],
-  "a slide off and back": [({ fire, page, cat }) => { fire(page, "pointerover", { buttons: 1 }); fire(cat.element, "pointerover", { buttons: 1 }); }, NOTHING_SENT],
-  "a slide onto its Copy": [({ fire, cat }) => fire(cat.part("[data-copy]"), "pointerover", { buttons: 1 }), NOTHING_SENT],
+  "Esc": [({ key }) => key("Escape"), CANCELED.buy],
+  "any other key": [({ key }) => key("Shift", { shiftKey: true }), CANCELED.buy],
+  "a slide onto another coin": [({ fire, dog }) => fire(dog.element, "pointerover", { buttons: 1 }), CANCELED.buy],
+  "a slide off and back": [({ fire, page, cat }) => { fire(page, "pointerover", { buttons: 1 }); fire(cat.element, "pointerover", { buttons: 1 }); }, CANCELED.buy],
+  "a slide onto its Copy": [({ fire, cat }) => fire(cat.part("[data-copy]"), "pointerover", { buttons: 1 }), CANCELED.buy],
   "a slide off and back inside one move": [({ fire, cat }) => fire(cat.element, "pointermove", {
     buttons: 1, getCoalescedEvents: () => [{ clientX: 10, clientY: -2 }, { clientX: 10, clientY: 1 }],
-  }), NOTHING_SENT],
-  "a long slide on the coin": [({ fire, cat }) => fire(cat.element, "pointermove", { clientX: 60, buttons: 1 }), NOTHING_SENT],
-  "a second button": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 3 }), NOTHING_SENT],
-  "a release the page never heard": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 0 }), NOTHING_SENT],
-  "a scroll": [({ fire, page }) => fire(page, "scroll"), NOTHING_SENT],
-  "a turn of the wheel": [({ fire, cat }) => fire(cat.element, "wheel"), NOTHING_SENT],
-  "the window losing focus": [({ fire }) => fire(window as unknown as EventTarget, "blur"), NOTHING_SENT],
-  "a focus lost without a word": [({ state }) => { state.focused = false; }, NOTHING_SENT],
-  "a dialog that opened": [({ state }) => { state.taken = true; }, NOTHING_SENT],
-  "the mode ending": [({ press }) => press.dispose(), NOTHING_SENT],
-  "the coin leaving the list": [({ faces, cat }) => faces.delete(cat.element), NOTHING_SENT],
+  }), CANCELED.buy],
+  "a long slide on the coin": [({ fire, cat }) => fire(cat.element, "pointermove", { clientX: 60, buttons: 1 }), CANCELED.buy],
+  "a second button": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 3 }), CANCELED.buy],
+  "a release the page never heard": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 0 }), CANCELED.buy],
+  "a scroll": [({ fire, page }) => fire(page, "scroll"), PAGE_MOVED],
+  "a turn of the wheel": [({ fire, cat }) => fire(cat.element, "wheel"), PAGE_MOVED],
+  "a bar of the browser that pushes the page down": [({ fire }) => fire(window as unknown as EventTarget, "resize"), PAGE_MOVED],
+  "the window losing focus": [({ fire }) => fire(window as unknown as EventTarget, "blur"), CANCELED.buy],
+  "a focus lost without a word": [({ state }) => { state.focused = false; }, CANCELED.buy],
+  "a dialog that opened": [({ state }) => { state.taken = true; }, CANCELED.buy],
+  "the mode ending": [({ press }) => press.dispose(), CANCELED.buy],
+  "the coin leaving the list": [({ faces, cat }) => faces.delete(cat.element), CANCELED.buy],
   "another coin in its place": [({ cat }) => { cat.name.key = "frog"; }, CHANGED],
   "a new preset": [({ state }) => { state.amount = 50; }, CHANGED],
   "another wallet": [({ state }) => { state.terms = "0xother"; }, CHANGED],
   "another pay coin": [({ state }) => { state.setting = { ...state.setting, buy: "2 USDC" }; }, CHANGED],
   "a trade already on its way": [({ state }) => { state.buyBlocked = "Trade on its way"; }, "Trade on its way"],
-  "a balance that shrank": [({ state }) => { state.covered = 0; }, NOT_ENOUGH],
+  "a balance that shrank": [({ state }) => { state.covered = 0; }, "Not enough SUI"],
 };
 
 test("anything that comes between the press and the release sends nothing, and the coin says so", () => {
@@ -242,6 +243,32 @@ test("anything that comes between the press and the release sends nothing, and t
   }
 });
 
+test("while a trade of the coin is on its way no press on it is told to click again, whatever ends or refuses it", () => {
+  const already = "Already buying, one click is enough";
+  for (const [name, [between]] of Object.entries(CALLED_OFF)) {
+    const page = home();
+    page.down(page.cat.element, LEFT);
+    page.state.buyBlocked = already;
+    page.state.terms = "0xme,trade";
+    between(page);
+    page.up(page.faces.has(page.cat.element) ? page.cat.element : page.page, LEFT);
+    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), already, name);
+    assert.deepEqual(page.sent, [], name);
+  }
+  for (const before of [
+    ({ state }: Page) => { state.focused = false; },
+    ({ state }: Page) => { state.taken = true; },
+    ({ fire }: Page) => fire(window as unknown as EventTarget, "resize"),
+  ]) {
+    const page = home();
+    page.state.buyBlocked = already;
+    before(page);
+    page.click(page.cat.element, LEFT);
+    assert.equal(page.cat.says(), already);
+    assert.deepEqual(page.sent, []);
+  }
+});
+
 test("a release off the coin or with a key down trades nothing, even when no move was heard first", () => {
   for (const release of [
     ({ up, dog }: Page) => up(dog.element, LEFT),
@@ -252,7 +279,7 @@ test("a release off the coin or with a key down trades nothing, even when no mov
     page.down(page.cat.element, LEFT);
     release(page);
     assert.deepEqual(page.sent, []);
-    assert.equal(page.cat.says(), NOTHING_SENT);
+    assert.equal(page.cat.says(), CANCELED.buy);
   }
 });
 
@@ -260,22 +287,22 @@ test("a release that never comes sends nothing, and leaves nothing running", () 
   const { cat, down, up, sent, wait } = home();
   down(cat.element, LEFT);
   wait(LONGEST_HOLD_MS);
-  assert.equal(cat.says(), NOTHING_SENT);
+  assert.equal(cat.says(), CANCELED.buy);
   up(cat.element, LEFT);
   assert.deepEqual(sent, []);
 });
 
 test("a hold ends by itself, with words, when its coin leaves the list or what it stands on changes", () => {
-  for (const [change, held] of [
-    [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0],
-    [({ state }: Page) => { state.terms = "0xother"; }, FEEL_HOLD_ARM_MS + READ_MS],
+  for (const [change, held, words] of [
+    [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0, "Can’t trade this coin here"],
+    [({ state }: Page) => { state.terms = "0xother"; }, FEEL_HOLD_ARM_MS + READ_MS, CHANGED],
   ] as const) {
     const page = home();
     page.down(page.cat.element, LEFT);
     page.wait(held);
     change(page);
     page.wait(250);
-    assert.equal(page.cat.says(), CHANGED);
+    assert.equal(page.cat.says(), words);
     page.up(page.cat.element, LEFT);
     assert.deepEqual(page.sent, []);
   }
@@ -419,7 +446,7 @@ test("on a Mac Control pressed during a buy calls it off, and Control with anoth
   during.key("Control", { ctrlKey: true });
   during.up(during.cat.element, LEFT, { ctrlKey: true });
   assert.deepEqual(during.sent, []);
-  assert.equal(during.cat.says(), NOTHING_SENT);
+  assert.equal(during.cat.says(), CANCELED.buy);
   // The release alone tells it too, should the key never be heard.
   const unheard = home({ mac: true });
   unheard.down(unheard.cat.element, LEFT);
@@ -485,6 +512,15 @@ test("a coin that changed places during a scroll is new there, however short the
   wait(200);
   dog.box.top = 72;
   wait(110);
+  click(dog.element, LEFT);
+  assert.deepEqual(sent, []);
+  assert.equal(dog.says(), CLICK_AGAIN);
+});
+
+test("a page the browser just pushed takes no press: the coin now under the mouse is not the one aimed at", () => {
+  const { dog, click, sent, fire, wait } = home();
+  fire(window as unknown as EventTarget, "resize");
+  wait(SCROLL_MS - 1);
   click(dog.element, LEFT);
   assert.deepEqual(sent, []);
   assert.equal(dog.says(), CLICK_AGAIN);

@@ -114,7 +114,7 @@ test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a bu
   assert.deepEqual([trade(1).buy.blocked, trade(2).buy.blocked], [undefined, "Trade on its way"], "a press on the same coin in a list below");
 });
 
-test("while the bar holds no amount a card buys nothing, and a card shows a trade of its coin on its picture and under its name", async (t) => {
+test("while the bar holds no amount a card buys nothing, and a card shows a trade of its coin round its edge and under its name", async (t) => {
   t.after(() => act(async () => ownTrades.setState(new Map(), true)));
   const { card, draw, trade } = await strip(t, [coin("BLUB")]);
   const { ctx, sent } = trades();
@@ -126,7 +126,8 @@ test("while the bar holds no amount a card buys nothing, and a card shows a trad
   await act(async () => { showTrade({ side: "buy", coin: trade(1).coinType, symbol: "BLUB", wallet: "0xme", amount: "2 SUI" }); });
   assert.equal(card(1).getAttribute("data-own-trade"), "wait");
   assert.equal(card(1).querySelector(`.${buyModeSlots.lines}`)?.lastElementChild?.textContent, "Buying2");
-  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.picture} [data-is="wait"]`).length, 1);
+  assert.equal(card(1).querySelectorAll("[data-buy-mode-face] rect").length, 4, "the light runs round the card");
+  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.picture} [data-side]`).length, 0, "and nothing runs round its picture");
   assert.equal(card(1).querySelectorAll(`.${buyModeSlots.name}`).length, 1);
   assert.deepEqual(sent, []);
 });
