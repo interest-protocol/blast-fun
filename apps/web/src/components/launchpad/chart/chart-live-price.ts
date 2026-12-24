@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
+import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { deploymentMismatch, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
 
-export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true }>) |
+export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>) |
   Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
@@ -65,8 +66,18 @@ export function useChartPrice(poolKey: string | null, checkpoint: number | null 
   return read?.price != null ? read : null;
 }
 
+/** The indexed curve prices an untraded coin before the chart has a close; `tradedSince`: a streamed trade is newer than the page. */
+export function openingCurvePrice(page: CoinPage, tradedSince = false): ChartPriceUpdate | undefined {
+  const { curve, source } = page;
+  if (tradedSince || source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
+      curve.data.launch.lifecycle !== "live") return undefined;
+  const price = curve.data.launch.economics.price;
+  if (price === null) return undefined;
+  return { price, poolKey: source.poolKey, provenance: curve.provenance, cursor: null, quiet: true };
+}
+
 /** A fresh empty history is a different result from a price read that has not answered yet. */
-export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceRead | null {
+export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string, opening?: ChartPriceUpdate): ChartPriceRead | null {
   const launch = useContext(ChartPriceLaunch);
   const launchId = ownLaunch ?? (launch && launch.poolKey === poolKey ? launch.launchId : null);
   const ownTrade = useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
@@ -75,8 +86,18 @@ export function useChartPriceRead(poolKey: string | null, checkpoint: number | n
     : () => {}, [poolKey]);
   const read = useSyncExternalStore(subscribe, () => chartPriceRead(poolKey), noPrice);
   if (!read || (read.provenance.checkpoint ?? -1) < (ownTrade ?? -1)) return null;
-  if (read.price === null) return checkpoint === null || (read.provenance.checkpoint ?? -1) >= checkpoint ? read : null;
+  if (read.price === null) return emptyRead(read, checkpoint, ownTrade, opening);
   return priceCoversHeader(read, checkpoint) ? read : null;
+}
+
+/**
+ * An empty history held to the header's read. No trade through either read leaves an untraded
+ * curve at its opening price, so `opening` stands in, unless the viewer's own trade is pending.
+ */
+function emptyRead(read: ChartPriceRead & Readonly<{ price: null }>, checkpoint: number | null, ownTrade: number | null, opening: ChartPriceUpdate | undefined): ChartPriceRead | null {
+  if ((read.provenance.checkpoint ?? -1) < (checkpoint ?? -1)) return null;
+  if (ownTrade !== null || !opening) return read;
+  return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}) };
 }
 
 /** Shares the chart's accepted prices with the coin header, without another connection. */

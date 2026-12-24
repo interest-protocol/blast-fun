@@ -34,6 +34,10 @@ const nextConfig = (phase: string): NextConfig => ({
       // The previous site's coin addresses: a coin type opens its coin page, a retired ID gets its not-found page.
       { source: "/token/:key", destination: "/coin/:key", permanent: true },
       { source: "/meme/:key", destination: "/coin/:key", permanent: true },
+      // Pages of the site before the 2026-12-24 release, still in bookmarks and shared links.
+      { source: "/bonding", destination: "/", permanent: false },
+      { source: "/portfolio/:page(claims|rewards|vestings)", destination: "/claims", permanent: false },
+      { source: "/portfolio/:path*", destination: "/", permanent: false },
     ];
   },
   async rewrites() {
