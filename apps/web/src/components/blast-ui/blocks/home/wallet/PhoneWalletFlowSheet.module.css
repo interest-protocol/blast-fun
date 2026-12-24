@@ -32,5 +32,5 @@
  * The button stands on the sheet's foot and the field is already above them: neither moves.
  */
 @container (height < 18rem) {
-  .withdraw [data-ws-dock] > p { min-block-size: 0; }
+  .withdraw.withdraw [data-ws-dock] > p { min-block-size: 0; }
 }
