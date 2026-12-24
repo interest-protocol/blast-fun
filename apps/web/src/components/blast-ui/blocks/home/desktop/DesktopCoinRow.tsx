@@ -15,8 +15,7 @@ import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
-import { ScheduleIcon } from "../../../kit/icons.tsx";
-import { DotsIcon, PeopleIcon } from "../../../Icons.tsx";
+import { DotsIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";

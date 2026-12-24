@@ -26,7 +26,7 @@ import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { leadFigure, missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
-import { LinkGlyph } from "./phone-icons.tsx";
+import { GlobeIcon, TelegramIcon, XLogo } from "../../../Icons.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
@@ -251,9 +251,9 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
   if (!links.x && !links.web && !links.telegram) return null;
   return (
     <span aria-hidden="true" className="lr-soc">
-      {links.x ? <LinkGlyph kind="x" /> : null}
-      {links.web ? <LinkGlyph kind="web" /> : null}
-      {links.telegram ? <LinkGlyph kind="telegram" /> : null}
+      {links.x ? <XLogo size={13} /> : null}
+      {links.web ? <GlobeIcon size={13} strokeWidth={2} /> : null}
+      {links.telegram ? <TelegramIcon size={13} strokeWidth={2} /> : null}
     </span>
   );
 }

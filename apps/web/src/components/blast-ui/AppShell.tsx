@@ -21,9 +21,8 @@ import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { BellIcon, DotsIcon, HomeIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon } from "./Icons";
+import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { LeaderboardIcon } from "./kit/icons.tsx";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
 import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
@@ -36,7 +35,6 @@ import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
-import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 
 /** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
@@ -264,9 +262,9 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
         <PencilIcon />Send feedback
       </BlastMenuItem>
       {[
-        { href: SITE_DOCS_URL, label: "Docs", Icon: DocsIcon },
+        { href: SITE_DOCS_URL, label: "Docs", Icon: DocIcon },
         { href: SITE_MAP_URL, label: "How Blast works", Icon: MapIcon },
-        { href: SITE_X_URL, label: "X", Icon: XIcon },
+        { href: SITE_X_URL, label: "X", Icon: XLogo },
         { href: SITE_TELEGRAM_URL, label: "Telegram", Icon: TelegramIcon },
       ].map(({ href, label, Icon }) => (
         <BlastMenuLinkItem closeOnClick className={styles.mitem} key={href} render={<Link href={href} target="_blank" rel="noopener noreferrer" />}>

@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import fade from "../../FadeCard.module.css";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { RiskBadge } from "./VestingList.tsx";
 import styles from "./OneTimeRelease.module.css";
 

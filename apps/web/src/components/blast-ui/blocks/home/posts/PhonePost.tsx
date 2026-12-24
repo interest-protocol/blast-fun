@@ -7,7 +7,7 @@ import { useCardSell } from "../portfolio/PortfolioSell.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
-import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
+import { CheckIcon, ReplyIcon, RocketIcon, ShareIcon } from "../../../Icons.tsx";
 import { rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
 import { postMeta, thesisAction, tileTint } from "./post-parts.ts";
 import { CoinWell } from "./PostParts.tsx";
@@ -58,7 +58,7 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
         {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
       </BoardAction>
       <BoardAction surface="phonePostAction" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
-        {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
+        {post.shared ? <CheckIcon /> : <ShareIcon />}
       </BoardAction>
     </>
   );

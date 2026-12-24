@@ -181,17 +181,14 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: center;
   width: 100%;
   height: var(--rail-row, 3rem);
-  padding: 0 1rem;
+  padding: 0;
   border: 0;
   border-radius: var(--rd-l);
   background: none;
   color: inherit;
-  font: 500 0.875rem/1 var(--font);
-  text-align: left;
-  white-space: nowrap;
   cursor: pointer;
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }

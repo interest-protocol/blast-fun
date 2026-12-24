@@ -1,5 +1,6 @@
 "use client";
 
+import { BoltIcon } from "../../../Icons.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import clsx from "clsx";
@@ -10,7 +11,7 @@ import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
-import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
@@ -141,7 +142,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
         </div>
         <div className={styles.group}>
           <span className={styles.label} id={amountId}>
-            <svg aria-hidden="true" className={styles.labelBolt} fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+            <BoltIcon className={styles.labelBolt} />
             Buy amount
           </span>
           <ChipGroup aria-labelledby={amountId} className={styles.shares} num value={picked}
@@ -156,7 +157,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
               "aria-label": presetSaid(preset, pay, amountsHidden),
             }))} />
           <FieldBox className={clsx(kitSlots.laneAmount, styles.amount)} element="div" num size="md">
-            <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
+            <BoltIcon />
             <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
               {...decimalFieldProps(updateDraft)}
               onKeyDown={(event) => {

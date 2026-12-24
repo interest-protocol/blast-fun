@@ -9,7 +9,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
-import { CheckIcon } from "./create-icons";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinMark } from "./fields";
 import { QuoteMark } from "./QuoteMark";
 import { cx } from "./cx";
@@ -66,6 +66,6 @@ export function CreateLaunchScene({ name, symbol, logo, quoteSymbol, venue, stag
     </div>
     <div className={cx("cr-launch-platform")}><span /><span /><span /></div>
     <span className={cx("cr-launch-venue")}><DexIdentity venue={venue} /></span>
-    {published ? <span className={cx("cr-launch-seal")}><CheckIcon /></span> : null}
+    {published ? <span className={cx("cr-launch-seal")}><CheckIcon strokeWidth={2.6} /></span> : null}
   </div>;
 }

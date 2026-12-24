@@ -4,6 +4,9 @@ import legacy from './shared-patterns-legacy.json' with { type: 'json' };
 const primitive = /^apps\/web\/src\/components\/blast-ui\//;
 // The 16px disclosure chevron ("m6 9 6 6 6-6") belongs to ControlChevron, DisclosureButton and SelectField.
 const chevronPath = /^\s*m\s*6\s+(?:9\s*6\s+6\s*6\s*-6|15\s+6\s*-6\s+6\s+6)\s*$/i;
+// A 24-unit box is an icon: Icons.tsx draws every one, once. The ledger's `icon` counts are drawings that are not icons (a stage, a seal, a spinner).
+const iconBox = '0 0 24 24';
+const iconSource = 'apps/web/src/components/blast-ui/Icons.tsx';
 const verticalChevrons = new Set(['ControlChevron', 'ChevronUpIcon', 'ChevronDownIcon']);
 
 function inDisclosure(node) {
@@ -69,14 +72,35 @@ export const sharedPatterns = {
       empty: 'Use EmptyState from blast-ui instead of the `.empty` class.',
       chevron: 'Use DisclosureButton or SelectField: the shared trigger owns the dropdown chevron.',
       chevronAction: 'Reserve vertical chevrons for disclosures and pickers. Use AlertCircleIcon for missing fields or a plain label for an action.',
+      icon: 'Import the icon from blast-ui/Icons.tsx, or draw it there: one picture per meaning, in the middle of its box.',
       tablist: 'Use SegTabs or UnderlineTabs: a hand-built tablist repeats the track, thumb and keyboard model.',
     },
   },
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
     const freeText = freeTextCheck(context);
-    if (primitive.test(file)) return freeText;
     const found = [];
+    const reportFound = () => {
+      const allowance = legacy[file] ?? {};
+      const seen = {};
+      for (const item of found) {
+        seen[item.messageId] = (seen[item.messageId] ?? 0) + 1;
+        if (seen[item.messageId] > (allowance[item.messageId] ?? 0)) context.report(item);
+      }
+    };
+    const icons = file === iconSource ? {} : {
+      [':matches(JSXAttribute[name.name="viewBox"], Property[key.name="viewBox"]) Literal']: (node) => {
+        if (node.value === iconBox) found.push({ node, messageId: 'icon' });
+      },
+    };
+    if (primitive.test(file)) return {
+      ...icons,
+      JSXOpeningElement: freeText.JSXOpeningElement,
+      'Program:exit'() {
+        freeText['Program:exit']();
+        reportFound();
+      },
+    };
     const chevrons = new Set(verticalChevrons);
     for (const statement of context.sourceCode.ast.body) {
       if (statement.type !== 'ImportDeclaration') continue;
@@ -85,6 +109,7 @@ export const sharedPatterns = {
       }
     }
     return {
+      ...icons,
       JSXOpeningElement(node) {
         freeText.JSXOpeningElement(node);
         if (chevrons.has(node.name.name) && !inDisclosure(node)) context.report({ node, messageId: 'chevronAction' });
@@ -101,12 +126,7 @@ export const sharedPatterns = {
       },
       'Program:exit'() {
         freeText['Program:exit']();
-        const allowance = legacy[file] ?? {};
-        const seen = {};
-        for (const item of found) {
-          seen[item.messageId] = (seen[item.messageId] ?? 0) + 1;
-          if (seen[item.messageId] > (allowance[item.messageId] ?? 0)) context.report(item);
-        }
+        reportFound();
       },
     };
   },

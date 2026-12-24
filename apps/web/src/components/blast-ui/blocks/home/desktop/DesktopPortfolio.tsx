@@ -12,12 +12,11 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
-import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -398,7 +397,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     <Dialog.Popup className={clsx("k-glass-thick", styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
       <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
       <Dialog.Close aria-label="Close portfolio" className={clsx("pf-x", styles.close)} ref={close}>
-        <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        <CloseIcon strokeWidth={2} />
       </Dialog.Close>
       <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
         <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />

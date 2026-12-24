@@ -15,8 +15,7 @@ import {
   brandPaint,
 } from "#web/components/blast-ui/artwork-colors";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton";
-import { SoundIcon } from "#web/components/blast-ui/kit/icons";
-import { SoundOffIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons";
+import { SoundIcon, SoundOffIcon } from "../../Icons.tsx";
 
 const StageSettings = createContext<{
   pause: boolean;

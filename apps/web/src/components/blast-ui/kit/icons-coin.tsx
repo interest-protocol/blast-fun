@@ -44,9 +44,6 @@ export function KitDefs() {
  */
 export { VERIFIED_CHECK_PATH } from "./verified-check.ts";
 
-/** The board's bolt path (the quick buy ⚡; never the Blast coin mark, which is the helmet), in a 24 box filled with the text colour. */
-export const BOLT_PATH = "M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z";
-
 /**
  * The board's three-tone flame (`svg.hf`) on a HOT pill: the outer shape in the pill's colour,
  * then an orange middle and a pale core. The phone pill sizes it with attributes, the desktop

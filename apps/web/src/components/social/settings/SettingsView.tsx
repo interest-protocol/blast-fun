@@ -26,8 +26,7 @@ import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, 
 import styles from "./SettingsView.module.css";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
-import { AddIcon, WalletIcon } from "./settings-icons";
+import { NextIcon, PlusIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useExternalWalletApp } from "../use-external-wallet-app";
 import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
@@ -381,7 +380,7 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
       )}
       <ButtonBase className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>
         <span aria-hidden="true" className={styles.walletIcon}>
-          <AddIcon />
+          <PlusIcon />
         </span>
         <Text title={COPY.link.title} />
       </ButtonBase>

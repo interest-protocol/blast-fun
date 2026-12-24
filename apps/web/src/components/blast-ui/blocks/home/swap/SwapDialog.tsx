@@ -15,7 +15,7 @@ import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { ClockIcon, CoinCaretIcon, SearchIcon, TrendIcon, WalletIcon } from "../../../Icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup } from "../../../kit/KitWindow.tsx";
@@ -61,6 +61,13 @@ export type SwapPickRow = Readonly<{
   /** The coin already on the side being picked. */
   current: boolean;
 }>;
+
+/** The marks of a picker's own groups; the rest are named after a stage or a kind of coin. */
+const GROUP_ICON: Readonly<Partial<Record<SwapPickGroup["id"], ReactNode>>> = {
+  recent: <ClockIcon />,
+  yours: <WalletIcon />,
+  trending: <TrendIcon />,
+};
 
 export type SwapPickGroup = Readonly<{
   id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "ecosystem" | "memes" | "results";
@@ -374,7 +381,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {browsing && group.rows.length > 0 ? (
               <h3 className="sw-gh">
-                {group.id === "trending" || group.id === "recent" || group.id === "yours" ? <GroupIcon group={group.id} /> : null}
+                {GROUP_ICON[group.id]}
                 {group.title}
               </h3>
             ) : null}

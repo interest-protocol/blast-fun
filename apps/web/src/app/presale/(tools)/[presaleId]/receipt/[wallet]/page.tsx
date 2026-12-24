@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 
 export default async function PresaleReceiptPage({ params }: { params: Promise<{ presaleId: string; wallet: string }> }) {
   const { presaleId } = await params;

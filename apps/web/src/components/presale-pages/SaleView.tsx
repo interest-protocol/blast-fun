@@ -3,7 +3,7 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, PencilIcon, PeopleIcon, RocketIcon, ShareIcon, ShieldIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -12,7 +12,6 @@ import { useCommitmentCues } from "./use-commitment-cues.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -57,7 +56,6 @@ import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
@@ -90,7 +88,6 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -570,11 +567,11 @@ function BackersTable({
       </div>
       <div className={cx("bfilters")}>
         <ButtonBase aria-pressed={followingOnly} className={cx(presaleSlots.overlay, followingOnly && presaleSlots.on)} onClick={() => onFilter("following")}>
-          <CheckIcon strong />
+          <CheckIcon strokeWidth={2.6} />
           Following only
         </ButtonBase>
         <ButtonBase aria-pressed={overOneK} className={cx(presaleSlots.overlay, overOneK && presaleSlots.on)} onClick={() => onFilter("big")}>
-          <CheckIcon strong />
+          <CheckIcon strokeWidth={2.6} />
           Over $1K
         </ButtonBase>
       </div>
@@ -1408,7 +1405,7 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
                   if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
                 }}
               >
-                <CheckIcon strong />
+                <CheckIcon strokeWidth={2.6} />
                 {label}
               </ButtonBase>
             ))}

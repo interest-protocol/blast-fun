@@ -18,7 +18,7 @@ import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type
 import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
-import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
@@ -129,12 +129,12 @@ export function SaleLinks({ sale, metadata, about = false }: Readonly<{ sale: So
       ) : null}
       {metadata?.x_handle ? (
         <Outbound href={`https://x.com/${metadata.x_handle}`}>
-          {about ? <span role="img" aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XMark />@{metadata.x_handle}</>}
+          {about ? <span role="img" aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XLogo />@{metadata.x_handle}</>}
         </Outbound>
       ) : null}
       {about ? null : (
         <a href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">
-          <XMark />
+          <XLogo />
           Share on X
         </a>
       )}
