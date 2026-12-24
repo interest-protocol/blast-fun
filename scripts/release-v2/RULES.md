@@ -46,11 +46,12 @@ Edit a file in `hand/` freely while neither side moved. After a side moved, also
 
 Fixed here so that `main`'s code rules hold without an exception:
 
-- A coin's behaviour comes from its list, not from its name: the native coin's picture on the Bridge
-  (`bridge-model.ts`), and which coins count as one dollar (`quote-price.ts`, now every listed stable).
-- Three of the four comments that switched a design rule off are gone: `CreateVesting.tsx`, `VestingDetail.tsx`,
-  `Tag.example.tsx`. `HoldersTape.tsx` keeps its one: its arrow points right or down by row, and the shared
-  button only points down.
+- Which coins count as one dollar comes from the coin list (`quote-price.ts`, now every listed stable).
+- The four comments that switched a design rule off are gone, fixed on dev (`claude/shared-controls`): `CreateVesting.tsx`,
+  `VestingDetail.tsx`, `Tag.example.tsx`, `HoldersTape.tsx`. Until that is in dev,
+  the branch is built from `claude/release-dev-side`: dev, POP off, and those commits.
+- Screen words: three vesting entries are gone from `ui-language-legacy.json`, and its ceiling goes from 14 to 11. The words
+  themselves are fixed on dev (`claude/shared-controls`).
 
 The branch may be built from a commit on top of `dev`: `release.sh claude/pop-off-the-site` leaves POP out,
 `release.sh origin/dev` keeps it. After switching, write the new blob hashes in `rules.json`.

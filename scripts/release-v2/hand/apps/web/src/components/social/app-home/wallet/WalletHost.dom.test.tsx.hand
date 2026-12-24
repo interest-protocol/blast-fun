@@ -96,18 +96,14 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
   };
 }
 
-test("where Bridge is off, the wallet offers no way to it", async (t) => {
-  const made = async (server: Server) => { server.made = true; };
-  const on = await newAccount(t, "deposit", made);
-  await waitFor(on.ready, "the page with its wallet");
-  assert.match(on.text(), /Other chain\? Bridge/);
-  assert.equal(document.querySelectorAll('[role="tab"]').length, 3);
-  await on.close();
-  const off = await newAccount(t, "deposit", made, null, false);
-  await waitFor(off.ready, "the page with its wallet");
-  await waitFor(() => document.querySelectorAll('[role="tab"]').length === 2, "only Deposit and Withdraw");
-  assert.doesNotMatch(off.text(), /Bridge/);
-});
+for (const bridge of [true, false]) {
+  test(`where Bridge is ${bridge ? "on, the wallet offers it" : "off, the wallet offers no way to it"}`, async (t) => {
+    const wallet = await newAccount(t, "deposit", async (server) => { server.made = true; }, null, bridge);
+    await waitFor(wallet.ready, "the page with its wallet");
+    assert.equal(document.querySelectorAll('[role="tab"]').length, bridge ? 3 : 2);
+    assert.equal(/Bridge/.test(wallet.text()), bridge);
+  });
+}
 
 for (const page of ["bridge", "deposit"] as const) {
   test(`${page} opened first makes the new account's wallet, once`, async (t) => {
