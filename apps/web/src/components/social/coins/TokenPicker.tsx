@@ -4,7 +4,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import {
   coinPriority,
-  coreCoin,
+  coinMarks,
   listedTwin,
   preferredCoins,
 } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -602,10 +602,9 @@ function PickerCoin({
  */
 function PickerIdentity({ coin, note }: Readonly<{ coin: WalletCoinView; note: string | null }>) {
   const { coinType, symbol } = coin;
-  const listed = coreCoin(coinType);
-  const community = listed?.verifiedCommunity === true;
-  const verified = community || listed?.verifiedTeam === true || coin.verifiedTeam === true;
-  const twin = verified ? undefined : listedTwin(coinType, symbol);
+  const { verified, verifiedCommunity } = coinMarks(coinType, coin.verifiedTeam);
+  const checked = verified || verifiedCommunity === true;
+  const twin = checked ? undefined : listedTwin(coinType, symbol);
   const copied = useCopiedCoin();
   const name = fullName(coin);
   return <span className={clsx(styles.pickerIdentity, styles.identity)}>
@@ -613,7 +612,7 @@ function PickerIdentity({ coin, note }: Readonly<{ coin: WalletCoinView; note: s
     <span className={styles.identityText}>
       <b>
         <span className={styles.cut} title={symbol}>{symbol}</span>
-        {verified ? <VerifiedMark community={community} /> : null}
+        {checked ? <VerifiedMark community={verifiedCommunity} /> : null}
         <CopyControl aria-label={`Copy ${symbol} address ${shortCoinType(coinType)}`} className={styles.tpCopy} onCopied={() => copied(coin)} size="row" tabIndex={-1} value={coinType} />
         {coin.presale?.inPresale ? <em className={styles.presaleBadge}>Presale</em> : null}
       </b>
