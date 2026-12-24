@@ -3,7 +3,7 @@ import { coreCoin, type ListedCoin } from "../coins/coin-catalog.ts";
 /** What a search result is ranked by. `verified`: the search service says its team was checked. */
 export type RankedCoin = Readonly<{ symbol: string; name: string; coinType: string; verified?: boolean }>;
 
-/** Ours: how many of the other catalog coins (USDC, WAL, suiUSDT…) stand above the launches, so "su" is not a page of them. */
+/** Ours: how many of the other catalog coins stand above the launches, so a short term is not a page of them. */
 const CATALOG_ABOVE_LAUNCHES = 2;
 
 /**
@@ -50,9 +50,9 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
 }
 
 /**
- * The catalog coins people look for here by name: Blast's own first launches and the verified communities. A check
- * alone does not lift a coin: SUI, USDC and WAL wear one too, and would push every launch off the page.
+ * The catalog coins people look for here by name: Blast's own first launches with a verified team, and the verified
+ * communities. On any other catalog coin a check alone lifts nothing, or they would push every launch off the page.
  */
 function leadsLaunches(coin: ListedCoin): boolean {
-  return coin.kind === "blast_v1" || coin.verifiedCommunity === true;
+  return (coin.kind === "blast_v1" && coin.verifiedTeam === true) || coin.verifiedCommunity === true;
 }

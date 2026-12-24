@@ -49,6 +49,20 @@ test("a check in our catalog counts without the search service saying so", () =>
   assert.deepEqual(order("ldi", tether!, buck!, leaf!, launched, oldie!), [oldie, tether, buck, launched, leaf]);
 });
 
+test("one of Blast's own first coins leads the launches only with its team check", () => {
+  const search = () => {
+    const [tether, buck, oldie] = ["suiTETHER", "BUCK", "OLDIE"].map(catalog);
+    return order("ldi", tether!, buck!, launch("GOLDIGGER", 1), oldie!).map((coin) => coin.symbol);
+  };
+  assert.deepEqual(search(), ["OLDIE", "suiTETHER", "BUCK", "GOLDIGGER"]);
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "OLDIE" ? { ...row, verified_team: false } : row)));
+    assert.deepEqual(search(), ["suiTETHER", "BUCK", "GOLDIGGER", "OLDIE"]);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+  }
+});
+
 test("a check on SUI, USDC and the like does not push the launches down", () => {
   const search = () => {
     const [sui, tether, buck, harbor, solo] = ["SUI", "suiTETHER", "BUCK", "HARBOR", "SOLO"].map(catalog);
