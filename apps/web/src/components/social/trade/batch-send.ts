@@ -5,9 +5,10 @@ import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
-import { executeOnFullnode, sendSponsored, signExactly, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
+import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
+import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 
 import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
@@ -16,6 +17,7 @@ import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts"
 import type { TradeSettlement } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
 import { readTradeSettlement } from "./trade-settlement.ts";
+import { inTime, STEP_MS } from "./trade-turns.ts";
 
 /**
  * Many trades as one transaction, so one wallet pop-up: the server builds it, the wallet signs exactly that, and it
@@ -53,13 +55,22 @@ export class BatchStopped extends Error {
 
 const stopped = (message: string, code: string, diagnostic: ErrorDiagnostic = {}, why?: BatchStopped["why"]) => new BatchStopped(diagnosticMessage(message, { ...diagnostic, code }), why);
 
+/** A step before anything is sent. One that nobody answers ends the batch, so that the wallet's next trades can go. */
+function beforeSending<Answer>(step: () => Promise<Answer>): Promise<Answer> {
+  return inTime(step, STEP_MS, () => stopped("That took too long. Nothing was sent. Try again.", "timeout"));
+}
+
+/** `asks`: it opens a window of its own, which shows the trader what they pay. */
+export type BatchSigner = SponsoredSigner & Readonly<{ asks: boolean }>;
+
 /** The wallet that signs, and whether it opens a window to ask. */
-export async function batchSigner(deps: BatchDependencies, walletAddress: string): Promise<Readonly<{ signer: SponsoredSigner; asks: boolean }>> {
-  const wallet = await deps.wallet();
+export async function batchSigner(deps: BatchDependencies, walletAddress: string): Promise<Readonly<{ signer: BatchSigner; asks: boolean }>> {
+  const wallet = await beforeSending(() => deps.wallet());
   const same = wallet?.address != null && normalizeSuiAddress(wallet.address) === normalizeSuiAddress(walletAddress);
   const signer = same ? blastWalletSigner(wallet, deps.embedded, deps.walletSigner) : null;
   if (signer === null) throw stopped(WALLET_NOT_READY, "signer-unavailable");
-  return { signer, asks: wallet?.signer !== "privy" };
+  const asks = wallet?.signer !== "privy";
+  return { signer: { ...signer, asks }, asks };
 }
 
 const sameCoin = (a: string, b: string) => normalizeStructTag(a) === normalizeStructTag(b);
@@ -67,7 +78,7 @@ const sameCoin = (a: string, b: string) => normalizeStructTag(a) === normalizeSt
 /** The server's transaction of these trades, refused unless each is just what was asked, from this wallet. */
 export async function askForBatch(deps: BatchDependencies, asks: readonly BatchAsk[], sender: string): Promise<TradeBatchBuild> {
   checkAccount(deps);
-  const answer = await callSocialApi(deps.api, TRADE_BATCH_PATH, { method: "POST", body: { trades: asks.map((ask) => ask.trade) } }, exactSocialResponse(tradeBatchBuildSchema));
+  const answer = await beforeSending(() => callSocialApi(deps.api, TRADE_BATCH_PATH, { method: "POST", body: { trades: asks.map((ask) => ask.trade) } }, exactSocialResponse(tradeBatchBuildSchema)));
   if (answer.status !== "ok") throw stopped(publicErrorCopy(answer.code), answer.code ?? "request_failed", answer);
   const { body } = answer;
   const asked = new Map(asks.map((ask) => [ask.trade.coin_type, ask]));
@@ -94,17 +105,24 @@ export type SignedBatch = Readonly<{
   trades: TradeBatchBuild["trades"];
 }>;
 
+/** The trades with the wallet's own gas. Only a wallet that asks shows its trader the fee, so no other pays one. */
+async function onOwnGas(deps: BatchDependencies, kind: string, { address, asks }: BatchSigner): Promise<Uint8Array> {
+  if (!asks) throw stopped("Blast can’t pay the network fee right now. Nothing was sent. Try again.", "sponsorship_unavailable");
+  const tx = Transaction.fromKind(kind);
+  tx.setSender(address);
+  return beforeSending(() => tx.build({ client: deps.client() }).catch((error: unknown) => {
+    if (isGasBalanceError(error)) throw stopped("Your wallet needs more SUI for the network fee. Nothing was sent.", "insufficient_balance");
+    throw stopped("Nothing was sent. Try again.", "service_unavailable");
+  }));
+}
+
 /** The exact bytes to sign: Blast's with its gas, or, when the wallet pays, built here with the wallet's own. */
-async function bytesToSign(deps: BatchDependencies, transaction: BatchTransaction, sender: string): Promise<Uint8Array> {
-  if (transaction.payer === "wallet") {
-    const tx = Transaction.fromKind(transaction.transaction_kind_bytes);
-    tx.setSender(sender);
-    return tx.build({ client: deps.client() }).catch(() => { throw stopped("Your wallet needs more SUI for the network fee. Nothing was sent.", "insufficient_balance"); });
-  }
+async function bytesToSign(deps: BatchDependencies, transaction: BatchTransaction, signer: BatchSigner): Promise<Uint8Array> {
+  if (transaction.payer === "wallet") return onOwnGas(deps, transaction.transaction_kind_bytes, signer);
   try {
     const bytes = fromBase64(transaction.transaction_bytes);
     const signs = bcs.TransactionData.parse(bytes).V1?.sender;
-    if (signs && normalizeSuiAddress(signs) === normalizeSuiAddress(sender)) return bytes;
+    if (signs && normalizeSuiAddress(signs) === normalizeSuiAddress(signer.address)) return bytes;
   } catch { /* Not a transaction: refused below. */ }
   throw stopped(TRADE_BYTES_UNEXPECTED, "invalid_response");
 }
@@ -113,21 +131,27 @@ function checkAccount(deps: BatchDependencies): void {
   if (accountSwitchPending() || deps.api.signal?.aborted || !deps.canSubmit()) throw stopped("Your account changed. Nothing was sent.", "wallet_changed");
 }
 
+function checkAge({ expires_at_ms }: BatchTransaction): void {
+  if (Date.now() >= expires_at_ms) throw stopped("That took too long, so the prices are old. Nothing was sent. Try again.", "expired");
+}
+
 /** Has the wallet sign the batch. `asking` runs right before its window opens; `action` names it while the trader's own delay counts down. */
-export async function signBatch(deps: BatchDependencies, signer: SponsoredSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, action = "Trade"): Promise<SignedBatch> {
+export async function signBatch(deps: BatchDependencies, signer: BatchSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, action = "Trade"): Promise<SignedBatch> {
   const { transaction, trades } = build;
-  const bytes = await bytesToSign(deps, transaction, signer.address);
+  const bytes = await bytesToSign(deps, transaction, signer);
   if (!await beforeTransaction(action, deps.api.signal)) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled");
   checkAccount(deps);
+  checkAge(transaction);
   asking();
-  const signed = await signExactly(signer, bytes, deps.api.signal);
+  const sign = () => signExactly(signer, bytes, deps.api.signal);
+  const signed = await (signer.asks ? sign() : beforeSending(sign));
   if (signed.status === "unsigned") {
     if (signed.reason === "rejected") throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled");
     if (signed.reason === "mismatch") throw stopped(TRADE_BYTES_CHANGED, "invalid_response");
     throw new BatchStopped(publicErrorMessage(signed.error, "Your wallet could not sign. Reconnect it and retry. Nothing was sent.", "sign_failed"));
   }
   checkAccount(deps);
-  if (Date.now() >= transaction.expires_at_ms) throw stopped("That took too long, so the prices are old. Nothing was sent. Try again.", "expired");
+  checkAge(transaction);
   return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes), signature: signed.signature, transaction, trades };
 }
 
@@ -137,7 +161,9 @@ export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wal
   const sent: SentTrade = { digest, sentAt: Date.now(), coins, objects: ownObjects(bytes) };
   saveSentTrade(wallet, sent);
   const client = deps.client();
-  const answer = transaction.payer === "blast" ? await sendSponsored(deps.api, transaction.reservation_id, signature) : await executeOnFullnode(client, bytes, signature);
+  const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
+  // One that nobody answers may be on Sui.
+  const answer = await inTime(send, STEP_MS, () => new Error("no answer")).catch((): Sent => ({ status: "executed", executed: "unknown" }));
   if (answer.status === "refused") {
     clearSentTrade(wallet, digest);
     throw stopped(publicErrorCopy(answer.refusal.code), answer.refusal.code, answer.refusal, "unused");
@@ -161,7 +187,7 @@ function failedCoin({ bytes, trades }: SignedBatch, error: SuiClientTypes.Execut
 
 /** How long the wallet's next trades wait for one that Sui does not show. */
 const LANDING_MS = 45_000;
-/** After each of these, it is checked whether the transaction can still run at all. */
+/** After each of these, it is checked whether the transaction can still run at all, for as long at most. */
 const LOOK_MS = 8_000;
 
 /** The sent transaction once Sui ran it; `never` when it can no longer run; null while nobody can say. */
@@ -187,12 +213,13 @@ function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
  * version. Sui runs one transaction per object version, so this is proof; a lost answer or a slow node is not.
  */
 async function neverRuns(client: ClientWithCoreApi, { digest, objects }: SentTrade): Promise<boolean> {
+  const signal = AbortSignal.timeout(LOOK_MS);
   for (const { id, version } of objects) {
     try {
-      const { object } = await client.core.getObject({ objectId: id, include: { previousTransaction: true } });
+      const { object } = await client.core.getObject({ objectId: id, include: { previousTransaction: true }, signal });
       const user = object.previousTransaction;
       if (object.version === version || !user || user === digest) continue;
-      const result = await client.core.getTransaction({ digest: user, include: { effects: true } });
+      const result = await client.core.getTransaction({ digest: user, include: { effects: true }, signal });
       const { effects } = result.Transaction ?? result.FailedTransaction;
       if (effects.changedObjects.some((change) => normalizeSuiAddress(change.objectId) === normalizeSuiAddress(id) && change.inputVersion === version)) return true;
     } catch { /* This object says nothing; another may. */ }

@@ -22,16 +22,24 @@ export function batchAsk(symbol: string, side: "buy" | "sell" = "buy"): BatchAsk
   return { trade: { kind: "quote", coin_type: coin, quote_id: `${side}-${symbol}` }, inCoin, amountIn: 1_000_000_000n, outCoin, minOut: 95n };
 }
 
+const kindOf = (trades: number) => ({
+  ProgrammableTransaction: {
+    inputs: [{ Object: { ImmOrOwnedObject: BATCH_COIN } }],
+    commands: Array.from({ length: trades + 1 }, () => ({ SplitCoins: { coin: { GasCoin: true as const }, amounts: [] } })),
+  },
+});
+
+/** The answer when Blast has no gas to give: the wallet is to pay its own. */
+export const onOwnGas = (build: TradeBatchBuild): TradeBatchBuild => ({
+  ...build,
+  transaction: { payer: "wallet", transaction_kind_bytes: toBase64(bcs.TransactionKind.serialize(kindOf(build.trades.length)).toBytes()), expires_at_ms: Date.now() + 60_000 },
+});
+
 /** The transaction of `trades`: one command takes the money, then one per trade. */
 export function batchBytes(sender: string, trades: number, nonce = 1): Uint8Array {
   return bcs.TransactionData.serialize({
     V1: {
-      kind: {
-        ProgrammableTransaction: {
-          inputs: [{ Object: { ImmOrOwnedObject: BATCH_COIN } }],
-          commands: Array.from({ length: trades + 1 }, () => ({ SplitCoins: { coin: { GasCoin: true as const }, amounts: [] } })),
-        },
-      },
+      kind: kindOf(trades),
       sender,
       gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: BigInt(nonce) },
       expiration: { None: true as const },
@@ -57,15 +65,20 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     moved: 0,
     /** The account that pressed is still signed in. */
     here: true,
+    /** What it answers; a promise for one that takes its time, or never comes. */
     answer: (build: TradeBatchBuild): unknown => build,
+    /** The wallet's own gas is looked up. Throws when it cannot pay. */
+    gas: async (): Promise<void> => undefined,
     sign: async (): Promise<void> => undefined,
-    execute: (digest: string): Response => json({ digest, effects: { status: "success" } }),
+    execute: (digest: string): Response | Promise<Response> => json({ digest, effects: { status: "success" } }),
     /** How Sui ran a sent transaction; null while it does not show it. */
     outcome: (() => RAN_WELL) as (digest: string) => Ran | null,
     /** What the wallet's balances did in a transaction that ran. */
     changes: [] as SuiClientTypes.BalanceChange[],
     /** The coin object as Sui has it now, and who used it last. */
     coin: { version: BATCH_COIN.version, usedBy: BATCH_COIN.digest },
+    /** Runs before Sui answers what became of an object or of its last transaction. */
+    look: async (_what: "object" | "transaction", _signal?: AbortSignal): Promise<void> => undefined,
     offer(ask: BatchAsk): BatchAsk {
       known.set(quoteOf(ask), ask);
       return ask;
@@ -92,11 +105,11 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     const body = JSON.parse(String(init?.body));
     if (path === TRADE_BATCH_PATH) {
       world.requests.push((body as TradeBatchRequest).trades.map((trade) => trade.coin_type));
-      return json(world.answer(build(body)));
+      return json(await world.answer(build(body)));
     }
     if (!path.endsWith("/execute")) throw new Error(`unexpected ${path}`);
     const digest = world.signed.at(-1)!;
-    const answer = world.execute(digest);
+    const answer = await world.execute(digest);
     if (answer.ok) world.sent.push(digest);
     return answer;
   }) as typeof globalThis.fetch;
@@ -114,13 +127,25 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
         await new Promise((resolve) => setTimeout(resolve, timeout));
         throw new Error("not found in time");
       },
-      async getTransaction({ digest }: { digest: string }) {
+      async getTransaction({ digest, signal }: { digest: string; signal?: AbortSignal }) {
+        await world.look("transaction", signal);
         const status = digest === world.coin.usedBy ? RAN_WELL : world.outcome(digest);
         if (status) return shown(digest, status);
         throw new Error("not found");
       },
-      async getObject() {
+      async getObject({ signal }: { signal?: AbortSignal }) {
+        await world.look("object", signal);
         return { object: { version: world.coin.version, previousTransaction: world.coin.usedBy } };
+      },
+      async executeTransaction({ transaction }: { transaction: Uint8Array }) {
+        const digest = TransactionDataBuilder.getDigestFromBytes(transaction);
+        world.sent.push(digest);
+        return { $kind: "Transaction", Transaction: { digest } };
+      },
+      resolveTransactionPlugin: () => async (data: TransactionDataBuilder, _options: unknown, next: () => Promise<void>) => {
+        await world.gas();
+        Object.assign(data.gasData, { price: "750", budget: "1000000", payment: [{ ...BATCH_COIN, objectId: normalizeSuiAddress("0x6a5") }] });
+        await next();
       },
     },
   } as unknown as ClientWithCoreApi;

@@ -15,6 +15,14 @@ const REFUSAL_NAME = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined
 const TIMEOUT = /\btime(?:d)?\s?out\b|\bETIMEDOUT\b/i;
 const USER_REFUSAL = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:rejected|denied|declined|cancell?ed|dismissed)\b[^.]{0,20}\bby (?:the )?user\b/i;
 
+/** Whether a transaction could not be built because the wallet's SUI does not pay its gas. */
+export function isGasBalanceError(error: unknown): boolean {
+  return error instanceof Error && (
+    error.message.startsWith("Unable to perform gas selection due to insufficient SUI balance") ||
+    error.message === "No valid gas coins found for the transaction."
+  );
+}
+
 /** Splits camel and snake case (`UserRejectedRequestError`, `popup_closed`) into words for the matcher. */
 function words(text: string): string {
   return text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");

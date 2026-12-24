@@ -14,6 +14,7 @@ const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfo
 const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { saleKey, unsold } = await import("./portfolio-model");
 const { runSellAll } = await import("./sell-all-run.ts");
+const { forgetOwnTrades, takeOwnTrade } = await import("../own-trades.ts");
 
 const OWNER = saleKey("account", "signer");
 const own = (name: string) => `0xa1::${name}::${name.toUpperCase()}`;
@@ -26,7 +27,10 @@ const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((t
 /** The shell's real queue and toasts, and a sale that ends as `end` says. */
 async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{ sameViewer?: () => boolean; busy?: string }> = {}) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
-  t.after(() => act(async () => root.unmount()));
+  t.after(async () => {
+    forgetOwnTrades();
+    await act(async () => root.unmount());
+  });
   let queue!: ReturnType<typeof usePortfolioSales>;
   function Surface() {
     const current = usePortfolioSales();
@@ -39,6 +43,7 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const asked: SellAllInput[] = [];
   const kit = { sellAll: async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
+    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false });
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   } };
   const source = { address: "signer", owner: OWNER, readAt: 100, slippageBps: 100 };
@@ -56,6 +61,11 @@ test("what sold leaves the wallet, what stayed can be sold again and the receipt
   assert.match(words(), /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/);
   await waitFor(() => !sale.busy("one") && !sale.busy("two"), "both coins can be pressed again");
   assert.equal(sale.running(), null);
+});
+
+test("the live tape leaves a sold coin to the receipt, and shows other people's sales of a coin that stayed", async (t) => {
+  await press(t, { sold: [own("one")], received: 1n, digest: "c".repeat(44), kept: new Map([[own("two"), "price_moved"]]) });
+  assert.deepEqual(["one", "two"].map((name) => takeOwnTrade(own(name), "sell", `${name}:1`)), [true, false]);
 });
 
 test("a sale that sent nothing keeps every coin", async (t) => {

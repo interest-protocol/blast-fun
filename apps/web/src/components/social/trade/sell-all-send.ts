@@ -2,11 +2,10 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { TRADE_BATCH_MAX, type BatchTrade, type TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
-import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { SALE_FAILED } from "../app-home/portfolio/sell-all-model.ts";
-import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type Landed } from "./batch-send.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
 import { sentTrades } from "./sent-trades.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 import { inTurn, NotSent } from "./trade-turns.ts";
@@ -102,7 +101,7 @@ export async function sellAllCoins(deps: BatchDependencies, input: SellAllInput)
   return { sold, received, digest, kept, stopped };
 }
 
-type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBatchReason>; signer: SponsoredSigner; step: Pick<SellAllStep, "sale" | "asks"> }>;
+type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBatchReason>; signer: BatchSigner; step: Pick<SellAllStep, "sale" | "asks"> }>;
 
 /** One transaction, from its prices to its end, and the coins that wait for the next one. A coin that stays goes into `kept`. */
 async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, kept, signer, step }: OneSale) {
