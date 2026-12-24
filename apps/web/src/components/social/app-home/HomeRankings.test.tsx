@@ -156,11 +156,13 @@ test("in Blast mode the Boosted mark on a card keeps its own job", async (t) => 
 });
 
 test("in Blast mode a press meant for a Boosted mark that just went trades nothing", async (t) => {
-  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 400 })]);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: NOW });
+  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: NOW + 400 })]);
   await draw(trades().ctx);
   const [kept, tagged] = [faces.get(card(1)), faces.get(card(2))];
   assert.ok(card(2).querySelector("button"));
-  await waitFor(() => !card(2).querySelector("button"), "the boost to end");
+  await act(async () => t.mock.timers.tick(400));
+  assert.equal(card(2).querySelector("button"), null, "the boost has ended");
   assert.ok(faces.get(card(2)));
   assert.notEqual(faces.get(card(2)), tagged, "the coin starts again, and a coin that just came takes no press");
   assert.equal(faces.get(card(1)), kept);

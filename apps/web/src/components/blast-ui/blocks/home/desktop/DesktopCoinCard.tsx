@@ -93,7 +93,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
       <TradeFlash pop={pop} />
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} buyMode={buyMode} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
           <span className={clsx(styles.heading, buyModeSlots.lines)}>
             <span className={styles.title}>
@@ -152,9 +152,8 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
-function CardImage({ coin, buyMode, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
+function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
-  buyMode: BuyModeCoin | undefined;
   pop: TradePop | null;
   quickBuy: QuickBuySetting | null;
   quickSell: ReturnType<typeof useCardSell>;
