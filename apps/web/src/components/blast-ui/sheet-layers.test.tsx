@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import postcss from "postcss";
 import { useState } from "react";
 import { behindModal, modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 
@@ -155,6 +156,15 @@ async function key(name: string, shiftKey = false): Promise<void> {
 async function settle(): Promise<void> {
   await act(async () => motion.finishAll());
 }
+
+test("the mark an open sheet leaves on the body holds the page still", () => {
+  const css = postcss.parse(readFileSync(new URL("./blast-ui.css", import.meta.url), "utf8"));
+  let overflow = "";
+  css.walkRules("body[data-sheet-open]", (rule) => {
+    if (rule.parent === css) rule.walkDecls("overflow", ({ value }) => { overflow = value; });
+  });
+  assert.equal(overflow, "hidden");
+});
 
 test("OA-31: Commit → Deposit: the closing commit sheet is no longer a layer, and the coin sheet is on top, focused and holding the page", async (t) => {
   await mount(t);

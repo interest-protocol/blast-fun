@@ -36,9 +36,10 @@ function useHoldings() {
 }
 
 /**
- * "Add thesis" on Home's Theses tab: the window a buy opens, starting with the coins the viewer holds. Only while they
- * may post and hold a coin with a price, so nobody else sees a button that leads nowhere. Its room in the row is always
- * kept: what they hold is known after the page is, and nothing may move then.
+ * "Add thesis" on Home's Theses tab: the window a buy opens, starting with the coins the viewer holds. It shows while
+ * they may post and hold a coin with a price. Whether Blast lists that coin is only asked on the press, so who holds
+ * nothing but unlisted coins can meet the empty list. Its room in the row is always kept: what they hold is known after
+ * the page is, and nothing may move then.
  */
 export function AddThesis() {
   const viewer = useViewerScope();
@@ -61,7 +62,10 @@ function heldCoin(coin: PortfolioCoin): HeldCoin | null {
   };
 }
 
-/** The coins the viewer holds that take a thesis: the server refuses one Blast does not list, or whose market is not open yet. */
+/**
+ * The coins the viewer holds that take a thesis: the server refuses one Blast does not list, or whose market is not open
+ * yet. Only the market's answer says so, and a coin it did not answer for is not listed.
+ */
 function ThesisCoins({ onPick }: Readonly<{ onPick: (coin: ToastCoin) => void }>) {
   const { amountsHidden } = useShellPrefs();
   const [query, setQuery] = useState("");
@@ -69,16 +73,21 @@ function ThesisCoins({ onPick }: Readonly<{ onPick: (coin: ToastCoin) => void }>
   const prices = usePortfolioPrices(holdings);
   const all = holdings?.coins;
   const market = useCoinReads(useMemo(() => new Set(all?.map(marketKey)), [all]), HOME_DEFAULT_WINDOW, true);
-  const refused = new Set([...market.missing, ...market.coins.filter((coin) => coin.lifecycle !== "migrated").map(homeCoinKey)]);
-  const coins = (all ?? []).flatMap((coin) => refused.has(marketKey(coin)) ? [] : heldCoin(liveCoin(coin, priceOf(prices, coin))) ?? []);
+  const open = new Set(market.coins.filter((coin) => coin.lifecycle === "migrated").map(homeCoinKey));
+  const coins = (all ?? []).filter((coin) => open.has(marketKey(coin))).flatMap((coin) => heldCoin(liveCoin(coin, priceOf(prices, coin))) ?? []);
   const rows = market.loading ? null : heldCoins(coins, query);
+  const failed = coins.length === 0 && market.retries.length > 0;
 
   function pick(key: string) {
     const coin = coins.find((held) => held.key === key);
     if (coin) onPick(coin);
   }
+  function readAgain() {
+    for (const retry of market.retries) void retry();
+  }
 
   return <HeldCoinList query={query} onQuery={setQuery} onPick={pick}
     rows={rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Write a thesis")) ?? null}
-    note={heldCoinNote(rows, coins.length > 0, "None of your coins can have a thesis yet")} />;
+    note={heldCoinNote(rows, coins.length > 0, failed ? "Your coins couldn’t load" : "None of your coins can have a thesis yet")}
+    emptyAction={failed && <KitButton onClick={readAgain} size="lg">Retry</KitButton>} />;
 }

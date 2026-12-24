@@ -30,8 +30,9 @@ const held = (coin_type: string, symbol: string, value_usd: string | null) =>
   ({ coin_type, symbol, name: symbol, decimals: 9, icon_url: null, presale_id: null, balance: "5000000000", value_usd, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null });
 
 /** Home's Theses tab for somebody who holds these coins. */
-async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], nextAtMs: number | null = null) {
+async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], { nextAtMs = null, down = false }: { nextAtMs?: number | null; down?: boolean } = {}) {
   const posts: unknown[] = [];
+  const markets = { down };
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), "https://blast.fun");
     if (init?.method === "POST") {
@@ -39,6 +40,7 @@ async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], ne
       return Response.json({ error: { code: "not_eligible", message: "no", reason: "not_found_trade" } }, { status: 409 });
     }
     if (url.pathname === "/api/social/home/coins") {
+      if (markets.down) return new Response("{}", { status: 400 });
       const market = marketAnswer(url.searchParams.getAll("presale"), [UNLISTED]);
       return Response.json({ ...market, coins: market.coins.map((coin) => coin.coin_type === ON_CURVE ? { ...coin, lifecycle: "live" } : coin) });
     }
@@ -61,12 +63,23 @@ async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], ne
     </SocialViewerProvider>)));
   await waitFor(() => client.isFetching() === 0, "the first reads");
   const button = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button:enabled")].find((each) => name.test(each.getAttribute("aria-label") ?? each.textContent)) ?? null;
-  return { posts, button, press: (name: RegExp) => act(async () => button(name)!.click()), field: () => document.querySelector("textarea") };
+  return { posts, markets, button, press: (name: RegExp) => act(async () => button(name)!.click()), field: () => document.querySelector("textarea") };
 }
 
 test("who holds nothing with a price, or has to wait for their next thesis, has no button", async (t) => {
   assert.ok((await tab(t, [held(UNLISTED, "DROP", null)])).button(/^Add thesis$/) === null);
-  assert.ok((await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")], Date.now() + 3_600_000)).button(/^Add thesis$/) === null);
+  assert.ok((await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")], { nextAtMs: Date.now() + 3_600_000 })).button(/^Add thesis$/) === null);
+});
+
+test("a coin whose market did not answer is not listed, and Retry asks again", async (t) => {
+  const { markets, button, press } = await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")], { down: true });
+  await press(/^Add thesis$/);
+  await waitFor(() => button(/^Retry$/), "the failure");
+  assert.match(document.querySelector('[role="dialog"]')!.textContent, /Your coins couldn’t load/);
+  assert.ok(button(/^MANIFEST/) === null);
+  markets.down = false;
+  await press(/^Retry$/);
+  await waitFor(() => button(/^MANIFEST/), "the coin");
 });
 
 test("a thesis on a coin held: its list has only coins that take one, and Back keeps the words", async (t) => {

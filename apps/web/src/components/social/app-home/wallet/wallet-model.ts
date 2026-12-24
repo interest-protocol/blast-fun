@@ -101,8 +101,7 @@ export type HeldCoin = Pick<WalletCoinView, "key" | "coinType" | "symbol" | "nam
 const CASH_FIRST: Readonly<Record<string, number>> = { sui: 0, usdc: 1 };
 const cashRank = (coin: HeldCoin) => CASH_FIRST[coin.key] ?? 2;
 
-/** The rows Withdraw lists: what you hold that matches the search, cash first, then by value. */
-/** Every coin you hold, by value, matched by ticker or name. */
+/** Every coin you hold that matches the search by ticker or name, cash first, then by value. */
 export function heldCoins<Coin extends HeldCoin>(coins: readonly Coin[], query: string): Coin[] {
   const q = query.trim().toLowerCase();
   return coins
