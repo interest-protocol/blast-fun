@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
@@ -17,6 +17,7 @@ const { DesktopHeader } = await import("#web/components/blast-ui/blocks/home/des
 const { HeaderExtrasProvider, usePublishHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
 const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { HomeBlastBar } = await import("./HomeBlastBar.tsx");
+const { pressTrade } = await import("../../trade/trade-rounds.ts");
 const { useBuyMode } = await import("./use-buy-mode.ts");
 const { useAmountDraft } = await import("./use-amount-draft.ts");
 const { SENT_MS, SETTLE_MS } = await import("./buy-mode-press.ts");
@@ -289,6 +290,30 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   assert.deepEqual(shown(), ["F unknown", "O failed"]);
   const marked = [...bar()!.querySelectorAll("[data-end]")].map((trade) => trade.querySelector("svg") !== null);
   assert.deepEqual(marked, [false, true], "a cross only for the one that failed");
+});
+
+test("a quick buy that still waits is taken out on the bar: one click takes one, also a double click, and the keyboard goes on to the next", async (t) => {
+  const { bar, status, toggle } = await open(t);
+  await toggle();
+  const ended: string[] = [];
+  let priceless!: () => void;
+  const price = new Promise<never>((_, refuse) => { priceless = () => refuse(new Error("no price")); });
+  t.after(() => act(async () => priceless()));
+  for (const symbol of ["CAT", "DOG", "FOX", "OWL"]) await act(async () => pressTrade({
+    shown: { side: "buy", coin: symbol, symbol, wallet: "0xme", amount: "2 SUI" }, kit: { batch: async () => ({ refused: "no wallet here" }) },
+    isCurrentViewer: () => true, price: () => price, turn: () => {}, ended: ({ kind }) => ended.push(`${symbol} ${kind}`),
+  }));
+  const waiting = () => [...bar()!.querySelectorAll<HTMLElement>('[aria-label^="Take "]')];
+  const click = (at: number, detail: number) => act(async () => { waiting()[at]!.dispatchEvent(testEvent("click", { bubbles: true, cancelable: true, detail })); });
+  assert.deepEqual([waiting().map((button) => button.getAttribute("aria-label")), status()], [["Take CAT out", "Take DOG out", "Take FOX out", "Take OWL out"], "4 buys · CAT, DOG, FOX, OWL"]);
+  await click(1, 1);
+  await click(1, 2);
+  assert.deepEqual([ended, status()], [["DOG cancelled"], "3 buys · CAT, FOX, OWL"]);
+  await act(async () => waiting()[1]!.focus());
+  await click(1, 0);
+  assert.deepEqual([ended, document.activeElement?.getAttribute("aria-label")], [["DOG cancelled", "FOX cancelled"], "Take OWL out"]);
+  await click(0, 1);
+  assert.equal(waiting().length, 0, "a coin alone looks as it always did");
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {

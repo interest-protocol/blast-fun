@@ -1,0 +1,41 @@
+/* Stands left of Exit, in the bar (`BlastModeBar.module.css`), which is the container the widths below measure. */
+.trades { position: absolute; inset-inline-end: calc(100% + 1rem); display: flex; align-items: center; gap: .75rem; }
+.trades[data-rounds] { gap: 1.25rem; }
+.round { display: flex; align-items: center; gap: .875rem; }
+/* The coins behind a transaction on its way are only their pictures, until it is their turn. */
+.round[data-behind] { opacity: .72; }
+/* The words keep their room from "3 buys" to "Bought 2 of 3", so the coins stand still. */
+.words { min-inline-size: 5.75rem; max-inline-size: 10rem; overflow: hidden; text-overflow: ellipsis; }
+
+.coins { --tone: var(--pink-accent); --tone-hi: var(--pink-text); --rd-edge: 1rem; position: relative; display: flex; align-items: center; gap: .25rem; block-size: 1.375rem; }
+.coins[data-side="sell"] { --tone: var(--ink); --tone-hi: var(--ink); }
+.coins[data-end="failed"] { --tone: var(--down); --tone-hi: var(--down); }
+.coins[data-end="unknown"] { --tone: var(--muted); }
+.coins > b { padding-inline: .25rem .125rem; font-size: .8125rem; }
+.coins > svg { inset: -.25rem; inline-size: calc(100% + .5rem); block-size: calc(100% + .5rem); }
+.closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 1rem; }
+
+.coin { position: relative; display: grid; border-radius: 50%; animation: enter .25s var(--ease-std); }
+.coin[data-not] .picture { opacity: .4; }
+.picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
+.cross { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.coin[data-not] .cross { background: none; color: var(--down); opacity: 1; }
+.cross svg { inline-size: .875rem; block-size: .875rem; stroke-width: 3.5; }
+[data-blast-ui] .take.take { --s: 1.375rem; min-inline-size: 0; min-block-size: 0; border-radius: 50%; }
+.take:focus-visible + .cross { opacity: 1; }
+/* It answers over the bar's whole height, and up to the next coin. */
+.take::after { content: ""; position: absolute; inset: -.9375rem -.125rem; }
+
+.mark { position: absolute; inset: auto -.5rem -.25rem auto; display: grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--tone); color: var(--on-pink); animation: enter .3s cubic-bezier(.3, 1.6, .5, 1); }
+.coins:not([data-end="confirmed"][data-side="buy"]) > .mark { color: var(--bg); }
+.mark svg { inline-size: .625rem; block-size: .625rem; stroke-width: 4; }
+@keyframes enter { from { opacity: 0; transform: scale(.8); } }
+
+@media (hover: hover) { .take:hover + .cross { opacity: 1; } }
+
+/* The least needed part goes first: the coins that wait behind others, then the words, which the ring, the check and the cross say alone. */
+@container (width < 77rem) { .round[data-behind] { display: none; } }
+@container (width < 71rem) { .words { display: none; } }
+@container (width < 58.75rem) { .trades > b, .trades > .coins:nth-last-child(n + 3) { display: none; } }
+/* Each coin shows its own trade. */
+@container (width < 53.75rem) { .trades { display: none; } }

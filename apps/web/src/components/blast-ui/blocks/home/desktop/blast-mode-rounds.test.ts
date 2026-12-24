@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { RoundCoin, Rounds } from "#web/components/social/trade/trade-rounds.ts";
+import { roundFace, roundsLine } from "./blast-mode-rounds.ts";
+import { EXAMPLE_ROUNDS } from "./example-rounds.ts";
+
+const ALL = "JOEY, MANIFEST, NOGAS";
+
+test("several quick trades say in two or three words what they are doing, and how they ended", () => {
+  const said = Object.fromEntries(Object.entries(EXAMPLE_ROUNDS).map(([state, { out, next }]) => {
+    const { end, side, words } = roundFace((out ?? next)!);
+    return [state, [end, side, words].join(" | ")];
+  }));
+  assert.deepEqual(said, {
+    gathering: "gather | buy | 3 buys",
+    buying: "wait | buy | Buying 3",
+    asking: "wait | buy | Approve in Slush",
+    more: "wait | buy | Buying 3",
+    bought: "confirmed | buy | Bought 3",
+    partly: "confirmed | buy | Bought 2 of 3",
+    failed: "failed | buy | Not bought",
+    unknown: "unknown | buy | Not finished yet",
+    eight: "wait | buy | Buying 8",
+    sells: "wait | sell | Selling 3",
+  });
+});
+
+test("buys and sells in one round are trades, in the colour of a buy, and a wallet nobody can name is yours", () => {
+  const { out } = EXAMPLE_ROUNDS.buying;
+  const of = (state: RoundCoin["state"]) => out.coins.map((coin, at): RoundCoin => ({ ...coin, state, side: at === 0 ? "sell" : "buy" }));
+  const words = [
+    roundFace({ ...out, phase: "gathering", coins: of("waiting") }), roundFace({ ...out, coins: of("buying") }),
+    roundFace({ ...out, phase: "done", coins: of("bought") }), roundFace({ ...out, phase: "done", coins: of("not_bought") }),
+    roundFace({ ...out, phase: "signing", asks: true }),
+  ];
+  assert.deepEqual(words.map((face) => `${face.side} ${face.words}`), ["buy 3 trades", "buy Trading 3", "buy Traded 3", "buy Not traded", "buy Approve in your wallet"]);
+});
+
+test("who hears the bar hears each coin by name, those left out apart, and what comes next", () => {
+  const { buying, gathering, more, partly } = EXAMPLE_ROUNDS;
+  const left: Rounds = { out: { ...buying.out, coins: buying.out.coins.map((coin, at) => at === 0 ? { ...coin, state: "not_bought" } : coin) }, next: null };
+  assert.deepEqual([gathering, more, partly, left].map(roundsLine), [
+    `3 buys · ${ALL}`,
+    `Buying 3 · ${ALL}. Next: WHEELS, KOALA`,
+    "Bought 2 of 3 · JOEY, NOGAS. Not bought: MANIFEST",
+    "Buying 2 · MANIFEST, NOGAS. Not bought: JOEY",
+  ]);
+});

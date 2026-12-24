@@ -4,10 +4,10 @@ import clsx from "clsx";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
-import { latestNews, useOwnTrades, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { latestNews, useOwnTrades } from "#web/components/blast-feel/trade-show.ts";
 import dock from "#web/components/blast-ui/HomeDock.module.css";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { BoltIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from "../../../Icons.tsx";
+import { BoltIcon, MinusIcon, PlusIcon } from "../../../Icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -15,17 +15,18 @@ import { PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
-import { Tile } from "../../../kit/Tile.tsx";
 import { useIsMac } from "../../../platform.ts";
 import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { customPresetAmount } from "../quick-preset.ts";
 import { stepAmount } from "./blast-mode-amount.ts";
+import { roundsLine, severalTrades } from "./blast-mode-rounds.ts";
 import styles from "./BlastModeBar.module.css";
-import { PayLogo, TradeLight } from "./BuyMode.tsx";
+import { BlastModeTrades, type BlastModeTradesProps } from "./BlastModeTrades.tsx";
+import { PayLogo } from "./BuyMode.tsx";
 import { newsLine, ownTradeView, tradeWords, type BuyModeNews } from "./buy-mode.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 
-export type BlastModeBarProps = Readonly<{
+export type BlastModeBarProps = Pick<BlastModeTradesProps, "rounds" | "onTakeOut"> & Readonly<{
   /** The press on a coin right now. */
   news: StoreApi<BuyModeNews>;
   /** Whether the wallet holds the coin under the mouse, null when that is not known. */
@@ -49,11 +50,13 @@ export type BlastModeBarProps = Readonly<{
 }>;
 
 /** Stands in the dock's place while Blast mode is on: what each mouse button does, the amount and the coin it pays with, the trades on their way, and Exit. */
-export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, draft, onDraft, balances, presetTrigger, presetKey, onExit }: BlastModeBarProps) {
+export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, draft, onDraft, balances, presetTrigger, presetKey, onExit, rounds, onTakeOut }: BlastModeBarProps) {
   const pressed = useStore(news, (now) => now);
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
   const held = view && { side: view.side, step: view.step, ...tradeWords(view) };
+  const several = severalTrades(rounds);
+  const waits = several ? "several" : trades.length ? "one" : undefined;
   return <>
     <div aria-hidden="true" className={styles.frame} />
     <div aria-label="Blast mode" className={clsx(dock.place, styles.bar)} data-shell-dock="" data-side={held?.side} data-step={held?.step} role="group">
@@ -66,23 +69,25 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
           <PaySwitch balances={balances} onPay={onPay} pay={pay} />
         </span>
         <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
-        <span className={styles.hold} data-waits={trades.length ? "" : undefined} title="Hold for more">
+        <span className={styles.hold} data-waits={waits} title="Hold for more">
           <b>Hold</b><span className="vh">for more</span><span aria-hidden="true" className={styles.steps}><i /><i /><i /><i /></span>
         </span>
       </span>
       <span className={styles.end}>
-        <Trades trades={trades} />
+        <BlastModeTrades onTakeOut={onTakeOut} rounds={rounds} trades={trades} />
         <KitButton aria-keyshortcuts="Escape" className={styles.exit} hotkey="Esc" onClick={onExit} size="sm">Exit</KitButton>
       </span>
-      <Said news={pressed} trade={latestNews(trades)} />
+      <Said news={pressed} several={several ? roundsLine(rounds) : null} trades={trades} />
     </div>
   </>;
 }
 
-function Said({ news, trade }: Readonly<{ news: BuyModeNews; trade: OwnTrade | undefined }>) {
+/** What a reader hears: the press being held, else the transaction several trades leave in, else the trade with the newest news. */
+function Said({ news, several, trades }: Pick<BlastModeTradesProps, "trades"> & Readonly<{ news: BuyModeNews; several: string | null }>) {
   const { amountsHidden } = useShellPrefs();
-  const now = news ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade, amountsHidden) });
-  return <span className="vh" role="status">{now && newsLine(now)}</span>;
+  const trade = latestNews(trades);
+  const own = trade && newsLine({ symbol: trade.symbol, view: ownTradeView(trade, amountsHidden) });
+  return <span className="vh" role="status">{news ? newsLine(news) : several ?? own}</span>;
 }
 
 /** The mouse with the button to press in pink. */
@@ -154,18 +159,5 @@ function SellHint({ aim, says }: Readonly<{ aim: StoreApi<boolean | null>; says:
   return <span className={styles.act} data-none={none ? "" : undefined} data-sell="" title={mac ? "Right click sells: two fingers, or Control + click" : "Right click sells"}>
     <Mouse button="right" /><span className="vh">Right click</span>
     <span className={styles.two}><b>{says}</b><span aria-hidden={!none}>None to sell</span></span>
-  </span>;
-}
-
-/** The trades on their way, each as its coin's picture with a light running round it, then a check or a cross; a quiet ring alone when nobody can say yet. */
-function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
-  const shown = trades.length > 3 ? trades.slice(-2) : trades;
-  return <span aria-hidden="true" className={styles.trades}>
-    {trades.length > shown.length && <b>+{trades.length - shown.length}</b>}
-    {shown.map(({ id, side, end, coin, symbol, iconUrl }) => <span className={styles.trade} data-end={end ?? "wait"} data-side={side} key={id}>
-      <Tile className={styles.picture} decorative face src={iconUrl} symbol={symbol} toneKey={coin} />
-      {end ? <i className={styles.closed} /> : <TradeLight />}
-      {end && end !== "unknown" && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
-    </span>)}
   </span>;
 }

@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStore } from "zustand/vanilla";
 
+import type { Round } from "../src/components/social/trade/trade-rounds.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
 
 /** One load for the file: a module gives its sheet up once. */
@@ -26,7 +27,7 @@ function barOf([{ BlastModeBar }, , , , { useKitPopoverTrigger }]: Loaded) {
   return function Bar(over: Partial<ComponentProps<typeof BlastModeBar>>) {
     const presetTrigger = useKitPopoverTrigger();
     return <BlastModeBar {...still} amount="2" balances={{ SUI: "4.2", USDC: "2.36" }}
-      draft={null} onAmount={none} onDraft={none} onExit={none} onPay={none} pay="SUI" presetTrigger={presetTrigger} wallet="" {...over} />;
+      draft={null} onAmount={none} onDraft={none} onExit={none} onPay={none} onTakeOut={none} pay="SUI" presetTrigger={presetTrigger} rounds={{ out: null, next: null }} wallet="" {...over} />;
   };
 }
 
@@ -128,5 +129,50 @@ test("every part of the bar has its room at every width, whatever the amount and
       });
       assert.deepEqual(seen, { inside: true, apart: true, chosen: true, exit: true }, `${amount} at ${width}px`);
     }
+  }
+});
+
+test("several quick buys stand still from the first press to the check, clear of what the bar says, and each answers over the bar's height", async (t) => {
+  const home = await open(t);
+  if (!home) return;
+  const { page, Bar, shell, styles } = home;
+  const [css] = cssOrders(styles);
+  const coins = (state: Round["coins"][number]["state"], count = 3, from = 0) => Array.from({ length: count }, (_, at) => ({ id: from + at, state, side: "buy" as const, coin: `C${from + at}`, symbol: `C${from + at}`, amount: "2 SUI" }));
+  const round = (phase: Round["phase"], of: Round["coins"], walletName: string | null = null): Round => ({ id: of[0]!.id, phase, asks: walletName !== null, walletName, coins: of });
+  const states = {
+    gathering: { out: null, next: round("gathering", coins("waiting")) },
+    buying: { out: round("landing", coins("buying")), next: null },
+    bought: { out: round("done", coins("bought")), next: null },
+    partly: { out: round("done", [...coins("bought", 2), ...coins("not_bought", 1, 2)]), next: null },
+    fullest: { out: round("signing", coins("buying", 8), "A Wallet With A Very Long Name"), next: round("gathering", coins("waiting", 8, 8)) },
+  };
+  for (const width of [880, 1024, 1140, 1240, 1280, 1378, 1440, 1728, 2560]) {
+    await page.setViewportSize({ width, height: 723 });
+    const lefts: number[] = [];
+    for (const [state, rounds] of Object.entries(states)) {
+      const large = state === "fullest" && width >= 1280;
+      await showMarkup(page, renderToStaticMarkup(<div className={shell.shell}><main className={shell.main}><Bar rounds={rounds} {...large ? { amount: "123456.25", balances: { SUI: "123,456.78", USDC: "1,234,567.89" } } : {}} /></main></div>), css!);
+      const seen = await page.evaluate(() => {
+        const bar = document.querySelector('[aria-label="Blast mode"]')!;
+        const box = (element: Element) => element.getBoundingClientRect();
+        const several = [...bar.querySelectorAll("[data-rounds] *")].filter((part) => part.checkVisibility() && box(part).width > 0).map(box);
+        const [first] = bar.querySelectorAll("[data-rounds] [data-end]");
+        const taken = [...bar.querySelectorAll<HTMLElement>('[aria-label^="Take"]')].filter((button) => button.checkVisibility());
+        return {
+          left: Math.min(...several.map(({ left }) => left)), coins: box(first!).left,
+          free: box(bar.querySelector("[data-sell]")!).right, exit: box(bar.querySelector("[aria-keyshortcuts=Escape]")!).left, right: Math.max(...several.map(({ right }) => right)),
+          taken: taken.every((button) => {
+            const { left, width: wide } = box(button);
+            return [box(bar).top + 2, box(bar).bottom - 2].every((y) => button.contains(document.elementFromPoint(left + wide / 2, y)));
+          }),
+        };
+      });
+      const at = `${state} at ${width}px`;
+      assert.ok(seen.left >= seen.free + 4, `${at}: ${seen.left} over ${seen.free}`);
+      assert.ok(seen.right <= seen.exit - 4, at);
+      assert.ok(seen.taken, at);
+      if (state !== "fullest") lefts.push(seen.coins);
+    }
+    assert.equal(new Set(lefts).size, 1, `${width}px: ${lefts}`);
   }
 });
