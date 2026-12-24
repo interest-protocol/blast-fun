@@ -7,7 +7,7 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
@@ -83,6 +83,7 @@ async function strip(t: Test, first: readonly object[]) {
   });
   return {
     card, draw, faces, mouse, read,
+    settle: () => act(async () => settleQueries(queries)),
     names: () => [...container.querySelectorAll("[data-rank] b")].map((name) => name.textContent),
     trade: (rank: number) => faces.get(card(rank))!.coin(),
   };
@@ -97,8 +98,13 @@ test("a Top 10 card shows the day's move its order comes from, and none for a co
   assert.match(card(3).querySelector(".k-delta")?.textContent ?? "", /\+1\.5%.*3h/, "a coin recorded for three hours does not claim a day");
 });
 
-test("a press on a Top 10 card hands its coin and figures to the coin page's frame", async (t) => {
-  const { card } = await strip(t, [coin("BLUB"), coin("HIPPO", { name: "Sudeng", holders: 27 })]);
+test("a press on a Top 10 card held under the mouse hands its coin, with the figures of now, to the coin page's frame", async (t) => {
+  const { card, mouse, names, read, settle } = await strip(t, [coin("BLUB"), coin("HIPPO", { name: "Sudeng", holders: 26 })]);
+  await mouse("pointerover");
+  await mouse("pointerenter");
+  read([coin("HIPPO", { name: "Sudeng", holders: 27 }), coin("BLUB")]);
+  await settle();
+  assert.deepEqual(names(), ["BLUB", "HIPPO"]);
   await act(async () => card(2).querySelector("a")!.click());
   assert.equal(document.querySelector("output")?.textContent, "Sudeng 0x5::c::HIPPO 27");
 });
