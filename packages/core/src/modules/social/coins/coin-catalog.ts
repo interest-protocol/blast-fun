@@ -378,6 +378,11 @@ export function installedCoinCatalog(): CoinCatalog | null {
   return rows === null ? null : installCoinCatalog(rows);
 }
 
+/** The numbers behind the Whale and Smart Money labels, or undefined where the list does not say them. */
+export function labelCutoffs(): LabelCutoffs | undefined {
+  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
+}
+
 /** Whether wrong coins were left out of this process's list. Such a list is never kept as a copy. */
 export const coinCatalogIsPartial = (): boolean => coinCatalogSlot.held?.partial ?? false;
 
@@ -460,11 +465,6 @@ export function coinPriority(coinType: string): number {
 
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
-
-/** The numbers behind the Whale and Smart Money labels, or undefined where the list does not say them. */
-export function labelCutoffs(): LabelCutoffs | undefined {
-  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
-}
 
 /** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
 export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
