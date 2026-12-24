@@ -8,6 +8,7 @@ import { TradeBalance, TradeCoin } from "#web/components/blast-ui/blocks/coin/Co
 import { AmountField, AmountOutput } from "#web/components/blast-ui/kit/Field.tsx";
 import { FormSection, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { CoinChip } from "../coins/CoinChip.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
@@ -30,11 +31,14 @@ export type CommitPlace = "sheet" | "window" | "page" | Readonly<{ dock: Dock }>
 /** Its frame. The window scrolls the form behind its button; a sheet does that itself. */
 export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window);
 
+const sheetDock: Dock = (end) => <SheetDock>{end}</SheetDock>;
+const windowDock: Dock = (end) => <div className={styles.windowDock}>{end}</div>;
+
 /** Where the button stands: in reach on the bottom edge of what scrolls. On a page it ends the form. */
 export function commitDock(place: CommitPlace): Dock | undefined {
   if (typeof place === "object") return place.dock;
-  if (place === "sheet") return (end) => <SheetDock>{end}</SheetDock>;
-  if (place === "window") return (end) => <div className={styles.windowDock}>{end}</div>;
+  if (place === "sheet") return sheetDock;
+  if (place === "window") return windowDock;
   return undefined;
 }
 
@@ -84,7 +88,7 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
       dock={commitDock(place)}
       facts={held ? UNREAD_BESIDE_HELD : UNREAD}
       inputs={<>
-        <AmountField id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
+        <AmountField {...decimalFieldProps(nothing, { locked: true })} id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
           top={<TradeBalance pending={signedIn || sessionPending === true} />} trailing={<CoinChip coin={payCoin ?? saleQuoteCoin({ quoteCoin, quoteType })} disabled />} value="" />
         <AllocationOutput coin={coin} onChangeCoin={onChangeCoin} tokens={null} />
         {held}

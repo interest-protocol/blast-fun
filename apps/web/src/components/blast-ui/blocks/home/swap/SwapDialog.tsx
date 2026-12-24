@@ -174,6 +174,21 @@ export type SwapDialogProps = Readonly<{
   onPress: () => void;
 }>;
 
+/** Where the form's focus opens: a mouse or a keyboard goes to the amount; a finger does not, so no keyboard covers the form. */
+function formFocus(type: string, amount: HTMLInputElement | null, select: boolean | undefined) {
+  if (select) return focusForTyping(amount, true);
+  if (type === "touch" || window.matchMedia?.("(pointer: coarse)").matches) return true;
+  return amount ?? true;
+}
+
+/** The coin's price under the title; as tall while there is none. */
+function PriceLine({ price }: Pick<SwapDialogView, "price">) {
+  return <div className={clsx("num", styles.price)}>
+    {price ? <span>{price.text}</span> : null}
+    {price?.change ? <Delta dir={price.change.dir} period={price.change.period} text={price.change.text} /> : null}
+  </div>;
+}
+
 /**
  * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
  * search, base coins and groups of eligible markets.
@@ -197,21 +212,9 @@ export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen,
     <KitWindow onOpenChange={onOpenChange} open={open}>
       <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
-        initialFocus={picking ? queryRef : (type) => {
-          if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
-          return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current ?? true;
-        }}
+        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
         onBack={picking ? on.onBack : undefined}
-        sub={picking ? undefined : (
-          <div className={clsx("num", styles.price)}>
-            {view.price ? (
-              <>
-                <span>{view.price.text}</span>
-                {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
-              </>
-            ) : null}
-          </div>
-        )}
+        sub={picking ? undefined : <PriceLine price={view.price} />}
         title={view.title}
       >
         {view.picker ? (

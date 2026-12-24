@@ -269,6 +269,16 @@ const SHUT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["closed", "full
 /** What the trader typed cannot go: the field turns red with the button. */
 const WRONG_AMOUNT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["min", "cap", "insufficient"]);
 
+/** A press while the last one still runs does nothing. */
+function useOneAtATime(run: () => Promise<void>): () => void {
+  const running = useRef(false);
+  return () => {
+    if (running.current) return;
+    running.current = true;
+    void run().finally(() => { running.current = false; });
+  };
+}
+
 function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, onBlast, onDeposit, onReadAgain, readingAgain, amountRef, place = "sheet", active = true, walletCoins = NO_COINS, walletCoinsState = "ready", initialPayCoin, initialPaymentCoin, walletFee, walletAddress, draft, onDraftChange, onDetails, onChangeCoin }: CommitPanelProps) {
   const session = useSocialViewer();
   const run = useShellActions();
@@ -310,17 +320,14 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   });
   const paidAtoms = parseAtoms(typed, payCoin.decimals);
 
-  const submitting = useRef(false);
-  async function submit() {
-    if (submitting.current) return;
+  const submit = useOneAtATime(async () => {
     // Recheck the quote immediately before requesting a signature.
     const order = routed ? swapOrder(payment, swapCoin) : { quoteAtoms: (parseAtoms(typed, quoteCoin.decimals) ?? BigInt(0)).toString() };
     if (!order) { payment.refresh(); return; }
-    submitting.current = true;
     setRefused(null);
     setPending(null);
     setPhase("preparing");
-    return await (async () => {
+    await (async () => {
       const result = await onBlast({ payWith, pay: routed ? Number(typed.replaceAll(",", "")) || 0 : amounts.pay, usd: amounts.usd, quote: amounts.quote, why: why.trim(),
         ...order,
       }, setPhase);
@@ -328,11 +335,8 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
       else if (result.pending) setPending({ message: result.pending, digest: result.digest });
     })().catch((error) => {
       setRefused({ message: publicErrorMessage(error, "This commitment could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed"), cancelled: false });
-    }).finally(() => {
-      submitting.current = false;
-      setPhase(null);
-    });
-  }
+    }).finally(() => setPhase(null));
+  });
 
   const pickPayment = (coin: WalletCoinView) => {
     if (selectPayment(coin)) setRefused(null);
@@ -344,10 +348,10 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
       paySymbol: payCoin.symbol, balance, short: insufficient, readingAgain,
     }, {
       signIn: () => run("openSignIn"),
-      commit: () => void submit(),
+      commit: submit,
       deposit: () => onDeposit(quoteCoin.key),
       refreshQuote: payment.refresh,
-      focusAmount: () => ownAmount.current?.focus(),
+      focusAmount: () => document.getElementById(`${id}-amount`)?.focus(),
       pickCoin: () => setPicking(true),
       readAgain: () => onReadAgain?.(),
       openMessage: () => {

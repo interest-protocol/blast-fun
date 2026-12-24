@@ -238,7 +238,7 @@ test("a coin whose presale has not opened, or is over, is found and says it does
   assert.deepEqual([row.presale, row.sub, row.label], [undefined, "Not trading", "RAISE, RAISE, not trading"]);
   assert.equal(presaleOf(pickedCoin(waiting.coinType, { ...list, results: [waiting] }))?.presaleId, PRESALE.presale_id);
   // Picked while it was in presale; the search says it trades now.
-  const { in_presale: _, ...launched } = PRESALE;
+  const launched = { ...tradeCoin("RAISE"), presale_id: PRESALE.presale_id };
   const picked = pickedCoin(waiting.coinType, { ...list, recent: [tradableCoinView(PRESALE)], held: [{ ...tradableCoinView(PRESALE), atoms: 5n }], results: [tradableCoinView(launched)] });
   assert.equal(presaleOf(picked), null);
 });

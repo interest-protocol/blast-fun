@@ -64,7 +64,9 @@ test("a buy in a sale with a hard cap waits for the server, which knows how much
 test("a read that does not say what the paying wallet has is not given a share of it", () => {
   const client = createTestQueryClient();
   recordLandedBuy(client, { presaleId: SALE }, 35n);
-  const { claim_wallet_commitment_atoms: _atoms, claim_wallet_participated: _in, ...mine } = read().presales[SALE]!.mine!;
+  const mine = { ...read().presales[SALE]!.mine! };
+  delete mine.claim_wallet_commitment_atoms;
+  delete mine.claim_wallet_participated;
   const raised = withLandedBuys(client, { rows: null, presales: { [SALE]: { ...nobody, mine } } }).presales[SALE]!.mine!;
   assert.equal(raised.commitment_atoms, "35");
   assert.ok(!("claim_wallet_commitment_atoms" in raised) && !("claim_wallet_participated" in raised), "its refund still falls back to the whole");
