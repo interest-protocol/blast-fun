@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
+import { BoardAction } from "./kit/BoardAction.tsx";
 import { LoadingIndicator, Spinner } from "./LoadingIndicator";
 import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
@@ -146,14 +147,14 @@ export function ToastBody({
         {options.href ? <ToastLink href={options.href} label={options.link} /> : null}
       </span>
       {options.action ? (
-        <button className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} type="button">
+        <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">
           {options.action.label}
-        </button>
+        </BoardAction>
       ) : null}
       {options.href || options.transaction || options.action || options.tone === "error" ? (
-        <button aria-label="Dismiss" className={styles.close} onBlur={stopToasterFocusTracking} onClick={dismiss} onFocus={stopToasterFocusTracking} type="button">
+        <BoardAction aria-label="Dismiss" className={styles.close} onBlur={stopToasterFocusTracking} onClick={dismiss} onFocus={stopToasterFocusTracking} surface="plain">
           <CloseIcon />
-        </button>
+        </BoardAction>
       ) : null}
     </>
   );

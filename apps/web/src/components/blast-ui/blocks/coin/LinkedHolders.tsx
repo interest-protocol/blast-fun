@@ -547,8 +547,8 @@ function BubbleMap({ links, units, transform, placed: packed, series, names, dev
     {/* Fit comes first, so appearing once zoomed it does not move Zoom in and out. */}
     <div className={styles.zoom}>
       <IconButton className={styles.fit} aria-label="Fit the map" onClick={fit}><ReplayIcon /></IconButton>
-      <IconButton aria-label="Zoom in" onClick={() => zoomBy(1.6)}><PlusIcon /></IconButton>
-      <IconButton aria-label="Zoom out" onClick={() => zoomBy(1 / 1.6)}><MinusIcon /></IconButton>
+      <IconButton aria-label="Zoom in" onClick={() => zoomBy(1.6)} steps><PlusIcon /></IconButton>
+      <IconButton aria-label="Zoom out" onClick={() => zoomBy(1 / 1.6)} steps><MinusIcon /></IconButton>
     </div>
   </div>;
 }

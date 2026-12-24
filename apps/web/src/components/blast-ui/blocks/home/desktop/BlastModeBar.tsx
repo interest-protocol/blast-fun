@@ -124,7 +124,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
   const own = blank || typed === amount ? draft : null;
   const shown = holds ?? own ?? amount;
   return <span className={styles.field}>
-    <IconButton aria-label="Less" className={styles.round} disabled={stepAmount(pay, amount, "less") === null} onClick={() => move("less")} size="xs"><MinusIcon /></IconButton>
+    <IconButton aria-label="Less" className={styles.round} disabled={stepAmount(pay, amount, "less") === null} onClick={() => move("less")} size="xs" steps><MinusIcon /></IconButton>
     <label className={styles.amount} data-blank={blank ? "" : undefined}>
       <PayLogo coin={pay} />
       <span className={styles.number} data-text={shown}>
@@ -134,7 +134,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur(); }} />
       </span>
     </label>
-    <IconButton aria-label="More" className={styles.round} disabled={stepAmount(pay, amount, "more") === null} onClick={() => move("more")} size="xs"><PlusIcon /></IconButton>
+    <IconButton aria-label="More" className={styles.round} disabled={stepAmount(pay, amount, "more") === null} onClick={() => move("more")} size="xs" steps><PlusIcon /></IconButton>
     <KitPopoverTrigger {...presetTrigger} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} data-guide-preset=""
       render={<DisclosureButton aria-label="Quick Buy Settings" className={clsx(styles.round, styles.settings)} iconOnly size="sm" />} />
   </span>;

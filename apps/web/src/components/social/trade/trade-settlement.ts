@@ -1,6 +1,7 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
+import { shellPrefsNow } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 
 /** How long one look may take: one that hangs must not hold up the next. */
@@ -52,11 +53,11 @@ export function walletPaid(paid: string | undefined): string | undefined {
   return paid?.split(" → ")[0];
 }
 
-/** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
+/** Ends the coin's own words (`showTrade`) as the trade ended, with what it came to unless the trader hides their amounts. A sent trade that is followed goes on. */
 export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
   if (!currentViewer) show("unknown");
   else if (unsure) show("unknown", message);
   else if (kind !== "ok") show("failed", message ?? unavailable);
-  else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
+  else if (!sent) show("confirmed", undefined, shellPrefsNow().amountsHidden ? undefined : received ?? walletPaid(paid));
   else if (!recheck) show("unknown");
 }
