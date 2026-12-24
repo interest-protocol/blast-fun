@@ -68,8 +68,9 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
   const { toast } = await import("sonner");
   const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
-  const heard: string[] = [];
-  t.after(answerFeel(({ kind }, options) => { if (options?.id) heard.push(kind); }));
+  // The layer sounds an id once, however often a message is told again (`feel-gate.ts`).
+  const heard = new Map<string, string>();
+  t.after(answerFeel(({ kind }, options) => { if (options?.id && !heard.has(options.id)) heard.set(options.id, kind); }));
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -163,7 +164,7 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   }, "the failing sell's review", 750);
   await act(async () => controllers.sell.approve(failing.review.id));
   await waitFor(() => controllers.sell.getState().phase === "failed", "the failed sell", 750);
-  assert.deepEqual(heard, ["buy", "sell", "error"], "each trade sounds once, when Sui says how it ended");
+  assert.deepEqual([...heard.values()], ["buy", "sell", "error"], "each trade sounds once, when Sui says how it ended");
 });
 
 test("a curve confirmation follows its signer across navigation and stays out of a new account", async (t) => {

@@ -408,6 +408,8 @@
 /* The line holds the likes, Share, a holder's Sell and the buy; Report and Delete come with the card's opening. */
 .tiles :not(:global(.hp-x)) > .main :global([data-rare]) { display: none; }
 .tiles :global(.hp-x) :is(.tail, .footer) { flex-wrap: wrap; }
+/* With them there is no room for both trades beside: Sell and the buy go to the next line together. */
+.tiles :global(.hp-x) .footer:has(:global([data-rare])):has(> :nth-child(3)) > .actions { flex-basis: 100%; }
 
 /* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
 @container (max-width: 22.5rem) {
