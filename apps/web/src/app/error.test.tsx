@@ -59,3 +59,26 @@ test("a frame that cannot load hands the page to the error page above, not to a 
   await act(async () => root.render(<Above><RootError error={new Error("broken")} retry={() => {}} /></Above>));
   await waitFor(() => container.textContent === "the global error page", "the page above");
 });
+
+test("the message and its two ways on stand there while the frame is on its way", async (t) => {
+  let arrive!: () => void;
+  Object.assign(globalThis, { frameArrives: new Promise<void>((resolve) => { arrive = resolve; }) });
+  const slow = "await globalThis.frameArrives; export const PublicPage = ({ children }) => ['the frame', children];";
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.endsWith("/PublicPage.tsx")) return { url: `data:text/javascript,${encodeURIComponent(slow)}`, shortCircuit: true };
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { default: RootError }: typeof import("./error.tsx") = await import(`${"./error.tsx"}?slow=.tsx`);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  await act(async () => root.render(<RootError error={new Error("broken")} retry={() => {}} />));
+  const shown = () => [container.querySelector("[data-blast-ui] h1")?.textContent, ...Array.from(container.querySelectorAll("main :is(a, button)"), (control) => control.textContent)];
+  assert.deepEqual(shown(), ["This page could not load", "Try again", "Back to Home"]);
+  await act(async () => arrive());
+  await waitFor(() => container.textContent?.startsWith("the frame"), "the frame");
+  assert.equal(container.querySelectorAll("main").length, 1, "the message is there once");
+});

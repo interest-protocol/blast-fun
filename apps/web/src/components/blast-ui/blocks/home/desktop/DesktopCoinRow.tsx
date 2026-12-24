@@ -69,7 +69,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
   const [preview, setPreview] = useState(false);
   // In Buy mode the card would hide the coin beside it, which still takes the press.
   const shown = preview && !buyMode;
-  const before = useBefore(coin);
+  const before = useBefore(coin, Boolean(pop));
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy && !buyMode
@@ -168,7 +168,7 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
         <BuyModeWords coin={buyMode} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
-      <RowFigures before={before} coin={coin} pop={pop} />
+      <RowFigures before={before} coin={coin} />
     </div>
   );
 }
@@ -177,14 +177,14 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
  * The row's end column: a presale with no market yet shows its raise against the target, any other
  * coin its live market cap and change.
  */
-function RowFigures({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: Before; pop?: TradePop | null }>) {
+function RowFigures({ coin, before }: Readonly<{ coin: DesktopCoin; before: Before }>) {
   if (coin.presale && !coin.marketCap) return <SaleRaiseFigures presale={coin.presale} />;
   const lead = leadFigure(coin);
   return (
     <span aria-hidden="true" className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={lead.text} tick={before.tick} /></span> : null}
-      {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
+      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null}
+      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
     </span>
   );
 }

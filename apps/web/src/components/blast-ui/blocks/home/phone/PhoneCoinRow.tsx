@@ -232,12 +232,12 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
  * shows nothing: a dash or a "New" in a number column reads as a broken board.
  */
 function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
-  const before = useBefore(coin);
+  const before = useBefore(coin, tradeVisible);
   const lead = leadFigure(coin);
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
-    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
-    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null,
+    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null,
   };
 }
 
