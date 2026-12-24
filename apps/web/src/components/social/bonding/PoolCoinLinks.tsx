@@ -9,24 +9,37 @@ import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetad
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { readablePrice, readableUsdPrice } from "#web/lib/market-format.ts";
 import { poolCoinShareModel, type PoolCoinShare } from "./coin-share.ts";
 
 type PoolUnits = Readonly<{ memeDecimals: number; quoteDecimals: number }>;
 type PoolCoin = Omit<PoolCoinShare, "url">;
 
-/** The header's own market cap on a card, or its price where no supply is tracked. The card waits for it while the header does. */
+/**
+ * The header's own lead on a card: its market cap; its price where no supply is tracked, or in the pool's coin
+ * where that has no rate. The card waits for it while the header does.
+ */
 function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPriceRead | null, priced: boolean): CoinShareModel {
   const close = read?.price;
   const url = use(CoinLink) ?? coinLink(null, coinPagePath(coin.coinType));
   const capRate = useMarketCapRate();
-  const priceRate = useCoinPriceCurrency()?.rate;
-  function inDollars(rate: string | null | undefined): string | null {
-    if (!units || !rate || close == null) return null;
-    return poolPrices(units.memeDecimals, units.quoteDecimals, rate).price(close);
+  const capLeads = useMarketCapLeads() === true;
+  const priceRate = useCoinPriceCurrency()?.rate ?? null;
+  function priceAt(rate: string | null): string | null {
+    return units && close != null ? poolPrices(units.memeDecimals, units.quoteDecimals, rate).price(close) : null;
   }
-  return { ...poolCoinShareModel({ ...coin, url }, inDollars(capRate), capRate === undefined ? inDollars(priceRate) : null), capPending: priced && read === null };
+  function priceText(): string | null {
+    const price = priceAt(priceRate);
+    if (price === null) return null;
+    return priceRate ? readableUsdPrice(price) : `${readablePrice(price)}\u00a0${coin.quoteSymbol}`;
+  }
+  return {
+    ...poolCoinShareModel({ ...coin, url }, capRate ? priceAt(capRate) : null, capLeads ? null : priceText()),
+    // A listed coin's supply can land after its price.
+    capPending: priced && (read === null || (capLeads && !capRate)),
+  };
 }
 
 /**

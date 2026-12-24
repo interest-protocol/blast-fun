@@ -544,6 +544,7 @@ test("a graduated sale with a chart puts its last trade on the chart, and only t
     }],
   }));
   assert.deepEqual(lastTrades, ["candle"]);
+  assert.equal(document.querySelector("[data-attached]"), null, "the feed does not name the trade's pool, so the flag points at no candle");
 });
 
 test("a graduated sale on a venue the shared market feed does not index shows the empty state", async (t) => {

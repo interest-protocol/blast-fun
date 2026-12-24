@@ -54,7 +54,7 @@ test("a coin in a pool shares its market cap, or its price where no supply is tr
   assert.deepEqual([capped.cap, capped.stage, capped.quote, capped.progress, capped.start, capped.end, capped.sellBurnBps], ["$1.25M", "trading", null, null, null, null, null]);
   const drawn = cardText(capped, "");
   assert.deepEqual([drawn.capLabel, drawn.cap, drawn.progress], ["Market cap", "$1.25M", null]);
-  const priced = cardText(poolCoinShareModel(coin, null, "0.42"), "");
+  const priced = cardText(poolCoinShareModel(coin, null, "$0.42"), "");
   assert.deepEqual([priced.capLabel, priced.cap], ["Price", "$0.42"]);
   const presale = poolCoinShareModel({ ...coin, graduated: true }, "1250000", null);
   assert.deepEqual([presale.stage, presale.url], ["graduated", coin.url]);

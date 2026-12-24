@@ -953,7 +953,7 @@ test("a listed coin with no volume and no holder count names both with a dash", 
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
-  for (const [coin, legacy] of [[indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === "FAITH")!.coinType)!, false], [BLAST_V1_COINS[2]!, true]] as const) {
+  for (const [coin, legacy] of [[poolCoin("BELL"), false], [poolCoin("Visor"), true]] as const) {
     const client = createTestQueryClient();
     const container = document.createElement("div");
     const root = createRoot(container);
@@ -980,7 +980,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
-  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...BLAST_V1_COINS[2]!} chart={<p>Chart</p>} trade={null} />)));
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...poolCoin("Visor")} chart={<p>Chart</p>} trade={null} />)));
   assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders"]);
 });
 
@@ -1067,7 +1067,7 @@ for (const symbol of ["BROOK", "BELL"]) {
       }),
     );
     await send(poolCoin("OLDIE").coinType);
-    assert.doesNotMatch(overview(), /Holders|\$11K|\$22K/);
+    assert.doesNotMatch(overview(), /Holders38|\$11K|\$22K/);
     assert.match(overview(), /24h volume00\.0K.*FDV00\.0K/);
     await send(coin.coinType);
     assert.match(overview(), /24h volume\$22K.*Holders38.*FDV\$11K/);

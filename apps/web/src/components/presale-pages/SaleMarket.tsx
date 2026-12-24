@@ -616,10 +616,13 @@ export function SaleMarket({
 /** The last trade in words, for a header with no chart under it to carry the flag. */
 const LAST_TRADE = <ChartLastTrade placement="headline" showAge />;
 
-/** Puts the feed's last trade on the chart's newest candle, as on every coin page. */
-function LastTradeOnChart({ children }: Readonly<{ children: ReactNode }>) {
+/**
+ * Puts the feed's last trade on the chart of `pool`, as on every coin page. The feed does not say which of the
+ * coin's pools a trade was in, so its flag points at no candle.
+ */
+function LastTradeOnChart({ pool, children }: Readonly<{ pool: string; children: ReactNode }>) {
   const source = useContext(ChartTradeContext);
-  const onChart = useMemo(() => source && { ...source, placement: "candle" as const }, [source]);
+  const onChart = useMemo(() => source && { ...source, chartPool: pool, placement: "candle" as const }, [source, pool]);
   return <ChartTradeContext value={onChart}>{children}</ChartTradeContext>;
 }
 
@@ -636,9 +639,9 @@ function PooledSaleChart({ sale, market, pool, extras, content, opening }: Reado
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => {
-    const charted = poolKey !== null && chart !== uncharted;
-    return <SaleChartCard content={content} market={market} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={charted ? null : LAST_TRADE} showCurrency={!charted}>
-      {charted ? <LastTradeOnChart>{chart}</LastTradeOnChart> : chart}
+    const chartedPool = chart === uncharted ? null : poolKey;
+    return <SaleChartCard content={content} market={market} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={chartedPool ? null : LAST_TRADE} showCurrency={!chartedPool}>
+      {chartedPool ? <LastTradeOnChart pool={chartedPool}>{chart}</LastTradeOnChart> : chart}
     </SaleChartCard>;
   };
   return <ChartCoin value={content ? market.coin_type : null}><CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>

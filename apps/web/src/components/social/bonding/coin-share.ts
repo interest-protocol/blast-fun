@@ -2,7 +2,7 @@ import { exactAtoms, exactDecimal, exactText, multiplyExact, numShortExact, type
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { coinIdentity, pageLifecycle, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { launchLink } from "#web/lib/coin-link.ts";
 import { shortNote, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
@@ -65,14 +65,15 @@ export type PoolCoinShare = Readonly<{
   url: string;
 }>;
 
-export function poolCoinShareModel(coin: PoolCoinShare, capUsd: string | null, priceUsd: string | null): CoinShareModel {
+/** `price`: already written for display, for a card that cannot lead with a market cap. */
+export function poolCoinShareModel(coin: PoolCoinShare, capUsd: string | null, price: string | null): CoinShareModel {
   const { coinType, symbol, name, iconUrl, quoteSymbol, graduated, note, url } = coin;
   return {
     coinType, symbol, name, iconUrl,
     quote: pairedWith(quoteSymbol),
     stage: graduated ? "graduated" : "trading",
     cap: capUsd && readableUsd(capUsd),
-    price: priceUsd && readableUsdPrice(priceUsd),
+    price,
     start: null, end: null, progress: null, sellBurnBps: null,
     note: shortNote(note),
     url,
