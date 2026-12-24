@@ -418,6 +418,10 @@
   @container (width < 51rem) {
     .compactTools[data-range-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
+  /* "Overlays off" is a word longer. */
+  @container (width < 53rem) {
+    .compactTools[data-range-tools] .phoneTraders[data-overlays-off] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
   @container (width < 46.5rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
     /* A fixed width: the open list names why an interval is off, and the closed menu must not grow with it. */
@@ -485,6 +489,18 @@
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-leading] { display: grid; }
   .compactTools[data-phone-tools] .phoneTraders[data-ui-disclosure] [data-ui-label] { display: none; }
+}
+/* "Overlays off" is a word longer: it takes each step one size sooner. */
+@container (width < 24rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-overlays-off][data-ui-disclosure] [data-ui-leading] { display: none; }
+}
+@container (width < 22.5rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-overlays-off][data-ui-disclosure] [data-ui-chevron] { display: none; }
+}
+@container (width < 20.25rem) {
+  .compactTools[data-phone-tools] .phoneTraders[data-overlays-off][data-ui-disclosure] { inline-size: 44px; padding-inline: 0; justify-content: center; }
+  .compactTools[data-phone-tools] .phoneTraders[data-overlays-off][data-ui-disclosure] [data-ui-leading] { display: grid; }
+  .compactTools[data-phone-tools] .phoneTraders[data-overlays-off][data-ui-disclosure] [data-ui-label] { display: none; }
 }
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }

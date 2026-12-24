@@ -2095,6 +2095,7 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | --- | --- | --- |
 | `presale-tag` | Presale tag beside the ticker | both |
 | `presale-lead` | Presale pill leading the fill on the meta line | both |
+| `presale-allowlist` | A presale with an allowlist | both |
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 
@@ -2219,7 +2220,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
 | `desktop-coin-row-risk-checking` | Holder snapshot while the risk is read: a skeleton at a level's size | desktop |
-| `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
+| `desktop-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
@@ -2413,7 +2414,7 @@ A phone Home row.
 | `phone-coin-row-copy` | Separate copy, publication and trade actions | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
-| `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |
+| `phone-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
