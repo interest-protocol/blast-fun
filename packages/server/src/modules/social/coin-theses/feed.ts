@@ -1,0 +1,89 @@
+import { throughViews } from "@blast/core/modules/database/modules.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { COIN_THESES_PAGE_SIZE, THESES_TOP_MAX_MULTIPLE, THESES_TOP_POOL, THESES_TOP_SIZE, type ThesisFeed } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { Params } from "@blast/core/modules/social/presales/sql.ts";
+import { displayPriceOf, displayPricesIn } from "@blast/core/modules/social/prices/test-sui.ts";
+import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
+import { AUTHOR_JOIN, THESIS_COLUMNS, beforeSql, type ThesisRow } from "./store.ts";
+
+/** A card's row: the thesis, its coin, the coin's figures at the post and the likes. */
+export type ThesisCardRow = ThesisRow & Readonly<{ coin_type: string; posted_usd: string | null; posted_market_cap_usd: string | null; likes: number }>;
+
+export type ThesisFeedQuery = Readonly<{
+  order: "new" | "top";
+  coin?: string | null;
+  /** A callsign. */
+  author?: string | null;
+  /** An account id: only the accounts it follows. */
+  followedBy?: string;
+  before?: Readonly<{ ms: string; id: string }> | null;
+}>;
+
+const accountOf = (callsign: string) => `(SELECT account_id FROM social_account_callsigns WHERE callsign = ${callsign})`;
+
+/**
+ * One page of active theses by live authors. `picked` takes the newest (`social_coin_theses_new_idx`, or the coin's or
+ * the author's index): the page and one more for `new`, the last 30 days' `THESES_TOP_POOL` for `top`. A thesis
+ * from before posting prices were kept takes the coin's price at that time from the index.
+ *
+ * Top's score is the likes plus how many times the coin's price has multiplied since the post, at most
+ * `THESES_TOP_MAX_MULTIPLE`; a price that isn't known counts as 1x.
+ */
+export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
+  const top = query.order === "top";
+  const where = [
+    "t.state = 'active'",
+    ...(top ? ["t.created_at > now() - interval '30 days'"] : []),
+    ...(query.coin ? [`t.coin_type = ${params.add(query.coin)}`] : []),
+    ...(query.author ? [`t.author_account_id = ${accountOf(params.add(query.author))}`] : []),
+    ...(query.followedBy ? [`t.author_account_id IN (SELECT f.target_id::uuid FROM social_follows f
+      WHERE f.follower_account_id = ${params.add(query.followedBy)}::uuid AND f.target_kind = 'account')`] : []),
+    ...(query.before ? [beforeSql(params.add(query.before.ms), params.add(query.before.id))] : []),
+  ];
+  const multiple = `least(coalesce(now_price.usd_price / nullif(p.posted_usd, 0), 1), ${THESES_TOP_MAX_MULTIPLE})`;
+  return throughViews(`SELECT ${THESIS_COLUMNS}, t.coin_type, trim_scale(p.posted_usd)::text AS posted_usd, trim_scale(t.posted_market_cap_usd)::text AS posted_market_cap_usd, p.likes
+  FROM (WITH picked AS MATERIALIZED (
+    SELECT t.thesis_id, t.coin_type, t.created_at, t.posted_price_usd,
+      (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = 't:' || t.thesis_id::text AND r.reaction = 'rocket') AS likes
+    FROM social_coin_theses t
+    JOIN social_accounts a ON a.account_id = t.author_account_id AND a.deleted_at IS NULL
+    WHERE ${where.join(" AND ")}
+    ORDER BY t.created_at DESC, t.thesis_id LIMIT ${top ? THESES_TOP_POOL : COIN_THESES_PAGE_SIZE + 1}
+  ), posted AS MATERIALIZED (
+    SELECT p.*, coalesce(p.posted_price_usd, old.usd_price) AS posted_usd
+    FROM picked p LEFT JOIN LATERAL (
+      SELECT q.usd_price FROM (${rollingPriceAtSql("p.coin_type", "(extract(epoch FROM p.created_at) * 1000)::bigint")}) q WHERE p.posted_price_usd IS NULL
+    ) old ON TRUE
+  )
+    ${top ? `SELECT p.*, p.likes + ${multiple} AS score
+    FROM posted p LEFT JOIN ${displayPricesIn("ARRAY(SELECT DISTINCT listed.coin_type FROM posted listed)")} now_price ON now_price.coin_type = p.coin_type
+    ORDER BY score DESC, p.created_at DESC, p.thesis_id LIMIT ${THESES_TOP_SIZE}` : "SELECT p.*, 0 AS score FROM posted p"}
+  ) p JOIN social_coin_theses t ON t.thesis_id = p.thesis_id
+  ${AUTHOR_JOIN}
+  ORDER BY p.score DESC, p.created_at DESC, p.thesis_id`);
+}
+
+export async function readThesisFeedRows(db: ReadableDatabase, query: ThesisFeedQuery): Promise<readonly ThesisCardRow[]> {
+  const params = new Params();
+  const text = thesisFeedSql(query, params);
+  return (await db.read<ThesisCardRow>(text, params.values)).rows;
+}
+
+/** The newest theses of one author the record is read from. */
+const RECORD_THESES = 1_000;
+
+/** $1 a callsign: its theses over every coin, the ones it deleted included, against the coins' prices now. */
+export const THESIS_RECORD_SQL = throughViews(`SELECT count(*)::int AS theses, count(*) FILTER (WHERE mine.multiple > 1)::int AS up,
+    trim_scale(round(max(mine.multiple), 4))::text AS best
+  FROM (
+    SELECT pr.usd_price / t.posted_price_usd AS multiple
+    FROM social_coin_theses t
+    JOIN social_accounts a ON a.account_id = t.author_account_id AND a.deleted_at IS NULL
+    LEFT JOIN ${displayPriceOf("t.coin_type")} pr ON TRUE
+    WHERE t.author_account_id = ${accountOf("$1")} AND t.state IN ('active', 'deleted')
+    ORDER BY t.created_at DESC LIMIT ${RECORD_THESES}
+  ) mine`);
+
+export async function readThesisRecord(db: ReadableDatabase, callsign: string): Promise<NonNullable<ThesisFeed["record"]>> {
+  return (await db.read<NonNullable<ThesisFeed["record"]>>(THESIS_RECORD_SQL, [callsign])).rows[0]!;
+}

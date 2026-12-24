@@ -37,8 +37,8 @@ export const SOCIAL_VIEWER_STATE_PATH = "/api/social/viewer-state";
 /** Each list in a viewer-state request holds at most this many ids. */
 export const VIEWER_STATE_MAX_IDS = 50;
 
-/** A feed entry id: `a:`, `l:` or `m:` and its printable, space-free rest. */
-export const SOCIAL_ENTRY_ID_PATTERN = /^[alm]:[!-~]{1,250}$/;
+/** A feed entry id: `a:`, `l:` or `m:` and its printable, space-free rest, or `t:` and a thesis id (`thesisEntryId`). */
+export const SOCIAL_ENTRY_ID_PATTERN = /^(?:[alm]:[!-~]{1,250}|t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 /** At most this many followed backers per presale come back with their identity. */
 export const VIEWER_STATE_BACKER_FACES = 6;
