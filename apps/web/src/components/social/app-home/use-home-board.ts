@@ -20,6 +20,7 @@ import { listedCoins, coreCoin, indexedPoolCoin, fromCatalog } from "@blast/core
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
@@ -124,12 +125,18 @@ function sameTradeGroup(a: HomeTradeIdentity, b: HomeTradeIdentity) {
     && a.id.split(":", 2).join(":") === b.id.split(":", 2).join(":");
 }
 
-function updateHomeTape(
-  { setTrade, mine }: HomeTradeHistory, identity: HomeTradeIdentity,
-  incoming: HomeTickerTrade | null, { trader, venue, own }: ReturnType<typeof noteHomeTrade>,
-) {
+type NotedTrade = ReturnType<typeof noteHomeTrade>;
+
+/** The viewer's own trade: a receipt on this tab claimed it, or one of their wallets made it. */
+function isOwnTrade({ mine }: HomeTradeHistory, { own, trader }: NotedTrade): boolean {
+  return own || mine({ actor: trader });
+}
+
+function updateHomeTape(history: HomeTradeHistory, identity: HomeTradeIdentity, incoming: HomeTickerTrade | null, noted: NotedTrade) {
+  const { setTrade } = history;
+  const { trader, venue } = noted;
   const sibling = (fill: HomeTickerTrade) => sameTradeGroup(fill, identity);
-  if (own || mine({ actor: trader })) {
+  if (isOwnTrade(history, noted)) {
     setTrade((current) => current && sibling(current) ? null : current);
     return;
   }
@@ -394,6 +401,13 @@ function popTiming(now: number, cursor: string, curveSell: boolean, usd?: string
   return { expiresAt: now + (solidLarge(usd) ? 1_320 : TRADE_POP_MS) };
 }
 
+type PopMoney = Readonly<{ usd?: string | null; quoteText: string | null; curveSell: boolean }>;
+
+/** What a pop tells of a trade's money. The viewer's own, while they hide theirs, says only "Buy" or "Sell". */
+function popMoney(secret: boolean, money: PopMoney): PopMoney {
+  return secret ? { usd: null, quoteText: null, curveSell: false } : money;
+}
+
 /** Only a verified swap can be paid in a currency outside the launch quote list. */
 function tradeQuote(type: string | undefined, swap: boolean) {
   if (!type) return null;
@@ -425,6 +439,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
   const localHistory = useHomeTradeHistory();
   const tapeHistory = history ?? localHistory;
   const { latestTrade, seen, groups } = tapeHistory;
+  const { amountsHidden } = useShellPrefs();
   const [state, setState] = useState(NO_POPS);
   const { returns } = useTapeNames();
   const shownPops = useMemo(() => {
@@ -491,12 +506,15 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
     if (!pop || tickerOnly || tapeHistory.covered()) return;
-    const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
-    const value = exactDecimal(usd);
+    const money = popMoney(amountsHidden && isOwnTrade(tapeHistory, noted), {
+      usd, quoteText: quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null,
+      curveSell: physical && side === "sell" && venue === "blast_curve",
+    });
+    const value = exactDecimal(money.usd);
     const now = Date.now();
-    const huge = largeBuyAccent(side, usd, now, nextAccent.current);
+    const huge = largeBuyAccent(side, money.usd, now, nextAccent.current);
     if (huge) nextAccent.current = now + 10_000;
-    const timing = popTiming(now, cursor, physical && side === "sell" && venue === "blast_curve", usd);
+    const timing = popTiming(now, cursor, money.curveSell, money.usd);
     setState((previous) => {
       const seq = previous.seq + 1;
       const pops = new Map(previous.pops);
@@ -504,9 +522,9 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         const first = pops.keys().next().value;
         if (first !== undefined) pops.delete(first);
       }
-      pops.set(key, usd && value && value.n > 0n
-        ? { id: seq, side, usd, huge, ...timing }
-        : { id: seq, side, usd: null, quote: quoteText, ...timing });
+      pops.set(key, money.usd && value && value.n > 0n
+        ? { id: seq, side, usd: money.usd, huge, ...timing }
+        : { id: seq, side, usd: null, quote: money.quoteText, ...timing });
       return { pops, seq };
     });
   };
