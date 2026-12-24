@@ -32,6 +32,7 @@ export function SaleArriving({ presaleId }: Readonly<{ presaleId: string }>) {
   });
   const listed = isSaleDetail(data, presaleId);
   useEffect(() => {
+    // react-doctor-disable-next-line react-doctor/nextjs-no-client-side-redirect -- `redirect` would blank the page until its next one is there
     if (listed) router.replace(`/presale/${presaleId}`, { scroll: false });
   }, [listed, presaleId, router]);
   if (unknownSale(errorUpdateCount, error)) notFound();

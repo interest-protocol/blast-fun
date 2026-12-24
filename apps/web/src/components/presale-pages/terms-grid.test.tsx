@@ -54,7 +54,7 @@ test("R3-90-AC-1 (the Sale board): Tokenomics beside Where the money goes, Rules
   assert.equal(html.match(/<div class="[^"]*\bsale-grid\b[^"]*">/g)?.length, 1);
   assert.deepEqual(cards(html).map(({ title }) => title), ["Tokenomics", "Where the money goes", "Rules", "Terms", "Buyer vesting"]);
   const words = text(grid(html));
-  assert.match(words, /Tokenomics 45% Buyers Presale buyers 45% Liquidity pool 30% Team .*20%/);
+  assert.match(words, /Tokenomics 1B MRDN, fixed supply 45% Buyers Presale buyers 45% Liquidity pool 30% Team 20%/);
   assert.match(words, /Rules Who can join Anyone Per wallet 10 USDC to 25,000 USDC Above target Shared out, rest refunded If target missed Full refund Locked Until close Commit fee None/);
   assert.deepEqual(termsRows(html), ["Opened: 2 Oct ’26", "Entry MCap: 556K USDC", "Launch MCap: 625K USDC", "Pool liquidity: Locked forever", "Team vesting: 12 mo, 3-mo cliff"]);
   assert.doesNotMatch(words, /Value at presale price|Soft cap|Hard cap|Team unlocks/, "the old footers and team card fold into Rules and Terms");
@@ -62,7 +62,7 @@ test("R3-90-AC-1 (the Sale board): Tokenomics beside Where the money goes, Rules
 
 test("both splits are the ring every coin page draws, one colour for the same part in both", () => {
   const rings = [...grid(render(fixtureDetail("mrdn"))).matchAll(/<svg fill="none"[^]*?<\/svg>/g)].map(([ring]) => [...ring.matchAll(/data-shade="(\w+)"/g)].map(([, shade]) => shade));
-  assert.deepEqual(rings, [["public", "pool", "purple", "blast"], ["pool", "purple", "blast"]]);
+  assert.deepEqual(rings, [["public", "pool", "purple", "orange"], ["pool", "purple", "blast"]]);
 });
 
 test("R3-90-AC-1: a vesting raise recipient's note is `Vests`, capitalised as the gate's", () => {

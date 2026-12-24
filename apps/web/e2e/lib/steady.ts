@@ -16,7 +16,8 @@ export async function still(page: Page): Promise<void> {
     await frame();
     await frame();
     await Promise.allSettled(document.getAnimations()
-      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+      // One that follows the scroll never ends.
+      .filter((animation) => animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime !== Infinity)
       .map((animation) => animation.finished));
     await frame();
   });

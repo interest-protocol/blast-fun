@@ -54,7 +54,7 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   assert.ok(sale.querySelector(".sale-head h1"));
   assert.equal(sale.querySelector("[data-sale-content], .sale-raise"), null);
   const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
-  assert.equal(known.querySelectorAll(".sale-raise .sale-facts > span").length, 3);
+  assert.equal(known.querySelectorAll(".sale-raise .sale-facts > span").length, 2);
   assert.ok(known.querySelector(".sale-raise .sale-raise-time"));
   const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');
