@@ -86,7 +86,7 @@ export async function settledPromotion(api: SocialApiOptions, id: string): Promi
 export type PromotionOutcome = Readonly<{ sent: string } | (PurchaseFailure & { endsAtMs?: number })>;
 
 /**
- * Buys a coin's day on Trending: the server writes the order and builds the SUI
+ * Buys a coin's day on Home: the server writes the order and builds the SUI
  * payment, the Blast wallet signs exactly those bytes and the sponsor executes
  * them. `settledPromotion` then asks what the chain says: the browser never
  * reports that it paid.

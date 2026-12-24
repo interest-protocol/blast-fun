@@ -1,6 +1,6 @@
 "use client";
 
-import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { PaidPlaces, PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 
 import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -33,6 +33,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useOpenSignIn } from "../SignInGate";
+import { usePaidLanes, usePaidMarks } from "./use-paid-lanes";
 import { usePersonalLanes } from "./use-personal-lanes";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
@@ -296,14 +297,16 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, paid, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useAnnounceTickerHint(announcement);
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
-  const { personal, lanes, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
+  const { personal, lanes: earned, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
+  const paidKeys = usePaidMarks(seated, shown);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
   // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower
@@ -395,7 +398,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     {personal.notice}
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
-    {!personal.failed && <div className={styles.lanes}>
+    {!personal.failed && <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => {
@@ -404,7 +407,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
         }}
         page={laneIndex} pages={LANES.map(page)} view={home.view}
       />
-    </div>}
+    </div></PaidPlaces>}
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen></FeedLive>;
