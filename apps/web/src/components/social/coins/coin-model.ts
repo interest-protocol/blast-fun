@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -120,6 +120,8 @@ export type WalletCoinView = Readonly<{
   /** The balance in USD, or null without a price. */
   value: number | null;
   iconUrl: string | null;
+  /** Blast checked who is behind it, as the read that named it says; a listed coin's own marks are in the catalog. */
+  verifiedTeam?: true;
   round: boolean;
   /** A sale coin's presale: where it trades and its multiple since the presale. */
   presale: Readonly<{ presaleId: string; venue: string; trading: boolean; inPresale?: boolean; quoteSymbol?: string; quoteType?: string; multiple: number | null }> | null;
@@ -145,6 +147,13 @@ export function emptyCoinView(coin: ListedCoin): WalletCoinView {
     atoms: 0n, amount: 0, price: coin.coinType === USDC_COIN_TYPE ? 1 : null, value: null,
     iconUrl: coin.logoUrl, round: true, presale: null,
   };
+}
+
+/** What a list says about who is behind a coin: its check, or for one without it the listed ticker it wears. */
+export function rowMarks({ coinType, symbol, verifiedTeam }: Pick<WalletCoinView, "coinType" | "symbol" | "verifiedTeam">) {
+  const { verified: byTeam, verifiedCommunity: community = false } = coinMarks(coinType, verifiedTeam);
+  const verified = byTeam || community;
+  return { community, verified, twin: verified ? undefined : listedTwin(coinType, symbol)?.symbol };
 }
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */

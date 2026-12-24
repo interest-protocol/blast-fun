@@ -49,7 +49,7 @@ async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: Retu
   await dialog.getByRole("button", { name: /^Select coin/ }).click();
   await dialog.getByRole("heading", { name: "Select coin" }).waitFor();
   await dialog.getByRole("textbox", { name: "Search coins" }).fill(symbol);
-  await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: new RegExp(`, ${symbol}, `) }).click();
+  await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: new RegExp(`^${symbol}, `) }).click();
   await dialog.getByRole("heading", { name: `Buy ${symbol}` }).waitFor();
   return page;
 }
@@ -106,9 +106,9 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("heading", { name: "Pay with" }).waitFor();
   const scopes = dialog.getByRole("radiogroup", { name: "Browse coins" });
   assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
-  await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
-  await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
-  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Brook, BROOK/ }).waitFor();
+  await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /^AUG, / }).waitFor();
+  await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^SUI, Sui, you hold / }).waitFor();
+  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^BROOK, Brook/ }).waitFor();
   await dialog.getByRole("region", { name: "Memes" }).getByRole("button").first().waitFor();
   const pickerHeight = (await dialog.boundingBox())?.height;
   await scopes.getByRole("radio", { name: "Trending", exact: true }).click();
@@ -122,7 +122,7 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
   await dialog.getByRole("region", { name: "Results" }).waitFor();
   assert.equal((await dialog.boundingBox())?.height, pickerHeight, "one match uses the same height as a full picker");
-  await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
+  await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /^USDC, / }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
 });
@@ -244,7 +244,7 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
   const page = await swapFor(home, CURVE_COIN, async (dialog) => {
     await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
     await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
-    await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
+    await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /^USDC, / }).click();
     await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("7");
   });
   const dialog = swapDialog(page);

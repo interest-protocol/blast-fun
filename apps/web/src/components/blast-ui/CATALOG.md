@@ -544,7 +544,6 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `board-wallet-details` | Wallet details | both |
 | `board-wallet-recent` | Wallet recent | both |
 | `board-swap-pick` | Swap pick | both |
-| `board-swap-row` | Swap row | both |
 | `board-search-shortcut` | Search shortcut | both |
 | `board-navigation` | Navigation | both |
 | `board-tab` | Tab | both |

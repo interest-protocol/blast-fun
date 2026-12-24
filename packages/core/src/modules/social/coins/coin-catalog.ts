@@ -448,12 +448,36 @@ export function coinPriority(coinType: string): number {
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
 
+/** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
+export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
+
+/**
+ * The one answer to "does this coin wear a check": our coin list's mark, or `verifiedTeam`, the server's word on a
+ * coin launched on Blast. Marks belong to the exact coin type, so a coin launched as "SUI" gets none of SUI's.
+ */
+export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
+  const coin = coreCoin(coinType);
+  return {
+    verified: verifiedTeam || coin?.verifiedTeam === true,
+    ...(coin?.verifiedCommunity && { verifiedCommunity: true as const }),
+    ...(coin?.postQuantum !== undefined && { postQuantum: coin.postQuantum }),
+  };
+}
+
 /** Community checks and external publication proofs belong to the exact mainnet type. */
 export function communityMarks(coinType: string) {
   const coin = coreCoin(coinType);
   if (!coin?.verifiedCommunity) return undefined;
   return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
 }
+
+/** `$USDC`, `usdc` and `USDC.` read as one ticker; a ticker with no letter or digit stays itself. */
+const tickerKey = (symbol: string) => symbol.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || symbol;
+const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
+
+/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
+export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
+  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
 
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
 export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onChainName: string }>) | undefined {

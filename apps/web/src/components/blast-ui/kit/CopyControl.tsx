@@ -30,6 +30,10 @@ export type CopyControlProps = Readonly<{
   variant?: "icon" | "button";
   /** `inline` belongs to the desktop board. `row` is drawn on every screen, with a finger-sized press on touch. */
   size?: "inline" | "row" | "avatar" | "tile";
+  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
+  tabIndex?: number;
+  /** After a copy that worked, for a list that says what was copied. */
+  onCopied?: () => void;
 }>;
 
 /**
@@ -42,7 +46,7 @@ export type CopyControlProps = Readonly<{
  * The check's hold is a CSS animation, not a timer: each copy bumps `copies`, which remounts
  * the icon and replays it, so there is nothing to clear on unmount.
  */
-export function CopyControl({ value, "aria-label": label, done = "Address copied", className, disabled, size = "inline", variant = "icon" }: CopyControlProps) {
+export function CopyControl({ value, "aria-label": label, done = "Address copied", className, disabled, size = "inline", variant = "icon", tabIndex, onCopied }: CopyControlProps) {
   const [copies, setCopies] = useState(0);
   async function copy() {
     try {
@@ -53,6 +57,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
     }
 
     setCopies((n) => n + 1);
+    onCopied?.();
   }
   if (variant === "button") return <CopyButton className={className} disabled={disabled} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
   return (
@@ -64,6 +69,9 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
         event.stopPropagation();
         void copy();
       }}
+      // On iOS a listbox option picks on mouseup.
+      onMouseUp={(event) => event.stopPropagation()}
+      tabIndex={tabIndex}
       title={copies ? done : value}
       type="button"
     >
