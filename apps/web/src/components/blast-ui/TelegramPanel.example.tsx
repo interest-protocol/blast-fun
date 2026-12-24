@@ -1,3 +1,4 @@
+import { NOVA_COIN } from "./example-coins.ts";
 import type { KitExample } from "./kit/catalog/example.ts";
 import { TelegramPanel } from "./TelegramPanel.tsx";
 import { TelegramRecoveryExample } from "./TelegramPanel.example.client.tsx";
@@ -11,11 +12,11 @@ const connected = { ...wallet, telegramId: account.telegramId, step: "linked" as
 const recovering = { ...connected, account: { ...account, wallet: { ...account.wallet, depositEnabled: false } } };
 // Presentation only. No Privy provider or session; the recovery handler lives in the client file.
 const swap = { coinType: "Example token", address: account.wallet.address, enabled: false, expiresAtMs: Date.UTC(2030, 0, 1, 12) };
-const blasty = {
+const once = {
   ...swap, terms: { maxAmount: "1", maxFeeBps: 150, slippageBps: 50, gasBudgetMist: "50000000" },
-  coinType: "0xe7a1a9ee8778d93fbbb968fa0cd82e4925c12dc972b631cc7dff82e1e103b235::blasty::BLASTY",
+  coinType: NOVA_COIN,
 };
-const recurring = { ...blasty, terms: { ...blasty.terms, repeat: true as const } };
+const recurring = { ...once, terms: { ...once.terms, repeat: true as const } };
 const attached = { ...swap, enabled: true };
 const swapPanel = { ...connected, account: recovering.account };
 const examples: KitExample[] = [
@@ -41,7 +42,7 @@ const examples: KitExample[] = [
   { id: "telegram-ai-closed", title: "Privy closed", frame: "both", height: 960, render: () => <TelegramRecoveryExample {...recovering} recovery="closed" /> },
   { id: "telegram-ai-recovery-failed", title: "Recovery unavailable", frame: "both", height: 960, render: () => <TelegramRecoveryExample {...recovering} recovery="failed" /> },
   { id: "telegram-swap-setup", title: "One Telegram swap · consent", frame: "both", height: 1310, render: () => <TelegramPanel {...swapPanel} offlineAuto={swap} /> },
-  { id: "telegram-swap-blasty", title: "BLASTY Auto · one order up to 1 SUI", frame: "both", height: 1640, render: () => <TelegramPanel {...swapPanel} offlineAuto={blasty} /> },
+  { id: "telegram-swap-blasty", title: "NOVA Auto · one order up to 1 SUI", frame: "both", height: 1640, render: () => <TelegramPanel {...swapPanel} offlineAuto={once} /> },
   { id: "telegram-swap-recurring", title: "Repeat swaps · per-order consent until expiry", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={recurring} /> },
   { id: "telegram-swap-recurring-active", title: "Repeat swaps · remove signer", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...recurring, enabled: true }} /> },
   { id: "telegram-full-access", title: "Supervised Auto · full AI wallet access", frame: "both", height: 1740, render: () => <TelegramPanel {...swapPanel} offlineAuto={{ ...recurring, expiresAtMs: null }} /> },

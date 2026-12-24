@@ -45,6 +45,16 @@ export const SONNER_STYLE_HASHES = [
 const PRIVY_METAMASK_STYLE_HASH = "'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='";
 
 /**
+ * The two style attributes our server's HTML carries, each allowed as this exact text and nothing else: next/image's
+ * `color:transparent`, and the one with which base-ui hides the native input beside a Radio, Checkbox or Switch.
+ * base-ui takes no other style for that input. `style-hashes.test.ts` renders both, so an upgrade that changes one fails it.
+ */
+const STYLE_ATTRIBUTE_HASHES = [
+  "'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='",
+  "'sha256-5F9GrKBhqyaNOeYUtJnXqF6zx18El+yIK5QJdjPDOus='",
+] as const;
+
+/**
  * Same-origin framing, for the dev component catalog only (`/dev/ui`, off in
  * production): its index embeds its own frame pages, and those frame pages may
  * be embedded by the same origin. Every other page embeds no same-origin frame
@@ -109,10 +119,9 @@ export function createContentSecurityPolicy(input: {
     input.nonce === null
       ? `style-src 'self' ${inline}`
       : `style-src 'self' ${inline} ${SONNER_STYLE_HASHES.join(" ")} ${PRIVY_METAMASK_STYLE_HASH}`,
-    // Next/image emits this exact style attribute during SSR.
     input.nonce === null
       ? "style-src-attr 'unsafe-inline'"
-      : "style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='",
+      : `style-src-attr 'unsafe-hashes' ${STYLE_ATTRIBUTE_HASHES.join(" ")}`,
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     [

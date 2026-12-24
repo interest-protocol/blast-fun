@@ -1,3 +1,5 @@
+import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS, type MayanBridgeNetwork } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+
 import { brandPaint } from "../../../artwork-colors.ts";
 import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 import type { BridgeTile } from "./BridgeView.tsx";
@@ -18,11 +20,16 @@ export const BRIDGE_LOGO = {
   sui: PAY_COIN_ICON.SUI,
 } as const;
 
-/** Local artwork for the bridge's built-in assets. Never use a network badge for ETH on an L2. */
-export const BRIDGE_ASSETS = new Map([
-  ["SUI", BRIDGE_LOGO.sui], ["USDC", BRIDGE_LOGO.usdc], ["ETH", BRIDGE_LOGO.ethereum],
-  ["SOL", BRIDGE_LOGO.solana], ["POL", BRIDGE_LOGO.polygon], ["AVAX", BRIDGE_LOGO.avalanche],
-  ["HYPE", BRIDGE_LOGO.hyperevm], ["MON", BRIDGE_LOGO.monad],
+/** The picture of the coin a chain pays its fees in. A chain that runs on Ethereum's coin shows that coin, never its own badge. */
+export function nativeCoinLogo(chain: MayanBridgeNetwork): string {
+  const usesEthereumCoin = MAYAN_BRIDGE_NETWORKS[chain].native === MAYAN_BRIDGE_NETWORKS.ethereum.native;
+  return usesEthereumCoin ? BRIDGE_LOGO.ethereum : BRIDGE_LOGO[chain];
+}
+
+/** Local artwork by unit, for a figure's coin: each chain's own coin, and the two coins the bridge delivers on Sui. */
+export const BRIDGE_UNIT_LOGO: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(PAY_COIN_ICON),
+  ...MAYAN_BRIDGE_NETWORK_IDS.map((chain) => [MAYAN_BRIDGE_NETWORKS[chain].native, nativeCoinLogo(chain)] as const),
 ]);
 
 /** A letter on the raised fill, for a coin with no brand colour or logo (the board's `tok` default). */

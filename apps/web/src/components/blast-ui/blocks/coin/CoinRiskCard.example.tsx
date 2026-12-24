@@ -1,11 +1,13 @@
 import { CoinRiskCard } from "./CoinRiskCard.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
+import { sampleCoin } from "../../example-coins.ts";
 import type { CoinRiskModel } from "./coin-risk-card.ts";
 import type { CoinShareModel } from "./coin-share-card.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
-const coinType = "0x6e1f9a6b2c1d4e5f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f::nova::NOVA";
+const coinType = sampleCoin(0x6e1f, "NOVA");
 const url = "https://blast.fun/coin/" + coinType;
+const quarkType = sampleCoin(0x4c1e, "QUARK");
 
 const low: CoinRiskModel = {
   coinType, iconUrl: null, symbol: "NOVA", name: "Nova Rocket", quote: null, url, curveIncluded: true,
@@ -26,11 +28,11 @@ const high: CoinRiskModel = {
 
 const medium: CoinRiskModel = {
   ...low,
-  symbol: "QSUI", name: "Quantum SUI", quote: "ONE",
+  coinType: quarkType, url: "https://blast.fun/coin/" + quarkType, symbol: "QUARK", name: "Quark Star", quote: "PIP",
   state: "watch",
   top10: { bps: 3_100, text: "31%", state: "watch" },
   checks: [{ label: "Dev", value: "6.5%", state: "watch" }],
-  facts: [{ label: "Holders", value: "412" }, { label: "Market cap", value: "1.24M\u00a0ONE" }, { label: "Burned", value: "980K QSUI" }],
+  facts: [{ label: "Holders", value: "412" }, { label: "Market cap", value: "1.24M\u00a0PIP" }, { label: "Burned", value: "980K QUARK" }],
 };
 
 /** Only the dev is measured: the level is the headline, and the bar and chip are left off. */

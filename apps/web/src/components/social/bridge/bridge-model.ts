@@ -1,4 +1,4 @@
-import { BRIDGE_LOGO } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
+import { BRIDGE_LOGO, nativeCoinLogo } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
@@ -45,14 +45,13 @@ const NATIVE_RESERVE: Readonly<Record<BridgeChain, bigint>> = {
 function chainInfo(chain: BridgeChain): ChainInfo {
   const { chainId, label } = MAYAN_BRIDGE_NETWORKS[chain];
   const native = mayanBridgeOutput(chain, "native");
-  const logo = BRIDGE_LOGO[chain];
   return {
     label,
-    logo,
+    logo: BRIDGE_LOGO[chain],
     kind: chain === "solana" ? "solana" : "evm",
     chainId: chainId || null,
     tokens: [
-      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: native.symbol === "ETH" ? BRIDGE_LOGO.ethereum : logo },
+      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: nativeCoinLogo(chain) },
       { symbol: "USDC", name: "USD Coin", decimals: 6, mayan: MAYAN_BRIDGE_NETWORKS[chain].usdc, native: false, reserve: 0n, logo: BRIDGE_LOGO.usdc, standard: chain === "solana" ? "spl" : undefined },
     ],
   };

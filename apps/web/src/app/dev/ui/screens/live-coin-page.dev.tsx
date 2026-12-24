@@ -1,9 +1,9 @@
 import type { CoinPage, CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
+import { FROGGY_COIN } from "#web/components/blast-ui/example-coins.ts";
 
 const LAUNCH_ID = `0x${"a1b2c3d4".repeat(8)}`;
-const COIN_TYPE = `0x${"3f1e8b2c".repeat(8)}::froggy::FROGGY`;
 const CREATOR = `0x${"5e9f0b17".repeat(8)}`;
 const NOW = 1_790_235_061_630;
 export const POOL_KEY = `blast_curve:${LAUNCH_ID}`;
@@ -20,13 +20,13 @@ const STATS: CoinSummary["stats"] = {
 };
 
 const COIN: CoinSummary = {
-  coinType: COIN_TYPE, decimals: 6, quoteDecimals: 9, creator: CREATOR, creatorSource: "address", launcher: CREATOR,
+  coinType: FROGGY_COIN, decimals: 6, quoteDecimals: 9, creator: CREATOR, creatorSource: "address", launcher: CREATOR,
   currentPool: POOL_KEY, pools: [POOL_KEY], supply: 999_998_000_000_000n, marketCap: 2_528_730_574_712n, stats: STATS,
 };
 
 const CURVE: CurveRead = {
   launch: {
-    poolKey: POOL_KEY, launchId: LAUNCH_ID, coinType: COIN_TYPE, quoteType: `0x${"2".padStart(64, "0")}::sui::SUI`,
+    poolKey: POOL_KEY, launchId: LAUNCH_ID, coinType: FROGGY_COIN, quoteType: `0x${"2".padStart(64, "0")}::sui::SUI`,
     lifecycle: "live", createdCursor: "325874009:1:2:0", createdAtMs: 1_790_200_000_000,
     metadata: { name: "Froggy", symbol: "FROGGY", description: "A frog that kept its launch page.", iconUrl: "" },
     launch: {

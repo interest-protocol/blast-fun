@@ -458,7 +458,7 @@ const NOTHING_LEFT = 0n;
  * on the list it came from and the page it opens.
  *
  * The board draws the bar by setting `--p` on the element. Production sends
- * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
+ * `style-src-attr 'unsafe-hashes'` with two fixed texts (`web-security/browser-policy.ts`),
  * so an inline custom property is dropped on the way out and the bar would be empty in the server's
  * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
  * true length in the first paint. The look is the board's.

@@ -433,7 +433,7 @@ Private Telegram pairing and optional owner controls for a separate AI wallet.
 | `telegram-ai-closed` | Privy closed | both |
 | `telegram-ai-recovery-failed` | Recovery unavailable | both |
 | `telegram-swap-setup` | One Telegram swap · consent | both |
-| `telegram-swap-blasty` | BLASTY Auto · one order up to 1 SUI | both |
+| `telegram-swap-blasty` | NOVA Auto · one order up to 1 SUI | both |
 | `telegram-swap-recurring` | Repeat swaps · per-order consent until expiry | both |
 | `telegram-swap-recurring-active` | Repeat swaps · remove signer | both |
 | `telegram-full-access` | Supervised Auto · full AI wallet access | both |
@@ -1427,7 +1427,7 @@ A coin page's Promote card: everything money buys for a coin, open to anyone.
 | `coin-promotions-name-only` | Boosts closed | both |
 | `coin-promotions-boost-open` | Boost, open | both |
 | `coin-promotions-name-open` | Get a name, open | both |
-| `coin-name-demo-nogas` | NOGAS: try the whole name purchase (nothing is paid) | both |
+| `coin-name-demo-nogas` | NOVA: try the whole name purchase (nothing is paid) | both |
 
 ### CoinReturnStrip
 

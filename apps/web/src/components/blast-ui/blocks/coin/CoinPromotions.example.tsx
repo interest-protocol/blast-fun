@@ -15,7 +15,7 @@ const examples: KitExample[] = [
   { id: "coin-promotions-name-only", title: "Boosts closed", frame: "both", render: () => <CoinPromotionsExample boost={null} /> },
   { id: "coin-promotions-boost-open", title: "Boost, open", frame: "both", height: 640, render: () => <CoinPromotionsExample opened="boost" /> },
   { id: "coin-promotions-name-open", title: "Get a name, open", frame: "both", height: 640, render: () => <CoinPromotionsExample opened="name" /> },
-  { id: "coin-name-demo-nogas", title: "NOGAS: try the whole name purchase (nothing is paid)", frame: "both", height: 640, render: () => <CoinNameDemo /> },
+  { id: "coin-name-demo-nogas", title: "NOVA: try the whole name purchase (nothing is paid)", frame: "both", height: 640, render: () => <CoinNameDemo /> },
 ];
 
 export default examples;
