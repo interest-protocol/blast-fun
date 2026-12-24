@@ -380,7 +380,7 @@
  * card. Only a thesis opened in place grows, and its row with it.
  */
 [data-blast-ui] .tiles { align-items: stretch; }
-.tiles .main { min-block-size: calc(13.25rem + var(--more-line, 0rem) + var(--finger, 0rem)); }
+.tiles .main { min-block-size: 13.25rem; }
 .tiles .action { flex-wrap: nowrap; }
 .tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-blast-ui] .tiles .body { line-height: 1.25rem; }
@@ -396,14 +396,15 @@
 
 /* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
 @container (max-width: 22.5rem) {
-  .tiles .main { --more-line: 1.5rem; }
+  .tiles .main { min-block-size: 14.75rem; }
   .tiles .clamp { -webkit-line-clamp: 3; }
   .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 2; }
 }
 
 /* A finger's buttons are 8px taller. */
 @media (pointer: coarse) {
-  .tiles { --finger: 0.5rem; }
+  .tiles .main { min-block-size: 13.75rem; }
+  @container (max-width: 22.5rem) { .tiles .main { min-block-size: 15.25rem; } }
 }
 
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
