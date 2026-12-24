@@ -5,6 +5,7 @@ import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import clsx from "clsx";
 import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
+import { goldRing } from "./GoldGradient.tsx";
 import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
 
@@ -199,7 +200,7 @@ export function TileRing({ form, progress, progressWord = "Bonding", ...tile }: 
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed={fill === null} />
       {fill !== null ? (
-        <svg {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
+        <svg ref={ringTier(fill) === "4" ? goldRing : undefined} {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
           {fill > 0 ? <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} /> : null}
         </svg>
