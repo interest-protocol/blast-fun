@@ -31,6 +31,7 @@ import { parseAtoms, sellPresetAtoms, typedPreset } from "../trade/trade-ticket.
 import { isOffered } from "../trades/trade-quote-view";
 import { commitButton, type CommitButton } from "./commit-button.ts";
 import type { CommitPhase } from "./commit-flow";
+import { CHECKING_LAST_BUY } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import type { CommitSaleRead } from "./commit-view";
 import { AllocationOutput, commitDock, DollarLine, panelClass, type CommitPlace } from "./CommitFormParts.tsx";
@@ -103,7 +104,7 @@ const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
   preparing: "Preparing your buy…",
   signing: "Confirm in your wallet",
   executing: "Buying…",
-  checking: "Checking your last buy",
+  checking: CHECKING_LAST_BUY,
 };
 
 function whyValidationMessage(why: string): string | null {

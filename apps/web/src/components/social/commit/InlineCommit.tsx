@@ -100,8 +100,8 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   // Each landed blast draws a fresh panel (its amount and why reset), as the gate's `panel.outerHTML = panelHTML(…)`.
   const [round, setRound] = useState(0);
   const [landed, setLanded] = useState<Landed | null>(null);
-  // The last buy got no answer. The connection that lost it can lose the next read too, and the line that says to check first must outlive that.
-  const [unsure, setUnsure] = useState(false);
+  // Once a buy was sent from it, this sale's form stays: a read that fails behind it must not take away what it says about that buy.
+  const [sentTo, setSentTo] = useState<string | null>(null);
   // The pay coin the person picked outlives that fresh panel and any re-read: only the amount and why reset.
   const [payCoin, setPayCoin] = useState<WalletCoinView | undefined>(undefined);
   const draftChange = (next: CommitDraft) => { setPayCoin(next.paymentCoin); onDraftChange?.(next); };
@@ -110,14 +110,14 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   const facts = withLanded(commitFactsAt(snapshot.facts, nowMs), presaleId, landed);
   const sale = facts?.sale ?? null;
   if (facts === null && (snapshot.loading || !snapshot.failed)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
-  const notice = presaleReadNotice(unsure ? { ...snapshot, failed: false } : snapshot, nowMs);
+  const notice = sentTo === presaleId ? null : presaleReadNotice(snapshot, nowMs);
   if (notice) return <CommitReadNotice notice={notice} place={place} onRetry={() => void quotes.refresh(presaleId)} />;
   if (sale === null || facts === null) return null;
 
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
-    setUnsure(false);
+    setSentTo(presaleId);
     const origin = surface.current;
     let closing = false;
     const sent = await kit.send(facts, input, { onPhase,
@@ -128,7 +128,6 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") {
-      setUnsure(true);
       void quotes.refresh(presaleId);
       return { ok: true, digest: sent.digest, pending: sent.message };
     }

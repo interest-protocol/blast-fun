@@ -40,6 +40,7 @@ registerHooks({
 });
 const { useCommitHost } = await import("./CommitHost");
 const { InlineCommit } = await import("./InlineCommit");
+type CommitKit = import("./commit-kit").CommitKit;
 /** Every read of the sale fails from here on, as the connection that lost the answer would. */
 function refuseSale(t: TestContext, provider: ReturnType<typeof createTransactionProvider>) {
   const reads = { count: 0, restore: () => fetching.mock.restore() };
@@ -148,7 +149,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)); render(); });
   const pending = container.querySelector('[data-commit-pending]');
   assert.ok(pending, "the still-open form keeps the recovery information");
-  assert.match(pending.textContent!, /We couldn’t confirm your last buy\. Check your activity first\./);
+  assert.match(pending.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
   assert.ok(pending.querySelector("a")?.href.endsWith(provider.intents[0]!.digest));
   reads.restore();
   assert.equal(container.querySelector('[data-kind="commit"] [role="alert"]'), null);
@@ -192,8 +193,10 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   const root = createRoot(container);
   let committed = 0;
   let confirmed = 0;
+  let quotes: CommitKit["quotes"] | undefined;
   function Host() {
     const host = useCommitHost({ presaleDeployed: true, balances: { version: 0, changed: provider.moved } });
+    quotes = host.overlays.commitKit!.quotes;
     return <><InlineCommit kit={host.overlays.commitKit!} presaleId={provider.detail.presale.presale_id} fallback={null} onCommitted={() => { committed++; }} purchase={{ initialPayCoin: SUI_COIN_TYPE, onConfirmed: () => { confirmed++; } }} />{host.node}</>;
   }
   const render = () => root.render(withQueryClient(client, <AppRouterContext value={router}>
@@ -223,18 +226,23 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await act(async () => provider.finish());
   await waitFor(() => lost.asked.length === 1, "Sui is asked about the lost buy");
   assert.match(submit().textContent!, /Checking your last buy/);
+  // A tap on the waiting button reads the sale again. The connection that lost the answer loses that read too, and the form stays.
   const reads = refuseSale(t, provider);
   await act(async () => {
-    // Half a minute has passed: nothing read before is fresh.
     await client.invalidateQueries({ refetchType: "none" });
-    lost.end("pending");
+    assert.equal(await quotes!.refresh(provider.detail.presale.presale_id), null);
   });
+  assert.ok(reads.count > 0, "the sale was read again");
+  assert.equal(container.querySelector('input[inputmode="decimal"]'), amount, "a failed read during the look keeps the form");
+  assert.match(submit().textContent!, /Checking your last buy/);
+  const readsBefore = reads.count;
+  await act(async () => lost.end("pending"));
   await waitFor(() => provider.counts.moved === 1, "pending outcome returned");
-  await waitFor(() => reads.count > 0, "the sale is read again");
+  await waitFor(() => reads.count > readsBefore, "the sale is read again");
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)); render(); });
   const pending = container.querySelector('[data-inline-commit] [data-commit-pending]');
   assert.ok(pending, "inline keeps pending separate from refusal " + container.textContent);
-  assert.match(pending.textContent!, /We couldn’t confirm your last buy\. Check your activity first\./);
+  assert.match(pending.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
   assert.ok(pending.querySelector("a")?.href.endsWith(provider.intents[0]!.digest));
   assert.equal(container.querySelector('[data-inline-commit] [role="alert"]'), null);
   assert.equal(container.querySelector('input[inputmode="decimal"]'), amount, "pending does not reset the form");

@@ -283,7 +283,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
     case "pending":
       return {
         status: "pending",
-        message: diagnosticMessage("We couldn’t confirm your last buy. Check your activity first.", { code: "execution_unconfirmed", requestId: sent.requestId }),
+        message: diagnosticMessage("Your last buy may still go through. Check your activity before you buy again.", { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
     case "failure":
