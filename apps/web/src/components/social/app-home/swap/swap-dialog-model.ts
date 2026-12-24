@@ -18,6 +18,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
+import { canTrade, openPresaleOf } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
@@ -201,6 +202,7 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
+  if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);
@@ -245,16 +247,26 @@ export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<
   return oppositeQuote === undefined || coinType === oppositeQuote || coinType === opposite;
 }
 
+/** A coin with no market yet pays for nothing, so it is no choice on the pay side. One the trader holds is listed all the same, and the button says why it cannot be sold. */
+const canPay = (coin: WalletCoinView): boolean => canTrade(coin) || coin.atoms > 0n;
+
+/** A held coin's own read does not say that its presale is still open; the coins route's answer does. */
+function withPresale(coin: WalletCoinView, results: PickerInput["results"]): WalletCoinView {
+  const presale = openPresaleOf(results?.find((each) => each.coinType === coin.coinType) ?? null);
+  return presale ? { ...coin, presale } : coin;
+}
+
 /** Resolve either picker's choices, including base coins the wallet does not hold. */
 export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerInput, "held" | "recent" | "markets" | "results">): WalletCoinView | null {
   const available = [...input.held, suiCoin(), usdcCoin(), ...input.recent, ...publicPreferredCoins(), ...input.markets.map(marketCoin), ...(input.results ?? []), ...pickerEcosystem(), pair.pay, pair.get];
-  return available.find((coin) => coin?.coinType === coinType) ?? null;
+  const coin = available.find((each) => each?.coinType === coinType) ?? null;
+  return coin && withPresale(coin, input.results);
 }
 
 /** The picker groups use the same eligible rows as Home, with base coins in their own shortcuts. */
 export function pickerView(input: PickerInput): SwapPicker {
   const available = { ...input, markets: [...input.markets, ...input.trending] };
-  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input);
+  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input) && (input.side === "get" || canPay(coin));
   const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, input));
   const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, input)).slice(0, 8);
   const chipCoins = [suiCoin(), usdcCoin()].filter(canPick);
@@ -297,7 +309,7 @@ function searchCoins(
 ): readonly WalletCoinView[] {
   const local = [...input.held, ...publicPreferredCoins(), ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
-  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
+  return [...local.map((coin) => withPresale(coin, input.results)), ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
 }
 
 /** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */

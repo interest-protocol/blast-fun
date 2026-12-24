@@ -21,13 +21,3 @@ export function paymentStatus(snapshot: TradeQuoteSnapshot, request: SocialTrade
   if (quote.expires_at_ms !== null && nowMs >= quote.expires_at_ms) return "expired";
   return request !== null && answersRequest(quote, request) && isOffered(quote, nowMs) && quote.min_out !== null && BigInt(quote.min_out) > 0n && quote.offer_refused === null ? "ready" : "temporary-error";
 }
-
-/** The line under the amount. What to do about it, and any wait or failed read, stands on the main button. */
-export function paymentStatusMessage(state: PaymentStatus, symbol: string, target: string): string {
-  switch (state) {
-    case "no-route": return `No route from ${symbol} to ${target} for this presale, or insufficient liquidity for this amount.`;
-    case "insufficient-balance": return `Not enough ${symbol} to pay this amount and network fee.`;
-    case "unsupported": return `This asset or network is unsupported for this presale. Choose another payment coin on Sui mainnet.`;
-    default: return `The swap and contribution succeed together. Any extra ${target} returns to your wallet.`;
-  }
-}

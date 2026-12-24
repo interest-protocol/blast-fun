@@ -9,7 +9,9 @@ const motion = recordAnimations();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { useCommitHost } = await import("./CommitHost");
+const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
 
 function Page() {
   const { node, overlays } = useCommitHost({ presaleDeployed: true });
@@ -28,7 +30,7 @@ test("the real commit host retains the sale through dismissal, then releases it 
   dom.document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; dom.window.matchMedia = originalMedia; });
-  await act(async () => root.render(withQueryClient(client, <Page />)));
+  await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><Page /></AppRouterContext>)));
   await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
   const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
   assert.ok(dialog);

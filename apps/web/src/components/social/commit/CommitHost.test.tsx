@@ -34,7 +34,7 @@ const wallet: SocialWallet = { address: `0x${"a".repeat(64)}`, signer: "wallet",
   coins: [{ coin_type: TSUI_TYPE, symbol: "TSUI", name: "Test SUI", decimals: 9, atoms: "5000000000000", usd_price: null, value_usd: null, icon_url: null, presale: null }] };
 
 // Real host, dialog, form, toast and reads; only signing/execution is replaced.
-test("confirmed contributions toast once with or without a receipt sheet", async (t) => {
+test("a confirmed contribution closes its window and says so once, and one that did not go in keeps the window open with the reason", async (t) => {
   t.mock.method(Date, "now", () => ALON_READ.presale.start_ms + 1_000);
   t.after(() => execution.deregister());
   let atoms = "5000000000000";
@@ -75,17 +75,15 @@ test("confirmed contributions toast once with or without a receipt sheet", async
     globalThis.__contributionExecution = () => { calls++; return pending.promise; };
     const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
     await act(async () => { setInputValue(amount, "1000"); amount.dispatchEvent(testEvent("input")); });
-    // The Blast button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
+    // The buy button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
     // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
       const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]');
-      return button && !isOff(button) && button.textContent!.startsWith("Blast ") && button;
-    }, "an enabled Blast button");
+      return button && !isOff(button) && button.textContent!.startsWith("Buy allocation") && button;
+    }, "an enabled buy button");
     await act(async () => { buy.click(); buy.click(); });
     await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");
     assert.equal(calls, 1, "two presses in one tick sign once");
-    assert.equal(container.querySelector("[data-contribution-receipt]"), null);
-    assert.match(container.textContent!, /Confirm in your wallet/);
     return pending;
   };
   const sent = (last: string): Extract<CommitResult, { status: "sent" }> => ({ status: "sent", digest: `4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLK${last}`, amount: "1000000000001", registered: true, why: null });
@@ -106,51 +104,44 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   const revisionBeforeConfirm = walletBalanceRevision(client);
   await act(async () => { pending.resolve(sent("i")); });
   assert.equal(walletBalanceRevision(client), revisionBeforeConfirm + 1, "one confirmation triggers one balance invalidation");
-  const receipt = container.querySelector("[data-contribution-receipt]")!;
-  assert.ok(receipt, "success replaces the form in the existing dialog");
-  assert.match(receipt.textContent!, /You’re in!.*1,000.000000001 TSUI.*ALON.*confirmed/s);
-  const explorerLink = receipt.querySelector<HTMLAnchorElement>('a[target="_blank"]');
-  assert.equal(explorerLink?.href, "https://suiscan.xyz/mainnet/tx/" + sent("i").digest);
-  assert.equal(explorerLink?.textContent, "View transaction");
-  assert.equal(receipt.querySelector<HTMLAnchorElement>("a")?.getAttribute("href"), `/presale/${ALON_ID}`);
-  assert.equal(sonner.getHistory().length, before + 1, "the open receipt sheet also gets a toast");
+  const leaving = container.querySelector<HTMLElement>('[role="dialog"]')!;
+  assert.equal(leaving.getAttribute("aria-modal"), null, "the window is on its way out");
+  // The balance behind it moves while it leaves: the form keeps the words it was sent with.
+  atoms = "0";
+  await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
+  assert.doesNotMatch(leaving.textContent!, /Add TSUI|Not enough|Couldn’t/, "no refusal flashes on a window that is leaving");
+  assert.equal(leaving.querySelector('[role="alert"]'), null);
+  atoms = "5000000000000";
+  await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
+  assert.equal(sonner.getHistory().length, before + 1, "the corner message tells it, once");
   assert.equal(refreshes, 1);
-  assert.equal(dom.document.activeElement?.textContent, "Done");
-  assert.equal(receipt.querySelectorAll('[role="status"]').length, 1);
-  await act(async () => { await client.invalidateQueries(); });
-  assert.ok(container.querySelector("[data-contribution-receipt]"), "refresh does not remove the receipt");
-  await act(async () => { dom.document.dispatchEvent(testEvent("keydown", { key: "Escape" })); });
   await act(async () => motion.finishAll());
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
-  assert.equal(dom.document.activeElement === opener, true, "Escape returns focus to the opener");
+  assert.equal(container.querySelector('[role="dialog"]'), null);
+  assert.equal(dom.document.activeElement === opener, true, "focus goes back to the opener");
 
   await open(); pending = await begin();
   await act(async () => { dom.document.dispatchEvent(testEvent("keydown", { key: "Escape" })); });
   await act(async () => motion.finishAll());
   await act(async () => { pending.resolve(sent("j")); });
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
-  assert.equal(sonner.getHistory().length, before + 2, "dismissed pending purchase toasts exactly once");
+  assert.equal(sonner.getHistory().length, before + 2, "a purchase whose window was closed before it landed is told exactly once");
 
   await open(); pending = await begin();
   await act(async () => { host.overlays.openCommitTo?.(ALON_ID, null); });
   await act(async () => { pending.resolve(sent("k")); });
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null, "same-sale reopening is a new dialog");
-  assert.ok(container.querySelector('input[inputmode="decimal"]'), "old success leaves the new form open");
+  assert.ok(container.querySelector('input[inputmode="decimal"]'), "a window opened since then is another one, and stays");
   assert.equal(sonner.getHistory().length, before + 3);
   await act(async () => { host.overlays.openCommitTo?.(ALON_ID, null); });
   pending = await begin();
   await act(async () => { pending.resolve(sent("k")); });
   assert.equal(sonner.getHistory().length, before + 3, "the same confirmed digest cannot notify twice");
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
 
   pending = await begin();
   await act(async () => { pending.resolve({ status: "refused", message: "Signing cancelled." }); });
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
   assert.match(container.textContent!, /Signing cancelled/);
   pending = await begin();
   await act(async () => { pending.resolve({ status: "failed", message: "Transaction failed on chain.", digest: sent("m").digest }); });
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
   assert.match(container.textContent!, /Transaction failed on chain/);
+  assert.equal(container.querySelector('[role="dialog"]')?.getAttribute("aria-modal"), "true", "a commitment that failed keeps its window open");
   assert.equal(sonner.getHistory().length, before + 3);
   pending = await begin();
   await act(async () => root.unmount());

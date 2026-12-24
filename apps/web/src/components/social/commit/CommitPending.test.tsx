@@ -106,7 +106,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   assert.match(pending.textContent!, /could not confirm.*Check .* on Sui before blasting again/);
   assert.match(pending.textContent!, new RegExp(provider.intents[0]!.digest));
   assert.equal(container.querySelector('[data-kind="commit"] [role="alert"]'), null);
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
+  assert.equal(container.querySelector('[role="dialog"]')?.getAttribute("aria-modal"), "true", "a commitment that is not confirmed keeps the window open");
   assert.equal(provider.counts.executes, 1, "time and rerender never submit");
   assert.equal(isOff(submit()), false, "pending information does not permanently lock explicit actions");
 
@@ -115,14 +115,13 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 2, "a later explicit contribution executes");
   await act(async () => provider.finish());
-  await waitFor(() => container.querySelector("[data-contribution-receipt]"), "only confirmed execution shows a receipt");
+  await waitFor(() => container.querySelector('[role="dialog"]')?.getAttribute("aria-modal") !== "true", "only a confirmed commitment closes the window");
   assert.equal(provider.counts.executes, 2);
   assert.deepEqual(builds[1], {
     presale_id: provider.detail.presale.presale_id,
     pay_with: "QUOTE",
     amount: "50000000",
   });
-  assert.match(container.querySelector("[data-contribution-receipt]")!.textContent!, /50 USDC/);
 });
 
 test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms once and keeps an unknown outcome separate from cancellation", async (t) => {

@@ -443,7 +443,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   return {
     id,
     amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} purchase={false} inField {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
+      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,

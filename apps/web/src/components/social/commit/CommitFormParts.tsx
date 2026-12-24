@@ -1,122 +1,91 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
-import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { TradeBalance, TradeCoin } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { AmountField, AmountOutput } from "#web/components/blast-ui/kit/Field.tsx";
+import { FormSection, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
 
-import { CoinIdentity } from "../coins/CoinIdentity.tsx";
+import { CoinChip } from "../coins/CoinChip.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
-import { routedPayment, saleQuoteCoin } from "./commit-payment.ts";
-import { paymentStatusMessage } from "./payment-status.ts";
+import { BUY_VERB } from "./commit-button.ts";
+import { saleQuoteCoin } from "./commit-payment.ts";
+import { SaleRaiseLoading } from "./SaleRaise.tsx";
 import styles from "./commit.module.css";
 
 /*
- * The parts of the presale form that need no read of the sale. The form (`CommitPanel`) and the wait before it
- * (`CommitFormLoading`) both draw them, so the form is as tall while it loads as it is once it is ready.
+ * What the presale form (`CommitPanel`) and the wait before it (`CommitFormLoading`) both draw, so the form is as tall
+ * while its sale is read as it is once it is ready.
  */
 
-const NOT_YET = "—";
+type Dock = NonNullable<ComponentProps<typeof TransactionForm>["dock"]>;
 
-/** The line under the presale form's main button. */
-export function CommitLock() {
-  return <p className={styles.commitTerms}>Locked until close. Unallocated payment refunded; full refund if the target is missed.</p>;
+/** Where the form stands: the sheet over a post, the coin window, the presale's own page, or a window that scrolls by itself and brings its own dock. Its rows are the same in all of them. */
+export type CommitPlace = "sheet" | "window" | "page" | Readonly<{ dock: Dock }>;
+
+/** Its frame. The window scrolls the form behind its button; a sheet does that itself. */
+export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window);
+
+/** Where the button stands: in reach on the bottom edge of what scrolls. On a page it ends the form. */
+export function commitDock(place: CommitPlace): Dock | undefined {
+  if (typeof place === "object") return place.dock;
+  if (place === "sheet") return (end) => <SheetDock>{end}</SheetDock>;
+  if (place === "window") return (end) => <div className={styles.windowDock}>{end}</div>;
+  return undefined;
 }
 
-/** What the amount would buy, and the terms it goes in on. Without an amount every figure waits for one. */
-export function CommitEstimate({ purchase, tokens = null, allocation = null }: Readonly<{ purchase: boolean; tokens?: string | null; allocation?: string | null }>) {
-  return <div className={purchase ? styles.allocation : undefined}>
-    {purchase ? <div className={styles.allocationHeading} aria-live="polite">
-      <span>Estimated allocation</span>
-      <b className={styles.estimate}>{tokens ?? NOT_YET}</b>
-      <small>{allocation === null ? "Enter an amount to see your estimate" : "If the presale closed now"}</small>
-    </div> : null}
-    <dl className={styles.terms}>
-      {!purchase ? <div><dt>Estimated tokens <small>if closed now</small></dt><dd className={styles.num}>{tokens ?? NOT_YET}</dd></div> : null}
-      <div><dt>{purchase ? "Payment allocated" : "Allocation"}</dt><dd>{allocation ?? NOT_YET}</dd></div>
-      <div><dt>Tokens unlock</dt><dd>At launch, no lockup</dd></div>
-    </dl>
-  </div>;
+/** The dollars of an amount, or a blank line as tall. */
+export function DollarLine({ usd }: Readonly<{ usd: string | null }>) {
+  return usd === null ? <span aria-hidden="true">{"\u00a0"}</span> : <span>{usd}</span>;
 }
 
-/** The swap a payment in another coin goes through. It opens under the terms, once there is a quote to show. */
-export function RouteDetails({ rows = [] }: Readonly<{ rows?: readonly (readonly string[])[] }>) {
-  return <details className={styles.disclosure}>
-    <DisclosureSummary>Swap route, fees and minimum</DisclosureSummary>
-    {rows.length > 0
-      ? <dl className={styles.terms}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      : <p className={styles.context}>Shown here once your amount has a quote.</p>}
-  </details>;
+type SaleCoinMark = ComponentProps<typeof TradeCoin>["coin"];
+
+/** What the amount buys at the raise as it stands. */
+export function AllocationOutput({ tokens, coin, onChangeCoin }: Readonly<{ tokens: string | null; coin?: SaleCoinMark; onChangeCoin?: () => void }>) {
+  return <AmountOutput fit label="You get" sub={<span>If it closed now</span>} trailing={coin ? <BoughtCoin coin={coin} onChange={onChangeCoin} /> : null} value={tokens === null ? "0" : `≈ ${tokens}`} zero={tokens === null} />;
 }
 
-/** What opens under the terms: how a presale works (in the Buy sheet), and the thesis. */
-export function CommitExtras({ purchase, presaleId, onDetails, thesisError = null, children }: Readonly<{
-  purchase: boolean;
-  presaleId: string;
-  onDetails?: () => void;
-  /** What holds the button back in the thesis: it opens to show it. */
-  thesisError?: string | null;
-  children?: ReactNode;
-}>) {
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (thesisError && disclosure.current) disclosure.current.open = true; }, [thesisError]);
-  return <>
-    {purchase ? <>
-      <details className={styles.disclosure}>
-        <DisclosureSummary>How this presale works</DisclosureSummary>
-        <p className={styles.context}>Allocation is set at close. Unused payment is refunded; a full refund is available if the target is missed. Claim tokens at launch, with no lockup.</p>
-      </details>
-      <Link className={styles.detailsLink} href={`/presale/${presaleId}`} onClick={onDetails} prefetch={false}>Presale details <span aria-hidden="true">→</span></Link>
-    </> : null}
-    <details className={clsx(styles.disclosure, styles.optional)} ref={disclosure}>
-      <DisclosureSummary>Add a thesis <span>Optional</span></DisclosureSummary>
-      {children}
-    </details>
-  </>;
+function BoughtCoin({ coin, onChange }: Readonly<{ coin: SaleCoinMark; onChange?: () => void }>) {
+  return onChange ? <CoinChip aria-haspopup="dialog" aria-label={`Receive ${coin.symbol}. Change coin`} coin={coin} onClick={onChange} /> : <TradeCoin coin={coin} />;
 }
+
+const UNREAD = ["Filled now", "Locked", "Tokens unlock", "If target missed", "Network fee"].map((label) => ({ label, value: null }));
+const nothing = () => undefined;
 
 /** The form while the sale is read: the same rows in the same places, off, with its button saying what it waits for. */
-export function CommitFormLoading({ presaleId, quoteCoin = "COIN", quoteType, payCoin, purchase = false }: Readonly<{
-  presaleId: string;
+export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin, place = "page", onChangeCoin }: Readonly<{
+  /** The sale's own coin, where it is known before the sale is read. */
+  coin?: SaleCoinMark;
   quoteCoin?: string;
   quoteType?: string;
   /** The coin the form will open on; by default the sale's own. */
   payCoin?: WalletCoinView;
-  purchase?: boolean;
-}>) {
+  place?: CommitPlace;
+  onChangeCoin?: () => void;
+}>): ReactNode {
   const { signedIn, sessionPending } = useSocialViewer();
-  const member = signedIn || sessionPending;
-  const sale = { quoteCoin, quoteType };
-  const coin = payCoin ?? saleQuoteCoin(sale);
-  const routed = routedPayment(sale, coin);
-  const footer = <>
-    <MainAction onPress={() => undefined} verb={purchase ? "Buy allocation" : "Blast"} waiting="Loading presale terms" />
-    <CommitLock />
-  </>;
-  return <div className={clsx(styles.panel, purchase && styles.purchase)}>
-    <div aria-hidden="true" className={purchase ? styles.purchaseBody : styles.panel} inert>
-      <div className={styles.amt}>
-        <div className={styles.amtTop}>
-          <span>You pay</span>
-          {member ? <span><SkeletonLine label="Loading balance" status={false} /></span> : null}
-        </div>
-        <div className={styles.amtRow}>
-          <FieldBoxInput className={styles.amtInput} line placeholder="0" readOnly value="" />
-          <DisclosureButton className={purchase ? styles.currencyChoice : styles.paymentCoin}><CoinIdentity coin={coin} showName={false} /></DisclosureButton>
-        </div>
-        <div className={styles.amtFoot}><span data-routed={routed || undefined} /><AmountPresets disabled /></div>
-      </div>
-      {routed ? <p className={styles.note}>{paymentStatusMessage("idle", coin.symbol, quoteCoin)}</p> : null}
-      <CommitEstimate purchase={purchase} />
-      {routed ? <RouteDetails /> : null}
-      <CommitExtras presaleId={presaleId} purchase={purchase} />
-    </div>
-    {purchase ? <div className={styles.purchaseFooter}>{footer}</div> : footer}
+  const id = useId();
+  return <div className={panelClass(place)}>
+    {place === "page" ? null : <SaleRaiseLoading />}
+    <TransactionForm
+      action={{ verb: BUY_VERB, onPress: nothing, waiting: "Loading presale terms" }}
+      aria-label={BUY_VERB}
+      details={[]}
+      dock={commitDock(place)}
+      facts={UNREAD}
+      inputs={<>
+        <AmountField id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
+          top={<TradeBalance pending={signedIn || sessionPending === true} />} trailing={<CoinChip coin={payCoin ?? saleQuoteCoin({ quoteCoin, quoteType })} disabled />} value="" />
+        <AllocationOutput coin={coin} onChangeCoin={onChangeCoin} tokens={null} />
+      </>}
+      locked
+      settings={<FormSection id={`${id}-thesis`} label="Thesis" onToggle={nothing} open={false} value="Optional">{null}</FormSection>}
+      waiting
+    />
   </div>;
 }

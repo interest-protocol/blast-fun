@@ -20,13 +20,15 @@ const { CommitPanel } = await import("./CommitPanel");
 const sale = commitSaleOf(ALON_READ, { suiUsd: null })!;
 const usdc = FIXTURE_COINS[0]!;
 const wallet = installWalletReads([TSUI, usdc]);
+/** The percents under the amount: 25%, 50%, 75%, Max. */
+const PRESETS = '[aria-label="Amount presets"] button';
 /** The form's main button. */
 const goOf = (container: Element) => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
 const props: CommitPanelProps = {
-  sale, viewer: { usdc: 0, sui: 0, suiUsd: null, committed: 0, allowlist: null, quoteCoin: "TSUI", quoteBalance: 50 },
+  detail: ALON_READ, sale, viewer: { usdc: 0, sui: 0, suiUsd: null, committed: 0, allowlist: null, quoteCoin: "TSUI", quoteBalance: 50 },
   walletCoins: [TSUI], walletAddress: WALLET_ADDRESS, blockers: [], nowMs: ALON_NOW,
-  onBlast: async () => assert.fail("preview interactions must not submit"), onDeposit: () => assert.fail("preview must not deposit"), inline: true,
+  onBlast: async () => assert.fail("preview interactions must not submit"), onDeposit: () => assert.fail("preview must not deposit"), place: "page",
 };
 
 test("presale payments can select each zero-balance preferred coin without enabling purchase", async (t) => {
@@ -35,7 +37,7 @@ test("presale payments can select each zero-balance preferred coin without enabl
   wallet.state.coins = publicPreferredCoins();
   t.after(async () => { wallet.state.coins = [TSUI, usdc]; await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={publicPreferredCoins()} purchase /></SocialViewerProvider>)));
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={publicPreferredCoins()} /></SocialViewerProvider>)));
   for (const coin of publicPreferredCoins()) {
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"][aria-label^="Pay with"]')!.click());
     const row = [...dom.document.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("b")?.textContent === coin.symbol);
@@ -57,59 +59,50 @@ test("wallet setup guidance requires a settled signed-in session without hiding 
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const render = async (signedIn: boolean, sessionPending = false, blockers: CommitPanelProps["blockers"] = ["wallet_missing"]) => { await act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} blockers={blockers} purchase /></SocialViewerProvider>))); await settle(); };
+    <SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} blockers={blockers} /></SocialViewerProvider>))); await settle(); };
   const primary = () => goOf(container);
   const amount = () => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await render(false);
   assert.equal(amount().value, "10");
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
-  assert.equal(primary().textContent, "Sign in");
+  const said = () => primary().textContent;
+  assert.equal(said(), "Sign in");
   assert.equal(isOff(primary()), false);
   assert.equal(amount().getAttribute("aria-describedby"), null);
-  await render(false, true);
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
-  assert.ok(isOff(primary()));
-  await render(true, true);
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
-  assert.ok(isOff(primary()));
+  for (const signedIn of [false, true]) {
+    await render(signedIn, true);
+    assert.doesNotMatch(container.textContent!, /Setting up your wallet/);
+    assert.ok(isOff(primary()));
+  }
   await render(true);
-  assert.match(container.textContent!, /wallet is still being set up/);
+  assert.match(container.textContent!, /Setting up your wallet/);
   assert.ok(isOff(primary()));
-  const note = container.querySelector(".note")!;
-  assert.equal(amount().getAttribute("aria-describedby"), note.id);
-  await render(false);
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
-  assert.equal(amount().getAttribute("aria-describedby"), null);
-  await render(false, false, ["wallet_missing", "allowlist_unavailable"]);
-  assert.match(container.textContent!, /allowlist could not be read/);
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
-  await render(false, false, ["presale_not_deployed", "wallet_missing"]);
-  assert.match(container.textContent!, /sale contract is live/);
+  await render(true, false, ["wallet_missing", "allowlist_unavailable"]);
+  assert.equal(said(), "Setting up your wallet…", "the wallet comes first: its allowlist place is read with it");
+  await render(true, false, ["presale_not_deployed", "wallet_missing"]);
+  assert.equal(said(), "Not open yet");
   await render(true, false, []);
-  assert.doesNotMatch(container.textContent!, /wallet is still being set up/);
   assert.equal(isOff(primary()), false);
 });
 
-test("featured purchase uses the existing allocation and commit checks with terms still accessible", async (t) => {
+test("the terms are rows on screen before anything is typed, and the button holds the sale's limits", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   let submitted: Parameters<CommitPanelProps["onBlast"]>[0] | undefined;
   await act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} purchase onBlast={async (input) => { submitted = input; return { ok: true }; }} /></SocialViewerProvider>)));
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} onBlast={async (input) => { submitted = input; return { ok: true }; }} /></SocialViewerProvider>)));
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   const action = goOf(container);
   assert.equal(amount.value, "");
   assert.equal(action.textContent, "Enter an amount");
   assert.ok(isOff(action));
-  assert.match(container.textContent!, /Estimated allocation.*How this presale works.*Presale details.*Add a thesis/s);
-  assert.match(container.textContent!, /Locked until close\. Unallocated payment refunded; full refund if the target is missed/);
+  assert.match(container.textContent!, /You pay.*You get.*Thesis.*Filled now.*Locked.*Tokens unlock.*If target missedFull refund.*Network fee.*Details/s);
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.match(action.textContent!, /^Minimum is /, "the existing minimum still applies");
   assert.ok(isOff(action));
   await act(async () => { setInputValue(amount, "25"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await waitFor(() => !isOff(action), "a ready button");
-  assert.match(container.textContent!, /≈.*ALON/);
+  assert.match(container.textContent!, /≈/);
   await act(async () => action.click());
   assert.equal(submitted?.quoteAtoms, "25000000000");
   assert.equal(submitted?.payWith, "TSUI");
@@ -178,9 +171,7 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.equal(badge?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(badge?.closest(".amtRow")?.querySelector("input")?.id, container.querySelector("label")?.htmlFor);
   assert.doesNotMatch(container.textContent!, /Paid in|swap route|This presale accepts|Pay directly/);
-  assert.equal(container.querySelector("details")?.open, false, "the optional message starts collapsed");
-  assert.match(container.textContent!, /Locked until close/);
-  assert.doesNotMatch(container.textContent!, /Your share of the raise/);
+  assert.equal(container.querySelector("textarea")?.closest("[inert], [hidden]") !== null, true, "the optional thesis starts closed");
   await render({ walletCoins: [TSUI, usdc] });
   const selector = container.querySelector<HTMLButtonElement>('button[aria-label="Pay with TSUI"]')!;
   assert.ok(selector && !selector.disabled);
@@ -190,7 +181,7 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.doesNotMatch(container.textContent!, /This presale accepts|check a swap route/);
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => { setInputValue(amount, "60"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
-  assert.match(container.textContent!, /Choose another coin or add TSUI\./);
+  await waitFor(() => goOf(container).textContent === "Add TSUI", "a known shortfall leads to a deposit");
   await act(async () => { setInputValue(amount, ""); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   for (const unavailable of [{ ...usdc, metadataAvailable: false }, { ...usdc, atoms: 0n }]) {
     await render({ walletCoins: [TSUI, unavailable] });
@@ -200,15 +191,12 @@ test("every payment selector opens the shared modal and remains honest about una
   await render({ walletCoins: [TSUI, { ...usdc, metadataAvailable: false }] });
   assert.ok(container.querySelector('button[aria-label="Pay with TSUI"][aria-haspopup="dialog"]'));
   await render({ walletCoinsState: "loading" });
-  assert.match(container.querySelector('.amtTop [role="status"]')?.textContent ?? "", /Loading coins/);
+  assert.doesNotMatch(container.querySelector(".balance")?.textContent ?? "", /\d/, "no figure before the wallet is read");
   await render({ walletCoinsState: "unavailable" });
-  assert.match(container.querySelector('.amtTop [role="status"]')?.textContent ?? "", /Coins unavailable\. Refresh\./);
+  assert.match(container.textContent!, /Balance didn’t load/);
   assert.doesNotMatch(container.textContent!, /swap route/);
   await render({ active: false });
   assert.ok(isOff(goOf(container)), "a dismissing modal cannot submit");
-  await render({ purchase: true });
-  assert.equal(container.querySelector("select"), null, "inline Buy uses the same single-coin control");
-  assert.doesNotMatch(container.textContent!, /You’re buying an allocation/);
 });
 
 test("the presets are 25%, 50%, 75% and Max of the balance, and Max stops at what the wallet may still commit", async (t) => {
@@ -219,7 +207,7 @@ test("the presets are 25%, 50%, 75% and Max of the balance, and Max stops at wha
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} sale={{ ...sale, walletCap: 30 }} viewer={{ ...props.viewer, committed: 10 }} /></SocialViewerProvider>)));
   await settle();
   const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  const preset = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.presets button')].find(button => button.textContent === label)!;
+  const preset = (label: string) => [...container.querySelectorAll<HTMLButtonElement>(PRESETS)].find(button => button.textContent === label)!;
   await act(async () => preset("50%").click());
   assert.equal(input.value, "25", "half of the 50 TSUI balance");
   assert.equal(preset("50%").getAttribute("aria-pressed"), "true");
@@ -240,11 +228,11 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   const primary = () => goOf(container);
   const type = (value: string) => act(async () => { setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(input.value, ""); assert.ok(isOff(primary()));
-  const presets = [...container.querySelectorAll<HTMLButtonElement>('.presets button')];
+  const presets = [...container.querySelectorAll<HTMLButtonElement>(PRESETS)];
   assert.deepEqual(presets.map(preset => preset.textContent), ["25%", "50%", "75%", "Max", "Edit"], "the trade tickets' presets, of the balance");
   await type("10");
   assert.equal(input.value, "10"); assert.equal(isOff(primary()), false);
-  assert.match(container.textContent!, /≈ 90,000 ALON/);
+  assert.match(container.textContent!, /≈ 90,000/);
   await act(async () => presets[3]!.click());
   assert.equal(input.value, "50");
   await type("10.0000000019");
@@ -326,21 +314,20 @@ test("Max pays the exact spendable SUI for the current fee mode and requires sig
   assert.equal(goOf(container).textContent, "Add SUI");
 });
 
-test("an invalid restored message opens its field, and the button leads to it", async (t) => {
+test("an invalid restored thesis is said on its line and on the button, which leads to it", async (t) => {
   const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} purchase draft={{coinType: TSUI.coinType, amount: "10", why: "https://example.com"}} /></SocialViewerProvider>)));
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{coinType: TSUI.coinType, amount: "10", why: "https://example.com"}} /></SocialViewerProvider>)));
   const message = container.querySelector<HTMLTextAreaElement>("textarea")!;
-  const disclosure = message.closest("details")!;
-  assert.equal(disclosure.open, true);
-  assert.equal(message.getAttribute("aria-invalid"), "true");
+  const thesis = [...container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((each) => each.textContent?.includes("Thesis"))!;
+  assert.match(thesis.textContent!, /Check thesis/, "the closed line says what is wrong with it");
+  assert.equal(thesis.getAttribute("aria-expanded"), "false");
   await waitFor(() => goOf(container).textContent === "Fix your thesis", "the reason on the button");
   assert.ok(isOff(goOf(container)));
-  disclosure.open = false;
   await act(async () => goOf(container).click());
-  assert.equal(disclosure.open, true);
+  assert.equal(thesis.getAttribute("aria-expanded"), "true");
   assert.equal(dom.document.activeElement?.id, message.id);
 });
 
@@ -377,23 +364,20 @@ test("balance stays compact without a disclosure and preserves the payment curre
   const heldNow = async (held: typeof TSUI[]) => { wallet.state.coins = held; await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); await settle(); };
   t.after(() => { wallet.state.coins = [TSUI, usdc]; });
   wallet.state.coins = [{ ...TSUI, atoms }];
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms }]} purchase /></SocialViewerProvider>)));
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms }]} /></SocialViewerProvider>)));
   await settle();
   const disclosure = container.querySelector(".balance")!;
   assert.match(disclosure.textContent!, /Balance ≈ 123,456,789\.1234 TSUI/);
   assert.equal(disclosure.tagName, "SPAN");
   assert.doesNotMatch(disclosure.textContent!, /Exact balance/);
   assert.doesNotMatch(disclosure.textContent!, /\$/);
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms: 1n }]} purchase /></SocialViewerProvider>)));
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms: 1n }]} /></SocialViewerProvider>)));
   await heldNow([{ ...TSUI, atoms: 1n }]);
   assert.match(container.querySelector(".balance")!.textContent!, /Balance <0\.0001 TSUI/);
   assert.doesNotMatch(container.querySelector(".balance")!.textContent!, /Exact balance/);
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[TSUI]} purchase /></SocialViewerProvider>)));
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[TSUI]} /></SocialViewerProvider>)));
   await heldNow([TSUI]);
-  const consequence = [...container.querySelectorAll("p")].find((item) => item.textContent?.includes("Unallocated payment refunded"));
-  assert.ok(consequence);
-  assert.ok(consequence.closest("details") === null, "allocation consequences stay outside collapsed estimates");
-  assert.equal(container.textContent!.match(/Unallocated payment/gi)?.length, 1, "refund timing has one reading path");
+  assert.equal(container.textContent!.match(/Full refund/g)?.length, 1, "the refund is said once");
 });
 
 test("#1012: a fresh commit box starts empty, holds exactly what is typed, and never refills itself", async (t) => {
@@ -401,7 +385,7 @@ test("#1012: a fresh commit box starts empty, holds exactly what is typed, and n
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const render = (quoteUsd: number | null) => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} inline={false} viewer={{ ...props.viewer, quoteBalance: 5_000, quoteUsd }} /></SocialViewerProvider>)));
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} place="sheet" viewer={{ ...props.viewer, quoteBalance: 5_000, quoteUsd }} /></SocialViewerProvider>)));
   const amount = () => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   const type = (value: string) => act(async () => { setInputValue(amount(), value); amount().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await render(null);

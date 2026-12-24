@@ -47,7 +47,7 @@
 }
 
 /* The button stays in view while the form scrolls behind it on a short window. */
-.form { flex: none; }
+.form { flex: none; outline: none; }
 .dock {
   position: sticky;
   z-index: 2;

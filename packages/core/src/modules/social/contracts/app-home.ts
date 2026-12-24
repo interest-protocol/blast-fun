@@ -224,6 +224,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
+  allowlisted: z.boolean().optional().describe("A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers."),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
   creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),

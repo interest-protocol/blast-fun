@@ -2,8 +2,7 @@ import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 
 import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qm, qs, qty, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
-import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
+import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -287,28 +286,12 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
-export type SaleFact = Readonly<{ label: string; value: string; note: string | null }>;
-
-function buyerVestingFact(buyer: NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]): SaleFact {
-  if (buyer === undefined) return { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" };
-  if (buyer === null) return { label: "Buyer vesting", value: "None", note: "full allocation at claim" };
-  return { label: "Buyer vesting", value: `Over ${vestingDurationText(Number(buyer.duration_ms))}`, note: `From your claim${buyer.cliff_ms !== "0" ? ` · ${vestingDurationText(Number(buyer.cliff_ms))} cliff` : ""}` };
-}
-
-/**
- * The three fact tiles of §11: backers' entry market cap, the launch market
- * cap, then buyer vesting. Market caps, never per-token prices (owner ruling,
- * 2026-12-17: those numbers are too small to grasp).
- */
-export function saleFacts(detail: CommitSaleRead): readonly SaleFact[] {
-  const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
-  const entry = saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null);
-  const launch = saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null);
-  return [
-    { label: "Backers’ entry MCap", value: entry ?? "—", note: supply === null ? null : `${qty(supply)} supply` },
-    { label: "Launch MCap", value: launch ?? "—", note: "at the pool’s opening price" },
-    buyerVestingFact(detail.terms?.buyer_vesting),
-  ];
+/** What the whole coin is worth at the backers' price, and at the price its pool opens with. */
+export function saleMcaps(detail: CommitSaleRead): Readonly<{ entry: string | null; launch: string | null }> {
+  return {
+    entry: saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null),
+    launch: saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null),
+  };
 }
 
 /** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */

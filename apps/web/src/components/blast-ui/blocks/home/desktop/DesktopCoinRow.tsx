@@ -1,5 +1,6 @@
 "use client";
 
+import { ProgressBar } from "../../../ProgressBar.tsx";
 import { SkeletonLine } from "../../../Skeleton.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -199,6 +200,7 @@ function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holder
   const holders = !coin.presale || coin.holders != null || activity?.largest || dev;
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
+    {coin.presale && <PresaleDetails presale={coin.presale} progress={coin.progress} />}
     <TradingDetails coin={coin} />
     {holders && <section id={holderId} className={styles.details}>
       <h3><PeopleIcon />Holder snapshot</h3>
@@ -207,6 +209,19 @@ function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holder
       {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
     </section>}
   </>;
+}
+
+/** A coin still raising has no market to read, so its card shows the raise: how far it is, how long is left, who is in and who can join. */
+function PresaleDetails({ presale: { raised, target, backers, clock, allowlisted }, progress }: Readonly<{ presale: NonNullable<DesktopCoin["presale"]>; progress: DesktopCoin["progress"] }>) {
+  return <section className={styles.details}>
+    <h3><ScheduleIcon name="next" />Presale</h3>
+    {progress != null && <ProgressBar pct={progress} small />}
+    <div>Raised<b>{raised}{progress != null && ` · ${Math.floor(progress)}%`}</b></div>
+    <div>Target<b>{target}</b></div>
+    <div>Status<b>{clock}</b></div>
+    <div>Backers<b>{backers.toLocaleString("en-US")}</b></div>
+    {allowlisted !== undefined && <div>Open to<b>{allowlisted ? "Allowlist" : "Anyone"}</b></div>}
+  </section>;
 }
 
 function tradingFigures(activity: DesktopCoin["activity"]) {

@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { installTestDom, isOff, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
-import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
+import { KAI, STORY_NOW, TIDE, tideFacts } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
 import { ACCESS_TOKEN, WALLET_ADDRESS, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
@@ -49,7 +49,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; });
   const render = (address: string | null, walletCoinsState: "loading" | "ready" = "ready") => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
-    <CommitPanel sale={TIDE} viewer={{ ...KAI, usdc: 0 }} walletCoins={[WAL]} walletCoinsState={walletCoinsState} walletAddress={address} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("a routed purchase must not open a deposit")} inline />
+    <CommitPanel detail={tideFacts().detail} sale={TIDE} viewer={{ ...KAI, usdc: 0 }} walletCoins={[WAL]} walletCoinsState={walletCoinsState} walletAddress={address} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("a routed purchase must not open a deposit")} place="page" />
   </SocialViewerProvider>)));
   await render(WALLET_ADDRESS);
   const field = () => container.querySelector<HTMLInputElement>("input")!;
@@ -83,10 +83,10 @@ test("a route shows the estimate and the swap action, and never says there is no
   await panel.type("6");
   assert.doesNotMatch(panel.text(), /No route/, "typing alone is not a refusal");
   assert.match(panel.text(), /Finding a route/);
-  await waitFor(() => panel.buy().textContent === "Swap & contribute" && !isOff(panel.buy()), "the route answered");
-  assert.match(panel.text(), /You contribute/);
+  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the route answered");
+  assert.match(panel.text(), /You commit at least/);
   assert.deepEqual(panel.marked(), [null, null]);
-  assert.equal(panel.buy().textContent, "Swap & contribute");
+  assert.equal(panel.buy().textContent, "Buy allocation · 6 WAL");
   assert.equal(isOff(panel.buy()), false);
   assert.doesNotMatch(panel.text(), /No route/, "a valid route never says there is no route");
   await panel.press();
@@ -105,14 +105,14 @@ for (const [name, change] of [["no amount", { amount_in: null }], ["another amou
     // Well before the panel's own refresh asks, 18 seconds in.
     await waitFor(() => panel.asked.length > before, "the press asks again", 5_000);
     assert.deepEqual(panel.sent, []);
-    assert.doesNotMatch(panel.text(), /You contribute/);
+    assert.doesNotMatch(panel.text(), /You commit at least/);
   });
 }
 
 test("only a confirmed no-route answer says there is no route", async (t) => {
   const panel = await mount(t, (request) => Response.json(fixtureQuote(request, [WAL], { quote: "unavailable", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now())));
   await panel.type("6");
-  await waitFor(() => /No route from WAL to USDC/.test(panel.text()), "the quote service said there is no route");
+  await waitFor(() => /No route\. Try another coin/.test(panel.text()), "the quote service said there is no route");
   await panel.press();
   assert.deepEqual(panel.sent, []);
   assert.ok(dom.document.activeElement === panel.field(), "the press leads to the amount");
@@ -127,17 +127,17 @@ test("a timeout or an error is retryable and never claims there is no route", as
   assert.ok(isOff(panel.buy()));
   healthy = true;
   await act(async () => panel.buy().click());
-  await waitFor(() => panel.buy().textContent === "Swap & contribute" && !isOff(panel.buy()), "the retry found the route");
+  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the retry found the route");
   assert.equal(isOff(panel.buy()), false);
 });
 
 test("a route with too little balance keeps the quote and says so on the button", async (t) => {
   const panel = await mount(t, ok, [{ ...WAL, atoms: 1_000_000_000n }]);
   await panel.type("25");
-  await waitFor(() => /You contribute 49.75 USDC/.test(panel.text()), "the route answered");
+  await waitFor(() => /You commit at least\D*49\.75 USDC/.test(panel.text()), "the route answered");
   assert.equal(panel.buy().textContent, "Not enough WAL");
   assert.deepEqual(panel.marked(), ["true", "down"], "the amount and the balance turn red, as when paying with the sale's own coin");
-  assert.match(panel.text(), /You contribute 49.75 USDC/, "the quote stays");
+  assert.match(panel.text(), /You commit at least\D*49\.75 USDC/, "the quote stays");
   await panel.press();
   assert.deepEqual(panel.sent, []);
   assert.ok(dom.document.activeElement === panel.field(), "the press leads to the amount");
@@ -148,7 +148,7 @@ test("paid with another coin, a pick is marked by what is paid, never by what th
   const panel = await mount(t, ok, [{ ...WAL, atoms: 99_500_000_000n }]);
   const marked = () => panel.container.querySelector('[aria-pressed="true"]')?.textContent ?? null;
   await panel.type("25");
-  await waitFor(() => /You contribute 49.75 USDC/.test(panel.text()), "the route answered");
+  await waitFor(() => /You commit at least\D*49\.75 USDC/.test(panel.text()), "the route answered");
   assert.equal(marked(), null, "49.75 is half of 99.5, but 25 is paid");
   await panel.type("49.75");
   assert.equal(marked(), "50%");
@@ -167,11 +167,11 @@ test("a late quote for an older amount never answers the newer one", async (t) =
   await panel.type("25");
   await waitFor(() => asked.includes("25000000000"), "the first amount was asked");
   await panel.type("30");
-  await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()), "the newer amount answered");
+  await waitFor(() => /You commit at least\D*59\.7 USDC/.test(panel.text()), "the newer amount answered");
   release();
   await waitFor(() => answered, "the older answer arrived");
   await flush();
-  assert.match(panel.text(), /You contribute 59.7 USDC/, "the answer for 25 was discarded");
+  assert.match(panel.text(), /You commit at least\D*59\.7 USDC/, "the answer for 25 was discarded");
   assert.doesNotMatch(panel.text(), /49.75/);
   assert.equal(isOff(panel.buy()), false);
 });
@@ -188,12 +188,12 @@ test("a press sends only the quote for what was typed, never the sale's own coin
   }
   change = {};
   await panel.type("30");
-  await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()), "the quote for 30");
+  await waitFor(() => /You commit at least\D*59\.7 USDC/.test(panel.text()), "the quote for 30");
   const later = t.mock.method(Date, "now", (now => () => now + 3_600_000)(Date.now()));
   await panel.press();
   later.mock.restore();
   assert.equal(panel.sent.length, 0, "it ran out before the press");
-  await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()) && !isOff(panel.buy()), "a fresh quote for 30");
+  await waitFor(() => /You commit at least\D*59\.7 USDC/.test(panel.text()) && !isOff(panel.buy()), "a fresh quote for 30");
   await panel.press();
   await waitFor(() => panel.sent.length === 1, "the payment");
   assert.ok(panel.sent[0]!.swapQuoteId);

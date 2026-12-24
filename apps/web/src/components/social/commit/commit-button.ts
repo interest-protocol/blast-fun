@@ -6,6 +6,8 @@ import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 import type { PaymentStatus } from "./payment-status";
 
+export const BUY_VERB = "Buy allocation";
+
 export type CommitButton = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "buys" | "asPressed" | "terms">;
 
 export type CommitButtonState = Readonly<{
@@ -16,9 +18,8 @@ export type CommitButtonState = Readonly<{
   working: string | null;
   input: CommitInput;
   refusal: CommitRefusal;
-  /** What leaves the wallet, in the sale's own coin. */
-  pay: number;
-  purchase: boolean;
+  /** What leaves the wallet, in the coin it pays with. */
+  pays: number;
   /** The swap into the sale's coin; null when the wallet pays with that coin. */
   route: PaymentStatus | null;
   paySymbol: string;
@@ -27,7 +28,7 @@ export type CommitButtonState = Readonly<{
   short: boolean;
 }>;
 
-export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" | "refreshQuote" | "focusAmount" | "pickCoin" | "openMessage", () => void>>;
+export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" | "refreshQuote" | "focusAmount" | "pickCoin" | "openMessage" | "reload", () => void>>;
 
 /** The presale form's main button: why it cannot commit yet and where a press leads, or the commitment itself. */
 export function commitButton(state: CommitButtonState, paths: CommitButtonPaths): CommitButton {
@@ -37,7 +38,7 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
   if (!state.active) return { ...base, waiting: true };
   if (session.sessionPending) return { ...base, waiting: "Restoring your session" };
   if (!session.signedIn) return base;
-  const held = closedBlock(state) ?? routeBlock(state, paths);
+  const held = closedBlock(state, paths) ?? routeBlock(state, paths);
   if (held) return { ...base, ...held };
   const wrong = amountBlock(state, paths);
   if (wrong) return { ...base, block: wrong };
@@ -50,16 +51,16 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
   return base;
 }
 
-function commitVerb({ route, purchase, pay, input }: CommitButtonState): string {
-  if (route !== null) return "Swap & contribute";
-  return purchase ? `Buy allocation · ${coinMoney(pay, input.payWith)}` : `Blast ${coinMoney(pay, input.payWith)}`;
-}
+/** "Buy allocation · 50 SUI": what the press pays, in the coin it pays with. */
+const commitVerb = ({ pays, paySymbol }: CommitButtonState) => pays > 0 ? `${BUY_VERB} · ${coinMoney(pays, paySymbol)}` : BUY_VERB;
+
+type Hold = Pick<CommitButton, "block" | "waiting" | "working">;
 
 /** What nothing in the form changes: the sale, its allowlist, the wallet's limit. */
-function closedBlock({ refusal, input }: CommitButtonState): Pick<CommitButton, "block" | "waiting"> | null {
+function closedBlock({ refusal, input }: CommitButtonState, paths: CommitButtonPaths): Hold | null {
   switch (refusal) {
     case "blocked":
-      return offBlock(input.blockers);
+      return offBlock(input.blockers, paths);
     case "closed":
       return { block: { reason: "Not taking commitments now" } };
     case "allowlist":
@@ -71,16 +72,15 @@ function closedBlock({ refusal, input }: CommitButtonState): Pick<CommitButton, 
   }
 }
 
-/** The line above says the rest (`commitOffLine`). */
-function offBlock(blockers: readonly CommitBlocker[]): Pick<CommitButton, "block" | "waiting"> {
+function offBlock(blockers: readonly CommitBlocker[], { reload }: CommitButtonPaths): Hold {
   if (blockers.includes("presale_not_deployed")) return { block: { reason: "Not open yet" } };
-  if (blockers.includes("wallet_missing")) return { waiting: "Setting up your wallet" };
-  if (blockers.includes("allowlist_unavailable")) return { block: { reason: "The allowlist didn’t load", tone: "wrong" } };
+  if (blockers.includes("wallet_missing")) return { working: "Setting up your wallet…" };
+  if (blockers.includes("allowlist_unavailable")) return { block: { reason: "Allowlist didn’t load. Reload page", fix: reload } };
   return { block: { reason: "Not available for this sale yet" } };
 }
 
-/** The swap into the sale's coin. The line above says why there is none. */
-function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmount, pickCoin, refreshQuote }: CommitButtonPaths): Pick<CommitButton, "block" | "waiting"> | null {
+/** The swap into the sale's coin. */
+function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmount, pickCoin, refreshQuote }: CommitButtonPaths): Hold | null {
   if (route === null) return null;
   // The balance does not wait for a route: a known shortfall is the first thing to fix.
   if (short) return { block: notEnough(paySymbol, focusAmount) };
@@ -93,7 +93,7 @@ function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmoun
     case "submitting":
       return { waiting: "Finding a route" };
     case "no-route":
-      return { block: { reason: "Try another coin or amount", tone: "wrong", goTo: focusAmount } };
+      return { block: { reason: "No route. Try another coin", tone: "wrong", goTo: pickCoin } };
     case "unsupported":
       return { block: { reason: "Pay with another coin", tone: "wrong", goTo: pickCoin } };
     case "insufficient-balance":

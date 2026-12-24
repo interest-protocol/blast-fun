@@ -3,7 +3,6 @@
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import Link from "next/link";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -62,13 +61,9 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
-import { useCommitKit } from "../feed-ui/shell-bridge";
-import { CommitReceipt } from "../commit/CommitReceipt";
-import type { ContributionReceipt } from "../commit/commit-receipt";
-import { InlineCommit } from "../commit/InlineCommit";
-import { CommitFormLoading } from "../commit/CommitFormParts.tsx";
+import { PresaleForm } from "../commit/PresaleForm";
+import { openPresaleOf } from "./pay-route";
 import type { CommitDraft } from "../commit/CommitPanel";
-import commitStyles from "../commit/commit.module.css";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { CoinBrowser, type CoinBrowserState, type HoldingsLoader } from "./CoinBrowser";
 import { TokenPicker } from "./TokenPicker";
@@ -249,7 +244,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     setPicked(current => [...current.filter(each => each.key !== coin.key), coin]);
     const next = pickedPair(trade.pair, side, coin.key);
     const nextTrade = { ...trade, pair: next.pair, field: next.clear ? EMPTY_TRADE_AMOUNT : trade.field };
-    if (side === "out" && coin.presale?.inPresale) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
+    if (side === "out" && openPresaleOf(coin)) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
     else back(nextTrade);
   };
   // Picker navigation unmounts the swap. Consume a dock press once across that whole trip.
@@ -276,7 +271,7 @@ function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: b
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
   const out = props.first.kind === "trade" ? props.first.out : null;
   const coins = [...(props.extraCoins ?? []), ...(props.wallet.status === "ready" ? props.wallet.coins : [])];
-  return coins.some(coin => coin.key === out && coin.presale?.inPresale === true);
+  return coins.some(coin => coin.key === out && openPresaleOf(coin) !== null);
 }
 
 /** The session key owns a single handoff. A hidden ticket drops its wallet read, not its form. */
@@ -294,18 +289,8 @@ function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSh
 }
 
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
-  const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
-  const finish = () => {
-    if (props.inline) setReceipt(null);
-    props.onClose();
-  };
-  useTradeSideRequest(() => {
-    if (props.inline) setReceipt(null);
-  });
   const { draft, resumed } = useSessionDraft(props);
-  return receipt
-    ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />
-    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
+  return <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
 }
 
 /**
@@ -319,7 +304,7 @@ function WalletFailure({ wallet, onRetry }: Readonly<{ wallet: Extract<CoinSheet
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
   if (screen.kind === "bridge" && bridgeEnabled) return styles.bridgeScreen;
-  const isSwap = screen.kind === "pickt" || (screen.kind === "trade" && !outCoin.presale?.inPresale);
+  const isSwap = screen.kind === "pickt" || (screen.kind === "trade" && !openPresaleOf(outCoin));
   return isSwap ? styles.swapDialog : undefined;
 }
 
@@ -345,8 +330,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   </ButtonBase>;
 }
 
-function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onConfirmed: (receipt: ContributionReceipt) => void }>) {
-  const commitKit = useCommitKit();
+function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const storedPins = useCoinPins();
   const [browsers, setBrowsers] = useState<Readonly<Record<string, CoinBrowserState>>>({});
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
@@ -526,12 +510,10 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 
   const tradeScreen = (): ReactNode => {
     // OA-48: named for the action that opened it (`Buy KSTL`, `Sell KSTL`, `Trade`); the flip and the picker re-name it at once.
-    if (outCoin.presale?.inPresale) return <>
-      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
-      {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
-        purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
-          draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
-        fallback={<CommitFormLoading payCoin={purchaseDrafts[outCoin.key]?.paymentCoin ?? inCoin} presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
+    const sale = openPresaleOf(outCoin);
+    if (sale) return <>
+      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy ${outCoin.symbol}`} />
+      <PresaleForm active={props.open} closes={!props.inline} coin={outCoin} draft={purchaseDrafts[outCoin.key]} onClose={props.onClose} onDraftChange={savePurchaseDraft} onPendingChange={onPendingChange} payCoin={inCoin} sale={sale} />
     </>;
     return (
       <>
@@ -600,7 +582,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       case "pickt": return tradePickerScreen(shown);
     }
   };
-  const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && outCoin.presale?.inPresale);
+  const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && openPresaleOf(outCoin) !== null);
   return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <WalletFailure wallet={props.wallet} onRetry={props.onRetry} /> : null}</div>;
 }
 

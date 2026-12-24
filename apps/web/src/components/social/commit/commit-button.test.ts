@@ -15,19 +15,19 @@ function said(input: Partial<CommitInput> = {}, state: Partial<CommitButtonState
   const calls: string[] = [];
   const path = (name: string) => () => { calls.push(name); };
   const full: CommitInput = { sale: TIDE, viewer: KAI, payWith: "USDC", typed: "50", why: "", whyError: null, blockers: [], nowMs: STORY_NOW, ...input };
-  const { verb, block, waiting, onPress } = commitButton({
-    session: SIGNED_IN, active: true, working: null, input: full, refusal: commitRefusal(full), pay: commitAmounts(full).pay, purchase: false,
+  const { verb, block, waiting, working, onPress } = commitButton({
+    session: SIGNED_IN, active: true, working: null, input: full, refusal: commitRefusal(full), pays: commitAmounts(full).pay,
     route: null, paySymbol: "USDC", balance: READY, short: false, ...state,
-  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), pickCoin: path("coins"), openMessage: path("message") });
+  }, { signIn: path("sign in"), commit: path("commit"), deposit: path("deposit"), refreshQuote: path("refresh"), focusAmount: path("amount"), pickCoin: path("coins"), openMessage: path("message"), reload: path("reload") });
   if (block) (block.fix ?? block.goTo)?.();
-  else if (!waiting) onPress();
-  return [block?.reason ?? (waiting ? `… ${waiting === true ? "" : waiting}`.trim() : verb), calls[0] ?? null];
+  else if (!waiting && !working) onPress();
+  const wait = working ?? waiting;
+  return [block?.reason ?? (wait ? `… ${wait === true ? "" : wait}`.trim() : verb), calls[0] ?? null];
 }
 
-test("a covered amount commits, in the words of its surface", () => {
-  assert.deepEqual(said(), ["Blast $50", "commit"]);
-  assert.deepEqual(said({}, { purchase: true }), ["Buy allocation · $50", "commit"]);
-  assert.deepEqual(said({}, { route: "ready", purchase: true }), ["Swap & contribute", "commit"]);
+test("a covered amount commits, and the button says what leaves the wallet in the coin it pays with", () => {
+  assert.deepEqual(said(), ["Buy allocation · $50", "commit"]);
+  assert.deepEqual(said({}, { route: "ready", pays: 12.5, paySymbol: "WAL" }), ["Buy allocation · 12.5 WAL", "commit"]);
 });
 
 test("an amount that cannot go through says why, and a press leads to the fix", () => {
@@ -44,8 +44,8 @@ test("nothing in the form helps a sale that takes no commitment, so the press le
   assert.deepEqual(said({ sale: { ...TIDE, allowlisted: true }, viewer: { ...KAI, allowlist: { on: false, cap: null } } }), ["You’re not on the allowlist", null]);
   assert.deepEqual(said({}, { refusal: "allocation_used" }), ["Wallet limit reached", null]);
   assert.deepEqual(said({ blockers: ["presale_not_deployed"] }), ["Not open yet", null]);
-  assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }), ["The allowlist didn’t load", null]);
-  assert.deepEqual(said({ blockers: ["wallet_missing"] }), ["… Setting up your wallet", null]);
+  assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }), ["Allowlist didn’t load. Reload page", "reload"]);
+  assert.deepEqual(said({ blockers: ["wallet_missing"] }), ["… Setting up your wallet…", null]);
 });
 
 test("while something is read the button waits, and a failed read is one press away", () => {
@@ -67,7 +67,7 @@ test("paying with another coin, its route is said on the button and never commit
   assert.deepEqual(route("idle"), ["Enter an amount", "amount"]);
   assert.deepEqual(route("quoting"), ["… Finding a route", null]);
   assert.deepEqual(route("quoting", true), ["Not enough WAL", "amount"], "a known shortfall does not wait for a route");
-  assert.deepEqual(route("no-route"), ["Try another coin or amount", "amount"]);
+  assert.deepEqual(route("no-route"), ["No route. Try another coin", "coins"]);
   assert.deepEqual(route("unsupported"), ["Pay with another coin", "coins"]);
   assert.deepEqual(route("insufficient-balance"), ["Not enough WAL", "amount"]);
   assert.deepEqual(route("expired"), ["Quote expired. Refresh it", "refresh"]);

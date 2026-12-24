@@ -70,14 +70,9 @@ test("a homepage presale purchase confirms success through the real shell host, 
   assert.equal(toast.duration, 10_000, "long enough to open the explorer");
   let confirmed = false;
   await host.send(facts, { ...input, pay: 1000, quote: 1000, quoteAtoms: "1000000000000" }, {
-    onConfirmed(receipt) {
-      confirmed = true;
-      assert.equal(receipt.amount, "1,000");
-      assert.equal(receipt.currency, "TSUI");
-      assert.equal(receipt.symbol, "ALON");
-    },
+    onConfirmed() { confirmed = true; },
   });
-  assert.equal(confirmed, true, "a visible purchase receives its persistent receipt");
+  assert.equal(confirmed, true, "the window that sent it hears that it went in");
   assert.equal(sonner.getToasts().length, before + 2, "each confirmed purchase shows one toast");
   // A routed purchase says what left the wallet and what landed (the sealed min_out), from their atoms, rounded to read.
   await host.send(facts, { ...input, payWith: "TSUI", pay: 23.538446844, quote: 50.050002345, quoteAtoms: "50050002345", swapQuoteId: "q1.route", paymentSymbol: "SUI", paymentAtoms: "23538446844", paymentDecimals: 9 }, { source: { entryId: "post", through: "Mira" } });

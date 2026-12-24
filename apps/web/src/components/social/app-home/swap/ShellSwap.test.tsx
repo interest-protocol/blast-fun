@@ -204,3 +204,25 @@ test("remote search failures keep local matches selectable and offer a retry", a
   await waitFor(() => !findButton("Try again"), "remote results recovered");
   assert.match(matches(), /USDC/);
 });
+
+/** On 2026-12-24 a presale coin picked in Swap waited forever for a price nobody can give. */
+test("picking a coin still in presale leaves Swap's quote for that presale", async t => {
+  const { open, reads, coins } = await mount(t, false, true);
+  await open();
+  await act(async () => findButton("Select coin")!.click());
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
+  await act(async () => { setInputValue(input, "raise"); input.dispatchEvent(testEvent("input")); });
+  await waitFor(() => reads.some(url => url.includes("/trades/coins?")), "coin request");
+  const presaleId = `0x${"7a".repeat(32)}`;
+  coins.resolve(Response.json({ coins: [{
+    coin_type: `0x${"5b".repeat(32)}::raise::RAISE`, symbol: "RAISE", name: "Raise", decimals: 9, icon_url: null, usd_price: null,
+    presale_id: presaleId, in_presale: true, quote_symbol: "USDC", quote_type: usdcCoin().coinType,
+  }], next_cursor: null }));
+  const row = await waitFor(() => document.querySelector<HTMLElement>('[aria-label="RAISE, Raise, in presale"]'), "the presale in the list");
+  assert.match(row.closest(".k-row")!.textContent!, /Presale/);
+  await act(async () => row.click());
+  // No commit kit here, so the presale's page stands in for its form.
+  const way = await waitFor(() => document.querySelector<HTMLAnchorElement>(`a[href="/presale/${presaleId}"]`), "the presale's own way in");
+  assert.equal(way.textContent, "Open the presale page");
+  assert.ok(!reads.some(url => url.includes("/trades/quote")), "a presale is never asked for a quote");
+});

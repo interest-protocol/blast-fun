@@ -7,13 +7,11 @@ export type ContributionReceipt = Readonly<{
   symbol: string;
   amount: string;
   currency: string;
-  digest: string;
-  href: string | null;
 }>;
 
-export function contributionReceipt(sale: CommitSale, atoms: string, digest: string, href: string | null): ContributionReceipt {
+export function contributionReceipt(sale: CommitSale, atoms: string): ContributionReceipt {
   const decimals = sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[sale.quoteCoin];
   const amount = exactAtoms(atoms, decimals);
   if (!amount) throw new Error("Confirmed contribution amount is invalid");
-  return { presaleId: sale.presaleId, symbol: sale.symbol, amount: groupedExact(amount, decimals), currency: sale.quoteCoin, digest, href };
+  return { presaleId: sale.presaleId, symbol: sale.symbol, amount: groupedExact(amount, decimals), currency: sale.quoteCoin };
 }

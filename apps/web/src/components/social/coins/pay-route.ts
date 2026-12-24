@@ -48,6 +48,13 @@ export function canTrade(coin: Pick<WalletCoinView, "presale" | "metadataAvailab
   return coin.metadataAvailable !== false && (coin.presale === null || coin.presale.trading);
 }
 
+export type OpenPresale = NonNullable<WalletCoinView["presale"]>;
+
+/** The presale a coin is still in. It has no market, so nothing quotes it: buying it is that presale's own form (`PresaleForm`). */
+export function openPresaleOf(coin: Pick<WalletCoinView, "presale"> | null): OpenPresale | null {
+  return coin?.presale?.inPresale ? coin.presale : null;
+}
+
 /**
  * What routing may take of a coin. SUI keeps the gas reserve, even while Blast pays the fee, and
  * `spentSui` (SUI the same transaction already pays directly, e.g. a launch fee) comes off first.

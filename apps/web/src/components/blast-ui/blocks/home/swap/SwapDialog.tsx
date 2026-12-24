@@ -59,6 +59,8 @@ export type SwapPickRow = Readonly<{
   /** Your amount and ticker, else the day's change. */
   sub: string;
   dir: SwapDir;
+  /** Still in presale, so it has no price or market cap to show. */
+  presale?: true;
   /** "STONE, Stone Cut, you hold $2,677.68" or "DRIFT, Drift, market cap $1.2M". */
   label: string;
   /** The coin already on the side being picked. */
@@ -155,6 +157,8 @@ export type SwapDialogProps = Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: SwapDialogView;
+  /** In place of the swap form, for a coin with no market to swap on: a presale's own form, which docks its button with `swapDock`. */
+  form?: ReactNode;
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
@@ -174,9 +178,10 @@ export type SwapDialogProps = Readonly<{
  * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
  * search, base coins and groups of eligible markets.
  */
-export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on }: SwapDialogProps) {
+export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen, ...on }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const payId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
@@ -186,7 +191,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
       first.current = false;
       return;
     }
-    (picking ? queryRef : payRef).current?.focus();
+    (picking ? queryRef.current : payRef.current ?? formRef.current)?.focus();
   }, [picking]);
   return (
     <KitWindow onOpenChange={onOpenChange} open={open}>
@@ -194,7 +199,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
         initialFocus={picking ? queryRef : (type) => {
           if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
-          return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
+          return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current ?? true;
         }}
         onBack={picking ? on.onBack : undefined}
         sub={picking ? undefined : (
@@ -211,6 +216,8 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
       >
         {view.picker ? (
           <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+        ) : form ? (
+          <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>
         ) : (
           <FormStep on={on} payId={payId} payRef={payRef} view={view} />
         )}
@@ -218,6 +225,9 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
     </KitWindow>
   );
 }
+
+/** The button stays in reach while the form scrolls behind it. */
+export const swapDock = (end: ReactNode) => <div className={styles.dock}>{end}</div>;
 
 type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 
@@ -295,7 +305,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
       error={view.error}
       notice={view.notice}
       action={{ ...action, block: action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }, onPress: on.onPress }}
-      dock={(end) => <div className={styles.dock}>{end}</div>}
+      dock={swapDock}
     />
   </div>;
 }
@@ -408,7 +418,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
 function PickRow({ row, onPress }: Readonly<{ row: SwapPickRow; onPress: () => void }>) {
   const { key, symbol, name, logo, verified = false, verifiedCommunity = false, twinOf } = row.coin;
   return <div className={clsx("k-row sw-row", styles.pickRow)} data-current={row.current || undefined}>
-    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, twin: twinOf }}
+    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, twin: twinOf }} presale={row.presale}
       press={{ label: row.label, current: row.current, onPress }} />
     <span className="sw-rv num">
       <span>{row.top}</span>

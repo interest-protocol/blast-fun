@@ -35,6 +35,8 @@ export type ToastOptions = Readonly<{
   /** `neutral`: a cancel, nothing happened and nothing failed; a muted info glyph, and it closes on its timer. */
   tone?: "error" | "pending" | "neutral";
   action?: Readonly<{ label: string; onClick: () => void }>;
+  /** Something to do with what is confirmed, beside its link: "Copy link" for a coin's new name. The message stays, and keeps its time. */
+  also?: Readonly<{ label: string; onClick: () => void }>;
   /** Milliseconds before it closes on its own, for an offer that must expire (an Undo); otherwise the tone decides. */
   life?: number;
   /**
@@ -129,10 +131,11 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
   return <span className={styles.tick}><CheckIcon /></span>;
 }
 
-/** What is under a message's words: its link, and in a buy's own message what comes after a buy. */
-function ToastFoot({ id, options: { href, link, transaction, tone } }: Readonly<{ id: number | string; options: ToastOptions }>) {
+/** What is under a message's words: its link and what goes beside it, and in a buy's own message what comes after a buy. */
+function ToastFoot({ id, options: { href, link, transaction, tone, also } }: Readonly<{ id: number | string; options: ToastOptions }>) {
   const renderAfterBuy = useContext(AfterBuyContext);
   const own = href ? <ToastLink href={href} label={link} /> : null;
+  if (also) return <ToastLinks>{own}<ToastLinkButton onClick={also.onClick}>{also.label}</ToastLinkButton></ToastLinks>;
   if (!renderAfterBuy || transaction?.side !== "buy" || tone === "error") return own;
   return renderAfterBuy({ toastId: String(id), confirmed: transaction.status === "confirmed", link: own });
 }
