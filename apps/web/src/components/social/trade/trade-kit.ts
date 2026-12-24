@@ -37,6 +37,11 @@ export type TradeSendInput = Readonly<{
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
+  /**
+   * Asks the price again, for a quote that ran out while the trade waited for the wallet's trades before it. Only a one-tap
+   * trade, which shows no price: a form's trade is held to the number the person saw.
+   */
+  requote?: () => Promise<SocialTradeQuote | null>;
   /** Whether the account that requested the trade still authorizes submission. */
   canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */

@@ -104,8 +104,12 @@ async function quickSwap(
     if (refused) return { kind: "failed", message: refused };
     if (!usableOffer(answer.quote, request)) return failure;
     if (!input.canSubmit()) return { kind: "fallback" };
+    const requote = async () => {
+      const again = await kit.quote(request);
+      return again.status === "ok" && usableOffer(again.quote, request) ? again.quote : null;
+    };
     // One tap has no form to say "check first": a trade Sui does not show yet stays "sent", never "failed", so nobody buys twice.
-    const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller", trackPending: true });
+    const result = await kit.send({ ...input, quote: answer.quote, requote, receiptToast: "caller", trackPending: true });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     return result.status === "pending"

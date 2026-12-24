@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { accountSwitchSignal, switchAccountSession } from "#web/components/social/account-selection.ts";
 import type { ActionPhase, SignerKind } from "./action-machine.ts";
+import { inTurn } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type SignerSource } from "./controller.ts";
 import {
   createFixtureChain,
@@ -429,4 +430,50 @@ test("wallet-confirmed repeated clicks and an expired simulation never sign twic
   assert.equal((await settle(expired)).phase, "failed");
   assert.equal(expired.counts.signatures, 0);
   assert.equal(expired.fixture.calls.execute, 0);
+});
+
+test("an action waits for the wallet's trade before it, reads the chain only then, and holds the next until it is over", async (t) => {
+  const address = fixturePrivySigner().address;
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(address, ["0x2::sui::SUI"], () => earlier.promise);
+  const signature = Promise.withResolvers<void>();
+  const landing = Promise.withResolvers<void>();
+  const h = harness({}, { waitForSignature: () => signature.promise });
+  const wait = h.fixture.client.core.waitForTransaction.bind(h.fixture.client.core);
+  t.mock.method(h.fixture.client.core, "waitForTransaction", async (...args: Parameters<typeof wait>) => { await landing.promise; return wait(...args); });
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("privy");
+  const pause = async () => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+  await pause();
+  assert.equal(h.controller.getState().phase, "preflighting");
+  assert.equal(h.fixture.calls.simulate, 0, "nothing is built on coins the first trade is using up");
+
+  earlier.resolve();
+  await before;
+  await pause();
+  assert.equal(h.controller.getState().phase, "signing");
+  let next = false;
+  const after = inTurn(address, ["0x2::sui::SUI"], async () => { next = true; });
+  await pause();
+  assert.equal(next, false, "the next one waits while this one is in the wallet");
+  signature.resolve();
+  await pause();
+  assert.equal(h.controller.getState().phase, "reconciling");
+  assert.equal(next, false, "and until Sui shows it landed");
+  landing.resolve();
+  assert.equal((await settle(h)).phase, "succeeded");
+  await after;
+  assert.equal(next, true);
+});
+
+test("an action declined in the wallet lets the next trade go, and a review never waits for one", async () => {
+  const declined = harness({}, { decide: () => "reject" });
+  declined.controller.submit({ confirmInWallet: true });
+  declined.controller.chooseSigner("wallet");
+  assert.equal((await settle(declined)).phase, "rejected");
+  const over = Promise.withResolvers<string>();
+  const next = inTurn(fixtureWalletSigner().address, null, () => over.promise);
+  await reviewWith(harness(), "wallet");
+  over.resolve("landed");
+  assert.equal(await next, "landed");
 });

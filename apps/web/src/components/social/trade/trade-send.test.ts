@@ -18,6 +18,7 @@ import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from 
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
 import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
+import { inTurn } from "./trade-turns.ts";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -204,6 +205,61 @@ test("Blast not paying today: no sound, no toast, nothing recorded; the next sen
   const paid = await sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
   assert.equal(paid.status, "traded");
   assert.equal((h.calls.filter((call) => call.url === SOCIAL_TRADES_PATH).at(-1)?.body as Record<string, unknown>).accept_fee, true);
+});
+
+test("two buys paid with the same coin, pressed together: the second is built only once the first has landed", async () => {
+  const landed = Promise.withResolvers<void>();
+  const steps: string[] = [];
+  const buyer = (name: string) => {
+    const quote = buyQuote("blast");
+    const h = setup({ fee: "sponsored", create: () => { steps.push(`${name} built`); return { status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }; } });
+    const { fetch } = h.deps.api;
+    const holding = (async (url: string | URL | Request, init?: RequestInit) => {
+      const answer = await fetch!(url, init);
+      if (String(url).endsWith("/settle")) {
+        if (name === "first") await landed.promise;
+        steps.push(`${name} landed`);
+      }
+      return answer;
+    }) as typeof globalThis.fetch;
+    return sendTrade({ ...h.deps, api: { ...h.deps.api, fetch: holding } }, { quote, coins: COINS_BUY });
+  };
+  const both = [buyer("first"), buyer("second")];
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(steps, ["first built"]);
+  landed.resolve();
+  assert.deepEqual((await Promise.all(both)).map(({ status }) => status), ["traded", "traded"], "one press each, and both filled");
+  assert.deepEqual(steps, ["first built", "first landed", "second built", "second landed"]);
+});
+
+test("a trade that pays its own fee waits for the wallet's SUI, not only for the coin it pays with", async () => {
+  const quote = buyQuote("wallet");
+  const h = setup({ fee: "wallet", session: true, create: () => ({ status: 201, body: built(quote, "wallet", bytesFor(ADDRESS, ADDRESS)) }) });
+  const suiBuy = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, ["0x2::sui::SUI"], () => suiBuy.promise);
+  const paying = sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(h.calls, []);
+  suiBuy.resolve();
+  await before;
+  assert.equal((await paying).status, "traded");
+});
+
+test("a one-tap trade whose price ran out in line is priced again; a form's is held to the number the person saw", async () => {
+  const old: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "ran-out", expires_at_ms: Date.now() + 500 };
+  const fresh: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "fresh", min_out: "7" };
+  for (const [quote, requote, sent] of [
+    [old, async () => fresh, "fresh"],
+    [old, async () => null, "ran-out"],
+    [old, undefined, "ran-out"],
+    [buyQuote("blast"), async () => fresh, buyQuote("blast").quote_id],
+  ] as const) {
+    const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
+    await sendTrade(h.deps, { quote, requote, coins: COINS_BUY });
+    const { body } = h.calls.find((call) => call.url === SOCIAL_TRADES_PATH) as Readonly<{ body: { quote_id: string; min_out: string } }>;
+    assert.equal(body.quote_id, sent);
+    if (sent === "fresh") assert.equal(body.min_out, "7", "with the minimum of the price it was sent at");
+  }
 });
 
 test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotency key; a fee prompt's second send keeps it", async () => {

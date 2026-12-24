@@ -86,6 +86,8 @@ export type CompletionExpectation =
  */
 export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   action: string;
+  /** Optional: the coins the action takes from the wallet, for its place in line (`inTurn`); null or absent when it cannot say yet. */
+  spends?(input: Input, signer: LaunchpadSigner): readonly string[] | null;
   /** Reads the required objects, balances, and route from the node. */
   readFresh(context: ActionContext<Input>): Promise<FreshRead<Fresh>>;
   eligibility(fresh: Fresh, context: ActionContext<Input>): Eligibility;

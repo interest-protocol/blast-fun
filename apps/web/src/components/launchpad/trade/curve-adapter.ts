@@ -197,6 +197,12 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
 
   return {
     action: direction === "buy" ? "curve-buy" : "curve-sell",
+    spends({ payment, balanceTypes }, signer) {
+      const coin = direction === "buy" ? payment?.coinType ?? balanceTypes?.quoteType : balanceTypes?.memeType;
+      if (!coin) return null;
+      // An outside wallet pays the network fee itself when Blast cannot.
+      return signer.kind === "wallet" ? [coin, SUI_COIN_TYPE] : [coin];
+    },
     async readFresh(context: ActionContext<CurveTradeInput>) {
       const { client, deployment, signer, input } = context;
       const payment = direction === "buy" ? input.payment : undefined;

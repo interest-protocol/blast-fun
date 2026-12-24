@@ -368,3 +368,16 @@ for (const direction of ["buy", "sell"] as const) {
     });
   }
 }
+
+test("a curve trade says which coin it takes from the wallet, and an outside wallet's SUI for the fee", () => {
+  const { sui, usdc } = SOCIAL_TRADE_BASE_COINS;
+  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "10", slippageBps: 100n, balanceTypes: { quoteType: usdc, memeType: TRADE_MEME_TYPE } };
+  const payment = { coinType: sui, symbol: "SUI", decimals: 9, quoteId: "q", quoteAmount: "1", expiresAtMs: 1 };
+  const [buy, sell] = [curveTradeAdapter("buy"), curveTradeAdapter("sell")];
+  const [blast, outside] = [fixturePrivySigner(), fixtureWalletSigner()];
+  assert.deepEqual(buy.spends?.(input, blast), [usdc]);
+  assert.deepEqual(buy.spends?.({ ...input, payment }, blast), [sui], "a routed buy takes the coin it pays with");
+  assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, blast), [TRADE_MEME_TYPE]);
+  assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, outside), [TRADE_MEME_TYPE, sui]);
+  assert.equal(buy.spends?.({ ...input, balanceTypes: undefined }, blast), null, "not known before the curve is read");
+});

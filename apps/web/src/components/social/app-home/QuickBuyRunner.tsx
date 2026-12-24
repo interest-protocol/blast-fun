@@ -25,6 +25,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { TradeSettlement } from "../trade/trade-kit";
 import { readTradeSettlement } from "../trade/trade-settlement";
+import { inTurn } from "../trade/trade-turns.ts";
 import type { RowBuy } from "./phone-home-model";
 import { curveKept, curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 import { correctPaid } from "./trade-receipt-toast.tsx";
@@ -161,13 +162,15 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
     if (!sameCoinType(launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
     const types = { quoteType: launch.quoteType, memeType: launch.memeType };
     const failed = (error: unknown) => fail(error instanceof Error ? shortMessage(error.message) : NOT_SENT);
+    // A route's price lives 20 s, so it is asked for only once the wallet's earlier buys with this coin are over.
+    const earlierBuysOver = () => inTurn(job.walletAddress, [pay], async () => undefined);
     if (job.buy.pill.routes) {
       if (!kit) return fail(NOT_SENT);
-      void routeCurve(kit, launch, types).catch(failed);
+      void earlierBuysOver().then(() => routeCurve(kit, launch, types)).catch(failed);
       return;
     }
     if (sameCoinType(launch.quoteType, pay)) submit(types);
-    else void quickCurvePayment(kit, job.buy, launch).then((payment) => submit(types, payment), failed);
+    else void earlierBuysOver().then(() => quickCurvePayment(kit, job.buy, launch)).then((payment) => submit(types, payment), failed);
     /** The Quick Buy coin was short when the pill was drawn: read the wallet now and pay from the coin the rules pick. */
     async function routeCurve(tradeKit: NonNullable<typeof kit>, curve: typeof launch, balanceTypes: typeof types) {
       const wallet = await readQuickWallet(tradeKit, job.buy);

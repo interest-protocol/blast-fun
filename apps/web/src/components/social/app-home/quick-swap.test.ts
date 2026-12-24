@@ -53,6 +53,22 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
   assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
 });
 
+test("a one-tap sale can be priced again for the same amount, and never takes a price for another trade", async () => {
+  let asked = 0;
+  const again: (string | null)[] = [];
+  const kit = kitWith(async (request) => {
+    asked += 1;
+    const quote = fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() });
+    return { status: "ok", quote: asked === 3 ? { ...quote, amount_in: "1" } : { ...quote, quote_id: `price-${asked}` } };
+  }, async ({ requote }) => {
+    assert.equal(asked, 1, "one price for one press, unless it runs out");
+    again.push((await requote!())?.quote_id ?? null, (await requote!())?.quote_id ?? null);
+    return { status: "traded", title: "Sold KSTL", digest: "fixture" };
+  });
+  await quickSellSwap(kit, sale);
+  assert.deepEqual(again, ["price-2", null]);
+});
+
 test("a valid but mismatched quote and a switched wallet are stopped before send", async () => {
   for (const change of ["payout", "amount", "viewer"] as const) {
     let current = true;

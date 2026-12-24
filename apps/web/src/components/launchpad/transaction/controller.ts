@@ -1,11 +1,13 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
+import { inTurn } from "#web/components/social/trade/trade-turns.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import {
   initialActionState,
   reduceAction,
   type ActionEvent,
+  type ActionPhase,
   type ActionState,
   type ReconciliationOutcome,
   type SignerKind,
@@ -51,6 +53,9 @@ type ActionReceipt = Readonly<{
 }>;
 
 export type CaptureReceipt = (signer: LaunchpadSigner) => ((receipt: ActionReceipt) => void) | undefined;
+
+/** The phases in which an action uses the wallet's coins, from its build until Sui says how it ended. */
+const USING_COINS: ReadonlySet<ActionPhase> = new Set(["preflighting", "signing", "reconciling"]);
 
 function showReceipt(notify: ReturnType<CaptureReceipt>, receipt: ActionReceipt) {
   try {
@@ -158,14 +163,35 @@ export function createActionController<Input, Fresh>({
       });
       return;
     }
-    // Reprice and simulate after the optional pause. A preview alone never starts a countdown.
-    if (current.purpose !== "review") {
+    // A preview alone never waits in line or starts a countdown.
+    if (current.purpose === "review") return resolvePreflight(current, signer);
+    const signing = signer;
+    await inTurn(signing.address, adapter.spends?.(current.input, signing) ?? null, async () => {
+      // Reprice and simulate after the optional pause.
       const permission = beforeTransaction("Transaction", account);
       if (permission !== true && !await permission) {
         dispatch({ type: "delay-cancelled", attempt: current.attempt });
         return;
       }
-    }
+      await resolvePreflight(current, signing);
+      await doneWithCoins();
+    });
+  }
+
+  /** Resolves once the action has landed, failed or been given up. */
+  function doneWithCoins(): Promise<void> {
+    return new Promise((resolve) => {
+      const look = () => {
+        if (USING_COINS.has(state.phase)) return;
+        listeners.delete(look);
+        resolve();
+      };
+      listeners.add(look);
+      look();
+    });
+  }
+
+  async function resolvePreflight(current: Extract<ActionState<Input>, { phase: "preflighting" }>, signer: LaunchpadSigner) {
     const result = await runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() });
     if (result.outcome.status === "ready") {
       deployment = result.deployment;
