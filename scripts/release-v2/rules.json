@@ -89,13 +89,11 @@
     "scripts/verify-home-responsive.mjs",
     "packages/core/src/modules/social/launch/model.test.ts",
     "packages/core/src/modules/social/coins/",
-    "packages/server/src/modules/social/create/test-quote.test.ts",
     "packages/core/test/fixtures/modules/social/listed-coins.ts",
     "packages/server/src/modules/social/coins/listed-route.ts",
     "packages/core/src/modules/social/create/coin-text-policy.ts",
     "packages/core/src/modules/social/create/coin-text-policy.test.ts",
-    "packages/core/src/modules/social/create/minimum-raise.ts",
-    "packages/core/src/modules/social/create/model.test.ts"
+    "packages/core/src/modules/social/create/minimum-raise.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
@@ -148,7 +146,7 @@
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
       "main": null,
-      "dev": "5ed578fcb7d77e9c26ffb8115ec3dac5c383d8aa"
+      "dev": "b1a498899405905c04596c4546ee12ffd615e710"
     },
     "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
       "main": null,
@@ -170,10 +168,6 @@
       "main": null,
       "dev": "d0229dd7bbf4366a0ca0106dd449af64326ca8e7"
     },
-    "apps/web/src/components/blast-ui/coin-images.ts": {
-      "main": "3036c949cccada1fdf0964073432af6acc876ca1",
-      "dev": "44b0e1e864220c2da2a6f78411e7c960c9a05b84"
-    },
     "apps/web/src/components/blast-ui/device-prefs.ts": {
       "main": "96f2111af8a5abe7f658cde228cae373ea03c200",
       "dev": "f2e1856260a9396231fb0ea4d14fa7782ce15c2b"
@@ -181,6 +175,10 @@
     "apps/web/src/components/launchpad/activity/activity-client.test.ts": {
       "main": "cd9a8db8724d4df0acb2d33c4f168354d604b1bb",
       "dev": "9ee9a88212982ffaa20d1dda764dd08dcf1cc78a"
+    },
+    "apps/web/src/components/launchpad/blast-infra-browser.ts": {
+      "main": "02d6939fdf26c9eed9b15ac4747d4c247e4ab5af",
+      "dev": "34db7e934ab5f82cc693faddcd1a5ad52aa1c65f"
     },
     "apps/web/src/components/launchpad/chart/chart-live-price.ts": {
       "main": "e6a3d37d9d5d4c5707fdb3e21344a076bcf73628",
@@ -286,6 +284,22 @@
       "main": "47bb6b9f9f2d831276866ac0d8b2be094e25a8f6",
       "dev": "112d16514b5c84b29f2d1ad60d11acaf89756b61"
     },
+    "apps/web/src/components/sign-in/wallet-sign-in-client.test.ts": {
+      "main": "bbd299e73ad02566adff423047bb6c405de2f44f",
+      "dev": "7c53dcd86d6a577a99ff8a6950f9d7e7ea50aafd"
+    },
+    "apps/web/src/components/sign-in/wallet-sign-in-client.ts": {
+      "main": "ccef5b6f799ec14ce40c6b189922d6efbe9456f8",
+      "dev": "7527e36ffa7f2a7beb9810ee6e57e8e833c7d4e2"
+    },
+    "apps/web/src/components/social/SocialSession.tsx": {
+      "main": "953caaf83ee47dff811412104074195e881f8a8b",
+      "dev": "70472bf3e8f2590f7775886972e13e92a856c924"
+    },
+    "apps/web/src/components/social/WalletSession.tsx": {
+      "main": "d64007efd8e7253e65a416c8d56de728f4aa98a5",
+      "dev": "43a53a027381be6f2c9ba563e49590378f109cf2"
+    },
     "apps/web/src/components/social/app-home/bridge/BridgeLive.tsx": {
       "main": null,
       "dev": "e7da259bb91d2fee5868cd8ebe2b433785df0aa0"
@@ -338,6 +352,26 @@
       "main": null,
       "dev": "c16a13be446a516b6498e8b789819c2bad4e8162"
     },
+    "apps/web/src/components/social/coins/withdraw-attempt.test.ts": {
+      "main": "aa9193a3c62e71e7ad1a995bf190134ff4bc55ef",
+      "dev": null
+    },
+    "apps/web/src/components/social/coins/withdraw-attempt.ts": {
+      "main": "39087685045ca3fa08cb370f6e59ab16814c46fc",
+      "dev": "44c6237c7c564fc3c41cd411963fa260b85f4e76"
+    },
+    "apps/web/src/components/social/coins/withdraw-flow.test.ts": {
+      "main": "17b3ffcd4b79605e09747011c1587e12551c8a5e",
+      "dev": "af7f700a1db3315979a95d6922d008137ae5a78a"
+    },
+    "apps/web/src/components/social/coins/withdraw-flow.ts": {
+      "main": "7b3312f66d9fe553652bdd09cdd8b0669064f26b",
+      "dev": "c89be8f2846dad40bbc47df5e4aedef77419327e"
+    },
+    "apps/web/src/components/social/create/create-store.ts": {
+      "main": "786268c718bc902305d04a7aa43261e86fb7e76f",
+      "dev": "cafbc5d9a32aa6f741d6409929ae9100ad38f9c6"
+    },
     "apps/web/src/components/social/create/create.test.tsx": {
       "main": "75426179e7b3d5b1ae67dc522cca517e96357eab",
       "dev": "367de64507ec0a4585a338b0fafe14ad3e0615e0"
@@ -373,6 +407,10 @@
     "apps/web/src/components/telegram/sign-ai-buy.ts": {
       "main": null,
       "dev": "40a7e2b30a02b86bd0d0ee7a9da490f516f3cfe7"
+    },
+    "apps/web/src/lib/browser-session.ts": {
+      "main": null,
+      "dev": "d15e962d0411e9a77f6b77118b46184e608e5237"
     },
     "apps/web/src/lib/web-security/page-cache.test.ts": {
       "main": "b7d26a8ed11f0dcff06acba35e288cbc5a5a979c",
@@ -558,6 +596,10 @@
       "main": "6094b3af751782264bed3008fc93aa782b987f3e",
       "dev": "be1547637164461599dc979fbf4411f0321f6696"
     },
+    "packages/core/src/modules/social/create/model.test.ts": {
+      "main": "75ccdda4f7f0691dfbc2b20df831ac4c30b151a7",
+      "dev": "1607547292bfbf4f07f94349714f9f1a09214d8b"
+    },
     "packages/core/src/modules/social/create/model.ts": {
       "main": "f6f48efd474f2b0cb9c45a5e2b5c45f392ba8d76",
       "dev": "14b709ae1c90ca0c410fd536dfa017f927d60c05"
@@ -581,6 +623,22 @@
     "packages/server/src/modules/social/home/coin-market.test.ts": {
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
       "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
+    },
+    "packages/server/src/modules/social/launch/launch.integration.test.ts": {
+      "main": "ea92d93dcf3b87b6aa11b81fc3143676c51f6a8b",
+      "dev": "462615ed1bf86e8bb1213298eec7142cad06483e"
+    },
+    "packages/server/src/modules/social/launch/route.ts": {
+      "main": "0a1b47015edcccd815c1307822eb5417eb4fd44a",
+      "dev": "48c494f71d3230fdb11458628f0174bc305f9096"
+    },
+    "packages/server/src/modules/social/launch/routed-payment.ts": {
+      "main": "8b561418dd7c3f57ecbbba2fef521aa7d91cf532",
+      "dev": null
+    },
+    "packages/server/src/modules/social/launch/store.ts": {
+      "main": "1e93fcdd677b7bc2142a8377d10116014d374e3e",
+      "dev": "518a8e3c4de9ee59af412c4bc0ef4ef3617c84fd"
     },
     "scripts/asset-identity.test.mjs": {
       "main": "8a2b0d0dc50874b32376f78460bbb0a90a40888f",
