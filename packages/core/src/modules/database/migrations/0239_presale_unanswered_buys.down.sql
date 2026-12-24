@@ -1,0 +1,1 @@
+DROP INDEX presale_sponsor_reservations_unanswered_buys;

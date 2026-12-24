@@ -95,6 +95,7 @@ function presaleSponsorDependencies(): PresaleSponsorServiceDependencies {
         simulate: (...args) => node().simulate(...args),
       },
       reservations: new PostgresSponsorReservations(databaseFor("write")),
+      transactions: presaleSponsorTransactionLookup(),
       executions: {
         today(accountKey) {
           limiter ??= new PostgresRateLimitEnforcer({
@@ -151,6 +152,7 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
       kit: presaleRouteKit(),
       executions: {
         find: (...args) => store().find(...args),
+        unansweredBuys: (...args) => store().unansweredBuys(...args),
         submit: (...args) => store().submit(...args),
         expire: (...args) => store().expire(...args),
         revoke: (...args) => store().revoke(...args),

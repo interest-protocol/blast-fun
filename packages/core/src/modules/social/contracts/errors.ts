@@ -84,6 +84,8 @@ export const SOCIAL_ERRORS = {
   commit_unavailable: { status: 409, retryAfter: false },
   // The commit transaction, built on the server: the Blast wallet holds less than the commitment.
   insufficient_balance: { status: 409, retryAfter: false },
+  // This wallet's last buy of the same sale was sent and may still land.
+  payment_pending: { status: 409, retryAfter: false },
   // Trades (R3-31): a key reused for another quote; Blast will not pay this trade's fee.
   trade_conflict: { status: 409, retryAfter: false },
   sponsorship_unavailable: { status: 409, retryAfter: false },
@@ -208,6 +210,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   digest_taken: "That transaction is already registered to another account.",
   commit_unavailable: "Blasting is not available yet.",
   insufficient_balance: "Your Blast wallet holds less than this commitment.",
+  payment_pending: "Your last buy of this sale is still confirming.",
   trade_conflict: "This trade was already sent with another quote. The recorded one stands.",
   sponsorship_unavailable: "Blast can’t pay this trade’s network fee right now. You can pay it from your SUI.",
   nothing_to_claim: "There is nothing to claim from this sale for your Blast wallet.",

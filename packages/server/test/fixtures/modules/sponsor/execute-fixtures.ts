@@ -38,6 +38,7 @@ import {
   ORIGIN,
   SPONSOR,
   token,
+  unansweredBuysOf,
 } from "./route-fixtures.ts";
 
 /** Fixed net gas parts: 1,000,000 + 2,000,000 − 980,000. */
@@ -160,6 +161,7 @@ export function memoryExecutions() {
   const rows: Stored[] = [];
   const hidden = new Set<string>();
   const store: SponsorExecutionStore = {
+    unansweredBuys: unansweredBuysOf(rows),
     async find(id, privyDid) {
       const row = rows.find(
         (candidate) => candidate.id === id && candidate.privyDid === privyDid,

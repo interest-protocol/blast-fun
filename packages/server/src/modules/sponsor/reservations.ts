@@ -181,6 +181,7 @@ export type SponsorReservationStore = Readonly<{
     privyDid: string,
     now: Date,
   ): Promise<Readonly<{ count: number; nextExpiry: Date | null }>>;
+  unansweredBuys: UnansweredBuys;
   /**
    * One short transaction: it takes the per-DID lock, rechecks the open count
    * at `now`, and inserts a `reserving` row when a slot is free. No connection
@@ -297,6 +298,8 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
     const row = result.rows[0];
     return { count: row?.count ?? 0, nextExpiry: row?.next_expiry ?? null };
   }
+
+  unansweredBuys: UnansweredBuys = (...buy) => readUnansweredBuys(this.#pool, ...buy);
 
   async claim(
     claim: SponsorReservationClaim,

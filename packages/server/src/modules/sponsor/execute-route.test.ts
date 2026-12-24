@@ -549,6 +549,19 @@ test("T-018-AC-5: a pool timeout with no digest on chain is execution_unconfirme
   assert.equal(h.executions.rows[0]?.state, "unconfirmed");
 });
 
+test("row 249: a buy prepared in a second tab is not sent while the first may still land", async () => {
+  const { h, reservation, signature } = await reserved();
+  const first = reservedRow({ privyDid: DID, sender: WALLET, txBytes: await sponsoredBytes(WALLET), digest: "9".repeat(44), state: "unconfirmed" });
+  h.executions.rows.push(first);
+  const send = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+  await assertError(await send(), "payment_pending");
+  assert.equal(h.pool.state.submissions.length, 0, "nothing was sent");
+  assert.equal(h.executions.rows[0]?.state, "reserved");
+  h.pool.state.chain.set(first.digest, { digest: first.digest, status: "failure", gasUsed: 1n });
+  assert.equal((await successBody(await send())).digest, reservation.digest, "the first one failed on Sui, so this one may go");
+  assert.equal(h.pool.state.submissions.length, 1);
+});
+
 test("B-001: a transaction that lands after the window settles on the next repeat, counted and linked once, never resubmitted", async () => {
   const { h, reservation, signature } = await reserved({ mode: "timeout" });
   await assertError(

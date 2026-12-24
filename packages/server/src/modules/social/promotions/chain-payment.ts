@@ -1,13 +1,12 @@
 import type { PostgresSponsorExecutions, SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { findPresaleTransaction } from "@blast/server/modules/sponsor/runtime.ts";
-
-import { PAYMENT_SETTLES_WITHIN_MS } from "./orders.ts";
 
 /**
  * Sui nodes drop a transaction after about 14 days, so one that is missing this long after its time proves nothing.
  * `settle-unanswered.ts` asks every minute, so a payment only gets this old if no node answered for a week.
  */
-const MISSING_PROVES_UNPAID_FOR_MS = 7 * 86_400_000;
+export const MISSING_PROVES_UNPAID_FOR_MS = 7 * 86_400_000;
 
 /** What the chain says of an order's payment. `unknown`: it may still be there, so nothing may be sold for it again. */
 export type ChainPayment = "paid" | "unpaid" | "unknown";

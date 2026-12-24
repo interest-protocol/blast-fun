@@ -27,6 +27,7 @@ export const PRESALE_ERRORS = {
   deployment_mismatch: { status: 503, retryAfter: true },
   invalid_signature: { status: 400, retryAfter: false },
   reservation_expired: { status: 410, retryAfter: false },
+  payment_pending: { status: 409, retryAfter: false },
   execution_unconfirmed: { status: 504, retryAfter: false },
   invalid_allowlist: { status: 422, retryAfter: false },
   allowlist_too_large: { status: 413, retryAfter: false },
@@ -77,6 +78,8 @@ export type DeploymentUnavailableError = ErrorBody<"deployment_unavailable">;
 export type DeploymentMismatchError = ErrorBody<"deployment_mismatch">;
 export type InvalidSignatureError = ErrorBody<"invalid_signature">;
 export type ReservationExpiredError = ErrorBody<"reservation_expired">;
+/** This wallet sent a buy of the same sale that may still land, so a second one could charge it twice. */
+export type PaymentPendingError = ErrorBody<"payment_pending">;
 /** The backend cannot confirm whether the submitted transaction `digest` executed. */
 export type ExecutionUnconfirmedError = ErrorBody<"execution_unconfirmed", { digest: TransactionDigest }>;
 /** Up to 100 rejected rows; `row` is the 1-based data row number. */
@@ -112,6 +115,7 @@ export type PresaleErrorBodies = EveryCode<{
   deployment_mismatch: DeploymentMismatchError;
   invalid_signature: InvalidSignatureError;
   reservation_expired: ReservationExpiredError;
+  payment_pending: PaymentPendingError;
   execution_unconfirmed: ExecutionUnconfirmedError;
   invalid_allowlist: InvalidAllowlistError;
   allowlist_too_large: AllowlistTooLargeError;
@@ -154,6 +158,7 @@ export const PRESALE_ERROR_MESSAGES: Readonly<Record<PresaleErrorCode, string>> 
   deployment_mismatch: "The presale deployment does not match the network.",
   invalid_signature: "The signature is invalid.",
   reservation_expired: "The sponsorship reservation expired.",
+  payment_pending: "Your last buy of this sale is still confirming.",
   execution_unconfirmed: "The transaction outcome could not be confirmed.",
   invalid_allowlist: "The allowlist is invalid.",
   allowlist_too_large: "The allowlist is too large.",

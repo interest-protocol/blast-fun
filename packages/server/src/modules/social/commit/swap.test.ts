@@ -226,6 +226,7 @@ test("a sponsor refusal of a swap-and-commit answers in the commit route's words
     ["rate_limited", 429, "rate_limited"],
     ["budget_exceeded", 429, "rate_limited"],
     ["dry_run_failed", 409, "commit_unavailable"],
+    ["payment_pending", 409, "payment_pending"],
     ["service_unavailable", 503, "service_unavailable"],
     ["not_embedded_wallet", 409, "blast_wallet_missing"],
   ] as const) {

@@ -163,6 +163,7 @@ const errors: PresaleErrorBodies = {
   deployment_mismatch: { error: { code: "deployment_mismatch", message: "The configured deployment is on another chain." } },
   invalid_signature: { error: { code: "invalid_signature", message: "The signature does not match the transaction." } },
   reservation_expired: { error: { code: "reservation_expired", message: "The sponsorship expired; try again." } },
+  payment_pending: { error: { code: "payment_pending", message: "Your last buy of this sale is still confirming." } },
   execution_unconfirmed: {
     error: { code: "execution_unconfirmed", message: "The transaction may have executed.", digest: DIGEST },
   },
@@ -338,6 +339,7 @@ export const PRESALE_EXAMPLES: PresaleSchemaTypes = {
   "errors/deployment_mismatch": errors.deployment_mismatch,
   "errors/invalid_signature": errors.invalid_signature,
   "errors/reservation_expired": errors.reservation_expired,
+  "errors/payment_pending": errors.payment_pending,
   "errors/execution_unconfirmed": errors.execution_unconfirmed,
   "errors/invalid_allowlist": errors.invalid_allowlist,
   "errors/allowlist_too_large": errors.allowlist_too_large,

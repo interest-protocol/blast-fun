@@ -18,12 +18,13 @@ import {
 } from "@blast/core/modules/presale/route-kit/route.ts";
 import type { SponsorTransactionLookup } from "./chain.ts";
 import type { SponsorSignatureVerifier } from "./signature.ts";
-import { routeSponsorCaller, sponsorAccountKey } from "./caller.ts";
+import { privyAccountOf, routeSponsorCaller, sponsorAccountKey } from "./caller.ts";
 import type {
   SponsorExecutionOutcome,
   SponsorExecutionRow,
   SponsorExecutionStore,
 } from "./executions.ts";
+import { requireAnsweredBuys } from "./unanswered-buys.ts";
 import {
   GAS_POOL_EXECUTE_TIMEOUT_MS,
   type GasPoolExecution,
@@ -101,10 +102,6 @@ type ExecutionWork = { background?: AfterResponseReservation };
 
 const unconfirmed = (digest: string) =>
   new PresaleRouteError("execution_unconfirmed", { extra: { digest } });
-
-/** The reservation's Privy DID, or null for a wallet session's `sui:` key (its commit is recorded unlinked). */
-const privyAccountOf = (accountKey: string): string | null =>
-  accountKey.startsWith("did:privy:") ? accountKey : null;
 
 /**
  * `POST /api/presale/sponsor/{reservation_id}/execute`: submits the caller's
@@ -382,6 +379,7 @@ export function createPresaleSponsorExecuteRoute(
       throw new PresaleRouteError("invalid_signature");
     }
     await dependencies.authorizeSubmission?.(row, context.request.signal);
+    await requireAnsweredBuys({ unansweredBuys: executions.unansweredBuys, transactions: dependencies.transactions }, row, now);
     reserve(row, work);
     // Only capped intents consume the platform daily budget, after signature verification.
     if (hasDailySponsorshipLimit(row.intent)) {

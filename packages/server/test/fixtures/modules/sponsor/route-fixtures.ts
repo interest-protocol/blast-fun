@@ -47,6 +47,7 @@ import {
   type SponsorReservationState,
   type SponsorReservationStore,
 } from "@blast/server/modules/sponsor/reservations.ts";
+import { PAYMENT_SETTLES_WITHIN_MS, type UnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { createPresaleSponsorRoute, type SponsorConfig, type PresaleSponsorDependencies } from "@blast/server/modules/sponsor/service.ts";
 
 export const ORIGIN = "https://blast.fun";
@@ -142,6 +143,14 @@ function nextChange(open: readonly { state: string; poolDeadline: Date; expiresA
   return times.length ? new Date(Math.min(...times)) : null;
 }
 
+type SentBuy = Readonly<{ sender: string; presaleId: string | null; intent: string; state: string; expiresAt: Date; digest?: string }>;
+
+/** `readUnansweredBuys` over rows in memory. */
+export const unansweredBuysOf = (rows: readonly SentBuy[]): UnansweredBuys => async (sender, presaleId, now) => rows
+  .filter((row) => row.sender === sender && row.presaleId === presaleId && row.intent === "commit"
+    && (row.state === "submitted" || row.state === "unconfirmed") && row.expiresAt.getTime() > now.getTime() - PAYMENT_SETTLES_WITHIN_MS)
+  .map((row) => row.digest!);
+
 /** In-memory reservations with the store's contract: at most two open per DID, `reserving` rows included. */
 export function memoryReservations() {
   type Row = SponsorReservationClaim & Partial<SponsorReservationCompletion> & { id: string; state: SponsorReservationState };
@@ -168,6 +177,7 @@ export function memoryReservations() {
         row.privyDid === privyDid && OPEN_SPONSOR_RESERVATION_STATES.includes(row.state as never) && row.expiresAt > now);
       return { count: open.length, nextExpiry: nextChange(open, now) };
     },
+    unansweredBuys: unansweredBuysOf(rows),
     async claim(claim, now) {
       // No await between the count and the insert: one turn of the event loop is the Postgres lock.
       const open = rows.filter((row) =>
