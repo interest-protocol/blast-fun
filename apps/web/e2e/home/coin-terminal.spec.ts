@@ -550,11 +550,9 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const extraScroll = await page.locator("main").evaluate(main =>
     document.documentElement.scrollHeight - (main.getBoundingClientRect().bottom + window.scrollY));
   assert.ok(extraScroll <= 1, "offscreen holder rows must not extend the document beyond the coin page");
-  const top = await holders.evaluate(e => e.scrollTop);
-  await more.click();
-  assert.ok(await holders.evaluate(e => e.scrollTop) > top, "the button also advances through loaded rows");
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
   await more.waitFor({ state: "hidden" });
+  const below = await holders.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop);
+  assert.ok(below > 1, "no button once every row is on the page, though there is more to scroll");
   assert.equal(await rows.count(), 279);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
   assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);
