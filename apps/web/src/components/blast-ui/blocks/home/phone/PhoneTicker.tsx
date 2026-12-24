@@ -18,10 +18,12 @@ import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
+import { useReducedMotion } from "../../../use-shell-prefs.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { hintSentence, type TickerHintView } from "../ticker-hint.ts";
 import { TickerHintLine } from "../TickerHintLine.tsx";
+import { useRankLoop } from "../use-rank-loop.ts";
 import { StripLine } from "./StripLine.tsx";
 import styles from "./PhoneTicker.module.css";
 
@@ -99,7 +101,7 @@ export type PhoneTickerProps = Readonly<{
    * answered, so a late one keeps the empty slot instead of asking for a coin that exists.
    */
   startHref?: string;
-  /** A finger, the keyboard or a moving scroll came on the Top 10 or left it: its order must hold meanwhile. */
+  /** A finger, the keyboard or a swipe came on the Top 10 or left it: its order must hold meanwhile. */
   onHold?: (held: boolean) => void;
 }>;
 
@@ -147,7 +149,7 @@ function useRoll(buy: Shown | null, names?: unknown): Seen {
  * and buys flash green or gold. kit.css respects reduced motion. With no trade
  * to show, the same slot carries Home's Top 10, or the one thing to do on an
  * empty board (`Quiet`); it keeps the pill's height either way, so the tabs
- * never move.
+ * never move. The Top 10 waits under a trade and goes on from where it was.
  */
 export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, names, onHold, ...quiet }: PhoneTickerProps) {
   // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
@@ -164,28 +166,30 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
   const roll = useRoll(buy, names);
+  const trade = held ? null : roll.current && buy;
   return (
     <div className={styles.wrap} data-home-live-trade="">
-      {buy && roll.current && !held ? (
+      {trade && (
         <IntentLink
-          {...pillLabels(buy, fresh, nowMs)}
+          {...pillLabels(trade, fresh, nowMs)}
           className={kitSlots.tickerHit}
-          destinationCoin={{ ...buy.coin, address: buy.coin.toneKey }}
-          href={buy.coin.href}
+          destinationCoin={{ ...trade.coin, address: trade.coin.toneKey }}
+          href={trade.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}
         >
-          <Pill buy={buy} fresh={fresh} roll={roll} />
+          <Pill buy={trade} fresh={fresh} roll={roll} />
         </IntentLink>
-      ) : <Quiet {...quiet} onHold={hold} />}
+      )}
+      <Quiet {...quiet} covered={!!trade} held={held} onHold={hold} />
     </div>
   );
 }
 
-/** How long the row stays held after the last finger or the last step of its scroll. */
+/** How long the row stays held after the last finger or the last step of its swipe. */
 const SETTLE_MS = 200;
 
-/** Reports when a finger, the keyboard or a moving scroll is on the row, and when the last of them has left. */
+/** Reports when a finger, the keyboard or a swipe that still glides is on the row, and when the last of them has left. */
 function useRowHold(onHold: (held: boolean) => void) {
   const on = useRef(false);
   const touching = useRef(false);
@@ -202,7 +206,7 @@ function useRowHold(onHold: (held: boolean) => void) {
     on.current = held;
     onHold(held);
   };
-  // The browser takes the pointer away once a swipe scrolls the row, so a finger is over only when the touch says so.
+  // The browser takes the pointer away once a swipe scrolls the page, so a finger is over only when the touch says so.
   const settle = () => {
     window.clearTimeout(timer.current);
     if (!touching.current) timer.current = window.setTimeout(() => report(false), SETTLE_MS);
@@ -212,17 +216,16 @@ function useRowHold(onHold: (held: boolean) => void) {
     touching.current = Array.from(event.touches).some(({ target }) => row.contains(target as Node));
     settle();
   };
-  return {
+  const glide = () => {
+    report(true);
+    settle();
+  };
+  const handlers = {
     onBlur: (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); },
     onFocus: (event: FocusEvent<HTMLElement>) => { if (event.target.matches(":focus-visible")) report(true); },
     onPointerCancel: settle,
     onPointerDown: () => report(true),
     onPointerUp: settle,
-    // Scroll events do not bubble; React hands this one over in the capture phase.
-    onScrollCapture: () => {
-      report(true);
-      settle();
-    },
     onTouchCancel: lift,
     onTouchEnd: lift,
     onTouchStart: () => {
@@ -230,38 +233,48 @@ function useRowHold(onHold: (held: boolean) => void) {
       report(true);
     },
   };
+  return { handlers, glide };
 }
 
 /**
  * The slot with no trade in it: Home's Top 10, else the one thing to do on a board with nothing
  * on it, else the empty slot at the pill's height (the read has not answered yet). It never says
- * that nothing happened.
+ * that nothing happened. `covered`: a trade has the slot.
  */
-function Quiet({ leaders, pending, startHref, onRetry, retrying, onHold }: Pick<PhoneTickerProps, "leaders" | "pending" | "startHref" | "onRetry" | "retrying"> & Readonly<{
+function Quiet({ leaders, pending, startHref, onRetry, retrying, covered, held, onHold }: Pick<PhoneTickerProps, "leaders" | "pending" | "startHref" | "onRetry" | "retrying"> & Readonly<{
+  covered: boolean;
+  held: boolean;
   onHold: (held: boolean) => void;
 }>) {
   // On every state of the slot: content can run out while the row is held, and without a release the
   // hold would never end and the slot would stay empty through every later trade.
-  const hold = useRowHold(onHold);
+  const { handlers, glide } = useRowHold(onHold);
+  // An open Boosted note stands at its coin, so the strip waits for it.
+  const [noting, setNoting] = useState(false);
+  const { strip, again } = useRankLoop(useReducedMotion() || held || covered || noting, false, glide);
   if (leaders && leaders.length > 0) {
     return (
-      <div className={clsx("tk-hit", styles.quiet)} {...hold}>
+      <div className={clsx("tk-hit", styles.quiet, covered && styles.covered)} inert={covered} {...handlers}>
         <span className={styles.quietLabel}>Top 10</span>
-        <ul aria-label="Top 10 trending coins" className={styles.leaders} role="list">
-          {leaders.map((leader) => <Leader coin={leader} key={leader.key} />)}
-        </ul>
+        <div className={styles.window} ref={strip}>
+          <ul aria-label="Top 10 trending coins" className={styles.leaders} role="list">
+            {leaders.map((leader) => <Leader coin={leader} covered={covered} key={leader.rank} onNote={setNoting} />)}
+            {again && leaders.map((leader) => <Leader again coin={leader} covered={covered} key={`again:${leader.rank}`} onNote={setNoting} />)}
+          </ul>
+        </div>
       </div>
     );
   }
+  if (covered) return null;
   if (onRetry || startHref) {
     return (
-      <div className={clsx("tk-hit", styles.quiet)} {...hold}>
+      <div className={clsx("tk-hit", styles.quiet)} {...handlers}>
         {onRetry ? <KitButton disabled={retrying} onClick={onRetry} size="lg" variant="text">Retry Top 10</KitButton>
           : <Link className={clsx(kitSlots.press, styles.start)} href={startHref!}>Launch a coin</Link>}
       </div>
     );
   }
-  return <div aria-hidden="true" className={clsx("tk-hit", styles.quiet, styles.pending)} {...hold}>
+  return <div aria-hidden="true" className={clsx("tk-hit", styles.quiet, styles.pending)} {...handlers}>
     {pending && <>
       <SkeletonBox className={styles.mark} />
       <SkeletonBox className={styles.quote} />
@@ -271,22 +284,38 @@ function Quiet({ leaders, pending, startHref, onRetry, retrying, onHold }: Pick<
   </div>;
 }
 
-/** One coin of the Top 10. The Boosted mark stands on the corner of its picture, beside the link and not in it. */
-function Leader({ coin }: Readonly<{ coin: PhoneTickerLeader }>) {
+/**
+ * One coin of the Top 10. The Boosted mark stands on the corner of its picture, beside the link and not in it.
+ * The place stays and its coin changes, so a new order does not touch the strip. `again`: the same coin a second
+ * time in a strip too short to go round, for the eye and the finger only. `covered`: a trade has the slot, so the
+ * mark goes and takes its note with it.
+ */
+function Leader({ coin, again = false, covered, onNote }: Readonly<{ coin: PhoneTickerLeader; again?: boolean; covered: boolean; onNote: (open: boolean) => void }>) {
   const { key, rank, symbol, name, href, logo, tone, toneKey, change, opening } = coin;
   const paid = usePaidCoin(key);
   const move = change && [change.text, change.period].filter(Boolean).join(" ");
   return (
-    <li>
-      <IntentLink aria-label={`#${rank} ${[symbol, move].filter(Boolean).join(", ")}. Open ${symbol}`} className={clsx(kitSlots.press, styles.leader)} destinationCoin={opening} href={href}>
+    <li aria-hidden={again || undefined}>
+      <IntentLink key={key} tabIndex={again ? -1 : undefined} aria-label={`#${rank} ${[symbol, move].filter(Boolean).join(", ")}. Open ${symbol}`} className={clsx(kitSlots.press, styles.leader)} destinationCoin={opening} href={href}>
         <span className={styles.rank}>#{rank}</span>
         <Tile className={styles.picture} size="xs" src={logo} symbol={symbol} tone={tone} toneKey={toneKey} />
         <b className={clsx("ticker", styles.leaderSymbol)} dir="auto">{symbol}</b>
         {change && <Delta {...change} num />}
       </IntentLink>
-      {paid && <PaidMark className={styles.paid} coin={name} />}
+      {paid && !covered && <LeaderMark again={again} coin={name} onNote={onNote} />}
     </li>
   );
+}
+
+/** Its open note ends with it: by a press beside it, by a trade, or with the coin's paid time. */
+function LeaderMark({ coin, again, onNote }: Readonly<{ coin: string; again: boolean; onNote: (open: boolean) => void }>) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    onNote(true);
+    return () => onNote(false);
+  }, [open, onNote]);
+  return <PaidMark className={styles.paid} coin={coin} onOpenChange={setOpen} tabIndex={again ? -1 : undefined} />;
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */
