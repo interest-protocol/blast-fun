@@ -10,10 +10,12 @@ export const PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
 /** The longest one question to Sui about an earlier buy may take. */
 const EARLIER_BUY_TIMEOUT_MS = 2_000;
 
-/** The digests of this wallet's buys of a sale that were sent, have no answer yet and may still land. */
-export type UnansweredBuys = (sender: string, presaleId: string, now: Date) => Promise<readonly string[]>;
+export type UnansweredBuysStore = Readonly<{
+  /** The digests of this wallet's buys of a sale that were sent, have no answer yet and may still land. */
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly string[]>;
+}>;
 
-export async function readUnansweredBuys(pool: Pool, ...[sender, presaleId, now]: Parameters<UnansweredBuys>): ReturnType<UnansweredBuys> {
+export async function readUnansweredBuys(pool: Pool, sender: string, presaleId: string, now: Date): Promise<readonly string[]> {
   const { rows } = await autocommitRead<{ digest: string }>(
     pool,
     "presale-sponsor",
@@ -32,12 +34,13 @@ export async function readUnansweredBuys(pool: Pool, ...[sender, presaleId, now]
  * some). Sui is asked first, so a buy it already has holds nobody back. Without `transactions` any such buy does.
  */
 export async function requireAnsweredBuys(
-  { unansweredBuys, transactions }: Readonly<{ unansweredBuys: UnansweredBuys; transactions?: SponsorTransactionLookup }>,
+  store: UnansweredBuysStore,
+  transactions: SponsorTransactionLookup | undefined,
   { intent, presaleId, sender }: Readonly<{ intent: SponsorIntent; presaleId: string | null; sender: string }>,
   now: Date,
 ): Promise<void> {
   if (!recordsCommit(intent) || presaleId === null) return;
-  const digests = await unansweredBuys(sender, presaleId, now);
+  const digests = await store.unansweredBuys(sender, presaleId, now);
   const answers = await Promise.all(digests.map((digest) =>
     transactions?.effects(digest, { signal: AbortSignal.timeout(EARLIER_BUY_TIMEOUT_MS) }).catch(() => null)));
   if (answers.some((effects) => !effects)) throw new PresaleRouteError("payment_pending");

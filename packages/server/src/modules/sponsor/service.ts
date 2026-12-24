@@ -860,7 +860,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).
     const checkedAt = clock();
-    await requireAnsweredBuys({ unansweredBuys: dependencies.reservations.unansweredBuys, transactions: dependencies.transactions }, request, checkedAt);
+    await requireAnsweredBuys(dependencies.reservations, dependencies.transactions, request, checkedAt);
     const answered = await requireOpenSlot(dependencies, request, did, checkedAt);
     if (answered) return answered;
 

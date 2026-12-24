@@ -47,7 +47,7 @@ import {
   type SponsorReservationState,
   type SponsorReservationStore,
 } from "@blast/server/modules/sponsor/reservations.ts";
-import { PAYMENT_SETTLES_WITHIN_MS, type UnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
+import { PAYMENT_SETTLES_WITHIN_MS, type UnansweredBuysStore } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { createPresaleSponsorRoute, type SponsorConfig, type PresaleSponsorDependencies } from "@blast/server/modules/sponsor/service.ts";
 
 export const ORIGIN = "https://blast.fun";
@@ -146,7 +146,7 @@ function nextChange(open: readonly { state: string; poolDeadline: Date; expiresA
 type SentBuy = Readonly<{ sender: string; presaleId: string | null; intent: string; state: string; expiresAt: Date; digest?: string }>;
 
 /** `readUnansweredBuys` over rows in memory. */
-export const unansweredBuysOf = (rows: readonly SentBuy[]): UnansweredBuys => async (sender, presaleId, now) => rows
+export const unansweredBuysOf = (rows: readonly SentBuy[]): UnansweredBuysStore["unansweredBuys"] => async (sender, presaleId, now) => rows
   .filter((row) => row.sender === sender && row.presaleId === presaleId && row.intent === "commit"
     && (row.state === "submitted" || row.state === "unconfirmed") && row.expiresAt.getTime() > now.getTime() - PAYMENT_SETTLES_WITHIN_MS)
   .map((row) => row.digest!);

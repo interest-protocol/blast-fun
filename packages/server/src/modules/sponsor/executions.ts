@@ -6,7 +6,7 @@ import {
 } from "@blast/core/modules/database/transaction.ts";
 import type { SponsorIntent } from "@blast/core/modules/sponsor/intents.ts";
 import type { SponsorReservationState } from "./reservations.ts";
-import { readUnansweredBuys, type UnansweredBuys } from "./unanswered-buys.ts";
+import { readUnansweredBuys, type UnansweredBuysStore } from "./unanswered-buys.ts";
 
 /** The states execute reads: every state that carries a pool reservation and bytes. */
 export type SponsorExecutionState = Exclude<
@@ -45,10 +45,9 @@ export type SponsorExecutionRow = Readonly<{
  * and exactly one settles it. Times are the route's clock, never the
  * database's `now()` (Q-022).
  */
-export type SponsorExecutionStore = Readonly<{
+export type SponsorExecutionStore = UnansweredBuysStore & Readonly<{
   /** The DID's reservation, or null for another account's, an unknown id, or a `reserving` or `reservation_failed` row. */
   find(id: string, privyDid: string): Promise<SponsorExecutionRow | null>;
-  unansweredBuys: UnansweredBuys;
   /** `reserved` → `submitted` while `expires_at` is after `now`; true when this call moved it. */
   submit(id: string, privyDid: string, now: Date): Promise<boolean>;
   /**
@@ -148,7 +147,9 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     return this.#find(id, "sender", sender);
   }
 
-  unansweredBuys: UnansweredBuys = (...buy) => readUnansweredBuys(this.#pool, ...buy);
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly string[]> {
+    return readUnansweredBuys(this.#pool, sender, presaleId, now);
+  }
 
   async submit(id: string, privyDid: string, now: Date): Promise<boolean> {
     const result = await autocommitWrite(

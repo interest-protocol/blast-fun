@@ -379,7 +379,7 @@ export function createPresaleSponsorExecuteRoute(
       throw new PresaleRouteError("invalid_signature");
     }
     await dependencies.authorizeSubmission?.(row, context.request.signal);
-    await requireAnsweredBuys({ unansweredBuys: executions.unansweredBuys, transactions: dependencies.transactions }, row, now);
+    await requireAnsweredBuys(executions, dependencies.transactions, row, now);
     reserve(row, work);
     // Only capped intents consume the platform daily budget, after signature verification.
     if (hasDailySponsorshipLimit(row.intent)) {
