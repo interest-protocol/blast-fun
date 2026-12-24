@@ -5,7 +5,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
-import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
+import { SIGNAL_CONCEPTS, signalDetail, type SignalName } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
@@ -60,12 +60,6 @@ function dollars(value: number | null | undefined) {
   return value > 0 && value < .01 ? "<$0.01" : usdText.format(value);
 }
 
-/** What each group means, in a line, where the marker is read. */
-const GROUP_HINTS: Readonly<Record<SignalFill["group"], string>> = {
-  "Smart Money": describeTag("smart-money").detail,
-  Whale: describeTag("whale").detail,
-};
-
 function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet }>) {
   const name = fills[0].group;
   return (["buy", "sell"] as const).map(side => {
@@ -74,7 +68,7 @@ function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wal
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
       <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
-      <span className={styles.hint}>{GROUP_HINTS[name]}</span>
+      <span className={styles.hint}>{signalDetail(name)}</span>
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>
         <dl className={styles.figures}>

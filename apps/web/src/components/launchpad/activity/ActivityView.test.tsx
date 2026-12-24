@@ -770,7 +770,7 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
     assert.match(html, /Dev\. This wallet owns the coin’s creator fees now\./);
-    assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
+    assert.match(html, /Whale\. A large trade, or a wallet with a large share of the supply/);
     assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
     if (compact) {
@@ -795,7 +795,7 @@ test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff 
   };
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows: [tagged] } } });
   assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);
-  assert.doesNotMatch(html, /large-trade size/);
+  assert.doesNotMatch(html, /A large trade/);
 });
 
 test("a trade paid in another stable shows its dollars and market cap, and one paid in SUI claims neither", () => {

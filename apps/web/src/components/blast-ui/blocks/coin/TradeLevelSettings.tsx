@@ -14,7 +14,7 @@ import { BackButton } from "../../PageBack.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
-import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
+import { SIGNAL_CONCEPTS, signalDetail, type SignalName } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
@@ -59,39 +59,48 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
   return <TraderTag concepts={[SIGNAL_CONCEPTS[title]]} side={side} />;
 }
 
-type LevelStatus = { levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
+type AveragedGroup = Exclude<SignalName, "Dev">;
+type LevelStatus = { group: AveragedGroup; levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
 
-function levelMessage({ levels, loading, ready }: LevelStatus) {
+/** The row's words when a group that is on draws nothing. They share the row with its name and switch, on one line. */
+const NO_RECENT: Readonly<Record<AveragedGroup, string>> = {
+  "Smart Money": "No recent Smart Money",
+  Whale: "No recent whale trades",
+};
+
+/** Both groups average the indexer's labels on the same newest trades. */
+const FROM_SAMPLE = "From the last 100 trades";
+
+function levelMessage({ group, levels, loading, ready }: LevelStatus) {
   if (loading) return null;
   if (!ready) return "Averages unavailable";
-  return levels.length ? null : "No qualifying trades yet";
+  return levels.length ? null : NO_RECENT[group];
 }
 
 function tradeCount(count: number) {
   return count + (count === 1 ? " trade" : " trades");
 }
 
-function describeLevels(status: LevelStatus) {
-  const message = levelMessage(status);
-  const details = message ? [message] : status.levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
-  if (!status.loading && status.sample) details.push("Last " + tradeCount(status.sample));
+function describeLevels({ levels, loading, ready, sample }: LevelStatus) {
+  if (loading) return FROM_SAMPLE;
+  if (!ready) return "Averages unavailable";
+  if (!levels.length) return sample ? "None of the last " + tradeCount(sample) : "No trades yet";
+  const details = levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
+  if (sample) details.push("Last " + tradeCount(sample));
   return details.join(" · ");
 }
 
 /** Why a group that is on draws nothing; null when it draws, or its trades are still loading. */
-function emptyNote({ levels, loading, ready, sample }: LevelStatus) {
+function emptyNote({ group, levels, loading, ready }: LevelStatus) {
   if (loading || levels.length) return null;
-  if (!ready) return "Unavailable";
-  return sample ? "No trades marked" : "None yet";
+  return ready ? NO_RECENT[group] : "Unavailable";
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
-  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
-  const detail = [hint];
-  const levels = setting.on && status ? describeLevels(status) : "";
-  if (levels) detail.push(levels);
-  const description = detail.join(" · ");
+  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{status ? `${hint} ${FROM_SAMPLE}.` : hint}</span></div>;
+  const levels = status && (setting.on ? describeLevels(status) : FROM_SAMPLE);
+  const description = levels ? `${hint} · ${levels}` : hint;
   // The row draws its marks while it waits, so only the switch says that its averages are on their way.
   const spoken = setting.on && status?.loading ? `${description} · Loading averages` : description;
   const note = setting.on && status ? emptyNote(status) : null;
@@ -137,13 +146,12 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
-  // Both groups average the indexer's labels on the same latest 100 swaps.
-  const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const status = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
+    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={signalDetail("Smart Money")} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
-    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
+    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={signalDetail("Whale")} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}
   </div>;
