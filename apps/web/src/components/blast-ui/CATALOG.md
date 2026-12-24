@@ -1564,7 +1564,7 @@ A coin header's market facts, one wrapping line under the cap: a short muted lab
 
 [blocks/coin/HistoryMore.tsx](blocks/coin/HistoryMore.tsx) · examples [blocks/coin/HistoryMore.example.tsx](blocks/coin/HistoryMore.example.tsx) · `/dev/ui#blocks/coin/HistoryMore`
 
-Page through already-loaded rows too.
+The press under a coin's list that brings rows the page does not have yet.
 
 | Example | Title | Frame |
 | --- | --- | --- |

@@ -49,14 +49,6 @@
         "graduated"
       ],
       "additionalProperties": false
-    },
-    "promoted": {
-      "description": "The coins with a paid place in their column, earliest payer first, each with promoted_until_ms. columns never seats them, and may leave them out. Absent without one, on a filtered read and from older servers.",
-      "maxItems": 4,
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/coin"
-      }
     }
   },
   "required": [
@@ -208,7 +200,7 @@
           ]
         },
         "graduated_ms": {
-          "description": "When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`.",
+          "description": "When the coin graduated on Blast: its first DEX pool's creation. A migrated curve and a migrated sale both carry it (a sale falls back to its migration event while no pool is indexed). Null when the time is not known: a curve still filling, a sale still raising, and a coin that graduated before Blast indexed it, such as a Blast V1 coin. Present only with `curve=1`.",
           "oneOf": [
             {
               "type": "null"
@@ -1280,7 +1272,7 @@
           "maximum": 9007199254740991
         },
         "dex_swaps": {
-          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
+          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction.",
           "type": "object",
           "properties": {
             "scope": {
@@ -1713,7 +1705,7 @@
           "additionalProperties": false
         },
         "promoted_until_ms": {
-          "description": "Expiry of a paid place, on Trending or in a Launches column, in Unix milliseconds. Absent for organic rows and on older servers.",
+          "description": "Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers.",
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
@@ -1763,42 +1755,6 @@
           "required": [
             "buys",
             "sells"
-          ],
-          "additionalProperties": false
-        },
-        "recorded_high": {
-          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
-          "type": "object",
-          "properties": {
-            "usd": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
-            },
-            "at_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            },
-            "all_stamped": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "usd",
-            "at_ms",
-            "all_stamped"
-          ],
-          "additionalProperties": false
-        },
-        "curve_liquidity": {
-          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price.",
-          "type": "object",
-          "properties": {
-            "usd": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
-            }
-          },
-          "required": [
-            "usd"
           ],
           "additionalProperties": false
         }
