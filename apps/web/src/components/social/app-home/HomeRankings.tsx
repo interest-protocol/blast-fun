@@ -12,17 +12,17 @@ import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
+import { followingColumn } from "./app-home-following.ts";
 import { liveFigures, type LiveInputs } from "./app-home-model.ts";
 import { CoinTrade, type DesktopListContext } from "./desktop/DesktopHomeLists.tsx";
-import { windowTrades } from "./home-coin-view.ts";
+import { homeCoinView, windowTrades } from "./home-coin-view.ts";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
-import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import { homeCoinKey } from "../coin-home/home-model.ts";
 import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
 import { useRankLoop } from "./use-rank-loop.ts";
 import { useHomeSeeds } from "./use-home-seeds.ts";
@@ -132,14 +132,15 @@ function StripSkeleton() {
 function Leader({ coin, rank, nowMs, metrics, wallet, children }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"]; wallet?: string | null; children?: ReactNode }) {
   const paid = usePaidCoin(homeCoinKey(coin));
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
+  // What the coin page's frame shows at once when the card is pressed.
+  const view = homeCoinView(coin, figures, { column: followingColumn(coin), hot: false, nowMs });
   const change = topTenMove(coin, figures, nowMs);
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
   const traded = wallet ? { wallet, coinType: coinKey(coin.coin_type) ?? coin.coin_type } : undefined;
   return <span className={styles.rankItem} data-rank={rank}>
     {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
-    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
-      href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
+    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()} destinationCoin={view} href={view.href}>
       <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
       <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
         <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
