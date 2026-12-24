@@ -106,8 +106,16 @@ export function withMarketFigures(followed: readonly AppHomeCoin[], market: read
 }
 
 /**
+ * Following's rows: the coins people you follow bought, then the ones you follow yourself. A coin in both is
+ * one row, in the first one's place.
+ */
+export function joinFollowing(bought: readonly AppHomeCoin[], own: readonly AppHomeCoin[]): readonly AppHomeCoin[] {
+  return [...new Map([...bought, ...own].map((row) => [statKey(row.coin_type), row])).values()];
+}
+
+/**
  * What the Following list shows: its rows, its loading rows, a failed read, or why it is empty
- * (`none`: you follow nobody; `quiet`: your traders bought nothing in the timeframe).
+ * (`none`: you follow no coin and nobody; `quiet`: you follow no coin, and your people bought nothing in the timeframe).
  */
 export type FollowingState = "rows" | "loading" | "failed" | "none" | "quiet";
 
@@ -125,9 +133,24 @@ export function boughtByFollows(row: Pick<HomeCoin, "activity">): boolean {
   return row.activity.buyers > 0;
 }
 
-/** Launches has its own eligibility rules, including graduated presales. Match by type before filtering its lanes. */
-export function followedBuyKeys(coins: readonly HomeCoin[]): ReadonlySet<string> {
-  return new Set(coins.filter(boughtByFollows).map(coin => statKey(coin.coin_type)));
+/**
+ * Every coin Following holds: what people you follow bought, by coin type, and your own followed coins under the key
+ * you followed them by, which for a presale is its presale id. `inFollowing` matches a coin by either.
+ */
+export function followingKeys(coins: readonly Pick<HomeCoin, "activity" | "coin_type">[], own: ReadonlySet<string>): ReadonlySet<string> {
+  return new Set([...coins.filter(boughtByFollows).map((coin) => coin.coin_type), ...own].map(statKey));
+}
+
+/** Whether one of these keys is this coin's. */
+export function inFollowing(keys: ReadonlySet<string>, { coin_type, presale_id }: Pick<HomeCoin, "coin_type"> & Partial<Pick<HomeCoin, "presale_id">>): boolean {
+  return keys.has(statKey(coin_type)) || (presale_id != null && keys.has(presale_id));
+}
+
+/** The line over a Following list that shows only the half that loaded; null while neither half failed. */
+export function followingGap(peopleFailed: boolean, coinsFailed: boolean): string | null {
+  if (peopleFailed && coinsFailed) return "Some followed coins didn’t load.";
+  if (peopleFailed) return "Coins bought by people you follow didn’t load.";
+  return coinsFailed ? "Some coins you follow didn’t load." : null;
 }
 
 /** The presale each of these coins came from, by coin type: the by-id read knows such a coin only by its presale. */

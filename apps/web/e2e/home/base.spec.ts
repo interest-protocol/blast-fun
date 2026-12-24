@@ -554,7 +554,7 @@ for (const frame of FRAMES) {
   });
 
   for (const following of [0, 4]) {
-    test(`${frame}: Following distinguishes ${following} traders with no buys`, async (t) => {
+    test(`${frame}: Following with no followed coin distinguishes ${following} followed people with no buys`, async (t) => {
       const home = await openHome(t, { frame, signedIn: true });
       const { page } = home;
       if (frame === "desktop") await waitForDesktopToolbar(page);
@@ -571,7 +571,7 @@ for (const frame of FRAMES) {
       const chip = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
       await chip.click();
       if (following === 0) {
-        await page.getByText("You’re not following anyone yet").waitFor({ timeout: 30_000 });
+        await page.getByText("No coins or people followed yet").waitFor({ timeout: 30_000 });
         await page.getByRole("button", { name: "Find traders" }).click();
         const sheet = page.getByRole("dialog", { name: "Find traders" });
         await sheet.getByRole("group", { name: "People" }).waitFor();

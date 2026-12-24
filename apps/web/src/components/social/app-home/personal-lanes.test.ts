@@ -4,7 +4,7 @@ import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
-import { presaleIdsOf } from "./app-home-following.ts";
+import { followingKeys, presaleIdsOf } from "./app-home-following.ts";
 import { statKey, type LiveStat } from "./app-home-live.ts";
 import { launchMembers, launchReadIds } from "./LaunchFilters.tsx";
 import { coinsPastLanes, lastTradeOf, withCoinsPastLanes } from "./personal-lanes.ts";
@@ -78,6 +78,16 @@ test("the coins to read are those every switch keeps, and none before each has s
   assert.deepEqual([...launchMembers(held, new Set([b!, c!]))!], [b]);
   assert.equal(launchMembers(held, undefined), held);
   assert.deepEqual([launchMembers(undefined, undefined), launchMembers("pending", undefined), launchMembers("unavailable", held), launchMembers(held, null)], [null, null, null, null]);
+});
+
+test("a presale you follow by its id joins its lane, is read by that id, and counts as held when you hold its coin", () => {
+  const presale = `0x${"7".repeat(64)}`;
+  const followed = followingKeys([], new Set([presale, type(1)]));
+  const listed = row(type(2), { presale_id: presale, launch_id: null });
+  assert.deepEqual(names(coinsPastLanes(NO_LANES, [listed, curve(1, 100), curve(3, 100)], followed)), [type(2), type(1)]);
+  assert.deepEqual(launchReadIds(followed, []), [statKey(type(1)), presale].toSorted());
+  const held = new Set([statKey(type(2)), statKey(type(3))]);
+  assert.deepEqual([...launchMembers(held, followed, new Map([[statKey(type(2)), presale]]))!], [statKey(type(2))]);
 });
 
 test("a presale's coin is read by its presale, and a type the read refuses never joins a batch", () => {

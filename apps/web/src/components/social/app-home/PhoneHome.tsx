@@ -59,7 +59,7 @@ import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
-import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
+import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "./MyCoins";
 import { useFollowingRows } from "./use-following-rows";
 import { useTrendingFilters } from "./use-trending-filters";
 import { SwapHost, useSwap } from "./swap";
@@ -415,7 +415,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
 
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
- * Following chip on, the same list holds only the coins the traders you follow bought.
+ * Following chip on, the same list holds only the coins you follow and the coins people you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const { personal, shown, chips } = useTrendingFilters(home);
@@ -495,7 +495,7 @@ const FOLLOWED_FIRST = 20;
 const FOLLOWED_STEP = 10;
 
 /**
- * The coins the traders you follow bought, in the Filters sheet's order (Trending: the most traded first),
+ * The coins you follow and the coins people you follow bought, in the Filters sheet's order (Trending: the most traded first),
  * live; a new timeframe or order starts again at twenty.
  */
 function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort }: TrendingListProps) {
@@ -510,7 +510,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    {home.myCoins && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
+    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
