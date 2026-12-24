@@ -11,6 +11,7 @@ import {
   homePastLineSchema,
   type HomeWire,
 } from "./home-schemas.ts";
+import { PROMOTION_SPOTS } from "./promotions.ts";
 import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS } from "./home.ts";
 
 /**
@@ -65,6 +66,12 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * A row's `top_holders` is the Discover aggregate as of its read. The live
  * top-10 and dev shares are not on this read: the browser takes them from the
  * indexer's `coin_stats.health` frame (blast-infra 1a).
+ *
+ * `promoted` holds the coins with a paid place in their column, earliest payer
+ * first, whether the column's own rows include them or not (Jose, 2026-12-24).
+ * `columns` never seats one: only a client that shows the Boosted mark does,
+ * with Trending's own rule (`promotedOrder`), in a column nobody filtered or
+ * sorted, until each row's `promoted_until_ms`. A filtered read has none.
  *
  * `clock_ms` and `as_of` are those of the oldest of the three reads behind
  * the columns. Each column is built from its own read, so a newer column can
@@ -228,6 +235,7 @@ export const appHomeSchema = z.strictObject({
     graduating: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
     graduated: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
   }),
+  promoted: z.array(appHomeCoinSchema).max(PROMOTION_SPOTS.length).optional().describe("The coins with a paid place in their column, earliest payer first, each with promoted_until_ms. columns never seats them, and may leave them out. Absent without one, on a filtered read and from older servers."),
 }).describe("GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.");
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
