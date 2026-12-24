@@ -19,6 +19,7 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { readPriceHistories, readPriceKeys } from "@blast/server/modules/social/prices/history.ts";
+import { readPriceOpens } from "@blast/server/modules/social/prices/opens.ts";
 import { parseTradeCandlesQuery, readTradeCandles } from "./trade-candles.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { databaseErrorCause } from "@blast/core/modules/database/retry.ts";
@@ -70,6 +71,7 @@ export type PricesRequest = Readonly<{
   window: PriceWindow;
   points: number;
   interval?: PriceTier;
+  opens?: true;
 }>;
 
 const invalid = (parameter: string) => new SocialRouteError("invalid_parameter", { extra: { parameter } });
@@ -92,18 +94,28 @@ export function parsePricesQuery(url: URL): PricesRequest {
   const pointValues = url.searchParams.getAll("points");
   const points = socialParameter(z.array(z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().min(2).max(PRICE_MAX_POINTS))).max(1), pointValues, "points")[0] ?? PRICE_DEFAULT_POINTS;
   const interval = socialParameter(z.array(z.enum(PRICE_TIERS)).max(1), url.searchParams.getAll("interval"), "interval")[0];
-  return { presales, coins, window, points, ...(interval ? { interval } : {}) };
+  const opens = socialParameter(z.array(z.literal("1")).max(1), url.searchParams.getAll("opens"), "opens").length > 0;
+  // Opening prices cost several reads a coin, so one page asks for its one coin.
+  if (opens && (coins.length !== 1 || presales.length > 0)) throw invalid("opens");
+  return { presales, coins, window, points, ...(interval ? { interval } : {}), ...(opens ? { opens } : {}) };
 }
 
+/** Runs a read the answer can go without: null when the database gave up on it. */
+type OptionalRead = <T>(key: string, read: () => Promise<T>) => Promise<T | null>;
+
 /** The whole answer, exactly as the route gives it. */
-export async function readPrices(database: ReadableDatabase, request: PricesRequest, nowMs: number): Promise<SocialPricesResponse> {
+export async function readPrices(database: ReadableDatabase, request: PricesRequest, nowMs: number, optional: OptionalRead = (_key, read) => read()): Promise<SocialPricesResponse> {
   const db = chainViewsOnly(database);
   const asOf = await readAsOf(db);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   // Windows end at the watermark, never past now.
   const clockMs = Math.min(asOf.timestamp_ms, nowMs);
   const keys = await readPriceKeys(db, request);
-  const prices = await readPriceHistories(db, keys, { window: request.window, clockMs, points: request.points, interval: request.interval });
+  const [histories, opens] = await Promise.all([
+    readPriceHistories(db, keys, { window: request.window, clockMs, points: request.points, interval: request.interval }),
+    request.opens ? optional(request.coins[0]!, () => readPriceOpens(db, request.coins[0]!, clockMs, asOf.checkpoint)) : null,
+  ]);
+  const prices = opens ? histories.map((history) => ({ ...history, opens })) : histories;
   return { window: request.window, clock_ms: clockMs, prices, as_of: asOf };
 }
 
@@ -125,6 +137,12 @@ export function createSocialPricesRoute(dependencies: SocialPricesRouteDependenc
   const now = dependencies.now ?? Date.now;
   const publicRead = dependencies.publicRead ?? ((_key, load) => load());
   const timeoutHold = statementTimeoutHold(now);
+  // Opening prices the replica could not find in time are left out, never the whole answer.
+  const optional: OptionalRead = (coin, read) =>
+    timeoutHold(JSON.stringify({ opens: coin }), read).catch((error: unknown) => {
+      if (isStatementTimeout(error)) return null;
+      throw error;
+    });
   return Object.freeze({
     GET: kit.route({ name: SOCIAL_PRICES_ROUTE, auth: "none", bucket: "social_read_prices", cache: "public" }, async (context) => {
       const started = performance.now();
@@ -142,7 +160,7 @@ export function createSocialPricesRoute(dependencies: SocialPricesRouteDependenc
         return context.json(answer);
       }
       const request = parsePricesQuery(url);
-      const answer = await publicRead(JSON.stringify(request), () => readPrices(database(), request, now()), 10_000);
+      const answer = await publicRead(JSON.stringify(request), () => readPrices(database(), request, now(), optional), 10_000);
       recordMetric("social.prices", {
         window: request.window,
         keys: request.presales.length + request.coins.length,

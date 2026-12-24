@@ -7,9 +7,9 @@ export type AuthConfig = Readonly<{
 }>;
 type Session = { subject: string; expires: number };
 
-export function authConfig(
+export function dashboardOrigin(
   env: Readonly<Record<string, string | undefined>>,
-): AuthConfig {
+) {
   let origin: URL;
   try {
     origin = new URL(env.ANALYTICS_DASHBOARD_ORIGIN ?? "");
@@ -33,13 +33,20 @@ export function authConfig(
     )
   )
     throw new Error("Invalid dashboard origin");
+  return { origin: origin.origin, secure };
+}
+
+export function authConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): AuthConfig {
+  const config = dashboardOrigin(env);
   const key = Buffer.from(env.ANALYTICS_SESSION_KEY ?? "", "base64url");
   if (
     key.length !== 32 ||
     key.toString("base64url") !== env.ANALYTICS_SESSION_KEY
   )
     throw new Error("Private authentication is not configured");
-  return { origin: origin.origin, key, secure };
+  return { ...config, key };
 }
 export function seal(config: AuthConfig, value: Session): string {
   const iv = randomBytes(12);

@@ -43,6 +43,11 @@ type SponsorIntentRule = Readonly<
     afterSuccess?: "record_commit";
     /** The intent may carry a durable reservation id, which recovers its first answer. */
     recovery?: "keyed";
+    /**
+     * A keyed intent counted in shared budgets of its own (`mayan_bridge_out_*`), so its one attempt at them is
+     * recorded first (`presale_sponsor_budget_attempts`). A row there must name a bridge claim (migration 0133).
+     */
+    sharedBudgets?: true;
     /** A retained plan may be replaced once execute can no longer submit it. */
     replaceable?: true;
   } & (
@@ -124,6 +129,7 @@ export const SPONSOR_INTENTS = {
     dailyLimit: false,
     blastContracts: false,
     recovery: "keyed",
+    sharedBudgets: true,
   },
   create: {
     builder: "server",
@@ -148,9 +154,9 @@ export const SPONSOR_INTENTS = {
    */
   promote: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
   /**
-   * A coin name's payment (Jose 2026-12-18): USDC from the buyer to the coin-names
+   * A coin name's payment (Jose 2026-12-18): SUI from the buyer to the coin-names
    * treasury, built by the server exactly like `promote` and for the same reasons.
-   * No daily cap: each one is paid for, and a coin holds at most one name.
+   * No daily cap: each one is paid for.
    */
   coin_name: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
 } as const satisfies Record<string, SponsorIntentRule>;
@@ -221,6 +227,11 @@ export function signingCheck(intent: SponsorIntent): SponsorSigningCheck {
 /** Whether the intent may carry a durable reservation id. */
 export function recoversByKey(intent: SponsorIntent): intent is KeyedSponsorIntent {
   return rule(intent).recovery === "keyed";
+}
+
+/** Whether a keyed request records its one attempt at the shared budgets before counting them. */
+export function recordsBudgetAttempt(intent: SponsorIntent): boolean {
+  return rule(intent).sharedBudgets === true;
 }
 
 /** Whether execute records a successful transaction as a presale commit. */

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitEnv } from './git-env.mjs';
+import { git, gitEnv } from './eslint/git-env.mjs';
 import { newIssues, themeFiles, themeProperties } from './ui-kit-rules.mjs';
 
 const tokens = themeProperties(themeFiles.map(file => readFileSync(file, 'utf8')));
@@ -161,9 +161,9 @@ test('distinguish ordinary copy and fragment links from conditional controls and
 test('a checkout without origin/dev must name a base instead of reporting a clean diff', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'blast-ui-base-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  execFileSync('git', ['init', '-q'], { cwd, env: gitEnv });
+  git(['init', '-q'], { cwd });
   const lint = fileURLToPath(new URL('./lint-ui-kit.mjs', import.meta.url));
-  const env = { ...gitEnv, GITHUB_ACTIONS: 'false', BLAST_UI_BASE: '' };
+  const env = { ...gitEnv(), GITHUB_ACTIONS: 'false', BLAST_UI_BASE: '' };
   // An inherited path would make Git fail before the missing-base check.
   for (const vars of [env, { ...env, GIT_DIR: join(cwd, 'absent'), GIT_WORK_TREE: cwd }]) {
     const result = spawnSync(process.execPath, [lint], { cwd, encoding: 'utf8', env: vars });

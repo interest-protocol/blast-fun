@@ -2,7 +2,6 @@
 
 import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { SUPPORTED_CHAINS, useConnectWallet, useLogin, useLoginWithOAuth, usePrivy, useUpdateWallet, useUser, useWallets, type PrivyClientConfig } from "@privy-io/react-auth";
-import { openVerifiedSuiRecovery } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { useCreateWallet, useExportWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
 import { toSolanaWalletConnectors, useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { getWallets, type Wallets } from "@wallet-standard/app";
@@ -13,6 +12,7 @@ import { consumeWalletClick } from "#web/components/auth/wallet-click.ts";
 import { EnableWallets } from "#web/components/auth/privy-wallet-picker.ts";
 import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { mayanRpc } from "#web/components/social/bridge/bridge-config.ts";
+import { loadPrivyKey } from "#web/components/social/coins/load-privy-key.ts";
 import type { PrivySourceWalletsStore, PrivyStart } from "./privy-start.ts";
 
 type WalletConfig = { solana: { connectors: ReturnType<typeof toSolanaWalletConnectors> } };
@@ -139,12 +139,14 @@ function PrivySessionBridge({ start, emit }: Pick<PrivySessionRuntimeProps, "sta
         updateWallet: (id, input) => active().updateWallet(id, input),
       });
     },
-    openSuiRecovery: (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) =>
-      openVerifiedSuiRecovery(...args, {
+    openSuiRecovery: async (...args: Parameters<PrivyRuntime["openSuiRecovery"]>) => {
+      const { openVerifiedSuiRecovery } = await loadPrivyKey();
+      await openVerifiedSuiRecovery(...args, {
         activeUserId: () => latest.current.privy.authenticated ? latest.current.privy.user?.id : undefined,
         refreshUser: () => latest.current.refreshUser(),
         exportWallet: (options) => latest.current.exportWallet(options),
-      }),
+      });
+    },
     signRawHash: (...args: Parameters<PrivyRuntime["signRawHash"]>) => latest.current.signRawHash(...args),
     enableWallets: (...args: Parameters<PrivyRuntime["enableWallets"]>) => latest.current.enableWallets?.(...args),
   }));

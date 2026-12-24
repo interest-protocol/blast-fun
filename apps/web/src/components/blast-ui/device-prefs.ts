@@ -20,7 +20,7 @@ import { DEFAULT_SOCIAL_EXPLORER, isSocialExplorer, type SocialExplorer } from "
  * - `buyAlerts`: Settings → Appearance → "Show trader names"
  *   (every public Blast account on the live tape shows its callsign and face, not a short
  *   wallet address), on by default.
- * - `cursorGlow`: Settings → Appearance → "Cursor glow" (a light that trails
+ * - `cursorGlow`: Settings → Appearance → "Mouse glow" (a light that trails
  *   the mouse), off by default (Jose, 2026-12-24).
  *
  * Stored in `localStorage` under the prototype's `blast.<name>` keys as JSON.

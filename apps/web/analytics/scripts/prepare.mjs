@@ -8,7 +8,6 @@ const contract = [
 ];
 const assets = [
   ["../../src/components/blast-ui/blast-ui.css", "public/tokens.css"],
-  ["../../src/components/blast-ui/kit/kit.css", "public/kit.css"],
   ["../../src/components/blast-ui/Controls.module.css", "public/controls.css"],
   [
     "../../src/components/blast-ui/PageHeader.module.css",

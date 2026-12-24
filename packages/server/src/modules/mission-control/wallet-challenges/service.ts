@@ -94,7 +94,19 @@ export function createSuiPersonalMessageVerifier(
         checkAddressAliases: false,
       });
     }
-    return isValidPersonalMessageSignature(message, signature, { address, offline: true });
+    try {
+      return await isValidPersonalMessageSignature(message, signature, { address, offline: true });
+    } catch (error) {
+      // No node is asked here, so a throw is a malformed signature, never an
+      // outage: the SDK throws when a plain-key signature has the wrong length.
+      // Counted by kind, so a wallet the SDK stops reading does not go unseen.
+      recordMetric("wallet_challenge.verify", {
+        error: errorLabel(error),
+        outcome: "malformed",
+        scheme: parsed.signatureScheme,
+      });
+      return false;
+    }
   };
 }
 

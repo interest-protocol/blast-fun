@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CREATE_QUOTE_TYPE, createQuotes, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, type CreateAllowlistSummary, type CreateDraft } from "@blast/core/modules/social/contracts/create.ts";
-import { blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, pctText, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
+import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, pctText, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
 import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { minimumPresaleTarget } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { createIssues, presaleArgs, quoteAtoms, tokenAtoms, usdcAtoms, vestingTerms } from "@blast/core/modules/social/create/presale-args.ts";
@@ -479,15 +479,21 @@ test("R3-42: a list uploaded for one coin asks to be uploaded again once the dra
   assert.deepEqual(messages(sui, { ...list, quote_type: CREATE_SUI_QUOTE_TYPE }), []);
 });
 
-test("an allowlist that cannot reach the target is refused, unless limits lift near the end", () => {
+test("an allowlist that cannot reach the target is stopped before the first signature, never by the server", () => {
   const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 10, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
   const draft = { ...filled(), target: 50_000, eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
-  assert.deepEqual(messages(draft, list), []);
-  assert.deepEqual(messages({ ...draft, target: 50_001 }, list), ["join:allowlist:At the most, 10 wallets raise only $50K"]);
-  assert.deepEqual(messages({ ...draft, target: 50_001, lift: true }, list).filter((message) => message.startsWith("join:allowlist")), []);
+  const reach = (target: number, over: Partial<CreateDraft> = {}, capped: CreateAllowlistSummary | null = list) => allowlistReachIssue({ ...draft, target, ...over }, capped)?.message;
+  assert.equal(reach(50_000), undefined);
+  assert.equal(reach(50_001), "At the most, 10 wallets raise only $50K");
+  assert.equal(reach(50_001, { lift: true }), undefined, "anyone can join near the end");
+  assert.equal(reach(50_001, { eligibility: "open" }), undefined);
+  assert.equal(reach(50_001, {}, null), undefined);
   // 333.4 × 3 is 1,000.1999… as a float, and exactly 1,000.20.
-  assert.deepEqual(messages({ ...draft, target: 1_000.2 }, { ...list, max_cap: 333.4, leaf_count: 3 }), []);
-  assert.equal(messages({ ...draft, target: 1_000.02 }, { ...list, max_cap: 333.339999999, leaf_count: 3 }).length, 1, "a cap just under the cent falls short");
+  assert.equal(reach(1_000.2, {}, { ...list, max_cap: 333.4, leaf_count: 3 }), undefined);
+  // The servers answer a cap cut to the cent, so up to one cent a wallet may be missing from it.
+  assert.equal(reach(2_000.02, {}, { ...list, max_cap: 1_000, leaf_count: 2 }), undefined);
+  assert.ok(reach(2_000.03, {}, { ...list, max_cap: 1_000, leaf_count: 2 }));
+  assert.deepEqual(messages({ ...draft, target: 50_001 }, list), [], "a coin already published can always finish");
 });
 
 test("a USDC list carries over to another dollar coin and back: the same dollars in the same six decimals", () => {

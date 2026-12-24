@@ -69,6 +69,7 @@ const schema = z
   });
 export type PartnerCapacity = z.infer<typeof schema>;
 export class PartnerCapacityError extends Error {
+  override name = "PartnerCapacityError";
   constructor() {
     super("Partner entitlement or recognition capacity is insufficient.");
   }

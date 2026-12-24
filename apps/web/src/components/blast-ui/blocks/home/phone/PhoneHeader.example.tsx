@@ -1,5 +1,5 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { ExampleTicker } from "./example-phone-stage.tsx";
+import { ExampleTopTen } from "./example-phone-stage.tsx";
 import { PhoneTicker } from "./PhoneTicker.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 
@@ -17,7 +17,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 108,
     render: () => (
-      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTopTen />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
     ),
   },
   {
@@ -48,7 +48,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 108,
     render: () => (
-      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTopTen />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
     ),
   },
   {
@@ -84,7 +84,7 @@ const examples: KitExample[] = [
           wallet={{ value: "$171", today: null }} />
         <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<PhoneTicker buy={{ ...trade, id: "sell", verb: "sold", sellReturn: { costAtoms: "4", proceedsAtoms: "12" } }} />}
           wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTopTen />}
           wallet={{ value: "$1.28B", today: { text: "\u221277%", dir: "down" } }} />
       </>
     ),

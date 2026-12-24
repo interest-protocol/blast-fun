@@ -4,6 +4,7 @@
  */
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { PhoneCoin } from "./coin.ts";
+import type { PhoneTickerLeader } from "./PhoneTicker.tsx";
 
 export const BOARD_NEW: readonly PhoneCoin[] = [
   { key: "moon", href: "#moon", symbol: "MOON", name: "Paper Moon", logo: null, kind: "bonding", progress: 24, priceUsd: "0.0000094", marketCap: "$9.4K", change: { text: "+1.8%", dir: "up" }, age: "2m", links: { x: "#x-moon" }, hot: false, verified: false, spark: [0,  11.5,  25,  6.9], creator: { name: "@tidewatch", avatar: null }, tone: "neutral" },
@@ -87,3 +88,14 @@ export const BUSY_HOLDER_CHANGE = { count: 24, expiresAtMs: 4_102_444_800_000 } 
 
 /** A holder count that just fell: the one case that puts a minus sign and its own window on the line. */
 export const LOST_HOLDER_CHANGE = { count: -1, expiresAtMs: 4_102_444_800_000 } as const;
+
+const move = (rank: number, symbol: string, text: string): PhoneTickerLeader => ({
+  key: symbol, rank, symbol, name: symbol, href: `#${symbol.toLowerCase()}`, logo: null, change: { text, dir: text.startsWith("+") ? "up" : "down" },
+});
+
+/** Home's Top 10. The third and the tenth places are paid for, and nobody traded the fifth coin today. */
+export const EXAMPLE_LEADERS: readonly PhoneTickerLeader[] = [
+  move(1, "SEED", "+21.8%"), move(2, "MQ", "+10.6%"), move(3, "QNTM", "−2.7%"), move(4, "HIPPO", "+1.5%"),
+  { ...move(5, "WIRE", ""), change: null },
+  move(6, "BLUB", "+1.2%"), move(7, "JOEY", "+0.9%"), move(8, "MANIFEST", "−0.4%"), move(9, "BOD", "−1.1%"), move(10, "SWARM", "−3.6%"),
+];

@@ -22,6 +22,7 @@ import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { walletSessionTokenHash } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { blankDraft } from "@blast/core/modules/social/create/model.ts";
 import { decodeCreateContext } from "@blast/core/modules/social/create/context.ts";
 import { BLAST_DEPLOYMENTS, presaleDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -811,6 +812,27 @@ test(
       );
       assert.equal(conflict.status, 409);
       assert.equal((await conflict.json()).error.code, "draft_conflict");
+      const cent = createQuotes().find((coin) => coin.symbol === "CENT")!;
+      const catalogId = randomUUID();
+      const legacyPath = `me/drafts/${catalogId}`;
+      const catalogPath = `${legacyPath}?catalog_quotes=1`;
+      const catalogDraft = { ...draft, quote_type: cent.quote_type, target: 1_234_567_890_123.45 };
+      const saveCatalog = JSON.stringify({ version: 0, draft: catalogDraft });
+      assert.equal((await call(legacyPath, "PUT", saveCatalog)).status, 400);
+      assert.equal((await call(catalogPath, "PUT", saveCatalog)).status, 201);
+      assert.equal((await call(legacyPath)).status, 404);
+      const resume = async (query: string) =>
+        (await (await call(`me/drafts?limit=1&resume=true${query}`)).json()).items[0].draft_id;
+      assert.equal(await resume(""), draftId);
+      assert.equal(await resume("&catalog_quotes=1"), catalogId);
+      const replacement = JSON.stringify({ version: 1, draft });
+      assert.equal((await call(legacyPath, "PUT", replacement)).status, 404);
+      assert.equal((await call(legacyPath, "DELETE")).status, 204);
+      assert.deepEqual((await (await call(catalogPath)).json()).draft, catalogDraft);
+      assert.equal((await call(catalogPath, "PUT", replacement)).status, 200);
+      assert.equal((await call(legacyPath)).status, 200);
+      assert.equal((await call(catalogPath, "DELETE")).status, 204);
+
       const foreignId = randomUUID();
       // A real foreign row, not merely a missing ID; reuse the seeded fixture account below.
       await pool.query(
@@ -858,7 +880,19 @@ test(
       );
       assert.equal(context.status, 200, await context.clone().text());
       assert.equal(context.headers.get("cache-control"), "private, no-store");
-      decodeCreateContext(await context.text());
+      assert.ok(
+        !("presaleFeeMist" in decodeCreateContext(await context.text())),
+        "an older page would refuse the fee",
+      );
+      const priced = await relay(
+        new Request("https://frontend.test/api/social/create-context?presale_fee=1"),
+        "ssr-read",
+      );
+      assert.equal(
+        decodeCreateContext(await priced.text()).presaleFeeMist,
+        null,
+        "no address to pay means no price",
+      );
       await exerciseCpu(children[index], relay, identityHeaders[index], accountId, t);
       assert.equal((await call(path, "DELETE")).status, 204);
       assert.equal((await call(path)).status, 404);

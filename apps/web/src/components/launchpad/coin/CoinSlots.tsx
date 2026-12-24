@@ -55,7 +55,7 @@ function thesesSlot(page: CoinPage, theses: ThesesSlot) {
   const { coinType, symbol } = coinIdentity(page);
   if (!page.confirmed || !coinType) {
     return (
-      <DataState state={{ status: "unavailable", reason: "neither blast-infra nor the node confirms this launch" }} subject="thesis" recovery="">
+      <DataState state={{ status: "unavailable", reason: "neither live data nor the node confirms this launch" }} subject="thesis" recovery="">
         {() => null}
       </DataState>
     );
@@ -65,8 +65,8 @@ function thesesSlot(page: CoinPage, theses: ThesesSlot) {
 
 /** Where the browser reads the launch's activity, or why it cannot. */
 function activitySource(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string): ActivitySource | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   return {
     launchId: page.launchId,
@@ -135,7 +135,7 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
       launcher: launcher && launcher !== dev ? { address: launcher, symbol, node: holderNode } : undefined,
     }} />;
   }
-  const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
+  const reason = page.confirmed ? describeReason("coin type unknown") : "neither live data nor the node confirms this launch";
   return (
     <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
       {() => null}
@@ -145,8 +145,8 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
 
 /** Where the browser reads the coin's chart, or why it cannot. */
 function chartSource(page: CoinPage, market: BrowserMarket | null): (ChartSource & { coinType: string }) | string {
-  if (!market) return "this app's blast-infra connection is not configured";
-  if (!page.confirmed) return "neither blast-infra nor the node confirms this launch";
+  if (!market) return "this app's live data connection is not configured";
+  if (!page.confirmed) return "neither live data nor the node confirms this launch";
   const identity = coinIdentity(page);
   if (!identity.coinType) return describeReason("coin type unknown");
   const curve = sectionData(page.curve);

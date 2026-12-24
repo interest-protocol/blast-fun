@@ -1,3 +1,4 @@
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -132,7 +133,7 @@ export function createSocialCommitRoutes(dependencies: SocialCommitRouteDependen
     }
     const reads = chain(identity);
     const presale = await reads.presale(input.presaleId, { signal });
-    if (presale === null) {
+    if (presale === null || isTestMarket(normalizeStructTag(presale.saleToken), normalizeStructTag(presale.quote))) {
       // `chain_read_v1` names a sale the manifest's package does not hold: not one Blast can commit to.
       recordMetric("social.commit", { step: "build", outcome: "not_this_deployment", fee });
       throw new SocialRouteError("not_found");

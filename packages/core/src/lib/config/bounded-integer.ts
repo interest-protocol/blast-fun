@@ -1,6 +1,8 @@
-import { z } from "zod";
-
 type Environment = Readonly<Record<string, string | undefined>>;
+
+export function integerInRange(value: number, minimum: number, maximum: number): boolean {
+  return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+}
 
 /**
  * A whole-number setting: unset or blank is `fallback`; anything else must be
@@ -16,7 +18,7 @@ export function boundedInteger(
   const raw = environment[name]?.trim();
   if (!raw) return fallback;
   const value = Number(raw);
-  if (!z.number().int().min(minimum).max(maximum).safeParse(value).success) {
+  if (!integerInRange(value, minimum, maximum)) {
     throw new Error(`${name} must be an integer from ${minimum} to ${maximum}.`);
   }
   return value;

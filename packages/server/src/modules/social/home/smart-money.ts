@@ -3,7 +3,8 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { ACTIVITY_ID_PATTERN } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
+import { namedWalletsOfSql, sharedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_LAUNCH_TYPES } from "../read-model/blast-launch-coins.ts";
 import { parseChartTradesQuery } from "./chart-trades.ts";
@@ -32,6 +33,13 @@ function parseBefore(params: URLSearchParams) {
     before = [ms, id];
   }
   return before;
+}
+
+/** `?sale=<position>` alone asks for the trades behind one sale (`sale-replay.ts`); null is every other mode. */
+export function parseSale(params: URLSearchParams): string | null {
+  const sale = params.get("sale");
+  if (sale !== null && (params.size !== 1 || !ACTIVITY_ID_PATTERN.test(sale))) invalid();
+  return sale;
 }
 
 export function parseSmartMoney(params: URLSearchParams): Query {
@@ -86,17 +94,14 @@ function candidateSql({ mode, outcome }: Query, cards: boolean, limit: number) {
 }
 
 /**
- * One wallet's own page shows its chain record whoever holds it (Jose, 2026-12-18: what is on chain
- * is shown; only the link to an account is private). A wallet SHARED does not cover reads as
- * nobody's: no callsign, no avatar. Every other mode still leaves those wallets out.
+ * Every wallet's chain record is shown (Jose, 2026-12-18: what is on chain is shown; only the link to
+ * an account is private). A wallet NAMED does not cover is listed with no callsign and no avatar. An
+ * account's profile lists only the wallets NAMED covers.
  */
 const ANONYMOUS: Identity = Object.freeze({ actor: "", callsign: null, avatarUrl: null });
 
 // The replica can prefilter for pagination, but the primary makes the final decision.
-const SHARED = `(a.portfolio_public AND n.named_from_ms <= h.first_ms)
-  OR (NOT EXISTS (SELECT 1 FROM social_account_wallets w WHERE w.address=h.actor)
-    AND NOT EXISTS (SELECT 1 FROM mission_control_account_wallets w WHERE w.sui_address=h.actor)
-    AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address=h.actor))`;
+const NAMED = "a.portfolio_public AND n.named_from_ms <= h.first_ms";
 
 function walletScores(mode: Query["mode"]) {
   if (mode === "chart" || mode === "tags") return "ARRAY[]::json[]";
@@ -105,6 +110,14 @@ function walletScores(mode: Query["mode"]) {
         'smart',coalesce(net>0,false),
         'realizedUsd',trim_scale(net * 1e-18)::text,'buys',buys,'sells',sells,'wins',wins,'losses',losses)
         FROM scores ${order})`;
+}
+
+/**
+ * The wallets linked to the account behind a callsign, found by the account's own links. Asking the owners
+ * view for an account instead ranks every linked wallet there is.
+ */
+function addressesOfCallsignSql(callsign: string) {
+  return addressesOfAccountsSql(`ARRAY(SELECT account_id FROM social_account_callsigns WHERE callsign=${callsign})`);
 }
 
 function actorSql(mode: Query["mode"]) {
@@ -119,7 +132,7 @@ function statement(query: Query) {
   const cards = profile || mode === "wallet";
   const limit = cards ? 30 : 300;
   const source = profile
-    ? "SELECT w.address AS actor FROM social_wallet_owners w JOIN social_account_callsigns c USING (account_id) WHERE c.callsign = $1"
+    ? `SELECT address AS actor FROM (${addressesOfCallsignSql("$1")}) linked`
     : "SELECT $1::text AS actor";
   const candidates = mode === "leaderboard" ? "" : candidateSql(query, cards, limit);
   return `SELECT * FROM (WITH
@@ -170,13 +183,17 @@ function statement(query: Query) {
     scores AS MATERIALIZED (
       SELECT h.* FROM totals h LEFT JOIN named n ON n.address=h.actor
       LEFT JOIN social_accounts a ON a.account_id=n.account_id
-      WHERE ${mode === "wallet" ? "TRUE" : SHARED}
+      WHERE ${profile ? NAMED : "TRUE"}
     )
-    ${
-      mode === "leaderboard"
-        ? `SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
+    ${resultSql(mode, candidates, cards, limit)}
+  ) AS smart_money`;
+}
+
+function resultSql(mode: Query["mode"], candidates: string, cards: boolean, limit: number) {
+  return mode === "leaderboard"
+    ? `SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
        ARRAY[]::json[] AS trades, NULL::text AS next FROM cut`
-        : `, ${cards ? candidates : ""}
+    : `, ${cards ? candidates : ""}
     page AS (SELECT * FROM candidates ORDER BY timestamp_ms DESC,chain_position DESC LIMIT ${limit})
     SELECT cut.ms AS "asOfMs", cut.checkpoint, ${walletScores(mode)} AS wallets,
       ARRAY(SELECT json_build_object(
@@ -192,9 +209,7 @@ function statement(query: Query) {
         ORDER BY t.timestamp_ms DESC,t.chain_position DESC) AS trades,
       CASE WHEN (SELECT count(*) FROM candidates) > ${limit} THEN
         (SELECT timestamp_ms::text || ',' || activity_id FROM page ORDER BY timestamp_ms,chain_position LIMIT 1) END AS next
-    FROM cut`
-    }
-  ) AS smart_money`;
+    FROM cut`;
 }
 
 type Candidate<T> = Omit<T, "wallet" | "callsign" | "avatarUrl"> & { wallet: string; firstMs: string };
@@ -207,45 +222,56 @@ type Candidates = {
 };
 type Identity = Pick<SmartMoneyScore, "callsign" | "avatarUrl"> & { actor: string };
 
+/** $2 any callsign of an account: every wallet it shows publicly now, traded or not. */
+const LISTED_WALLETS_SQL = `SELECT s.address, s.callsign, NULL, true
+  FROM (${sharedWalletsOfSql(`ARRAY(SELECT address FROM (${addressesOfCallsignSql("$2")}) linked)`)}) s
+  WHERE s.callsign=(SELECT i.callsign FROM social_account_callsigns c JOIN social_account_identities i ON i.account_id=c.account_id WHERE c.callsign=$2)`;
+
 // Only page actors go to the primary. A stale replica cannot release a revoked
 // wallet, old callsign or avatar. Profile membership is checked again there too.
 async function publish(primary: ReadableDatabase, page: Candidates, query: Query): Promise<SmartMoneyPage> {
   const actors = new Map([...page.wallets, ...page.trades].map((row) => [row.wallet, row.firstMs]));
   const identities = new Map<string, Identity>();
-  if (actors.size) {
-    const { rows } = await primary.read<Identity>(
+  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
+  const accountWallets: string[] = [];
+  if (actors.size || profile) {
+    // One statement, so an unlink never leaves a wallet in one list and out of the other.
+    const { rows } = await primary.read<Identity & { listed: boolean }>(
       `SELECT * FROM (WITH actors AS MATERIALIZED (
          SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(actor text, first_ms bigint)
        ), named AS MATERIALIZED (${namedWalletsOfSql("ARRAY(SELECT actor FROM actors)")})
-       SELECT h.actor, i.callsign, i.avatar_url AS "avatarUrl"
+       SELECT h.actor, i.callsign, i.avatar_url AS "avatarUrl", false AS listed
        FROM actors h LEFT JOIN named n ON n.address=h.actor
        LEFT JOIN social_accounts a ON a.account_id=n.account_id
        LEFT JOIN social_account_identities i ON i.account_id=n.account_id
-       WHERE (${SHARED}) AND ($2::text IS NULL OR EXISTS (
+       WHERE (${NAMED}) AND i.callsign IS NOT NULL AND ($2::text IS NULL OR EXISTS (
          SELECT 1 FROM social_account_callsigns c WHERE c.account_id=n.account_id AND c.callsign=$2))
-       ) AS visible`,
+       ) AS visible${profile ? ` UNION ALL ${LISTED_WALLETS_SQL}` : ""}`,
       [JSON.stringify(Array.from(actors, ([actor, first_ms]) => ({ actor, first_ms }))), query.callsign ?? null],
     );
-    for (const row of rows) identities.set(row.actor, row);
+    for (const { listed, ...row } of rows) {
+      if (listed) accountWallets.push(row.actor);
+      else identities.set(row.actor, row);
+    }
   }
   function visible<T extends { wallet: string; firstMs: string }>({ wallet, firstMs, ...rest }: T) {
     void firstMs; // Only the primary needs this sharing boundary.
-    const identity = identities.get(wallet) ?? (query.mode === "wallet" ? ANONYMOUS : undefined);
+    const identity = identities.get(wallet) ?? (query.mode === "profile" ? undefined : ANONYMOUS);
     if (!identity) return [];
     return [{ ...rest, wallet: query.mode === "profile" ? null : wallet, callsign: identity.callsign, avatarUrl: identity.avatarUrl }];
   }
   const wallets = page.wallets.flatMap(visible);
   // Only release current, primary-confirmed names. Never attach an address to
   // an individual account sale or to a leaderboard entry.
-  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
   const publicWallets = profile ? page.wallets
-    .filter(row => identities.get(row.wallet)?.callsign === query.callsign)
+    .filter(row => identities.has(row.wallet))
     .map(row => row.wallet) : undefined;
   return {
     asOfMs: Number(page.asOfMs),
     checkpoint: page.checkpoint,
     wallets,
     ...(publicWallets ? { publicWallets } : {}),
+    ...(profile ? { accountWallets: accountWallets.sort() } : {}),
     trades: page.trades.flatMap(visible),
     // A profile cursor can identify a sale by a wallet just unlinked on the primary.
     next: query.mode === "chart" || wallets.length === page.wallets.length ? page.next : null,
@@ -264,10 +290,21 @@ export async function readSmartMoney(db: ReadableDatabase, primary: ReadableData
             query.before?.[0] ?? "9223372036854775807",
             query.before?.[1].split(":") ?? [],
           ];
+  return publish(primary, await readCandidates(db, query, args), query);
+}
+
+async function readCandidates(db: ReadableDatabase, query: Query, args: readonly unknown[]): Promise<Candidates> {
   const { rows } = await db.read<Candidates>(statement(query), args);
   if (!rows[0]) throw new SocialRouteError("service_unavailable");
   if (query.positions?.some((id) => BigInt(id.split(":")[0]) > BigInt(rows[0].checkpoint))) {
     throw new SocialRouteError("service_unavailable");
   }
-  return publish(primary, rows[0], query);
+  return rows[0];
+}
+
+/** The wallet and coin of a sale the cards show: the same shown coins and complete positions as their lists. */
+export async function readShownSale(db: ReadableDatabase, sale: string): Promise<Readonly<{ wallet: string; coin: string; decimals: number }>> {
+  const { trades: [trade] } = await readCandidates(db, { mode: "tags", positions: [sale] }, [[sale]]);
+  if (!trade || trade.side !== "sell" || trade.profitUsd === null) throw new SocialRouteError("not_found");
+  return { wallet: trade.wallet, coin: trade.coin, decimals: trade.decimals };
 }

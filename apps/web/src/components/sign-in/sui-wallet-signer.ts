@@ -300,23 +300,41 @@ function authorizingWalletId(
  * The selected mainnet wallet connects and signs the challenge as a personal message. The wallet
  * session, not the connection, keeps the user signed in; the connection
  * stays so trades sign without reconnecting, and sign-out drops it
- * (`forgetWalletConnection`).
+ * (`forgetWalletConnection`). A wallet that shares several addresses asks `chooseAddress`
+ * which one signs in; null is a cancel.
  */
-export function suiWalletSigner(wallet: UiWallet): WalletSigner {
+export function suiWalletSigner(wallet: UiWallet, chooseAddress: (addresses: readonly string[]) => Promise<string | null>): WalletSigner {
   const kit = socialDAppKit();
   let account: Awaited<ReturnType<typeof kit.connectWallet>>["accounts"][number] | null = null;
+  /** The chosen account, while this wallet is still connected and still shares it. */
+  function sharedAccount() {
+    if (!account) throw new Error(`${wallet.name} is not connected.`);
+    const { address } = account;
+    const { wallet: connected } = kit.stores.$connection.get();
+    const shared = connected && getWalletUniqueIdentifier(connected) === getWalletUniqueIdentifier(wallet)
+      ? connected.accounts.find((candidate) => candidate.address === address) : undefined;
+    if (!shared) throw new Error(`${wallet.name} no longer shares this address.`);
+    return shared;
+  }
   return {
     async connect() {
       const { accounts } = await kit.connectWallet({ wallet });
-      account = accounts[0] ?? null;
-      if (!account) throw new Error(`${wallet.name} did not share an account.`);
-      rememberWallet(account.address, wallet);
+      if (accounts.length === 0) throw new Error(`${wallet.name} did not share an account.`);
+      const chosen = accounts.length === 1 ? accounts[0].address : await chooseAddress(accounts.map(({ address }) => address));
+      if (chosen === null) throw new Error("User rejected the request.");
+      // The wallet can stop sharing an address while the choice is open.
+      const shared = accounts.length === 1 ? accounts : kit.stores.$connection.get().wallet?.accounts ?? [];
+      account = shared.find(({ address }) => address === chosen) ?? null;
+      if (!account) throw new Error(`${wallet.name} no longer shares this address.`);
       return account.address;
     },
     async signPersonalMessage(message) {
-      if (!account) throw new Error(`${wallet.name} is not connected.`);
-      const signed = await kit.signPersonalMessage({ account, message: new TextEncoder().encode(message) });
+      const signed = await kit.signPersonalMessage({ account: sharedAccount(), message: new TextEncoder().encode(message) });
+      sharedAccount();
       return signed.signature;
+    },
+    remember() {
+      if (account) rememberWallet(account.address, wallet);
     },
     async disconnect() {
       account = null;

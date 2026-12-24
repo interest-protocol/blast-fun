@@ -37,6 +37,7 @@ import {
   sdkRewardClaim,
   sdkSettle,
 } from "../../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
+import { recordsBudgetAttempt } from "../../../../../core/src/modules/sponsor/intents.ts";
 import { parseSwapTargets, type SponsorTransactionKind } from "../../../../../core/src/modules/sponsor/policy.ts";
 import {
   MAX_OPEN_SPONSOR_RESERVATIONS,
@@ -177,7 +178,7 @@ export function memoryReservations() {
       const id = claim.id ?? `00000000-0000-4000-8000-${String(rows.length + 1).padStart(12, "0")}`;
       if (rows.some((row) => row.id === id)) return { status: "busy" };
       rows.push({ ...claim, ...claim.completion, id, state: claim.completion ? "reserved" : "reserving" });
-      if (claim.id && claim.completion) budgetAttempts.set(id, { state: "completed", refusalReason: null });
+      if (claim.id && claim.completion && recordsBudgetAttempt(claim.intent)) budgetAttempts.set(id, { state: "completed", refusalReason: null });
       return { status: "claimed", id };
     },
     async complete(id, completion, now) {

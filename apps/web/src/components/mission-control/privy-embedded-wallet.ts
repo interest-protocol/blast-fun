@@ -1,5 +1,6 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import type { SuiRecoveryTarget } from "#web/components/auth/privy-session.ts";
 
 /** Only public account metadata. Reading a wallet never loads signing code. */
 type LinkedAccountLike = Readonly<{
@@ -72,13 +73,6 @@ export function findEmbeddedSuiWallet(
   if (!account || isAiWalletId(account.wallet.externalId) || account.wallet.userCanSign === false) return null;
   return { address: account.address, publicKey: account.wallet.publicKey ?? null };
 }
-
-export type SuiRecoveryTarget = Readonly<{
-  userId: string;
-  mainAddress: string;
-  walletId: string;
-  address: string;
-}>;
 
 /** Check the current SDK session again at the point where Privy would open its own UI. */
 function verifiedRecoveryAddress(

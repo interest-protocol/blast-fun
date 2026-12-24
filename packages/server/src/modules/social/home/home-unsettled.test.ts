@@ -16,11 +16,7 @@ const facts: FactsRow = {
 const item = (row: FactsRow) => coinOf({
   facts: row, activity: { scope: "pool", window: "24h", from_ms: 0, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: null, preview: [] },
   score: 0, nowMs: NOW, supply: row.supply, totalSupply: row.total_supply, posts: 0, spark: [], top_holders: { holders: [], share_bps: null },
-  mobileMarket: {
-    presale_id: row.presale_id, coin_type: row.coin_type, open_usd: "1", escrowed: null,
-    coin_reserve: null, quote_reserve: null, reserves_as_of_ms: null, quote_usd: null, quote_as_of_ms: null,
-  },
-  includeLiveInputs: true,
+  mobileMarket: { presale_id: row.presale_id, coin_type: row.coin_type, open_usd: "1", escrowed: null }, includeLiveInputs: true,
 });
 
 // Fails if a curve in its opening round or a presale not trading yet shows a price, cap or FDV, or a settled coin loses them.
@@ -41,9 +37,19 @@ test("an unsettled sale carries no price, FDV, cap, day change or live inputs; a
   }
 });
 
-test("Home coins carry the confirmed publication digest only when one is available", () => {
-  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
-  assert.equal(item({ ...facts, post_quantum: digest }).post_quantum, digest);
-  assert.equal(item({ ...facts, post_quantum: null }).post_quantum, undefined);
-  assert.equal(item(facts).post_quantum, undefined);
+test("the minute comparison needs an opening and a later price inside the activity window", () => {
+  const end = NOW - 1_000;
+  const start = end - 60_000;
+  const move = (at: number, opening: string | null = "1", launched = 1) => coinOf({
+    facts: { ...facts, price_as_of_ms: String(at), launched_ms: String(launched) },
+    activity: { ...item(facts).activity, window: "1m", from_ms: start, to_ms: end },
+    score: 0, nowMs: NOW, supply: facts.supply, totalSupply: facts.total_supply, posts: 0, spark: [], top_holders: { holders: [], share_bps: null },
+    mobileMarket: { presale_id: null, coin_type: facts.coin_type, open_usd: null, window_open_usd: opening, escrowed: null },
+  }).mobile_market?.change_1m_bps;
+  assert.equal(move(end), 10_000);
+  assert.equal(move(end, "2"), 0);
+  assert.equal(move(end + 1), null);
+  assert.equal(move(start), null);
+  assert.equal(move(end, null), null);
+  assert.equal(move(end, "1", start + 1), null);
 });

@@ -42,6 +42,7 @@ export type Order = OrderInput &
     expiresAtMs: number;
     digest: string | null;
     simulation?: Readonly<{ output: string; checkpoint: string }>;
+    settlement?: Readonly<{ output: string; checkpoint: string; eventIndex: number }>;
   }>;
 
 export interface ManualStore extends OrderStore {

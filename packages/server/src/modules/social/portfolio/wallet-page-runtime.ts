@@ -31,7 +31,7 @@ export function socialWalletTradesRoute(): ReturnType<typeof createWalletTradesR
 
 export function socialRoutedTradesRoute(): ReturnType<typeof createRoutedTradesRoute> {
   return processSingleton("social.routed-trades-route", () =>
-    createRoutedTradesRoute(sharedSocialRouteKit(), archiveReader(runtimeConfig().routedTradeLimit), publicReadCache("social")));
+    createRoutedTradesRoute(sharedSocialRouteKit(), archiveReader(runtimeConfig().routedTradeLimit), publicReadCache("social"), socialPublicPortfolioDatabase));
 }
 
 export function socialGroupActivityRoute(): ReturnType<typeof createGroupActivityRoute> {

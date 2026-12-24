@@ -280,7 +280,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDon
       setFailure(null);
     },
     toBad: form.toBad,
-    resolved: form.resolved,
     fee,
     line: form.line,
     action: {

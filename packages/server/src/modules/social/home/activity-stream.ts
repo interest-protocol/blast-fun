@@ -5,6 +5,7 @@ import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.t
 import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 export type ActivityStreamQuery = Readonly<{
   window: HomeV1Window;
@@ -48,7 +49,7 @@ import {
 } from "@blast/core/modules/social/contracts/home.ts";
 import { actorOf, type IdentityRow } from "./aggregate.ts";
 import { decodeCursor, encodeCursor } from "./codec.ts";
-import { HOME_COIN_SOURCES } from "./sources.ts";
+import { HOME_COIN_SOURCES, HOME_MARKET_COIN_SOURCES } from "./sources.ts";
 import {
   Params,
   ROW_ORDER,
@@ -155,31 +156,35 @@ type StreamRow = EventRow &
  * Naming probes only the bounded page and re-evaluates current privacy on every read. */
 async function readPage(
   db: ReadableDatabase,
-  traversal: Traversal,
+  traversal: Traversal | { window: "recent_buys"; bounds: HomeBounds; after: null },
   limit: number,
   hiddenKinds: readonly string[],
 ): Promise<readonly StreamRow[]> {
   const params = new Params();
-  const span = homeSpan(traversal.window, traversal.bounds);
+  const recent = traversal.window === "recent_buys";
+  const span = recent
+    ? { fromMs: 0, toMs: traversal.bounds.clockMs }
+    : homeSpan(traversal.window, traversal.bounds);
   const from = params.add(span.fromMs),
     to = params.add(span.toMs);
   const kinds = params.add(
-    HOME_ACTIVITY_STREAM_KINDS.filter((kind) => !hiddenKinds.includes(kind)),
+    HOME_ACTIVITY_STREAM_KINDS.filter((kind) => (!recent || kind === "trade_buy") && !hiddenKinds.includes(kind)),
   );
   const market = params.add(traversal.bounds.marketCheckpoint),
     presale = params.add(traversal.bounds.presaleCheckpoint);
   const after = traversal.after
     ? ` AND (a.timestamp_ms,a.checkpoint,a.tx_slot,a.event_slot,a.part) < (${traversal.after.map((value) => `${params.add(value)}::bigint`).join(",")})`
     : "";
-  const size = params.add(limit + 1);
+  const size = params.add(recent ? limit : limit + 1);
   const text = selectHome(
     `WITH stream_page AS MATERIALIZED (
     SELECT a.*, c.sale_token AS sale_coin,c.presale_id AS binding,c.lifecycle,c.sale_decimals,c.sale_symbol,c.sale_name,c.sale_icon_url,
       c.quote_type AS sale_quote,c.quote_symbol AS sale_quote_symbol,c.quote_decimals AS sale_quote_decimals
-    FROM chain_read_v1.activity a JOIN ${HOME_COIN_SOURCES} c
+    FROM chain_read_v1.activity a JOIN ${recent ? HOME_MARKET_COIN_SOURCES : HOME_COIN_SOURCES} c
       ON (a.presale_id IS NOT NULL AND c.presale_id=a.presale_id) OR (a.presale_id IS NULL AND c.sale_token=a.coin_type)
     WHERE a.timestamp_ms > ${from}::bigint AND a.timestamp_ms <= ${to}::bigint AND a.kind=ANY(${kinds}::text[])
-      AND a.checkpoint <= CASE WHEN a.kind='presale_commit' THEN ${presale}::bigint ELSE ${market}::bigint END AND NOT ${tinyTradeSql("a")}${after}
+      AND a.checkpoint <= CASE WHEN a.kind='presale_commit' THEN ${presale}::bigint ELSE ${market}::bigint END AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}${after}
+      ${recent ? "AND a.quote_amount > 0" : ""}
     ORDER BY ${ROW_ORDER("a")} LIMIT ${size}::int
   )`,
     `SELECT p.*,p.binding AS presale_id,p.timestamp_ms::text AS timestamp_ms,p.checkpoint::text AS checkpoint,
@@ -245,6 +250,46 @@ FROM chain_read_v1.watermark`;
   };
 }
 
+function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEvent["coin"]["network"] = "mainnet") {
+  return page.map((row) => {
+    const event = eventOf(row)!;
+    const identities = new Map<string, IdentityRow>();
+    if (row.account_id !== null)
+      identities.set(row.account_id, { ...row, account_id: row.account_id });
+    return {
+      ...event,
+      kind: row.kind as HomeActivityStreamEvent["kind"],
+      actor: actorOf(
+        { account_id: row.account_id, wallet: row.actor },
+        identities,
+      ),
+      coin: {
+        chain: "sui" as const,
+        network,
+        coin_type: normalizeStructTag(row.sale_coin),
+        presale_id: row.presale_id,
+        lifecycle: row.lifecycle,
+        decimals: row.sale_decimals,
+        ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
+        icon_url: row.sale_icon_url,
+      },
+    };
+  });
+}
+
+export type RecentBuys = Pick<HomeActivityStreamPage, "clock_ms" | "events">;
+
+/** A rolling first page for Home. Quiet days retain the last real buys with their original times. */
+export async function readRecentBuys(
+  db: ReadableDatabase,
+  context: Readonly<{ nowMs: number; hiddenKinds: readonly string[]; network?: HomeActivityStreamEvent["coin"]["network"] }>,
+): Promise<RecentBuys> {
+  const { bounds } = await readWatermark(db, context.nowMs);
+  if (context.hiddenKinds.includes("trade_buy")) return { clock_ms: bounds.clockMs, events: [] };
+  const rows = await readPage(db, { window: "recent_buys", bounds, after: null }, 20, context.hiddenKinds);
+  return { clock_ms: bounds.clockMs, events: streamEvents(rows, context.network) };
+}
+
 export async function readHomeActivityStream(
   db: ReadableDatabase,
   query: ActivityStreamQuery,
@@ -287,30 +332,7 @@ export async function readHomeActivityStream(
     context.hiddenKinds,
   );
   const page = rows.slice(0, query.limit);
-  const events = page.map((row) => {
-    const event = eventOf(row)!;
-    const identities = new Map<string, IdentityRow>();
-    if (row.account_id !== null)
-      identities.set(row.account_id, { ...row, account_id: row.account_id });
-    return {
-      ...event,
-      kind: row.kind as HomeActivityStreamEvent["kind"],
-      actor: actorOf(
-        { account_id: row.account_id, wallet: row.actor },
-        identities,
-      ),
-      coin: {
-        chain: "sui" as const,
-        network: context.network ?? "mainnet",
-        coin_type: normalizeStructTag(row.sale_coin),
-        presale_id: row.presale_id,
-        lifecycle: row.lifecycle,
-        decimals: row.sale_decimals,
-        ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
-        icon_url: row.sale_icon_url,
-      },
-    };
-  });
+  const events = streamEvents(page, context.network);
   const last = page.at(-1);
   return {
     window: query.window,

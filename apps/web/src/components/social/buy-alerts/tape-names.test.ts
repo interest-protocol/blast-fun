@@ -15,7 +15,7 @@ const SAM = `0x${"b".repeat(64)}`;
 const STRANGER = `0x${"c".repeat(64)}`;
 const NOW = 1_770_000_000_000;
 
-type People = SocialFollowingWallets["people"];
+type People = NonNullable<SocialFollowingWallets["people"]>;
 
 const person = (wallet: string, actor: Record<string, unknown> = {}): People[number] => ({
   wallet,

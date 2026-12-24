@@ -125,8 +125,9 @@ before it can pass.
 
 ## Pinned contract
 
-`contract.json` holds each checked operation's documented 200 schema, taken
-from the published docs spec. Besides the presale, price, search and status
+`contract.json` holds the documented 200 schema of each checked operation, and
+of the two wallet-launch reads the v1 adapter tests validate strictly, taken from
+the published docs spec. Besides the presale, price, search and status
 reads, the gate reads discovery (`view=new`), then that newest launch's
 bonding-curve pool and its one-minute candles (a curve's pool ID is its launch
 ID), and checks revocation on all of them. Never edit the contract by hand.
@@ -136,6 +137,35 @@ it was built from and review the diff:
 ```sh
 node scripts/partner-api-live/pin-contract.mjs <docs commit>
 ```
+
+The check ignores fields the pin does not know: it drops `additionalProperties:
+false` when it compiles the pin, so a field blast-infra adds before the re-pin
+cannot fail a release. A missing required field, a wrong type or a bad value
+still fails. Tests of what we send partners need the opposite, to catch an
+internal field leaking out: validate them with `compileContract({ strict: true
+})`, which keeps the rule. The strip covers only `additionalProperties`; a test
+fails if the pin ever closes an object with `unevaluatedProperties` instead.
+
+### When blast-infra changes a partner schema
+
+Once blast-infra's partner contracts check lands (branch
+`ci/partner-contract-guard`), its merge gate fails while a partner schema it
+changes, one the docs vendor, differs from docs main. Follow this order.
+
+Adding a field:
+
+1. In blast-v2-docs, run `node scripts/sync-partner-contracts.mjs <blast-fun
+   main checkout> <blast-infra checkout of the branch, rebased on main>`, merge
+   that PR, and wait until docs.blast.fun serves the new spec.
+2. Rerun the blast-infra gate, then merge and deploy blast-infra.
+3. Once the field is live, re-pin here with that docs commit. `pin-contract.mjs`
+   reads the live site, so never run it before step 1's deploy is done.
+
+If review changes the schema after step 1, sync the docs again. Removing a
+required field, widening a type or adding an enum value breaks the old pin, so
+it takes two blast-infra changes: first make the field optional or the type
+wider (sync, merge, re-pin), then remove it or serve the new values (sync,
+merge and deploy, re-pin).
 
 Focused local regressions run with `npm run test:partner-live`. Their ephemeral
 HTTP and synthetic credential fixtures prove transport/error contracts, not

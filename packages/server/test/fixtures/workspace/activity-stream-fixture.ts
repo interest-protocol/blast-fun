@@ -289,10 +289,11 @@ export async function createActivityStreamFixture(
     ...common,
     terms: async () => null,
   });
-  const buyAlerts = () =>
+  const buyAlerts = (trading = true) =>
     createSocialBuyAlertRoutes({
-      kit: kits.shown,
+      kit: trading ? kits.shown : kits.hidden,
       primary: () => autocommitReader(web, "social"),
+      replica: () => autocommitReader(replica, "social"),
     });
   return {
     feed,

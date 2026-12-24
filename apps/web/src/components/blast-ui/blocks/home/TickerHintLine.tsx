@@ -5,6 +5,7 @@ import { kitSlots } from "../../kit/board-slots.ts";
 
 import { Flame } from "../../kit/icons-coin.tsx";
 import { Tile } from "../../kit/Tile.tsx";
+import { StripLine } from "./phone/StripLine.tsx";
 import type { TickerHintKind, TickerHintView } from "./ticker-hint.ts";
 import styles from "./TickerHintLine.module.css";
 
@@ -38,11 +39,11 @@ function Glyph({ kind, tier }: Readonly<{ kind: TickerHintKind; tier: number }>)
 }
 
 /**
- * One market event on Home's live pill: its icon in the ball a trader's face takes on a trade, then the
- * coin, then the phrase with its figure in the event's colour. The phone and the desktop header draw the
- * same line; `place` only picks each pill's ticker classes.
+ * One market event on Home's live pill: the coin and a short phrase with its figure in the event's colour, and the
+ * event's icon in a ball. On the desktop header the ball leads, where a trader's face sits on a trade. On the phone
+ * the event has a trade's own frame (`StripLine`), with the ball at the end, where a trade has its amount.
  */
-export function TickerHintLine({ hint, place, roll, leaving = false }: Readonly<{
+export function TickerHintLine({ hint, place, roll, leaving }: Readonly<{
   hint: TickerHintView;
   place: "phone" | "desktop";
   /** Which of the pill's two roll-in animations plays (they alternate so each event replays it); null for none. */
@@ -50,21 +51,19 @@ export function TickerHintLine({ hint, place, roll, leaving = false }: Readonly<
   /** The line rolling out under the next one (phone). */
   leaving?: boolean;
 }>) {
+  const { coin } = hint;
+  const ball = <span className={styles.ball}><Glyph kind={hint.kind} tier={hint.tier} /></span>;
+  // One run of text, so the words keep their own spacing.
+  const phrase = <span className="tk-tx">
+    {hint.before ? `${hint.before} ` : null}<b className={clsx("num", styles.figure)}>{hint.figure}</b>{hint.after ? ` ${hint.after}` : null}
+  </span>;
+  if (place === "phone") return <StripLine after={phrase} className={styles.line} coin={coin} data-hint={hint.kind} end={ball} leaving={leaving} roll={roll} />;
   return (
-    <span aria-hidden="true" className={clsx("tk-in", leaving && "tk-out", roll && `tk-${roll}`, styles.line)} data-hint={hint.kind} data-long-symbol={hint.coin.symbol.length > 16 || undefined}>
-      <span className={styles.ball}><Glyph kind={hint.kind} tier={hint.tier} /></span>
-      <Tile className={place === "desktop" ? kitSlots.tickerCoin : undefined} size="xs" src={hint.coin.logo} symbol={hint.coin.symbol} toneKey={hint.coin.toneKey} />
-      <b className={place === "desktop" ? "tk-t" : clsx("ticker", styles.symbol)} dir="auto">{hint.coin.symbol}</b>
-      {place === "desktop" ? (
-        // One run of text, as a buy's sentence is on the desktop pill, so the words keep their own spacing.
-        <span className="tk-tx">
-          {hint.before ? `${hint.before} ` : null}<b className={clsx("num", styles.figure)}>{hint.figure}</b>{hint.after ? ` ${hint.after}` : null}
-        </span>
-      ) : <>
-        {hint.before ? <span>{hint.before}</span> : null}
-        <b className={clsx("num", styles.figure)}>{hint.figure}</b>
-        {hint.after ? <span>{hint.after}</span> : null}
-      </>}
+    <span aria-hidden="true" className={clsx("tk-in", roll && `tk-${roll}`, styles.line)} data-hint={hint.kind}>
+      {ball}
+      <Tile className={kitSlots.tickerCoin} size="xs" src={coin.logo} symbol={coin.symbol} toneKey={coin.toneKey} />
+      <b className="tk-t" dir="auto">{coin.symbol}</b>
+      {phrase}
     </span>
   );
 }

@@ -66,6 +66,44 @@ test("two reservations refuse before work and attached jobs start after actual c
   assert.equal(scheduler.active, 0);
 });
 
+test("Launch cleanup does not consume standard reservations and shutdown drains both lanes", async () => {
+  const scheduler = createAfterResponseScheduler();
+  const media = createRequestWork(scheduler);
+  const claim = createRequestWork(scheduler);
+  const slow = deferred();
+  const completed: string[] = [];
+
+  runWithRequestWork(media, () => {
+    for (const label of ["media 1", "media 2"]) {
+      const cleanup = reserveAfterResponse("launch-media");
+      assert.ok(cleanup);
+      cleanup.attach(async () => { await slow.promise; completed.push(label); });
+    }
+    assert.equal(reserveAfterResponse("launch-media"), null);
+  });
+  await media.complete();
+  assert.equal(scheduler.active, 2);
+
+  runWithRequestWork(claim, () => {
+    for (const label of ["claim 1", "claim 2"]) {
+      const sponsorship = reserveAfterResponse();
+      assert.ok(sponsorship);
+      sponsorship.attach(async () => { completed.push(label); });
+    }
+    assert.equal(reserveAfterResponse(), null);
+  });
+  await claim.complete();
+  const drained = scheduler.drain();
+  await turn();
+  assert.deepEqual(completed, ["claim 1", "claim 2"]);
+  assert.equal(scheduler.active, 2);
+  assert.equal(scheduler.reserve("launch-media"), null);
+  slow.resolve();
+  await drained;
+  assert.deepEqual(completed, ["claim 1", "claim 2", "media 1", "media 2"]);
+  assert.equal(scheduler.active, 0);
+});
+
 test("shutdown refuses new work, starts accepted jobs and drains a fresh job context", async () => {
   const scheduler = createAfterResponseScheduler();
   const request = createRequestWork(scheduler);

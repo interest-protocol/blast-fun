@@ -938,7 +938,7 @@ test(
             const out: string[] = [];
             for (const ip of ips) {
               const decision = await origin(ip);
-              out.push(decision.limit ?? decision.kind);
+              out.push(decision.kind === "limited" ? decision.limit : decision.kind);
             }
             return out;
           };
@@ -1059,13 +1059,17 @@ test(
               assert.equal((await origin(ip)).kind, "origin");
             }
           }
+          const sharedLimit = await origin("198.18.5.4");
+          assert.ok(sharedLimit.kind === "limited");
           assert.equal(
-            (await origin("198.18.5.4")).limit,
+            sharedLimit.limit,
             "preflight",
             "A fresh network meets the exhausted shared reserve (503).",
           );
+          const networkLimit = await origin("198.18.5.1");
+          assert.ok(networkLimit.kind === "limited");
           assert.equal(
-            (await origin("198.18.5.1")).limit,
+            networkLimit.limit,
             "preflight-ip",
             "A network over its own limit is told so (429), deterministically.",
           );

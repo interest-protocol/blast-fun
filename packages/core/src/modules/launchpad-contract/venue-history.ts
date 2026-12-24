@@ -3,7 +3,18 @@ import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { marketCapUsd, quoteValueUsd } from "./market-cap-usd.ts";
-import { matchesSchema, listSchema, contractObject, contractValue, recordSchema, ContractViolation, parseAtomic, parseCount, parsePriceString, parseUsdString } from "@blast/core/modules/launchpad-contract/decimal.ts";
+import {
+  matchesSchema,
+  listSchema,
+  contractObject,
+  contractValue,
+  recordSchema,
+  ContractViolation,
+  parseAtomic,
+  parseCount,
+  parsePriceString,
+  parseUsdString,
+} from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { CursorError, EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
@@ -34,9 +45,7 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   A trade carries its recorded fees in the asset charged and its immutable
- *   indexer labels: whale (a $10,000+ trade or a 3%+ holder) and top trader
- *   (one of the top 10 traders by all-time rank).
+ *   Only the trade's immutable whale flag is retained.
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about

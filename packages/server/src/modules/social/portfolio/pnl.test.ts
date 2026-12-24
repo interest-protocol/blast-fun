@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { periodResult } from "./pnl-period.ts";
-import { lifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { historyPnl, lifetimePnl, pnlHistory, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 
@@ -73,7 +72,7 @@ test("PnL remains unavailable before launch, including accounts without linked w
   await assert.rejects(readPnlLedger(inactive, []), { code: "service_unavailable" });
   await assert.rejects(readPnlLedger(inactive, ["wallet-a"]), { code: "service_unavailable" });
   const active = { async read() { return { rows: [{ first_checkpoint: "100" }] }; } } as unknown as ReadableDatabase;
-  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false });
+  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false, heldAssets: [] });
 });
 
 test("PnL since launch keeps closed assets and averages partial sells, profits and losses", () => {
@@ -103,7 +102,7 @@ test("presale claims use indexed commitments and deduct the refunded share", () 
 
 test("stale marks, truncation, synchronization and transfer mismatches keep PNL unavailable", () => {
   const rows = [row("trade_buy", "100", "100"), row("trade_sell", "50", "100")];
-  assert.equal(pnl([row("trade_sell", "100", "200")], "0").totals.realized_usd, null);
+  assert.equal(pnl([row("trade_sell", "100", "200")], "0").totals.realized_usd, "0.00", "only coins somebody sent were sold");
   assert.equal(pnl([row("presale_claim", "100", null)], "100").totals.total_usd, null, "A missing commitment is missing history, not a missing price");
   assert.equal(pnl([row("trade_buy", "100", "invalid")], "100").totals.total_usd, null);
   const stale = lifetimePnl({ rows, truncated: false }, wallet("50", "2", 120_001), metadata, NOW);
@@ -140,6 +139,34 @@ test("missing historical USD values and current prices leave PnL since launch un
   assert.equal(pnl([row("trade_buy", "100", null)], "100").totals.total_usd, null, "Known marks cannot establish an unknown cost");
   assert.equal(pnl([row("trade_buy", "100", null), row("trade_sell", "100", "200")], "0").totals.realized_usd, null);
   assert.equal(pnl([row("trade_buy", "100", "100"), row("trade_sell", "100", null)], "0").totals.realized_usd, null);
+});
+
+test("an unknown total names its reason: the price, or what left the cost or the result unknown", () => {
+  const bought = row("trade_buy", "100", "100");
+  const opening = row("pnl_opening_balance", "100", null);
+  const claim = row("presale_claim", "100", null);
+  const sent = row("pnl_transfer_out", "100", null);
+  const returned = row("pnl_transfer_in", "100", null);
+  const cases: readonly (readonly [string, readonly CostBasisRow[], string, readonly string[]])[] = [
+    ["a price", [bought], "100", ["price"]],
+    ["a later gap is not the reason", [opening, row("trade_buy", "100", null)], "200", ["opening"]],
+    ["a sale of coins with a gap", [opening, row("trade_sell", "100", "150")], "0", ["opening"]],
+    ["coins with a gap that left and came back", [opening, sent, returned], "100", ["opening"]],
+    ["an opening commitment", [row("pnl_opening_commitment", "0", null), claim], "100", ["claim"]],
+    ["an opening commitment never claimed", [row("pnl_opening_commitment", "0", null), row("trade_buy", "100", null, { actor: "wallet-b" })], "100", ["trade"]],
+    ["a balance change without an order", [bought, row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
+    ["coins back after such a change", [bought, row("pnl_unordered_balance", "0", null), returned], "100", ["movement"]],
+    ["a sale inside such a change", [bought, row("trade_sell", "100", "150", { pnl_cost_unknown: true })], "0", ["movement"]],
+    ["a sale without dollars", [bought, row("trade_sell", "100", null)], "0", ["trade"]],
+    ["only sent coins sold without dollars", [returned, row("trade_sell", "100", null), row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
+    ["a buy without an amount", [row("trade_buy", "0", "100", { coin_amount: null })], "0", ["trade"]],
+  ];
+  const reasons = (rows: readonly CostBasisRow[], balance: string, price: string | null) => {
+    const history = pnlHistory({ rows, truncated: false });
+    return [...unknownReasons(history, historyPnl(history, wallet(balance, price), metadata, NOW))];
+  };
+  assert.deepEqual(reasons([bought], "100", "2"), []);
+  for (const [name, rows, balance, expected] of cases) assert.deepEqual(reasons(rows, balance, name === "a price" ? null : "2"), expected, name);
 });
 
 test("unpriced presale commitments keep cost and PnL incomplete", () => {
@@ -330,10 +357,43 @@ test("a partial withdrawal keeps acquisition spend and prorates the cost of the 
   assert.equal(closed.realized_usd, "50.00");
 });
 
-test("an equal replacement of outgoing inventory has unknown acquisition cost", () => {
+test("bought coins that leave and come back keep their acquisition cost", () => {
   const rows = [row("trade_buy", "10", "50"), row("pnl_transfer_out", "10", null), row("pnl_transfer_in", "10", null)];
-  assert.equal(pnl(rows, "10").totals.total_usd, null);
-  assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, null);
+  assert.equal(pnl(rows, "10").assets[0].basis_usd, "50.00");
+  assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, "30.00");
+  // The wallet's trade gets its spend back too, whether the next buy comes before or after the return.
+  const [buy, out, back] = rows as [CostBasisRow, CostBasisRow, CostBasisRow];
+  const next = row("trade_buy", "1", "3");
+  for (const order of [[buy, out, back, next], [buy, out, next, back]]) {
+    const closed = lifetimePnl({ rows: [...order, row("trade_sell", "11", "60")], truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+    assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["53.00", "7.00"]);
+  }
+  // Coins that come back in parts, with a sale in between, bring their whole cost.
+  const parts = [row("trade_buy", "100", "100"), row("pnl_transfer_out", "100", null), row("pnl_transfer_in", "50", null),
+    row("trade_sell", "25", "40"), row("pnl_transfer_in", "50", null), row("trade_sell", "75", "120")];
+  const closed = lifetimePnl({ rows: parts, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+  assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["100.00", "60.00"]);
+  // Half of what is away comes back: half of the earlier trade's $100 and half of this trade's own $200.
+  const pooled = [row("trade_buy", "100", "100"), row("pnl_transfer_out", "100", null), row("trade_buy", "100", "400"),
+    row("pnl_transfer_out", "50", null), row("pnl_transfer_in", "75", null), row("trade_sell", "125", "600")];
+  const mixed = lifetimePnl({ rows: pooled, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+  assert.deepEqual([mixed.last_closed_trade?.invested_usd, mixed.last_closed_trade?.realized_usd], ["450.00", "250.00"]);
+});
+
+test("a coin the account was only sent is no row of its record", () => {
+  const read = (rows: readonly CostBasisRow[], balance: string) =>
+    lifetimePnl({ rows, truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);
+  const gift = row("pnl_transfer_in", "100", null);
+  const sent = read([gift], "100");
+  assert.deepEqual([sent.assets, sent.totals.total_usd, sent.history_complete], [[], "0.00", true]);
+  assert.equal(read([gift], "120").assets[0]?.total_usd, null, "a balance the record does not explain keeps its unknown row");
+  assert.equal(read([row("trade_buy", "50", "50"), row("trade_sell", "50", "60"), gift], "100").assets[0]?.total_usd, "10.00", "a closed trade stays closed");
+});
+
+test("coins somebody sent during the week are no profit of it", async () => {
+  const rows = [row("trade_buy", "100", "100", { timestamp_ms: String(NOW - 2) }), row("pnl_transfer_in", "50", null, { timestamp_ms: String(NOW - 1) })];
+  const result = await periodResult(historical(), { rows, truncated: false }, wallet("150", "1"), metadata, NOW, "1w");
+  assert.deepEqual([result.total_usd, result.unrealized_change_usd, result.estimate?.total_usd], ["0.00", "0.00", "0.00"]);
 });
 
 test("the final period mark rounds both gain components together", async () => {
@@ -344,38 +404,43 @@ test("the final period mark rounds both gain components together", async () => {
   assert.equal(result.daily_usd.at(-1), "0.01");
 });
 
-test("test launch quotes cannot contribute gains, losses or missing coverage to card PnL", async () => {
-  const market = { ...metadata[0]!, presale_id: null, launch_id: OTHER, coin_type: OTHER + "::coin::COIN", quote_type: CREATE_TEST_SUI_QUOTE_TYPE };
-  const assets = [...metadata, market];
-  const trade = (kind: "trade_buy" | "trade_sell", value: string, id: string) =>
-    row(kind, "1", value, { asset_id: id, presale_id: id === SALE ? SALE : null, timestamp_ms: String(NOW - 1) });
-  const real = [trade("trade_buy", "13.07", SALE), trade("trade_sell", "24.29", SALE)];
-  const snapshot = wallet("0");
-  for (const proceeds of ["627.97", "1.00"]) {
-    const rows = [...real, trade("trade_buy", "100", OTHER), trade("trade_sell", proceeds, OTHER)];
-    const ledger = { rows, truncated: false };
-    const result = lifetimePnl(ledger, snapshot, assets, NOW, "wallet");
-    assert.deepEqual(result.assets.map(asset => asset.coin_type), [COIN]);
-    assert.equal(result.totals.realized_usd, "11.22");
-    for (const period of ["1w", "1m"] as const) {
-      const rolling = await periodResult(historical(), ledger, snapshot, assets, NOW, period);
-      assert.deepEqual([rolling.realized_usd, rolling.total_usd, rolling.capital_usd], ["11.22", "11.22", "13.07"]);
-    }
-  }
-  const uncovered = { rows: real, truncated: false, heldAssets: [OTHER], uncoveredAssets: new Set([OTHER]) };
-  assert.equal(lifetimePnl(uncovered, snapshot, assets, NOW).history_complete, true);
-  assert.equal(lifetimePnl(uncovered, snapshot, metadata, NOW).history_complete, false);
+test("a period with one unpriced coin still estimates the total of the coins Blast can value", async () => {
+  const BEE = `${OTHER}::bee::BEE`;
+  const assets = [...metadata, { presale_id: OTHER, coin_type: BEE, symbol: "BEE", icon_url: null, decimals: 0 }];
+  const rows = [openingBuy("100"), row("trade_buy", "1", "10", { asset_id: OTHER, presale_id: OTHER, timestamp_ms: String(NOW - week - 1) })];
+  const held: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: [
+    { ...wallet("1", "200").holdings[0]! },
+    { coin_type: BEE, symbol: "BEE", name: null, icon_url: null, decimals: 0, presale_id: OTHER, balance: "1", price: { usd_price: "5", as_of_ms: NOW }, priceUnavailable: false },
+  ] };
+  // BEE has no price at the week's start; COIN went from 150 to 200.
+  const result = await periodResult(historical("150"), { rows, truncated: false }, held, assets, NOW, "1w");
+  assert.equal(result.total_usd, null);
+  assert.deepEqual(result.estimate, { total_usd: "50.00", realized_usd: "0.00", unrealized_change_usd: "50.00", excluded: ["BEE"] });
+  // A transfer leaves its coin out too; with every coin known the estimate is the exact total.
+  const solo = await periodResult(historical("150"), { rows: [openingBuy("100")], truncated: false }, wallet("1", "200"), metadata, NOW, "1w");
+  assert.deepEqual(solo.estimate, { total_usd: "50.00", realized_usd: "0.00", unrealized_change_usd: "50.00", excluded: [] });
+  assert.equal(solo.total_usd, "50.00");
+  const moved = [openingBuy("100"), row("pnl_transfer_out", "1", null, { timestamp_ms: String(NOW - 1) })];
+  const gone = await periodResult(historical("150"), { rows: moved, truncated: false }, wallet("0"), metadata, NOW, "1w");
+  assert.equal(gone.total_usd, null);
+  assert.equal(gone.estimate, null);
 });
 
-test("test presales and test coins are excluded by type, leaving same-symbol holdings untouched", () => {
-  const ledger = { rows: [row("trade_buy", "1", "1")], truncated: false };
-  const snapshot = wallet("1");
-  for (const type of TEST_SUI_COIN_TYPES) {
-    for (const override of [{ quote_type: type }, { coin_type: type }]) {
-      const result = lifetimePnl(ledger, snapshot, [{ ...metadata[0]!, ...override }], NOW, "portfolio");
-      assert.deepEqual(result.assets, []);
-      assert.equal(result.totals.unrealized_usd, "0.00");
-    }
-  }
-  assert.equal(lifetimePnl(ledger, snapshot, [{ ...metadata[0]!, quote_type: "another::test_sui::TEST_SUI" }], NOW).totals.unrealized_usd, "1.00");
+test("the estimate's closing marks are not starved by unknown days", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => `0x${(i + 16).toString(16).padStart(64, "0")}`);
+  const assets = many.map((id, i) => ({ presale_id: id, coin_type: `${id}::c::C${i}`, symbol: `C${i}`, icon_url: null, decimals: 0 }));
+  // Each coin bought before the month; one unordered movement mid-month makes every later day unknown.
+  const rows = many.map(id => row("trade_buy", "1", "1", { asset_id: id, presale_id: id, timestamp_ms: String(NOW - 31 * 86_400_000) }));
+  rows.push(row("pnl_unordered_balance", "2", null, { asset_id: many[0]!, presale_id: many[0]!, timestamp_ms: String(NOW - 20 * 86_400_000) }));
+  const held: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: assets.map((a, i) => ({
+    coin_type: a.coin_type, symbol: a.symbol, name: null, icon_url: null, decimals: 0, presale_id: a.presale_id,
+    balance: i === 0 ? "2" : "1", price: { usd_price: "3", as_of_ms: NOW }, priceUnavailable: false })) };
+  const start = String(NOW - 30 * 86_400_000);
+  const marks = { read: async () => ({ rows: assets.flatMap(a => [{ coin: a.coin_type, cut: start, price: "2" }, { coin: a.coin_type, cut: String(NOW), price: "3" }]) }) } as unknown as ReadableDatabase;
+  // With an observation the closing mark is the last sample, read after every day's.
+  const observation = { checkpoint: "9", as_of_ms: NOW };
+  const month = await periodResult(marks, { rows, truncated: false, observation }, held, assets, NOW, "1m");
+  assert.equal(month.total_usd, null);
+  // 39 coins went from 2 to 3; C0 moved without an order and is named.
+  assert.deepEqual(month.estimate, { total_usd: "39.00", realized_usd: "0.00", unrealized_change_usd: "39.00", excluded: ["C0"] });
 });

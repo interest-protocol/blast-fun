@@ -545,6 +545,27 @@ test("expired buttons explain how to recover without loading a wallet or running
   assert.deepEqual(messages, []);
 });
 
+test("button age counts from the bot's last edit, but the link check keeps the send date", async () => {
+  const { options, state } = fixture();
+  const linked = { ...link, linkedAtMs: Date.now() - 3_600_000 };
+  state.active = linked;
+  const taps: string[] = [];
+  const handle = createTelegramHandler({
+    ...options,
+    botId: config.clientId,
+    async manual(input) { taps.push(input.text); return null; },
+  });
+  const now = Math.floor(Date.now() / 1000);
+  // A live message posted 20 minutes ago and edited 10 seconds ago answers.
+  await handle(tap(301, { date: now - 1200, edit_date: now - 10 }));
+  assert.deepEqual(taps, ["launches"]);
+  // Its last edit is over 5 minutes old: expired like any old button.
+  await handle(tap(302, { date: now - 1200, edit_date: now - 301 }));
+  // An edit never makes a message from before the current link usable.
+  await handle(tap(303, { date: Math.floor(linked.linkedAtMs / 1000) - 1, edit_date: now - 10 }));
+  assert.deepEqual(taps, ["launches"]);
+});
+
 test("a later private disconnect revokes a slow request before followups or drafts can disclose", async () => {
   const { options, state, claimed, messages } = fixture();
   state.active = link;
@@ -654,4 +675,54 @@ test("the transport prioritizes a valid disconnect in the same page before any q
   await bot.poll(handle, undefined, 1);
   assert.deepEqual([...claimed], [2, 1]);
   assert.deepEqual(grants, [null]);
+});
+
+test("sendTracked returns the message id and edit replaces text and buttons of that message", async () => {
+  const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const replies: Response[] = [
+    Response.json({ ok: true, result: { message_id: 55 } }),
+    Response.json({ ok: true, result: { message_id: 55 } }),
+    Response.json({ ok: false, description: "Bad Request: message is not modified: specified new message content and reply markup are exactly the same" }, { status: 400 }),
+    Response.json({ ok: false, description: "Bad Request: message to edit not found" }, { status: 400 }),
+    Response.json({ ok: true, result: {} }),
+  ];
+  const bot = telegramTransport("token", new AbortController().signal, async (url, init) => {
+    calls.push({ method: String(url).split("/").at(-1)!, body: JSON.parse(String(init?.body)) });
+    return replies.shift()!;
+  });
+  assert.equal(await bot.sendTracked("42", "hi", [[{ text: "Stop", data: "ls:1" }]]), 55);
+  assert.equal(await bot.edit("42", 55, "hi again", [[{ text: "Stop", data: "ls:1" }]]), "edited");
+  assert.equal(await bot.edit("42", 55, "hi again"), "unchanged");
+  assert.equal(await bot.edit("42", 55, "hi again"), "gone");
+  assert.equal(await bot.sendTracked("42", "no id"), undefined);
+  assert.deepEqual(calls[1], {
+    method: "editMessageText",
+    body: {
+      chat_id: "42",
+      message_id: 55,
+      text: "hi again",
+      link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: [[{ text: "Stop", callback_data: "ls:1" }]] },
+    },
+  });
+  assert.equal(calls[2].body.reply_markup, undefined);
+});
+
+test("edit reports blocked users and throws on outages and caller errors", async () => {
+  const blocked = telegramTransport("token", new AbortController().signal, async () =>
+    Response.json({ ok: false, description: "Forbidden: bot was blocked by the user" }, { status: 403 }),
+  );
+  assert.equal(await blocked.edit("42", 55, "x"), "blocked");
+  for (const [status, body] of [
+    [429, JSON.stringify({ ok: false, description: "Too Many Requests", parameters: { retry_after: 3 } })],
+    [500, "{}"],
+    [400, JSON.stringify({ ok: false, description: "Bad Request: message text is empty" })],
+    [400, "not json"],
+  ] as const) {
+    const bot = telegramTransport("token", new AbortController().signal, async () => new Response(body, { status }));
+    await assert.rejects(bot.edit("42", 55, "x"), { name: "BotError" });
+  }
+  await assert.rejects(
+    telegramTransport("token", new AbortController().signal, async () => Response.json({})).edit("42", 0, "x"),
+  );
 });

@@ -3,7 +3,7 @@ import { isValidTransactionDigest } from "@mysten/sui/utils";
 import { z } from "zod";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import type { RoutedTrade } from "@blast/core/modules/social/contracts/routed-trades.ts";
+import type { RoutedReceipt, RoutedTrade } from "@blast/core/modules/social/contracts/routed-trades.ts";
 
 export const ROUTER_EVENT = CETUS_CONFIRM_EVENTS.original;
 const owner = z.object({ address: z.string().regex(SUI_OBJECT_ID_PATTERN) });
@@ -35,7 +35,7 @@ const transaction = z.object({
       pageInfo: complete,
       nodes: z.array(z.object({
         owner, coinType: z.object({ repr: coin }), amount: z.string().regex(/^-?[1-9]\d{0,19}$/),
-      })).min(2).max(3),
+      })).min(1).max(3),
     }),
     events: z.object({
       pageInfo: complete,
@@ -49,6 +49,11 @@ const transaction = z.object({
 // Balance changes are net per owner and asset. Undo gas only on the payer's SUI
 // row, including a storage rebate or a direct sale for SUI. Never infer intent.
 export function reconcileSwap(raw: unknown, payer: string): RoutedTrade | null {
+  const receipt = readReceipt(raw, payer);
+  return receipt && !("evidence" in receipt) ? receipt : null;
+}
+
+export function readReceipt(raw: unknown, payer: string): RoutedReceipt | null {
   const tx = transaction.safeParse(raw).data;
   if (!tx || tx.sender.address !== payer || tx.gasInput.gasSponsor.address !== payer) return null;
   const { effects } = tx;
@@ -66,15 +71,34 @@ export function reconcileSwap(raw: unknown, payer: string): RoutedTrade | null {
   if (sui.length !== 1) return null;
   sui[0]!.delta += cost;
   const changes = rows.filter((row) => row.delta !== 0n);
-  if (changes.length !== 2) return null;
+
   const debit = changes.find((row) => row.type === swap.from && row.address === payer);
   const credit = changes.find((row) => row.type === swap.target);
-  if (debit?.delta !== -BigInt(swap.amount_in) || credit?.delta !== BigInt(swap.amount_out)) return null;
-
-  return {
+  if (!debit) return null;
+  const amount = BigInt(swap.amount_in);
+  const base = {
     digest: tx.digest, timestamp: effects.timestamp, checkpoint: effects.checkpoint.sequenceNumber,
-    payer, recipient: credit.address, net_gas_mist: String(cost),
+    payer, net_gas_mist: String(cost),
     input: { coin_type: swap.from, atoms: swap.amount_in },
     output: { coin_type: swap.target, atoms: swap.amount_out },
+  };
+
+  // The event records a router output, never a destination. Require an exact
+  // gas-adjusted debit even when the asset has no net balance credit.
+  if (changes.length === 1 && debit.delta === -amount && swap.from === SUI_COIN_TYPE) {
+    return { ...base, evidence: "output_unconfirmed", recipient: null };
+  }
+  if (credit?.delta !== BigInt(swap.amount_out)) return null;
+  if (changes.length === 2 && debit.delta === -amount) return { ...base, recipient: credit.address };
+
+  // A separate credit may be in SUI or a third asset.
+  // Never label it as a fee or infer the purpose of the transfer.
+  const extra = changes.find(row => row !== debit && row !== credit);
+  if (changes.length !== 3 || swap.from !== SUI_COIN_TYPE || !extra || extra.type === swap.target ||
+      extra.address === payer || extra.delta <= 0n ||
+      (debit.delta !== -amount && (extra.type !== swap.from || debit.delta !== -amount - extra.delta))) return null;
+  return {
+    ...base, evidence: "extra_credit", recipient: credit.address, paid_atoms: String(-debit.delta),
+    extra_recipient: extra.address, extra_credit: { coin_type: extra.type, atoms: String(extra.delta) },
   };
 }

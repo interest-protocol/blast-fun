@@ -43,6 +43,8 @@ const callback = z.object({
   game_short_name: z.never().optional(),
   message: privateMessage.extend({
     message_id: id,
+    // Set when the bot last edited the message, which also redraws its buttons.
+    edit_date: id.optional(),
     from: z.object({ id, is_bot: z.literal(true) }),
     reply_markup: z.object({
       inline_keyboard: z
