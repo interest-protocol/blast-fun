@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { bcs } from "@mysten/sui/bcs";
+import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+
+import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { createCurveTradeControllers, followPendingTrade, leaveTrades } from "./curve-trade-provider-model";
-import { leftOpen, lookForOpenTrade } from "./open-trade";
+import { dropOpenTrade, followTapTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } from "./open-trade";
 import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -44,18 +51,20 @@ async function reach(done: () => boolean) {
 function reload(controllers: Awaited<ReturnType<typeof lostBuy>>["controllers"]) {
   leaveTrades(controllers);
   const [key] = Object.keys(window.localStorage);
-  const kept = JSON.parse(window.localStorage.getItem(key!)!);
-  window.localStorage.setItem(key!, JSON.stringify({ ...kept, atMs: kept.atMs - 60_000 }));
+  const [kept] = JSON.parse(window.localStorage.getItem(key!)!);
+  window.localStorage.setItem(key!, JSON.stringify([{ ...kept, atMs: kept.atMs - 60_000 }]));
 }
 
-type Client = Awaited<ReturnType<typeof lostBuy>>["fixture"]["client"];
+type Ask = (digest: string) => Promise<TradeSettlement>;
 
-const lookOn = (client: Client, ends: string[]) => lookForOpenTrade(place, (digest) => readTradeSettlement(client, digest), () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+const sui = ({ client }: Awaited<ReturnType<typeof lostBuy>>["fixture"]): Ask => (digest) => readTradeSettlement(client, digest);
 
-async function form(t: TestContext, client: Client, ends: string[] = []) {
+const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ask, () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+
+async function form(t: TestContext, ask: Ask, ends: string[] = []) {
   let last: LastTrade | null = null;
   function Form() {
-    last = useOpenTrade({ launchId: place.launchId, wallet: place, here: true, look: () => lookOn(client, ends), onOver() {} });
+    last = useOpenTrade({ launchId: place.launchId, wallet: place, here: true, look: () => lookOn(ask, ends), onOver() {} });
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -67,17 +76,17 @@ async function form(t: TestContext, client: Client, ends: string[] = []) {
 
 test("after a reload the form knows of the lost buy: it warns, and says so once when the buy lands after all", async (t) => {
   const { fixture, controllers } = await lostBuy(t);
-  const before = await form(t, fixture.client);
+  const before = await form(t, sui(fixture));
   assert.equal(before.last(), null, "its own form is still on it");
   await before.close();
   reload(controllers);
-  const page = await form(t, fixture.client);
+  const page = await form(t, sui(fixture));
   await waitFor(() => page.last()?.now === "unsure", "the warning", 750);
   assert.equal(page.last()?.side, "buy");
   fixture.state.confirmation = "checkpointed";
   await waitFor(() => page.last() === null, "the landed buy", 5_000);
   assert.deepEqual(page.ends, ["buy confirmed"]);
-  assert.equal(leftOpen(place), null, "and nothing is left to look for");
+  assert.deepEqual(leftOpen(place), [], "and nothing is left to look for");
 });
 
 /** Lets the time pass, second by second. */
@@ -96,16 +105,16 @@ for (const back of [false, true]) {
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
     const wait = waiter(t);
     const ends: string[] = [];
-    followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => lookOn(fixture.client, ends));
+    followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => lookOn(sui(fixture), ends));
     leaveTrades(controllers);
     await wait(40_000);
-    const page = back ? await form(t, fixture.client, ends) : null;
+    const page = back ? await form(t, sui(fixture), ends) : null;
     if (page) assert.equal(page.last()?.now, "unsure", "the form does not wait another half minute");
     fixture.state.confirmation = "checkpointed";
     await wait(60_000);
     assert.deepEqual(ends, ["buy confirmed"]);
     assert.equal(page?.last() ?? null, null);
-    assert.equal(leftOpen(place), null);
+    assert.deepEqual(leftOpen(place), []);
   });
 }
 
@@ -118,10 +127,10 @@ test("a form waits half a minute for a lost buy, then is free with the amount in
   const wait = waiter(t);
   await wait(29_000);
   assert.equal(controllers.buy.getState().phase, "ambiguous");
-  assert.equal(leftOpen(place), null);
+  assert.deepEqual(leftOpen(place), []);
   await wait(2_000);
   assert.deepEqual([controllers.buy.getState().phase, controllers.buy.getState().input.amount], ["editing", "10"]);
-  assert.match(leftOpen(place) ?? "", new RegExp(state.digest));
+  assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [state.digest]);
 });
 
 test("a buy that settles in its own form is not kept", async (t) => {
@@ -131,4 +140,116 @@ test("a buy that settles in its own form is not kept", async (t) => {
   controllers.buy.recheck();
   await reach(() => controllers.buy.getState().phase === "succeeded");
   assert.equal(Object.keys(window.localStorage).length, 0);
+});
+
+test("a sponsor that refuses the signed trade, and an account that changes after the signature, leave nothing open", async (t) => {
+  t.after(() => window.localStorage.clear());
+  window.localStorage.clear();
+  const fixture = createTradeFixtureChain({ quoteType: CREATE_TEST_SUI_QUOTE_TYPE });
+  const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" } as const;
+  let here = true;
+  let onSigned = () => {};
+  let kept = 0;
+  const buy = async (who: typeof signer) => {
+    const controllers = createCurveTradeControllers({
+      canSubmit: () => here,
+      chain,
+      signers: { kinds: [who.kind], current: () => who, connect: async () => who },
+      launchId: TRADE_LAUNCH_ID,
+      commitOutcome: () => {
+        kept = Object.keys(window.localStorage).length;
+        onSigned();
+      },
+    });
+    controllers.buy.edit({ ...controllers.buy.getState().input, amount: "5" });
+    controllers.buy.submit({ confirmInWallet: true });
+    await reach(() => ["failed", "blocked"].includes(controllers.buy.getState().phase));
+    const state = controllers.buy.getState();
+    return "message" in state ? state.message : JSON.stringify(state);
+  };
+  const privy = { ...fixturePrivySigner(), accessToken: async () => "fixture-access-token" };
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith("/execute")) return Response.json({ error: { code: "reservation_expired" } }, { status: 409 });
+    return Response.json(await sponsoredBuy(fixture.client, privy.address, JSON.parse(String(init?.body))));
+  });
+  assert.match(await buy(privy), /Blast could not sponsor this trade/);
+  assert.deepEqual([kept, Object.keys(window.localStorage)], [1, []]);
+  kept = 0;
+  onSigned = () => { here = false; };
+  assert.match(await buy(privy), /Your account changed/);
+  assert.deepEqual([kept, Object.keys(window.localStorage)], [1, []]);
+});
+
+/** What Blast's sponsor answers: the buy as asked, with its own gas. */
+async function sponsoredBuy(client: Awaited<ReturnType<typeof lostBuy>>["fixture"]["client"], sender: string, asked: Readonly<{ amount: string; min_out: string }>) {
+  const tx = new LaunchpadTransactions(launchpadDeployment(defineBlastDeployment(NON_PRODUCTION_MANIFEST))).buy({
+    launch: { objectId: TRADE_LAUNCH_ID, initialSharedVersion: "12", mutable: true }, memeType: TRADE_MEME_TYPE, quoteType: CREATE_TEST_SUI_QUOTE_TYPE,
+    recipient: sender, quoteAmount: BigInt(asked.amount), minMemeOut: BigInt(asked.min_out), useGasCoin: false,
+  });
+  tx.setSender(sender);
+  const kind = await tx.build({ client, onlyTransactionKind: true });
+  const gasData = { owner: normalizeSuiAddress("0x123"), price: 1_000, budget: 50_000_000, payment: [] };
+  const bytes = bcs.TransactionData.serialize({ V1: { kind: bcs.TransactionKind.parse(kind), sender, gasData, expiration: { None: true } } }).toBytes();
+  return { reservation_id: "00000000-0000-4000-8000-000000000001", transaction_bytes: toBase64(bytes), transaction_kind_bytes: toBase64(kind), expires_at_ms: Date.now() + 60_000 };
+}
+
+/** Trades that were signed before this page, each some minutes ago. */
+function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; side: "buy" | "sell"; minutes: number }>[]) {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  for (const { digest, side, minutes } of trades) {
+    keepOpenTrade(place, { digest, side, sponsored: true }, Date.now() - minutes * 60_000);
+    leaveOpenTrade(digest);
+  }
+  return waiter(t);
+}
+
+test("a trade past its time stays open while Sui does not answer, and closes without a word once Sui does not know it", async (t) => {
+  const wait = open(t, { digest: "past", side: "buy", minutes: 20 });
+  let reachable = false;
+  const page = await form(t, async () => {
+    if (!reachable) throw new Error("no answer");
+    return "pending";
+  });
+  await wait(60_000);
+  assert.equal(page.last()?.now, "unsure");
+  assert.equal(leftOpen(place).length, 1);
+  reachable = true;
+  await wait(120_000);
+  assert.equal(page.last(), null);
+  assert.deepEqual([leftOpen(place), page.ends], [[], []]);
+});
+
+test("a later trade of the coin does not hide an open one: each is told, and the one still looked for holds the button", async (t) => {
+  const wait = open(t, { digest: "older", side: "buy", minutes: 5 }, { digest: "newer", side: "sell", minutes: 0 });
+  const landed = new Set<string>();
+  const page = await form(t, async (digest) => landed.has(digest) ? "confirmed" : "pending");
+  await wait(1_000);
+  assert.deepEqual(page.last(), { side: "sell", now: "checking" });
+  await wait(35_000);
+  assert.deepEqual(page.last(), { side: "buy", now: "unsure" }, "the oldest one");
+  keepOpenTrade(place, { digest: "newest", side: "sell", sponsored: true });
+  assert.equal(dropOpenTrade(place, "newest"), true);
+  assert.equal(leftOpen(place).length, 2);
+  landed.add("older");
+  await wait(60_000);
+  assert.deepEqual([page.ends, page.last()], [["buy confirmed"], { side: "sell", now: "unsure" }]);
+  landed.add("newer");
+  await wait(120_000);
+  assert.deepEqual([page.ends, page.last()], [["buy confirmed", "sell confirmed"], null]);
+});
+
+test("a one-tap trade is told by its own toast only, and a clock that was set back holds the button no longer than half a minute", async (t) => {
+  const wait = open(t, { digest: "tap", side: "buy", minutes: -10 });
+  let end: TradeSettlement = "pending";
+  const ask = async () => end;
+  const told: string[] = [];
+  void followTapTrade("tap", ask, () => true).then((now) => told.push(now));
+  const page = await form(t, ask);
+  await wait(32_000);
+  assert.equal(page.last()?.now, "unsure");
+  end = "confirmed";
+  await wait(60_000);
+  assert.deepEqual([told, page.ends, page.last(), leftOpen(place)], [["confirmed"], [], null, []]);
 });

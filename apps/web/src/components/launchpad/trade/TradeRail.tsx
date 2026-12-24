@@ -18,7 +18,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import clsx from "clsx";
 import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
-import { checkingLast, lastMayLand } from "#web/components/social/trade/trade-settlement.ts";
+import { checkingLast, formNotice, lastMayLand } from "#web/components/social/trade/trade-settlement.ts";
 import { WAITING } from "#web/components/social/trade/trade-ticket.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
@@ -510,9 +510,10 @@ function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direc
     // A no in the wallet is a cancel, not a failure.
     case "rejected":
       return { notice: state.message };
-    case "editing":
-      if (lastTrade) return lastTrade.now === "unsure" ? { notice: lastMayLand(lastTrade.side) } : {};
-      return { error: state.notice?.message ?? problem };
+    case "editing": {
+      const error = formNotice(state.notice, lastTrade) ?? problem;
+      return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(lastTrade.side) } : { error };
+    }
     default:
       return { error: entryMessage(state) ?? problem };
   }

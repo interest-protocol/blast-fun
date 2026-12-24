@@ -1,9 +1,10 @@
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
+import { dropOpenTrade, followTapTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
-import { followTrade, walletPaid } from "../trade/trade-settlement.ts";
+import { walletPaid } from "../trade/trade-settlement.ts";
 import type { QuickBuyJob, QuickBuyOutcome } from "./QuickBuyRunner";
 import { buyReceipt, notTraded, showFailedTrade, showTradeReceipt } from "./trade-receipt-toast.tsx";
 
@@ -42,7 +43,7 @@ export function showLeftBuy({ buy, isCurrentViewer, show, toast, waits }: Pick<Q
 
 /** How a tap ended, in its toast; a buy that was only sent is followed until Sui settles it. */
 export function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void): void {
-  const { symbol } = job.buy.action.coin;
+  const { launch_id: launchId, symbol } = job.buy.action.coin;
   if (outcome.kind === "failed" || outcome.kind === "cancelled") {
     // Nobody can say yet whether an unsure one was bought.
     const unsure = outcome.kind === "failed" && outcome.unsure;
@@ -54,8 +55,9 @@ export function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome
   showTradeReceipt({ ...receipt, status: outcome.sent ? "pending" : "confirmed", onShown });
   if (!outcome.sent || !outcome.recheck) return;
   // Its runner is gone long before a slow buy settles, so the shell follows it.
-  void followTrade(outcome.recheck, job.isCurrentViewer).then((now) => {
+  void followTapTrade(outcome.digest, outcome.recheck, job.isCurrentViewer).then((now) => {
     if (now === "pending" || !job.isCurrentViewer()) return job.show("unknown");
+    dropOpenTrade({ launchId, address: job.walletAddress }, outcome.digest);
     const settled = () => job.show(now, BUY_FAILED, walletPaid(outcome.paid));
     if (now === "confirmed") showTradeReceipt({ ...receipt, status: "confirmed", onShown: settled });
     else showFailedTrade(job.toast, outcome.digest, diagnosticMessage(notTraded("buy", symbol, BUY_FAILED), { code: "execution_failed" }), settled);

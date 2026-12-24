@@ -16,7 +16,7 @@ import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
-import { checkingLast, lastMayLand } from "../../trade/trade-settlement.ts";
+import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
 import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
@@ -160,7 +160,8 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const { pair, state, estimate } = input;
   const successful = state.phase === "succeeded";
   const checking = state.phase === "ambiguous" ? input.direction : input.lastTrade?.now === "checking" ? input.lastTrade.side : null;
-  const mayLand = state.phase === "editing" && input.lastTrade?.now === "unsure" ? lastMayLand(input.lastTrade.side) : null;
+  const problem = curveError(input);
+  const mayLand = problem === null && state.phase === "editing" && input.lastTrade?.now === "unsure" ? lastMayLand(input.lastTrade.side) : null;
   const pending = checking !== null;
   const busy = BUSY.has(state.phase);
   const pay = pair.pay;
@@ -177,7 +178,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
     waiting: false,
     review: priceChanged ? { verb: `Price changed. Confirm ${input.direction}`, priceChanged } : null,
     // The new price is on the button and in the rows, so what stopped the press has nothing left to say.
-    quoteError: priceChanged ? null : mayLand ?? curveError(input),
+    quoteError: priceChanged ? null : problem ?? mayLand,
     cancelled: state.phase === "rejected" || mayLand !== null,
     rows: { ...input.rows, priceChanged },
     reading: input.curve.status === "reading",
@@ -196,14 +197,14 @@ function curveBlock({ refusal, amountAtoms, balance, pair, curve, unpriced }: Cu
 }
 
 /** What went wrong, said once: the curve read, or the press's refusal or failure. */
-function curveError({ curve, state }: CurveControlsInput): string | null {
+function curveError({ curve, state, lastTrade }: CurveControlsInput): string | null {
   if (curve.status === "mismatch") return diagnosticMessage("This launch belongs to another coin.", { code: "trade_coin_mismatch" });
   if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
     case "rejected": return state.message;
     case "blocked": return state.block.message;
-    case "editing": return state.notice?.message ?? null;
+    case "editing": return formNotice(state.notice, lastTrade);
     default: return null;
   }
 }

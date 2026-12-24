@@ -39,7 +39,7 @@ import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnosti
 
 import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
-import { lookForOpenTrade } from "./open-trade";
+import { lookForOpenTrades } from "./open-trade";
 import { useOpenTrade, type LastTrade } from "./use-open-trade";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -81,11 +81,11 @@ async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, m
   return { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) };
 }
 
-/** Looks for the wallet's open trade of a coin while the viewer stays, wherever on the site, and says its end in the message it already has. */
+/** Looks for the wallet's open trades of a coin while the viewer stays, wherever on the site, and says each end in the message it already has. */
 function useLookOn({ client, deployment, launchId, coins }: Readonly<{ client: LaunchpadChain["client"]; deployment: BlastDeployment; launchId: string; coins: ReadonlyMap<string, ToastCoin> }>) {
   const queries = useAppQueryClient();
   const toast = useToast();
-  return (address: string, sameViewer: () => boolean) => lookForOpenTrade({ launchId, address }, (digest) => readTradeSettlement(client, digest), sameViewer, ({ digest, side }, end) => {
+  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ launchId, address }, (digest) => readTradeSettlement(client, digest), sameViewer, ({ digest, side }, end) => {
     const href = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined;
     if (end === "failed") return void toast("Trade failed on Sui", { ...failedToast(digest, side), href });
     const coin = coins.get(launchId);

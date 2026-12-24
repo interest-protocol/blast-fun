@@ -137,6 +137,12 @@ test("a trade left open by a reload holds the button while it is looked for, the
   assert.match(rail.host.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
   await rail.press();
   assert.deepEqual(rail.calls(), traded("sell"));
+  const saying = (notice: object) => rail.set("sell", { ...editing("sell"), notice } as State);
+  await saying({ tone: "caution", message: "Transaction d is still unresolved.", unresolved: true });
+  assert.doesNotMatch(rail.host.textContent!, /still unresolved/, "one line about the same trade");
+  assert.match(rail.host.textContent!, /Your last buy may still go through/);
+  await saying({ tone: "caution", message: "The wallet did not connect." });
+  assert.match(rail.host.textContent!, /The wallet did not connect\./, "the warning never hides a problem");
 });
 
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {
