@@ -1,6 +1,9 @@
 # How the new website joins the live servers
 
-`node scripts/release-v2/merge.mjs --dev <sha>` rebuilds this branch from two commits: `main` (what the live
+`scripts/release-v2/release.sh <dev sha> [main sha]` does everything in about half a minute: it joins both sides,
+rewrites the generated files and commits. It needs an unchanged folder and pushes nothing.
+
+`node scripts/release-v2/merge.mjs --dev <sha>` is its first half: it rebuilds this branch from two commits: `main` (what the live
 servers run) and `dev` (the new website). It decides file by file, so new work on either side comes in by running
 it again. `--plan <file>` writes the decision for every file that differs; `--commit` writes the merge.
 
@@ -13,16 +16,32 @@ it again. `--plan <file>` writes the decision for every file that differs; `--co
 | `packages/`, file only one side changed | That side's version. |
 | `packages/`, file both sides changed | A version made by hand in `hand/`: `main`'s behaviour for the servers, plus what the website needs. |
 | `packages/`, one name with two meanings | Split (`split` in `rules.json`): the website keeps the old path, the servers' copy gets its own path and their imports follow. |
-| Tests | Follow the file they test. For a file made by hand, both sides' tests run (`*.website.test.ts` holds `dev`'s). |
+| Tests | Follow the file they test. For a file made by hand, and those under `both` in `rules.json`, both sides' tests run (`*.website.test.ts` holds `dev`'s). |
 | Docs and guides | Both sides' changes; on the same lines `main` wins, except for the design system. |
 | Library versions | `dev`'s, because that is what the new website was tested with. |
 
 A stored hand version records the two files it was made from. When a side moves, the script applies that side's
 change to it and lists it under "Look at these"; when the change does not apply, it stops under "Not settled".
+Edit a file in `hand/` freely while neither side moved. After a side moved, also write the two new blob hashes in
+`rules.json`, or that side's change is applied twice.
+
+`node scripts/release-v2/servers.mjs --diff` shows every file the live servers load that is not `main`'s text.
 
 `main`'s website fixes that `dev` did not have, carried here by hand:
 
 - The visitor picks which address signs in when a Sui wallet shares several (#346, #586): `components/sign-in/`.
+- A coin nobody has traded shows its opening market cap on its page and chart (#392): `chart-live-price.ts`,
+  `trade-figures.ts`, `BondingCoinScreen.tsx`.
+- The page cache check knows the new site's stored copies: `scripts/check-page-cache.mjs`.
+
+Already right on `dev`, so not carried: #600 (the menu never offers "Add Blast account"), #325 (the launch page was
+rebuilt), #783 (main wallet), #1098 (its search is not used by a trader search), #1534 (the switch is gone).
+
+Added for the release, in neither side:
+
+- `next.config.ts` sends the old addresses `/bonding` and `/portfolio/*` to Home or Claims.
+- The site offers two explorers, Suiscan and SuiVision: the live database refuses the other two of `dev`.
+- `socialHomeHoldersPath` takes named options everywhere, as on `main`.
 
 `dev`'s behaviour that waits for the servers: `hint-frames.ts` (trades before their checkpoint) and `home-lanes.ts`
 are split, because tabs opened before the release still read the servers' version.
