@@ -348,7 +348,7 @@ test("a graduated pool shows a skeleton until its current close is confirmed", (
   const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   assert.match(priced, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
   assert.match(priced, /data-cap-price="" aria-hidden="true"><\/span>/, "the shared price row retains an empty slot");
-  assert.doesNotMatch(priced, /<h2>Market cap/);
+  assert.doesNotMatch(priced, /<h2[^>]*>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
   client.clear();
@@ -386,7 +386,7 @@ test("while the dollar rate is read, a sale with a supply already leads with a w
   client.setQueryData(rateKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   const unrated = render();
   assert.match(unrated, /<span>Price<\/span>/);
-  assert.match(unrated, /<h2>Price<\/h2>/);
+  assert.match(unrated, /<h2[^>]*>Price<\/h2>/);
   assert.doesNotMatch(unrated, /<span>Market cap<\/span>/);
   client.clear();
 });
