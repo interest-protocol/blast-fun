@@ -3,8 +3,20 @@
  * Blast mode's bar says about them.
  */
 
-import { TRADE_VERBS, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
-import type { Round, RoundCoin, Rounds } from "#web/components/social/trade/trade-rounds.ts";
+import { TRADE_VERBS, type ShownTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
+
+/** What the bar reads of the store's rounds. */
+export type RoundCoin = Readonly<{ id: number; state: "pricing" | "waiting" | "buying" | "bought" | "not_bought" | "unknown" }> & Pick<ShownTrade, "side" | "coin" | "symbol" | "iconUrl">;
+export type Round = Readonly<{
+  id: number;
+  phase: "gathering" | "building" | "signing" | "landing" | "done";
+  /** The trader's own wallet opens a window for it, by its name when that is known. */
+  asks: boolean;
+  walletName: string | null;
+  coins: readonly RoundCoin[];
+}>;
+/** `out`: on its way, or just done. `next`: still gathering. */
+export type Rounds = Readonly<{ out: Round | null; next: Round | null }>;
 
 const NAMES = {
   buy: { many: "buys", pending: TRADE_VERBS.buy.pending, confirmed: TRADE_VERBS.buy.confirmed, none: "Not bought" },
@@ -15,9 +27,14 @@ const NAMES = {
 /** `gather`: nothing has left yet, and each coin can still be taken out. `wait`: on their way. */
 export type TradesEnd = "gather" | "wait" | TradeEnd;
 
-/** More than one coin is gathering or on its way. A coin alone shows its own trade. */
-export function severalTrades({ out, next }: Rounds): boolean {
-  return (out?.coins.length ?? 0) + (next?.coins.length ?? 0) > 1;
+/** How much room several trades take, by their pictures: up to 3, up to 8, or more. Null for a coin alone, which shows its own trade. */
+export function roundsSize({ out, next }: Rounds): "few" | "many" | "most" | null {
+  const [going, gathering] = [out?.coins.length ?? 0, next?.coins.length ?? 0];
+  if (going + gathering < 2) return null;
+  // The count stands in the place of a fourth picture.
+  const pictures = Math.min(going, 4) + gathering;
+  if (pictures <= 3) return "few";
+  return pictures <= 8 ? "many" : "most";
 }
 
 function namesOf(coins: readonly RoundCoin[]) {
@@ -57,7 +74,8 @@ const symbols = (coins: readonly RoundCoin[]) => coins.map(({ symbol }) => symbo
 
 function roundLine(round: Round): string {
   const { end, words } = roundFace(round);
-  const left = end === "wait" || end === "confirmed" ? inState(round.coins, "not_bought") : [];
+  // When none was traded, the words say it of all.
+  const left = end === "failed" ? [] : inState(round.coins, "not_bought");
   const line = `${words} · ${symbols(round.coins.filter((coin) => !left.includes(coin)))}`;
   return left.length === 0 ? line : `${line}. ${namesOf(left).none}: ${symbols(left)}`;
 }

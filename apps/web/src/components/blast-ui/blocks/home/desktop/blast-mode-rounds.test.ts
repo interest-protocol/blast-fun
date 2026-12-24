@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { RoundCoin, Rounds } from "#web/components/social/trade/trade-rounds.ts";
-import { roundFace, roundsLine } from "./blast-mode-rounds.ts";
+import { roundFace, roundsLine, type Round, type RoundCoin, type Rounds } from "./blast-mode-rounds.ts";
 import { EXAMPLE_ROUNDS } from "./example-rounds.ts";
 
 const ALL = "JOEY, MANIFEST, NOGAS";
@@ -38,12 +37,14 @@ test("buys and sells in one round are trades, in the colour of a buy, and a wall
 });
 
 test("who hears the bar hears each coin by name, those left out apart, and what comes next", () => {
-  const { buying, gathering, more, partly } = EXAMPLE_ROUNDS;
-  const left: Rounds = { out: { ...buying.out, coins: buying.out.coins.map((coin, at) => at === 0 ? { ...coin, state: "not_bought" } : coin) }, next: null };
-  assert.deepEqual([gathering, more, partly, left].map(roundsLine), [
+  const { buying, failed, gathering, more, partly, unknown } = EXAMPLE_ROUNDS;
+  const without = ({ out }: Readonly<{ out: Round }>): Rounds => ({ out: { ...out, coins: out.coins.map((coin, at) => at === 0 ? { ...coin, state: "not_bought" } : coin) }, next: null });
+  assert.deepEqual([gathering, more, partly, without(buying), without(unknown), failed].map(roundsLine), [
     `3 buys · ${ALL}`,
     `Buying 3 · ${ALL}. Next: WHEELS, KOALA`,
     "Bought 2 of 3 · JOEY, NOGAS. Not bought: MANIFEST",
     "Buying 2 · MANIFEST, NOGAS. Not bought: JOEY",
+    "Not finished yet · MANIFEST, NOGAS. Not bought: JOEY",
+    `Not bought · ${ALL}`,
   ]);
 });

@@ -19,7 +19,7 @@ import { useIsMac } from "../../../platform.ts";
 import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { customPresetAmount } from "../quick-preset.ts";
 import { stepAmount } from "./blast-mode-amount.ts";
-import { roundsLine, severalTrades } from "./blast-mode-rounds.ts";
+import { roundsLine, roundsSize } from "./blast-mode-rounds.ts";
 import styles from "./BlastModeBar.module.css";
 import { BlastModeTrades, type BlastModeTradesProps } from "./BlastModeTrades.tsx";
 import { PayLogo } from "./BuyMode.tsx";
@@ -55,28 +55,24 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
   const held = view && { side: view.side, step: view.step, ...tradeWords(view) };
-  const several = severalTrades(rounds);
-  const waits = several ? "several" : trades.length ? "one" : undefined;
+  const several = roundsSize(rounds);
+  const waits = several ?? (trades.length ? "one" : undefined);
   return <>
     <div aria-hidden="true" className={styles.frame} />
-    <div aria-label="Blast mode" className={clsx(dock.place, styles.bar)} data-shell-dock="" data-side={held?.side} data-step={held?.step} role="group">
+    <div aria-label="Blast mode" className={clsx(dock.place, styles.bar)} data-shell-dock="" data-side={held?.side} data-step={held?.step} data-waits={waits} role="group">
       <span aria-hidden="true" className={styles.skin} />
       <span className={styles.who}><span className={styles.bolt}><BoltIcon /></span><b>Blast mode</b></span>
-      <span className={styles.acts}>
-        <span className={styles.act} title="Left click buys">
-          <Mouse button="left" /><span className="vh">Left click</span><b>Buy</b>
-          <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} draft={draft} onAmount={onAmount} onDraft={onDraft} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
-          <PaySwitch balances={balances} onPay={onPay} pay={pay} />
-        </span>
-        <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
-        <span className={styles.hold} data-waits={waits} title="Hold for more">
-          <b>Hold</b><span className="vh">for more</span><span aria-hidden="true" className={styles.steps}><i /><i /><i /><i /></span>
-        </span>
+      <span className={styles.act} title="Left click buys">
+        <Mouse button="left" /><span className="vh">Left click</span><b>Buy</b>
+        <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} draft={draft} onAmount={onAmount} onDraft={onDraft} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
+        <PaySwitch balances={balances} onPay={onPay} pay={pay} />
       </span>
-      <span className={styles.end}>
-        <BlastModeTrades onTakeOut={onTakeOut} rounds={rounds} trades={trades} />
-        <KitButton aria-keyshortcuts="Escape" className={styles.exit} hotkey="Esc" onClick={onExit} size="sm">Exit</KitButton>
+      <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
+      <span className={styles.hold} title="Hold for more">
+        <b>Hold</b><span className="vh">for more</span><span aria-hidden="true" className={styles.steps}><i /><i /><i /><i /></span>
       </span>
+      {waits && <span className={styles.room}><BlastModeTrades onTakeOut={onTakeOut} rounds={rounds} size={several} trades={trades} /></span>}
+      <KitButton aria-keyshortcuts="Escape" className={styles.exit} hotkey="Esc" onClick={onExit} size="sm">Exit</KitButton>
       <Said news={pressed} several={several ? roundsLine(rounds) : null} trades={trades} />
     </div>
   </>;

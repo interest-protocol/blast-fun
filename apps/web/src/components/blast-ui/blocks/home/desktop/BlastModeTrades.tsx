@@ -3,11 +3,10 @@
 import type { MouseEvent } from "react";
 
 import type { OwnTrade } from "#web/components/blast-feel/trade-show.ts";
-import type { Round, RoundCoin, Rounds } from "#web/components/social/trade/trade-rounds.ts";
 import { CheckIcon, CloseIcon } from "../../../Icons.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
-import { roundFace, severalTrades, type TradesEnd } from "./blast-mode-rounds.ts";
+import { roundFace, type roundsSize, type Round, type RoundCoin, type Rounds, type TradesEnd } from "./blast-mode-rounds.ts";
 import styles from "./BlastModeTrades.module.css";
 import { TradeLight } from "./BuyMode.tsx";
 
@@ -16,15 +15,17 @@ export type BlastModeTradesProps = Readonly<{
   trades: readonly OwnTrade[];
   /** The same trades by the transaction they leave in. */
   rounds: Rounds;
+  /** How much room the rounds take, null for a coin alone. */
+  size: ReturnType<typeof roundsSize>;
   /** Takes out a trade that still waits. */
   onTakeOut: (id: number) => void;
 }>;
 
 /** The trades on their way: a coin alone with its own light, several as the transaction they leave in, and behind those the coins that gather for the next one. */
-export function BlastModeTrades({ trades, rounds, onTakeOut }: BlastModeTradesProps) {
-  if (severalTrades(rounds)) {
+export function BlastModeTrades({ trades, rounds, size, onTakeOut }: BlastModeTradesProps) {
+  if (size) {
     const { out, next } = rounds;
-    return <span className={styles.trades} data-rounds="">
+    return <span className={styles.trades} data-rounds={size}>
       {[out, next].map((round) => round && <RoundView behind={round === next && out !== null} key={round.id} onTakeOut={onTakeOut} round={round} />)}
     </span>;
   }
@@ -47,16 +48,17 @@ function RoundView({ round, behind, onTakeOut }: Pick<BlastModeTradesProps, "onT
 type Coin = Pick<RoundCoin, "id" | "coin" | "symbol" | "iconUrl"> & Partial<Pick<RoundCoin, "state">>;
 type CoinsProps = Partial<Pick<BlastModeTradesProps, "onTakeOut">> & Readonly<{ coins: readonly Coin[]; end: TradesEnd; side: "buy" | "sell" }>;
 
-/** Coins side by side. Those that gather are buttons; the others have one light round them all, then one check or cross. */
+/** Coins side by side. Those that gather are buttons, each of them as long as there is room; the others have one light round them all, then one check or cross. */
 function Coins({ coins, end, side, onTakeOut }: CoinsProps) {
-  const shown = coins.length > 4 ? coins.slice(-3) : coins;
+  // The first of many: "+5" stands for them where they have no room, and once they are on their way.
+  const counted = coins.length > 4 ? coins.length - 3 : 0;
   const take = end === "gather" ? onTakeOut : undefined;
   return <span aria-hidden={take ? undefined : true} className={styles.coins} data-end={end} data-side={side}>
-    {coins.length > shown.length && <b aria-hidden="true">+{coins.length - shown.length}</b>}
-    {shown.map((coin) => {
+    {counted > 0 && <b aria-hidden="true">+{counted}</b>}
+    {coins.map((coin, at) => {
       // When none of them was traded, one cross says it for all.
       const not = coin.state === "not_bought" && end !== "failed";
-      return <span className={styles.coin} data-not={not ? "" : undefined} key={coin.id}>
+      return <span className={styles.coin} data-counted={at < counted ? "" : undefined} data-not={not ? "" : undefined} key={coin.id}>
         <CoinPicture coin={coin} onTakeOut={take} />
         {(take || not) && <span aria-hidden="true" className={styles.cross}><CloseIcon /></span>}
       </span>;
