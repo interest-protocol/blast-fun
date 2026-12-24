@@ -107,7 +107,7 @@
     },
     "apps/web/e2e/stub/server.ts": {
       "main": null,
-      "dev": "eca1ed1c34d0f473a63192fc02ef04151f727b7c"
+      "dev": "4bc44270778e101e6fa240f299fb133414ca57c0"
     },
     "apps/web/next.config.ts": {
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
@@ -463,7 +463,7 @@
     },
     "packages/core/src/modules/social/contracts/app-home.ts": {
       "main": "38aebab3982b3c3d885acd7ed3439c661779d131",
-      "dev": "9a3aedac9923a8ebd3dbddd35b0bd2184e812217"
+      "dev": "110faed0f0d847ff479d289d58316bfb261f691c"
     },
     "packages/core/src/modules/social/contracts/buy-alerts.ts": {
       "main": "f1ac8b1885a39eefc2e4056544ddd779637f9a9f",
@@ -487,7 +487,7 @@
     },
     "packages/core/src/modules/social/contracts/home-schemas.ts": {
       "main": "d8576727f9b75df56e66a2fd8e8d6f77d47aaaee",
-      "dev": "e5f6559483c07c7cd4d477e4477c9a7677901c03"
+      "dev": "643c147f1192208c6316e9af4b904efa6bb0f4c0"
     },
     "packages/core/src/modules/social/contracts/home.ts": {
       "main": "14f79e85a347780437c5bc71377924852f7a8cef",
