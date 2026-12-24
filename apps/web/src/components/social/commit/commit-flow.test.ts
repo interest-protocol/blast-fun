@@ -465,6 +465,7 @@ test("T-028: a failed execute says what happened to the money, and every refusal
   }
   assert.equal(commitRefusalMessage({ status: "refused", code: "not_eligible", retryAfterSeconds: null }), "You’re not on this sale’s allowlist. Nothing was sent. Code: not_eligible.");
   assert.equal(commitRefusalMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 30 }), "Too many blasts for now. Nothing was sent. Try again later. Code: rate_limited.");
+  assert.match(commitRefusalMessage({ status: "refused", code: "payment_pending", retryAfterSeconds: null }), /^Your last buy is still confirming\. Wait a minute\. You won’t pay twice\. /);
   assert.equal(commitRefusalMessage({ status: "refused", code: "who_knows", retryAfterSeconds: null }), "That didn’t go through. Nothing was sent. Code: request_failed.");
 });
 

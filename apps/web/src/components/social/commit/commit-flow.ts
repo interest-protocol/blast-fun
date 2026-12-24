@@ -139,6 +139,8 @@ export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { statu
       return diagnosticMessage("This blast would fail on Sui. Check the amount. Nothing was sent.", result);
     case "not_eligible":
       return diagnosticMessage("You’re not on this sale’s allowlist. Nothing was sent.", result);
+    case "payment_pending":
+      return diagnosticMessage("Your last buy is still confirming. Wait a minute. You won’t pay twice.", result);
     case "blast_wallet_missing":
     case "not_embedded_wallet":
       return diagnosticMessage(COMMIT_WALLET_NOT_READY, result);
