@@ -17,7 +17,7 @@ function HomeMenus({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /** `children` is the wallet list; `unfolded` shows it open. */
-export function FullProfileMenuExample({ children, count = 3, mark, address = "0x7a3f…e147", unfolded = false, unread = true }: Readonly<{
+export function FullProfileMenuExample({ children, count = 3, mark, address = "0x7a3f…7a3f", unfolded = false, unread = true }: Readonly<{
   children: ReactNode; count?: number; mark: ReactNode; address?: string; unfolded?: boolean; unread?: boolean;
 }>) {
   return <HomeMenus><LaunchesScreenExample menuOpen profile={<PhoneProfileMenu

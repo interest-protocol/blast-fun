@@ -51,7 +51,7 @@ export async function checkModalFocus(page, id) {
     const menu = page.getByRole('menu', { name: 'Profile menu' });
     const wallets = menu.getByRole('menuitem', { name: /^Switch wallet/ });
     await wallets.waitFor();
-    assert.match(await wallets.innerText(), /0x7a3f…e147/, 'The wallet row names the wallet in use');
+    assert.match(await wallets.innerText(), /0x7a3f…7a3f/, 'The wallet row names the wallet in use');
     await atRest(menu);
     const fits = await menu.evaluate(el => el.scrollHeight <= el.clientHeight && [...el.querySelectorAll('.t')].every(name => name.scrollWidth <= name.clientWidth));
     assert.ok(fits, 'Every row shows whole without scrolling');
