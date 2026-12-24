@@ -5,7 +5,7 @@ const primitive = /^apps\/web\/src\/components\/blast-ui\//;
 // The 16px disclosure chevron ("m6 9 6 6 6-6") belongs to ControlChevron, DisclosureButton and SelectField.
 const chevronPath = /^\s*m\s*6\s+(?:9\s*6\s+6\s*6\s*-6|15\s+6\s*-6\s+6\s+6)\s*$/i;
 // A 24-unit box is an icon: Icons.tsx draws every one, once. The ledger's `icon` counts are drawings that are not icons (a stage, a seal, a spinner).
-const iconBox = '0 0 24 24';
+const iconBox = /^\s*0[\s,]+0[\s,]+24[\s,]+24\s*$/;
 const iconSource = 'apps/web/src/components/blast-ui/Icons.tsx';
 const verticalChevrons = new Set(['ControlChevron', 'ChevronUpIcon', 'ChevronDownIcon']);
 
@@ -89,8 +89,10 @@ export const sharedPatterns = {
       }
     };
     const icons = file === iconSource ? {} : {
-      [':matches(JSXAttribute[name.name="viewBox"], Property[key.name="viewBox"]) Literal']: (node) => {
-        if (node.value === iconBox) found.push({ node, messageId: 'icon' });
+      [':matches(JSXAttribute[name.name="viewBox"], Property[key.name="viewBox"])'](node) {
+        const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
+        const text = value?.type === 'TemplateLiteral' ? value.quasis[0].value.cooked : value?.value;
+        if (iconBox.test(text)) found.push({ node, messageId: 'icon' });
       },
     };
     if (primitive.test(file)) return {

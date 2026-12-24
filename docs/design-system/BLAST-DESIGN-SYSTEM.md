@@ -409,7 +409,7 @@ button on the bottom edge, with the free room above it.
   (Jose, 2026-12-24). A drawing sits in the middle of its own box, so no page
   nudges it. The bolt is Quick Buy, the helmet Blast, the check verified or done,
   the megaphone a boost, the flame HOT, the plus a launch, the sliders filters and
-  settings, the tray something to claim, the gift rewards, the envelope invites
+  settings, the tray something to claim, the arrow to a line a file saved, the gift rewards, the envelope invites
   and the rising line trending. A picture for a new meaning goes in that file;
   `Icons.test.tsx` checks that it is centred and new.
 - **One concept, one icon, one name.** <a id="one-concept-one-icon-one-name"></a>

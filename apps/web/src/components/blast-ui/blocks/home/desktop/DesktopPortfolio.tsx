@@ -12,7 +12,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
+import { CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
@@ -33,7 +33,7 @@ import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
-import type { WalletTab } from "../wallet/wallet-icons.tsx";
+import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
@@ -301,12 +301,11 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   );
 }
 
-const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
 /* The same three icons and words as the buttons on the drawer's home, so the head reads as one control. */
 const PAGES: readonly Readonly<{ value: WalletTab; label: string; icon: ReactNode; id: string; "aria-controls": string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: IO_ICON.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: IO_ICON.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: IO_ICON.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
+  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: <ActionGlyph tab="deposit" />, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
+  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: <ActionGlyph tab="withdraw" />, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
+  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: <ActionGlyph tab="bridge" />, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
 ];
 
 const typing = (target: HTMLElement) =>
@@ -437,7 +436,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {PAGES.map((each) => (
-            <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+            <KitButton data-pf-io={each.value} icon={each.icon} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}

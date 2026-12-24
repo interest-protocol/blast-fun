@@ -227,8 +227,9 @@ export const LogOutIcon = (p: IconProps) => (
 export const CopyIcon = (p: IconProps) => (
   <LineIcon {...p}><rect height="11" rx="2.5" width="11" x="9" y="9" /><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" /></LineIcon>
 );
+/** Money to claim: an arrow into a tray. */
 export const CollectIcon = (p: IconProps) => (
-  <LineIcon {...p}><path d="M12 4v11m-5-5 5 5 5-5M4 20h16" /></LineIcon>
+  <LineIcon {...p}><path d="M12 3.5v8M8.5 8l3.5 3.5L15.5 8M3.5 13v5.5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V13h-4.8l-1.5 2.8H9.8L8.3 13z" /></LineIcon>
 );
 /** "Deposit" (Portfolio and Settings boards): an arrow down. */
 export const ArrowDownIcon = (p: IconProps) => (
@@ -525,6 +526,11 @@ export const ShareIcon = (p: IconProps) => (
 /** Put a file or a list in: an arrow up from a line. */
 export const UploadIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14" /></LineIcon>
+);
+
+/** Save a file or a picture: an arrow down to a line. */
+export const DownloadIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" /></LineIcon>
 );
 
 export const ImageIcon = (p: IconProps) => (

@@ -8,7 +8,7 @@ import { QrCode } from "../../QrCode.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { TextArea } from "../../kit/FormFields.tsx";
-import { ScheduleIcon, ShareIcon } from "../../Icons.tsx";
+import { DownloadIcon, ShareIcon } from "../../Icons.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
@@ -167,7 +167,7 @@ function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; t
     <div className={styles.actions}>
       <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
         onClick={() => { if (target) void shareOrCopy(made, target).then(setFeedback); }}>{preparing || shares ? "Share" : "Copy link"}</KitButton>
-      <KitButton size="lg" icon={<ScheduleIcon name="ready" />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
+      <KitButton size="lg" icon={<DownloadIcon />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
         onClick={() => setFeedback(download(made, name))}>Download</KitButton>
     </div>
     <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
