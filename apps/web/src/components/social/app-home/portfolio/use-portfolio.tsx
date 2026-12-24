@@ -389,11 +389,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
     owner, address, readAt, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps), hidden, plan: planByType,
   } : null;
-  const offer = sellAll?.coins.some(tickedFirst) ? {
-    value: hidden ? null : <SellAllWorth source={sellAll} />,
-    // The figure asks for its prices once; the pointer on its way to a press brings the old ones up to date.
-    onNear: () => void client.refetchQueries({ queryKey: queryKeys.me.sellAllPrices(), type: "active", stale: true }, { cancelRefetch: false }),
-  } : undefined;
+  const offer = sellAllOffer(sellAll, client);
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
@@ -438,6 +434,16 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     open,
     setOpen,
     toggle: () => setOpen(!open),
+  };
+}
+
+/** The Sell all button and what it says; none without a coin that starts ticked. */
+function sellAllOffer(source: SellAllSource | null, client: ReturnType<typeof useAppQueryClient>): PortfolioWalletProps["sellAll"] {
+  if (!source?.coins.some(tickedFirst)) return undefined;
+  return {
+    value: source.hidden ? null : <SellAllWorth source={source} />,
+    // The figure asks for its prices once; the pointer on its way to a press brings the old ones up to date.
+    onNear: () => void client.refetchQueries({ queryKey: queryKeys.me.sellAllPrices(), type: "active", stale: true }, { cancelRefetch: false }),
   };
 }
 

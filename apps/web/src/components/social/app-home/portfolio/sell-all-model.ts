@@ -45,7 +45,8 @@ export type SellAllSource = Readonly<{
  */
 export type SellAllEstimate =
   | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; launchId?: string }>
-  | Readonly<{ status: "none" | "unread" }>;
+  | Readonly<{ status: "none" }>
+  | Readonly<{ status: "unread" }>;
 
 export type SellAllRow = Readonly<{
   coin: SellAllCoin;

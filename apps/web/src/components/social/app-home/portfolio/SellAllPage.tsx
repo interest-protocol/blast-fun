@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState, type ComponentType } from "react";
 
 import { SellAllHead, SellAllPayout } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -14,12 +14,12 @@ import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 
 // The prices bring the chain client, so they are no part of a page's first load.
 const loadPanel = () => import("./SellAllPanel.tsx");
-const SellAllPanel = lazy(() => loadPanel().then(
+const SellAllPanel = lazy<ComponentType<SellAllPanelProps>>(() => loadPanel().then(
   ({ SellAllPanel }) => ({ default: SellAllPanel }),
   () => ({ default: SellAllUnavailable }),
 ));
 
-const SellAllFigure = lazy(() => loadPanel().then(
+const SellAllFigure = lazy<ComponentType<Pick<SellAllPanelProps, "source">>>(() => loadPanel().then(
   ({ SellAllFigure }) => ({ default: SellAllFigure }),
   // Without its code the button says "Sell all" alone.
   () => ({ default: () => null }),

@@ -64,44 +64,43 @@ async function poolLeg({ kit, slippageBps }: SellAllPricing, from: EstimateCoin,
   return out > 0n ? { out, impactBps: price_impact_bps } : NONE;
 }
 
+/** The whole sale in the payout coin, once the coin's curve has paid `sale` in `from`. */
+async function paidIn(pricing: SellAllPricing, from: EstimateCoin, to: EstimateCoin, sale: Leg, signal: AbortSignal): Promise<Leg | SellAllEstimate> {
+  if (normalizeStructTag(from.coinType) === normalizeStructTag(to.coinType)) return sale;
+  const pool = await poolLeg(pricing, from, to, sale.out, signal);
+  if ("status" in pool) return pool;
+  return { out: pool.out, impactBps: pool.impactBps === null || sale.impactBps === null ? null : sale.impactBps + pool.impactBps };
+}
+
 /** How far below its worth a coin sells, for a route that gives no impact of its own. */
 const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
 
-/** What selling all of one coin brings in the payout coin now: through its curve, its pools, or the first into the second. */
-export async function estimateSale(pricing: SellAllPricing, coin: SellAllCoin, signal: AbortSignal, fresh = false): Promise<SellAllEstimate> {
-  const { payout, slippageBps, payoutUsd, curves } = pricing;
-  const { symbol, decimals } = quickPayCoin(payout);
-  const to: EstimateCoin = { coinType: SOCIAL_TRADE_BASE_COINS[payout], symbol, decimals, price: null };
-  const plan = await pricing.plan(coin, fresh);
-  if (plan.route === "none") return NONE;
-
-  // A presale coin's pool may be one only the server can route through.
-  const presale = coin.presaleId ? { venue: "aftermath" } : null;
-  let from: EstimateCoin = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, price: null, presale };
-  let sale: Leg = { out: BigInt(coin.atoms), impactBps: 0 };
-  if (plan.route === "curve") {
-    const curve = curves ? await curveLeg(curves, plan.launchId, coin.coinType, sale.out) : UNREAD;
-    // It has moved to its pool since its plan was read.
-    if (curve === "closed") return fresh ? NONE : estimateSale(pricing, coin, signal, true);
-    if ("status" in curve) return curve;
-    from = curve.quote;
-    sale = curve;
-  }
-  if (normalizeStructTag(from.coinType) !== normalizeStructTag(to.coinType)) {
-    const pool = await poolLeg(pricing, from, to, sale.out, signal);
-    if ("status" in pool) return pool;
-    sale = { out: pool.out, impactBps: pool.impactBps === null || sale.impactBps === null ? null : sale.impactBps + pool.impactBps };
-  }
+function priced(sale: Leg, coin: SellAllCoin, { payout, slippageBps, payoutUsd }: SellAllPricing, launchId?: string): SellAllEstimate {
   const least = minOut(sale.out, slippageBps);
   if (least <= 0n) return NONE;
   const paid = payoutDollars(sale.out, payout, payoutUsd);
   const share = coin.usd && paid !== null ? paid / coin.usd : null;
-  return {
-    status: "priced",
-    out: sale.out,
-    minOut: least,
-    impactBps: sale.impactBps ?? lossBps(share),
-    share,
-    ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
-  };
+  return { status: "priced", out: sale.out, minOut: least, impactBps: sale.impactBps ?? lossBps(share), share, ...(launchId ? { launchId } : {}) };
+}
+
+/** What selling all of one coin brings in the payout coin now: through its curve, its pools, or the first into the second. */
+export async function estimateSale(pricing: SellAllPricing, coin: SellAllCoin, signal: AbortSignal, fresh = false): Promise<SellAllEstimate> {
+  const { symbol, decimals } = quickPayCoin(pricing.payout);
+  const to: EstimateCoin = { coinType: SOCIAL_TRADE_BASE_COINS[pricing.payout], symbol, decimals, price: null };
+  const plan = await pricing.plan(coin, fresh);
+  if (plan.route === "none") return NONE;
+
+  const whole: Leg = { out: BigInt(coin.atoms), impactBps: 0 };
+  if (plan.route === "swap") {
+    // A presale coin's pool may be one only the server can route through.
+    const presale = coin.presaleId ? { venue: "aftermath" } : null;
+    const sale = await paidIn(pricing, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, price: null, presale }, to, whole, signal);
+    return "status" in sale ? sale : priced(sale, coin, pricing);
+  }
+  const curve = pricing.curves ? await curveLeg(pricing.curves, plan.launchId, coin.coinType, whole.out) : UNREAD;
+  // It has moved to its pool since its plan was read.
+  if (curve === "closed") return fresh ? NONE : estimateSale(pricing, coin, signal, true);
+  if ("status" in curve) return curve;
+  const sale = await paidIn(pricing, curve.quote, to, curve, signal);
+  return "status" in sale ? sale : priced(sale, coin, pricing, plan.launchId);
 }

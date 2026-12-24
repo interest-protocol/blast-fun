@@ -8,7 +8,7 @@ import { useContext } from "react";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
-import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
+import { ActionGlyph } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "./wallet-tab.ts";
 
 import styles from "./PhoneWalletSheet.module.css";

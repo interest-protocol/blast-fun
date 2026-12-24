@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
-import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-
+import { READY_PORTFOLIO } from "../../../test/fixtures/social/ready-portfolio.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
+const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
 const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { saveDesktopPrefs } = await import("./app-home/desktop/desktop-prefs.ts");
@@ -19,10 +20,6 @@ const { SocialViewerProvider } = await import("./SignInGate");
 const { SocialAccountContext } = await import("./use-social-account");
 
 const WALLET = `0x${"b".repeat(64)}`;
-const wallet = {
-  coins: [], balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } }, commitments: null, positions: [], unavailable: [],
-  wallet_sync: { status: "ready", checkpoint: "1", as_of_ms: 1 }, prices_as_of_ms: 1,
-} as unknown as SocialPortfolio;
 const account = { account_id: "me", callsign: "kai", wallets: [{ kind: "external", address: WALLET }] };
 const router = { bfcacheId: "test", push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 
@@ -30,7 +27,7 @@ const router = { bfcacheId: "test", push() {}, replace() {}, refresh() {}, back(
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
-    const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(wallet)}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} };
+    const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(READY_PORTFOLIO)}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} };
       export const useHomeWalletPortfolio = () => held;
       export const homeWallet = (address) => ({ address, label: "me" });`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
@@ -58,19 +55,19 @@ test("the trader's own Portfolio key opens the drawer outside Home, never while 
   });
   await act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={router}><SocialAccountContext value={{ status: "ready", account: account as never, refresh() {} }}>
-      <SocialViewerProvider accountId="me" callsign="kai" signedIn><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><CoinPage /></ShellPortfolioProvider></SocialViewerProvider>
+      <SocialViewerProvider accountId="me" callsign="kai" signedIn><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><CoinPage /></ShellPortfolioProvider></PresetPrefsProvider></SocialViewerProvider>
     </SocialAccountContext></AppRouterContext>
   ))));
   const press = (key: string, target: EventTarget = document.body) => act(async () => {
     target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   });
-  const drawers = () => document.querySelectorAll("#pf-sheet").length;
+  const opened = () => document.querySelector('[aria-haspopup="dialog"]')!.getAttribute("aria-expanded") === "true";
   await press("p", document.querySelector('[aria-label="Amount"]')!);
   await press("s");
-  assert.equal(drawers(), 0);
+  assert.equal(opened(), false);
   await act(async () => saveDesktopPrefs({ keys: { ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, portfolio: "J" } } }));
   await press("p");
-  assert.equal(drawers(), 0, "a key the trader gave away opens nothing");
+  assert.equal(opened(), false, "a key the trader gave away opens nothing");
   await press("j");
-  assert.equal(drawers(), 1);
+  assert.equal(opened(), true);
 });
