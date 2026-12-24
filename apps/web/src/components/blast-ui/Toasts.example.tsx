@@ -33,7 +33,7 @@ const examples: KitExample[] = [
         title="Bought 47,566 MOON for 10 SUI"
         options={{
           titleContent: <TradeFill verb="Bought" first={{ amount: "47,566", symbol: "MOON" }} second={{ amount: "10", symbol: "SUI", coinType: "0x2::sui::SUI" }} />,
-          transaction: { digest, status: "confirmed", side: "buy" },
+          transaction: { digest, status: "confirmed", side: "buy", coin: { coinType: "moon", symbol: "MOON" } },
         }}
       />
     ),

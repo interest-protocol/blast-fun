@@ -1,7 +1,7 @@
 import type { KeyboardEvent, SyntheticEvent } from "react";
 
 /** A held Enter repeats: only its first press in a field counts. */
-export function pressEnterOnce(event: KeyboardEvent<HTMLFormElement>): void {
+function pressEnterOnce(event: KeyboardEvent<HTMLFormElement>): void {
   if (event.repeat && event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
 }
 
