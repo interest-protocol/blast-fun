@@ -2,7 +2,7 @@
 
 import { Suspense, type ReactNode } from "react";
 
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -31,7 +31,7 @@ import {
   listedFacts, livePriceCursor, MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket,
 } from "../bonding/coin-market.tsx";
 import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
-import { coinMarks, type WalletCoinView } from "../coins/coin-model.ts";
+import { rowMarks, type WalletCoinView } from "../coins/coin-model.ts";
 import { PoolChart } from "../coins/PoolChartEntry.tsx";
 import { limitLines } from "./trade-money.ts";
 import type { MarketView } from "./trade-market-view.ts";
@@ -44,10 +44,10 @@ type Identity = Readonly<{ coin: WalletCoinView | null; major?: boolean; postQua
 function MarketIdentity({ coin, major = false, postQuantum }: Identity) {
   if (!coin) return <SkeletonRegion label="Loading coin"><SkeletonBox /></SkeletonRegion>;
   const { coinType, name, symbol, iconUrl } = coin;
-  const { verified, community, twin } = coinMarks(coin);
+  const { verified, community, twin } = rowMarks(coin);
   return <CoinIdentityHeader compact metadataInChart graduated={false} status={twin ? "Unverified" : ""}
     coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} name={name} symbol={symbol}
-    mark={<CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? communityMarks(coinType)?.postQuantum} verified={verified} />} />;
+    mark={<CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? coinMarks(coinType).postQuantum} verified={verified} />} />;
 }
 
 /** The card without a market: its chart is on its way, could not be read, or does not exist. */
