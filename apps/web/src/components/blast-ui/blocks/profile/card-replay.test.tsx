@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { cardReplay, replayScope } from "./card-replay.ts";
+import type { PnlReplay as ReplayRead } from "@blast/core/web/contracts/pnl.ts";
+import { sharedPnlReplaySchema } from "@blast/core/web/contracts/pnl-card-sharing.ts";
+import { cardReplay, replayScope, sharedReplay, shareQuery } from "./card-replay.ts";
+import type { PnlCard } from "./pnl-card.ts";
 import { canPlay, replayFrame } from "./pnl-replay.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PnlReplayArt } from "./PnlReplayCard.tsx";
@@ -192,4 +195,46 @@ test("a coin without the prices for a line plays its two amounts, and never says
   assert.deepEqual(["-40.00", "0.00"].map(second), [["With loss", "$200.00"], ["Even", "$240.00"]]);
   assert.equal(cardReplay({ ...card, figures: { ...asset, total_usd: null } }, unread[0]![1], NOW), null, "no figure, no card to play");
   assert.equal(cardReplay({ ...card, asset: { ...asset, invested_usd: undefined } }, unread[0]![1], NOW), null, "nor one with neither a line nor amounts");
+});
+
+/** What the server keeps for a shared card: its own read, and the numbers of the picture. */
+function kept(card: PnlCard, read: ReplayRead) {
+  const query = shareQuery(card)!;
+  const usd = (name: string) => query.get(name);
+  return sharedPnlReplaySchema.parse({
+    callsign: card.callsign, avatar_url: card.avatar ?? null,
+    figures: { total_usd: usd("total"), realized_usd: usd("realized"), unrealized_usd: usd("unrealized") },
+    cost_usd: usd("cost"), return_points: query.has("return") ? Number(query.get("return")) : null, closed: query.has("closed"),
+    wallet: query.has("wallet"), trade: query.get("trade"), read,
+    coins: [card.asset ?? card.coins ?? []].flat().map(({ coin_type, icon_url }) => ({ coin_type, symbol: asset.symbol, icon_url })),
+  });
+}
+
+test("a shared link plays the very card it was shared from", () => {
+  const trades = [trade(NOW - 2 * DAY, "buy", 240), trade(NOW, "sell", 320)];
+  const line = coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, 30_000, 80]], trades);
+  const bought = { ...asset, invested_usd: "240.00" };
+  const coins = [{ coin_type: asset.coin_type, icon_url: "/coin.png" }];
+  const wallet = "0x" + "a".repeat(64);
+  const sold = { ...bought, tracked_balance: "0", last_closed_trade: { invested_usd: "240.00", realized_usd: "80.00" } };
+  const cards: [string, PnlCard, ReplayRead][] = [
+    ["an open position", { callsign: "nova", avatar: "/nova.webp", figures: asset, asset: bought, period: "Since launch", returnText: "+33.33%" }, line],
+    ["a closed trade of one wallet", { callsign: "nova", avatar: null, figures: asset, asset: sold, period: "Last closed trade", returnText: "+1,234%", wallet }, line],
+    ["a coin without prices", { callsign: "nova", avatar: null, figures: asset, asset: sold, period: "Since launch", returnText: null }, coinRead([[-2, null, null], [0, null, 79.6]], trades)],
+    ["seven days", { callsign: "nova", avatar: null, days: 7, figures: PROFILE_PNL.totals, returnText: "−12%", coins }, portfolioRead([[-7, 0], [0, -169.5]], trades, "1w")],
+  ];
+  for (const [name, card, read] of cards) {
+    const own = cardReplay(card, read, NOW);
+    assert.ok(own, name);
+    assert.deepEqual(sharedReplay(kept(card, read)), own, name);
+  }
+});
+
+test("a shared card without a line, a name or an exact total keeps its picture", () => {
+  const card = { callsign: "nova", figures: PROFILE_PNL.totals };
+  assert.equal(sharedReplay(kept(card, portfolioRead([]))), null, "a portfolio needs a line");
+  const coin = kept({ callsign: "nova", figures: asset, asset }, coinRead([[-1, 1, 0], [0, 2, 1]], [trade(NOW - DAY, "buy", 1)]));
+  assert.equal(sharedReplay({ ...coin, coins: [] }), null, "our records do not know the coin's name");
+  assert.equal(shareQuery({ ...card, note: "Skips BCAT" }), null);
+  assert.equal(shareQuery({ ...card, figures: { ...card.figures, total_usd: null } }), null);
 });

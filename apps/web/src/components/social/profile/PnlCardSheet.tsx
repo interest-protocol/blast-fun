@@ -155,7 +155,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
     shareRequest.current = controller;
     setSharing(true);
     setStatus("Preparing your card link…");
-    const message = await sharePnlCardOnX(image, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
+    const message = await sharePnlCardOnX(card, image, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
     if (!controller.signal.aborted) setStatus(message);
     setSharing(false);
     shareRequest.current = null;

@@ -1,14 +1,18 @@
 import { sharePreview } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
 import type { CardImage } from "#web/components/blast-ui/blocks/profile/use-pnl-card-image.tsx";
+import type { PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
+import { shareQuery } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
 import { PNL_CARD_SHARE_PATH, pnlCardShareSchema } from "@blast/core/web/contracts/pnl-card-sharing.ts";
 import { ownerCardShareIntent } from "#web/components/mission-control/owner-card-actions.ts";
 import { callSocialApi, type SocialApiOptions } from "#web/components/social/social-api.ts";
 
-export function publishPnlCard(file: File, options: SocialApiOptions) {
-  return callSocialApi(options, PNL_CARD_SHARE_PATH, { method: "POST", raw: file }, pnlCardShareSchema);
+/** The picture goes up; with the card's own figures its link plays too. */
+function publishPnlCard(card: PnlCard, file: File, options: SocialApiOptions) {
+  const query = shareQuery(card);
+  return callSocialApi(options, PNL_CARD_SHARE_PATH + (query ? "?" + query : ""), { method: "POST", raw: file }, pnlCardShareSchema);
 }
 
-export async function sharePnlCardOnX(image: CardImage, options: SocialApiOptions, controller: AbortController): Promise<string> {
+export async function sharePnlCardOnX(card: PnlCard, image: CardImage, options: SocialApiOptions, controller: AbortController): Promise<string> {
   // Open on the click, before uploading, so the composer is not popup-blocked.
   let popup: Window | null = null;
   try {
@@ -17,7 +21,7 @@ export async function sharePnlCardOnX(image: CardImage, options: SocialApiOption
     controller.signal.addEventListener("abort", () => popup?.close(), { once: true });
     const file = await sharePreview(image.url, image.file.name);
     if (controller.signal.aborted) return "";
-    const result = await publishPnlCard(file, {
+    const result = await publishPnlCard(card, file, {
       ...options,
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
     });

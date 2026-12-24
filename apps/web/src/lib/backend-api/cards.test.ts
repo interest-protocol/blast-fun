@@ -40,6 +40,7 @@ test("SSR card transport forwards current headers and only validated minimal DTO
   assert.deepEqual(await pnlBackendPageRead(dependencies)(pnlId), {
     id: pnlId,
     exists: true,
+    replay: null,
   });
   assert.deepEqual(paths, [cardPath, cardPath, pnlPath]);
   assert.deepEqual(cookies, ["synthetic=first", "synthetic=second", "synthetic=second"]);
@@ -54,7 +55,7 @@ test("SSR absence remains distinct from unavailable, wrong identity and private 
   assert.equal(await cardBackendPageRead(run(null))(id), null);
   assert.deepEqual(
     await pnlBackendPageRead(run({ id: pnlId, exists: false }))(pnlId),
-    { id: pnlId, exists: false },
+    { id: pnlId, exists: false, replay: null },
   );
   await assert.rejects(
     cardBackendPageRead(run({ ...card, avatarUrl: "private" }))(id),

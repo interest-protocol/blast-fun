@@ -1,4 +1,5 @@
-.replay { display: grid; gap: 0.5rem; width: 100%; max-width: 22.5rem; margin-inline: auto; }
+/* A page of its own may give the card more room than a sheet does. */
+.replay { display: grid; gap: 0.5rem; width: 100%; max-width: var(--replay-width, 22.5rem); margin-inline: auto; }
 .art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
 /* The card's place before there is a card, on the page's own surface. */
 .frame { position: relative; display: grid; place-items: center; aspect-ratio: 360 / 456; border-radius: var(--rd-f); background: var(--track); }

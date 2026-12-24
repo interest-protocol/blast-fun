@@ -1,7 +1,9 @@
-import type { PNL_REPLAY_TRADES, PnlReplay as ReplayRead, PnlReplayRange } from "@blast/core/web/contracts/pnl.ts";
+import type { PNL_REPLAY_TRADES, PnlAsset, PnlReplay as ReplayRead, PnlReplayRange } from "@blast/core/web/contracts/pnl.ts";
+import type { SharedPnlReplay } from "@blast/core/web/contracts/pnl-card-sharing.ts";
 import type { PnlCard } from "./pnl-card.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import { lastingMarks, tradeMarks, type PnlReplay, type ReplayPoint } from "./pnl-replay.ts";
+import { percentPoints, percentText } from "./trade-result.ts";
 
 const DAY = 86_400_000;
 /** The portfolio's coin marks are bigger than a trade's letters, so fewer fit. */
@@ -10,6 +12,11 @@ const PORTFOLIO_MARKS = 14;
 const TRADES_READ = 100;
 
 type CoinTrade = typeof PNL_REPLAY_TRADES[number];
+/** What plays: a card's own figures, or the ones its shared link kept. */
+type Played = Pick<PnlCard, "callsign" | "avatar" | "figures" | "returnText" | "days" | "values" | "note" | "coins"> & Readonly<{
+  wallet: boolean;
+  coin?: Readonly<{ symbol: string; icon: string | null; cost: number | null; closed: boolean }>;
+}>;
 export type ReplayScope = Readonly<({ range: PnlReplayRange } | { coin: string; trade: CoinTrade }) & { wallet?: string }>;
 
 function coinTrade(period: PnlCard["period"]): CoinTrade {
@@ -24,6 +31,14 @@ export function replayScope({ asset, days, period, wallet }: PnlCard): ReplaySco
   return { range: days === 7 ? "1w" : days === 30 ? "1m" : "all", ...owner };
 }
 
+/** That scope in a read's address, or in a shared card's. */
+export function replayQuery(scope: ReplayScope): URLSearchParams {
+  return new URLSearchParams({
+    ...("range" in scope ? { replay: scope.range } : { replay: "coin", coin: scope.coin, trade: scope.trade }),
+    ...(scope.wallet && { wallet: scope.wallet }),
+  });
+}
+
 /** End the line on the exact figure, so the head lands where the card's total reads. */
 function settle(line: ReplayPoint[], total: string, portfolio: boolean): ReplayPoint[] {
   const last = line.at(-1);
@@ -32,7 +47,7 @@ function settle(line: ReplayPoint[], total: string, portfolio: boolean): ReplayP
   return [...line.slice(0, -1), { ...last, pnl, value: portfolio ? pnl : last.value }];
 }
 
-function portfolioFacts(card: PnlCard, trades: number) {
+function portfolioFacts(card: Played, trades: number) {
   const facts: [string, string][] = [["Realized", pnlFigure(card.figures.realized_usd).text], ["Unrealized", pnlFigure(card.figures.unrealized_usd).text]];
   if (trades) facts.push(["Trades", trades >= TRADES_READ ? TRADES_READ + "+" : String(trades)]);
   return facts;
@@ -45,7 +60,7 @@ function endsAt(line: readonly ReplayPoint[], total: number): boolean {
   return last !== undefined && Math.abs(last.pnl - total) <= (Math.max(...heights) - Math.min(...heights)) * .1;
 }
 
-function portfolioReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
+function portfolioReplay(card: Played, read: ReplayRead, nowMs: number): PnlReplay | null {
   if (read.replay !== "portfolio") return null;
   const total = card.figures.total_usd!;
   let line: ReplayPoint[] = read.points.flatMap(p => p.value_usd === null ? [] : [{ at: p.at_ms, value: p.value_usd, pnl: p.value_usd, pct: null }]);
@@ -101,15 +116,20 @@ function tradePoints(read: ReplayRead, cost: number, hasReturn: boolean): Replay
   });
 }
 
-function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
-  const asset = card.asset!;
+/** The position a card of a coin shows, among the coin's trades. */
+function cardCoin(asset: PnlAsset, trade: CoinTrade): NonNullable<Played["coin"]> {
+  const position = { all: asset, open: asset.open_trade, closed: asset.last_closed_trade }[trade];
+  return {
+    symbol: asset.symbol, icon: asset.icon_url,
+    cost: position?.invested_usd === undefined ? null : Number(position.invested_usd),
+    closed: trade === "closed" || (trade === "all" && asset.tracked_balance === "0"),
+  };
+}
+
+function tradeReplay(card: Played, { symbol, icon, cost, closed }: NonNullable<Played["coin"]>, read: ReplayRead, nowMs: number): PnlReplay | null {
   const total = card.figures.total_usd!;
   const returnText = card.returnText ?? null;
-  const trade = coinTrade(card.period);
-  const position = { all: asset, open: asset.open_trade, closed: asset.last_closed_trade }[trade];
-  const cost = position?.invested_usd === undefined ? null : Number(position.invested_usd);
   const known = tradePoints(read, cost ?? 0, returnText !== null);
-  const closed = trade === "closed" || (trade === "all" && asset.tracked_balance === "0");
   const last = known.at(-1);
   // Two known prices say nothing of the way between them. The head lands on the card's own figure, so the line needs the
   // price that figure stands on, and what a closed position made moves no more: only the rounding may differ.
@@ -125,8 +145,8 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
   const worth = Math.max(0, (cost ?? 0) + Number(total));
   return {
     kind: "trade", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)?.at ?? nowMs,
-    status: positionStatus(!!card.wallet, closed),
-    coin: { symbol: asset.symbol.replace(/^\$/, ""), icon: asset.icon_url },
+    status: positionStatus(card.wallet, closed),
+    coin: { symbol: symbol.replace(/^\$/, ""), icon },
     line, marks: tradeMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side })), line, complete),
     ...(entry !== null && { entry }),
     ...(cost !== null && { amounts: [cost, worth] as const }),
@@ -135,12 +155,41 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
   };
 }
 
+function play(card: Played, read: ReplayRead, nowMs: number): PnlReplay | null {
+  if (card.figures.total_usd === null) return null;
+  return card.coin ? tradeReplay(card, card.coin, read, nowMs) : portfolioReplay(card, read, nowMs);
+}
+
 /**
  * The replay for a PnL card. The server's replay read supplies the line and the dated trades; the card supplies the
  * exact closing figures. A coin's position plays its two amounts when too few of its prices are known.
  * Null when there is no figure, or nothing to play it with (the caller keeps the still card).
  */
-export function cardReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
-  if (card.figures.total_usd === null) return null;
-  return card.asset ? tradeReplay(card, read, nowMs) : portfolioReplay(card, read, nowMs);
+export function cardReplay({ asset, wallet, ...card }: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
+  return play({ ...card, wallet: !!wallet, ...(asset && { coin: cardCoin(asset, coinTrade(card.period)) }) }, read, nowMs);
+}
+
+/** The same replay behind a shared link, as it was when it was shared. Null keeps the picture. */
+export function sharedReplay({ read, trade, coins, cost_usd: cost, closed, avatar_url: avatar, return_points: points, ...card }: SharedPnlReplay): PnlReplay | null {
+  const played = { ...card, avatar, coins, returnText: points === null ? null : percentText(BigInt(points)) };
+  if (!trade) return play({ ...played, ...(read.range === "1w" && { days: 7 }), ...(read.range === "1m" && { days: 30 }) }, read, read.end_ms);
+  const [coin] = coins;
+  return coin ? play({ ...played, coin: { symbol: coin.symbol, icon: coin.icon_url, cost: cost === null ? null : Number(cost), closed } }, read, read.end_ms) : null;
+}
+
+/**
+ * What a shared link needs to play this card: which replay, and the figures of its picture. Only numbers leave the browser: the
+ * server reads the trades, the names and the images itself. Null for a card that keeps its picture.
+ */
+export function shareQuery(card: PnlCard): URLSearchParams | null {
+  const { figures, asset, note, period } = card;
+  if (figures.total_usd === null || note !== undefined) return null;
+  const query = replayQuery(replayScope(card));
+  const coin = asset && cardCoin(asset, coinTrade(period));
+  const shown = {
+    total: figures.total_usd, realized: figures.realized_usd, unrealized: figures.unrealized_usd,
+    cost: coin?.cost?.toFixed(2), return: percentPoints(card.returnText ?? ""), closed: coin?.closed ? 1 : null,
+  };
+  for (const [name, value] of Object.entries(shown)) if (value !== null && value !== undefined) query.set(name, String(value));
+  return query;
 }

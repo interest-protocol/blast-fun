@@ -18,16 +18,29 @@ function signedAmount(n: bigint) {
   return (n < 0n ? "-" : "") + magnitude.slice(0, -2) + "." + magnitude.slice(-2);
 }
 
+/** A return in hundredths of a percent. A long one is read at a glance, so it drops its decimals: "+591%". Under 100% they still matter. */
+export function percentText(points: bigint) {
+  const magnitude = points < 0n ? -points : points;
+  const sign = points < 0n ? "−" : points > 0n ? "+" : "";
+  if (magnitude >= 10_000n) return sign + groupDigits(((magnitude + 50n) / 100n).toString()) + "%";
+  return sign + signedAmount(magnitude).replace(/\.00$/, "") + "%";
+}
+
+/** The hundredths of a percent such a text says; null for one that names no number, like "+<0.01%". */
+export function percentPoints(text: string) {
+  const [, sign, whole, part = ""] = /^([+−-]?)([\d,]+)(?:\.(\d{1,2}))?%$/.exec(text) ?? [];
+  if (!whole) return null;
+  const points = Number(whole.replaceAll(",", "") + part.padEnd(2, "0"));
+  return sign === "−" || sign === "-" ? -points : points;
+}
+
 /** Ratio of displayed cents. Zero or sub-cent cost cannot support a percentage. */
-/** A long percent is read at a glance, so it drops its decimals: "+591%". Under 100% they still matter. */
 export function tradeReturn(gain: bigint, invested: bigint) {
   if (invested <= 0n) return null;
   const magnitude = gain < 0n ? -gain : gain;
   const points = (magnitude * 10_000n + invested / 2n) / invested;
-  const sign = gain < 0n ? "−" : gain > 0n ? "+" : "";
-  if (magnitude > 0n && points === 0n) return sign + "<0.01%";
-  if (points >= 10_000n) return sign + groupDigits(((points + 50n) / 100n).toString()) + "%";
-  return sign + signedAmount(points).replace(/\.00$/, "") + "%";
+  if (magnitude > 0n && points === 0n) return (gain < 0n ? "−" : "+") + "<0.01%";
+  return percentText(gain < 0n ? -points : points);
 }
 
 /** Trading ROI uses all purchases, including closed lots. Portfolio snapshots only draw the value line. */

@@ -229,7 +229,7 @@ test("sharing and cancellation always use the current card", async (t) => {
   Object.defineProperty(window, "open", { configurable: true, value: () => { events.push("open"); return popup; } });
   globalThis.fetch = async (path, init) => {
     events.push("upload");
-    assert.equal(path, "/api/social/me/pnl/card");
+    assert.equal(path, "/api/social/me/pnl/card?replay=all&total=0.00&realized=0.00&unrealized=0.00", "the link plays the card on screen");
     assert.equal(init?.method, "POST");
     assert.equal(init?.credentials, "same-origin");
     assert.ok(init?.body instanceof File);

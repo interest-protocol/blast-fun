@@ -6,6 +6,8 @@ import { referralCallsign, referralPath } from "@blast/core/modules/social/refer
 import { pnlCardSharePath } from "@blast/core/modules/social/contracts/pnl-card-sharing.ts";
 import { pnlCardShareMetadata } from "#web/modules/social/pnl-card-metadata.ts";
 import { readPnlPageFromBackend } from "#web/lib/backend-api/cards.ts";
+import { sharedReplay } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
+import { PnlReplayCard } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
 import styles from "./page.module.css";
 
 const getCard = cache(readPnlPageFromBackend);
@@ -21,11 +23,14 @@ export async function generateMetadata({ params, searchParams }: Props) {
 
 export default async function SharedPnlCard({ params, searchParams }: Props) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  if (!(await getCard(id)).exists) notFound();
+  const card = await getCard(id);
+  if (!card.exists) notFound();
   const callsign = referralCallsign(query.ref);
-  return <main className={styles.page}>
+  const replay = card.replay && sharedReplay(card.replay);
+  // The page is dark for everyone, so the card's controls are too.
+  return <main className={styles.page} data-blast-ui data-theme="dark">
     <h1>Blast PnL card</h1>
-    <Image alt="Shared PnL since launch card" className={styles.card} height={675} loading="eager" src={`${pnlCardSharePath(id)}/image`} unoptimized width={1200} />
+    {replay ? <div className={styles.play}><PnlReplayCard replay={replay} /></div> : <Image alt="Shared PnL since launch card" className={styles.card} height={675} loading="eager" src={`${pnlCardSharePath(id)}/image`} unoptimized width={1200} />}
     <Link className={styles.enter} href={callsign ? referralPath(callsign) : "/"}>Trade on Blast</Link>
   </main>;
 }

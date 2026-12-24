@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { portfolioReturn, tradeResults, tradeReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
+import { percentPoints, percentText, portfolioReturn, tradeResults, tradeReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 test("the current trade and previous exit keep separate returns even on the same coin", () => {
@@ -22,6 +22,8 @@ test("the current trade and previous exit keep separate returns even on the same
   assert.deepEqual(stale[0]?.figures, last?.figures);
   assert.equal(stale[0]?.key, last?.key);
   assert.equal(tradeReturn(0n, 123n), "0%");
+  for (const text of ["0%", "+0.5%", "−12.34%", "+99.99%", "+591%", "−1,234%"]) assert.equal(percentText(BigInt(percentPoints(text)!)), text);
+  assert.equal(percentPoints("+<0.01%"), null);
   assert.equal(tradeReturn(25n, 0n), null);
   assert.equal(tradeReturn(-1n, 30000n), "−<0.01%");
   assert.equal(tradeReturn(300000000000000000000n, 200000000000000000000n), "+150%");

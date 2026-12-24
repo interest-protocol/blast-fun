@@ -3,7 +3,7 @@ import { z } from "zod";
 import { socialAddressSchema } from "./primitives.ts";
 
 /** Null means incomplete acquisition costs, history, or USD pricing. */
-const pnlUsdSchema = z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/).nullable();
+export const pnlUsdSchema = z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/).nullable();
 
 export const pnlFiguresSchema = z.strictObject({
   realized_usd: pnlUsdSchema,
