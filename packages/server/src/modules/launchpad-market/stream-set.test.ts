@@ -329,6 +329,25 @@ test("a client dropped by a refused presale pong during set joins no pool", (t) 
   holder.sub.stop();
 });
 
+// This fails if a coin the list just gained starts topics its socket was not cleared for, or one it lost keeps them.
+test("a set starts only the allowed topics of its coins, and frees those of a coin that left the list", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const { relay, sockets, join, hello } = harness();
+  const client = join("activity=true");
+  hello(sockets[0]!);
+  const leaf = LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!;
+  const watch = { pools: [A], priceCoins: [leaf.coin_type], presale: null, tradeCues: true };
+  client.sub.set(watch, new Set([A]));
+  assert.equal(topics(relay), 1, "A alone");
+  client.sub.set(watch);
+  assert.equal(topics(relay), 3, "and the coin's pool and tape");
+  installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row !== leaf));
+  client.sub.set(watch, new Set([A]));
+  assert.equal(topics(relay), 1);
+  client.sub.stop();
+});
+
 // This fails if a coin page's quote coin counts toward the shared price table: a full table would then refuse the
 // page's pool stream with it, since the relay admits a socket's pools and coins together.
 test("a full price table still admits a pool with Create's quote coin, and refuses any other coin", (t) => {

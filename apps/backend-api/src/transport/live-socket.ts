@@ -49,6 +49,7 @@ import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-r
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import {
+  COIN_SWAPS_PREFIX,
   trackedCuePools,
   trackedSwapCoins,
   type MarketSet,
@@ -333,7 +334,6 @@ function subscription(frame: SetFrame, rankAllowed: boolean, lanesAllowed: boole
   };
 }
 
-const TAPE = "coin_swaps:";
 /**
  * The upstream topics a set stands for in today's coin list, each of which can cost a snapshot: pools,
  * trade-cue pools and tapes. What a socket really streams is its `topics`.
@@ -344,7 +344,7 @@ const poolTopics = (
   new Set([
     ...set.pools,
     ...trackedCuePools(set.priceCoins, set.tradeCues),
-    ...trackedSwapCoins(set.priceCoins, set).map((coin) => `${TAPE}${coin}`),
+    ...trackedSwapCoins(set.priceCoins, set).map((coin) => COIN_SWAPS_PREFIX + coin),
   ]);
 
 export function createLiveSocket(options: LiveSocketOptions) {
@@ -429,7 +429,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     addedPools(data.rateKey, now).push(...joins.map(() => now));
     for (const topic of joins) {
       // An open cannot ask for a tape, so a reconnect could never use its stamp.
-      if (!topic.startsWith(TAPE)) {
+      if (!topic.startsWith(COIN_SWAPS_PREFIX)) {
         data.paid?.add(topic);
       }
     }
@@ -624,13 +624,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
           LIVE_SOCKET.perIp.priceCoins)
     );
   };
-  /** Moves this socket's share of the address tables from what it holds to `next`. */
-  const take = (data: LiveSocketData, next: MarketSet) => {
+  /** Moves this socket's share of the address tables from what it holds to `next`, which streams `topics`. */
+  const take = (data: LiveSocketData, next: MarketSet, topics = poolTopics(next)) => {
     const entry = address(data.rateKey);
     count(entry.pools, data.held.pools, -1);
     count(entry.priceCoins, data.held.priceCoins, -1);
     // Stamped only once the socket holds a pool neither as a row nor as a cue pool.
-    const topics = poolTopics(next);
     const dropped = [...data.topics].filter((topic) => !topics.has(topic));
     letPoolsGo(data.rateKey, dropped, data.paid);
     for (const pool of dropped) {
@@ -642,33 +641,31 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.topics = topics;
   };
 
-  /** Removes stale topics first so refused additions cannot leave the old page subscribed. */
+  /**
+   * Removes stale topics first so refused additions cannot leave the old page subscribed. The topics the
+   * coin list dropped go too; those it added since are additions, and start only past every check.
+   */
   function dropUnwanted(
     data: LiveSocketData,
     relay: MarketSubscription,
     next: MarketSet,
   ): MarketSet {
     const held = data.held;
-    const tradeCues = next.tradeCues && held.tradeCues;
-    // A coin listed since this socket asked has topics that do not stream yet: it is an addition, so
-    // it passes every check before the relay starts them.
-    const streams = (coin: string) =>
-      [...poolTopics({ pools: [], priceCoins: [coin], tradeCues })].every((topic) =>
-        data.topics.has(topic),
-      );
     const kept: MarketSet = {
       pools: held.pools.filter((pool) => next.pools.includes(pool)),
-      priceCoins: held.priceCoins.filter((coin) => next.priceCoins.includes(coin) && streams(coin)),
+      priceCoins: held.priceCoins.filter((coin) => next.priceCoins.includes(coin)),
       presale: next.presale === held.presale ? held.presale : null,
       ...(next.discovery && held.discovery ? { discovery: true } : {}),
       ...(next.homeRank && held.homeRank ? { homeRank: true } : {}),
       ...lanesKept(held.homeLanes, next.homeLanes),
-      ...(tradeCues ? { tradeCues } : {}),
+      ...(next.tradeCues && held.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === held.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
-    if (!isDeepStrictEqual(held, kept)) {
-      take(data, kept);
-      relay.set(kept);
+    const wanted = poolTopics(kept);
+    const topics = new Set([...data.topics].filter((topic) => wanted.has(topic)));
+    if (topics.size < data.topics.size || !isDeepStrictEqual(held, kept)) {
+      take(data, kept, topics);
+      relay.set(kept, topics);
     }
     return kept;
   }
