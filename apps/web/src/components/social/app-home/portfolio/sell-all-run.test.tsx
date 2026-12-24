@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { SellAllEnd, SellAllInput } from "../../trade/sell-all-send.ts";
+import type { SellAllPick } from "./sell-all-model.ts";
+
+const { document } = installTestDom();
+const { act, useLayoutEffect } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
+const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
+const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
+const { saleKey, unsold } = await import("./portfolio-model");
+const { runSellAll } = await import("./sell-all-run.ts");
+
+const OWNER = saleKey("account", "signer");
+/** As the wallet lists it, with a short address; the server answers with the full one. */
+const own = (name: string) => `0xa1::${name}::${name.toUpperCase()}`;
+const full = (name: string) => `0x${"a1".padStart(64, "0")}::${name}::${name.toUpperCase()}`;
+const pick = (name: string): SellAllPick => ({
+  coin: { coinType: own(name), symbol: name.toUpperCase(), name, icon: null, presaleId: null, decimals: 9, atoms: "40", balance: "40", usd: 5 },
+  estimate: { status: "priced", out: 100n, minOut: 99n, impactBps: 0 },
+});
+const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
+
+/** The shell's real queue and toasts, and a sale that ends as `end` says. */
+async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{ sameViewer?: () => boolean; busy?: string }> = {}) {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  t.after(() => act(async () => root.unmount()));
+  let queue!: ReturnType<typeof usePortfolioSales>;
+  function Surface() {
+    const current = usePortfolioSales();
+    useLayoutEffect(() => { queue = current; });
+    return null;
+  }
+  await act(async () => root.render(<ToastProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Surface /></ShellPortfolioProvider></ToastProvider>));
+  queue.bindOwner(OWNER);
+  if (given.busy) await act(async () => { queue.reserve(saleKey(OWNER, given.busy!)); });
+  const asked: SellAllInput[] = [];
+  const kit = { sellAll: async (input: SellAllInput): Promise<SellAllEnd> => {
+    asked.push(input);
+    return { sold: [], received: 0n, digest: null, kept: [], stopped: null, ...end };
+  } };
+  const source = { address: "signer", owner: OWNER, readAt: 100, slippageBps: 100 };
+  let result: Awaited<ReturnType<typeof runSellAll>> = null;
+  await act(async () => { result = await runSellAll({ kit, queue, source, payout: "sui", picks: ["one", "two"].map(pick), sameViewer: given.sameViewer ?? (() => true) }); });
+  const left = (name: string) => unsold("40", queue.spent.get(saleKey(OWNER, own(name))));
+  return { result: result as Awaited<ReturnType<typeof runSellAll>>, asked, left, busy: (name: string) => queue.busy.has(saleKey(OWNER, own(name))), running: () => queue.manySale };
+}
+
+test("what sold leaves the wallet, what stayed can be sold again and the receipt says why it stayed", async (t) => {
+  const sale = await press(t, { sold: [full("one")], received: 3_038_000_000_000n, digest: "d".repeat(44), kept: [{ coin_type: full("two"), reason: "price_moved" }] });
+  assert.deepEqual(sale.asked[0]?.coins, [{ coin_type: full("one"), amount: "40", min_out: "99" }, { coin_type: full("two"), amount: "40", min_out: "99" }]);
+  assert.deepEqual([sale.left("one"), sale.left("two")], ["0", "40"]);
+  assert.deepEqual(sale.result, { kept: new Map([[own("two"), "price_moved"]]), stopped: null });
+  assert.match(words(), /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/);
+  await waitFor(() => !sale.busy("one") && !sale.busy("two"), "both coins can be pressed again");
+  assert.equal(sale.running(), null);
+});
+
+test("a sale that sent nothing keeps every coin", async (t) => {
+  const stopped = { kind: "cancelled", message: "You said no in your wallet." } as const;
+  const sale = await press(t, { stopped });
+  assert.deepEqual([sale.left("one"), sale.left("two"), sale.result?.stopped], ["40", "40", stopped]);
+  assert.match(words(), /You said no/);
+});
+
+test("a coin already being sold on its own stays out of the sale", async (t) => {
+  const sale = await press(t, { sold: [full("two")], received: 1n, digest: "e".repeat(44) }, { busy: own("one") });
+  assert.deepEqual(sale.asked[0]?.coins.map(({ coin_type }) => coin_type), [full("two")]);
+  assert.deepEqual(sale.result?.kept, new Map([[own("one"), "try_again"]]));
+  assert.ok(sale.busy("one"), "its own sale still holds it");
+});
+
+test("another account that signed in meanwhile sees nothing of the sale", async (t) => {
+  const sale = await press(t, { sold: [full("one"), full("two")], received: 1n, digest: "f".repeat(44) }, { sameViewer: () => false });
+  assert.equal(sale.result, null);
+  assert.doesNotMatch(words(), /Sold/);
+});

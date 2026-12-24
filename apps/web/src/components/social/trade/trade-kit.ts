@@ -2,6 +2,7 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import type { TradePhase } from "../trades/trade-flow";
+import type { SellAllEnd, SellAllInput } from "./sell-all-send";
 import type { TradeRouteFinder } from "./trade-estimate";
 import type { TradeQuoteAnswer } from "./trade-quotes";
 import type { TurnNews } from "./trade-turns.ts";
@@ -79,4 +80,6 @@ export type TradeKit = Readonly<{
   wallet: () => Promise<SocialWallet | null>;
   /** One trade, through the one trade path. */
   send: (input: TradeSendInput) => Promise<TradeSendResult>;
+  /** Many coins sold with one wallet pop-up (`sell-all-send.ts`). The caller says how it ended. */
+  sellAll: (input: SellAllInput) => Promise<SellAllEnd>;
 }>;

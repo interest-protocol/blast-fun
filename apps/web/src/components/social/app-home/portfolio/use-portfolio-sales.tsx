@@ -10,13 +10,19 @@ import { notTraded, showFailedTrade, showTradeReceipt } from "#web/components/so
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
+import type { QuickPay } from "../app-home-model";
+import type { SellAllCoin } from "./sell-all-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
+import type { SellAllStep } from "#web/components/social/trade/sell-all-send.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 
 const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
 const pendingStatus = async (): Promise<TradeSettlement> => "pending";
+
+/** A Sell all under way: its page can close and open again meanwhile. */
+export type ManySale = Readonly<{ owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
 
 type Reservation = Spent & Readonly<{ owner: string; coin: string; readAt: number }>;
 
@@ -90,6 +96,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   const loading = useRef(false);
   const waiting = useRef<SellJob[]>([]);
   const next = useRef(0);
+  const [manySale, setManySale] = useState<ManySale | null>(null);
 
   /**
    * Ends a press. The lock opens now; the returned call frees the button, once the sale's toast says how it ended, so
@@ -169,6 +176,19 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     showTradeReceipt({ ...saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest), onShown: free });
   }, [endPress, refresh, settlePending]);
 
+  /** Sell all sold these: what is left of each is cut from the read it was sold by. */
+  const onManySold = useCallback((owner: string, coins: readonly SellAllCoin[], readAt: number) => {
+    setSpent((current) => {
+      const next = new Map(current);
+      for (const { coinType, balance, atoms } of coins) {
+        const key = saleKey(owner, coinType);
+        next.set(key, { ...spend(next.get(key), balance, BigInt(atoms)), owner, coin: coinType, readAt });
+      }
+      return next;
+    });
+    refresh();
+  }, [refresh]);
+
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
   const recheckPendingSale = async (scopedKey: string, isCurrentViewer: () => boolean, pending: PendingSale) => {
@@ -217,7 +237,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
 
   return {
     actions: {
-      bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, enqueue, recheckPendingSale, onSettled,
+      bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, enqueue, recheckPendingSale, onSettled, manySale, setManySale, onManySold,
       isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
       pendingSale: (key: string) => pendingSales.current.get(key),
       nextId: () => ++next.current,

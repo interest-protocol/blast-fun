@@ -35,7 +35,7 @@ const sale: SellJob = {
 };
 
 function kitWith(quote: TradeKit["quote"], send: TradeKit["send"]): TradeKit {
-  return { signedIn: true, signIn: () => undefined, wallet: async () => fixtureWallet(), quote, send };
+  return { signedIn: true, signIn: () => undefined, wallet: async () => fixtureWallet(), quote, send, sellAll: async () => assert.fail("one coin is one sale") };
 }
 
 test("a routed portfolio sale pins the payout coin, wallet and exact sell amount", async () => {

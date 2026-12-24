@@ -50,6 +50,7 @@ function kitWith(held: SocialWallet | null, answer: Answer, asked: SocialTradeQu
       return { status: "ok", quote: { ...base, quote_id: "q1.fixture", expires_at_ms: Date.now() + 20_000, offer_refused: null, unavailable_reason: null, price_impact_bps: 40, slippage_bps: request.slippage_bps ?? 50, ...custom } };
     },
     send: async () => assert.fail("routing decides only; it never sends"),
+    sellAll: async () => assert.fail("routing decides only; it never sends"),
   };
 }
 

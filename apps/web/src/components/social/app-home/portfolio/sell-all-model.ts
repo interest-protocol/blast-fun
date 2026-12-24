@@ -1,0 +1,175 @@
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
+import type { SellAllOffer } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
+import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+
+import type { QuickPay } from "../app-home-model";
+import { heldUsd, type SellPlan } from "./portfolio-model.ts";
+
+/** One coin the trader could sell, with what is left of it. */
+export type SellAllCoin = Readonly<{
+  coinType: string;
+  symbol: string;
+  name: string;
+  icon: string | null;
+  presaleId: string | null;
+  decimals: number;
+  atoms: string;
+  /** The whole balance, as it was read: a sale is cut from it until a newer read. */
+  balance: string;
+  usd: number | null;
+}>;
+
+/** What Sell all needs of the portfolio. */
+export type SellAllSource = Readonly<{
+  coins: readonly SellAllCoin[];
+  /** The account and wallet the coins belong to, and that wallet's address. */
+  owner: string;
+  address: string;
+  /** When the balances were read. */
+  readAt: number;
+  /** The trader's own Quick Buy coin and slippage. */
+  payout: QuickPay;
+  slippageBps: number;
+  hidden: boolean;
+  /** How a coin trades now; `fresh` reads it again. */
+  plan: (coinType: string, fresh: boolean) => Promise<SellPlan>;
+}>;
+
+/** What one coin brings now, in the payout coin. `none`: nothing buys it. `unread`: its price could not be read. */
+export type SellAllEstimate =
+  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; launchId?: string }>
+  | Readonly<{ status: "none" | "unread" }>;
+
+export type SellAllRow = Readonly<{
+  coin: SellAllCoin;
+  /** Null: it cannot be sold, so there is nothing to tick. */
+  picked: boolean | null;
+  /** Undefined while it is read. */
+  estimate: SellAllEstimate | undefined;
+  /** Why it stays, in a word or three. */
+  note?: string;
+}>;
+
+/** Kinds of catalog coins an exit from memes sells. A coin outside the catalog is one too. */
+const SOLD_CATEGORIES: ReadonlySet<string> = new Set(["Sui ecosystem", "Community", "Legacy"]);
+const KEPT_WORDS: Readonly<Record<string, string>> = { "Liquid staking": "Still staked", Stablecoin: "Already dollars" };
+/** Above this a sale is the trader's own choice, coin by coin. The same 10% shows red on every swap. */
+export const SELL_ALL_MAX_IMPACT_BPS = 1_000;
+/** Below it the trade costs more than it brings. */
+const DUST_USD = 0.1;
+
+export const REASON_WORDS: Readonly<Record<SellAllReason, string>> = {
+  no_market: "No market",
+  price_moved: "Price moved",
+  balance_changed: "Balance changed",
+  cannot_sell: "Can’t be sold",
+  try_again: "Try again",
+};
+/** Nothing on this page can change these. */
+const FINAL_REASONS: ReadonlySet<SellAllReason> = new Set(["no_market", "cannot_sell"]);
+
+const CASH: ReadonlySet<string | null> = new Set([coinKey(SUI_COIN_TYPE), coinKey(USDC_COIN_TYPE)]);
+
+/** The wallet's coins without its SUI and USDC, less the sales on their way (`left`, in atoms). */
+export function sellAllCoins(coins: readonly PortfolioCoin[], left: (coin: PortfolioCoin) => string): readonly SellAllCoin[] {
+  return coins.flatMap((coin) => {
+    const atoms = left(coin);
+    if (atoms === "0" || typeof coin.decimals !== "number" || CASH.has(coinKey(coin.coin_type))) return [];
+    const usd = heldUsd(coin);
+    return [{
+      coinType: coin.coin_type,
+      symbol: coin.symbol,
+      name: coin.name ?? coin.symbol,
+      icon: coin.icon_url ?? null,
+      presaleId: coin.presale_id ?? null,
+      decimals: coin.decimals,
+      atoms,
+      balance: coin.balance,
+      usd: usd === null || atoms === coin.balance ? usd : usd * (Number(atoms) / Number(coin.balance)),
+    }];
+  });
+}
+
+/** Why a coin stays unless the trader ticks it: what kind of coin it is. */
+function keptKind(coinType: string): string | null {
+  const category = coreCoin(coinType)?.category;
+  if (!category || SOLD_CATEGORIES.has(category)) return null;
+  return KEPT_WORDS[category] ?? category;
+}
+
+export const isDust = ({ usd }: SellAllCoin) => usd !== null && usd < DUST_USD;
+
+/** The coins one press sells before the trader changes a tick, and what they are worth now: the button's figure. */
+export function sellAllWorth(coins: readonly SellAllCoin[]): Readonly<{ count: number; usd: number | null }> {
+  const sold = coins.filter((coin) => !isDust(coin) && keptKind(coin.coinType) === null);
+  const usd = sold.reduce((sum, coin) => sum + (coin.usd ?? 0), 0);
+  return { count: sold.length, usd: usd > 0 ? usd : null };
+}
+
+/** The button over the coins; none when there is nothing it would sell. */
+export function sellAllOffer({ coins, hidden }: Pick<SellAllSource, "coins" | "hidden">): SellAllOffer | undefined {
+  const { count, usd } = sellAllWorth(coins);
+  if (count === 0) return undefined;
+  return { value: hidden || usd === null || usd < 1 ? null : headerDollars(usd) };
+}
+
+/** What decides a coin's tick, beside the coin. */
+type SellAllTick = Readonly<{
+  estimate: SellAllEstimate | undefined;
+  /** What the trader set. */
+  pick?: boolean;
+  /** Why the last sale kept it. */
+  refused?: SellAllReason;
+  /** The list it was put in when the prices came: a coin does not tick itself after that. */
+  sold?: boolean;
+}>;
+
+export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }: SellAllTick): SellAllRow {
+  const stays = (note: string): SellAllRow => ({ coin, picked: null, estimate, note });
+  if (isDust(coin)) return stays("Too small");
+  if (refused && FINAL_REASONS.has(refused)) return stays(REASON_WORDS[refused]);
+  if (estimate?.status === "none") return stays(REASON_WORDS.no_market);
+  if (estimate?.status === "unread") return stays("No price");
+  const kind = keptKind(coin.coinType);
+  // Nobody can say whether an unpriced coin sells at a fair price, so the trader decides.
+  const unknown = estimate?.impactBps === null;
+  const risky = unknown || (estimate?.impactBps ?? 0) > SELL_ALL_MAX_IMPACT_BPS;
+  const picked = pick ?? ((sold ?? kind === null) && !risky && !refused);
+  const note = picked ? undefined : refused ? REASON_WORDS[refused] : kind ?? (unknown ? "Value unknown" : null);
+  return { coin, picked, estimate, ...(note ? { note } : {}) };
+}
+
+/** The coins to sell and the ones that stay, by coin type. */
+export type SellAllGroups = Readonly<{ sold: readonly string[]; kept: readonly string[] }>;
+
+/** The two lists, biggest first as the coins came. A coin nothing can sell goes last. */
+export function sellAllGroups(rows: readonly SellAllRow[]): SellAllGroups {
+  const types = (wanted: SellAllRow["picked"]) => rows.filter(({ picked }) => picked === wanted).map(({ coin }) => coin.coinType);
+  return { sold: types(true), kept: [...types(false), ...types(null)] };
+}
+
+/** The rows in the places `order` gave them, however prices and ticks move. A coin that came later goes under its list. */
+export function sellAllPlaces(rows: readonly SellAllRow[], order: SellAllGroups | null): Readonly<Record<keyof SellAllGroups, readonly SellAllRow[]>> {
+  const byType = new Map(rows.map((row) => [row.coin.coinType, row]));
+  const placed = new Set([...order?.sold ?? [], ...order?.kept ?? []]);
+  const late = sellAllGroups(rows.filter(({ coin }) => !placed.has(coin.coinType)));
+  const list = (group: keyof SellAllGroups) => [...order?.[group] ?? [], ...late[group]].flatMap((type) => byType.get(type) ?? []);
+  return { sold: list("sold"), kept: list("kept") };
+}
+
+export type SellAllPick = Readonly<{ coin: SellAllCoin; estimate: Extract<SellAllEstimate, { status: "priced" }> }>;
+
+/** What a press sells now: the ticked coins whose price is in. */
+export function sellAllPicks(rows: readonly SellAllRow[]): readonly SellAllPick[] {
+  return rows.flatMap(({ coin, picked, estimate }) => picked && estimate?.status === "priced" ? [{ coin, estimate }] : []);
+}
+
+const sum = (values: readonly bigint[]) => values.reduce((total, value) => total + value, 0n);
+export const sellAllTotals = (picks: readonly SellAllPick[]) => ({
+  out: sum(picks.map(({ estimate }) => estimate.out)),
+  minOut: sum(picks.map(({ estimate }) => estimate.minOut)),
+});

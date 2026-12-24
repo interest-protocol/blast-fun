@@ -183,6 +183,13 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side, coin }, onShown });
 }
 
+/** Coins sold together: `Selling 7 coins`, then `Sold 7 coins for 3,038 SUI`. `sub` names what stayed. */
+export function showManySold({ id, coins, status, digest, received, sub, onShown }: Pick<Receipt, "id" | "status" | "digest" | "onShown"> & Readonly<{ coins: number; received?: string; sub?: string }>) {
+  const title = `${TRADE_VERBS.sell[status]} ${coins} ${coins === 1 ? "coin" : "coins"}`;
+  const titleContent = <>{title}{received && <PaidWith paid={received} />}</>;
+  showToast(title, { id, titleContent, sub, transaction: { digest, status, side: "sell" }, onShown, ...(digest === null ? { life: Infinity } : {}) });
+}
+
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */
 export function showFailedTrade(id: string, digest: string | null, message: string, onShown?: () => void) {
   const receiptId = digest ? tradeToastId(digest) : id;

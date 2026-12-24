@@ -1,0 +1,192 @@
+"use client";
+
+import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
+import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
+import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
+import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
+
+import { useTradeKit } from "../../feed-ui/shell-bridge";
+import { useCaptureViewerScope } from "../../SignInGate";
+import type { SaleStop } from "../../trade/sell-all-send.ts";
+import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
+import type { QuickPay } from "../app-home-model";
+import { sheetDollars } from "../desktop/desktop-home-model";
+import { receivedText } from "../quick-swap.ts";
+import type { CurveChain } from "./sell-all-estimate.ts";
+import { sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
+import { runSellAll } from "./sell-all-run.ts";
+import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
+import { useSellAllPrices } from "./use-sell-all-prices.ts";
+
+export type SellAllPanelProps = Readonly<{
+  source: SellAllSource;
+  payout: QuickPay;
+  /** The page is open, and not only on its way out. */
+  live: boolean;
+  phone: boolean;
+  /** The sale under way in this wallet. */
+  running: ManySale | null;
+  onBack: () => void;
+}>;
+
+/** Curve coins are priced on the curve itself, where this deployment can read it. */
+export function SellAllPanel(props: SellAllPanelProps) {
+  const curves = use(CurveTradeSetupContext)?.availability;
+  return curves?.status === "available" ? <WithCurves {...props} config={curves.config} /> : <Panel {...props} curves={null} />;
+}
+
+function WithCurves({ config, ...props }: SellAllPanelProps & Readonly<{ config: SigningChainConfig }>) {
+  return <Panel {...props} curves={useLaunchpadChain(config)} />;
+}
+
+/** Past it the list is drawn with what is known, and a late price fills its row. */
+const ORDER_WITHIN_MS = 4_000;
+
+function useOrderIsLate(): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), ORDER_WITHIN_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return late;
+}
+
+/** What the trader set, and what the last sale left behind. */
+type Choices = Readonly<{
+  picks: ReadonlyMap<string, boolean>;
+  refused: ReadonlyMap<string, SellAllReason>;
+  stopped: SaleStop | null;
+}>;
+const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: null };
+
+/** The coins with their prices and ticks, in places that hold while prices move: no row leaves from under a finger. */
+function useRows({ source, payout, curves, live, running, choices }: Pick<SellAllPanelProps, "source" | "payout" | "live" | "running"> & Readonly<{ curves: CurveChain | null; choices: Choices }>) {
+  const { estimates, payoutUsd } = useSellAllPrices({ source, payout, curves, live: live && running === null });
+  const [order, setOrder] = useState<SellAllGroups | null>(null);
+  const late = useOrderIsLate();
+  const placedIn = (coinType: string) => {
+    if (order?.sold.includes(coinType)) return true;
+    return order?.kept.includes(coinType) ? false : undefined;
+  };
+  const rows = source.coins.map((coin) => sellAllRow(coin, {
+    estimate: estimates.get(coin.coinType),
+    pick: running ? running.coins.includes(coin.coinType) : choices.picks.get(coin.coinType),
+    refused: choices.refused.get(coin.coinType),
+    sold: placedIn(coin.coinType),
+  }));
+  const read = rows.every(({ picked, estimate }) => picked === null || estimate !== undefined);
+  if (order === null && rows.length > 0 && (read || late || running !== null)) setOrder(sellAllGroups(rows));
+  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd };
+}
+
+function Panel({ source, payout, live, phone, running, curves, onBack }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
+  const kit = useTradeKit();
+  const queue = usePortfolioSales();
+  const captureViewer = useCaptureViewerScope();
+  const [choices, setChoices] = useState(NO_CHOICES);
+  const { rows, places, ordered, payoutUsd } = useRows({ source, payout, curves, live, running, choices });
+  // A sale can end after its page has closed: it then leaves the screen as it is.
+  const onScreen = useRef(false);
+  useLayoutEffect(() => {
+    onScreen.current = live;
+    return () => { onScreen.current = false; };
+  }, [live]);
+
+  const picks = sellAllPicks(rows);
+  const ticked = rows.filter(({ picked }) => picked).length;
+  const waiting = !ordered || picks.length < ticked;
+  const figures = figuresOf({ payout, payoutUsd, hidden: source.hidden });
+  const line = (row: SellAllRow) => lineOf(row, figures);
+
+  const sell = async () => {
+    if (!kit || running) return;
+    setChoices((now) => ({ ...now, stopped: null }));
+    const result = await runSellAll({ kit, queue, source, payout, picks, sameViewer: captureViewer() });
+    if (!result) return;
+    const { kept, stopped } = result;
+    if (kept.size === 0 && stopped === null) {
+      if (onScreen.current) onBack();
+      return;
+    }
+    // A coin that was kept gives up its tick: the trader ticks it again at the new price.
+    setChoices((now) => ({ picks: new Map([...now.picks].filter(([type]) => !kept.has(type))), refused: new Map([...now.refused, ...kept]), stopped }));
+  };
+
+  return (
+    <SellAllForm
+      action={{
+        verb: `Sell ${ticked} ${ticked === 1 ? "coin" : "coins"}`,
+        block: blockOf(rows.length, ticked), waiting: waiting || kit === null, working: running && workingWords(running),
+        asPressed: true, terms: [payout, ...picks.map(({ coin }) => `${coin.coinType}:${coin.atoms}`)].join(),
+        onPress: () => void sell(),
+      }}
+      facts={factsOf(picks, waiting, figures)} waiting={waiting}
+      {...stoppedWords(choices.stopped)}
+      kept={places.kept.map(line)} loading={!ordered} locked={running !== null} phone={phone} sold={places.sold.map(line)}
+      onPick={(key, picked) => setChoices((now) => ({ ...now, picks: new Map(now.picks).set(key, picked), stopped: null }))} />
+  );
+}
+
+function blockOf(coins: number, ticked: number): ActionBlock | null {
+  if (coins === 0) return { reason: "No coins to sell" };
+  return ticked === 0 ? { reason: "Pick a coin" } : null;
+}
+
+function workingWords({ step }: ManySale): string {
+  if (step?.phase !== "signing" || !step.asks) return "Selling…";
+  return step.more || step.sale > 1 ? `Confirm sale ${step.sale} in your wallet…` : "Confirm in your wallet…";
+}
+
+/** A no in the wallet is a calm line; a failure says what went wrong. */
+function stoppedWords(stopped: SaleStop | null): Readonly<{ error: string | null; notice: string | null }> {
+  if (stopped?.kind === "failed") return { error: stopped.message, notice: null };
+  if (stopped?.kind === "cancelled") return { error: null, notice: stopped.message };
+  return { error: null, notice: stopped ? "Sent. Sui has not confirmed it yet." : null };
+}
+
+type Figures = Readonly<{
+  /** "3,038 SUI". */
+  coins: (atoms: bigint) => string;
+  /** In dollars; null without a rate, or while balances are hidden. */
+  usd: (atoms: bigint) => number | null;
+  payout: QuickPay;
+}>;
+
+function figuresOf({ payout, payoutUsd, hidden }: Readonly<{ payout: QuickPay; payoutUsd: number | null; hidden: boolean }>): Figures {
+  const coin = quickPayCoin(payout);
+  return {
+    coins: (atoms) => hidden ? HIDDEN_AMOUNT : receivedText(atoms.toString(), coin),
+    usd: (atoms) => hidden || payoutUsd === null ? null : Number(atoms) / 10 ** coin.decimals * payoutUsd,
+    payout,
+  };
+}
+
+function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Figures): SellAllLine {
+  const priced = estimate?.status === "priced" ? estimate : null;
+  const impact = priced?.impactBps ?? 0;
+  const tone = impactTone(impact);
+  const worth = priced && usd(priced.out);
+  const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, picked, gets: priced && coins(priced.out) };
+  if (note) return { ...line, note };
+  if (tone !== "plain") return { ...line, note: `−${impactText(impact)} price impact`, tone };
+  return { ...line, note: worth === null ? null : sheetDollars(worth) };
+}
+
+/** What the press brings now, and the least it can bring: below that the sale does not go through. */
+function factsOf(picks: Parameters<typeof sellAllTotals>[0], waiting: boolean, { coins, usd, payout }: Figures): readonly FormFact[] {
+  const { out, minOut } = sellAllTotals(picks);
+  // USDC says its dollars itself.
+  const dollars = payout === "sui" && out > 0n ? headerDollars(usd(out)) : null;
+  return [
+    { label: "You get", value: waiting ? null : `${dollars ? `~${dollars} · ` : ""}${coins(out)}`, total: true },
+    { label: "At least", value: waiting ? null : coins(minOut) },
+  ];
+}

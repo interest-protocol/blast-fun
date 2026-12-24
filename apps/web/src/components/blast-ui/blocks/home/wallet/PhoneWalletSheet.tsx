@@ -9,7 +9,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
-import { WALLET_TAB_LABEL, WalletTabs } from "./wallet-tab.ts";
+import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "./wallet-tab.ts";
 
 import styles from "./PhoneWalletSheet.module.css";
 
@@ -19,8 +19,8 @@ const focusFirstAction = () => document.querySelector<HTMLElement>("#wl-sheet .w
 export type PhoneWalletSheetProps = Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Deposit, Withdraw or Bridge: opens its flow sheet over this one. */
-  onAction: (tab: WalletTab) => void;
+  /** Deposit, Withdraw, Bridge or Sell all: opens its flow sheet over this one. */
+  onAction: (page: WalletPage) => void;
   /**
    * The total, 24-hour move, and wallet balances.
    * null while it loads, when the sheet shows the actions alone.
@@ -46,7 +46,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
-        {wallet ? <PortfolioWallet {...wallet}>{actions}</PortfolioWallet> : (
+        {wallet ? <PortfolioWallet {...wallet} onSellAll={() => onAction("sell-all")}>{actions}</PortfolioWallet> : (
           <>
             <Dialog.Title className="vh">Wallet</Dialog.Title>
             {actions}

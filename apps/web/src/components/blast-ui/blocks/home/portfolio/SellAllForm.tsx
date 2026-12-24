@@ -1,0 +1,86 @@
+"use client";
+
+import clsx from "clsx";
+
+import { Checkbox } from "../../../kit/Checkbox.tsx";
+import { Tile } from "../../../kit/Tile.tsx";
+import { TransactionForm, type TransactionFormProps } from "../../../kit/TransactionForm.tsx";
+import { SkeletonBox, SkeletonRows, SkeletonText } from "../../../Skeleton.tsx";
+import styles from "./SellAllForm.module.css";
+
+/** One coin and what it brings. */
+export type SellAllLine = Readonly<{
+  /** The coin type. */
+  key: string;
+  symbol: string;
+  name: string;
+  logo: string | null;
+  /** Null: it cannot be sold, so its row has no tick. */
+  picked: boolean | null;
+  /** "1,181 SUI"; null while it is read. */
+  gets: string | null;
+  /** Under it: its dollars, a price impact, or why it stays. Alone when it cannot be sold. */
+  note: string | null;
+  tone?: "warn" | "down";
+}>;
+
+export type SellAllFormProps = Readonly<{
+  sold: readonly SellAllLine[];
+  kept: readonly SellAllLine[];
+  /** The prices that decide which coins sell are being read. */
+  loading: boolean;
+  onPick: (key: string, picked: boolean) => void;
+  /** In the phone sheet, which has its own padding. */
+  phone?: boolean;
+}> & Pick<TransactionFormProps, "action" | "facts" | "waiting" | "error" | "notice" | "locked">;
+
+/** Every coin the trader could sell, ticked or not, over what they get for the ticked ones. */
+export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts, locked, ...form }: SellAllFormProps) {
+  const row = (line: SellAllLine) => (
+    <li key={line.key}>
+      {line.picked === null
+        ? <div className={styles.stuck}><Coin line={line} /></div>
+        : <Checkbox checked={line.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(line.key, picked)}><Coin line={line} /></Checkbox>}
+    </li>
+  );
+  return (
+    <div className={clsx(styles.page, phone && styles.phone)}>
+      {loading ? <SkeletonRows className={styles.list} count={Math.min(sold.length + kept.length, 8)} label="Reading prices" rowClassName={styles.waiting}><CoinWait /></SkeletonRows> : (
+        <ul aria-label="Coins to sell" className={styles.list}>
+          {sold.map(row)}
+          {kept.length > 0 ? <li className={styles.group}>Kept</li> : null}
+          {kept.map(row)}
+        </ul>
+      )}
+      <div className={styles.foot}>
+        <TransactionForm aria-label="Sell all" facts={facts} locked={locked} {...form} />
+      </div>
+    </div>
+  );
+}
+
+function Coin({ line }: Readonly<{ line: SellAllLine }>) {
+  const { symbol, name, logo, picked, gets, note, tone } = line;
+  return (
+    <span className={styles.coin} data-kept={picked ? undefined : ""}>
+      <Tile decorative size="sm" src={logo} symbol={symbol} toneKey={line.key} />
+      <span className={styles.name}><b>{symbol}</b>{name.toLowerCase() === symbol.toLowerCase() ? null : <span>{name}</span>}</span>
+      <span className={styles.gets}>
+        {picked === null ? <b>{note}</b> : <>
+          <b>{gets ?? <SkeletonText>0,000 SUI</SkeletonText>}</b>
+          <span data-tone={tone}>{note ?? (gets === null ? <SkeletonText>$000.00</SkeletonText> : null)}</span>
+        </>}
+      </span>
+    </span>
+  );
+}
+
+function CoinWait() {
+  return (
+    <span className={styles.coin}>
+      <SkeletonBox className={styles.tile} round />
+      <span className={styles.name}><b><SkeletonText>COIN</SkeletonText></b><span><SkeletonText>Coin name</SkeletonText></span></span>
+      <span className={styles.gets}><b><SkeletonText>0,000 SUI</SkeletonText></b><span><SkeletonText>$000.00</SkeletonText></span></span>
+    </span>
+  );
+}

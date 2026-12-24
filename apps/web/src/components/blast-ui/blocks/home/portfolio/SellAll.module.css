@@ -1,0 +1,17 @@
+/* Louder than the outlined buttons over it, quieter than the balance: a flat grey, full width, with room around it. */
+[data-blast-ui] .open.open {
+  margin-block: 1rem;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 650;
+}
+[data-blast-ui] .phone.phone { flex: none; }
+.worth { color: var(--ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.head { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }
+/* Close stands beside the drawer's head; the sheet has none. */
+.head.sheetHead { padding: 0; }
+/* The coins scroll inside it, so the head and the button never leave. */
+.sheet.sheet { overflow: clip; }
+.head > h2 { flex: 1; min-inline-size: 0; margin: 0; color: var(--ink); font-size: 1.125rem; font-weight: 700; line-height: 1.5rem; }

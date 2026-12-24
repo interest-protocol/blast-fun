@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, lazy, Suspense, useEffect, useState, type LazyExoticComponent } from "react";
 
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
+import { SellAllSheet } from "#web/components/blast-ui/blocks/home/portfolio/SellAllSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
@@ -15,6 +16,8 @@ import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { answerInTime } from "#web/lib/answer-in-time.ts";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
+import type { SellAllSource } from "../portfolio/sell-all-model.ts";
+import { SellAllPage, warmSellAll } from "../portfolio/SellAllPage.tsx";
 import { loadWallet, warmWallet } from "./wallet-code.ts";
 import type { OpenWallet } from "./OpenWallet.tsx";
 import { WalletFrame } from "./WalletFrame.tsx";
@@ -57,10 +60,14 @@ function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
   return null;
 }
 
+const toWallet = () => showWallet("wallet");
+
 export type WalletHostProps = Readonly<{
   frame: "desktop" | "phone";
   /** Phone: the wallet sheet's money (the portfolio's `phone` props); null while it loads. */
   portfolio?: PortfolioWalletProps | null;
+  /** Phone: the coins Sell all sells (the portfolio's `sellAll`); null while they load. */
+  sellAll?: SellAllSource | null;
   /** Desktop: "drawer" renders just the open page's panel, for the portfolio drawer to show. */
   place?: WalletPlace;
   /** Whether the drawer is still open while its page animates out. */
@@ -73,25 +80,28 @@ export type WalletHostProps = Readonly<{
  * once per open (no polling), sends a withdrawal on the V1 path (`runWithdraw` with the wallet's own
  * signer and the per-request receipt) and opens sign-in instead for a visitor.
  */
-export function WalletHost({ frame, portfolio = null, place = "sheet", active = true }: WalletHostProps) {
+export function WalletHost({ frame, portfolio = null, sellAll = null, place = "sheet", active = true }: WalletHostProps) {
   const wallet = useWallet();
   // Each host shows only the wallet opened in its place.
-  const view = wallet.place === place ? wallet.view : null;
+  const opened = wallet.place === place ? wallet.view : null;
+  const view = opened === "sell-all" ? null : opened;
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
   const router = useRouter();
   const signedIn = viewer.signedIn && !viewer.sessionPending;
-  const open = view !== null && signedIn;
+  const open = opened !== null && signedIn;
 
   // A visitor's wallet opener leads to sign-in.
   useEffect(() => {
-    if (view === null || viewer.signedIn || viewer.sessionPending) return;
+    if (opened === null || viewer.signedIn || viewer.sessionPending) return;
     showWallet(null);
     if (!run("openSignIn")) router.push(gate.signInHref);
-  }, [view, viewer.signedIn, viewer.sessionPending, run, router, gate.signInHref]);
+  }, [opened, viewer.signedIn, viewer.sessionPending, run, router, gate.signInHref]);
 
   useEffect(() => signedIn ? idleCode(warmWallet) : undefined, [signedIn]);
+  const phoneOpen = frame === "phone" && open;
+  useEffect(() => { if (phoneOpen) warmSellAll(); }, [phoneOpen]);
 
   // Mount the form and QR renderer on first use, then keep the last form for its exit animation.
   const [session, setSession] = useState(open ? 1 : 0);
@@ -107,7 +117,10 @@ export function WalletHost({ frame, portfolio = null, place = "sheet", active = 
 
   if (!signedIn || session === 0) return null;
   return <Fragment key={session}>
-    {frame === "phone" && place === "sheet" && <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />}
+    {frame === "phone" && place === "sheet" && <>
+      <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />
+      <SellAllSheet onBack={toWallet} open={opened === "sell-all"}><SellAllPage live={opened === "sell-all"} onBack={toWallet} phone source={sellAll} /></SellAllSheet>
+    </>}
     <Suspense fallback={<WalletFrame frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>
       <Wallet active={active} frame={frame} place={place} view={view} />
     </Suspense>

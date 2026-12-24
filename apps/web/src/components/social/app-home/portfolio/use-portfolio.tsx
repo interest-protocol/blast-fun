@@ -40,6 +40,7 @@ import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
+import { sellAllCoins, sellAllOffer, type SellAllSource } from "./sell-all-model.ts";
 import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
@@ -127,6 +128,8 @@ export type Portfolio = Readonly<{
   desktop: Omit<DesktopPortfolioProps, "hotkey" | "page" | "onPage" | "pageBody"> | null;
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
+  /** The coins Sell all sells, and how; null without a wallet, its coins or trading. */
+  sellAll: SellAllSource | null;
   liveMarks: readonly PortfolioCoin[];
   quickSell: (source: string | AppHomeCoin) => QuickSellControl & {
     /** What a sale can still take, in base units: the balance less the sales on their way. */
@@ -375,6 +378,17 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     };
   };
 
+  const planByType = async (coinType: string, fresh: boolean): Promise<SellPlan> => {
+    const coin = listed(coinType);
+    if (!coin) throw new Error("The wallet no longer lists this coin.");
+    return (fresh ? undefined : planNow(coin)) ?? planOf(coin);
+  };
+  const sellAll: SellAllSource | null = coins && owner && address && trading ? {
+    coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
+    owner, address, readAt, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps), hidden, plan: planByType,
+  } : null;
+  const offer = sellAll ? sellAllOffer(sellAll) : undefined;
+
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
   const orders = portfolioOrders(Boolean(owner), address, hidden);
@@ -386,13 +400,15 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
+    sellAll: offer,
     onSell,
     onBuy,
     open,
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders) : null;
+  const money = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders) : null;
+  const phone = money && { ...money, sellAll: offer };
 
   return {
     activeWallet,
@@ -411,6 +427,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
     phone,
+    sellAll,
     quickSell,
     open,
     setOpen,
@@ -445,8 +462,9 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
     if (shellState) return shellState;
     return portfolio ? { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) } : PORTFOLIO_LOADING;
   }, [portfolio, shellState]);
-  // The phone's wallet sheet lists the same holdings as desktop Portfolio.
-  const walletOpen = useWalletView() === "wallet";
+  // The phone's wallet sheet lists the same holdings as desktop Portfolio, and Sell all sells them.
+  const walletView = useWalletView();
+  const walletOpen = walletView === "wallet" || walletView === "sell-all";
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
