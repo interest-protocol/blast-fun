@@ -732,7 +732,7 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   }));
   // The chart's high: $0.004 a coin.
   client.setQueryData(["coin-all-time-high", launch.coinType], { price: "2", usd: 4e-9, firstUsd: null });
-  const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
   // 1 quote atom per meme atom is 0.001 SUI a coin (6 and 9 decimals).
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1" }));
