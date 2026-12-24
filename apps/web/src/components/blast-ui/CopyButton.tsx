@@ -4,7 +4,7 @@ import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CopyIcon } from "./Icons";
 import { HoverTip } from "./kit/HoverTip.tsx";
 import { useToast } from "./Toasts";
@@ -14,8 +14,6 @@ import styles from "./CopyButton.module.css";
 const COPIED = "Copied";
 /** Only an acknowledged clipboard write may show success. */
 type CopyAction = () => boolean | void | Promise<boolean | void>;
-
-const stopPress = (event: SyntheticEvent) => event.stopPropagation();
 
 /**
  * The copied state: success shows only for an acknowledged write, and a throw becomes the
@@ -73,7 +71,7 @@ export function CopyLabel({ copied, children, done = COPIED, center = false }: R
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
  * `size`: xs 32 (default), sm 36, md 40, as the kit's buttons.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false, icon, tip }: Readonly<{
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", icon, tip }: Readonly<{
   onCopy: CopyAction;
   /** What is copied, when the copy glyph would not say it: a link icon for a page's address. Turns into the check the same way. */
   icon?: ReactNode;
@@ -87,21 +85,15 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   failureMessage?: string;
   variant?: "text" | "default" | "primary";
   size?: "xs" | "sm" | "md";
-  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
-  tabIndex?: number;
-  /** Inside a pressable row (a listbox option that picks on click, and on iOS on mouseup): the press stops here. */
-  stopPropagation?: boolean;
 }>) {
   const { copied, copy } = useCopy(onCopy, failureMessage);
-  const stopHere = stopPropagation ? stopPress : undefined;
   const glyph = <CopyGlyph copied={copied} icon={icon} />;
   const props = {
-    size, className, disabled, tabIndex,
+    size, className, disabled,
     "aria-label": copied ? COPIED : label,
     "data-copied": copied || undefined,
     title: tip ? undefined : copied ? COPIED : hoverExcerpt(title),
-    onClick: (event: SyntheticEvent) => { stopHere?.(event); void copy(); },
-    onMouseUp: stopHere,
+    onClick: () => { void copy(); },
   };
   const control = children === undefined
     ? <IconButton {...props} tone={variant === "text" ? "muted" : "raised"}>{glyph}</IconButton>

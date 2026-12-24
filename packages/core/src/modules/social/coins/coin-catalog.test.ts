@@ -19,6 +19,7 @@ import {
   indexedPoolCoin,
   installCoinCatalog,
   isStandalonePool,
+  listedTwin,
   trackedPoolCoins,
   withoutWrongCoins,
   type ListedCoinRow,
@@ -187,6 +188,13 @@ test("nobody can change a row of the installed list", () => {
   const [sui] = coinCatalog().rows;
   assert.throws(() => { (sui as { decimals: number }).decimals = 6; }, TypeError);
   assert.throws(() => { (sui!.pools as unknown[]).pop(); }, TypeError);
+});
+
+test("an unlisted coin that wears a listed ticker is caught however it writes it", () => {
+  const fake = "0x99::usdc::USDC";
+  assert.deepEqual(["USDC", "$usdc", "U.S.D.C", "ＵＳＤＣ"].map((symbol) => listedTwin(fake, symbol)?.coinType), Array(4).fill(USDC_COIN_TYPE));
+  assert.deepEqual(["USDCX", "FROG", "🐸", ""].map((symbol) => listedTwin(fake, symbol)), Array(4).fill(undefined));
+  assert.equal(listedTwin(listedType("LEAF"), "USDC"), undefined, "a listed coin is never a fake of another");
 });
 
 test("the order is the list's own, not the order of arrival", () => {

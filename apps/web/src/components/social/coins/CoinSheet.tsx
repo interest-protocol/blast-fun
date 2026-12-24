@@ -13,7 +13,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -657,7 +657,6 @@ export function AllCoins({
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
                   <b>{coin.name}</b>
-                  {coreCoin(coin.coinType) ? <span>{coreCoin(coin.coinType)!.category}</span> : null}
                   <span className="num">{hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)}</span>
                 </span>
                 <span className={styles.v}>

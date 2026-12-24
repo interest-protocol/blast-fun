@@ -455,6 +455,14 @@ export function communityMarks(coinType: string) {
   return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
 }
 
+/** `$USDC`, `usdc` and `USDC.` read as one ticker; a ticker with no letter or digit stays itself. */
+const tickerKey = (symbol: string) => symbol.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || symbol;
+const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
+
+/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
+export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
+  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
+
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
 export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onChainName: string }>) | undefined {
   const coin = coreCoin(coinType);

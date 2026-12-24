@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
-const { publicPreferredCoins } = await import("./coin-model");
+const { emptyCoinView, publicPreferredCoins } = await import("./coin-model");
 import type { WalletCoinView } from "./coin-model";
 const UNLISTED: WalletCoinView = {
   ...publicPreferredCoins()[0]!,
@@ -86,9 +88,10 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
       '[aria-label="Exact balance: 9007199254740993 atoms TOKEN"]',
     ),
   );
-  // The twins differ by address, shown shortened on screen (a phone has no hover title) and copied in full.
-  const copies = rows.map((row) => row.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]')!);
-  assert.deepEqual(copies.map((copy) => copy.textContent), ["Address 0xaaaa…aaaa::coin::TOKEN", "Address 0xbbbb…bbbb::coin::TOKEN"]);
+  // The twins differ by address: in full on the copy's hover, short in its name and in the copied message.
+  const copies = rows.map((row) => row.querySelector<HTMLButtonElement>('button[aria-label^="Copy TOKEN address"]')!);
+  assert.deepEqual(copies.map((copy) => copy.title), [UNLISTED.coinType, twin.coinType]);
+  assert.deepEqual(copies.map((copy) => copy.getAttribute("aria-label")), ["Copy TOKEN address 0xaaaa…aaaa::coin::TOKEN", "Copy TOKEN address 0xbbbb…bbbb::coin::TOKEN"]);
   assert.ok(copies.every((copy) => copy.tabIndex === -1), "the search input keeps the listbox's keyboard focus");
   const copied: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -111,6 +114,38 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
   );
   await act(async () => rows[0]!.click());
   assert.equal(picks[0]?.coinType, UNLISTED.coinType);
+});
+test("a verified coin wears the check, and a coin that only wears its ticker says it is unverified", async (t) => {
+  const listed = (symbol: string) => emptyCoinView(coreCoin(listedType(symbol))!);
+  const sent = (tail: string, symbol: string, name: string) => ({ ...UNLISTED, key: tail, coinType: `0x${tail.repeat(64)}::coin::COIN`, symbol, name, metadataAvailable: true, presale: null });
+  const container = await mount(t, {
+    current: null,
+    wallet: [
+      { ...listed("OLDIE"), atoms: 6n, value: 60 },
+      { ...listed("BELL"), atoms: 5n, value: 50 },
+      { ...listed("USDC"), atoms: 4n, value: 40 },
+      { ...sent("a", "LEAF", "Checked by Blast"), value: 30, verifiedTeam: true },
+      { ...sent("b", "$usdc", "USD Coin"), value: 20 },
+      { ...sent("c", "FROG", "Frog"), value: 10 },
+    ],
+    pins: [],
+    hidden: false,
+    listCoins: async () => [],
+    onPick: () => {},
+  });
+  const mine = [...container.querySelectorAll('[role="option"]')].slice(0, 6);
+  assert.deepEqual(mine.map((row) => [
+    row.querySelector(".identityText b")!.textContent,
+    row.querySelector("svg[role='img']")?.getAttribute("aria-label"),
+    row.querySelector(".identityText > span")!.textContent,
+  ]), [
+    ["OLDIE", "Verified", "Oldie"],
+    ["BELL", "Verified community", "Bell"],
+    ["USDC", undefined, "USD Coin"],
+    ["LEAF", "Verified", "Checked by Blast"],
+    ["$usdc", undefined, "Unverified · USD Coin"],
+    ["FROG", undefined, "Frog"],
+  ]);
 });
 test("swap keeps its eligibility restrictions for the same coin", async (t) => {
   const container = await mount(t, {
@@ -198,7 +233,7 @@ test("Ctrl or Command C in the search copies the highlighted coin's full type, a
     else Reflect.deleteProperty(navigator, "clipboard");
   });
   await act(async () => root.render(
-    <ToastRoute show={(title, options) => { toasts.push([title, options?.tone]); }}>
+    <ToastRoute show={(title, options) => { toasts.push([title, options?.sub ?? options?.tone]); }}>
       <TokenPickerBody current={null} wallet={[UNLISTED]} pins={[]} hidden={false} purpose="vesting" onPick={(coin) => picks.push(coin)} listCoins={async () => []} />
     </ToastRoute>,
   ));
@@ -218,7 +253,7 @@ test("Ctrl or Command C in the search copies the highlighted coin's full type, a
   assert.equal(await press({ key: "c", metaKey: true }), true);
   assert.equal(await press({ key: "с", code: "KeyC", ctrlKey: true }), true, "a non-Latin layout still copies");
   assert.deepEqual(copied, [UNLISTED.coinType, UNLISTED.coinType, UNLISTED.coinType]);
-  assert.deepEqual(toasts, [["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined]], "every copy is shown, a repeat too");
+  assert.deepEqual(toasts, Array(3).fill(["Copied TOKEN address", "0xaaaa…aaaa::coin::TOKEN"]), "every copy is shown, a repeat too");
   assert.equal(await press({ key: "j", code: "KeyC", ctrlKey: true }), false, "Dvorak's Ctrl+J is not a copy");
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
   assert.equal(await press({ key: "c", ctrlKey: true }), true);
@@ -234,6 +269,8 @@ test("Ctrl or Command C in the search copies the highlighted coin's full type, a
   input.setSelectionRange(0, 3);
   assert.equal(await press({ key: "c", ctrlKey: true }), false, "selected text copies natively");
   assert.equal(copied.length, 3);
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Copy TOKEN"]')!.click());
+  assert.deepEqual(toasts.slice(5), [["Copied TOKEN address", "0xaaaa…aaaa::coin::TOKEN"]], "a phone has no hover: the row's copy says which coin it was");
   assert.equal(picks.length, 0, "copying does not pick the coin");
 });
 

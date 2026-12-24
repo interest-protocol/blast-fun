@@ -298,19 +298,12 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
   for (const row of rows) {
     const symbol = row.querySelector(".identityText b")?.textContent;
     const coin = FIXTURE_COINS.find((entry) => entry.symbol === symbol)!;
-    const descriptor = row.querySelector(".pickerIdentity > span:not(.identity)");
-    if (symbol === "SUI" || symbol === "USDC") {
-      assert.equal(descriptor?.textContent, symbol === "SUI" ? "Sui ecosystem" : "Stablecoin");
-    } else {
-      // Shortened on screen (no hover title on a phone), on its own line across the row; the copy control carries the full type.
-      const typeLine = row.querySelector(":scope > .pickerType");
-      assert.equal(descriptor, null, "the name column holds no coin type");
-      const copy = typeLine?.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]');
-      assert.equal(copy?.textContent, symbol === "KSTL" ? "Address 0x5555…5551::coin::KSTL" : "Address 0x5555…5552::coin::LUMN");
-      assert.equal(copy?.tabIndex, -1);
-      assert.equal(copy?.querySelectorAll("code wbr").length, 2, "a long type wraps before a `::`, not inside the address");
-      assert.equal(typeLine?.hasAttribute("title"), false);
-    }
+    // One shape: the core coins carry the same copy as every other coin, and no row has a line of its own under the name.
+    const copies = row.querySelectorAll("button");
+    assert.equal(copies.length, 1);
+    assert.equal(copies[0]!.title, coin.coinType);
+    assert.equal(copies[0]!.tabIndex, -1);
+    assert.deepEqual([...row.children].map((part) => part.className), ["pickerIdentity identity", "v", "qtick"]);
     assert.equal(row.getAttribute("aria-selected"), String(coin.coinType === USDC.coinType));
   }
   assert.equal(container.querySelectorAll(".qtick svg").length, 1);
@@ -335,13 +328,13 @@ test("the picker labels a presale allocation and allows buying it only on the ou
   const coin: WalletCoinView = { ...HLCN, atoms: 1000000000n, presale: { ...HLCN.presale!, trading: false, inPresale: true, quoteSymbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE } };
   const picker = (allowPresales: boolean) => renderToStaticMarkup(<TokenPickerBody current={USDC} wallet={[coin]} pins={[]} hidden={false} listCoins={async () => []} onPick={() => undefined} allowPresales={allowPresales} />);
   const buy = picker(true);
-  assert.match(text(buy), /In presale · Pay with SUI/);
+  assert.match(text(buy), /Pay with SUI · /);
   assert.match(text(buy), /Presale/);
   assert.doesNotMatch(text(buy), /swap another coin/);
   assert.doesNotMatch(buy, /aria-disabled="true"/);
   const sell = picker(false);
   assert.match(sell, /aria-disabled="true"/);
-  assert.match(text(sell), /Unavailable.*In presale · Selling unavailable/);
+  assert.match(text(sell), /Unavailable.*Presale.*Selling unavailable · /);
   assert.doesNotMatch(text(sell), /Pay with|Buy with/);
 });
 
