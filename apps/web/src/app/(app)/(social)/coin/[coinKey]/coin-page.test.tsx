@@ -575,7 +575,9 @@ test("a launched coin that our list calls a verified community wears that check 
   t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
   installCoinCatalog(withSitePictures([...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS.find((row) => row.symbol === "HARBOR")!, coin_type: COIN_FIXTURE.coinType, position: LISTED_COIN_ROWS.length, verified_community: true }]));
   Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
-  const heading = (await settledMarkup(await CoinPage(params(COIN_FIXTURE.launchId)))).querySelector("h1");
+  const screen = screenOf(await CoinPage(params(COIN_FIXTURE.launchId)) as ReactElement);
+  const slot = <p>Slot fixture</p>;
+  const heading = JSDOM.fragment(renderToStaticMarkup(cloneElement(screen, { slots: { ...screen.props.slots, chart: slot, execution: slot, activity: slot, holders: slot, theses: slot } }))).querySelector("h1");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
   assert.equal(heading?.querySelector('[aria-label="Verified"]'), null);
 });

@@ -65,11 +65,12 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
 
 test("the withdraw list draws and says the check of a verified coin, with amounts hidden too", async (t) => {
   const host = document.body.appendChild(document.createElement("div"));
+  host.dataset.blastUi = "";
   const root = createRoot(host);
   t.after(async () => {
+    setShellPref("amountsHidden", false);
     await act(async () => root.unmount());
     host.remove();
-    setShellPref("amountsHidden", false);
   });
   const held = { key: "a", coinType: "0x1::a::A", symbol: "AAA", name: "Coin A", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: false, presale: null };
   const coins = [{ ...held, verifiedTeam: true as const }, { ...held, key: "b", coinType: "0x1::b::B", symbol: "BBB", value: 10 }];

@@ -723,7 +723,7 @@ test("a sell from Bonding cannot displace a matching coin from a full filtered N
 test("a New filtered to verified coins keeps the coin that only our list verifies", () => {
   const listed = coin(1, { coin_type: listedType("OLDIE"), verified_team: undefined, progress_bps: 5_100 });
   const read = { new: [], graduating: [listed, coin(2, { progress_bps: 5_100 })], graduated: [] };
-  const sold = stats([[1, live({ progressBps: 4_900 })], [2, live({ progressBps: 4_900 })]]);
+  const sold = stats([[2, live({ progressBps: 4_900 })]]).set(statKey(listed.coin_type), live({ progressBps: 4_900 }));
   assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1 } }).new, [listed]);
 });
 

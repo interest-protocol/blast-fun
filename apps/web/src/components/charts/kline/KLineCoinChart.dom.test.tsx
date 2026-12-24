@@ -161,6 +161,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 390);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  container.dataset.blastUi = ""; // Where the marker's card is drawn.
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const { promise: pending } = Promise.withResolvers<void>();
@@ -198,11 +199,10 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const marker = container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money · Buy"]');
   assert.ok(marker, "the only match on the newest candle is inspectable");
   assert.equal(marker.style.left, (320 - parseFloat(marker.style.width) / 2) + "px");
-  await act(async () => marker.click());
+  act(() => marker.click()); // Read at once: the chart's next frame redraws its own marks.
   const card = document.querySelector('[aria-label="Trades on this candle"]')?.textContent ?? "";
   assert.match(card, /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
   assert.match(card, /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
-  await act(async () => marker.click());
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
