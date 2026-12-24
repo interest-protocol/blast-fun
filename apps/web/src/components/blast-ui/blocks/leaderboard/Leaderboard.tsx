@@ -308,21 +308,18 @@ function FollowHeight({
 /** An opened account's results. Null while no lists are kept for it, undefined when the read failed. */
 type AccountRead = Readonly<{ callsign: string; results: HomeTraderResults | null | undefined }>;
 
-/** Reads the opened account's results, and again with each refresh of the board. A refresh that fails keeps the last ones. */
+/** Reads the opened account's results, and again with each refresh of the board. A refresh without an answer or without lists keeps the last ones. */
 function useAccountResults(callsign: string | null | undefined, clockMs: number, load: LoadAccount) {
   const [read, set] = useState<AccountRead>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!callsign) return;
     const ctrl = new AbortController();
-    load(callsign, ctrl.signal)
-      .then((results) => {
-        if (!ctrl.signal.aborted) set({ callsign, results });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted)
-          set((prev) => (prev?.callsign === callsign && prev.results ? prev : { callsign, results: undefined }));
-      });
+    const show = (results: AccountRead["results"]) => {
+      if (!ctrl.signal.aborted)
+        set((prev) => (!results && prev?.callsign === callsign && prev.results ? prev : { callsign, results }));
+    };
+    load(callsign, ctrl.signal).then(show, () => show(undefined));
     return () => ctrl.abort();
   }, [callsign, clockMs, attempt, load]);
   const again = useCallback(() => {
@@ -358,7 +355,7 @@ function AccountDetail({
   }, [held, watch]);
 
   let body: ReactNode;
-  if (player && !read) body = <HistorySkeleton held={t.holdings_total} />;
+  if (player && !read) body = <HistorySkeleton />;
   else if (player && read?.results === undefined) body = <CantLoad again={again} />;
   else if (player && now) body = <History key={player.callsign} p={player} results={now} pending={pending} />;
   else {

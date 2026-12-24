@@ -135,7 +135,7 @@ export type HeldNow = TraderHeldCoin & Readonly<{ cap: number | null; entryCap: 
 /** One held coin at its price now. Without a price it keeps the value and result the server gave. */
 function heldNow(coin: TraderHeldCoin, now: CoinNow | undefined): HeldNow {
   const price = now?.price;
-  if (!price) return { ...coin, cap: now?.cap ?? null, entryCap: null };
+  if (!price || Number(price) <= 0) return { ...coin, cap: now?.cap ?? null, entryCap: null };
   const worth = (atoms: string) => new Decimal(atoms).div(new Decimal(10).pow(coin.decimals)).times(price);
   const value_usd = worth(coin.balance).toFixed(2);
   const bought = worth(coin.bought);

@@ -714,13 +714,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ownerName strong {
-  font: 550 0.875rem/1.25rem var(--font);
-}
-.ownerName:has(a, span) strong {
-  font-weight: 500;
-  color: var(--muted);
-}
 .numRank {
   color: var(--muted);
   margin-inline-end: 0.25rem;
@@ -777,6 +770,7 @@
   position: relative;
   margin: 1.5rem 0;
   gap: 0.5rem;
+  scroll-margin-top: 4rem;
 }
 .tradeTools h2 {
   margin: 0;
@@ -798,22 +792,12 @@
   border-radius: var(--rd-m);
 }
 
-/* The page scrolls, never the list. */
+/* The page scrolls, never the list. At least three desktop lines high: enough to hold the tabs in place over a short or an empty list. */
 .results {
   --t-sale-height: 5rem;
-  --count: 1;
-  --foot: -0.75rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-height: calc(var(--t-sale-height) * var(--count) + var(--foot));
-}
-.results[data-rows="2"] { --count: 2; }
-.results[data-rows="3"] { --count: 3; }
-.results[data-rows="4"] { --count: 4; }
-.results[data-rows="5"] { --count: 5; }
-/* The room of "Show all" under the longest list. */
-.results[data-long] {
-  --foot: 2.25rem;
+  min-height: 14.25rem;
 }
 .sales {
   margin-inline: -0.5rem;
@@ -975,8 +959,6 @@
   }
   .results {
     --t-sale-height: 14.5rem;
-    /* Three lines fill a phone. */
-    min-height: calc(var(--t-sale-height) * min(var(--count), 3) - 1.75rem);
   }
   .trade:first-child {
     min-height: calc(var(--t-sale-height) - 1rem);

@@ -399,7 +399,7 @@ function mockSales(
 const buttonNamed = (root: Element, text: string) =>
   [...root.querySelectorAll("button")].find((b) => b.textContent === text);
 const tab = (root: Element, text: string) =>
-  [...root.querySelectorAll('[role="radio"]')].find((b) => b.textContent!.startsWith(text))!;
+  [...root.querySelectorAll('[role="tab"]')].find((b) => b.textContent!.startsWith(text))!;
 const rows = (root: Element) =>
   [...root.querySelectorAll("article")].map((n) => n.getAttribute("aria-label"));
 const columns = (root: Element) =>
@@ -422,9 +422,9 @@ test("opening a row keeps its trigger while its results load, and says when ther
   assert.ok(pending.querySelector('[class*="placeholder"]'));
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
   await act(async () => read.resolve(null));
-  assert.equal(host.querySelector('[aria-label="Loading trades"]'), null);
+  assert.equal(host.querySelector('[aria-label="Loading trades"]') === null, true);
   assert.match(host.textContent!, /Trades aren’t ready yet/);
-  assert.equal(host.querySelector('[aria-label="Trades for Solstice Capital"]'), trigger);
+  assert.equal(host.querySelector('[aria-label="Trades for Solstice Capital"]') === trigger, true);
 });
 
 test("an opened account shows what its figure is made of: wins, losses and what it still holds", async (t) => {
@@ -480,8 +480,10 @@ test("an open trader shows five coins, and the rest on a press", async (t) => {
   await click(buttonNamed(history, "Show all 12")!);
   assert.equal(rows(history).length, 12);
   assert.doesNotMatch(history.textContent!, /\d of \d/);
+  const back = t.mock.method(window.HTMLElement.prototype, "scrollIntoView");
   await click(buttonNamed(history, "Show less")!);
   assert.equal(rows(history).length, 5);
+  assert.equal((back.mock.calls[0]!.this as HTMLElement).querySelectorAll('[role="tab"]').length, 3, "the tabs come back into view");
 
   // The server sends the biggest coins of a very long list, and the line says how many are left out.
   total = 60;
@@ -529,31 +531,43 @@ test("a coin's line opens its own sales and leaves the other lines as they are",
 
   await click(toggle("ORBIT"));
   await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "no single sales");
-  assert.equal(history.querySelector('section[aria-label="Sales of $ORBIT"] article'), null);
+  assert.equal(history.querySelector('section[aria-label="Sales of $ORBIT"] article') === null, true);
   assert.deepEqual(rows(sales).length, 2, "the coin opened before stays open");
   await click(tab(history, "Losses"));
   await click(tab(history, "Wins"));
-  assert.equal(history.querySelector('section[aria-label^="Sales of"]'), null);
+  assert.equal(history.querySelector('section[aria-label^="Sales of"]') === null, true);
 });
 
-test("the lists follow each refresh of the board, and a refresh that fails keeps them", async (t) => {
-  let answer: () => HomeTraderResults = () => miraResults;
+test("the lists follow each refresh of the board until the row closes, and a refresh without lists keeps them", async (t) => {
+  let answer: () => HomeTraderResults | null = () => miraResults;
+  let reads = 0;
   const host = await mount(
     t,
     // Each refresh answers a new clock, as the network does.
     async () => ({ ...board, clock_ms: board.clock_ms + skew }),
-    async () => answer(),
+    async () => {
+      reads++;
+      return answer();
+    },
   );
   const history = await openTrades(host, "Mira", "mira");
   await click(tab(history, "Losses"));
   answer = () => ({ ...miraResults, losses: { ...miraResults.losses, usd: "-90.00" } });
   await refreshNow();
   await waitFor(() => tab(history, "Losses").textContent === "Losses −$90.00", "the new sum");
-  assert.equal(tab(history, "Losses").getAttribute("aria-checked"), "true");
+  assert.equal(tab(history, "Losses").getAttribute("aria-selected"), "true");
 
   answer = () => { throw Error("Unavailable"); };
   await refreshNow();
   assert.equal(tab(history, "Losses").textContent, "Losses −$90.00");
+  answer = () => null;
+  await refreshNow();
+  assert.equal(tab(history, "Losses").textContent, "Losses −$90.00", "lists that do not add up yet do not take the last ones away");
+
+  assert.equal(reads, 4, "one read when it opens and one for each refresh");
+  await click(host.querySelector('[aria-label="Trades for Mira"]')!);
+  await refreshNow();
+  assert.equal(reads, 4, "a closed row reads nothing");
 });
 
 test("a trader who sold nothing opens on Holding, one with nothing says so, and a failed read can be tried again", async (t) => {
@@ -564,7 +578,7 @@ test("a trader who sold nothing opens on Holding, one with nothing says so, and 
     return callsign === "solstice" ? { ...results, holding: { ...results.holding, total: 41 } } : results;
   });
   const solstice = await openTrades(host, "Solstice Capital", "solstice");
-  assert.equal(tab(solstice, "Holding").getAttribute("aria-checked"), "true");
+  assert.equal(tab(solstice, "Holding").getAttribute("aria-selected"), "true");
   assert.match(solstice.textContent!, /1 of 41 coins$/);
 
   const quiet = await openTrades(host, "@quiet", "quiet");

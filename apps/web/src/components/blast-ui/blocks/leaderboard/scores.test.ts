@@ -106,8 +106,11 @@ test("the three sums still give the figure when prices move, and a coin outside 
   assert.equal(moved.holding.usd, "-3000.00", "the third coin's −$2,000 stays in the sum");
   assert.equal(moved.pnlUsd, "1647774.22");
 
-  const unpriced = at(null);
-  assert.equal(unpriced.holding.usd, "1000.00");
-  assert.equal(unpriced.holding.coins[0]!.pnl_usd, "3000.00");
-  assert.equal(unpriced.holding.coins[0]!.entryCap, null);
+  // A price of zero is a price nobody knows, not a coin that lost it all.
+  for (const unknown of [null, "0"]) {
+    const unpriced = at(unknown);
+    assert.equal(unpriced.holding.usd, "1000.00");
+    assert.equal(unpriced.holding.coins[0]!.pnl_usd, "3000.00");
+    assert.equal(unpriced.holding.coins[0]!.entryCap, null);
+  }
 });

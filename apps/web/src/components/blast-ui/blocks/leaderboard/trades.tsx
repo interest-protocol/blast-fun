@@ -29,7 +29,7 @@ import { Ticker } from "#web/components/blast-ui/Ticker";
 import { CopyControl } from "#web/components/blast-ui/kit/CopyControl";
 import { ExternalIcon, XLogo } from "#web/components/blast-ui/Icons";
 import { SplitBar } from "#web/components/blast-ui/SplitBar";
-import { Seg } from "#web/components/blast-ui/kit/Seg";
+import { SegTabs } from "#web/components/blast-ui/kit/Seg";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { amountWithReceived, NEVER_BOUGHT, NO_FIGURE, RECEIVED } from "../coin/holder-line.ts";
@@ -399,11 +399,7 @@ function TradeColumns({ labels, pending = false }: { labels: readonly string[]; 
   );
 }
 
-/** The room for a list, so what stands under it stays where it is. */
-const roomFor = (rows: number) => Math.min(SHOWN, Math.max(1, rows));
-
-/** Before the first read we know how many coins the trader holds, but not how many were sold. */
-export function HistorySkeleton({ held = 1 }: { held?: number }) {
+export function HistorySkeleton() {
   return (
     <div className={styles.detail}>
       <div className={styles.trader} aria-hidden="true">
@@ -418,8 +414,8 @@ export function HistorySkeleton({ held = 1 }: { held?: number }) {
         <SkeletonBox className={styles.tabsGhost} />
       </div>
       <TradeColumns labels={SOLD_COLUMNS} pending />
-      <div className={styles.results} data-rows={roomFor(held)}>
-        <Placeholders count={Math.min(3, Math.max(1, held))} />
+      <div className={styles.results}>
+        <Placeholders count={3} />
       </div>
     </div>
   );
@@ -541,18 +537,25 @@ function SoldRow({ p, coin }: { p: AccountPlayer; coin: TraderSoldCoin }) {
   );
 }
 
-/** A list's lines, the first five until "Show all". The server sends the biggest 50 coins of a longer list. */
-function Lines({ lines, total }: { lines: readonly ReactNode[]; total: number }) {
+/**
+ * A list's lines, the first five until "Show all". The server sends the biggest 50 coins of a longer list. Fewer
+ * lines end above the button that was pressed, so `onLess` brings the reader back to the top of the list.
+ */
+function Lines({ lines, total, onLess }: { lines: readonly ReactNode[]; total: number; onLess: () => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, SHOWN);
   const cut = total > lines.length;
   const showAll = (cut ? "Show top " : "Show all ") + lines.length;
+  function toggle() {
+    if (all) onLess();
+    setAll(!all);
+  }
   return (
     <div>
       {shown}
       {cut && shown.length === lines.length && <p className={styles.endNote}>{lines.length} of {total} coins</p>}
       {lines.length > SHOWN && (
-        <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>
+        <KitButton size="sm" variant="text" block aria-expanded={all} onClick={toggle}>
           {all ? "Show less" : showAll}
         </KitButton>
       )}
@@ -575,8 +578,8 @@ export function History({
     () => LISTS.find((name) => results[name].total > 0) ?? "holding",
   );
   const { total } = results[list];
-  // Every list keeps the height of the longest one, so a tab moves nothing.
-  const longest = Math.max(...LISTS.map((name) => results[name].total));
+  const tabs = useRef<HTMLDivElement>(null);
+  const id = useId();
   const lines =
     list === "holding"
       ? results.holding.coins.map((coin) => <HeldRow key={coin.coin_type} coin={coin} pending={pending} />)
@@ -584,15 +587,17 @@ export function History({
   return (
     <section className={styles.detail} aria-label={"Trades by @" + p.callsign}>
       <Trader p={p} wins={results.wins.total} losses={results.losses.total} />
-      <div className={styles.tradeTools}>
+      <div className={styles.tradeTools} ref={tabs}>
         <h2>{TITLE[list]}</h2>
-        <Seg
+        <SegTabs
           size="lg"
           fit
           className={clsx(toolbar.control, styles.outcomes)}
-          aria-label="Trade outcome"
+          aria-label="Results"
           items={LISTS.map((name) => ({
             value: name,
+            id: id + name,
+            "aria-controls": id,
             label: (
               <span className={styles.outcome}>
                 <span>{LABEL[name]}</span>{" "}
@@ -607,9 +612,9 @@ export function History({
         />
       </div>
       <TradeColumns labels={list === "holding" ? HELD_COLUMNS : SOLD_COLUMNS} />
-      <div className={styles.results} data-rows={roomFor(longest)} data-long={longest > SHOWN || undefined}>
+      <div id={id} className={styles.results} role="tabpanel" aria-labelledby={id + list}>
         {total > 0 ? (
-          <Lines key={list} lines={lines} total={total} />
+          <Lines key={list} lines={lines} total={total} onLess={() => tabs.current?.scrollIntoView({ block: "nearest" })} />
         ) : (
           <div className={styles.none}>
             <EmptyState compact title={NONE[list]} />
