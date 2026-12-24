@@ -1,5 +1,6 @@
 "use client";
 
+import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
@@ -44,10 +45,12 @@ export function FocusSurface({
     // (the desktop rail) exists only then.
     const fallbacks = [returnFocusRef, fallbackFocusRef];
     if (!dialog.open) dialog.showModal();
+    const release = focusModal(dialog);
     // React sets no `autofocus` attribute on client renders, so a field asks for focus with `data-autofocus`.
     dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => {
       dialog.close();
+      release?.();
       restoreFocus(...fallbacks.map((ref) => ref?.current ?? null));
     };
   }, [open, returnFocusRef, fallbackFocusRef]);

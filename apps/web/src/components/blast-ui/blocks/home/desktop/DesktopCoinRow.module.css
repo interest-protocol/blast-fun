@@ -1,0 +1,247 @@
+/* The tile and the verified check on its corner: the check no longer takes a spot beside the ticker. */
+[data-blast-ui] .tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* Center the absolute progress ring on the artwork, inside the tile's asymmetric margins. */
+[data-blast-ui] .tile > :global(.lr2-ic) { position: relative; }
+
+[data-blast-ui] .verified {
+  position: absolute;
+  right: 0;
+  bottom: -0.125rem;
+  display: inline-flex;
+  padding: 0.125rem;
+  border-radius: 50%;
+  background: var(--card-ground);
+}
+
+/* Keep the same two baselines, even when a coin has no secondary figures yet.
+   The chart yields space first, down to 40px or 32px in a narrow lane. */
+[data-blast-ui] .row:global(.lr2) { block-size: 4.5rem; padding-block: .25rem; }
+[data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) {
+  flex: 1 1 max-content;
+  block-size: 2.5rem;
+}
+
+[data-blast-ui] .row:global(.lr2) > [data-signals] { flex: 0 1000 4rem; min-width: 2.5rem; }
+
+@container (width < 24.5rem) {
+  [data-blast-ui] .row:global(.lr2) { gap: .5rem; }
+}
+@container (width < 23rem) {
+  [data-blast-ui] .row:global(.lr2) { gap: .25rem; padding-inline: .5rem; }
+  [data-blast-ui] .row:global(.lr2) > [data-signals] { min-width: 2rem; }
+}
+
+[data-blast-ui] .row .line {
+  flex-wrap: nowrap;
+  block-size: 1.375rem;
+  line-height: 1.25rem;
+}
+
+/* Give the ticker its natural width and reserve one control. Query only the
+   space left for links, so folding them never changes the measured width. */
+.options {
+  container: row-links / inline-size;
+  display: flex;
+  align-items: center;
+  flex: 1 0 1.375rem;
+  min-inline-size: 0;
+  /* Prefer room for all four links plus focus clearance before spending
+     the remaining width on a wider chart. */
+  contain-intrinsic-inline-size: 5.75rem;
+}
+
+.links {
+  display: inline-flex;
+  flex: none;
+  gap: .5rem;
+}
+
+[data-blast-ui] .links > :global(.coinPostQuantumLink) {
+  --coin-post-quantum-link-margin: 0 -.25rem;
+}
+
+[data-blast-ui] .line .more { display: none; }
+
+/* The First buy shortcut must never reach up into Copy or the links. Keep
+   its extra hit area below the label, within the row even on touchscreens. */
+[data-blast-ui] .row[data-first-buy] .line :is(button, a)::after { inset-block-end: 0; }
+[data-blast-ui] .row [data-press] button { block-size: 1.125rem; line-height: 1rem; }
+[data-blast-ui] .row [data-press] button::after {
+  inset: 0 0 auto;
+  height: 1.5rem;
+}
+
+/* Each link needs a 22px hit box. The focus guards around an open trigger
+   are siblings too, so the trigger need not immediately follow the links. */
+@container row-links (width < 5.5rem) {
+  .options[data-count="4"] .links { display: none; }
+  [data-blast-ui] .options[data-count="4"] .links ~ .more { display: inline-flex; }
+}
+@container row-links (width < 4.125rem) {
+  .options[data-count="3"] .links { display: none; }
+  [data-blast-ui] .options[data-count="3"] .links ~ .more { display: inline-flex; }
+}
+@container row-links (width < 2.75rem) {
+  .options[data-count="2"] .links { display: none; }
+  [data-blast-ui] .options[data-count="2"] .links ~ .more { display: inline-flex; }
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .row:global(.lr2) > .main:global(.k-row-main) { block-size: 4rem; }
+  [data-blast-ui] .row .line { block-size: 44px; }
+  .options { flex-basis: 44px; }
+  [data-blast-ui] .line .inlineCopy { display: none; }
+  .links { display: none; }
+  [data-blast-ui] .line > button,
+  [data-blast-ui] .line .more {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding-block-end: 1rem;
+  }
+  [data-blast-ui] .line button::after { content: none; }
+
+  /* Reserve the right side for one touch control. First buy occupies the
+     lower left, below the ticker. Its age stays in the row link’s label. */
+  [data-blast-ui] .row[data-first-buy] .line { justify-content: space-between; }
+  [data-blast-ui] .row[data-first-buy] .options { justify-content: flex-end; }
+  [data-blast-ui] .row .line > b,
+  [data-blast-ui] .row .line :global(.lr2-hot) { align-self: flex-start; margin-block-start: .25rem; }
+  [data-blast-ui] .row[data-first-buy] .line :global(.lr2-hot),
+  [data-blast-ui] .row [data-press] [data-part]:not([data-part="first"]),
+  [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
+  [data-blast-ui] .row [data-press] button::after { inset: auto 0 -.375rem; height: 44px; }
+}
+
+@container (width < 29rem) {
+  [data-blast-ui] .line :global(.lr2-hot) {
+    inline-size: 1.25rem;
+    overflow: hidden;
+  }
+  [data-blast-ui] .line :global(.lr2-hot) svg { flex: none; }
+}
+
+/* HOT is the hover tip's link; the kit's link hover would turn its pink words to ink. */
+[data-blast-ui] .line :global(a.lr2-hot) { color: var(--pink-text); }
+
+.actions { display: flex; justify-content: space-evenly; }
+[data-blast-ui] .actions > button { display: none; }
+@media (pointer: coarse) {
+  [data-blast-ui] .actions > button { display: inline-flex; }
+}
+[data-blast-ui] .actions > :is(a, button) {
+  margin: 0;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+}
+[data-blast-ui] .actions > a svg { width: 1rem; height: 1rem; }
+
+[data-blast-ui] .row .line > b.ticker {
+  font-size: 1rem;
+  font-weight: var(--market-symbol-weight);
+  letter-spacing: -.012em;
+}
+[data-blast-ui] .row :global(.lr-end)[data-cap]::before,
+[data-blast-ui] .row :global(.lr-mc) {
+  font-size: 1.125rem;
+  font-weight: 550;
+  letter-spacing: -.035em;
+}
+
+/* Scale the quote and its empty line together in the plain column and the Quick Buy grid. */
+[data-desktop-home] .row :global(.lr-end)[data-cap]::after,
+[data-desktop-home] .row :global(.lr-end)[data-cap] > :is(:global(.lr-mc), :global(.k-delta)) {
+  line-height: 1.25rem;
+}
+[data-desktop-home] .row :global(.lr-end)[data-cap][data-change="false"]::after {
+  content: "";
+  grid-row: 2;
+  block-size: 1lh;
+}
+
+[data-desktop-home] .row:global(.lr2) {
+  block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
+  border-radius: var(--rd-toolbar);
+}
+[data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
+[data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
+[data-desktop-home] .tile { inline-size:2.75rem; justify-content:center; }
+[data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }
+[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:20%; font-size:.8125rem; }
+[data-desktop-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
+[data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
+/* The Boosted mark faces the check from the picture's other corner, and leaves the picture's middle to the coin. */
+[data-desktop-home] .tile > .paid { inset:auto -.125rem -.75rem auto; place-items:start end; }
+@media (pointer:coarse) {
+  [data-desktop-home] .tile > .paid::after { content:""; position:absolute; inset:0 0 -.5rem -.25rem; }
+}
+@container (width < 22rem) {
+  [data-desktop-home] .row:global(.lr2) { gap:.25rem; }
+  [data-desktop-home] .row :global(.lr-end) { min-inline-size:4.75rem; }
+  [data-desktop-home] .row .line :global(.lr2-hot) { display:none; }
+  [data-desktop-home] .row .line { gap:.125rem; }
+}
+
+/* Narrow lanes keep the price column fixed and move signals below the ticker. */
+@media (pointer:fine) {
+  @container (width < 25rem) {
+    [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
+      margin-block-end:1rem;
+    }
+  }
+}
+
+/* The row link has a safe center even when a narrow lane reveals both trade buttons. */
+@container (width < 22rem) {
+  [data-desktop-home] .row > :global(.lr2-lnk) { inset-inline-end:3rem; }
+  [data-desktop-home] .row > :global(.lr2-lnk)::after { content:""; position:absolute; inset:0 -3rem 0 0; }
+}
+[data-desktop-home] .row .line > b.ticker[data-long],
+[data-desktop-home] .row .line > b.ticker[data-long] :global(.ticker) {
+  font-size:.75rem;
+  line-height:1rem;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+[data-desktop-home] .row .line:has([data-long]) { block-size:auto; min-height:1.375rem; }
+[data-desktop-home] .row:global(.lr2):has([data-long]) > .main:global(.k-row-main) { block-size:auto; margin-block-end:0; }
+@container (width < 25rem) {
+  [data-desktop-home] .row:has([data-long]) [data-signals] { display:none; }
+}
+[data-desktop-home] .row .line > b.ticker[data-long] { padding-block-end:.125rem; }
+
+[data-blast-ui] .buys, [data-blast-ui] .risk[data-level=Low] { color:var(--up); }
+[data-blast-ui] .sells, [data-blast-ui] .risk:is([data-level=High], [data-level=Extreme]) { color:var(--down); }
+[data-blast-ui] .risk[data-level=Medium] { color:var(--warn); }
+[data-blast-ui] .risk[data-level=Unrated] { color:var(--muted); }
+
+/* Separate the rolling trade window from point-in-time ownership. */
+.details {
+  display:grid;
+  gap:.25rem;
+  margin-block-start:.25rem;
+  padding-block-start:.75rem;
+  border-block-start:1px solid var(--hair-2);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.details h3 {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  margin:0 0 .25rem;
+  font-size:.875rem;
+  line-height:1.25rem;
+  font-weight:600;
+  color:var(--ink);
+}
+.details h3 svg { width:1rem; height:1rem; color:var(--ink-2); }
+.details > div { display:flex; justify-content:space-between; gap:.5rem; }
+.details .risk { flex:none; white-space:nowrap; }
+[data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }

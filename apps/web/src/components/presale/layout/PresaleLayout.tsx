@@ -8,14 +8,14 @@ import { webConfig } from "#web/lib/server-config.ts";
 import { PresaleShell } from "./PresaleShell";
 
 /**
- * The layout of `/presale`, `/sign-in` and `/settings`. It renders per request
+ * The layout of `/presale/<id>`, `/sign-in` and `/settings`. It renders per request
  * because the CSP nonce is per request.
  * While the social feed is on, the page sits in `SocialSession` (the viewer,
  * the shared `me` read and the wallet session). A layout that passes
- * `socialShell` (the presales list and sale pages, `/settings`, `/sign-in`)
+ * `socialShell` (the sale pages, `/settings`, `/sign-in`)
  * sits in the app shell of `src/app/(app)/layout.tsx` instead, which already
  * holds the providers, the session and the shell's overlays (UI-08), so it
- * adds nothing here. With the feed off nothing changes.
+ * adds nothing here. With the feed off, that layout supplies the plain page around it.
  */
 export async function PresaleLayout({
   children,

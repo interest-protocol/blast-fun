@@ -1,0 +1,127 @@
+/*
+ * The board's inline layout on the phone header and its spacer. Inline style
+ * outranks kit.css on the board, so these rules carry the root attribute to do the same.
+ */
+[data-blast-ui] .bar.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--shell-header-height, 3rem);
+  padding: 0 .75rem;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+/* No soft edge at rest: it would dim the strip under the bar. The shell brings one in with the scroll (AppShell.module.css). */
+[data-blast-ui] .bar.bar::before { content: none; }
+
+/* The live strip: its own row under the bar on every page. Only the bar sticks; the strip scrolls away with the page. */
+.strip { padding-block-start: .25rem; }
+
+[data-blast-ui] .bar.bar :global(.mp.num) {
+  flex-shrink: 0;
+  max-inline-size: 51%;
+}
+
+[data-blast-ui] .bar.bar :global(.mp.num > .mp-v) {
+  min-inline-size: 0;
+}
+
+@media (max-width: 360px) {
+  [data-blast-ui] .bar.bar {
+    padding-inline: 0.5rem;
+  }
+
+  [data-blast-ui] .bar.bar :global(.mp.num) {
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  [data-blast-ui] .bar.bar :global(.mp-v),
+  [data-blast-ui] .bar.bar :global(.mp-d) {
+    font-size: 0.75rem;
+  }
+}
+
+.end { display: flex; flex: none; align-items: center; gap: .25rem; margin-inline-start: auto; }
+/* Keep the balance, skeleton, sign-in and retry in the same slot. */
+.account {
+  /* Large text on the smallest phone keeps room for the way back and a warning beside it. */
+  --header-money-inline: min(9.5rem, 47.5vw);
+  --header-action-height: max(44px, 2.75rem);
+  --wallet-skeleton-fill: var(--board-tint-10);
+  display: flex;
+  flex: 0 0 var(--header-money-inline);
+  align-items: center;
+  inline-size: var(--header-money-inline);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+[data-blast-ui] .bar.bar .account > :last-child {
+  block-size: var(--header-action-height);
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: var(--header-money-inline);
+  inline-size: var(--header-money-inline);
+  max-inline-size: var(--header-money-inline);
+}
+[data-blast-ui] .bar.bar .account > span {
+  display: grid;
+  align-items: center;
+}
+[data-blast-ui] .bar.bar .account > :global(.mp) {
+  justify-content: center;
+  flex-wrap: nowrap;
+  overflow: clip;
+}
+
+[data-blast-ui] .bar.bar .account > [data-long-pair] {
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
+}
+[data-blast-ui] .bar.bar .account > [data-long-pair] :is(:global(.mp-v), :global(.mp-d)) {
+  font-size: 0.75rem;
+}
+
+/* Keep the portfolio target fixed across loading and sign-in. */
+[data-blast-ui] .bar.bar .account > [data-header-sign-in] {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  justify-content: center;
+}
+[data-blast-ui] .bar .account > [data-header-sign-in] > :global(.mp-v) { min-width: 0; }
+
+/* One portfolio button on every page: bare figures on the right edge, filled only while pressed or open. */
+[data-blast-ui] .bar.bar .account > :global(.mp.num) {
+  justify-content: flex-end;
+  padding-inline: .5rem 0;
+  gap: .25rem;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-blast-ui] .bar.bar .account > :global(.mp.num):is(:active, [data-touch-pressed], [aria-expanded="true"]) {
+  background-color: var(--chip);
+}
+/* Small phones give the leading inset to the figures, so the longest total keeps its daily change whole. */
+@media (max-width: 360px) {
+  [data-blast-ui] .bar.bar .account > :global(.mp.num) { padding-inline-start: 0; }
+}
+/* Loading holds the figures' place without drawing a box that vanishes when they land. */
+[data-blast-ui] .bar.bar .account > span > [aria-hidden="true"] {
+  justify-items: end;
+  padding-inline-end: 1rem;
+  background-color: transparent;
+}
+.chevron {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}
+/* The narrowest slot has room for a long pair or the chevron. The figures win, on every page. */
+@media (width <= 21rem) {
+  [data-long-pair] > .chevron { display: none; }
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { homeLaneStatOf } from "../social/contracts/home-lanes.ts";
+import { homeLaneStatOf } from "../social/contracts/home-lanes-wire.ts";
 import { coinStatsFrameSchema } from "./market-stream.ts";
 
 /** The reader's own `ws_coin_stats` example, verbatim from blast-infra docs/api.md. */

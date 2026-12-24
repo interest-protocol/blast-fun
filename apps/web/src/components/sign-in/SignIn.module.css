@@ -9,18 +9,17 @@
   place-items: center;
 }
 .mark svg { width: 2.125rem; height: 1.4375rem; }
+@media (max-width: 760px) { .mark { align-self: center; } }
 
 .methods { display: flex; flex-direction: column; gap: 0.5rem; }
-.walletGroup { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.3125rem 0; }
-.walletMethods { --wallet-tile-height: 5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.walletGroup { --wallet-tile-height: 5rem; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.3125rem 0; }
+/* Two tile rows stay reserved, so the four skeletons, one wallet, or a notice all keep the same height. */
+.walletBody { display: flex; flex-direction: column; gap: 0.5rem; min-height: calc(2 * var(--wallet-tile-height) + 0.5rem); }
+.walletGroup:focus { outline: none; }
+.walletMethods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .walletMethods .walletSkeleton {
   height: var(--wallet-tile-height);
   border-radius: var(--r-button-lg);
-  animation: showWalletSkeleton 0s var(--t4) backwards;
-}
-@keyframes showWalletSkeleton {
-  from { visibility: hidden; }
-  to { visibility: visible; }
 }
 .groupLabel { margin: 0; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
 .methods button.method {
@@ -34,22 +33,8 @@
 .methods button.method svg { width: 1.1875rem; height: 1.1875rem; flex: none; }
 .methods button.method img { width: 1.5rem; height: 1.5rem; flex: none; }
 .methods button.method[disabled] { cursor: default; }
-/* The shared button sets its own size; an address only asks for the mono face. */
-.methods button.addressChoice { font-family: var(--mono); }
 .methodLabel { min-width: 0; white-space: normal; }
 .walletMethods button.method { height: auto; min-height: var(--wallet-tile-height); min-width: 0; flex-direction: column; justify-content: center; gap: 0.5rem; padding: 0.5rem; font-size: 0.8125rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
-
-.spin {
-  flex: none;
-  width: 1.0625rem;
-  height: 1.0625rem;
-  border-radius: 62.4375rem;
-  border: 0.125rem solid currentColor;
-  border-right-color: transparent;
-  opacity: .9;
-  animation: spin .7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 
 .message {
   margin: -0.5rem 0 0;
@@ -91,18 +76,14 @@
   gap: 1.3125rem;
 }
 .card > * { flex-shrink: 0; }
-.back {
-  display: inline-flex;
-  align-items: center;
-  min-height: max(44px, 2.75rem);
-  margin: 0.5625rem 0 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ink-2);
-}
+.back { margin-top: 0.5625rem; }
 @media (max-width: 760px) {
   .page { padding: 1.3125rem 0; }
   .card { --sheet-px: 1.3125rem; padding: 1.75rem var(--sheet-px) 1.3125rem; }
 }
+/* The smallest phones keep "Ethereum & Solana wallets" on one line. */
+@media (max-width: 374px) {
+  .card { --sheet-px: 1rem; }
+  .methods > button.method { padding-inline: 1rem; }
+}
 
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

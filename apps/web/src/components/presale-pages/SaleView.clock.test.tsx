@@ -62,13 +62,13 @@ async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
 test("on a quiet open sale, a second redraws the countdown and not the page", async (t) => {
   const page = await mountSale(t, openSale(5 * 60 * SECOND + 30 * SECOND));
   const mounted = draws.page;
-  assert.equal(page.text("[data-raise-fact='Ends in'] b"), "5m 30s");
+  assert.equal(page.text("[data-raise-fact='Closes'] b"), "5m 30s left");
   const shown: string[] = [];
   for (let second = 1; second <= 10; second++) {
     await page.pass(SECOND);
-    shown.push(page.text("[data-raise-fact='Ends in'] b"));
+    shown.push(page.text("[data-raise-fact='Closes'] b"));
   }
-  assert.deepEqual(shown, ["5m 29s", "5m 28s", "5m 27s", "5m 26s", "5m 25s", "5m 24s", "5m 23s", "5m 22s", "5m 21s", "5m 20s"]);
+  assert.deepEqual(shown, [29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((second) => `5m ${second}s left`));
   t.diagnostic(`SaleView renders in 10 s: ${draws.page - mounted}; SaleAside commits: ${page.aside.updates}`);
   assert.equal(draws.page - mounted, 0, "the page body does not redraw while only the countdown moves");
   assert.equal(page.aside.updates, 0, "the right column does not redraw either");
@@ -77,15 +77,15 @@ test("on a quiet open sale, a second redraws the countdown and not the page", as
 test("the page and its side box close within a second of the sale's end", async (t) => {
   const page = await mountSale(t, openSale(3 * SECOND));
   const status = () => page.text(".sale-status");
-  const box = () => page.text(".side-box .side-h h2");
+  const box = () => page.text(".side-box h2");
   assert.equal(status(), "Live");
-  assert.equal(box(), "Blast");
+  assert.equal(box(), "Commit USDC");
   await page.pass(3 * SECOND - 1);
   assert.equal(status(), "Live", "still open a moment before the end");
   await page.pass(1);
   assert.equal(status(), "Closed");
-  assert.equal(box(), "Closed");
-  assert.doesNotMatch(page.text("[data-sale-page]"), /Ends in/);
+  assert.equal(box(), "Did you back this sale?");
+  assert.doesNotMatch(page.text("[data-sale-page]"), / left/);
 });
 
 test("an upcoming sale keeps waiting for the server after its start time passes", async (t) => {
@@ -95,5 +95,5 @@ test("an upcoming sale keeps waiting for the server after its start time passes"
   const before = page.text(".sale-status");
   await page.pass(10 * SECOND);
   assert.equal(page.text(".sale-status"), before);
-  assert.doesNotMatch(page.text(".side-box .side-h h2"), /Closed/);
+  assert.doesNotMatch(page.text(".side-box h2"), /Closed/);
 });

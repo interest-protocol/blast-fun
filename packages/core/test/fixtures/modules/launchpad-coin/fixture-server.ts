@@ -237,7 +237,14 @@ export async function startCoinFixtureServer(
       const limit = pageLimit(25, 100);
       if (limit === null) return reply(400, errorBody("invalid_parameter", "limit must be 1 to 100"));
       try {
-        return reply(200, classifiedActivityBody(state.indexed, { cursor: url.searchParams.get("cursor"), limit, walletLabels: url.searchParams.get("wallet_labels") === "true" }, at, lag));
+        return reply(200, classifiedActivityBody(state.indexed, {
+          cursor: url.searchParams.get("cursor"),
+          limit,
+          walletLabels: url.searchParams.get("wallet_labels") === "true",
+          tradeFees: url.searchParams.get("trade_fees") === "true",
+          labelReasons: url.searchParams.get("label_reasons") === "true",
+          volumeUsd: url.searchParams.get("volume_usd") === "true",
+        }, at, lag));
       } catch {
         return reply(400, errorBody("invalid_parameter", "cursor is not a page token of this list"));
       }

@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { sharedPagePublicPath } from "#web/lib/web-security/page-cache.ts";
+
+import { sharedPagePublicPath } from "#web/lib/web-security/shared-page-path.ts";
 
 /**
  * The address the visitor is on. A stored page copy is prerendered at its twin

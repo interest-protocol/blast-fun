@@ -160,7 +160,7 @@ test("the pill speaks the page's unit: dollars while the page shows USD, the quo
       <ChartLastTrade />
     </ChartTradeContext>
   </CoinPriceCurrencyProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · $12.4");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · $12.40");
   await act(async () => host.querySelector<HTMLButtonElement>("[data-pick]")!.click());
   assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 12.4 USDC");
 });
@@ -205,10 +205,10 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
       </ChartTradeContext>
     </CoinPriceCurrencyProvider>
   </QueryProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K");
   // The price client batches its reads a tick before it fetches: fail the read only once it is out.
   await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —", "still pending once the read is out");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K", "still pending once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
 });
@@ -216,7 +216,7 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
 test("picking the quote coin while the dollar rate is read keeps USD pickable until the read ends with no rate", async t => {
   const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
-  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinHeaderParts.tsx");
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
   const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
   let fail: (error: Error) => void = () => {};
@@ -232,10 +232,23 @@ test("picking the quote coin while the dollar rate is read keeps USD pickable un
   const option = (unit: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === unit)!;
   await act(async () => option("SUI").click());
   // This fails if the USD option is guarded by `pending`, which is false once SUI is chosen.
-  assert.equal(option("SUI").getAttribute("aria-pressed"), "true", "the page shows SUI");
+  assert.equal(option("SUI").getAttribute("aria-checked"), "true", "the page shows SUI");
   assert.equal(option("USD").disabled, false, "the read is still out: USD stays a choice");
   await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
   assert.equal(option("USD").disabled, false, "USD stays a choice once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => option("USD").disabled, "no rate: USD is off", 5_000);
+});
+
+test("the coin headline rounds the same native fill as the activity list", async t => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(() => root.unmount()));
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 19_397_773_810n } as MarketTrade["trade"];
+  await act(() => root.render(
+    <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI", placement: "headline" }}>
+      <ChartLastTrade placement="headline" />
+    </ChartTradeContext>,
+  ));
+  assert.equal(host.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +19.40\u00a0SUI");
 });

@@ -1,0 +1,24 @@
+/* The evidence under an older thesis: small, since the words come first. */
+.links { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin: 0; padding: 0; list-style: none; }
+.links li { min-width: 0; max-width: 100%; }
+.links a {
+  display: inline-block;
+  /* The padding is pulled back by the negative margin, so the cap gives it back: at 100% a short link wrapped mid-word. */
+  max-inline-size: calc(100% + 0.5rem);
+  padding: 0.25rem;
+  margin-inline: -0.25rem;
+  border-radius: var(--rd-xs);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.links a:focus-visible { outline: 0.125rem solid var(--focus-color); }
+@media (hover: hover) and (pointer: fine) { .links a:hover { background: var(--row-hover); } }
+/* The touch height reaches past the line, not into the space around it; links on two lines keep theirs apart. */
+@media (pointer: coarse) {
+  .links { row-gap: 1rem; }
+  .links a { display: inline-flex; align-items: center; min-block-size: 2.75rem; margin-block: -0.5rem; }
+}

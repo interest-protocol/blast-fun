@@ -2,30 +2,29 @@ import { z } from "zod";
 
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
+import { marketCapUsd } from "../../launchpad-contract/market-cap-usd.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeColumnOf, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
 import { coinCatalog } from "../coins/coin-catalog.ts";
-import { createQuotes, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, ORIGINAL_QUOTES } from "./create.ts";
-import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { HOME_TRENDING_WINDOWS, HOME_NEW_SPAN_MS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "./home.ts";
 
 /**
  * The app Home's shared lane feed: one topic per column (`home:new`, `home:graduating`,
  * `home:graduated`). Every tab on a lane reads the same frames, so the relay's work and the
  * upstream pool topics are per process, not per tab.
  *
- * - The API (the one lease holder) reads the Launches board (`APP_HOME_LAUNCHES_WINDOW`) every
+ * - The API (the one lease holder) reads the Launches window every
  *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and order in Redis
  *   (`homeLanesSnapshotKey`).
  * - Each hints process polls that key, holds the lanes' pools on its one upstream socket, keeps the
- *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, ranks New and
- *   Bonding by the newest fill, and sends each changed lane at most once per `HOME_LANE_FLUSH_MS`
- *   (latest wins).
+ *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, and sends each
+ *   changed lane at most once per `HOME_LANE_FLUSH_MS` (latest wins).
  * - A tab joins a lane by `set` (`home_lanes`) after the hello says `home_lanes: true`, gets the lane
  *   in snapshot parts, then deltas: `add` (new coins), `stat` (changed numbers), `drop`, `order`.
  *
- * A coin appears once per lane, slim (short keys), with the numbers of each window known. An order names
- * the four windows; one nobody read is empty.
+ * A coin appears once per lane with compact fields and metrics for the windows available.
  */
 export const HOME_LANE_TOPICS: Readonly<Record<AppHomeColumn, string>> = Object.freeze({
   new: "home:new",
@@ -38,16 +37,20 @@ export const HOME_LANES_PUBLISH_MS = 10_000;
 /** The lanes key lapses this long after the publisher's last pass: hints processes then call their lanes stale. */
 export const HOME_LANES_FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
 /** How often a hints process sends each changed lane. */
-export const HOME_LANE_FLUSH_MS = 500;
-/** The most coins one lane holds: a full order in every window (the board read today fills one, 20). */
+export const HOME_LANE_FLUSH_MS = 200;
+/**
+ * The most coins one lane holds: the union of its four windows. New and Graduating are the same
+ * coins in every window (20); Graduated ranks by window, so its union can reach 80.
+ */
 export const HOME_LANE_MAX_COINS = APP_HOME_COLUMN_ROWS * HOME_WINDOWS.length;
 /**
- * The most pools all three lanes hold on one hints process (ours): the relay's upstream connection
- * takes `MARKET_STREAM_BUDGET.maxTopics` (192) topics in all, and coin pages need the rest. The board
- * read today lists at most 60 coins, so every row streams, and so does a coin a launch displaced. A pool
- * the full topic table turns away is held once a topic frees, and moves with the lanes' read till then.
+ * The most pools the three lanes hold on one hints process: every coin they can list, so every row
+ * streams. New and Graduating hold 20 each; Graduated's union across windows holds at most
+ * `HOME_LANE_MAX_COINS`. Today the publisher reads the 24h window only (`APP_HOME_LAUNCHES_WINDOW`), so
+ * the lanes list about 60; the bound still covers a publisher that reads every window. The lanes hold them on their own upstream connection (`LaneUpstream`), apart
+ * from the coin pages' one, so it fits the reader's per-connection topic limit with room to spare.
  */
-export const HOME_LANE_MAX_POOLS = 96;
+export const HOME_LANE_MAX_POOLS = 2 * APP_HOME_COLUMN_ROWS + HOME_LANE_MAX_COINS;
 /** The redis value is bounded: 3 lanes of `HOME_LANE_MAX_COINS` slim coins fit with room. */
 export const HOME_LANES_SNAPSHOT_MAX_BYTES = 262_144;
 export const HOME_LANE_MAX_FRAME_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes;
@@ -56,10 +59,19 @@ const encoder = new TextEncoder();
 const ms = z.number().int().nonnegative();
 /** Dollars to the cent, as the rows show them. */
 const usd = z.string().max(40).regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
+const coveredUsd = z.string().max(80).regex(/^\d+(?:\.\d+)?$/);
+const volumeObservation = z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]);
 const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const flow = z.tuple([usd.nullable(), bps.nullable()]);
 const TALLY_MAX = 1_000_000_000;
 const tally = z.number().int().nonnegative().max(TALLY_MAX);
+/** A window's committed [buys, sells]. */
+const trades = z.tuple([tally, tally]);
+const share = z.number().int().min(0).max(10_000);
+/** Signed dollars to the cent: a window's net buy can be negative. */
+const signedUsd = z.string().max(41).regex(/^-?(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
+/** A window's curve flow: [buyers, sellers, net buy USD]; each null when the coin has no curve. */
+const flowStats = z.tuple([tally.nullable(), tally.nullable(), signedUsd.nullable()]);
 /** Raise-coin atoms. */
 const atoms = z.string().max(40).regex(/^(0|[1-9][0-9]*)$/);
 const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
@@ -70,7 +82,7 @@ type CurveStage = (typeof CURVE_STAGES)[number];
  * stage, `m` market cap USD, `c` 24 h move (bps), `h` holders, `p` bonding progress (bps), `w` each
  * window's [volume USD, move bps], `a` the newest trade (ms; the read's, a stream frame names none).
  */
-export const homeLaneStatSchema = z.strictObject({
+export const homeLaneStatSchema = z.object({
   k: ms,
   t: ms,
   l: z.enum(CURVE_STAGES).nullable(),
@@ -78,15 +90,66 @@ export const homeLaneStatSchema = z.strictObject({
   c: bps.nullable(),
   h: z.number().int().nonnegative().nullable(),
   p: z.number().int().min(0).max(10_000).nullable(),
-  w: z.strictObject({ "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  w: z.object({ "1m": flow, "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  /**
+   * The last ms each rolling window (`HOME_ROLLING_WINDOWS`) still holds a trade by the stream's buckets. The
+   * reader sends no frame as trades leave a short window, so once the clock passes this the window is empty:
+   * hints pushes the rolled number, and a tab that missed the push shows none past it. `1m` is the last
+   * 60 s to within one 10 s slice, and only trader-stats clients get it. `0` says the stream's buckets no
+   * longer own the window (a newer read replaced it): its volume is exactly as given, unknown included,
+   * and it has no deadline.
+   */
+  wu: z.object({ "1m": ms, "5m": ms }).partial().optional(),
   a: ms.optional(),
+  /** Checkpoint time at which this holder count was observed. */
+  ht: ms.optional(),
+  /** Checkpoint of the holder observation, carried with its time. */
+  hk: ms.optional(),
+  /** Checkpoint that installed this holder snapshot. */
+  hs: ms.optional(),
+  /** Five-minute holder baseline: [current, at window start, checkpoint, observation time, expiry]. */
+  hb: z.tuple([ms, ms, ms, ms, ms]).optional(),
+  /** Covered 24h market volume: [USD, complete, checkpoint, checkpoint time]. */
+  dv: volumeObservation.optional(),
+  /** Covered five-minute market volume, in the same format as dv. */
+  rv: volumeObservation.optional(),
+  /** Each window's committed [buys, sells], from `coin_stats` or the live curve's opening snapshot. */
+  n: z.object({ "5m": trades, "1h": trades, "6h": trades, "24h": trades }).partial().optional(),
+  /** When `n` was counted: a stat whose time moves on without new counts keeps this one. */
+  nt: ms.optional(),
+  /** The creator wallet: [share of supply held (bps), sold any]; null when the indexer does not know. */
+  dw: z.tuple([share.nullable(), z.boolean().nullable()]).optional(),
+  /** Share of supply (bps) the 10 largest wallets hold; null when the indexer does not know. */
+  t10: share.nullable().optional(),
+  /** Share (bps) the launch's snipers still hold; null without a curve. */
+  sn: share.nullable().optional(),
+  /** Share (bps) the launcher's one-hop insiders hold; null when unknown. */
+  ib: share.nullable().optional(),
+  /** Share (bps) wallets fed by a sniper hold; null when unknown. */
+  bb: share.nullable().optional(),
+  /** The launch curve's liquidity, USD; null off a curve or when the frame has no quote price. */
+  lq: usd.nullable().optional(),
+  /** Fees paid on the launch curve, USD; null without a curve or when the frame has no quote price. */
+  fe: usd.nullable().optional(),
+  /**
+   * Each window's curve flow: [buyers, sellers, net buy USD]. Like `n`, a newer frame's set replaces the
+   * whole set, and `flt` dates it: the reader sends no frame when a window rolls past its last trade, so
+   * a reader ages a window by `flt`, not by `t`.
+   */
+  fl: z.object({ "1m": flowStats, "5m": flowStats, "1h": flowStats, "6h": flowStats, "24h": flowStats }).partial().optional(),
+  /** When `fl` was counted (ms). */
+  flt: ms.optional(),
 });
 export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  z.number().int().min(0).max(ORIGINAL_QUOTES - 1),
-  z.strictObject({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+  // Any raise number this build could grow to hold, not only the ones it holds now:
+  // a reader on an older build meets numbers from a newer publisher during a
+  // rolling deploy, and the whole frame used to fail the schema over one coin.
+  // A number this build cannot name is resolved by the read that follows.
+  z.number().int().min(0).max(255),
+  z.object({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**
@@ -95,7 +158,7 @@ const quote = z.union([
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
-export const homeLaneCoinSchema = z.strictObject({
+export const homeLaneCoinSchema = z.object({
   i: z.number().int().min(0).max(65_535),
   coin: displayPriceCoinSchema,
   sym: z.string().min(1).max(32),
@@ -103,6 +166,8 @@ export const homeLaneCoinSchema = z.strictObject({
   icon: z.string().max(256).regex(/^https:\/\/\S+$/).optional(),
   v: z.literal(1).optional(),
   kd: z.literal(1).optional(),
+  /** The server's flame (`hot`, `HOT_GATE` on the last five minutes): 1 or 0 on every coin a read placed. */
+  f: z.union([z.literal(0), z.literal(1)]).optional(),
   dec: z.number().int().min(0).max(18),
   x: z.string().min(1).max(32),
   venue: z.string().max(32),
@@ -120,7 +185,7 @@ export const homeLaneCoinSchema = z.strictObject({
 export type HomeLaneCoin = Readonly<z.infer<typeof homeLaneCoinSchema>>;
 
 const order = z.array(z.number().int().min(0).max(65_535)).max(APP_HOME_COLUMN_ROWS);
-const windowsOrder = z.strictObject({ "5m": order, "1h": order, "6h": order, "24h": order });
+const windowsOrder = z.object({ "5m": order, "1h": order, "6h": order, "24h": order });
 export type HomeLaneOrder = Readonly<Record<HomeWindow, readonly number[]>>;
 
 /**
@@ -130,7 +195,7 @@ export type HomeLaneOrder = Readonly<Record<HomeWindow, readonly number[]>>;
  * replaces), `stat` merges numbers, `order` replaces the order. Each delta's `seq` is one more than
  * the last frame's, so a gap is seen.
  */
-export const homeLaneFrameSchema = z.strictObject({
+export const homeLaneFrameSchema = z.object({
   lane: z.enum(APP_HOME_COLUMNS),
   seq: z.number().int().nonnegative(),
   part: z.tuple([z.number().int().nonnegative(), z.number().int().positive()]).refine(([index, count]) => index < count).optional(),
@@ -143,20 +208,22 @@ export type HomeLaneFrame = Readonly<z.infer<typeof homeLaneFrameSchema>>;
 export type HomeLaneStatUpdate = HomeLaneStat & Readonly<{ i: number }>;
 
 /** Lane membership as the API reads it: coins (their `i` is their index) and each window's order. */
-const laneMembership = z.strictObject({
+const laneMembership = z.object({
   coins: z.array(homeLaneCoinSchema).max(HOME_LANE_MAX_COINS),
   order: windowsOrder,
 }).refine(({ coins, order }) => coins.every((coin, index) => coin.i === index) &&
   HOME_WINDOWS.every((window) => order[window].every((i) => i < coins.length) && new Set(order[window]).size === order[window].length));
-export const homeLanesSnapshotSchema = z.strictObject({
+export const homeLanesSnapshotSchema = z.object({
   kind: z.literal("home_lanes"),
   revision: z.number().int().positive(),
   clock_ms: ms,
-  lanes: z.strictObject({ new: laneMembership, graduating: laneMembership, graduated: laneMembership }),
+  lanes: z.object({ new: laneMembership, graduating: laneMembership, graduated: laneMembership }),
 });
 export type HomeLanesSnapshot = Readonly<z.infer<typeof homeLanesSnapshotSchema>>;
 export type HomeLaneMembership = HomeLanesSnapshot["lanes"][AppHomeColumn];
-export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v2`;
+export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v1`;
+/** The publisher's revision and digest beside the lanes key: hints processes probe its `revision`. */
+export const homeLanesStateKey = (namespace: string) => `${homeLanesSnapshotKey(namespace)}:state`;
 
 export const homeLaneEvent = (json: string) => `event: ${HOME_LANE_EVENT}\ndata: ${json}\n\n`;
 
@@ -170,70 +237,90 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-// Open tabs only understand the original seven numbers. A later quote travels in full.
-const quoteOf = (type: string, symbol: string, decimals: number): HomeLaneCoin["q"] => {
-  const number = coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
-  return number !== undefined && number < ORIGINAL_QUOTES ? number : { t: type, s: truncate(symbol, 32), d: decimals };
-};
+const raiseNumberOf = (type: string): number | undefined => coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
+const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] =>
+  raiseNumberOf(coin.quote.type) ?? { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
-/** A read row as a lane coin with the read's numbers (`k` 0: any streamed stat is newer). */
+type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv" | "rv">;
+
+function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObservations {
+  const baseline = coin.holder_baseline_5m;
+  const holder = coin.holder_observation ?? baseline;
+  const volume = window === "24h" && coin.activity.window === window ? coin.dex_volume : undefined;
+  const volumeAt = coin.dex_swaps;
+  const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
+  const recent = coin.volume_5m;
+  return {
+    h: holder ? holder.holders : coin.holders,
+    ...(holder && { ht: holder.as_of_ms, hk: holder.market_checkpoint }),
+    // A standalone observation does not establish continuity with a tab's older baseline.
+    ...(coin.holder_observation?.holders != null && { hs: coin.holder_observation.market_checkpoint }),
+    ...(baseline && { hb: [baseline.holders, baseline.holders_at_start, baseline.market_checkpoint, baseline.as_of_ms, baseline.valid_until_ms] }),
+    ...(volume && volumeAt && dayUsd.success && { dv: [dayUsd.data, volume.usd_complete, volumeAt.market_checkpoint, volumeAt.to_ms] }),
+    ...(recent && { rv: [recent.usd, recent.usd_complete, recent.market_checkpoint, recent.as_of_ms] }),
+  };
+}
+
+/** When it graduated: a curve's first pool, or the launch of the pool a presale raised for. */
+function graduatedMs(coin: AppHomeCoin): number | null | undefined {
+  return coin.graduated_ms ?? (coin.presale_id !== null && coin.lifecycle === "migrated" ? coin.launched_ms : null);
+}
+
+/** A read row as a lane coin (`k` 0 for market figures; observations carry their own checkpoints). */
 export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
   const raising = coin.lifecycle === "migrated" ? null : coin.sale;
+  const graduated = graduatedMs(coin);
   return {
     i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
-    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}),
+    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}), f: coin.hot ? 1 as const : 0 as const,
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
-    born: coin.launched_ms ?? raising?.start_ms ?? null, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
+    born: coin.launched_ms ?? raising?.start_ms ?? null, ...(graduated ? { g: graduated } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
     ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
-    q: quoteOf(coin.quote.type, coin.quote.symbol, coin.quote.decimals), cl: curveStage(coin.curve?.lifecycle),
+    q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
-      // Bounded like the stream's: a figure past the frame's limits is unknown, and never stops the other coins' lanes.
+      // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
-      h: coin.holders, p: coin.progress_bps, w: { [window]: [usdOrNull(coin.volume_usd), null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
+      ...readObservations(coin, window),
+      p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
 }
 
 /**
  * A launch from the discovery stream's New page as a New lane coin, or null when New would not list
- * it (the read's rules: a live curve under `APP_HOME_BONDING_MIN_BPS`, a quote Create raises other than test SUI, a
+ * it (the read's rules: a live curve with known progress, a quote Create raises other than test SUI, a
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = createQuotes().find((each) => each.quote_type === row.quoteType);
-  if (row.lifecycle !== "live" || !row.symbol || !q || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
-  if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS) return null;
+  const q = raiseNumberOf(row.quoteType);
+  if (row.lifecycle !== "live" || !row.symbol || q === undefined || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS || row.createdAtMs <= atMs - HOME_NEW_SPAN_MS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
     ...(row.iconUrl && /^https:\/\/\S+$/.test(row.iconUrl) && row.iconUrl.length <= 256 ? { icon: row.iconUrl } : {}),
     ...(row.verifiedTeam ? { v: 1 } : {}),
     dec: CREATE_TOKEN_DECIMALS, x: "live", venue: "blast_curve", tr: true, born: row.createdAtMs,
-    pool: `blast_curve:${row.launchId}`, q: quoteOf(q.quote_type, q.symbol, q.decimals), cl: "live",
+    pool: `blast_curve:${row.launchId}`, q, cl: "live",
     s: { k: 0, t: atMs, l: "live", m: null, c: null, h: null, p: row.progressBps, w: {} },
   });
   return parsed.success ? parsed.data : null;
 }
 
-/** The rows a lane can carry. A coin type may be longer than the stream takes, and one such row would refuse all three lanes. */
-const streamable = (rows: readonly AppHomeCoin[] = []) => rows.filter(({ coin_type }) => displayPriceCoinSchema.safeParse(coin_type).success);
-
 /**
- * The lanes from app Home reads: each coin once per lane (first seen wins its identity; each window adds
- * its volume), each window's order as ids. A window without a read has an empty order. A coin with a paid
- * place that its column's rows leave out joins the coins and no order: its numbers stream, and the tab seats it.
+ * The lanes from app Home reads. Each coin appears once per lane and each available
+ * window adds its volume. Windows without a read have empty orders.
  */
 export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
-  const promoted = HOME_WINDOWS.flatMap((window) => streamable(reads[window]?.promoted).map((row) => ({ row, window })));
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of streamable(reads[window]?.columns[column])) {
+      for (const row of reads[window]?.columns[column] ?? []) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;
@@ -241,15 +328,11 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
           coins.push(homeLaneCoinOf(row, i, window, clockMs));
         } else {
           const known = coins[i]!;
-          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [usdOrNull(row.volume_usd), null] } } };
+          const s: HomeLaneStat = { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } };
+          coins[i] = { ...known, s: withHomeLaneObservations(s, readObservations(row, window)) };
         }
         if (!order[window].includes(i)) order[window].push(i);
       }
-    }
-    for (const { row, window } of promoted) {
-      if (appHomeColumnOf(row) !== column || ids.has(row.coin_type) || coins.length === HOME_LANE_MAX_COINS) continue;
-      ids.set(row.coin_type, coins.length);
-      coins.push(homeLaneCoinOf(row, coins.length, window, clockMs));
     }
     return { coins, order };
   };
@@ -259,20 +342,200 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
 const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
-/** A `coin_stats` frame as lane numbers. */
-export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
-  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+/** Each window's [buys, sells] the frame counts; 24h falls back to the day window. */
+export function homeLaneTradeCounts(frame: Pick<CoinStatsFrame, "windows" | "window_24h">): Partial<Record<HomeWindow, [number, number]>> {
+  const n: Partial<Record<HomeWindow, [number, number]>> = {};
+  for (const window of HOME_WINDOWS) {
+    const each = frame.windows?.[window];
+    const counted = (each?.buys == null || each.sells == null) && window === "24h" ? frame.window_24h : each;
+    if (counted?.buys != null && counted.sells != null) n[window] = [Math.min(counted.buys, TALLY_MAX), Math.min(counted.sells, TALLY_MAX)];
+  }
+  return n;
+}
+
+/** Quote atoms (a decimal string, signed when `signed`) in USD to the cent with the frame's own quote stamp; null when unpriced. */
+function quoteUsd(frame: CoinStatsFrame, atoms: string | null | undefined, signed = false): string | null {
+  const negative = signed && atoms?.startsWith("-") === true;
+  const cents = usdOrNull(marketCapUsd(negative ? atoms!.slice(1) : atoms ?? null, frame.quote_decimals ?? null, frame.quote_usd));
+  return cents !== null && negative && Number(cents) !== 0 ? `-${cents}` : cents;
+}
+
+/** The tape's quote bought less sold, in signed quote atoms; null unless both sides are whole atoms. */
+function tapeNetQuote(bought: string | null | undefined, sold: string | null | undefined): string | null {
+  if (bought == null || sold == null || !/^\d+$/.test(bought) || !/^\d+$/.test(sold)) return null;
+  return (BigInt(bought) - BigInt(sold)).toString();
+}
+
+/**
+ * Each window's flow the frame carries: [buyers, sellers, net buy USD]. Buyers and sellers are the launch
+ * curve's. The net is the tape's quote bought less sold over every pool of the coin (blast-infra
+ * `coin_stats` `buy_quote` and `sell_quote`), so a graduated coin has one too; a frame without those
+ * keeps the curve's `net_quote_flow`.
+ */
+function flowOf(frame: CoinStatsFrame): Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> {
+  const f: Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> = {};
+  for (const window of HOME_TRENDING_WINDOWS) {
+    const each = frame.windows?.[window];
+    const tape = tapeNetQuote(each?.buy_quote, each?.sell_quote);
+    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && tape === null)) continue;
+    const tallyOf = (value: number | null | undefined) => (value == null ? null : Math.min(value, TALLY_MAX));
+    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), quoteUsd(frame, tape ?? each.net_quote_flow, true)];
+  }
+  return f;
+}
+
+/** Holder health, liquidity, fees and flow, each only when the frame carries its block. */
+function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt"> {
+  const health = frame.health;
+  const fl = flowOf(frame);
+  return {
+    ...(health && health.top10_bps !== undefined ? { t10: health.top10_bps } : {}),
+    ...(health && health.sniper_bps !== undefined ? { sn: health.sniper_bps } : {}),
+    ...(health && health.insider_bps !== undefined ? { ib: health.insider_bps } : {}),
+    ...(health && health.bundled_bps !== undefined ? { bb: health.bundled_bps } : {}),
+    ...(health && health.fees_quote !== undefined ? { fe: quoteUsd(frame, health.fees_quote) } : {}),
+    ...(frame.liquidity_quote !== undefined ? { lq: quoteUsd(frame, frame.liquidity_quote) } : {}),
+    ...(Object.keys(fl).length ? { fl, flt: frame.timestamp_ms } : {}),
+  };
+}
+
+/** The short windows hints rolls with the clock between frames, from the frame's `minutes` and `slices`. */
+export const HOME_ROLLING_WINDOWS = ["1m", "5m"] as const;
+export type HomeRollingWindow = (typeof HOME_ROLLING_WINDOWS)[number];
+const ROLLING_MS: Readonly<Record<HomeRollingWindow, number>> = { "1m": 60_000, "5m": 300_000 };
+/** One bucket with a trade: the last ms it counts in its window, and its USD (null when none of it is priced). */
+export type HomeLaneBucket = readonly [until: number, usd: string | null];
+/** A coin's buckets from its newest `coin_stats` (`k`, `t`): per rolling window, empty when it has no trade. */
+export type HomeLaneBuckets = Readonly<{ k: number; t: number; w: Readonly<Partial<Record<HomeRollingWindow, readonly HomeLaneBucket[]>>> }>;
+const unsignedDecimal = /^[0-9]+(?:\.[0-9]+)?$/;
+
+/**
+ * The frame's buckets (blast-infra docs/api.md `coin_stats`). A `5m` minute counts through `minute_ms + 300000`
+ * and a `1m` slice while `slice_ms + 60000` is after the clock. A frame without the list (an older indexer) holds
+ * the window's total in one bucket through the end the docs give a quiet window: its minute `m` plus the length.
+ * A window that counts no trade has none; one that says nothing of its trades is left out.
+ */
+export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
+  const w: Partial<Record<HomeRollingWindow, HomeLaneBucket[]>> = {};
+  const traded = (trades: number | null | undefined) => trades == null || trades > 0;
+  const usdOf = (value: string | null | undefined) => (value != null && unsignedDecimal.test(value) ? value : null);
+  for (const window of HOME_ROLLING_WINDOWS) {
+    const each = frame.windows?.[window];
+    if (!each) continue;
+    const listed = window === "5m"
+      ? each.minutes?.map((minute) => ({ until: minute.minute_ms + ROLLING_MS["5m"], ...minute }))
+      : each.slices?.map((slice) => ({ until: slice.slice_ms + ROLLING_MS["1m"] - 1, ...slice }));
+    if (listed) {
+      w[window] = listed.filter((bucket) => traded(bucket.trades)).map((bucket) => [bucket.until, usdOf(bucket.volume_usd)]);
+    } else if (each.trades === 0) {
+      w[window] = [];
+    } else if (each.trades != null || each.volume_usd != null) {
+      const minute = frame.timestamp_ms - (frame.timestamp_ms % 60_000);
+      w[window] = traded(each.trades) ? [[minute + ROLLING_MS[window], usdOf(each.volume_usd)]] : [];
+    }
+  }
+  return { k: frame.checkpoint, t: frame.timestamp_ms, w };
+}
+
+/**
+ * Each rolling window at `nowMs`: the USD of the buckets still in it, cut to the cent after an exact sum ("0" once
+ * none is left; null when none left is priced), and its last bucket's `until` (none for a window without one).
+ */
+function rolledVolumes(buckets: HomeLaneBuckets, nowMs: number): Partial<Record<HomeRollingWindow, Readonly<{ usd: string | null; until?: number }>>> {
+  const out: Partial<Record<HomeRollingWindow, { usd: string | null; until?: number }>> = {};
+  for (const window of HOME_ROLLING_WINDOWS) {
+    const all = buckets.w[window];
+    if (!all) continue;
+    const usd = rolledHomeLaneVolume(all, nowMs);
+    out[window] = all.length ? { usd, until: Math.max(...all.map(([until]) => until)) } : { usd };
+  }
+  return out;
+}
+
+/**
+ * One rolling window's USD at `nowMs` from its buckets: the exact sum of those still in it, cut to the cent; "0"
+ * once none is left (no trade in the window); null when none left is priced.
+ */
+export function rolledHomeLaneVolume(buckets: readonly HomeLaneBucket[], nowMs: number): string | null {
+  const left = buckets.filter(([until]) => until >= nowMs);
+  const priced = left.flatMap(([, usd]) => (usd === null ? [] : [usd]));
+  if (left.length === 0) return "0";
+  return priced.length > 0 ? usdOrNull(decimalSum(priced)) : null;
+}
+
+/** The exact sum of unsigned decimal strings. */
+function decimalSum(values: readonly string[]): string {
+  const scale = Math.max(0, ...values.map((value) => value.split(".")[1]?.length ?? 0));
+  let total = 0n;
+  for (const value of values) {
+    const [whole, fraction = ""] = value.split(".");
+    total += BigInt(`${whole}${fraction.padEnd(scale, "0")}`);
+  }
+  const digits = total.toString().padStart(scale + 1, "0");
+  return scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
+}
+
+/**
+ * The stat with each rolling window it owns rolled to `nowMs`. It owns a window when its `wu` is the buckets' own:
+ * a window another source set (a read, an older frame) is left alone. The same stat when nothing moves.
+ */
+export function rollHomeLaneStat(stat: HomeLaneStat, buckets: HomeLaneBuckets, nowMs: number): HomeLaneStat {
+  let w: HomeLaneStat["w"] | undefined;
+  for (const [window, rolled] of Object.entries(rolledVolumes(buckets, nowMs)) as [HomeRollingWindow, { usd: string | null; until?: number }][]) {
+    const held = stat.w[window];
+    if (rolled.until === undefined || stat.wu?.[window] !== rolled.until || held?.[0] === rolled.usd) continue;
+    w = { ...(w ?? stat.w), [window]: [rolled.usd, held?.[1] ?? null] };
+  }
+  return w ? { ...stat, w } : stat;
+}
+
+/** When a bucket next leaves its window after `nowMs`; undefined when none is left to leave. */
+export function homeLaneRollAt(buckets: HomeLaneBuckets, nowMs: number): number | undefined {
+  let next: number | undefined;
+  for (const window of HOME_ROLLING_WINDOWS) {
+    for (const [until] of buckets.w[window] ?? []) if (until >= nowMs && (next === undefined || until + 1 < next)) next = until + 1;
+  }
+  return next;
+}
+
+/**
+ * A `coin_stats` frame as lane numbers, its rolling windows as of the frame's own time. A caller that also
+ * keeps the frame's buckets passes the ones it read, so a frame's lists are parsed once.
+ */
+export function homeLaneStatOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets = homeLaneBucketsOf(frame)): HomeLaneStat {
+  const w: Partial<Record<HomeWindow | HomeRollingWindow, [string | null, number | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
     if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
   }
+  const wu: Partial<Record<HomeRollingWindow, number>> = {};
+  for (const [window, rolled] of Object.entries(rolledVolumes(buckets, frame.timestamp_ms)) as [HomeRollingWindow, { usd: string | null; until?: number }][]) {
+    w[window] = [rolled.usd, bpsOrNull(frame.windows?.[window]?.change_bps)];
+    if (rolled.until !== undefined) wu[window] = rolled.until;
+  }
+  const holders = frame.health?.holders ?? frame.holders ?? null;
+  const hasHolderObservation = holders !== null || frame.holders_unavailable === true;
+  const volume = frame.volume_24h;
+  const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
+  const recentUsd = coveredUsd.nullable().safeParse(frame.volume_5m?.usd);
+  const n = homeLaneTradeCounts(frame);
+  const dev = frame.health;
+  const hasDev = dev?.dev_bps !== undefined || dev?.dev_sold !== undefined;
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
-    c: bpsOrNull(frame.market?.change_24h_bps), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+    c: bpsOrNull(frame.market?.change_24h_bps), h: holders, p: frame.progress_bps ?? null, w,
+    ...(hasHolderObservation ? { ht: frame.timestamp_ms, hk: frame.checkpoint } : {}),
+    ...(frame.holders_since_checkpoint === undefined ? {} : { hs: frame.holders_since_checkpoint }),
+    ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
+    ...(recentUsd.success ? { rv: [recentUsd.data, frame.volume_5m?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
+    ...(Object.keys(n).length ? { n, nt: frame.timestamp_ms } : {}),
+    ...(hasDev ? { dw: [dev?.dev_bps ?? null, dev?.dev_sold ?? null] } : {}),
+    ...(Object.keys(wu).length ? { wu } : {}),
+    ...traderStatsOf(frame),
   };
 }
 
-/** A decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
+/** A stream decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
 function usdOrNull(value: string | null | undefined): string | null {
   const parts = value?.match(/^([0-9]+)(?:\.([0-9]+))?$/);
   if (!parts) return null;
@@ -282,11 +545,41 @@ function usdOrNull(value: string | null | undefined): string | null {
   return usd.safeParse(cut).success ? cut : null;
 }
 
-/** Basis points (a stream string or a read's number) as a whole number, or null when missing, not an integer, or past ±1e9. */
+/** A move in bps as a whole number, or null when missing, not an integer, or past ±1e9. */
 export function bpsOrNull(value: string | number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
+}
+
+/** Price, holder data, and rolling volume can be observed at different checkpoints. */
+export function withHomeLaneObservations(stat: HomeLaneStat, other: HomeLaneObservations): HomeLaneStat {
+  const otherHolderIsNewer = other.ht !== undefined && (stat.ht === undefined ||
+    (other.hk ?? 0) > (stat.hk ?? 0) || ((other.hk ?? 0) === (stat.hk ?? 0) && other.ht > stat.ht));
+  const holder = otherHolderIsNewer || (stat.h === null && stat.ht === undefined) ? other : stat;
+  const day = newestVolumeObservation(stat.dv, other.dv);
+  const recent = newestVolumeObservation(stat.rv, other.rv);
+  // An indexed refresh may catch up to a reinstalled stream snapshot without carrying its fence.
+  const otherFence = holder === stat ? other.hs : stat.hs;
+  const since = holder.h !== null && otherFence !== undefined && otherFence <= (holder.hk ?? -1) && otherFence > (holder.hs ?? -1)
+    ? otherFence : holder.hs;
+  const candidate = newestHolderBaseline(stat.hb, other.hb);
+  const baseline = candidate && holder.h !== null && (since ?? 0) <= candidate[2] ? candidate : undefined;
+  if (holder === stat && day === stat.dv && recent === stat.rv && since === stat.hs && baseline === stat.hb) return stat;
+  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, hb: baseline, dv: day, rv: recent };
+}
+
+function newestVolumeObservation(a: HomeLaneStat["dv"], b: HomeLaneStat["dv"]): HomeLaneStat["dv"] {
+  return b && (!a || (b[2] >= a[2] && b[3] >= a[3] && (b[2] > a[2] || b[3] > a[3]))) ? b : a;
+}
+
+function newestHolderBaseline(a: HomeLaneStat["hb"], b: HomeLaneStat["hb"]): HomeLaneStat["hb"] {
+  return b && (!a || b[2] > a[2] || (b[2] === a[2] && b[3] > a[3])) ? b : a;
+}
+
+/** Whether `next` is older than the held numbers, so a merge keeps `current`'s windows and takes only its dated observations. */
+export function isOlderHomeLaneStat(current: HomeLaneStat, next: HomeLaneStat): boolean {
+  return current.k > next.k || (current.k === next.k && current.t > next.t);
 }
 
 /**
@@ -295,24 +588,73 @@ export function bpsOrNull(value: string | number | null | undefined): number | n
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return ringed(next);
-  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(current);
-  const l = later(current.l, next.l);
-  const w = { ...current.w };
-  for (const window of HOME_WINDOWS) {
-    const [volume, change] = next.w[window] ?? [null, null];
-    const known = current.w[window];
-    if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+  if (isOlderHomeLaneStat(current, next)) {
+    const kept = withHomeLaneObservations(current, next);
+    // A read's price time can move backwards as a real price replaces the clock fallback.
+    if (!current.k && !next.k && current.l === "live" && next.l === "live" && next.n && (next.nt ?? -1) > (current.nt ?? -1)) {
+      return ringed({ ...kept, n: next.n, nt: next.nt });
+    }
+    return ringed(kept);
   }
+  const l = later(current.l, next.l);
+  const { w, wu } = mergedWindows(current, next);
+  // A curve snapshot dates the counts independently of the market checkpoint.
+  const counted = next.n && (!current.n || (next.nt ?? -1) >= (current.nt ?? -1)) ? next : current;
+  const newer = { ...withHomeLaneObservations(next, current) };
+  delete newer.wu;
   return {
-    ...next,
+    ...newer,
+    ...(Object.keys(wu).length ? { wu } : {}),
+    dv: newestVolumeObservation(current.dv, next.dv),
+    rv: newestVolumeObservation(current.rv, next.rv),
     l,
-    h: next.h ?? current.h,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.c ?? current.c,
     m: next.m ?? current.m,
     w,
     ...lastTrade(current.a, next.a),
+    ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
+    // No sale flag means the launcher is not the Dev any more, so the pair before it is not the Dev's.
+    ...(next.dw?.[1] === null ? { dw: next.dw }
+      : next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
+    ...latestTraderStats(current, next),
   };
+}
+
+const isRolling = (window: string): window is HomeRollingWindow => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
+
+/**
+ * Each window of the newer stat over the held one: a window it lacks stays, and a volume or move it leaves
+ * unknown keeps the last known. A rolled window (one with a `wu`) is exact, empty or unpriced included; any
+ * other newer volume for it ends the roll.
+ */
+function mergedWindows(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "w"> & Readonly<{ wu: NonNullable<HomeLaneStat["wu"]> }> {
+  const w: Partial<Record<HomeWindow | HomeRollingWindow, [string | null, number | null]>> = { ...current.w };
+  const wu: Partial<Record<HomeRollingWindow, number>> = { ...current.wu };
+  for (const window of HOME_TRENDING_WINDOWS) {
+    const [volume, change] = next.w[window] ?? [null, null];
+    const known = current.w[window];
+    const until = isRolling(window) ? next.wu?.[window] : undefined;
+    if (until !== undefined) w[window] = [volume, change ?? known?.[1] ?? null];
+    else if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+    if (!isRolling(window)) continue;
+    if (until !== undefined) wu[window] = until;
+    else if (volume != null) delete wu[window];
+  }
+  return { w, wu };
+}
+
+const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "fe", "fl", "flt"] as const;
+type TraderKey = (typeof TRADER_KEYS)[number];
+
+/** Each trader stat from the newer frame when it carries one, else the last known. */
+function latestTraderStats(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, TraderKey> {
+  const out: Partial<Record<TraderKey, unknown>> = {};
+  for (const key of TRADER_KEYS) {
+    const value = next[key] !== undefined ? next[key] : current[key];
+    if (value !== undefined) out[key] = value;
+  }
+  return out as Pick<HomeLaneStat, TraderKey>;
 }
 
 /** Ready to migrate and migrated fill the ring. */
@@ -328,13 +670,15 @@ export function lastTrade(a: number | undefined, b: number | undefined): { a?: n
 
 /**
  * A curve lifecycle frame: the stage it reports, never behind the last known (ready to migrate and
- * migrated fill the ring). A stage it does not name leaves the stat as it was.
+ * migrated fill the ring). A stage it does not name, or one already reached, leaves the stat as it was.
+ * The stage alone moves: `k` and `t` date the market figures, so a stage frame must not claim a
+ * checkpoint the figures were not observed at (the next `coin_stats` for it would then read as old).
  */
-export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStat {
+export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined): HomeLaneStat {
   const reported = curveStage(lifecycle);
   if (!reported) return current;
   const l = later(current.l, reported);
-  return { ...current, k: Math.max(current.k, checkpoint), t: Math.max(current.t, atMs), l, ...(fullRing(l) ? { p: 10_000 } : {}) };
+  return l === current.l ? current : ringed({ ...current, l });
 }
 
 /** Lane body before framing: a snapshot (`whole`) or a delta. */
@@ -353,6 +697,108 @@ export type HomeLaneBody = Readonly<{
  * the schema bounds every field).
  */
 export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: HomeLaneBody, maxBytes = HOME_LANE_MAX_FRAME_BYTES): readonly Uint8Array[] {
+  return frameHomeLane(lane, seq, body, maxBytes).map((frame) => encodeLaneFrame(frame));
+}
+
+export type HomeLaneFormat = "legacy" | "current" | "holderBaseline" | "recentVolume" | "rowStats" | "traderStats";
+export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array[]>>;
+
+/** Socket formats share sequence numbers and snapshot part boundaries. */
+export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
+  const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
+  const traderStats = frames.map(encodeLaneFrame);
+  // `rowStats` and every older format are built from frames without the trader stats and the rolling windows.
+  const rows = frames.map((frame) => withLaneStats(frame, (stat) => withoutTraderStats(withoutRollingWindows(stat))));
+  const rowStats = rows.map((frame, index) => TRADER_KEYS.some((key) => hasLaneField(frames[index]!, key)) || hasRollingWindows(frames[index]!)
+    ? encodeLaneFrame(frame) : traderStats[index]!);
+  // Every format before `rowStats` is built from frames without the row-stats fields.
+  const older = rows.map((frame) => withoutFlame(withLaneStats(frame, withoutRowStats)));
+  const recentVolume = rows.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "nt") || hasLaneField(frame, "dw") || frame.add?.some((coin) => coin.f !== undefined)
+    ? encodeLaneFrame(older[index]!) : rowStats[index]!);
+  const holderBaseline = older.map((frame, index) => hasLaneField(frame, "rv")
+    ? encodeLaneFrame(withLaneStats(frame, withoutRecentVolume)) : recentVolume[index]!);
+  return {
+    traderStats, rowStats, recentVolume, holderBaseline,
+    current: older.map((frame, index) => hasLaneField(frame, "hb")
+      ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaselineAndRecentVolume)) : holderBaseline[index]!),
+    legacy: older.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
+  };
+}
+
+/**
+ * Clients before `traderStats` never read a `1m` volume or a `wu`: their schema strips both (a plain
+ * `z.object`). Leaving them out keeps those frames small, and byte-identical to `traderStats` when a
+ * frame has neither, so it is encoded once.
+ */
+function withoutRollingWindows(stat: HomeLaneStat): HomeLaneStat {
+  if (stat.wu === undefined && stat.w["1m"] === undefined) return stat;
+  const compatible = { ...stat, w: { ...stat.w } };
+  delete compatible.wu;
+  delete compatible.w["1m"];
+  return compatible;
+}
+
+function hasRollingWindows(frame: WireLaneFrame): boolean {
+  const rolling = (stat: HomeLaneStat) => stat.wu !== undefined || stat.w["1m"] !== undefined;
+  return frame.add?.some((coin) => rolling(coin.s)) === true || frame.stat?.some(rolling) === true;
+}
+
+function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "nt" | "dw" | TraderKey): boolean {
+  return frame.add?.some((coin) => coin.s[field] !== undefined) === true ||
+    frame.stat?.some((stat) => stat[field] !== undefined) === true;
+}
+
+/** Formats before `rowStats` know no flame on a coin. */
+function withoutFlame(frame: WireLaneFrame): WireLaneFrame {
+  return frame.add ? { ...frame, add: frame.add.map((coin) => {
+    const { f, ...older } = coin;
+    return f === undefined ? coin : older;
+  }) } : frame;
+}
+
+function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => HomeLaneStat): WireLaneFrame {
+  return {
+    ...frame,
+    ...(frame.add && { add: frame.add.map((coin) => ({ ...coin, s: project(coin.s) })) }),
+    ...(frame.stat && { stat: frame.stat.map((stat) => ({ ...project(stat), i: stat.i })) }),
+  };
+}
+
+function withoutTraderStats(stat: HomeLaneStat): HomeLaneStat {
+  if (!TRADER_KEYS.some((key) => stat[key] !== undefined)) return stat;
+  const compatible: Partial<Record<keyof HomeLaneStat, unknown>> = { ...stat };
+  for (const key of TRADER_KEYS) delete compatible[key];
+  return compatible as HomeLaneStat;
+}
+
+function withoutRowStats(stat: HomeLaneStat): HomeLaneStat {
+  const { n, nt, dw, ...compatible } = stat;
+  return n === undefined && nt === undefined && dw === undefined ? stat : compatible;
+}
+
+function withoutRecentVolume(stat: HomeLaneStat): HomeLaneStat {
+  const { rv, ...compatible } = withoutRowStats(stat);
+  return rv === undefined ? withoutRowStats(stat) : compatible;
+}
+
+function withoutHolderBaselineAndRecentVolume(stat: HomeLaneStat): HomeLaneStat {
+  const baseline = withoutRecentVolume(stat);
+  const { hb, ...compatible } = baseline;
+  return hb === undefined ? baseline : compatible;
+}
+
+function withoutLaneMetrics(stat: HomeLaneStat): HomeLaneStat {
+  const { ht, hk, hs, hb, dv, rv, n, nt, dw, ...legacy } = stat;
+  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined && rv === undefined && n === undefined && nt === undefined && dw === undefined ? stat : legacy;
+}
+
+type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;
+
+function encodeLaneFrame(frame: WireLaneFrame): Uint8Array {
+  return encoder.encode(homeLaneEvent(JSON.stringify(frame)));
+}
+
+function frameHomeLane(lane: AppHomeColumn, seq: number, body: HomeLaneBody, maxBytes: number): readonly WireLaneFrame[] {
   type Item = { kind: "drop"; value: number } | { kind: "add"; value: HomeLaneCoin } | { kind: "stat"; value: HomeLaneStatUpdate };
   // Drops first, so a tab frees its coins before it takes new ones.
   const items: Item[] = [
@@ -363,7 +809,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   type Draft = { drop: number[]; add: HomeLaneCoin[]; stat: HomeLaneStatUpdate[]; head: boolean };
   const draftOf = (head: boolean): Draft => ({ drop: [], add: [], stat: [], head });
   const drafts: Draft[] = [draftOf(true)];
-  const json = (draft: Draft, index: number, count: number) => JSON.stringify({
+  const frameOf = (draft: Draft, index: number, count: number): WireLaneFrame => ({
     lane, seq: body.whole ? seq : seq + index,
     ...(body.whole ? { part: [index, count] } : {}),
     ...(draft.add.length ? { add: draft.add } : {}),
@@ -372,7 +818,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
     ...(draft.head && body.order ? { order: body.order } : {}),
   });
   // Room for the part numbers a later count may widen.
-  const size = (draft: Draft) => encoder.encode(homeLaneEvent(json(draft, 999, 999))).byteLength;
+  const size = (draft: Draft) => encodeLaneFrame(frameOf(draft, 999, 999)).byteLength;
   // Each list in a frame holds at most `HOME_LANE_MAX_COINS` (the schema's bound) and the frame at most `maxBytes`.
   const fits = (draft: Draft, kind: Item["kind"]) => draft[kind].length <= HOME_LANE_MAX_COINS && size(draft) <= maxBytes;
   for (const item of items) {
@@ -387,7 +833,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   }
   if (!body.whole && drafts.length === 1 && !items.length && !body.order) return [];
   if (size(drafts[0]!) > maxBytes) throw new RangeError("A Home lane frame exceeds 16 KiB.");
-  return drafts.map((draft, index) => encoder.encode(homeLaneEvent(json(draft, index, drafts.length))));
+  return drafts.map((draft, index) => frameOf(draft, index, drafts.length));
 }
 
 /** A lane as a tab holds it. */

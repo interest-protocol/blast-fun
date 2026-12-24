@@ -116,6 +116,7 @@ export const HOME_DEX_SIDES_PARAM = "dex_sides";
  * shipped rejects a field it does not know, so only a client that sends this receives it.
  */
 export const HOME_DEX_HOUR_PARAM = "dex_hour";
+export const HOME_LIVE_METRICS_PARAM = "live_metrics";
 /**
  * Opts a Discover read into `HomeCoin.trader_stats`. A tab loaded before the field shipped rejects
  * a field it does not know, so only a client that sends this receives it.
@@ -194,9 +195,14 @@ export const HOME_RECENT_BUY_MS = 30_000;
 /** A priced buy under this many dollars is too small to show on Home. */
 export const HOME_RECENT_BUY_MIN_USD = "0.1";
 
-/** Opt into confirmed buy details on the same Discover read. */
+/** Opt into a Trending row's figures: physical swap counts with their sides, the hour, live metrics, trader stats and a quiet coin's last trades. */
+export function withHomeRowDetails(path: string): string {
+  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1&${HOME_PAST_LINE_PARAM}=1&${HOME_CURVE_LIQUIDITY_PARAM}=1`;
+}
+
+/** Opt into a Trending row's figures and confirmed buy details on the Discover read. */
 export function withHomeDiscoverDetails(path: string): string {
-  return `${withHomeMarketDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
+  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
 }
 
 /**
@@ -523,12 +529,22 @@ export type HomeQuery = Readonly<{
   cursor: string | null;
   /** Also answer `ranked` (`ranked=1`). Only Blast mode Discover asks, so a client loaded before the field never receives it. */
   ranked?: boolean;
-  /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on `sort=relevant` only, so other orders keep one URL. */
+  /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on Trending's sorts only (`isTrendingSort`), so other orders keep one URL. */
   presales?: boolean;
+  /** 24h Trending with dex_swaps=1 can omit markets with a confirmed zero trade count. */
+  hideZeroTrades?: true;
+  /** Select launches and community markets before counting and paging. */
+  communityOnly?: true;
+  /** Rank markets over $1,000 in 24h volume by daily change before the volume tail. */
+  dailyGainers?: true;
+  /** Seat Trending's paid spots; only a list that shows the Boosted mark asks. */
+  promoted?: true;
+  minuteChange?: true;
+  /** Also read the price a 5m or 6h window opened at (`HOME_WINDOW_OPEN_PARAM`); the path carries it on those two only. */
+  windowOpen?: true;
 }>;
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
 export type HomeV1Query = HomeQuery & Readonly<{ window: HomeV1Window }>;
-
 
 export const HOME_DEFAULT_QUERY: HomeV1Query = Object.freeze({
   window: HOME_DEFAULT_WINDOW,
@@ -564,13 +580,24 @@ function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
     params.set("stage", query.stage);
   if (query.minParticipants !== undefined && query.minParticipants > 0)
     params.set("min_participants", String(query.minParticipants));
-  // Omit the default so older servers can still return their full span during rollout.
-  if (query.age !== undefined && query.age !== "all" && !(query.stage === "new" && query.age === HOME_NEW_DEFAULT_AGE))
+  if (query.age !== undefined && query.age !== "all")
     params.set("age", query.age);
   if (query.tradable) params.set("tradable", "1");
   if (query.knownDeployer) params.set("known_deployer", "1");
-  if (query.presales && (query.sort ?? HOME_DEFAULT_SORT) === "relevant")
+  setTrendingParams(params, query);
+}
+
+function setTrendingParams(params: URLSearchParams, query: Partial<HomeQuery>) {
+  if (query.presales && isTrendingSort(query.sort ?? HOME_DEFAULT_SORT))
     params.set(HOME_PRESALES_PARAM, "1");
+  if (query.communityOnly) params.set("community_only", "1");
+  if (query.promoted && query.sort === "trending") params.set(HOME_PROMOTED_PARAM, "1");
+  if (query.minuteChange && query.window === "1m") params.set("minute_change", "1");
+  if (query.windowOpen && (query.window === "5m" || query.window === "6h")) params.set(HOME_WINDOW_OPEN_PARAM, "1");
+  if (query.window === "24h" && query.stage === "all" && query.sort === "trending") {
+    if (query.dailyGainers) params.set("daily_gainers", "1");
+    if (query.hideZeroTrades) params.set("hide_zero_trades", "1");
+  }
 }
 
 /** The page, cursor and `ranked` flag, last in `socialHomePath`'s order. */

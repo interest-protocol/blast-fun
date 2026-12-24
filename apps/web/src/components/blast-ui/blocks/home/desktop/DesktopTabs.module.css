@@ -1,0 +1,117 @@
+.toolbar {
+  --toolbar-control-height: 2.5rem;
+}
+
+.toolbar > :global(.hm-srch.md) {
+  height: var(--toolbar-control-height);
+}
+
+.toolbar .actions > :global(.k-ib),
+.toolbar .actions > * > :global(.k-ib),
+.toolbar .actions > .slot {
+  width: var(--toolbar-control-height);
+  height: var(--toolbar-control-height);
+}
+
+[data-blast-ui] .toolbar .actions { padding-left: 0; }
+
+/* An empty Filters slot: room only, nothing to see or reach. */
+.slot { flex: 0 0 auto; }
+
+@media (pointer: coarse) {
+  .toolbar {
+    --toolbar-control-height: max(2.5rem, 44px);
+  }
+}
+
+/* Preserve the original wrap points for Search and the actions on Trending
+   and Posts. Only the toolbar reserves this space. Labels size to their text. */
+.tabs { flex: 0 1 32.5rem; min-width: 0; }
+.anchor { position: relative; }
+/*
+ * The Tabs popover's drag handle (`tb-h`) has no kit control, so it is drawn with IconButton;
+ * these put back the board's own look over the kit's circle. Delete them once the kit has it.
+ */
+.handle.handle.handle { position: static; border-radius: var(--rd-s, 0.375rem); color: var(--muted); }
+.handle.handle.handle::before { display: none; }
+.handle.handle.handle:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .handle.handle.handle:hover { color: var(--ink); background: var(--chip); }
+}
+
+/* The sortable row stays in the layout; only its feedback follows the pointer. */
+.row.row, .lifted.lifted { grid-template-columns: 2.5rem minmax(0, 1fr); user-select: none; }
+.row[data-drag-source] { opacity: 0; }
+.overlay:not([data-dnd-dragging]) { display: none; }
+.lifted.lifted {
+  height: 100%;
+  background: var(--raised);
+  box-shadow: 0 0 0 0.0625rem var(--board-tint-14),
+    0 0.75rem 1.5rem -0.5rem var(--board-shadow-80);
+}
+
+/* Start each flexible control at its minimum, so the toolbar wraps only when the
+   controls cannot fit. The sticky lane headers follow the measured toolbar height. */
+[data-blast-ui] .toolbar[data-personal] {
+  --tabs-min: 20rem;
+  --search-min: 9rem;
+  flex-wrap: wrap;
+  top: var(--shell-header-height, 4rem);
+}
+.toolbar[data-personal] .slot { display: none; }
+[data-blast-ui] .toolbar[data-personal] .tabs {
+  flex: 1.75 1 var(--tabs-min);
+  min-width: min(100%, var(--tabs-min));
+  max-width: 32.5rem;
+}
+[data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) {
+  flex: 1 1 var(--search-min);
+  min-width: var(--search-min);
+}
+@media (max-width: 1219px) {
+  [data-blast-ui] .toolbar[data-personal] { --tabs-min: 17.75rem; --search-min: 2.5rem; }
+}
+
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors: none) {
+  [data-blast-ui] .toolbar:global(.hm-lhd)::before {
+    background: var(--bg);
+    bottom: -.75rem;
+    mask-image: var(--home-toolbar-mask);
+  }
+}
+@media (min-width:761px) and (max-width:1000px) {
+  [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
+  [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}
+
+@media (min-width:761px) and (max-width:860px) {
+  [data-blast-ui] .toolbar:global(.hm-lhd), [data-blast-ui] .toolbar .actions { gap: .25rem; }
+  [data-blast-ui] .toolbar[data-personal] { --tabs-min: 15rem; }
+}
+
+[data-blast-ui] .toolbar:global(.hm-lhd) { gap:.5rem; justify-content:space-between; }
+[data-blast-ui] .toolbar[data-personal] .tabs,
+[data-blast-ui] .toolbar .tabs {
+  display:flex; flex:0 1 35%; gap:0; max-width:32.5rem; min-width:16rem;
+  background:var(--track); border-radius: var(--rd-toolbar); padding:var(--tab-inset); margin-right:auto;
+}
+[data-blast-ui] .toolbar .tabs [role="tab"] {
+  flex:1; min-width:0; height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); font-size:.8125rem; padding:0; border-radius: var(--rd-inset);
+}
+[data-blast-ui] .toolbar .tabs [aria-selected="true"] {
+  background:var(--ink-tint-10); box-shadow:inset 0 0 0 1px var(--ink-tint-10);
+}
+.toolbar .tabs [aria-selected="true"] span[aria-hidden="true"] { display:none; }
+[data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 1 20.7%; max-width:20rem; margin-left:auto; border-radius: var(--rd-toolbar); }
+.toolbar .slot { display:none; }
+@media (max-width:1219px) {
+  [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
+  [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}
+[data-blast-ui] .toolbar:global(.hm-lhd)::before {
+  inset-inline:calc(-1 * var(--home-gutter-left)) calc(-1 * var(--home-gutter-right));
+}
+
+[data-blast-ui] .toolbar .actions :global(.hm-view) { height:var(--toolbar-control-height); gap:0; }
+[data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); border-radius:var(--rd-inset); }
+[data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }

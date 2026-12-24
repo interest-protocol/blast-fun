@@ -38,7 +38,10 @@ function stalledReader() {
   const resume = Promise.withResolvers<void>();
   const database = (): ReadableDatabase => ({
     read: async (...query: Parameters<ReadableDatabase["read"]>) => {
-      const answer = await views().read(...query);
+      const answer = await views().read(...query).catch((error: unknown): never => {
+        answered.reject(error);
+        throw error;
+      });
       answered.resolve();
       await resume.promise;
       return answer;
@@ -79,14 +82,18 @@ test("a correction that a later transaction overtook is still newer than the lis
   const stalled = stalledReader();
   await setCentDecimals(6);
   const correction = await admin.connect();
-  await correction.query("BEGIN");
-  await correction.query("UPDATE blast_infra_fixture.listed_coins SET decimals = 2 WHERE symbol = 'CENT'");
-  // This one starts later and ends first: both answers below know the same last transaction.
-  await admin.query("UPDATE blast_infra_fixture.listed_coins SET name = 'Leaf 2' WHERE symbol = 'LEAF'");
-  const slowWriter = createListedCoins({ database: stalled.database, copy }).refresh();
-  await stalled.answered;
-  await correction.query("COMMIT");
-  correction.release();
+  let slowWriter: Promise<void>;
+  try {
+    await correction.query("BEGIN");
+    await correction.query("UPDATE blast_infra_fixture.listed_coins SET decimals = 2 WHERE symbol = 'CENT'");
+    // This one starts later and ends first: both answers below know the same last transaction.
+    await admin.query("UPDATE blast_infra_fixture.listed_coins SET name = 'Leaf 2' WHERE symbol = 'LEAF'");
+    slowWriter = createListedCoins({ database: stalled.database, copy }).refresh();
+    await stalled.answered;
+    await correction.query("COMMIT");
+  } finally {
+    correction.release();
+  }
 
   await createListedCoins({ database: views, copy }).refresh();
   clearCoinCatalog();

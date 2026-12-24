@@ -15,6 +15,7 @@ import {
   fixedExact,
   groupDigits,
   groupedExact,
+  MINUS,
   multiplyExact,
   numShortExact,
   pxNumExact,
@@ -25,9 +26,12 @@ import {
   type Exact,
 } from "./exact-amount.ts";
 
-/** `$` + en-US grouping with `digits` fraction digits: `$2,000`, `$1,200.00`. */
+export { MINUS };
+
+/** `$` + en-US grouping with `digits` fraction digits: `$2,000`, `$1,200.00`, `−$45`; never a minus on a zero. */
 export function usd(value: number, digits = 0): string {
-  return `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const text = Math.abs(Number(value)).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${value < 0 && /[1-9]/.test(text) ? MINUS : ""}$${text}`;
 }
 
 /** Dollars to the cent; a nonzero amount under a cent is `<$0.01`, never `$0.00`. */
@@ -66,7 +70,7 @@ export function servedText(dollars: string, atoms: Parameters<typeof servedUsd>[
 function readsAs(figure: string): number {
   if (figure.startsWith("<")) return 0;
   const unit = { K: 1e3, M: 1e6, B: 1e9 }[figure.slice(-1)] ?? 1;
-  return Math.round(Number(figure.replace(/[$,KMB]/g, "")) * unit * 100) / 100;
+  return Math.round(Number(figure.replace(MINUS, "-").replace(/[$,KMB]/g, "")) * unit * 100) / 100;
 }
 
 /** `dollars` rounded down to what `dollarsText` prints: to the cent under a dollar, else whole; a positive amount stays positive. */
@@ -95,6 +99,15 @@ export function shortDollars(value: number): string {
 }
 
 /**
+ * Dollars that must fit one line of a card, whatever their size: `dollarsText`, and from $100K the short form, `$112.85M`.
+ * A sum that is `atLeast` this much is rounded down.
+ */
+export function lineDollars(value: number, atLeast = false): string {
+  if (value < 100_000) return dollarsText(value);
+  return atLeast ? `$${shortFloor(value)}` : short(value);
+}
+
+/**
  * Compact coin amount for a narrow tile (the collapsed right column's coin strip):
  * `1.3M`, `18K`, `5K`, `5.4K`, `412`, `41.3`; `999,999` reads `1M`.
  */
@@ -112,7 +125,7 @@ function signed(value: number, format: (exact: Exact) => string): string {
   const exact = exactNumber(Math.abs(value));
   if (exact === null) return String(value);
   const text = format(exact);
-  return value < 0 && /[1-9]/.test(text) ? `-${text}` : text;
+  return value < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
 /** What a hidden amount reads (the privacy eye). */
@@ -138,7 +151,7 @@ export function px(value: number): string {
 /** A signed percentage with a true minus: `+2.41%`, `−1.86%`, `+412%`. */
 export function signPct(value: number): string {
   const abs = Math.abs(value);
-  return `${value >= 0 ? "+" : "−"}${trimZeros(abs.toFixed(abs >= 100 ? 0 : 2))}%`;
+  return `${value >= 0 ? "+" : MINUS}${trimZeros(abs.toFixed(abs >= 100 ? 0 : 2))}%`;
 }
 
 /** A fee in millionths of each trade as a percent, to two places without trailing zeros: 2,500 → `0.25%`, 10,000 → `1%`. */
@@ -155,7 +168,7 @@ export function multiple(value: number): string {
 export function signedUsd0(value: number): string {
   const whole = Math.round(value);
   if (whole === 0) return "$0";
-  return `${whole > 0 ? "+" : "−"}${usd0(Math.abs(whole))}`;
+  return `${whole > 0 ? "+" : MINUS}${usd0(Math.abs(whole))}`;
 }
 
 /** Time left (§0.2 `timeLeft`): `11d 0h` from a day, `6h 12m` from an hour, else `1m 16s`; `0m 0s` once passed. */
@@ -173,6 +186,16 @@ const VENUE_NAMES: Readonly<Record<string, string>> = {
   bluefin: "Bluefin",
   aftermath: "Aftermath",
 };
+
+/**
+ * The venues a graduated coin trades on: every known venue except the curve
+ * it came from. Beside `VENUE_NAMES` because that is the one list of venues
+ * we know; a caller that needs to find a venue by its displayed name reads
+ * this, rather than keeping a second list of its own.
+ */
+export const DEX_VENUES: readonly string[] = Object.freeze(
+  Object.keys(VENUE_NAMES).filter((venue) => venue !== "blast_curve"),
+);
 
 /** A known venue's display name (`Bonding curve`, `Cetus`, `Bluefin`, `Aftermath`), or null. */
 export function knownVenueName(venue: string): string | null {
@@ -230,9 +253,30 @@ export function ago(ms: number, nowMs: number): string {
   return days < 365 ? `${days}d` : `${Math.floor(days / 365)}y`;
 }
 
+/** How long ago, as every list says it: `now`, `6m ago`, `18h ago`, `2d ago`. */
+export function agoText(ms: number, nowMs: number): string {
+  const age = ago(ms, nowMs);
+  return age === "now" ? age : `${age} ago`;
+}
+
 /** An address shortened for a row: `0x1a2b…9f0e`, or with more of each end where there is room. */
 export function shortAddress(address: string, head = 6, tail = 4): string {
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
+}
+
+/**
+ * A coin type shortened for a row: the short package address, then the type. The module is left out only when it is
+ * the type's name in lower case (`::fluff::FLUFF` reads `::FLUFF`), so two coins in one package never read the same
+ * (`::alpha::TOKEN` beside `::beta::TOKEN`). Copy the full type elsewhere.
+ */
+export function shortCoinType(coinType: string): string {
+  const [address = coinType, module, ...rest] = coinType.split("::");
+  const head = address.length > 10 ? shortAddress(address) : address;
+  // A generic's own addresses shorten too (`MarketCoin<0x5d4b…a1c2::coin::COIN>`), so it stays a short line.
+  const name = rest.join("::").replace(/(?<![\w])0x[0-9a-fA-F]{11,}(?=::)/g, (inner) => shortAddress(inner));
+  if (module === undefined) return head;
+  if (name === "") return `${head}::${module}`;
+  return module === name.toLowerCase() ? `${head}::${name}` : `${head}::${module}::${name}`;
 }
 
 const RAW_ADDRESS = /^0x[0-9a-fA-F]{10,}$/;
@@ -255,6 +299,27 @@ function plural(count: number, one: string, many: string): string {
 /** A count with its noun, grouped: `1 coin`, `1,204 coins`. */
 export function countWords(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${plural(count, one, many)}`;
+}
+
+/** Who did it, the first by name: "Mira", "Mira, Cussy", "Mira +2". */
+export function namesText(people: readonly Readonly<{ name: string }>[]): string {
+  const [first, second] = people;
+  if (!first) return "";
+  if (people.length > 2) return `${first.name} +${people.length - 1}`;
+  return second ? `${first.name}, ${second.name}` : first.name;
+}
+
+/**
+ * What trades came to, as `write` says dollars. With one that has no price, or more to come (`open`), it is at least
+ * that: rounded down, "$84+", or `NO_VALUE` while that is under a cent. A `write` that shortens rounds down on `atLeast`.
+ */
+export function sumDollars(
+  trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number, atLeast?: boolean) => string, open = false,
+): string {
+  const known = trades.filter(({ usd }) => usd !== null);
+  const total = known.reduce((sum, { usd }) => sum + Number(usd), 0);
+  if (!open && known.length === trades.length) return write(total);
+  return total < 0.01 ? NO_VALUE : `${write(flooredDollars(total), true)}+`;
 }
 
 /** An editable figure as the prototype shows it in a field: en-US grouping, at most two decimals (`fmtNum`). */
@@ -344,10 +409,8 @@ export function tapeAgo(ms: number): string {
  * Returns the figure without its `$`, as the reference's helper does.
  */
 export function shortFloor(value: number): string {
-  if (value >= 1e6) return `${trimZeros((Math.floor(value / 1e4) / 100).toFixed(2))}M`;
-  if (value >= 1e5) return `${Math.floor(value / 1e3)}K`;
-  if (value >= 1e3) return `${trimZeros((Math.floor(value / 100) / 10).toFixed(1))}K`;
-  return Math.floor(value).toLocaleString("en-US");
+  const exact = exactNumber(value);
+  return exact === null ? String(value) : shortFloorExact(exact);
 }
 
 /**
@@ -375,7 +438,7 @@ export function bxUsd(value: number): string {
 
 /** `bxSigned`: a signed `bxUsd` with a true minus — `+$84`, `−$12.40`. */
 export function bxSigned(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${bxUsd(Math.abs(value))}`;
+  return `${value >= 0 ? "+" : MINUS}${bxUsd(Math.abs(value))}`;
 }
 
 /**
@@ -449,6 +512,27 @@ export function localTime(ms: number, timeZone?: string): string {
 /** `localAt` (`tlAt`): `Oct 14, 19:14`. */
 export function localAt(ms: number): string {
   return `${localDay(ms)}, ${localTime(ms)}`;
+}
+
+/** Under this long, a range over New Year is clear without its years. */
+const CLEAR_WITHOUT_YEARS_MS = 300 * 86_400_000;
+
+/** Two moments as one range. Browsers part the ends with different spaces, which here are plain ones. */
+function rangeText(fromMs: number, toMs: number, options: Intl.DateTimeFormatOptions): string {
+  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...options });
+  const yearOf = (ms: number) => new Date(ms).toLocaleDateString("en-US", { year: "numeric", timeZone: options.timeZone });
+  if (toMs - fromMs < CLEAR_WITHOUT_YEARS_MS && yearOf(fromMs) !== yearOf(toMs)) return `${format.format(fromMs)} – ${format.format(toMs)}`;
+  return format.formatRange(fromMs, toMs).replace(/\s/gu, " ");
+}
+
+/** The days from one moment to another: `Oct 14`, `Oct 14 – 19`, `Dec 28 – Jan 2`. In the reader's zone, or in `timeZone` when one is given. */
+export function localDays(fromMs: number, toMs: number, timeZone?: string): string {
+  return rangeText(fromMs, toMs, { timeZone });
+}
+
+/** `localDays` to the minute: `Oct 14, 19:14 – Oct 19, 08:02`, or `Oct 14, 19:14 – 21:30` within a day. */
+export function localSpan(fromMs: number, toMs: number): string {
+  return rangeText(fromMs, toMs, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** `localFull` (`tlFull`): what a tooltip says — local first, UTC appended, `Oct 14, 19:14 · 18:14 UTC`. */

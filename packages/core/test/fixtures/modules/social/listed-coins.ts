@@ -24,26 +24,26 @@ const PLAIN = {
 type Entry = Partial<ListedCoinRow> & Pick<ListedCoinRow, "coin_type" | "symbol" | "name">;
 
 const ENTRIES: readonly Entry[] = [
-  { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", site_icon_url: "/blast-ui/coins/sui.svg", raise_order: 0, wallet_order: 0, price_source: "pyth", pools: [inUsdc(cetus("a1")), inUsdc(bluefin("a2"), "tape")] },
-  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", metadata_id: id("92"), raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
+  { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", site_icon_url: "/blast-ui/coins/sui.svg", metadata_id: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3", raise_order: 0, wallet_order: 0, price_source: "pyth", pools: [inUsdc(cetus("a1")), inUsdc(bluefin("a2"), "tape")] },
+  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", site_icon_url: "/blast-ui/coins/usdc.svg", metadata_id: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6", raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
   /** A second dollar coin a creator may raise in. */
   { coin_type: `${coin("d1")}::buck::BUCK`, symbol: "BUCK", name: "Buck", decimals: 6, category: "Stablecoin", raise_order: 2, wallet_order: 2, usd_stable: true, price_source: "pyth" },
-  /** Six decimals, two pools, holders not counted. */
-  { coin_type: `${coin("b1")}::brook::BROOK`, symbol: "BROOK", name: "Brook", decimals: 6, raise_order: 4, price_source: "pyth", holders_tracked: false, pools: [inSui(cetus("a3")), inSui(cetus("a4"), "tape")] },
+  /** Six decimals, two pools, holders not counted. This site draws it with a picture of its own. */
+  { coin_type: `${coin("b1")}::brook::BROOK`, symbol: "BROOK", name: "Brook", decimals: 6, site_icon_url: "/blast-ui/coins/wal.webp", raise_order: 4, price_source: "pyth", holders_tracked: false, pools: [inSui(cetus("a3")), inSui(cetus("a4"), "tape")] },
   /** Priced in USDC, not in SUI. Its address is found by its first digits. */
   { coin_type: `0xfeed0bb2${"0".repeat(56)}::vaultbtc::VAULTBTC`, symbol: "vaultBTC", name: "Vault BTC", decimals: 8, category: "Bitcoin", raise_order: 5, price_source: "pyth", holders_tracked: false, tracking_started_at_ms: 1_796_500_000_000, pools: [inUsdc(bluefin("a5"))] },
   /** Counted from its own start. */
   { coin_type: `${coin("c1")}::bell::BELL`, symbol: "BELL", name: "Bell", verified_community: true, price_source: "pool", tracking_started_at_ms: 1_797_000_000_000, pools: [inSui(cetus("a6")), inSui(cetus("a7"), "tape")] },
   /** Its community published a post-quantum proof. */
-  { coin_type: `${coin("c2")}::meow::MEOW`, symbol: "MEOW", name: "Meow Cat", decimals: 6, verified_community: true, post_quantum: "MeowProof111", price_source: "pool", holders_tracked: false, tracking_started_at_ms: 1_797_100_000_000, pools: [inSui(cetus("a8"))] },
+  { coin_type: `${coin("c2")}::meow::MEOW`, symbol: "MEOW", name: "Meow Cat", decimals: 6, verified_community: true, post_quantum: "MeowProof11111111111111111111111111111111111", price_source: "pool", holders_tracked: false, tracking_started_at_ms: 1_797_100_000_000, pools: [inSui(cetus("a8"))] },
   /** Listed, with no tracked pool. */
   { coin_type: `${coin("c3")}::harbor::HARBOR`, symbol: "HARBOR", name: "Harbor Token" },
   { coin_type: `${coin("d2")}::tethered::TETHERED`, symbol: "suiTETHER", name: "Tethered", decimals: 6, category: "Stablecoin", usd_stable: true, price_source: "pyth" },
   { coin_type: `${coin("c4")}::leaf::LEAF`, symbol: "LEAF", name: "Leaf", category: "Community", raise_order: 7, price_source: "pool", holders_tracked: false, pools: [inSui(cetus("a9"))] },
   /** Two decimals: the coin that finds a rounding mistake. */
   { coin_type: `${coin("c5")}::cent::CENT`, symbol: "CENT", name: "Cent", decimals: 2, category: "Community", raise_order: 8, price_source: "pool", holders_tracked: false, pools: [inSui(cetus("aa"))] },
-  /** Launched on the first Blast. */
-  { coin_type: `${coin("e1")}::oldie::OLDIE`, symbol: "OLDIE", name: "Oldie", kind: "blast_v1", category: "Legacy", dev: id("f1"), verified_team: true, raise_order: 9, price_source: "pool", pools: [inSui(bluefin("ab")), inSui(cetus("ac"), "tape")] },
+  /** Launched on the first Blast. Its picture is a file of this site. */
+  { coin_type: `${coin("e1")}::oldie::OLDIE`, symbol: "OLDIE", name: "Oldie", icon_url: "/blast-ui/coins/v1-manifest.jpg", kind: "blast_v1", category: "Legacy", dev: id("f1"), verified_team: true, raise_order: 9, price_source: "pool", pools: [inSui(bluefin("ab")), inSui(cetus("ac"), "tape")] },
   { coin_type: `${coin("e2")}::visor::VISOR`, symbol: "Visor", name: "Blast Visor", kind: "blast_v1", category: "Legacy", dev: id("f2"), verified_team: true, price_source: "pool", pools: [inSui(cetus("ad"))] },
   /** Its name on chain is another one. */
   { coin_type: `${coin("c6")}::solo::SOLO`, symbol: "SOLO", name: "Just One Coin", chain_name: "JustOneCoin", decimals: 6, category: "Community", verified_community: true, raise_order: 10, price_source: "pool", pools: [inSui(cetus("ae"))] },

@@ -22,39 +22,42 @@ const page = (signedIn: boolean, detail = KSTL) => {
   return html;
 };
 
-test("traded presales show a shortened address beside the creator", () => {
+test("a traded presale's header matches a coin page: recent coins as tabs, a shortened address, the named dev last", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const doc = JSDOM.fragment(page(false));
-  const tag = doc.querySelector("[data-coin-identity] [data-coin-type-tag]");
-  assert.match(tag?.previousElementSibling?.textContent ?? "", /^Created by/);
-  assert.equal(tag?.querySelector("code")?.textContent, "0x7a3f…c91e");
-  assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
+  const header = doc.querySelector("[data-coin-chart-header]");
+  assert.match(header?.textContent ?? "", /Coin 0x7a3f…::KSTLPromoteDev Luca Romano/);
+  assert.equal(header?.querySelector("[data-recent-coins]")?.getAttribute("data-recent-coins"), "tabs");
+  assert.ok(header?.querySelector('.creator button[aria-label^="Dev Luca Romano"]'), "the class the header needs to show the name");
+  assert.ok(header?.querySelector('[aria-label$="Copy full coin address"]'));
+  assert.equal(header?.querySelector('[aria-label="Price currency"]'), null, "a row only the wait shows moves the chart up when the price lands");
 });
 
 for (const signedIn of [true, false]) {
-  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one trade bar (Sell beside Buy, the Mobile board) even without a market price`, () => {
+  test(`a ${signedIn ? "signed-in reader" : "visitor"} has one shared trade placement even without a market price`, () => {
     const html = page(signedIn, { ...KSTL, presale: { ...KSTL.presale, price_usd: null, multiple: null } });
-    const bar = html.match(/<div class="m-commitbar onSale trading-entry" data-coin-trade-dock="">(.*?)<\/div>/)?.[1] ?? "";
-    assert.deepEqual([...bar.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]), ["Sell", "Buy KSTL"]);
-    assert.equal((html.match(/class="m-commitbar onSale trading-entry"/g) ?? []).length, 1);
-    assert.doesNotMatch(html, /data-side="buy"|data-side="sell"/);
+    const doc = JSDOM.fragment(html);
+    assert.equal(doc.querySelectorAll("#coin-trade").length, 1);
+    assert.ok(doc.querySelector('#coin-trade [aria-label="Trade"]'));
+    assert.doesNotMatch(html, /m-commitbar|trading-entry/);
   });
 }
 
 test("the trade bar follows the app's supported venues", () => {
-  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), />Buy KSTL<\/button>/);
-  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), />Buy KSTL<\/button>|trading-entry/);
+  for (const venue of ["cetus", "bluefin", "aftermath"]) assert.match(page(false, { ...KSTL, presale: { ...KSTL.presale, venue } }), /id="coin-trade"/);
+  assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), /id="coin-trade"|trading-entry/);
 });
 
-test("R3-34-AC-6: the open bar names its target and commitment action; pending and ended bars retain their actions", () => {
+test("R3-34-AC-6: the open bar names its target and commitment action; an upcoming or ended sale has no bar", () => {
   const html = (key: string) => classes(renderToStaticMarkup(
     <SocialViewerProvider callsign="kaimoreno" signedIn>
-      <SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
+      <SaleView commit={{ open: () => undefined }} detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
     </SocialViewerProvider>,
   ));
-  assert.match(html("mrdn"), /<div class="m-commitbar onSale"><span class="t"><b class="num">73.68% of target<\/b><span>Closes in 6h 12m<\/span><\/span><button class="btn btn-primary" disabled="" type="button">Commit USDC<\/button><\/div>/);
-  const upcoming = html("sabl").match(/<div class="m-commitbar onSale">.*?<\/div>/)?.[0] ?? "";
-  assert.match(upcoming, /Opens in 11d 0h/);
-  assert.match(upcoming, /<time[^>]+>14 Oct ’26<\/time>/);
-  assert.match(upcoming, /<button aria-pressed="false"[^>]*>.*?Notify me<\/button>/);
-  for (const key of ["cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
+  const bar = JSDOM.fragment(html("mrdn")).querySelector("div.m-commitbar.onSale");
+  assert.equal(bar?.querySelector(".t b.num")?.textContent, "73.68% of target");
+  assert.equal(bar?.querySelector(".t span")?.textContent, "Closes in 6h 12m");
+  assert.equal(bar?.querySelector('button.k-btn.pri[type="button"]:enabled')?.textContent, "Commit USDC");
+  for (const key of ["sabl", "cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
 });

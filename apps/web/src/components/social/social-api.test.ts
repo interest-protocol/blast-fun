@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { exactSocialResponse, parseSocialResponse } from "./social-api.ts";
 

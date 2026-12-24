@@ -1,3 +1,5 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import {
@@ -42,10 +44,21 @@ export type ActionController<Input> = Readonly<{
   onInvalidate(listener: (keys: readonly string[], checkpoint: number | null) => void): () => void;
 }>;
 
-export type CaptureConfirmation = (signer: LaunchpadSigner) => ((confirmation: Readonly<{
+type ActionReceipt = Readonly<{
   digest: string;
+  status: "confirmed" | "pending" | "failed";
   explorerUrl: string | null;
-}>) => void) | undefined;
+}>;
+
+export type CaptureReceipt = (signer: LaunchpadSigner) => ((receipt: ActionReceipt) => void) | undefined;
+
+function showReceipt(notify: ReturnType<CaptureReceipt>, receipt: ActionReceipt) {
+  try {
+    notify?.(receipt);
+  } catch {
+    // Confirmation and invalidations still run if feedback fails.
+  }
+}
 
 function summary(signer: LaunchpadSigner | null): SignerSummary | null {
   return signer && { kind: signer.kind, address: signer.address, chain: signer.chain };
@@ -59,15 +72,17 @@ function summary(signer: LaunchpadSigner | null): SignerSummary | null {
  */
 export function createActionController<Input, Fresh>({
   adapter,
+  canSubmit,
   chain,
   signers,
   input,
   newReviewId = () => crypto.randomUUID(),
   onSigned,
-  captureConfirmation,
+  captureReceipt,
   restart,
 }: Readonly<{
   adapter: LaunchpadActionAdapter<Input, Fresh>;
+  canSubmit?: () => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   input: Input;
@@ -79,8 +94,8 @@ export function createActionController<Input, Fresh>({
    * a throw is ignored, so it never delays or changes the submission.
    */
   onSigned?: (signed: Readonly<{ digest: string; input: Input }>) => void;
-  /** Captures feedback at signing, so confirmation can notify after a view unsubscribes. */
-  captureConfirmation?: CaptureConfirmation;
+  /** Captures feedback at signing, so a receipt can appear after a view unsubscribes. */
+  captureReceipt?: CaptureReceipt;
   /**
    * Optional: the input a new action starts from once an action succeeds, so
    * a finished amount is never left in the box or typed into again. Without it
@@ -88,11 +103,12 @@ export function createActionController<Input, Fresh>({
    */
   restart?: (input: Input) => Input;
 }>): ActionController<Input> {
+  const account = accountSwitchSignal;
   let state = initialActionState(input);
   let signer: LaunchpadSigner | null = null;
   let connectedForAttempt: number | null = null;
   let deployment: BlastDeployment | null = null;
-  let notifyConfirmation: ReturnType<CaptureConfirmation>;
+  let notifyReceipt: ReturnType<CaptureReceipt>;
   // The evidence the last ready review's transaction must show to succeed.
   let completion: CompletionExpectation = adapter.completion;
   const listeners = new Set<() => void>();
@@ -126,7 +142,7 @@ export function createActionController<Input, Fresh>({
     }
   }
 
-  async function preflight(current: ActionState<Input>) {
+  async function preflight(current: Extract<ActionState<Input>, { phase: "preflighting" }>) {
     // A wallet connection may resolve before React publishes the bridge's current
     // account. Its return value is valid for this first, unsigned review only.
     if (connectedForAttempt !== current.attempt) signer = signers.current();
@@ -141,6 +157,14 @@ export function createActionController<Input, Fresh>({
         },
       });
       return;
+    }
+    // Reprice and simulate after the optional pause. A preview alone never starts a countdown.
+    if (current.purpose !== "review") {
+      const permission = beforeTransaction("Transaction", account);
+      if (permission !== true && !await permission) {
+        dispatch({ type: "delay-cancelled", attempt: current.attempt });
+        return;
+      }
     }
     const result = await runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() });
     if (result.outcome.status === "ready") {
@@ -162,11 +186,12 @@ export function createActionController<Input, Fresh>({
       return;
     }
     try {
-      notifyConfirmation = captureConfirmation?.(signer);
+      notifyReceipt = captureReceipt?.(signer);
     } catch {
-      notifyConfirmation = undefined;
+      notifyReceipt = undefined;
     }
     const result = await signAndSubmitOnce({
+      canSubmit: () => !account.aborted && canSubmit?.() !== false,
       client: chain.client,
       signer,
       review,
@@ -188,7 +213,8 @@ export function createActionController<Input, Fresh>({
       case "submitted":
         return dispatch({ type: "submitted", attempt, digest: result.digest });
       case "unknown":
-        return dispatch({ type: "submission-unknown", attempt, digest: result.digest, message: result.message });
+        dispatch({ type: "submission-unknown", attempt, digest: result.digest, message: result.message });
+        return showReceipt(notifyReceipt, { digest: result.digest, status: "pending", explorerUrl: null });
     }
   }
 
@@ -202,17 +228,14 @@ export function createActionController<Input, Fresh>({
           reason: "confirmation-pending",
           message: `Blast lost the deployment for transaction ${current.digest}. Check it on Sui before signing again.`,
         };
-    const notify = notifyConfirmation;
-    if (outcome.status !== "pending") notifyConfirmation = undefined;
+    const notify = notifyReceipt;
+    if (outcome.status !== "pending") notifyReceipt = undefined;
     dispatch({ type: "reconciled", attempt: current.attempt, outcome });
-    if (outcome.status === "succeeded") {
-      try {
-        notify?.({ digest: current.digest, explorerUrl: outcome.explorerUrl });
-      } catch {
-        // Feedback is independent of a confirmed action and its invalidations.
-      }
+    if (outcome.status === "pending") {
+      showReceipt(notify, { digest: current.digest, status: "pending", explorerUrl: null });
+      return;
     }
-    if (outcome.status === "pending") return;
+    showReceipt(notify, { digest: current.digest, status: outcome.status === "succeeded" ? "confirmed" : "failed", explorerUrl: outcome.explorerUrl });
     const keys = adapter.affectedReads(current.input);
     const checkpoint = outcome.status === "succeeded" ? outcome.checkpoint : null;
     for (const listener of invalidationListeners) listener(keys, checkpoint);

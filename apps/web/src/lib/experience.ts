@@ -4,3 +4,4 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export function isBlastExperienceEnabled(environment: Environment = process.env): boolean {
   return environment.BLAST_EXPERIENCE_ENABLED === "true";
 }
+

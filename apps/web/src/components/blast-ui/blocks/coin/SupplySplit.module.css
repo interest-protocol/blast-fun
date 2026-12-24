@@ -1,0 +1,24 @@
+.split {
+  display: block;
+  inline-size: 100%;
+  block-size: .75rem;
+  border-radius: var(--rd-s);
+  overflow: hidden;
+  background: var(--track);
+}
+
+/* The gap between two parts is the page showing through, at one width whatever the bar's. */
+.split .part { fill: currentColor; stroke: var(--bg); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+
+.key { display: flex; flex: none; inline-size: .75rem; block-size: .75rem; border-radius: var(--rd-xs); overflow: hidden; }
+.key .part { flex: 1; background: currentColor; }
+
+.part[data-tone="1"] { color: var(--series-1); }
+.part[data-tone="2"] { color: var(--series-2); }
+.part[data-tone="3"] { color: var(--series-3); }
+.part[data-tone="4"] { color: var(--series-4); }
+.part[data-tone="rest"] { color: var(--muted); }
+/* Quieter the less they say about one owner. */
+.part[data-tone="service"] { color: var(--ink-tint-2); }
+.part[data-tone="other"] { color: var(--ink-tint-3); }
+.part[data-tone="none"] { color: var(--hair-2); }

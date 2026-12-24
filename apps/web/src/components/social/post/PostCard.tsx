@@ -1,13 +1,16 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { PositionWell, type ThesisStat } from "#web/components/blast-ui/blocks/coin/PositionWell.tsx";
+import { ThesisPost, ThesisTag, type ThesisAction } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { ThesisActions, ThesisProof } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
@@ -15,94 +18,22 @@ import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
 import { encodeTradeAction } from "../coins/swap-model";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { heldTargetOfItem, useHeldBlast } from "../commit/use-held-blast";
-import { ActTicketIcon, BoltIcon, BuyIcon, DownloadIcon, PeopleIcon, SellIcon, TargetIcon, TrendIcon, VerifiedBadge } from "../feed-ui/FeedIcons";
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { useSocialViewer } from "../SignInGate";
 import { useBoundaryClock } from "../use-boundary-clock";
-import { CallCard } from "./CallCard";
 import { useCoinMoves } from "./coin-moves";
 import { Facepile } from "./Facepile";
 import { ago, fullDate } from "./post-format";
-import { canAddWhy, phoneThroughLine, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
+import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
-import { OwnProfileActivity } from "./own-profile-activity";
-import { Avatar, PresaleMark, WalletAvatar } from "./PostMedia";
-import { PostMenu } from "./PostMenu";
+import { ProfileActivity } from "./own-profile-activity";
+import { PresaleMark, WalletAvatar } from "./PostMedia";
+import { usePostActions } from "./use-post-actions";
 import { RocketButton } from "./RocketButton";
 import { WhyComposer } from "./WhyComposer";
-
-const CHIPS: Readonly<Record<PostChip, { label: string; icon: ReactNode }>> = {
-  blast: { label: "Blast", icon: <ActTicketIcon /> },
-  claim: { label: "Claim", icon: <DownloadIcon /> },
-  call: { label: "Call", icon: <TargetIcon /> },
-  buy: { label: "Buy", icon: <BuyIcon /> },
-  sell: { label: "Sell", icon: <SellIcon /> },
-};
-
-/** A presale chip (`.tchip`): its mark and symbol, opening the sale (its page until the sale dialog exists). */
-function PresaleChip({ presale, detail = false }: Readonly<{ presale: NonNullable<FeedItem["presale"]>; detail?: boolean }>) {
-  const overlays = useFeedOverlays();
-  return (
-    <Link
-      className={styles.tchip}
-      href={presaleHref(presale.presale_id)}
-      onClick={(event) => {
-        if (!overlays.mounted.sale) return;
-        event.preventDefault();
-        overlays.openSale(presale.presale_id);
-      }}
-
-    >
-      <PresaleMark coinType={presale.coin_type} presaleId={presale.presale_id} size={20} src={presale.icon_url} />
-      {detail ? <span className="ticker">{presale.symbol}</span> : presale.symbol}
-      {presale.verified_team ? <CoinVerifiedMark size="sm" /> : null}
-    </Link>
-  );
-}
-
-function NewsBody({ body }: Readonly<{ body: Extract<PostBody, { kind: "news" }> }>) {
-  const { headline, sub, closesAtMs } = body;
-  const closing = closesAtMs === undefined
-    ? null
-    : <>Closes <DateStamp at={closesAtMs} label="presale closing time" />.</>;
-  return (
-    <>
-      <p className={styles.headline}>{headline}</p>
-      {sub || closing ? <p className={styles.sub}>{sub}{sub && closing ? " " : null}{closing}</p> : null}
-    </>
-  );
-}
-
-function Body({ body, detail = false }: Readonly<{ body: PostBody; detail?: boolean }>) {
-  if (body.kind === "news") return <NewsBody body={body} />;
-  const chip = CHIPS[body.chip];
-  return (
-    <div className={styles.actLine}>
-      <div className={styles.actSummary}>
-        <span className={styles.act}>
-          {chip.icon}
-          {chip.label}
-        </span>
-        {body.amount ? <span className={styles.actAmt} role="region" aria-label="Transaction amount" tabIndex={0}>{body.amount}</span> : null}
-      </div>
-      {body.presale ? <PresaleChip detail={detail} presale={body.presale} /> : null}
-      {body.tail ? (
-        <span className={styles.actAt}>
-          {body.tail}
-          {body.now ? (
-            <>
-              {" · now "}
-              <span className={clsx(styles.actNow, body.now.up ? styles.up : styles.down)}>{body.now.text}</span>
-            </>
-          ) : null}
-        </span>
-      ) : null}
-      {body.tag === "big-buy" ? <span className={styles.tag}>Big buy</span> : null}
-    </div>
-  );
-}
 
 /**
  * The call to action (§3.6): "Blast" opens the commit dialog, "View
@@ -112,15 +43,9 @@ function Body({ body, detail = false }: Readonly<{ body: PostBody; detail?: bool
  * `FEEL-LAYER.md` §2): a press arms at 220 ms, the amount climbs
  * $50 → $100 → $500 → $1,000 every 650 ms but never past the viewer's USDC,
  * a 40 px drag, Escape or a `pointercancel` calls it off, and the release
- * commits that amount with no dialog while a pink ball flies into the sale's
- * raise bar. A quick tap is unchanged: it opens the dialog. It is
+ * commits that amount with no dialog. A quick tap is unchanged: it opens the dialog. It is
  * `useHeldBlast` (R3-13): the Feel layer's charge, and the one commit module's
  * quote, refusals and write, crediting this post as the source.
- *
- * The ball lands on whatever bar the page already draws for this sale
- * (`[data-bar="<presale id>"]`: the right column's "Fastest filling" rows,
- * Today on Blast). Without one there is no flight and the commit goes at
- * once, which is the reference's own fallback.
  *
  * A sale scheduled to open later charges from its start (#588): the card's
  * clock (`nowMs`) moves on once the start passes (`useBoundaryClock`).
@@ -139,24 +64,23 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
   const held = useHeldBlast(target);
   if (!mounted) {
     return (
-      <Link className={clsx(actionClasses.outline, styles.cta)} href={presaleHref(presaleId)}>
-        {cta.label}
-      </Link>
+      <KitButtonLink className={styles.cta} href={presaleHref(presaleId)} intent>{cta.label}</KitButtonLink>
     );
   }
   // The charge's level is a custom property: it reaches the button's glow through this box, which draws nothing itself.
   return (
     <span className={styles.charge} style={held.style}>
-      <Button
+      <KitButton
         aria-busy={held.blasting || undefined}
         aria-haspopup="dialog"
         aria-label={held.ariaLabel}
         className={clsx(styles.cta, held.className)}
+        data-trade-coin={presaleId}
         onClick={() => (cta.kind === "commit" ? overlays.openCommit(item) : overlays.openSale(presaleId))}
         {...held.holdProps}
       >
         {held.label(cta.label)}
-      </Button>
+      </KitButton>
     </span>
   );
 }
@@ -188,10 +112,75 @@ function BuyCta({ cta }: Readonly<{ cta: Extract<PostCta, { kind: "buy" }> }>) {
     overlays.openSale(cta.presale.presale_id);
   };
   return (
-    <Button aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()}>
+    <KitButton aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()}>
       {cta.label}
-    </Button>
+    </KitButton>
   );
+}
+
+const VERBS: Readonly<Record<PostChip, string>> = { blast: "Blasted", claim: "Claimed", call: "Called", buy: "Bought", sell: "Sold" };
+
+/** What the author did, as every thesis says it: "Bought $170", green a buy, red a sell. */
+function actionOf(body: PostBody): ThesisAction {
+  if (body.kind === "news") return { text: body.headline };
+  const amount = body.amount ?? (body.presale ? `$${body.presale.symbol}` : null);
+  const verb = VERBS[body.chip];
+  const tone = body.chip === "sell" ? "down" : body.chip === "buy" || body.chip === "blast" ? "up" : "";
+  return { text: amount ? `${verb} ${amount}` : verb, tone };
+}
+
+/** A call's price now and result, or the trade's price and the move since; none when nothing is known yet. */
+function wellStats(post: PostView): ThesisStat[] {
+  if (post.call) return [{ label: "Now", value: post.call.price }, { label: "Since", value: post.call.result, tone: post.call.up ? "up" : "down" }];
+  const body = post.body;
+  if (body.kind !== "action") return [];
+  const at = body.tail ? body.tail.replace(/^at\s+/, "") : null;
+  if (!at && !body.now) return [];
+  return [{ label: "At", value: at }, { label: "Since", value: body.now?.text ?? null, tone: body.now ? (body.now.up ? "up" : "down") : "flat" }];
+}
+
+/** The coin behind the thesis, in the one well: the trade's price and the move since, or a call's price now and result. */
+function wellOf(post: PostView): ReactNode {
+  const body = post.body;
+  const presale = post.call?.presale ?? (body.kind === "action" ? body.presale : null);
+  if (!presale) return null;
+  const stats = wellStats(post);
+  return (
+    <PositionWell compact href={presaleHref(presale.presale_id)} label={[`$${presale.symbol}`, presale.name].join(", ")}
+      position={{
+        mark: <PresaleMark coinType={presale.coin_type} presaleId={presale.presale_id} size={34} src={presale.icon_url} />,
+        title: <span className="ticker">{`$${presale.symbol}`}</span>,
+        sub: presale.name,
+        stats,
+      }} />
+  );
+}
+
+/** The profile already names its author and holds the account Follow action. */
+function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
+  const coin = post.header.kind === "account" && post.header.callsign === callsign ? item.presale : null;
+  if (!coin) return {
+    avatar: <Lead post={post} />,
+    author: <Author post={post} />,
+    verified: verifiedOf(post),
+    end: post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined,
+    well: wellOf(post),
+  };
+  const href = presaleHref(coin.presale_id);
+  return {
+    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} size={34} src={coin.icon_url} /></Link>,
+    author: <Link href={href}>{coin.name} · {"$"}{coin.symbol}</Link>,
+    verified: coin.verified_team === true,
+    well: profileStats(post),
+  };
+}
+
+function profileStats(post: PostView): ReactNode {
+  const stats = wellStats(post);
+  if (!stats.length) return null;
+  return <div className={styles.profileStats}>
+    {stats.map(({ label, value, tone }) => <span key={label}>{value != null && <>{label} <b data-tone={tone}>{value}</b></>}</span>)}
+  </div>;
 }
 
 function Lead({ post }: Readonly<{ post: PostView }>) {
@@ -199,14 +188,14 @@ function Lead({ post }: Readonly<{ post: PostView }>) {
   if (lead.kind === "account") {
     return (
       <Link aria-label={lead.name} className={styles.lead} href={lead.path}>
-        <Avatar callsign={lead.callsign} src={lead.avatarUrl} />
+        <AvatarBall decorative name={lead.name} src={lead.avatarUrl} toneKey={lead.callsign} />
       </Link>
     );
   }
   if (lead.kind === "presale") {
     return (
-      <Link aria-label={lead.presale.name} className={clsx(styles.lead, styles.leadMark)} href={presaleHref(lead.presale.presale_id)}>
-        <PresaleMark badge coinType={lead.presale.coin_type} presaleId={lead.presale.presale_id} src={lead.presale.icon_url} />
+      <Link aria-label={lead.presale.name} className={styles.lead} href={presaleHref(lead.presale.presale_id)}>
+        <PresaleMark badge coinType={lead.presale.coin_type} presaleId={lead.presale.presale_id} size={34} src={lead.presale.icon_url} />
       </Link>
     );
   }
@@ -223,7 +212,8 @@ function Time({ post, nowMs }: Readonly<{ post: PostView; nowMs: number }>) {
   const title = hydrated ? fullDate(post.occurredAtMs) : `${fullDate(post.occurredAtMs, "UTC")} UTC`;
   const text = ago(post.occurredAtMs, nowMs);
   const dateTime = new Date(post.occurredAtMs).toISOString();
-  if (!post.txUrl) {
+  const txUrl = useExplorerUrl("tx", post.txDigest);
+  if (!txUrl) {
     return (
       <time dateTime={dateTime} title={title}>
         {text}
@@ -231,62 +221,33 @@ function Time({ post, nowMs }: Readonly<{ post: PostView; nowMs: number }>) {
     );
   }
   return (
-    <a href={post.txUrl} rel="noopener noreferrer" target="_blank" title={title}>
+    <a href={txUrl} rel="noopener noreferrer" target="_blank" title={title}>
       <time dateTime={dateTime}>{text}</time>
       <span className={styles.srOnly}> (transaction on the explorer, opens in a new tab)</span>
     </a>
   );
 }
 
-
-
-function Header({ post, nowMs, labelId }: Readonly<{ post: PostView; nowMs: number; labelId: string }>) {
-  const ownProfileActivity = useContext(OwnProfileActivity);
+/** Who wrote it: an account's name (its profile), a presale's name (its sale), or a wallet. */
+function Author({ post }: Readonly<{ post: PostView }>) {
   const header = post.header;
-  if (header.kind === "account") {
-    return (
-      <>
-        <Link className={styles.name} href={header.path} id={labelId}>
-          <span className="nm">{header.name}</span>
-          {header.verified ? <VerifiedBadge className={styles.verified} /> : null}
-        </Link>
-        {/* R3-07: the handle ellipsises on its own (`flex-shrink: 9999`), so a long one never pushes the time out. */}
-        <span className={clsx(styles.meta, styles.metaH)}>@{header.callsign}</span>
-        <span className={styles.meta}>
-          {"· "}
-          <Time nowMs={nowMs} post={post} />
-        </span>
-        {header.own && !ownProfileActivity ? <span className={styles.you}>You</span> : null}
-      </>
-    );
-  }
-  if (header.kind === "presale") {
-    return (
-      <>
-        <Link className={styles.name} href={presaleHref(header.presale.presale_id)} id={labelId}>
-          {header.presale.verified_team ? (
-            <>
-              <span className="nm">{header.presale.name}</span>
-              <CoinVerifiedMark size="sm" />
-            </>
-          ) : (
-            header.presale.name
-          )}
-        </Link>
-        <span className={styles.meta}>
-          Presale · <Time nowMs={nowMs} post={post} />
-        </span>
-      </>
-    );
-  }
+  if (header.kind === "account") return <Link href={header.path}>{header.name}</Link>;
+  if (header.kind === "presale") return <Link href={presaleHref(header.presale.presale_id)}>{header.presale.name}</Link>;
+  return <span className="mono">{header.short}</span>;
+}
+
+/** Short words after the name: pinned, why it is worth a look now, a big buy, and "You". */
+function Tags({ item, post }: Readonly<{ item: FeedItem; post: PostView }>) {
+  const ownProfileActivity = useContext(ProfileActivity)?.own;
+  const own = post.header.kind === "account" && post.header.own && !ownProfileActivity;
+  const big = post.body.kind === "action" && post.body.tag === "big-buy";
   return (
     <>
-      <span className={clsx(styles.name, styles.addr)} id={labelId}>
-        {header.short}
-      </span>
-      <span className={styles.meta}>
-        · <Time nowMs={nowMs} post={post} />
-      </span>
+      {item.pinned ? <ThesisTag>Pinned by Blast</ThesisTag> : null}
+      {post.context ? <ThesisTag tone="up">Big blast</ThesisTag> : null}
+      {post.whyNow ? <ThesisTag>{post.whyNow}</ThesisTag> : null}
+      {big ? <ThesisTag tone="up">Big buy</ThesisTag> : null}
+      {own ? <ThesisTag>You</ThesisTag> : null}
     </>
   );
 }
@@ -308,118 +269,118 @@ function useLocalWhy(item: FeedItem): Readonly<{ why: FeedItemWhy | null; set: (
   return { why: local.why, set };
 }
 
-function PostContext({ post }: Readonly<{ post: PostView }>) {
+/** Who came through this thesis ("6 bought too · $3.1K"). */
+function Through({ post }: Readonly<{ post: PostView }>) {
+  if (!post.through) return null;
   return (
-    post.context ? (
-      <span className={styles.context}>
-        <BoltIcon />
-        Big blast
-      </span>
-    ) : post.whyNow ? (
-      <span className={styles.context}>
-        <TrendIcon />
-        {post.whyNow}
-      </span>
-    ) : null
+    <span className={styles.thru} title="Through this thesis">
+      <PeopleIcon />
+      <b className={styles.num}>{post.through.people.toLocaleString("en-US")}</b> {post.throughWord}
+      {post.through.volume === null ? null : (
+        <span className={styles.thruAmt}>
+          {" · "}
+          <span className={styles.num}>{post.through.volume}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
+/** The last line's evidence: who came through this thesis, then its on-chain proof. */
+function ThesisLead({ post, txHref }: Readonly<{ post: PostView; txHref: string | null }>) {
+  if (!post.through && !txHref) return null;
+  return <span className={styles.evidence}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;
+}
+
+/** A news thesis's second line, and when the sale closes. */
+function NewsLine({ body }: Readonly<{ body: PostBody }>) {
+  if (body.kind !== "news" || (!body.sub && body.closesAtMs === undefined)) return null;
+  const closing = body.closesAtMs === undefined ? null : <>Closes <DateStamp at={body.closesAtMs} label="presale closing time" />.</>;
+  return <p className={styles.sub}>{body.sub}{body.sub && closing ? " " : null}{closing}</p>;
+}
+
+/** The icons under a thesis; an item that renders nothing gets none. */
+function useThesisActions(post: PostView | null, onWhyDeleted: () => void) {
+  return usePostActions({
+    items: post ? postMenuItems(post) : [],
+    onWhyDeleted,
+    postId: post?.postId ?? "",
+    txDigest: post?.txDigest ?? null,
+    whyId: post?.whyId ?? null,
+  });
+}
+
+function verifiedOf(post: PostView) {
+  return post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true;
+}
+
+function ThesisCta({ item, nowMs, post }: Readonly<{ item: FeedItem; nowMs: number; post: PostView }>) {
+  if (post.cta?.kind === "buy") return <BuyCta cta={post.cta} />;
+  return post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
+}
+
 /**
- * The canonical post card (FEATURE-MAP §3, `article.post`) for any feed item:
- * named commits and claims, anonymous big commits, calls (OA-9) and the
- * presale's own posts, with the rocket (OA-5), Follow, the More menu and the
- * call to action. Unknown kinds render nothing. All user text (names, the
- * why) is plain text, never linked.
+ * Any feed item as a thesis (`ThesisPost`, the one thesis on every page): named commits, claims
+ * and trades, anonymous big commits, calls and a presale's own news, with the rocket, Follow, the
+ * More menu and the call to action. Unknown kinds render nothing. All user text (names, the why)
+ * is plain text, never linked.
  *
  * `nowMs` is the clock relative times count from: the server's on the first
  * render, so server and browser agree, then the list's 30 s tick.
  */
 export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: FeedItem; nowMs: number; variant?: "feed" | "detail" }>) {
+  const profile = useContext(ProfileActivity);
   const viewer = useSocialViewer();
   const why = useLocalWhy(item);
   const shown = why.why === item.why ? item : { ...item, why: why.why };
-  const whyText = useRef<HTMLParagraphElement>(null);
   // A why just posted here takes focus once it renders, so a screen reader reads it.
   const focusWhy = useRef(false);
   useEffect(() => {
-    if (!focusWhy.current || !whyText.current) return;
+    if (!focusWhy.current) return;
     focusWhy.current = false;
-    whyText.current.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
   });
   const moves = useCoinMoves(item.kind === "trade_buy");
   const post = postView(shown, viewer.callsign, moves);
+  const thesis = useThesisActions(post, () => {
+    why.set(null);
+    // The bin is gone with the why: keep focus on this thesis, not the page.
+    document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
+  });
   if (!post) return null;
-  const labelId = `post-${post.postId}-head`;
+  const identity = thesisIdentity(post, item, profile?.callsign);
+  const action = actionOf(post.body);
+  const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
+    <WhyComposer entryId={post.entryId} kind={item.kind} onPosted={(created) => {
+      focusWhy.current = true;
+      why.set(created);
+    }} />
+  ) : null;
   return (
-    <article aria-labelledby={labelId} className={clsx("card", styles.post, variant === "detail" && styles.detail)} data-entry-id={post.entryId} data-kind={item.kind} data-surface="">
-      <Lead post={post} />
-      <div className={styles.pbody}>
-        {item.pinned ? <span className={styles.context}>Pinned by Blast</span> : null}
-        <PostContext post={post} />
-        <div className={styles.prow}>
-          <Header labelId={labelId} nowMs={nowMs} post={post} />
-          <span className={styles.end}>
-            {post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : null}
-            <PostMenu
-              items={postMenuItems(post)}
-              profilePath={post.header.kind === "account" ? post.header.path : undefined}
-              onWhyDeleted={() => why.set(null)}
-              postId={post.postId}
-              txUrl={post.txUrl}
-              whyId={post.whyId}
-            />
-          </span>
-        </div>
-        <Body body={post.body} detail={variant === "detail"} />
-        {post.backers ? <Facepile list={post.backers.list} participants={post.backers.participants} presaleId={post.backers.presaleId} /> : null}
-        {post.why ? (
-          <p className={styles.why} ref={whyText} tabIndex={shown === item ? undefined : -1}>
-            {post.why}
-          </p>
-        ) : canAddWhy(shown, viewer.callsign, nowMs) ? (
-          <WhyComposer
-            entryId={post.entryId}
-            kind={item.kind}
-            onPosted={(created) => {
-              focusWhy.current = true;
-              why.set(created);
-            }}
-          />
-        ) : null}
-        {post.call ? <CallCard call={post.call} iconOnlyVenue={variant === "detail"} /> : null}
-        <PostFooter item={item} nowMs={nowMs} post={post} />
-      </div>
-    </article>
-  );
-}
-
-function PostFooter({ item, post, nowMs }: Readonly<{ item: FeedItem; post: PostView; nowMs: number }>) {
-  return (
-    <>
-      <div className={styles.pfoot}>
-        <div className={styles.footL}>
-          <RocketButton count={post.rockets} entryId={post.entryId} />
-          {post.through ? (
-            <span className={styles.thru} title="Through this post">
-              <PeopleIcon />
-              <b className={styles.num}>{post.through.people.toLocaleString("en-US")}</b> {post.throughWord}
-              {post.through.volume === null ? null : (
-                <span className={styles.thruAmt}>
-                  {" · "}
-                  <span className={styles.num}>{post.through.volume}</span>
-                </span>
-              )}
-            </span>
-          ) : null}
-        </div>
-        {post.cta?.kind === "buy" ? <BuyCta cta={post.cta} /> : post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null}
-      </div>
-      {post.through ? (
-        <span className={styles.mThru}>
-          <PeopleIcon />
-          {phoneThroughLine(post)}
-        </span>
-      ) : null}
-    </>
+    <div className={clsx(styles.thesis, variant === "detail" && styles.detail)} data-entry-id={post.entryId} data-kind={item.kind}>
+      <ThesisPost
+        focusable
+        {...identity}
+        time={<Time nowMs={nowMs} post={post} />}
+        tags={<Tags item={item} post={post} />}
+        action={action}
+        body={post.why}
+        extra={(
+          <>
+            <NewsLine body={post.body} />
+            {post.backers ? <Facepile list={post.backers.list} participants={post.backers.participants} presaleId={post.backers.presaleId} /> : null}
+            {composer}
+          </>
+        )}
+        lead={<ThesisLead post={post} txHref={thesis.txHref} />}
+        actions={(
+          <>
+            <ThesisActions {...thesis.actions} />
+            <RocketButton count={post.rockets} entryId={post.entryId} />
+          </>
+        )}
+        buy={<ThesisCta item={item} nowMs={nowMs} post={post} />}
+      />
+    </div>
   );
 }

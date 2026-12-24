@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -85,11 +86,11 @@ test("a newer tail updates in place; changed history resets", () => {
 
 test("a trade extends its open bar or opens the next one at the previous close", () => {
   const bars = [bar(T0, 1, 2, 1, 2, 10)];
-  assert.deepEqual(foldTrade(bars, "1m", T0 + 30_000, 2.5, 4), bar(T0, 1, 2.5, 1, 2.5, 14));
-  assert.deepEqual(foldTrade(bars, "1m", T0 + MINUTE + 1, 1.5, 3), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
-  assert.deepEqual(foldTrade(bars, "1s", T0 + 1_500, 3, 1), bar(T0 + 1_000, 2, 3, 2, 3, 1));
-  assert.equal(foldTrade(bars, "1m", T0 - 1, 9, 1), null, "history already holds it");
-  assert.equal(foldTrade(bars, "1m", T0 + 1, 0, 1), null);
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 }), bar(T0, 1, 2.5, 1, 2.5, 14));
+  assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
+  assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
+  assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 
 test("every trade history has not caught up with stays on the open bars, in time order", () => {
@@ -177,6 +178,20 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
 });
 
+test("price padding keeps its grid without negative market caps", () => {
+  const ticks = ["-8000", 0, 8000, 16000].map(value => ({ value, text: String(value) }));
+  assert.deepEqual(blankTicks(ticks, [2]).map(tick => tick.text), ["", "0", "", "16000"]);
+});
+
+test("an overview keeps trader markers clear of duplicate high and low labels", () => {
+  const peak = bar(T0, 3100, 31151, 3000, 4100);
+  const trough = bar(T0 + MINUTE, 4100, 4200, 2096, 3400);
+  const bars = [peak, trough];
+  const y = (value: number) => 400 - value / 100;
+  assert.deepEqual(priceMarks(bars, null, y, 400, true), { high: false, low: false }, "a stack may overlap a neighbouring candle too");
+  assert.deepEqual(priceMarks(bars, null, y, 400, false), { high: true, low: true }, "inspection restores labels");
+});
+
 test("the current-price tag covers no axis label and no high or low mark", () => {
   const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
   const covered = ticksUnderTag(ticks, 25_210, 320);
@@ -206,15 +221,31 @@ test("a held bar is faint only when nothing traded in it", () => {
 });
 
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
-  assert.deepEqual(barFit(612, 2), { space: 24, offset: 282 }, "two weekly candles");
-  assert.deepEqual(barFit(612, 1), { space: 24, offset: 294 });
-  assert.deepEqual(barFit(612, 100), { space: 10, offset: 12 });
-  assert.deepEqual(barFit(612, 1_000), { space: 10, offset: 12 }, "dense histories keep readable candles and scroll");
+  assert.deepEqual(barFit(612, 2), { space: 64, offset: 242 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 64, offset: 274 });
+  assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
+  assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
+});
+
+test("a four-hour overview retains the first trade when all bars fit on a split desktop", () => {
+  const period = { type: "hour", span: 4 };
+  for (const [width, count] of [[374, 144], [501, 208]] as const) {
+    const { space, offset } = chartBarFit(width, 72, count, period);
+    assert.ok(offset >= 6 && width - 72 - offset - space * count >= 6, "both ends stay visible");
+  }
+  const wide = chartBarFit(374, 96, 144, period);
+  assert.ok(wide.space >= 1.5 && wide.offset >= 6 && 96 + 2 * wide.offset + 144 * wide.space <= 374);
+  const fit = chartBarFit(744, 72, 144, period);
+  assert.equal(fit.space * 144 + fit.offset, 660);
+  assert.equal(chartBarFit(744, 72, 144, { type: "day", span: 4 }).space, 5);
+  assert.equal(chartBarFit(744, 72, 144, { type: "hour", span: 1 }).space, 5);
+  assert.equal(chartBarFit(744, 72, 500, period).space, 5);
 });
 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
-  assert.deepEqual(barFit(280, 1000), { space: 8, offset: 12 });
-  assert.deepEqual(barFit(280, 2), { space: 24, offset: 116 });
+  assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
+  assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
+  assert.deepEqual(barFit(280, 2), { space: 64, offset: 76 });
 });
 
 
@@ -226,3 +257,40 @@ test("quiet initial windows show the last trade without removing elapsed buckets
   assert.equal(initialBarEnd(bars.map(() => ({ volume: 0 })), 40), 999);
   assert.equal(initialBarEnd([], 40), -1);
 });
+
+test("overview preserves both sides of graduation, first open, extrema, last close and exact bucket membership", () => {
+  const curve = series("curve", [[T0, "2", "7", "1", "5", 2n]]);
+  const venue = series("venue", [
+    [T0 + MINUTE, "6", "6", "3", "4", 3n],
+    [T0 + 60 * MINUTE, "8", "9", "8", "9", 1n],
+  ]);
+  assert.deepEqual(klineBars([curve, venue], 0, 0, null, "5m"), [
+    bar(T0, 2, 7, 1, 4, 5), bar(T0 + 60 * MINUTE, 8, 9, 8, 9, 1),
+  ]);
+});
+
+test("a rapid reversal updates just the active candle and never leaks conversions across rates", () => {
+  const page = series("venue", [
+    [T0, "1", "1", "1", "1", 1_000_000_000n],
+    [T0 + MINUTE, "1", "1.04", "1", "1.04", 500_000_000n],
+  ]);
+  const convert = barReader(9, 9, "1m");
+  const before = convert([page]);
+  const reversed = { ...page, page: { ...page.page, candles: [page.page.candles[0]!,
+    { ...page.page.candles[1]!, low: "0.98", close: "0.98", volumeQuote: 1_000_000_000n }] } };
+  const after = convert([reversed]);
+  assert.equal(after[0], before[0]);
+  assert.deepEqual(after[1], bar(T0 + MINUTE, 1, 1.04, .98, .98, 1));
+  assert.deepEqual(barChanges(before, after), { kind: "update", bars: [after[1]], kept: after });
+  assert.equal(klineBars([reversed], 9, 9, "9000", "1m")[0]!.close, 9000);
+});
+
+test("graduation keeps the time axis legible on a phone", () => {
+  const tick = { coord: 105, text: "07:00" };
+  assert.equal(graduationLabelX(61, 322, [tick]), 51.5);
+  assert.equal(graduationLabelX(105, 322, [tick]), null);
+  assert.equal(graduationLabelX(321, 322, [tick]), 290);
+  assert.equal(graduationLabelX(10, 52, []), null);
+  assert.equal(graduationLabelX(180, 322, [tick]), 180);
+});
+

@@ -53,6 +53,8 @@ export function chartReadAtLeast<T extends ChartPoolRead>(read: T, checkpoint: n
 }
 
 export type ChartSnapshot = Readonly<{
+  /** The server already compared this overview to a fresh finer page. */
+  densityChecked?: boolean;
   key: string;
   readAt: number;
   pools: readonly (readonly [pool: string, read: ChartPoolRead])[];

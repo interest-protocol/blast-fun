@@ -1,0 +1,23 @@
+/* The delay must stay above the initiating sheet, including the phone layout
+   where the kit only supplies bottom-sheet geometry. */
+[data-blast-ui] .popup:global(.k-dialog) {
+  position: fixed;
+  z-index: 61;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  inline-size: min(26.25rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: var(--rd-l);
+}
+
+[data-blast-ui] .popup :global(.k-title) {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}

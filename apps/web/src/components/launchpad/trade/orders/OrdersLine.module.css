@@ -1,0 +1,4 @@
+/* The word starts where the coins under it do, and the note ends where their figures do. */
+[data-blast-ui] .line.line { flex: none; padding-inline: .5rem; }
+@media (max-width: 760px) { [data-blast-ui] .line.line { padding-inline: .25rem; } }
+.note { margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }

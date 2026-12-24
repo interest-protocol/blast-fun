@@ -1,4 +1,5 @@
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title = `${coinDisplayAlias(schedule.coin_type)?.symbol ?? schedule.coin_symbol ?? "Coin"} vesting · Blast`;
     const description = `Public ${schedule.terms.kind === "linear" ? "regular" : "custom-date"} vesting schedule on Sui. ${schedule.refund_recipient ? "Cancelable" : "Irrevocable"}. Status: ${schedule.status}.`;
     return {
-      title,
+      title: { absolute: title },
       description,
       alternates: { canonical: `${SITE_ORIGIN}${vestingPath(scheduleId)}` },
       openGraph: {
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       },
     };
   } catch {
-    return { title: "Vesting · Blast", robots: { index: false } };
+    return { title: { absolute: "Vesting · Blast" }, robots: { index: false } };
   }
 }
 export default async function VestingPage({ params }: Props) {
@@ -42,7 +43,7 @@ export default async function VestingPage({ params }: Props) {
     notFound();
   return (
     <EmptyState
-      action={<a className="btn btn-line" href={`/vesting/${scheduleId}`}>Retry</a>}
+      action={<KitReloadLink href={`/vesting/${scheduleId}`}>Try again</KitReloadLink>}
       framed
       role="alert"
       heading={1}

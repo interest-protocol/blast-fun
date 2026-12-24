@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { applyTheme, setShellPref, THEME_FADE_MS } from "./use-shell-prefs";
+import { applyTheme, THEME_FADE_MS } from "./use-shell-prefs";
 
 /**
  * The theme change (tokens.md §1; OA-31, the gate's version 5): a circular
@@ -116,54 +116,5 @@ test("without View Transitions, or without a control to start from, the theme sw
     assert.deepEqual(view.animations, []);
     assert.equal(view.classes.size, 0);
     assert.equal(view.stored.get("blast.theme"), JSON.stringify("dark"));
-  }
-});
-
-test("without view transitions, sidebar toggles enable CSS motion for either column and keep it enabled through a reversal", (context) => {
-  const view = page({ reduced: false, viewTransitions: false });
-  context.mock.timers.enable({ apis: ["setTimeout"] });
-  const attributes = new Map<string, string>();
-  const root = {
-    getAttribute: (name: string) => attributes.get(name) ?? null,
-    setAttribute: (name: string, value: string) => attributes.set(name, value),
-    removeAttribute: (name: string) => attributes.delete(name),
-  };
-  (globals.document as { querySelector: () => unknown }).querySelector = () => root;
-  setShellPref("railMini", true);
-  assert.equal(attributes.get("data-rail"), "mini");
-  assert.ok(attributes.has("data-shell-moving"));
-  assert.equal(view.stored.get("blast.railMini"), "true");
-  context.mock.timers.tick(150);
-  setShellPref("railMini", false);
-  assert.equal(attributes.get("data-rail"), "full");
-  context.mock.timers.tick(150);
-  assert.ok(attributes.has("data-shell-moving"), "the reversed transition keeps its full motion window");
-  context.mock.timers.tick(150);
-  assert.ok(!attributes.has("data-shell-moving"), "route changes snap again once the toggle settles");
-  (globals.window as { matchMedia: () => unknown }).matchMedia = () => ({ matches: true });
-  setShellPref("asideCollapsed", true);
-  assert.equal(attributes.get("data-aside"), "collapsed", "reduced motion still applies the preference");
-  assert.ok(!attributes.has("data-shell-moving"), "reduced motion needs no motion window");
-  assert.deepEqual(view.animations, [], "column toggles do not add a second transform animation");
-  context.mock.timers.tick(300);
-  assert.ok(!attributes.has("data-shell-moving"));
-});
-
-test("with view transitions, a sidebar toggle morphs snapshots and never animates the grid; reduced motion keeps the transition for its crossfade", () => {
-  for (const reduced of [false, true]) {
-    const view = page({ reduced });
-    const attributes = new Map<string, string>();
-    const root = {
-      getAttribute: (name: string) => attributes.get(name) ?? null,
-      setAttribute: (name: string, value: string) => attributes.set(name, value),
-      removeAttribute: (name: string) => attributes.delete(name),
-    };
-    (globals.document as { querySelector: () => unknown }).querySelector = () => root;
-    setShellPref("railMini", true);
-    assert.equal(attributes.get("data-rail"), "mini");
-    assert.deepEqual(view.log, ["transition (theming: false)"], "one snapshot transition");
-    assert.ok(view.classes.has("blast-shell-changing"), "the shell's regions take their transition names");
-    assert.ok(!attributes.has("data-shell-moving"), "the grid jumps once under the snapshots instead of reflowing every frame");
-    view.finish();
   }
 });

@@ -5,7 +5,7 @@
  * `BX.rafs` and every listener on one `AbortController`, clears all three in a
  * single `bxStop()`, and reports `window.bxActive()` as the leak check. The
  * Feel lab itself sits outside that discipline: bare `setTimeout`, nine
- * permanent capture listeners on `document`, a ball appended straight to
+ * permanent capture listeners on `document`, a coin appended straight to
  * `document.body` (FEEL-LAYER.md §5). Harmless in one document that never
  * unmounts; a leak in an app where every surface mounts and unmounts.
  *
@@ -107,7 +107,7 @@ export class FeelScope {
   }
 
   /**
-   * A node the layer put outside the React tree (the ball). `stop()` removes
+   * A node the layer put outside the React tree (a trade's coin). `stop()` removes
    * any that is still there, so an unmount mid-flight leaves nothing behind.
    */
   own(node: { remove(): void }): () => void {
@@ -123,9 +123,9 @@ export class FeelScope {
   }
 
   /**
-   * Removes every node the layer put outside the React tree (a ball still in
+   * Removes every node the layer put outside the React tree (a coin still in
    * flight) and keeps the scope running: a route change (R3-13). The flight's
-   * own timer still settles its promise.
+   * own animations still end.
    */
   releaseNodes(): void {
     for (const node of this.#nodes) node.remove();

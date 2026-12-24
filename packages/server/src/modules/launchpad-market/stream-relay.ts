@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { hintOf } from "@blast/core/modules/live/hint-frames.ts";
+import { hintOf } from "@blast/core/modules/live/hint-frames-relay.ts";
 import { presaleMarketFrameSchema } from "@blast/core/modules/live/presale-market-frames.ts";
 import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";

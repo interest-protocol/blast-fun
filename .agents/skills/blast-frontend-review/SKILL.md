@@ -5,6 +5,11 @@ description: Review Blast web UI for concise dates, recognizable icons, duplicat
 
 # Review Blast frontend clarity
 
+**Design for a one-second read.** Check the [current web direction](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+first. Can traders see the change, its significance and the action at a glance?
+Compare real updates with quiet and stale states. A moving figure must leave
+its neighbors, badges and actions in place. Check the same rows without data.
+
 Read the [Blast UI standard](../../../.claude/skills/blast-ui/SKILL.md) for components, tokens, and the visual review protocol.
 
 ## Review in order

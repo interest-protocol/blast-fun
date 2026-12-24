@@ -1,0 +1,11 @@
+.returns {
+  display: grid;
+  padding-inline: max(.5rem, var(--coin-chart-heading-inset, 0px));
+  column-gap: .125rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-block-start: 0;
+  container-type: inline-size;
+}
+.returns [data-direction="up"] { color: var(--up); }
+.returns [data-direction="down"] { color: var(--down); }

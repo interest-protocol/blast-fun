@@ -1,0 +1,41 @@
+.toggle, .list a {
+  display: flex;
+  align-items: center;
+  font: inherit;
+  font-size: .8125rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.list a { min-block-size: 44px; }
+/* A chip over the chart's floor: compact, on a see-through scrim, with a 44px touch target around it. */
+.toggle {
+  position: relative;
+  display: inline-flex;
+  min-block-size: 1.75rem;
+  pointer-events: auto;
+  text-decoration: none;
+  font-weight: 700;
+  padding-inline: .5rem;
+  background: var(--glass-card);
+  border: 1px solid var(--hair);
+  border-radius: var(--rd-l);
+  gap: .25rem;
+  white-space: nowrap;
+  transition: background-color var(--t1) var(--ease-std), border-color var(--t1) var(--ease-std);
+}
+.lock, .go { inline-size: 1em; block-size: 1em; flex: none; }
+.lock { color: var(--muted); }
+.go { color: var(--muted); margin-inline-end: -.25rem; transition: transform var(--t1) var(--ease-std); }
+@media (hover: hover) {
+  .toggle:hover { background: var(--chip); border-color: var(--muted); }
+  .toggle:hover .go { transform: translateX(.125rem); color: var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) { .toggle, .go { transition: none; } }
+.toggle:focus-visible, .list a:focus-visible { outline: .125rem solid currentColor; outline-offset: -.1875rem; }
+.toggle:active, .list a:active { opacity: .8; }
+.list { display: grid; overflow: auto; max-block-size: min(45svh, 22rem); }
+.list a { flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
+.list time { font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+  .toggle::after { content: ""; position: absolute; inset: -.5rem -.25rem; }
+}

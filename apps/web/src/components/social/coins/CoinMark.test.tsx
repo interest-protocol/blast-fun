@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
@@ -6,7 +7,7 @@ import { readFileSync } from "#web/test/css-design-px.ts";
 
 import { PresaleMark } from "../post/PostMedia";
 import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinDisplay } from "./coin-display";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -75,30 +76,31 @@ test("a broken image becomes colorful and a replacement URL can load", async () 
 
 
 test("canonical coins use exact-identity logos when metadata is empty; copied tickers do not", () => {
-  for (const canonical of CORE_COINS) {
+  for (const canonical of listedCoins()) {
     const html = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: canonical.coinType, symbol: canonical.symbol }} />);
-    assert.ok(html.includes(canonical.symbol === "SUI" || canonical.symbol === "USDC" ? `href="/blast-ui/coins/${canonical.symbol.toLowerCase()}.svg"` : `src="${canonical.logoUrl}"`), canonical.symbol);
+    assert.ok(html.includes(`href="${canonical.logoUrl}"`) || html.includes(`src="${canonical.logoUrl}"`), canonical.symbol);
     assert.doesNotMatch(html, /data-generated/);
   }
-  const spoof = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: "0x9::deep::DEEP", symbol: "DEEP" }} />);
+  const spoof = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: "0x9::leaf::LEAF", symbol: "LEAF" }} />);
   assert.match(spoof, /data-generated/);
-  assert.doesNotMatch(spoof, /statics.noodles.fi/);
+  assert.doesNotMatch(spoof, /pictures\.test/);
 });
 
-test("broken metadata retries the canonical logo once, then falls back without a retry loop", async () => {
+test("a curated coin draws our own mark, falls back to its metadata icon, then stops without a retry loop", async () => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const deep = CORE_COINS.find(coin => coin.symbol === "DEEP")!;
-  const view = { ...coin, key: deep.coinType, iconUrl: "https://example.com/deep.svg" };
+  const leaf = coreCoin(listedType("LEAF"))!;
+  const view = { ...coin, key: leaf.coinType, iconUrl: "https://example.com/leaf.svg" };
   try {
+    // Ours first: a curated coin wears one picture everywhere, whatever each surface's metadata carries.
     await act(async () => root.render(<CoinMark coin={view} />));
-    assert.equal(container.querySelector("img")?.getAttribute("src"), view.iconUrl);
+    assert.equal(container.querySelector("img")?.getAttribute("src"), leaf.logoUrl);
     await act(async () => container.querySelector("img")!.dispatchEvent(testEvent("error")));
-    assert.equal(container.querySelector("img")?.getAttribute("src"), deep.logoUrl);
+    assert.equal(container.querySelector("img")?.getAttribute("src"), view.iconUrl);
     await act(async () => container.querySelector("img")!.dispatchEvent(testEvent("error")));
     assert.equal(container.querySelector("img"), null);
     assert.ok(container.querySelector("svg[data-generated]"));

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { allowlistEntriesResponseSchema, allowlistResponseSchema } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 import type { AllowlistEntriesResponse, AllowlistResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import { responseDiagnostic } from "#web/lib/errors.ts";
@@ -161,9 +161,9 @@ export async function uploadAllowlist(options: CreateApiOptions, file: Blob, quo
   return error && typeof error.code === "string" ? { status: "refused", code: error.code, error, ...diagnostic } : { status: "error", code: "invalid_response", ...diagnostic };
 }
 
-/** Asks for one publish step after the preceding transaction has confirmed. */
-export function requestPublish(options: CreateApiOptions, draftId: string, version: number, creator: string, step: CreatePublishStep["kind"] = "publish_coin", coin?: Readonly<Record<string, unknown>>, fee?: "sponsored" | "wallet"): Promise<CreateApiResult<CreateSigningPublishPlan>> {
-  return call(options, catalogPath(socialCreateDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
+/** Asks for one publish step after the preceding transaction has confirmed, agreeing to `presaleFee`, the MIST the page showed. */
+export function requestPublish(options: CreateApiOptions, draftId: string, version: number, creator: string, presaleFee: string, step: CreatePublishStep["kind"] = "publish_coin", coin?: Readonly<Record<string, unknown>>, fee?: "sponsored" | "wallet"): Promise<CreateApiResult<CreateSigningPublishPlan>> {
+  return call(options, catalogPath(socialCreateDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, presale_fee: presaleFee, ...(coin ? { coin } : {}), ...(fee ? { fee } : {}) } }, createSigningPublishPlanSchema);
 }
 
 export function fetchAllowlistEntries(options: CreateApiOptions, id: string): Promise<CreateApiResult<AllowlistEntriesResponse>> {

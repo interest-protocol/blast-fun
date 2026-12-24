@@ -1,4 +1,4 @@
-import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Geist_Mono } from "next/font/google";
 
 /**
  * Geist and Geist Mono (tokens.md §4, corrected by `FEATURE-MAP-R3.md` §21.1
@@ -25,12 +25,7 @@ import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
  * (medium text 4% and semibold 1.5% narrower). A comparison run on Linux must
  * load the gate's fonts as macOS would before reading text widths.
  */
-export const geist = Geist({
-  subsets: ["latin"],
-  weight: "variable",
-  display: "swap",
-  variable: "--font-geist",
-});
+export { geist } from "./geist-font.ts";
 
 export const geistMono = Geist_Mono({
   subsets: ["latin"],

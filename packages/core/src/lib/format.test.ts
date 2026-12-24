@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { atomsGrouped, atomsText, atomsValue, bxPx, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
+import { atomsGrouped, atomsText, atomsValue, bxPx, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortCoinType, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
 
 test("UI-01: money formats build the prototype's strings (FEATURE-MAP §0.2)", () => {
   assert.equal(usd(2000), "$2,000");
@@ -33,6 +33,11 @@ test("collapsed right column: coin amounts shorten to fit a 44px tile", () => {
   assert.equal(shortQty(0), "0");
   // Fails if a carry stays in the smaller unit (`1000K`, `1000`).
   assert.deepEqual([shortQty(999_999), shortQty(999.6)], ["1M", "1K"]);
+  // Fails while billions have no tier (`1000M`): the edge either side, the carry, and half-up rounding.
+  assert.deepEqual(
+    [shortQty(999_949_999), shortQty(999_950_000), shortQty(1e9), shortQty(1_249_999_999), shortQty(1_250_000_000), shortQty(12_345_000_000)],
+    ["999.9M", "1B", "1B", "1.2B", "1.3B", "12.3B"],
+  );
 });
 
 test("coin amounts in full keep two decimals below 10k and shorten from a million", () => {
@@ -82,7 +87,32 @@ test("UI-09/10: presale formats build the prototype's strings (FEATURE-MAP §0.2
   assert.equal(f.ago(now - 6 * 60_000, now), "6m");
   assert.equal(f.ago(now - 2 * 3_600_000, now), "2h");
   assert.equal(f.ago(now - 4 * 86_400_000, now), "4d");
+  assert.deepEqual([f.agoText(now - 10_000, now), f.agoText(now - 6 * 60_000, now)], ["now", "6m ago"]);
   assert.equal(f.shortAddress(`0x1a2b${"0".repeat(56)}9f0e`), "0x1a2b…9f0e");
+});
+
+test("a coin type is shortened yet two coins in one package never read the same", () => {
+  const pkg = `0x1a2b${"0".repeat(56)}9f0e`;
+  // The usual shape: the module is the type's own name in lower case, so it adds nothing.
+  assert.equal(shortCoinType(`${pkg}::fluff::FLUFF`), "0x1a2b…9f0e::FLUFF");
+  assert.equal(shortCoinType("0x2::sui::SUI"), "0x2::SUI");
+  // Same package and type name, different modules: the module stays, so the rows differ.
+  assert.equal(shortCoinType(`${pkg}::alpha::TOKEN`), "0x1a2b…9f0e::alpha::TOKEN");
+  assert.equal(shortCoinType(`${pkg}::beta::TOKEN`), "0x1a2b…9f0e::beta::TOKEN");
+  // Same module, different type names, and a name that only differs in case from its module.
+  assert.equal(shortCoinType(`${pkg}::coins::A`), "0x1a2b…9f0e::coins::A");
+  assert.equal(shortCoinType(`${pkg}::fluff::Fluff`), "0x1a2b…9f0e::Fluff");
+  const types = ["fluff::FLUFF", "fluff::Fluff", "alpha::TOKEN", "beta::TOKEN", "coins::A", "coins::B", "a::A", "A::A"].map((rest) => `${pkg}::${rest}`);
+  assert.equal(new Set(types.map(shortCoinType)).size, types.length, "within a package every type reads differently");
+  // A bare address is just the address.
+  assert.equal(shortCoinType(pkg), "0x1a2b…9f0e");
+  // A module ID is not a wallet: its module stays.
+  assert.equal(shortCoinType(`${pkg}::alpha`), "0x1a2b…9f0e::alpha");
+  // Hex inside a type's own name is part of the name, never shortened, so these two still differ.
+  assert.equal(shortCoinType(`${pkg}::coins::T0x123456aaaa7890`), "0x1a2b…9f0e::coins::T0x123456aaaa7890");
+  assert.notEqual(shortCoinType(`${pkg}::coins::T0x123456aaaa7890`), shortCoinType(`${pkg}::coins::T0x123456bbbb7890`));
+  // A generic's inner address is shortened too, so the line stays short.
+  assert.equal(shortCoinType(`${pkg}::reserve::MarketCoin<${pkg}::coin::COIN>`), "0x1a2b…9f0e::reserve::MarketCoin<0x1a2b…9f0e::coin::COIN>");
 });
 
 test("UI-20: unit prices, UTC moments and field figures build the prototype's strings", () => {
@@ -144,6 +174,7 @@ test("R3-06: a raised figure rounds down, so it never reads as the target before
   assert.equal(f.shortFloor(2_000_000), "2M");
   assert.equal(f.shortFloor(999), "999");
   assert.equal(f.shortFloor(0), "0");
+  assert.deepEqual([f.shortFloor(999_999_999), f.shortFloor(1e9), f.shortFloor(1_999_999_999)], ["999.99M", "1B", "1.99B"]);
   // The old rule rounded, which read as complete one dollar early.
   assert.equal(f.raisedShort(399_999, 400_000), "$399K");
   assert.equal(f.raisedShort(399_999, 400_000) === f.short(399_999), false);
@@ -194,6 +225,10 @@ test("R3-06: times read local, with UTC only in a tooltip's second half", async 
     assert.equal(f.localTime(Date.UTC(2026, 9, 13, 23, 5)), "00:05", "midnight reads 00, not 24");
     assert.equal(f.localAt(at), "Oct 14, 19:14");
     assert.equal(f.localFull(at), "Oct 14, 19:14 · 18:14 UTC");
+    const [day, late] = [86_400_000, Date.UTC(2026, 9, 14, 23, 5)];
+    assert.deepEqual([f.localDays(at, at), f.localDays(at, late), f.localDays(at, late, "UTC"), f.localDays(at, at + 30 * day)], ["Oct 14", "Oct 14 – 15", "Oct 14", "Oct 14 – Nov 13"]);
+    assert.deepEqual([f.localDays(at, at + 90 * day), f.localDays(at, at + 365 * day)], ["Oct 14 – Jan 12", "Oct 14, 2026 – Oct 14, 2027"], "years only where the days alone mislead");
+    assert.deepEqual([f.localSpan(at, at + 5_400_000), f.localSpan(at, late)], ["Oct 14, 19:14 – 20:44", "Oct 14, 19:14 – Oct 15, 00:05"]);
     assert.equal(f.utc(at), "Oct 14, 18:14 UTC", "the base pages keep UTC in the body copy");
     assert.equal(f.localWhen(at + 49 * 3_600_000, at), "Oct 16", "from 48 hours it is the date");
   } finally {
@@ -274,7 +309,9 @@ test("quoteUsd multiplies whole quote coins by the price exactly, and only USDC 
 // Fails if the number formats round the float instead of the printed decimal, lose a minus, or print `-$0`.
 test("qty, bxUsd and bxPx round the printed number half up and keep its minus unless it reads as zero", () => {
   assert.deepEqual([qty(1_005_000), bxUsd(1.005), bxPx(1.115)], ["1.01M", "$1.01", "$1.12"]);
-  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["-2.5M", "-$5.50", "$0", "$1,410.35"]);
+  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["−2.5M", "−$5.50", "$0", "$1,410.35"]);
+  // One minus in money text: every path writes U+2212 before the dollar sign, and a zero carries none.
+  assert.deepEqual([usd(-1_200), cents(-0.5), usd0(-0.4), short(-450)], ["−$1,200", "−$0.50", "$0", "−$450"]);
 });
 
 test("a raw address used as a name is shortened; real names and callsigns stay whole", async () => {
@@ -288,6 +325,17 @@ test("a raw address used as a name is shortened; real names and callsigns stay w
   assert.equal(personName({ display_name: "0xdeadbeef", callsign: "ana" }), "0xdeadbeef");
 });
 
+test("people read by the first name, and a total with an unpriced trade in it reads as at least that much", async () => {
+  const { dollarsText, lineDollars, namesText, sumDollars } = await import("./format.ts");
+  const people = ["Mira", "Cussy", "Fox"].map((name) => ({ name }));
+  assert.deepEqual([0, 1, 2, 3].map((count) => namesText(people.slice(0, count))), ["", "Mira", "Mira, Cussy", "Mira +2"]);
+  const sum = (usd: (string | number | null)[], open?: boolean) => sumDollars(usd.map((value) => ({ usd: value })), dollarsText, open);
+  assert.deepEqual([sum([]), sum(["120", 50]), sum(["1.60"]), sum(["84", null]), sum([null, null])], ["$0", "$170", "$2", "$84+", "—"]);
+  assert.deepEqual([sum(["1.60", null]), sum(["1.60"], true), sum(["0.429", null]), sum([0.004], true)], ["$1+", "$1+", "$0.42+", "—"], "a part never says more than it knows");
+  assert.deepEqual([1_240, 99_999, 184_460, 112_845_400].map((value) => lineDollars(value)), ["$1,240", "$99,999", "$184K", "$112.85M"]);
+  assert.equal(sumDollars([{ usd: 100_600 }], lineDollars, true), "$100K+");
+});
+
 // Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.
 test("a USDC sale's amount under a dollar reads in cents, never as nothing", async () => {
   const f = await import("./format.ts");
@@ -296,8 +344,8 @@ test("a USDC sale's amount under a dollar reads in cents, never as nothing", asy
   assert.equal(f.qs(quote, { usd: "0.60", atoms: "600000" }), "0.60 USDC");
   assert.equal(f.usdc(0.003), "<0.01 USDC");
   assert.equal(f.raisedShort(0.06, 400_000), "$0.06");
-  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1), f.dollarsText(-5.5)], ["$0", "$1", "$1", "$-6"]);
-  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "-5 USDC", "$1.25M"]);
+  assert.deepEqual([f.dollarsText(0), f.dollarsText(1), f.shortDollars(1), f.dollarsText(-5.5)], ["$0", "$1", "$1", "−$6"]);
+  assert.deepEqual([f.qm(quote, { usd: "250", atoms: "250000000" }), f.usdc(-5), f.shortDollars(1_250_000)], ["250 USDC", "−5 USDC", "$1.25M"]);
 });
 
 // Fails if cents rounding writes "$1.00" for an amount that is next to one dollar, which itself reads "$1".

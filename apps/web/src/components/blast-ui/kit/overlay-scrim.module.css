@@ -1,0 +1,33 @@
+/*
+ * A modal Base UI dialog hides everything outside its popup from assistive
+ * tech with `aria-hidden="true"`, its own backdrop included; kit.css reads
+ * that attribute as the scrim's closed state (`.k-scrim[aria-hidden]`). So
+ * while the dialog is open, past its first frame, the scrim keeps kit.css's
+ * open look; on close (`data-closed`) the kit's fade-out applies again.
+ */
+[data-blast-ui] .scrim:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--t2) var(--ease-std), visibility 0s linear var(--t2);
+}
+
+/* The page answers the next press at once, while the scrim is still fading. */
+[data-blast-ui] .scrim[data-closed] { pointer-events: none; }
+
+[data-blast-ui] .scrim[data-open]:not([data-starting-style]) {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.18s cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0s;
+}
+
+/* Keep the kit's theme-specific dimming and opacity fade. Filtering the
+   backdrop leaves the foreground and its live financial colours intact. */
+[data-blast-ui] .scrim:global(.k-scrim) {
+  -webkit-backdrop-filter: saturate(25%);
+  backdrop-filter: saturate(25%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-blast-ui] .scrim:global(.k-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

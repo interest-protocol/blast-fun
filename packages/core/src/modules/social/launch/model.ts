@@ -105,6 +105,7 @@ export const LAUNCH_CREATOR_RECIPIENT_MAX = 256;
 export const LAUNCH_MAX_RECIPIENTS = 16;
 export const LAUNCH_DEAD_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 export const LAUNCH_MAX_SELL_BURN_BPS = 5_000;
+export { launchMaxAmount };
 /** Decimal places a typed Quote amount keeps. */
 export const LAUNCH_AMOUNT_DECIMALS = 4;
 export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
@@ -117,8 +118,21 @@ const BPS = 10_000;
  * unsold curve tokens burned at graduation play their part.
  */
 export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
-/** The default raise target in dollars; each quote coin gets it at its live price. */
-export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
+/** The default shape until 2026-12-03, virtual quote equal to the target: most coins launched before then have it. */
+export const LAUNCH_FIRST_CURVE_SHAPE = Object.freeze({ virtual: 1, raise: 1 });
+/** The default curve's share of the supply (`blankLaunchDraft`). */
+const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
+/**
+ * A launch on the defaults opens at $1,300 of market cap in every quote coin
+ * and graduates near $19,000 (Jose, 2026-12-17), between Popular (~$14K) and
+ * SuiPump (~$21K) on Sui. The curve opens at V / curve tokens per token, so its
+ * market cap is V / curve share: V is $1,300 x 81.94% and the raise is 17/6
+ * of that, about $3,000.
+ */
+export const LAUNCH_DEFAULT_START_MARKET_CAP_USD = 1_300;
+/** The target before rounding and the 500-SUI minimum. */
+export const LAUNCH_DEFAULT_RAISE_USD =
+  (LAUNCH_DEFAULT_START_MARKET_CAP_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
 
 /**
  * Places a launch amount shows and rounds to in this quote: 4 for hashiBTC
@@ -131,15 +145,29 @@ const significant = (value: number, digits: number): number => Number(value.toPr
 
 /**
  * The default starting liquidity and raise target in a quote worth `quoteUsd`
- * dollars: $3,000 to 2 significant figures, and the curve's shape for the
- * starting liquidity, to 4 significant figures. Null without a price.
+ * dollars, at its live price, so every quote coin opens near the same market
+ * cap. The target keeps 3 significant figures, so rounding moves the opening
+ * market cap by under 1%. Starting liquidity keeps 4. Null without a price.
  */
 export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
   if (!(quoteUsd > 0)) return null;
   const places = launchAmountDecimals(quoteType);
-  const target = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
-  const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
-  return target > 0 && target <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
+  return launchAmountsForTarget(quoteType, Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 3).toFixed(places)));
+}
+
+/**
+ * The pair a raise target implies: the target, and the curve's shape for the
+ * starting liquidity, to 4 significant figures. Null for a target the coin
+ * cannot hold. One formula, so the page's own suggestion and a suggestion
+ * raised to meet the raise floor are the same shape of curve — and so
+ * `launchDraftStarted` can recognise either as the page's work rather than
+ * the creator's.
+ */
+export function launchAmountsForTarget(quoteType: string, target: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
+  const places = launchAmountDecimals(quoteType);
+  const raise = Number(target.toFixed(places));
+  const virtual = Number(significant((raise * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
+  return raise > 0 && raise <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: raise } : null;
 }
 
 /**
@@ -159,7 +187,7 @@ export function blankLaunchDraft(quoteType: string): LaunchDraft {
     quote_type: quoteType,
     virtual_quote: 0,
     graduation_target: 0,
-    curve_bps: 8_194,
+    curve_bps: LAUNCH_DEFAULT_CURVE_BPS,
     pool_bps: 1_556,
     recipients: [],
     venue: "bluefin",
@@ -313,13 +341,26 @@ export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
   return { kind: "invalid" };
 }
 
+/**
+ * Every share of the pool fees a launch can set, as one number: the four the
+ * form draws and the named recipients a draft may also carry. The guard below
+ * and whatever screen shows the creator their total must count the same
+ * things, or the screen says 80% while the chain takes 100%.
+ */
+export function launchFeeTotalBps(draft: Pick<LaunchDraft, "creator_fee_bps" | "holders_fee_bps" | "auto_lp_fee_bps" | "burn_fee_bps" | "fee_recipients">): number {
+  return draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
+}
+
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   if (launchCreatorFeeRecipient(draft).kind === "invalid") {
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
     else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
   }
-  const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
-  if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
+  const feeTotal = launchFeeTotalBps(draft);
+  // Not the total again: every screen that shows this error shows the total
+  // beside it, large, and saying 140% three times in one panel explains what
+  // the number already said.
+  if (feeTotal !== BPS) add("fees", "fee_total", "Make the shares add up to 100%");
   if (draft.fee_recipients.length > LAUNCH_MAX_RECIPIENTS) add("fees", "fee_recipients", `At most ${LAUNCH_MAX_RECIPIENTS} fee recipients`);
   const seen = new Set<string>();
   draft.fee_recipients.forEach((row, index) => {
@@ -337,13 +378,17 @@ function validateLaunchDetails(draft: LaunchDraft, rules: LaunchRules, add: AddL
   for (const [key, message] of [["site", "Website isn't a web address"], ["docs_url", "Docs isn't a web address"], ["audit_url", "Audit report isn't a web address"]] as const) {
     if (!normalizeSaleLink(draft[key]).ok) add("details", key, message);
   }
-  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the X handle without the @");
+  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the handle without the @");
   if (!normalizeTelegram(draft.telegram).ok) add("details", "telegram", "Add the group name after t.me/");
 
 }
 
 function validateLaunchBuy(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue, issues: readonly LaunchIssue[]): void {
-  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin"].includes(issue.section))) {
+  // "fees" belongs in this list for the same reason as the rest: a 90% fee
+  // split makes `firstBuyMemeOut` read a draft the contracts would never
+  // accept, and it answered with "This first buy cannot execute" about a
+  // first buy that is fine. Nothing is wrong with it until the fees are.
+  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin", "fees"].includes(issue.section))) {
     try {
       if (firstBuyMemeOut(draft, rules) <= 0n) add("buy", "first_buy", "Increase the first buy so it receives at least one token unit");
     } catch {
@@ -568,7 +613,8 @@ export function launchFigures(draft: LaunchDraft, rules: LaunchRules): LaunchFig
       virtualQuote: toAtomic(draft.virtual_quote, quote.decimals),
       graduationTarget: toAtomic(draft.graduation_target, quote.decimals),
     });
-    const poolSupply = draft.burnable ? atomicSupply - economics.terminalCurveMeme : atomicSupply;
+    // Unsold coins leave the live supply either way: burned, or sent to 0x0 for good.
+    const poolSupply = atomicSupply - economics.terminalCurveMeme;
     const coins = (atomic: bigint, decimals: number) => Number(atomic) / 10 ** decimals;
     return {
       opening: coins(economics.openingValuation, quote.decimals),

@@ -20,11 +20,7 @@ type WalletSearchStatus =
   | Readonly<{ kind: "failed"; query: string }>
   | Readonly<{ kind: "invalid"; message: string }>;
 
-/**
- * `names: false` searches the text as typed. Trader searches pass it: they match a published
- * name or handle, never a wallet, so a SuiNS name has nothing to resolve to.
- */
-export function useWalletSearchSubmit(onSearch: (search: string, query: string) => void, { names = true }: Readonly<{ names?: boolean }> = {}) {
+export function useWalletSearchSubmit(onSearch: (search: string, query: string) => void) {
   const latest = useRef(0);
   const [status, setStatus] = useState<WalletSearchStatus | null>(null);
 
@@ -40,7 +36,7 @@ export function useWalletSearchSubmit(onSearch: (search: string, query: string) 
   function submit(raw: string) {
     const query = raw.trim();
     const ticket = ++latest.current;
-    const lookup = names ? walletSearchLookup(query) : null;
+    const lookup = walletSearchLookup(query);
     function search(address: string | null) {
       if (latest.current !== ticket) return;
       if (address === null && query.length > TRADER_SEARCH_TEXT_LIMIT) {

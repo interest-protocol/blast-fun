@@ -18,12 +18,15 @@ export function useCaptureSignerToast(signers: SignerSource) {
   return useCallback((owner: SignerSummary) => {
     const sameViewer = captureViewer();
     const connected = signers.current();
-    return (title: string, options: ToastOptions): boolean => {
+    /** Whether the viewer and wallet that signed are still the ones here. */
+    const same = (): boolean => {
       if (!sameViewer() || connected?.isConnectedAccount?.() === false) return false;
-      if (attached.current) {
-        const current = signers.current();
-        if (current?.address !== owner.address || current?.chain !== owner.chain || current?.kind !== owner.kind) return false;
-      }
+      if (!attached.current) return true;
+      const current = signers.current();
+      return current?.address === owner.address && current?.chain === owner.chain && current?.kind === owner.kind;
+    };
+    const show = (title: string, options: ToastOptions): boolean => {
+      if (!same()) return false;
       try {
         toast(title, options);
         return true;
@@ -31,5 +34,6 @@ export function useCaptureSignerToast(signers: SignerSource) {
         return false;
       }
     };
+    return Object.assign(show, { same, sameViewer });
   }, [captureViewer, signers, toast]);
 }

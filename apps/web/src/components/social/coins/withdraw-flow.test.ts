@@ -13,8 +13,9 @@ import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { selectedAccountSession, switchAccountSession } from "../account-selection.ts";
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
-import { readSponsoredBytes, sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
-import { clearWithdrawReceipt, reloadAfterWithdrawal, saveWithdrawReceipt } from "./withdraw-attempt.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
+import { clearWithdrawReceipt, reloadAfterWithdrawal, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
 import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 
 /**
@@ -168,7 +169,7 @@ test("gasless USDC builds from coins or address balances, signs and executes dir
       "PUT /api/social/me/transfers/{id}": [transfer("pending", null), ...Array.from({ length: 5 }, () => pending), pending, (body) => transfer("confirmed", String(body.digest))(body)],
     });
     let knownDigest: string | null = null;
-    const deps = { api: { getAccessToken: async () => "t", fetch }, client: grpc, signer: sponsoredSigner(signed), onDigest: (digest: string) => { knownDigest = digest; } };
+    const deps = { api: { getAccessToken: async () => "t", fetch }, client: grpc, signer: sponsoredSigner(signed), onDigest: (digest: string | null) => { knownDigest = digest; } };
     const usdc = { ...request, coinType: USDC_COIN_TYPE, atoms: addressBalance === "0" ? request.atoms : 1_000_000_000n };
     const result = await runWithdraw(deps, usdc);
     assert.equal(result.status, "pending", result.status === "failed" ? result.message : undefined);
@@ -198,8 +199,16 @@ test("switching during a gasless withdrawal preserves its digest so the original
   let storageReady = false;
   let reloads = 0;
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const cookies = new Map([["blast_active_account", "privy"]]);
   const browser = {
-    document: { cookie: "blast_active_account=privy" },
+    document: {
+      get cookie() { return [...cookies].map(([name, value]) => `${name}=${value}`).join("; "); },
+      set cookie(written: string) {
+        const [name, value] = written.split(";", 1)[0]!.split("=");
+        if (written.includes("Max-Age=0")) cookies.delete(name!);
+        else cookies.set(name!, value!);
+      },
+    },
     location: { protocol: "https:", reload: () => { reloads += 1; } },
     sessionStorage: {
       getItem: (name: string) => stored.get(name) ?? null,
@@ -238,7 +247,7 @@ test("switching during a gasless withdrawal preserves its digest so the original
   const usdc = { ...request, coinType: USDC_COIN_TYPE };
   const deps = { api: { getAccessToken: async () => "t", fetch }, client: mockNode, signer: sponsoredSigner(signed) };
   const withdrawal = runWithdraw({
-    ...deps, onDigest: (digest) => saveWithdrawReceipt(key, { requestId: REQUEST, digest }),
+    ...deps, onDigest: (digest) => digest && saveWithdrawReceipt(key, { requestId: REQUEST, digest }),
   }, usdc);
   const switchedWhileBroadcasting = await broadcasting.promise;
   finishBroadcast.resolve();
@@ -289,7 +298,7 @@ test("sponsored: record, sponsor the kind with intent withdraw, sign exactly the
     // The execute route answers the digest of the bytes it sponsored, the ones signed here.
     "POST /api/presale/sponsor/{r}/execute": [() => [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }]],
   });
-  const digests: string[] = [];
+  const digests: (string | null)[] = [];
   const result = await runWithdraw(
     { api: { getAccessToken: async () => "privy-token", fetch }, client, signer: sponsoredSigner(signed), onDigest: (d) => digests.push(d) },
     request,
@@ -349,7 +358,14 @@ test("a cancelled signature sends nothing; an aborted execution is reported as f
   const signer: WithdrawSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => Promise.reject(new Error("User rejected")) };
   assert.deepEqual(
     await runWithdraw({ api: { getAccessToken: async () => "t", fetch: cancel.fetch }, client, signer }, request),
-    { status: "failed", message: "Withdrawal cancelled. Nothing was sent. Code: wallet_rejected.", digest: null },
+    { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true },
+  );
+  // A wallet that fails to sign is a failure in its own words, never dressed as a cancel.
+  const broken = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+  const failing: WithdrawSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => Promise.reject(new Error("Internal wallet error")) };
+  assert.deepEqual(
+    await runWithdraw({ api: { getAccessToken: async () => "t", fetch: broken.fetch }, client, signer: failing }, request),
+    { status: "failed", message: "Your wallet could not sign. Reconnect it and try again. Nothing was sent. Code: sign_failed.", digest: null },
   );
   const signed: Uint8Array[] = [];
   const aborted = routes({
@@ -399,7 +415,7 @@ test("an ambiguous sponsored execute keeps its digest, and a retry only settles 
       "POST /api/presale/sponsor": [sponsor()],
       "POST /api/presale/sponsor/{r}/execute": [execute],
     });
-    const deps = { api: { getAccessToken: async () => "t", fetch }, client, signer: sponsoredSigner(signed), onDigest: (digest: string) => { knownDigest = digest; } };
+    const deps = { api: { getAccessToken: async () => "t", fetch }, client, signer: sponsoredSigner(signed), onDigest: (digest: string | null) => { knownDigest = digest; } };
     const first = await runWithdraw(deps, request);
     assert.equal(first.status, "pending");
     assert.equal(knownDigest, TransactionDataBuilder.getDigestFromBytes(signed[0]!));
@@ -414,6 +430,86 @@ test("an ambiguous sponsored execute keeps its digest, and a retry only settles 
   }
 });
 
+test("a page reloaded before the sponsor answers settles the withdrawal instead of sending it again", async (t) => {
+  const key = "viewer|wallet|sui|reloaded";
+  t.after(() => clearWithdrawReceipt(key));
+  const signed: Uint8Array[] = [];
+  const executing = Promise.withResolvers<void>();
+  const page = new AbortController();
+  const confirmed = (body: Record<string, unknown>) => transfer("confirmed", String(body.digest))(body);
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), confirmed, confirmed],
+    "POST /api/presale/sponsor": [sponsor()],
+  });
+  const unanswered: typeof globalThis.fetch = (path, init) => {
+    if (!String(path).endsWith("/execute")) return fetch(path, init);
+    executing.resolve();
+    return new Promise((_resolve, reject) => page.signal.addEventListener("abort", () => reject(page.signal.reason), { once: true }));
+  };
+  const deps = { api: { getAccessToken: async () => "t", fetch: unanswered }, client, signer: sponsoredSigner(signed) };
+  const left = runWithdraw({ ...deps, api: { ...deps.api, signal: page.signal }, onDigest: (digest) => digest && saveWithdrawReceipt(key, { requestId: REQUEST, digest }) }, request);
+  await executing.promise;
+
+  const reloaded = withdrawAttempt(key, null);
+  const digest = TransactionDataBuilder.getDigestFromBytes(signed[0]!);
+  assert.deepEqual(reloaded, { key, requestId: REQUEST, digest });
+  const again = await runWithdraw({ ...deps, knownDigest: reloaded.digest }, { ...request, requestId: reloaded.requestId });
+  assert.equal(again.status, "sent");
+  page.abort();
+  await left;
+  assert.equal(signed.length, 1, "signed once, so sent once");
+  assert.equal(calls.filter((call) => call.path === "/api/presale/sponsor").length, 1);
+});
+
+test("a sponsor's refusal takes the saved digest away again, before a waiting reload", async () => {
+  const signed: Uint8Array[] = [];
+  const order: (string | null)[] = [];
+  const { fetch } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => {
+      reloadAfterWithdrawal(() => order.push("reload"));
+      return [409, { error: { code: "reservation_expired" } }];
+    }],
+  });
+  const deps = { api: { getAccessToken: async () => "t", fetch }, client, signer: sponsoredSigner(signed), onDigest: (digest: string | null) => order.push(digest) };
+  const refused = await runWithdraw(deps, request);
+  assert.equal(refused.status, "failed");
+  assert.equal(refused.digest, null);
+  assert.deepEqual(order, [TransactionDataBuilder.getDigestFromBytes(signed[0]!), null, "reload"]);
+});
+
+test("a press continues the send that got its digest after this form opened", (t) => {
+  const key = "viewer|wallet|sui|1|friend";
+  t.after(() => clearWithdrawReceipt(key));
+  const opened = withdrawAttempt(key, null);
+  assert.equal(opened.digest, null);
+  assert.equal(withdrawAttempt(key, opened), opened, "with nothing saved, a retry keeps its request");
+  saveWithdrawReceipt(key, { requestId: REQUEST, digest: DIGEST });
+  assert.deepEqual(withdrawAttempt(key, opened), { key, requestId: REQUEST, digest: DIGEST });
+  assert.notEqual(withdrawAttempt("viewer|wallet|sui|2|friend", opened).requestId, opened.requestId, "another amount is another withdrawal");
+});
+
+test("a sponsored send whose reply cannot be read keeps its digest, and a retry never signs again", async () => {
+  const signed: Uint8Array[] = [];
+  let knownDigest: string | null = null;
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), ...Array.from({ length: 3 }, () => (body: Record<string, unknown>) => transfer("confirmed", String(body.digest))(body))],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => [200, {}]],
+  });
+  const unreadable = (async (path: string, init: RequestInit) => {
+    const response = await fetch(path, init);
+    if (path.endsWith("/execute")) Object.defineProperty(response, "headers", { get() { throw new Error("unreadable reply"); } });
+    return response;
+  }) as typeof globalThis.fetch;
+  const deps = { api: { getAccessToken: async () => "t", fetch: unreadable }, client, signer: sponsoredSigner(signed), onDigest: (digest: string | null) => { knownDigest = digest; } };
+  assert.equal((await runWithdraw(deps, request)).status, "sent", "the server settles the digest it was sent with");
+  assert.equal(knownDigest, TransactionDataBuilder.getDigestFromBytes(signed[0]!));
+  assert.equal((await runWithdraw({ ...deps, knownDigest }, request)).status, "sent");
+  assert.equal(signed.length, 1);
+  assert.equal(calls.filter((call) => call.path.endsWith("/execute")).length, 1);
+});
 
 for (const failure of ["changed bytes", "User rejected", "private wallet failure"] as const) {
   test(`a wallet session's USDC withdrawal ${failure} stops before submission`, async () => {
@@ -427,7 +523,9 @@ for (const failure of ["changed bytes", "User rejected", "private wallet failure
     const result = await runWithdraw({ api: { getAccessToken: async () => null, fetch }, client: walletClient(async () => { submitted += 1; return { $kind: "Transaction" }; }), signer, onDigest: () => { digests += 1; } }, { ...request, coinType: USDC_COIN_TYPE });
     assert.equal(result.status, "failed");
     if (result.status === "failed") {
-      assert.match(result.message, /Code: (invalid_response|wallet_rejected|sign_failed)\./);
+      // A cancel is calm and carries no code; a failure carries its code.
+      if (failure === "User rejected") assert.equal(result.message, "Withdrawal cancelled. Nothing was sent.");
+      else assert.match(result.message, /Code: (invalid_response|sign_failed)\./);
       assert.doesNotMatch(result.message, /private wallet failure/);
     }
     assert.equal(result.digest, null);
@@ -455,7 +553,7 @@ test("a direct USDC execution reports an unsuccessful transaction as failed", as
 test("replacing a wallet during sponsored execution blocks new sends and retains the first receipt before reload", async () => {
   const account = new AbortController();
   const signed: Uint8Array[] = [];
-  const order: string[] = [];
+  const order: (string | null)[] = [];
   const { fetch, calls } = routes({
     "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("confirmed", DIGEST)],
     "POST /api/presale/sponsor": [sponsor()],
@@ -468,7 +566,7 @@ test("replacing a wallet during sponsored execution blocks new sends and retains
   });
   const deps = {
     api: { signal: account.signal, getAccessToken: async () => "t", fetch }, client,
-    signer: sponsoredSigner(signed), onDigest: (digest: string) => order.push(digest),
+    signer: sponsoredSigner(signed), onDigest: (digest: string | null) => order.push(digest),
   };
   const result = await runWithdraw(deps, request);
   assert.equal(result.status, "pending");
@@ -484,7 +582,7 @@ test("a wallet switch aborts a stalled sponsor execute and keeps its digest for 
   const account = new AbortController();
   const executing = Promise.withResolvers<void>();
   const signed: Uint8Array[] = [];
-  const order: string[] = [];
+  const order: (string | null)[] = [];
   const scripted = routes({
     "PUT /api/social/me/transfers/{id}": [transfer("pending", null)],
     "POST /api/presale/sponsor": [sponsor()],

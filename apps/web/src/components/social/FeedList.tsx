@@ -1,13 +1,16 @@
 "use client";
 
+import clsx from "clsx";
+
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { ProfileActivity } from "./post/own-profile-activity.ts";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { hashKey, useInfiniteQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Virtuoso, type Components, type ItemContent } from "react-virtuoso";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -16,10 +19,11 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
-import { blastModeCovering, onUncover } from "./blast-mode/live/mode-cover";
-import { isFeedDelayed } from "./feed-format";
+import { DELAY_DETAIL, delayLead, isFeedDelayed } from "./feed-format";
 import { feedItems, feedQuery, latestAsOf, type FeedPages } from "./feed-query";
 import styles from "./FeedList.module.css";
+import thesis from "#web/components/blast-ui/blocks/coin/ThesisPost.module.css";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { FeedSkeleton, PostSkeleton } from "./FeedSkeleton.tsx";
 import { PostCard } from "./post/PostCard";
 
@@ -42,7 +46,7 @@ const TICK_MS = 30_000;
 const DRAWN_BEYOND_PX = 1000;
 
 /** What each drawn row reads: the clock for relative times and the loaded count for `aria-setsize`. */
-type RowContext = Readonly<{ now: number; total: number }>;
+type RowContext = Readonly<{ now: number; items: readonly FeedItem[] }>;
 
 /**
  * The virtual list's elements are the plain list's: the same `<ol>` (its
@@ -52,14 +56,14 @@ type RowContext = Readonly<{ now: number; total: number }>;
  */
 const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   List: ({ children, style, ref, "data-testid": testId }) => (
-    <ol className={styles.list} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
+    <ol className={clsx(styles.list, thesis.list, fadeCard.surface)} data-testid={testId} ref={ref as Ref<HTMLOListElement>} style={style}>
       {children}
     </ol>
   ),
   Item: ({ children, item, context, style, "data-index": index, "data-item-index": itemIndex, "data-known-size": knownSize }) => (
     <li
       aria-posinset={index + 1}
-      aria-setsize={context.total}
+      aria-setsize={context.items.length}
       data-index={index}
       data-item-index={itemIndex}
       data-known-size={knownSize}
@@ -109,7 +113,7 @@ function VirtualRows({ items, now, firstPageRows }: Readonly<{ items: readonly F
     <Virtuoso
       components={ROWS}
       computeItemKey={rowKey}
-      context={{ now, total: items.length }}
+      context={{ now, items }}
       data={items}
       increaseViewportBy={DRAWN_BEYOND_PX}
       initialItemCount={firstPageRows}
@@ -124,7 +128,7 @@ function VirtualRows({ items, now, firstPageRows }: Readonly<{ items: readonly F
  * A public feed as an endless list of post cards: the server's first page,
  * then each `next_cursor` page from `endpoint` as the reader nears the end
  * (or taps "Show more"). Nothing is gated at any depth. When `as_of.lag_ms`
- * passes 60 s it says "Activity is delayed" and keeps every post it shows.
+ * passes 60 s it says how far behind it is and keeps every post it shows.
  * The end is "You're all caught up." (§2.1).
  *
  * The pages are one TanStack infinite query (OA-38, `feed-query.ts`): the
@@ -160,6 +164,7 @@ export function FeedList({
   /** Complete empty state, replacing the default panel and its spacing. */
   empty?: ReactNode;
 }>) {
+  const profile = useContext(ProfileActivity) !== null;
   const client = useAppQueryClient();
   const feed = useInfiniteQuery({ ...feedQuery(endpoint, initial), select: viewOf }, client);
   const { fetchNextPage, refetch } = feed;
@@ -180,7 +185,7 @@ export function FeedList({
   const sentinel = useRef<HTMLDivElement>(null);
 
   /** The next page (or, before any, the first), one request at a time: an ask while one is out joins it. */
-  const loadMore = useCallback(() => void (loaded ? fetchNextPage({ cancelRefetch: false }) : refetch({ cancelRefetch: false })), [loaded, fetchNextPage, refetch]);
+  const loadMore = useCallback(() => void (loaded && more ? fetchNextPage({ cancelRefetch: false }) : refetch({ cancelRefetch: false })), [loaded, more, fetchNextPage, refetch]);
 
   // Relative times count from the moment a page is answered, as from each tick.
   useEffect(() => {
@@ -190,16 +195,10 @@ export function FeedList({
     });
   }, [client, endpoint, clock]);
 
-  // Relative times move on every 30 s; not while Blast mode covers the page, and at once when it leaves (R3-60).
+  // Relative times move on every 30 s.
   useEffect(() => {
-    const tick = window.setInterval(() => {
-      if (!blastModeCovering()) setNow(clock());
-    }, TICK_MS);
-    const off = onUncover(() => setNow(clock()));
-    return () => {
-      window.clearInterval(tick);
-      off();
-    };
+    const tick = window.setInterval(() => setNow(clock()), TICK_MS);
+    return () => window.clearInterval(tick);
   }, [clock]);
 
   // Load the next page as the end of the list comes near. (A list that goes away stops the page it is reading: the query's signal.)
@@ -217,9 +216,9 @@ export function FeedList({
   }, [more, status, loadMore]);
 
   return (
-    <section aria-busy={status === "loading"} aria-label={heading} className={styles.feed}>
+    <section aria-busy={status === "loading"} aria-label={heading} className={clsx(styles.feed, profile && thesis.profile)}>
       <FeedRows asOf={asOf} empty={empty} loaded={loaded} status={status} items={items} now={now} firstPageRows={feed.data?.firstPageRows ?? 0} />
-      <FeedEnd error={feed.failureReason} status={status} loaded={loaded} more={more} count={items.length} loadMore={loadMore} sentinel={sentinel} />
+      <FeedEnd profile={profile} error={feed.failureReason} status={status} loaded={loaded} more={more} count={items.length} loadMore={loadMore} sentinel={sentinel} />
     </section>
   );
 }
@@ -230,23 +229,23 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
 }>) {
   const hydrated = useHydrated();
   return <>
-      {isFeedDelayed(asOf) ? (
+      {asOf && isFeedDelayed(asOf) ? (
         <p className={styles.delayed} role="status">
-          <strong>Activity is delayed.</strong> Recent posts may be missing for a moment; everything shown here stays accurate.
+          <strong>{delayLead(asOf.lag_ms)}</strong> {DELAY_DETAIL}
         </p>
       ) : null}
       {!loaded && status === "loading" ? (
         <FeedSkeleton />
       ) : null}
-      {loaded && items.length === 0 ? (
+      {loaded && items.length === 0 && status !== "error" ? (
         empty ?? (
-          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed title="Nothing here yet" />
+          <EmptyState action={<KitButtonLink href="/">Browse launches</KitButtonLink>} framed icon={<PeopleIcon />} title="No theses yet">Open a coin to join its conversation.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (
         <VirtualRows firstPageRows={firstPageRows} items={items} now={now} />
       ) : (
-        <ol className={styles.list}>
+        <ol className={clsx(styles.list, thesis.list, fadeCard.surface)}>
           {items.map((item) => (
             <li data-post={item.entry_id} key={item.entry_id}>
               <PostCard item={item} nowMs={now} />
@@ -257,27 +256,38 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
   </>;
 }
 
-function FeedEnd({ status, loaded, more, count, loadMore, sentinel, error }: Readonly<{
-  status: Status; loaded: boolean; more: boolean; count: number; loadMore: () => void; sentinel: Ref<HTMLDivElement>; error: unknown;
+function FeedEnd({ profile, status, loaded, more, count, loadMore, sentinel, error }: Readonly<{
+  profile: boolean; status: Status; loaded: boolean; more: boolean; count: number; loadMore: () => void; sentinel: Ref<HTMLDivElement>; error: unknown;
 }>) {
+  if (profile && status === "idle" && !more) return null;
   return (
       <div className={styles.more}>
-        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more posts"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
-        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading posts…</p> : null}
-        {status === "error" ? (
-          <>
-            <p role="alert">
-              {diagnosticMessage(loaded ? "Couldn’t load more posts. What’s shown above is unchanged." : "Couldn’t load posts. Check your connection and try again.", error instanceof PublicError ? error : { code: "request_failed" })}
-            </p>
-            <Button onClick={loadMore}>Try again</Button>
-          </>
-        ) : null}
+        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
+        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
+        {status === "error" && <FeedFailure profile={profile} hasRows={count > 0} error={error} retry={loadMore} />}
         {status === "idle" && more ? (
           // Scrolling loads the next page; the button is there for the keyboard (shown on focus).
-          <Button className={styles.showMore} onClick={loadMore}>Show more</Button>
+          <KitButton className={styles.showMore} onClick={loadMore}>Show more</KitButton>
         ) : null}
         {status === "idle" && loaded && !more && count > 0 ? <p className={styles.end}>You’re all caught up.</p> : null}
         <div aria-hidden="true" ref={sentinel} />
       </div>
   );
+}
+
+function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
+  profile: boolean; hasRows: boolean; error: unknown; retry: () => void;
+}>) {
+  const details = error instanceof PublicError ? error : { code: "request_failed" };
+  if (profile && !hasRows) {
+    return <EmptyState role="alert" title="Theses could not load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>}>
+      {diagnosticMessage("Check your connection and try again.", details)}
+    </EmptyState>;
+  }
+  return <>
+    <p role="alert">
+      {diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)}
+    </p>
+    <KitButton onClick={retry}>Try again</KitButton>
+  </>;
 }

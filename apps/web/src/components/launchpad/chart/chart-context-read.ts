@@ -1,6 +1,13 @@
 import { canWidenPool, type ChartSnapshot } from "./chart-client.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
+import { chartPriceRemaining } from "./chart-live-model.ts";
 import { tradedBuckets, type ChartCandlePage } from "./chart-model.ts";
+
+/** A cache hit can still say available after its checkpoint proof has expired. */
+export function currentChartSnapshot(snapshot: ChartSnapshot, now: number): boolean {
+  return snapshot.pools.every(([, { section }]) =>
+    (section.state === "available" || section.state === "empty") && chartPriceRemaining(section.provenance, now) > 0);
+}
 
 export function snapshotTrades(snapshot: ChartSnapshot): number[] {
   return sectionTrades(snapshot.pools.map(([, read]) => read.section));
@@ -8,6 +15,12 @@ export function snapshotTrades(snapshot: ChartSnapshot): number[] {
 
 export function sectionTrades(sections: Iterable<Section<ChartCandlePage>>): number[] {
   return Array.from(sections).flatMap(section => section.state === "available" || section.state === "stale" ? tradedBuckets(section.data.candles) : []);
+}
+
+/** Delayed history still fits the screen. Only a fresh read may trigger another request. */
+export function openingHistory(sections: readonly Section<ChartCandlePage>[]) {
+  if (sections.some(section => section.state === "unavailable")) return null;
+  return { times: sectionTrades(sections), fresh: sections.every(section => section.state === "available" || section.state === "empty") };
 }
 
 /** One cache-lag retry on an existing fresh publication, never an extra polling loop. */

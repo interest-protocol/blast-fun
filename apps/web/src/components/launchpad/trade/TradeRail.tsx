@@ -1,53 +1,51 @@
 "use client";
 
+import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
+import { useOrderTabs } from "./orders/OrderModeTabs.tsx";
+import { useOrderTicket } from "./orders/use-order-ticket.tsx";
+import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
+import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import { usdText } from "#web/components/social/coins/swap-model.ts";
+import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradeCoin, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { useMarketFigures } from "./orders/order-store.ts";
+
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import clsx from "clsx";
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
-import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { buyPresetAmount, compactTradeText, tradePresetAmount } from "./trade-display.ts";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Button, ButtonLink, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
-import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
+import { WAITING } from "#web/components/social/trade/trade-ticket.ts";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import {
-  SkeletonBox,
-  SkeletonRegion,
-} from "#web/components/blast-ui/Skeleton.tsx";
-import { TextField, FieldGroup } from "#web/components/blast-ui/TextField.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
-import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
+import type { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
-import { PresetButtons, type AmountPresetOption } from "#web/components/social/coins/AmountPresets.tsx";
-import { SELL_PRESETS, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
-import { tradePresetLabel, useTradePresets } from "#web/components/social/trade/trade-preset-amounts.ts";
-import { ratioText } from "#web/components/social/coins/swap-model.ts";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
+import { balanceFigure } from "#web/lib/market-format.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
-import { AMOUNT_REFUSALS, parseFormattedAtomic, parseTradeAmount } from "./amount";
+import { parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
+import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
-import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
-import { useSignInGate } from "#web/components/social/SignInGate.tsx";
-import type { WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
+import { curveQuoteRows, curveRate, quoteSymbol } from "./curve-quote-rows.ts";
+import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
+import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
+import type { CurvePayment } from "./CurvePayment";
+import { curveBlock, stepBlock } from "./curve-trade-block";
 import styles from "./coin-trade.module.css";
-import type { MigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
-import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { NO_VALUE } from "@blast/core/lib/format.ts";
-
-const SLIPPAGE_LABEL = "Slippage tolerance";
 
 type TradeInput = Readonly<{
   amount: string;
@@ -67,26 +65,12 @@ type Session<Input> = Readonly<{
   balances: Readonly<{ quote: bigint; meme: bigint }> | null;
   balancesPending?: boolean;
   refresh(): void;
-}>;
-type StateProps<Input extends TradeInput> = Readonly<{
-  state: ActionState<Input>;
-  controller: ActionController<Input>;
-  asset: Asset | null;
-  canReview: boolean;
-  minimumOut?: bigint;
-  refresh(): void;
-  blockedByOther: boolean;
-  verb: string;
-  label?: string;
-  /** The route read is out: the entry button shows the wait inside itself, at its own height. */
-  reading?: boolean;
-  sellHint?: string;
-  receipt(digest: string): ReactNode;
-  venue?: MigratorVenue;
+  /** Reads the balances alone, in place: the number on screen stays until the new one lands. */
+  rereadBalances(): void;
 }>;
 
 function quoteCoin(quote: QuoteAsset): UnitCoin {
-  const symbol = coinDisplay(quote.coinType, quote.symbol, quote.symbol).symbol;
+  const symbol = quoteSymbol(quote);
   const key =
     quote.symbol === "SUI"
       ? "sui"
@@ -104,83 +88,35 @@ function tradedCoin(asset: Asset | null, known: KnownCoin | null | undefined): U
   return { key: coinType ?? symbol, coinType, round: false, symbol, name: symbol, iconUrl: asset?.iconUrl ?? known?.iconUrl ?? null };
 }
 
-function QuoteMark({ quote }: Readonly<{ quote: QuoteAsset }>) {
-  const coin = quoteCoin(quote);
-  return (
-    <span
-      title={quote.symbol}
-      role="img"
-      aria-label={quote.symbol}
-      className={styles.quoteMark}
-    >
-      <CoinMark coin={coin} size={18} />
-      {coin.symbol}
-    </span>
-  );
-}
-
-/** Replace amount units only: a quote symbol inside a meme name is not a quote. */
-function quoteUnitPosition(text: string, asset: Asset | null): number {
-  if (!asset || asset.symbol === asset.quote.symbol) return -1;
-  let position = text.indexOf(asset.quote.symbol);
-  while (position >= 0) {
-    const before = text.slice(0, position);
-    const after = text.slice(position + asset.quote.symbol.length);
-    if (/(?:^|\s)[\d.,₀-₉]+\s+$/.test(before) && /^(?:$|[\s,;)])/.test(after))
-      return position;
-    position = text.indexOf(
-      asset.quote.symbol,
-      position + asset.quote.symbol.length,
-    );
-  }
-  return -1;
-}
-
-function QuoteText({
-  text,
-  asset,
-}: Readonly<{ text: string; asset: Asset | null }>): ReactNode {
-  const position = quoteUnitPosition(text, asset);
-  if (!asset || position < 0) return <span>{text}</span>;
-  const before = text.slice(0, position);
-  const amount = before.match(/[\d.,₀-₉]+\u00a0$/)?.[0] ?? "";
-  const mark = <QuoteMark quote={asset.quote} />;
-  return (
-    <span>
-      {before.slice(0, before.length - amount.length)}
-      {amount ? <span className={styles.quoteAmount}>{amount}{mark}</span> : mark}
-      <QuoteText
-        text={text.slice(position + asset.quote.symbol.length)}
-        asset={asset}
-      />
-    </span>
-  );
-}
-
 function amountView<Input extends TradeInput>(
   session: Session<Input>,
   state: ActionState<Input>,
   asset: Asset | null,
-  payBalance?: WalletCoinBalance,
+  payBalance?: CurvePayment["payBalance"],
 ) {
   const buying = session.direction === "buy";
-  const decimals = asset
-    ? buying
-      ? asset.quote.decimals
-      : asset.decimals
-    : null;
+  const paying = payingCoin(session, asset, buying, buying ? payBalance : undefined);
+  const { decimals, balance, balancesPending, payUnit } = paying;
   const parsed =
     decimals === null ? null : parseTradeAmount(state.input.amount, decimals);
-  const error =
-    state.input.amount.trim() && parsed && !parsed.ok
-      ? AMOUNT_REFUSALS[parsed.reason]
-      : null;
-  const payment = buying ? payBalance : undefined;
-  const directBalance = buying ? session.balances?.quote : session.balances?.meme;
-  const balance = payment === undefined ? directBalance ?? null : payment.status === "ready" ? payment.atoms : null;
   const displayedBalance = balanceDisplay(balance, decimals);
-  const balancesPending = payment === undefined ? session.balancesPending : payment.status === "loading";
-  const retryBalance = payment?.status === "unavailable" ? payment.retry : null;
+  /*
+   * More than the wallet holds. `parseTradeAmount` refuses shapes (malformed, precision, overflow) and
+   * knows nothing of a balance. `balance` is already the right side of the market here (the quote coin
+   * when buying, the coin itself when selling), so one comparison covers both directions.
+   *
+   * A balance that is unknown or still arriving is NOT over: `balance ?? 0n` would make every amount over
+   * before the read lands. `balancesPending` is belt-and-braces: both providers null `balances` while a
+   * read is out.
+   *
+   * Only while editing. The preflight re-reads the balance and passes before `review`, so from there on
+   * (connecting, signing, reconciling) the chain has already contradicted this number.
+   */
+  const over =
+    state.phase === "editing" && parsed?.ok === true && balance !== null && !balancesPending
+    && parsed.atomic > balance;
+  const refusal = parsed && !parsed.ok ? parsed.reason : null;
+  const invalid = over || (refusal !== null && refusal !== "empty");
   const editable = [
     "editing",
     "review",
@@ -189,18 +125,81 @@ function amountView<Input extends TradeInput>(
     "rejected",
     "succeeded",
   ].includes(state.phase);
-  return { buying, error, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true };
+  return { buying, refusal, over, invalid, unit: payUnit, balance, decimals, ...displayedBalance, balancesPending, editable };
+}
+
+/**
+ * The coin the trader is actually spending, and what we know of it: a buy pays the quote coin, or
+ * a routed coin when one is chosen; a sell pays the coin itself. One place decides, so the parse,
+ * the balance, the comparison and the message can never drift onto different sides of the market.
+ */
+function payingCoin<Input extends TradeInput>(
+  session: Session<Input>,
+  asset: Asset | null,
+  buying: boolean,
+  payment: CurvePayment["payBalance"],
+) {
+  const side = asset === null ? null : buying ? asset.quote : asset;
+  /* The displayed ticker, not the raw one: the balance line beside it goes through `coinDisplay`,
+     and a rail that says "Balance: 2 TSUI" must not then say "Not enough TEST_SUI". */
+  const payUnit = side === null
+    ? null
+    : buying && "coinType" in side && typeof side.coinType === "string"
+      ? coinDisplay(side.coinType, side.symbol, side.symbol).symbol
+      : side.symbol;
+  const direct = buying ? session.balances?.quote : session.balances?.meme;
+  if (payment === undefined) {
+    return {
+      decimals: side?.decimals ?? null,
+      balance: direct ?? null,
+      balancesPending: session.balancesPending === true,
+      payUnit,
+    };
+  }
+  return {
+    decimals: side?.decimals ?? null,
+    balance: payment.status === "ready" ? payment.atoms : null,
+    balancesPending: payment.status === "loading",
+    payUnit,
+  };
 }
 
 function balanceDisplay(balance: bigint | null, decimals: number | null) {
   if (balance === null || decimals === null) return { balanceText: null, balanceShort: null };
-  return { balanceText: atomsGrouped(balance, decimals), balanceShort: amtExact({ n: balance, scale: decimals }) };
+  return { balanceText: atomsGrouped(balance, decimals), balanceShort: balanceFigure(balance, decimals) };
 }
 
 /** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
+type OrderPanelProps = Omit<Parameters<typeof useOrderTicket>[0], "mode" | "market" | "side" | "placing"> & Readonly<{ phone: boolean }>;
+
+/** Limit or DCA in place of the market ticket (`children`), keyed by mode and side so each starts fresh. */
+function OrderSwitch({ orders, children, ...panel }: OrderPanelProps & Readonly<{ orders: ReturnType<typeof useOrderTabs>; children: ReactNode }>) {
+  if (orders.mode === "market" || !orders.market) return children;
+  const { mode, side, market, placing } = orders;
+  return <div id={`${panel.id}-panel-${side}`} role="tabpanel" aria-labelledby={`${panel.id}-tab-${side}`}>
+    <OrderPanel key={`${mode}:${side}`} {...panel} mode={mode} side={side} market={market} placing={placing} />
+  </div>;
+}
+
+function OrderPanel({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & Readonly<{ phone: boolean }>) {
+  return <OrderTicket {...useOrderTicket(props)} dock={(action) => <TradeFooter docked={phone}>{action}</TradeFooter>} />;
+}
+
 function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: Asset | null, traded: ReturnType<typeof tradedCoin>) {
-  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded };
-  return { pay: traded, receive: asset && quoteCoin(asset.quote) };
+  const iconUrl = traded?.iconUrl ?? null;
+  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded, iconUrl };
+  return { pay: traded, receive: asset && quoteCoin(asset.quote), iconUrl };
+}
+
+/** The side on screen, and the one whose sent trade has no known result yet, which stays in front. */
+function useSides<Input extends TradeInput>({ controllers, direction, setDirection }: Session<Input>) {
+  const buy = useSyncExternalStore(controllers.buy.subscribe, controllers.buy.getState, controllers.buy.getState);
+  const sell = useSyncExternalStore(controllers.sell.subscribe, controllers.sell.getState, controllers.sell.getState);
+  const unresolved = unresolvedTrade({ buy, sell })?.direction ?? null;
+  useTradeSideRequest(side => {
+    if (unresolved === null && direction !== side) setDirection(side);
+  });
+  return { state: { buy, sell }[direction], unresolved };
 }
 
 export function TradeRail<Input extends TradeInput>({
@@ -209,380 +208,199 @@ export function TradeRail<Input extends TradeInput>({
   ready,
   reading,
   problem,
-  venue,
-  price,
   estimate,
-  receipt,
-  paymentControl, paymentNote, payAsset, paymentReady = true, payBalance, payPrice,
+  payment,
   coin,
 }: Readonly<{
   /** The traded coin as the page knows it, so its mark and ticker show before the route read. */
   coin?: KnownCoin | null;
-  paymentControl?: ReactNode; paymentNote?: ReactNode; payAsset?: Asset | null; paymentReady?: boolean; payBalance?: WalletCoinBalance;
-  /** Dollars per unit of the coin a buy pays with, for the account's buy presets; null without a fresh price. */
-  payPrice?: number | null;
+  payment: CurvePayment;
   session: Session<Input>;
   asset: Asset | null;
   ready: boolean;
   reading: boolean;
   problem: string | null;
-  venue?: MigratorVenue;
-  price?: string | null;
   estimate?: (
     input: Input,
     direction: TradeDirection,
   ) => IndicativeEstimate | null;
-  receipt(digest: string): ReactNode;
 }>) {
   const id = useId();
-  const buy = useSyncExternalStore(
-    session.controllers.buy.subscribe,
-    session.controllers.buy.getState,
-    session.controllers.buy.getState,
-  );
-  const sell = useSyncExternalStore(
-    session.controllers.sell.subscribe,
-    session.controllers.sell.getState,
-    session.controllers.sell.getState,
-  );
+  const amountRef = useRef<HTMLInputElement>(null);
   const { direction } = session;
-  const state = { buy, sell }[direction];
   const controller = session.controllers[direction];
-  const unresolved = unresolvedTrade({ buy, sell });
-  const blockedByOther =
-    unresolved !== null && unresolved.direction !== direction;
-  const amountAsset = direction === "buy" ? payAsset ?? asset : asset;
-  const amount = amountView(session, state, amountAsset, payBalance);
-  const compactSell = usePhoneLayout() && direction === "sell";
-  const dockedSell = compactSell && dockTradePhase(state.phase);
+  const { state, unresolved } = useSides(session);
+  const amountAsset = payment.payAsset ?? asset;
+  const amount = amountView(session, state, amountAsset, payment.payBalance);
+  const phone = usePhoneLayout();
+  const pinned = dockTradePhase(state.phase);
+  // On a phone both sides dock the action on the sheet's bottom edge, so switching sides never moves it.
+  const docked = phone && pinned;
   const preview = estimate?.(state.input, direction);
-  const shownEstimate = reviewedEstimate(state, venue) ?? preview;
+  const shownEstimate = reviewedEstimate(state) ?? preview;
   const received = receiveAmount(shownEstimate, asset, direction);
   const traded = tradedCoin(asset, coin);
   const units = railUnits(direction, amountAsset, asset, traded);
-  const actionLabel = curveLabel(direction, state.input.amount, asset, received, traded?.symbol);
-  const rate = curveRate(state.input.amount, amountAsset, asset, direction, received);
-  const hasQuote = Boolean(venue) || preview?.minimumAtomic !== undefined;
-  const canReview = canReviewTrade(ready, paymentReady, amount.valid, unresolved === null, hasQuote);
-  const payment = paymentNotes(paymentReady, paymentNote);
-  const action = <TradeAction
-    state={state}
-    controller={controller}
-    asset={asset}
-    canReview={canReview}
-    minimumOut={preview?.minimumAtomic}
-    refresh={session.refresh}
-    blockedByOther={blockedByOther}
-    verb={{ buy: "Buy", sell: "Sell" }[direction]}
-    label={actionLabel}
-    receipt={receipt}
-    venue={venue}
-    reading={reading}
-    sellHint={compactSell ? sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved: unresolved !== null }) : undefined}
-  />;
+  const rate = curveRate(state.input.amount, amountAsset, asset, direction, received, shownEstimate?.refund);
+  const payable = ready && payment.ready && amount.refusal === null && unresolved === null;
+  const tradable = payable && preview?.minimumAtomic !== undefined;
+  usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);
+  const bonded = useConfirmedBondPreview(shownEstimate?.bond);
+  const orders = useOrderTabs(asset, coin, direction, session.setDirection);
+  const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
+  const action = useCurveAction({
+    state, controller,
+    conditions: { side: direction, unresolved, reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
+    paths: { toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
+    label: curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
+    ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
+  });
+  const rows = curveQuoteRows({
+    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(),
+    priceChanged: state.phase === "review", bonded, payment: payment.details,
+  });
+  const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
   return (
-    <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-sell-dock={dockedSell || undefined}>
-      <Segmented
-        label="Trade direction"
-        options={[
-          ["buy", "Buy"],
-          ["sell", "Sell"],
-        ]}
-        value={direction}
-        onChange={session.setDirection}
-        tabs
-        stretch
-        tabId={(key) => `${id}-${key}`}
-        panelId={(key) => `${id}-${key}-panel`}
-      />
-      <RouteStatus
-        venue={venue}
-        problem={problem}
-        refresh={session.refresh}
-      />
+    <CoinTradeCard id={id} side={orders.side} sideLocked={orders.locked} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
+      data-coin-trade="blast_curve" data-trade-dock={docked || undefined}>
+      <OrderSwitch orders={orders} id={id} balances={session.balances} phone={phone}
+        payUnit={<FixedCoin coin={traded} />} iconUrl={units.iconUrl}>
       <div
-        id={`${id}-${direction}-panel`}
+        id={`${id}-panel-${direction}`}
         role="tabpanel"
-        aria-labelledby={`${id}-${direction}`}
-        className={swapStyles.tradeBody}
+        aria-labelledby={`${id}-tab-${direction}`}
       >
-        <TradeAmount
-          id={id}
-          state={state}
-          asset={amountAsset}
-          amount={amount}
-          ready={ready}
-          controller={controller}
-          paymentControl={paymentControl}
-          payPrice={payPrice}
-          units={units}
-          receiveAsset={asset}
-          received={received}
-          compactSell={compactSell}
-        />
-        <TradeOptions
-          compactSell={compactSell}
-          direction={direction}
-          venue={venue}
-          estimate={{ preview: shownEstimate, price, rate, asset, paymentNote: payment.details }}
-          bps={state.input.slippageBps}
-          disabled={!amount.editable}
-          setSlippage={(slippageBps) => controller.edit({ ...state.input, slippageBps })}
-        />
-        {payment.notice}
-        <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={dockedSell}>
-          {action}
-        </TradeFooter>
+        <TransactionForm aria-label={direction === "buy" ? "Buy" : "Sell"} inputs={<TradePair>
+          <CurvePay id={id} inputRef={amountRef} amount={amount} amountAsset={amountAsset} state={state} controller={controller} ready={ready}
+            coin={payment.control ?? <FixedCoin coin={units.pay} />} usd={usd.pay} />
+          <TradeReceive id={id} asset={asset} unit={units.receive} received={received} buying={amount.buying} balances={session.balances} pending={session.balancesPending === true} usd={usd.receive} />
+        </TradePair>}
+          {...quoteRows(rows, <SlippageChoices bps={Number(state.input.slippageBps)} disabled={!amount.editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />)}
+          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice)} {...action}
+          dock={(end) => <TradeFooter docked={docked} pinned={pinned}>{end}</TradeFooter>} />
       </div>
-    </div>
+      </OrderSwitch>
+    </CoinTradeCard>
   );
 }
 
-function canReviewTrade(ready: boolean, paymentReady: boolean, validAmount: boolean, tradeSettled: boolean, hasQuote: boolean) {
-  return ready && paymentReady && validAmount && tradeSettled && hasQuote;
+/** What you pay or sell: the typed amount, its balance, its coin and presets. */
+function CurvePay<Input extends TradeInput>({ id, inputRef, amount, amountAsset, state, controller, ready, coin, usd }: Readonly<{
+  id: string; inputRef: RefObject<HTMLInputElement | null>; amount: ReturnType<typeof amountView>; amountAsset: Asset | null; state: ActionState<Input>; controller: ActionController<Input>;
+  ready: boolean; coin: ReactNode; usd: string | null;
+}>) {
+  return <TradePanel kind="pay" label={amount.buying ? "You pay" : "You sell"} labelFor={`${id}-amount`} value={state.input.amount}
+    balance={<AmountHelp id={`${id}-help`} amount={amount} asset={amountAsset} />}
+    amount={<TextField
+      line
+      ref={inputRef}
+      id={`${id}-amount`}
+      value={state.input.amount}
+      placeholder="0"
+      inputMode="decimal"
+      autoComplete="off"
+      disabled={!amount.editable || !ready}
+      aria-invalid={amount.invalid}
+      aria-describedby={`${id}-help`}
+      {...decimalFieldProps((next) => controller.edit({ ...state.input, amount: next }))}
+    />}
+    coin={coin}
+    usd={usd}
+    presets={<TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />} />;
 }
 
-function TradeFooter({ blockedDirection, docked, children }: Readonly<{
-  blockedDirection?: TradeDirection; docked: boolean; children: ReactNode;
-}>) {
-  return <>
-    {blockedDirection ? <p role="status" className={styles.note}>
-      A {blockedDirection} is unresolved. Open that tab and check its transaction before trading again.
-    </p> : null}
-    {docked ? <SheetDock>{children}</SheetDock> : children}
-  </>;
-}
-
-function TradeOptions({ compactSell, direction, venue, estimate, bps, disabled, setSlippage }: Readonly<{
-  compactSell: boolean;
-  direction: TradeDirection;
-  venue?: MigratorVenue;
-  estimate: EstimateProps;
-  bps: bigint;
-  disabled: boolean;
-  setSlippage(bps: bigint): void;
-}>) {
-  const slippage = <SlippageChoices bps={bps} disabled={disabled} onChange={setSlippage} />;
-  if (compactSell) return <SellQuote {...estimate} bps={bps} slippage={slippage} />;
-  return <>
-    <span aria-hidden="true" className={styles.label}>{SLIPPAGE_LABEL}</span>
-    {slippage}
-    <TradeEstimate {...estimate} />
-    <CurveSellNote direction={direction} venue={venue} asset={estimate.asset} />
-  </>;
+function TradeFooter({ docked, pinned, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
+  return <TradeDock docked={docked} pinned={pinned}>{children}</TradeDock>;
 }
 
 function dockTradePhase(phase: ActionState<unknown>["phase"]) {
   return phase !== "review" && phase !== "choosing-signer";
 }
 
-function paymentNotes(ready: boolean, note: ReactNode) {
-  return ready ? { details: note, notice: null } : { details: null, notice: note };
+/** A side's coin the trade fixes (the coin itself, a curve's payout): the picker's footprint without its chevron. */
+function FixedCoin({ coin }: Readonly<{ coin: UnitCoin | null }>) {
+  return coin ? <TradeCoin coin={coin} /> : null;
 }
 
-function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {
-  return <Segmented
-    label={SLIPPAGE_LABEL}
-    size="sm"
-    options={[["50", "0.5%"], ["100", "1%"], ["200", "2%"]]}
-    value={String(bps)}
-    onChange={(value) => onChange(BigInt(value))}
-    disabled={disabled}
-    stretch
-  />;
-}
-
-function sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved }: Readonly<{
-  amount: ReturnType<typeof amountView>; ready: boolean; reading: boolean; paymentReady: boolean; hasQuote: boolean; unresolved: boolean;
-}>) {
-  if (unresolved || !paymentReady) return "";
-  // While the route reads, the button itself spins, so no line appears above it.
-  if (!ready) return reading ? "" : "Trading is unavailable.";
-  if (amount.error) return "";
-  if (!amount.valid) return "Enter an amount to see your quote.";
-  return hasQuote ? "" : "A quote is unavailable for this amount.";
-}
-
-function RouteStatus({
-  venue,
-  problem,
-  refresh,
-}: Readonly<{
-  venue?: MigratorVenue;
-  problem: string | null;
-  refresh(): void;
-}>) {
-  return (
-    <>
-      {venue ? (
-        <div className={styles.venue}>
-          <DexIdentity venue={venue} iconOnly size={20} />
-          <span>Recorded graduation pool</span>
-        </div>
-      ) : null}
-      {problem ? (
-        <EmptyState
-          title="Trading couldn't load"
-          role="alert"
-          action={<Button onClick={refresh}>Try again</Button>}
-        >
-          {problem}
-        </EmptyState>
-      ) : null}
-    </>
-  );
-}
-
-function CurveSellNote({ direction, venue, asset }: Readonly<{ direction: TradeDirection; venue?: MigratorVenue; asset: Asset | null }>) {
-  if (direction !== "sell" || venue || !asset) return null;
-  return <p className={styles.note}>Curve sells receive {asset.quote.symbol} only.</p>;
-}
-
-/** A field's fixed coin, sized and inset like the pay picker beside it. */
-function AmountUnit({ coin }: Readonly<{ coin: UnitCoin | null }>) {
-  if (!coin) return null;
-  return (
-    <span className={swapStyles.amtUnit}>
-      <CoinIdentity coin={coin} compact showName={false} />
-    </span>
-  );
-}
-
-function TradeAmount<Input extends TradeInput>({
-  id, state, asset, amount, ready, controller, paymentControl, payPrice, units, receiveAsset, received, compactSell,
-}: Readonly<{
-  units: Readonly<{ pay: UnitCoin | null; receive: UnitCoin | null }>;
-  id: string;
-  state: ActionState<Input>;
-  asset: Asset | null;
-  amount: ReturnType<typeof amountView>;
-  ready: boolean;
-  controller: ActionController<Input>;
-  paymentControl?: ReactNode;
-  payPrice?: number | null;
-  receiveAsset: Asset | null;
-  received: bigint | null;
-  compactSell: boolean;
-}>) {
-  return (
-    <div className={swapStyles.swapPair}>
-      <FieldGroup variant="amount" className={clsx(swapStyles.amt, compactSell && styles.sellInput)}>
-        <div className={swapStyles.amtTop}>
-          <label htmlFor={`${id}-amount`}>{amount.buying ? "You pay" : "You sell"}</label>
-          <span id={`${id}-help`} className={amount.error ? styles.error : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
-        </div>
-        <div className={swapStyles.amtRow}>
-          <AmountFit value={state.input.amount}>
-            <TextField
-              id={`${id}-amount`}
-              value={state.input.amount}
-              placeholder="0"
-              inputMode="decimal"
-              autoComplete="off"
-              disabled={!amount.editable || !ready}
-              aria-invalid={Boolean(amount.error)}
-              aria-describedby={`${id}-help`}
-              onChange={(event) => controller.edit({ ...state.input, amount: event.target.value })}
-            />
-          </AmountFit>
-          {paymentControl ?? <AmountUnit coin={units.pay} />}
-        </div>
-      </FieldGroup>
-      <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} payPrice={payPrice} />
-      <TradeReceive asset={receiveAsset} unit={units.receive} received={received} buying={amount.buying} compactSell={compactSell} />
-    </div>
-  );
-}
-
-function receiveLabel(asset: Asset | null, buying: boolean, compactSell: boolean) {
-  if (compactSell) return "Estimated receive";
-  if (!buying && asset) return `Receive ${asset.quote.symbol}`;
-  return "You get";
-}
-
-function TradeReceive({ asset, unit, received, buying, compactSell }: Readonly<{
-  asset: Asset | null; unit: UnitCoin | null; received: bigint | null; buying: boolean; compactSell: boolean;
+/** What you get: the estimate, its coin, and the wallet's balance of that coin, read like the pay side. */
+function TradeReceive({ id, asset, unit, received, buying, balances, pending, usd }: Readonly<{
+  id: string; asset: Asset | null; unit: UnitCoin | null; received: bigint | null; buying: boolean;
+  balances: Readonly<{ quote: bigint; meme: bigint }> | null; pending: boolean; usd: string | null;
 }>) {
   const decimals = (buying ? asset?.decimals : asset?.quote.decimals) ?? 0;
-  const empty = compactSell ? NO_VALUE : "0";
-  const receivedText = received === null ? empty : amtExact({ n: received, scale: decimals });
-  const exact = received === null ? undefined : atomsGrouped(received, decimals);
+  const receivedText = received === null ? "0" : amtExact({ n: received, scale: decimals });
+  const held = buying ? balances?.meme : balances?.quote;
+  const balance = held === undefined || asset === null
+    ? <TradeBalance id={`${id}-receive-balance`} pending={pending} />
+    : <TradeBalance id={`${id}-receive-balance`} figure={<CopyValue label="balance" value={`${atomsGrouped(held, decimals)} ${unit?.symbol ?? ""}`.trim()}>{balanceFigure(held, decimals)}</CopyValue>} unit={unit?.symbol} />;
   return (
-    <div className={clsx(swapStyles.amt, swapStyles.amtOut, compactSell && styles.sellReceive)} aria-live="polite">
-      <div className={swapStyles.amtTop}><span className={swapStyles.lbl}>{receiveLabel(asset, buying, compactSell)}</span></div>
-      <div className={swapStyles.amtRow}>
-        <AmountFit value={receivedText}>
-          <b className={clsx(swapStyles.amtVal, "num", compactSell && styles.sellReceiveValue, exact === undefined && swapStyles.zero)}>
-            {exact === undefined ? receivedText : <InspectValue label="receive amount" value={exact}>{receivedText}</InspectValue>}
-          </b>
-        </AmountFit>
-        <AmountUnit coin={unit} />
-      </div>
-    </div>
+    <TradePanel kind="receive" label="You get" value={receivedText} muted={received === null} balance={balance} coin={<FixedCoin coin={unit} />} usd={usd} />
   );
 }
 
-/**
- * The amount buttons: the account's own presets (`trade_presets`), so the
- * amounts a reader set in Blast mode are the ones every Buy sheet offers,
- * on their phone too. A buy's presets are dollars, turned into the payment
- * coin at its own price; a sell's are percents of the holding. Where the
- * payment coin has no fresh price, the fixed percent buttons stand in, so a
- * press always fills an amount the reader can review.
- */
-function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller, payPrice }: Readonly<{
+/** Dollar lines from the page's live figures: a quote amount at the quote's price, the coin at its own. */
+function railUsd(figures: ReturnType<typeof useMarketFigures>, asset: Asset | null, direction: TradeDirection, typed: string, received: bigint | null, amountAsset: Asset | null) {
+  const none = { pay: null, receive: null };
+  if (!figures || figures.quoteUsd === null || !asset || !sameQuote(figures.quote.coinType, asset.quote.coinType)) return none;
+  const quoteUsd = figures.quoteUsd;
+  const coinUsd = figures.quotePerToken * quoteUsd;
+  const dollars = (atoms: bigint | null, decimals: number, each: number) => {
+    if (atoms === null || atoms === 0n) return null;
+    const value = Number(atoms) / 10 ** decimals * each;
+    return value < 0.01 ? "< $0.01" : `≈ ${usdText(value.toFixed(2))}`;
+  };
+  const buying = direction === "buy";
+  // A routed payment (USDC into a SUI curve) has no price here: its line stays blank.
+  const routed = buying && amountAsset !== null && amountAsset.quote.coinType !== asset.quote.coinType;
+  const typedAtoms = parseTradeAmount(typed, buying ? asset.quote.decimals : asset.decimals);
+  const paid = typedAtoms.ok ? typedAtoms.atomic : null;
+  return {
+    pay: routed ? null : buying ? dollars(paid, asset.quote.decimals, quoteUsd) : dollars(paid, asset.decimals, coinUsd),
+    receive: buying ? dollars(received, asset.decimals, coinUsd) : dollars(received, asset.quote.decimals, quoteUsd),
+  };
+}
+
+function sameQuote(a: string, b: string) {
+  return a.replace(/^0x0+/, "0x") === b.replace(/^0x0+/, "0x");
+}
+
+function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller }: Readonly<{
   ready: boolean;
   amount: ReturnType<typeof amountView>;
   state: ActionState<Input>;
   controller: ActionController<Input>;
-  /** Dollars per unit of the coin the amount field is in, or null without a fresh price. */
-  payPrice?: number | null;
 }>) {
-  const presets = useTradePresets();
-  // A price of zero or a stale NaN buys nothing: the percent buttons stand in, so every press fills an amount.
-  const dollars = amount.buying && typeof payPrice === "number" && Number.isFinite(payPrice) && payPrice > 0;
-  const options: readonly AmountPresetOption[] = dollars
-    ? presets.buy.map((value) => [value, tradePresetLabel("buy", value)] as const)
-    : amount.buying
-      ? SELL_PRESETS
-      : presets.sell.map((value) => [value, tradePresetLabel("sell", value)] as const);
-  return <PresetButtons options={options} disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
+  return <AmountPresets
+    selected={(percents) => pickedTradePreset(state.input.amount, amount.balance, amount.decimals, percents)}
+    disabled={!ready || !amount.editable || amount.balance === null} off={() => !amount.balance} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
-    const filled = dollars && preset !== "max"
-      ? buyPresetAmount(preset, payPrice, amount.decimals)
-      : tradePresetAmount(preset as SellPreset, amount.balance, amount.decimals);
-    if (filled !== null) controller.edit({ ...state.input, amount: filled });
+    controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
   }} />;
 }
 
-function AmountHelp({ amount, asset, compactSell }: Readonly<{
-  amount: ReturnType<typeof amountView>; asset: Asset | null; compactSell: boolean;
+/** The pay side's balance: the ceiling, exact on tap, red when it does not cover the amount; else why there is none. */
+function AmountHelp({ id, amount, asset }: Readonly<{
+  id: string; amount: ReturnType<typeof amountView>; asset: Asset | null;
 }>) {
   const wallet = useCoinTradeWallet();
-  if (amount.error) return amount.error;
-  if (amount.balanceText === null) return <>
-    {missingBalanceHelp(wallet, amount.balancesPending)}
-    {amount.retryBalance && <> <Button variant="ghost" size="xs" onClick={amount.retryBalance}>Retry balance</Button></>}
-  </>;
-
+  if (amount.balanceText === null) {
+    if (wallet?.pending || amount.balancesPending) return <TradeBalance id={id} pending />;
+    return <TradeBalance id={id}>{missingBalanceHelp(wallet)}</TradeBalance>;
+  }
   const ticker = amount.buying ? asset?.quote.symbol : asset?.symbol;
   const exact = [amount.balanceText, ticker].filter(Boolean).join(" ");
   const displayTicker = amount.buying && asset ? coinDisplay(asset.quote.coinType, asset.quote.symbol, asset.quote.symbol).symbol : ticker;
-  const displayed = [amount.balanceShort, displayTicker].filter(Boolean).join("\u00a0");
-  return <span className={compactSell ? styles.sellBalance : undefined}>
-    Balance: <InspectValue label="balance" value={exact}>{displayed}</InspectValue>
-  </span>;
+  return <TradeBalance id={id} tone={amount.over ? "down" : null} unit={displayTicker}
+    figure={<CopyValue label="balance" value={exact}>{amount.balanceShort}</CopyValue>} />;
 }
 
-function missingBalanceHelp(wallet: ReturnType<typeof useCoinTradeWallet>, balancesPending?: boolean) {
-  if (wallet?.pending || balancesPending) return <SkeletonRegion inline label="Reading your wallet"><SkeletonBox /></SkeletonRegion>;
-  if (wallet?.problem) return wallet.problem;
-  if (wallet?.identity) return "Your wallet is connected. Balance is unavailable.";
-  return wallet ? "Sign in to review" : "Connect a wallet to review";
+function missingBalanceHelp(wallet: ReturnType<typeof useCoinTradeWallet>) {
+  if (wallet?.problem || wallet?.identity) return "Balance is unavailable.";
+  return wallet ? "Sign in to see your balance" : "Connect a wallet to see your balance";
 }
 
-function reviewedEstimate<Input>(state: ActionState<Input>, venue?: string): IndicativeEstimate | null {
-  if (venue || state.phase !== "review") return null;
+function reviewedEstimate<Input>(state: ActionState<Input>): IndicativeEstimate | null {
+  if (state.phase !== "review") return null;
   const facts = Object.fromEntries(state.review.facts.map((fact) => [fact.key, fact.value]));
   return {
     receive: facts["meme-out"] ?? facts["quote-out"] ?? "Unavailable",
@@ -590,6 +408,7 @@ function reviewedEstimate<Input>(state: ActionState<Input>, venue?: string): Ind
     detail: facts.fees,
     refund: facts.refund,
     burn: facts.burn,
+    burnRate: facts["burn-rate"],
   };
 }
 
@@ -609,430 +428,95 @@ function curveLabel(direction: TradeDirection, input: string, asset: Asset | nul
   return `${verb} ${atoms === null ? "" : `${amtExact({ n: atoms, scale: asset.decimals })} `}${asset.symbol}`;
 }
 
-function curveRate(input: string, payment: Asset | null, asset: Asset | null, direction: TradeDirection, received: bigint | null): string | null {
-  if (!payment || !asset || received === null) return null;
-  const buying = direction === "buy";
-  const given = parseTradeAmount(input, buying ? payment.quote.decimals : asset.decimals);
-  if (!given.ok) return null;
-  const rate = ratioText(received * 10n ** BigInt(buying ? payment.quote.decimals : asset.decimals), given.atomic * 10n ** BigInt(buying ? asset.decimals : asset.quote.decimals));
-  return `1 ${buying ? payment.quote.symbol : asset.symbol} = ${rate} ${buying ? asset.symbol : asset.quote.symbol}`;
-}
-
-type EstimateProps = Readonly<{
-  preview?: IndicativeEstimate | null;
-  price?: string | null;
-  asset: Asset | null;
-  paymentNote?: ReactNode;
-  rate: string | null;
-}>;
-
-function TradeEstimate({ preview, price, asset, paymentNote, rate }: EstimateProps) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={swapStyles.tx}>
-      <DisclosureButton aria-label="Trade details" aria-controls={id} aria-expanded={open} className={swapStyles.txSum} onClick={() => setOpen(!open)} variant="ghost">
-        <span className="num"><QuoteText text={rate ?? price ?? "Trade details"} asset={asset} /></span>
-      </DisclosureButton>
-      <Collapse id={id} open={open}>
-        <div className={swapStyles.txDetailSpace}>
-          <QuoteFacts preview={preview} asset={asset} className={clsx(swapStyles.terms, swapStyles.txDet)} compact />
-          {paymentNote}
-        </div>
-      </Collapse>
-    </div>
-  );
-}
-
-function SellQuote({ preview, price, rate, asset, paymentNote, bps, slippage }: EstimateProps & Readonly<{
-  bps: bigint;
-  slippage: ReactNode;
-}>) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const displayRate = rate ?? price;
-  return <div className={styles.sellQuote}>
-    <QuoteFacts preview={preview} asset={asset} className={styles.facts} />
-    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.sellSettings} onClick={() => setOpen(!open)} variant="ghost">
-      <span>Trade settings</span><span>{bpsPercent(bps)} slippage</span>
-    </DisclosureButton>
-    <Collapse id={id} open={open}>
-      <div className={styles.sellSettingsPanel}>
-        <span aria-hidden="true" className={styles.label}>{SLIPPAGE_LABEL}</span>
-        {slippage}
-        {displayRate ? <p className={styles.note}><QuoteText text={displayRate} asset={asset} /></p> : null}
-        {paymentNote}
-      </div>
-    </Collapse>
-  </div>;
-}
-
-function QuoteFacts({ preview, asset, className, compact }: Readonly<{
-  preview?: IndicativeEstimate | null; asset: Asset | null; className: string; compact?: boolean;
-}>) {
-  if (!preview) return null;
-  const facts = [
-    ["Minimum receive", preview.minimum],
-    [compact ? "Fee" : "Trade fee", preview.detail ?? (compact ? undefined : null)],
-    ["Refund", preview.refund],
-    ["Burned", preview.burn],
-  ] as const;
-  return <dl className={className} aria-label="Estimated trade">
-    {facts.map(([label, value]) => value !== undefined && <Fact key={label} label={label}>
-      {value === null ? "None" : <InspectValue label={label.toLowerCase()} value={value}>
-        <QuoteText text={compact ? compactTradeText(value, asset) : value} asset={asset} />
-      </InspectValue>}
-    </Fact>)}
-  </dl>;
-}
-
-function Fact({
-  label,
-  children,
-}: Readonly<{ label: ReactNode; children: ReactNode }>) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-const PENDING_LABELS = {
-  connecting: "Connecting wallet",
-  preflighting: "Checking trade and simulation",
-  signing: "Waiting for wallet signature",
-  reconciling: "Confirming trade",
-};
-
-function TradeAction<Input extends TradeInput>(props: StateProps<Input>) {
-  const { state, controller } = props;
-  if (!props.venue) return <CurveTradeAction {...props} />;
+/** What the button says while a started trade runs; null in every other step. */
+function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection): string | null {
   switch (state.phase) {
     case "connecting":
-    case "preflighting":
+      return "Connecting wallet…";
     case "signing":
+      if (state.review.signer.kind === "wallet") return "Confirm in your wallet…";
+      return RUNNING[direction];
+    case "preflighting":
     case "reconciling":
-      return (
-        <Button
-          variant="primary"
-          size="lg"
-          loading
-          loadingLabel={PENDING_LABELS[state.phase]}
-        >
-          {props.verb}
-          {props.asset ? ` ${props.asset.symbol}` : ""}
-        </Button>
-      );
-    case "choosing-signer":
-      return <SignerChoice controller={controller} />;
-    case "review":
-      return <TradeReview {...props} state={state} />;
-    case "ambiguous":
-      return (
-        <div className={styles.actions}>
-          <p role="alert" className={styles.note}>
-            {state.message}
-          </p>
-          <p className={styles.digest}>{state.digest}</p>
-          <Button size="lg" onClick={controller.recheck}>
-            Check transaction
-          </Button>
-        </div>
-      );
+      return RUNNING[direction];
+    default:
+      return null;
+  }
+}
+
+const RUNNING = { buy: "Buying…", sell: "Selling…" } as const;
+
+function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
+  if (reading) return "Reading the coin";
+  return payBalance?.status === "loading" ? WAITING.balance : WAITING.price;
+}
+
+/** The one button of a curve trade: it stays in place through every step. */
+function useCurveAction<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+  state: ActionState<Input>;
+  controller: ActionController<Input>;
+  conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
+  paths: Parameters<typeof curveBlock>[1];
+  label: string;
+  /** The amount has a price and nothing is still being read. */
+  ready: boolean;
+  /** What it waits for until then, read out. */
+  waitsFor: string;
+  minimumOut?: bigint;
+}>): Readonly<{ action: MainActionProps | Readonly<{ link: ReactNode }>; second?: ReactNode }> {
+  const wallet = useCoinTradeWallet();
+  const openSignIn = useOpenSignIn();
+  const choosing = state.phase === "choosing-signer";
+  // A sent trade with no known result on the other side stops both, so its reason takes the place of the wallets.
+  if (choosing && conditions.unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
+  const reviewing = state.phase === "review";
+  const trade = () => {
+    if (state.phase === "review") return controller.approve(state.review.id);
+    controller.edit({ ...state.input, minimumOut });
+    controller.submit({ confirmInWallet: true });
+  };
+  const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
+  const verb = reviewing ? `Trade updated. Confirm ${conditions.side}` : label;
+  return {
+    action: {
+      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && conditions.side === "buy",
+      block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
+      waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
+      working: workingWords(state, conditions.side),
+    },
+    second: choosing || reviewing ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null,
+  };
+}
+
+/** What the last press came to, else `problem`, which kept the coin from being read. Why the button is off stands on the button. */
+function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null): Readonly<{ error?: string | null; notice?: ReactNode }> {
+  switch (state.phase) {
     case "succeeded":
-      return <TradeReceipt {...props} state={state} />;
-    default:
-      return <TradeEntry {...props} state={state} />;
-  }
-}
-
-/** Keep the purchase form and its action in place throughout a curve trade. */
-function CurveTradeAction<Input extends TradeInput>(props: StateProps<Input>) {
-  return (
-    <div className={clsx(styles.actions, styles.curveActions)}>
-      <CurveTradeFeedback {...props} />
-      <CurveTradeButton {...props} />
-    </div>
-  );
-}
-
-function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
-  const { state, controller, verb } = props;
-  switch (state.phase) {
-    case "connecting":
-    case "preflighting":
-    case "signing":
-    case "reconciling":
-      return (
-        <Button
-          variant="primary"
-          size="lg"
-          loading
-          loadingLabel={PENDING_LABELS[state.phase]}
-          data-trade=""
-        >
-          <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
-        </Button>
-      );
-    case "choosing-signer":
-      return <SignerChoice controller={controller} />;
+      return { notice: <>{{ buy: "Buy", sell: "Sell" }[direction]} confirmed. {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}</> };
     case "ambiguous":
-      return (
-        <Button size="lg" onClick={controller.recheck}>
-          Check transaction
-        </Button>
-      );
-    case "blocked":
-      return (
-        <Button
-          size="lg"
-          onClick={() => {
-            controller.cancel();
-            props.refresh();
-          }}
-        >
-          Refresh quote
-        </Button>
-      );
+      return { error: `${state.message} ${state.digest}` };
     case "review":
-      return (
-        <>
-          <Button
-            data-trade=""
-            variant="primary"
-            size="lg"
-            disabled={!props.canReview || props.blockedByOther}
-            onClick={() => controller.approve(state.review.id)}
-          >
-            <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
-          </Button>
-          <Button variant="ghost" onClick={controller.cancel}>
-            Cancel
-          </Button>
-        </>
-      );
+      return {};
+    // A no in the wallet is a cancel, not a failure.
+    case "rejected":
+      return { notice: state.message };
     default:
-      return <TradeEntry {...props} />;
+      return { error: entryMessage(state) ?? problem };
   }
 }
 
-function CurveTradeFeedback<Input extends TradeInput>({
-  state,
-  verb,
-}: StateProps<Input>) {
-  const confirmed = state.phase === "succeeded";
-  return (
-    <div className={styles.feedback} aria-live="polite" aria-atomic="true">
-      {confirmed ? (
-        <>
-          <p className={styles.note}>{verb} confirmed.</p>
-          {state.explorerUrl ? (
-            <TransactionLink href={state.explorerUrl} />
-          ) : null}
-        </>
-      ) : state.phase === "ambiguous" ? (
-        <p role="alert" className={styles.note}>
-          {state.message} <span className={styles.digest}>{state.digest}</span>
-        </p>
-      ) : state.phase === "review" ? (
-        <p className={styles.note}>
-          Check the updated trade before confirming.
-        </p>
-      ) : entryMessage(state) ? (
-        <p role="alert" className={styles.note}>
-          {entryMessage(state)}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function SignerChoice<Input>({
-  controller,
-}: Readonly<{ controller: ActionController<Input> }>) {
+function SignerChoice<Input>({ controller }: Readonly<{ controller: ActionController<Input> }>) {
   const signers = useLaunchpadSigners();
-  return (
-    <div className={styles.actions}>
-      {signers.kinds.map((kind) => (
-        <Button
-          key={kind}
-          size="lg"
-          onClick={() => controller.chooseSigner(kind)}
-        >
-          {kind === "privy"
-            ? "Continue with Blast wallet"
-            : "Connect Sui wallet"}
-        </Button>
-      ))}
-      <Button variant="ghost" onClick={controller.cancel}>
-        Cancel
-      </Button>
-    </div>
-  );
-}
-
-function reviewFactText(
-  key: string,
-  value: string,
-  asset: Asset | null,
-  verb: string,
-): string {
-  if (key === "trade" && asset) return `${verb} ${asset.symbol}`;
-  if (key === "fee")
-    return value.replace(/\b(Cetus|Bluefin) pool fee/, "pool fee");
-  return value;
-}
-
-function TradeReview<Input extends TradeInput>({
-  state,
-  controller,
-  asset,
-  blockedByOther,
-  canReview,
-  verb,
-  venue,
-}: StateProps<Input> & {
-  state: Extract<ActionState<Input>, { phase: "review" }>;
-}) {
-  return (
-    <div className={styles.review}>
-      <h3>Review {verb.toLowerCase()}</h3>
-      {state.changes.length ? (
-        <p role="alert" className={styles.note}>
-          The trade changed. Check the updated values before confirming.
-        </p>
-      ) : null}
-      <dl className={styles.facts}>
-        {state.review.facts.map((fact) => (
-          <Fact
-            key={fact.key}
-            label={
-              fact.key === "balance-quote" ? "Your quote balance" : fact.label
-            }
-          >
-            {fact.key === "venue" && venue ? (
-              <>
-                <DexIdentity venue={venue} iconOnly size={20} />{" "}
-                {fact.value.slice(fact.value.indexOf("pool ") + 5)}
-              </>
-            ) : (
-              <QuoteText
-                text={reviewFactText(fact.key, fact.value, asset, verb)}
-                asset={asset}
-              />
-            )}
-          </Fact>
-        ))}
-      </dl>
-      <Button
-        variant="primary"
-        size="lg"
-        disabled={!canReview || blockedByOther}
-        onClick={() => controller.approve(state.review.id)}
-      >
-        {verb} and sign
-      </Button>
-      <Button variant="ghost" onClick={controller.cancel}>
-        Cancel
-      </Button>
-    </div>
-  );
-}
-
-function TradeReceipt<Input extends TradeInput>({
-  state,
-  controller,
-  receipt,
-}: StateProps<Input> & {
-  state: Extract<ActionState<Input>, { phase: "succeeded" }>;
-}) {
-  return (
-    <div className={styles.actions}>
-      <div className={styles.feedback}>
-        <p className={styles.receiptDetails} role="status">
-          {receipt(state.digest) ?? "Trade confirmed. Transaction details are still loading."}
-        </p>
-        {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}
-      </div>
-      <Button size="lg" onClick={controller.acknowledge}>
-        Trade again
-      </Button>
-    </div>
-  );
+  return <div className={styles.actions}>
+    {signers.kinds.map((kind) => <KitButton key={kind} size="xl" onClick={() => controller.chooseSigner(kind)}>
+      {kind === "privy" ? "Continue with Blast wallet" : "Connect Sui wallet"}
+    </KitButton>)}
+    <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton>
+  </div>;
 }
 
 function entryMessage<Input>(state: ActionState<Input>): string | undefined {
   if (state.phase === "blocked") return state.block.message;
-  if (state.phase === "failed" || state.phase === "rejected")
-    return state.message;
+  if (state.phase === "failed") return state.message;
   return state.phase === "editing" ? state.notice?.message : undefined;
-}
-
-function tradeLabel(verb: string, asset: Asset | null): string {
-  return asset ? `${verb} ${asset.symbol}` : verb;
-}
-
-function submitTrade<Input extends TradeInput>(props: Pick<StateProps<Input>, "controller" | "state" | "minimumOut" | "venue">) {
-  if (!props.venue) props.controller.edit({ ...props.state.input, minimumOut: props.minimumOut });
-  props.controller.submit({ confirmInWallet: !props.venue });
-}
-
-function TradeEntry<Input extends TradeInput>({
-  state,
-  controller,
-  asset,
-  canReview,
-  verb,
-  venue,
-  minimumOut,
-  label,
-  reading = false,
-  sellHint,
-}: StateProps<Input>) {
-  const wallet = useCoinTradeWallet();
-  const gate = useSignInGate();
-  const hintId = useId();
-  const message = venue ? entryMessage(state) : undefined;
-  const disabled = !canReview || Boolean(wallet && (wallet.pending || !wallet.identity));
-  const hint = disabled && !entryMessage(state) ? walletSellHint(wallet, sellHint) : undefined;
-  const buttonLabel = tradeEntryLabel({ disabled, compactSell: sellHint !== undefined, verb, venue, label, asset });
-  const submit = () => submitTrade({ controller, state, minimumOut, venue });
-  const action = walletEntryAction(wallet, gate) ?? (
-    <>
-      {hint ? <p id={hintId} className={styles.note} role="status">{hint}</p> : null}
-      <Button data-trade="" variant="primary" size="lg" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></Button>
-    </>
-  );
-  return (
-    <div className={styles.actions}>
-      {message ? (
-        <p role="alert" className={styles.note}>
-          <QuoteText text={message} asset={asset} />
-        </p>
-      ) : null}
-      {action}
-    </div>
-  );
-}
-
-function walletEntryAction(wallet: ReturnType<typeof useCoinTradeWallet>, gate: ReturnType<typeof useSignInGate>) {
-  if (wallet && !wallet.signedIn) return <ButtonLink variant="primary" size="lg" href={gate.signInHref} onClick={gate.openSignIn}>Sign in to trade</ButtonLink>;
-  if (wallet?.problem) return <Button size="lg" onClick={wallet.retry}>Try again</Button>;
-  return null;
-}
-
-function walletSellHint(wallet: ReturnType<typeof useCoinTradeWallet>, hint?: string) {
-  if (hint === undefined) return undefined;
-  if (wallet?.pending) return "Checking your wallet…";
-  if (wallet && !wallet.identity) return "Connect a wallet to sell.";
-  return hint;
-}
-
-function tradeEntryLabel({ disabled, compactSell, verb, venue, label, asset }: Readonly<{
-  disabled: boolean; compactSell: boolean; verb: string; venue?: MigratorVenue; label?: string; asset: Asset | null;
-}>) {
-  if (compactSell && disabled) return verb;
-  if (venue) return `Review ${verb.toLowerCase()}`;
-  return label ?? tradeLabel(verb, asset);
 }

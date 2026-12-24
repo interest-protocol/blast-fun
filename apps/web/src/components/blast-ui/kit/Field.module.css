@@ -1,0 +1,156 @@
+/* A FieldBox's leading icon that labels its input (FieldBoxIcon): drawn as the kit draws a leading svg. */
+.icon {
+  display: flex;
+  flex: none;
+  color: var(--muted);
+  cursor: var(--blast-cursor-text, text);
+}
+
+.icon > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+:global(.k-field:is(.md, .sm)) > .icon > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+:global(.k-field):has(> .icon:first-child) {
+  padding-left: 0.75rem;
+}
+
+/* The brighter label tone of popovers and sheets (the board sets it inline). */
+.label.label[data-tone="soft"] {
+  color: var(--board-ink-soft);
+}
+
+/* Equal columns, one per preset. */
+.presets.presets[data-n="2"] {
+  --n: 2;
+}
+.presets.presets[data-n="3"] {
+  --n: 3;
+}
+.presets.presets[data-n="4"] {
+  --n: 4;
+}
+.presets.presets[data-n="5"] {
+  --n: 5;
+}
+.presets.presets[data-n="6"] {
+  --n: 6;
+}
+
+/*
+ * An amount is open on its form: no box, one line under the figure while it is typed. Over the kit's
+ * own panel in every state (hover, focus, a refused amount).
+ */
+[data-blast-ui] .amount.amount.amount {
+  gap: 0.25rem;
+  /* The rows under the amount start on the same edge. */
+  padding: 0 var(--amount-inset, 0.25rem);
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+}
+
+/* An open amount's only edge: a line under the figure, over the shared input's own ring (Controls.module.css). */
+[data-blast-ui] .line.line { --line: var(--muted); --control-radius: 0; outline: none !important; background: none; box-shadow: none; }
+[data-blast-ui] .line.line[aria-invalid="true"] { --line: var(--down); box-shadow: 0 1px 0 var(--line); }
+[data-blast-ui] .line.line:focus-visible { box-shadow: 0 1px 0 var(--line) !important; }
+[data-blast-ui] .line.line[aria-invalid="true"]:focus-visible { box-shadow: 0 0.125rem 0 var(--line) !important; }
+@media (prefers-contrast: more) {
+  [data-blast-ui] .line.line { box-shadow: 0 1px 0 var(--line); }
+  [data-blast-ui] .line.line:focus-visible { box-shadow: 0 0.125rem 0 var(--line) !important; }
+}
+@media (forced-colors: active) {
+  [data-blast-ui] .line.line:focus-visible { outline: 0.125rem solid Highlight !important; }
+}
+
+/* Choices at the end of a line: words, with a fill on the picked one only. The last word meets the line's edge. */
+[data-blast-ui] .presets.presets.open {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  margin-inline: auto -0.5rem;
+}
+/* The dollars claim one width whatever they read, so a new figure never moves the choices: beside them, or under them on a narrow phone. */
+:global([data-blast-ui] .k-amt-sub):has(> .open) { flex-wrap: wrap; gap: 0 .5rem; }
+:global([data-blast-ui] .k-amt-sub):has(> .open) > :first-child { flex: 1 0 5rem; min-block-size: 1.25rem; }
+[data-blast-ui] .open.open > button {
+  min-inline-size: 2.75rem;
+  height: 2.25rem;
+  padding-inline: 0.5rem;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+[data-blast-ui] .open.open > button[aria-pressed="true"] {
+  background-color: var(--board-tint-10);
+  color: var(--ink);
+}
+@media (max-width: 760px), (pointer: coarse) {
+  /* A 44px target around the same 36px fill. */
+  [data-blast-ui] .open.open > button {
+    height: 44px;
+    border: solid transparent;
+    border-width: 4px 0;
+    border-radius: var(--rd-l);
+    background-clip: padding-box;
+  }
+}
+@media (prefers-contrast: more) {
+  [data-blast-ui] .open.open > button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+}
+
+@media (forced-colors: active) {
+  /* The target's spare edge stays unseen, and the picked word keeps a fill the reader's colors draw. */
+  [data-blast-ui] .open.open > button { border-color: Canvas; }
+  [data-blast-ui] .open.open > button[aria-pressed="true"] { forced-color-adjust: none; background-color: Highlight; color: HighlightText; }
+}
+
+/* A quoted amount reads muted until there is one (the board's `out` at zero). */
+.out.out[data-zero] {
+  color: var(--muted);
+}
+
+/* A fitted quote never goes below 1rem, so once that no longer fits beside the coin, the coin
+   moves under it (AmountFit's flex-basis is the amount's width at 1rem) and every digit shows. */
+:global([data-blast-ui] .k-amt) .fitRow {
+  flex-wrap: wrap;
+}
+
+/* After it has wrapped once, the amount keeps the whole first line (see `useHeldWrap`). */
+:global([data-blast-ui] .k-amt) .held > :first-child {
+  flex-basis: 100%;
+}
+
+:global([data-blast-ui] .k-amt .k-amt-row) .fitted {
+  display: block;
+  font-size: max(1rem, var(--amount-font-size));
+  white-space: nowrap;
+  text-overflow: clip;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-blast-ui] .toolbar.toolbar { background: var(--chip); }
+[data-blast-ui] .toolbar.toolbar:not(:focus-within, [aria-expanded="true"], [aria-invalid="true"], :has([aria-invalid="true"])) {
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .toolbar.toolbar { min-height: 44px; }
+  [data-blast-ui] .toolbar.toolbar input { font-size: max(1rem, 16px); }
+}
+
+/* A field in a phone form: the phone's one control fill, 44px to a finger. Wider screens keep the kit's look. */
+@media (max-width: 760px) {
+  [data-blast-ui] .phone.phone { background: var(--home-control); }
+}
+@media (max-width: 760px) and (pointer: coarse) {
+  [data-blast-ui] .phone.phone { min-height: 44px; }
+}
