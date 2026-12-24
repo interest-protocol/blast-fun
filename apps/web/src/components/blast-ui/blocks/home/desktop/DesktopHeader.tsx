@@ -5,7 +5,7 @@ import { useShellAction } from "../../../shell-actions.tsx";
 import { blastModeSwitch, turnOffBlastMode } from "./blast-mode-switch.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
-import { BoltIcon, BookIcon, EyeIcon, KeyboardIcon, LogOutIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
+import { BoltIcon, BookIcon, CoinsIcon, EyeIcon, KeyboardIcon, LogOutIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -302,7 +302,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         ))}
         <HomeSettings />
         {account.onQuickBuySettings ? (
-          <KitMenuItem icon={<BoltIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
+          <KitMenuItem icon={<CoinsIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
         ) : null}
         {account.onLogOut ? <>
           <KitMenuSeparator />

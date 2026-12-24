@@ -6,7 +6,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useId } from "react";
 
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
-import { AlertCircleIcon, BoltIcon, CheckIcon, WalletIcon } from "../../../Icons.tsx";
+import { AlertCircleIcon, CheckIcon, CoinsIcon, WalletIcon } from "../../../Icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
@@ -57,7 +57,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
-        <KitSheetHeader icon={<BoltIcon size={20} />} onBack={back} title="Quick Buy Settings" />
+        <KitSheetHeader icon={<CoinsIcon size={20} />} onBack={back} title="Quick Buy Settings" />
         <div className={styles.body}>
           <div className="flt-g">
             <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>
