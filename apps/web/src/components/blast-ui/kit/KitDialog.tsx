@@ -59,6 +59,19 @@ export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = f
   );
 }
 
+/**
+ * A dialog that takes the whole window: a view of its own over the page, such as the board. It has no scrim, for nothing of
+ * the page is left to dim, and it only fades. Sheets, menus and toasts stand above it.
+ */
+export function KitScreenPopup(popup: Pick<KitDialogPopupProps, "aria-label" | "children" | "initialFocus" | "ref">) {
+  const container = usePortalContainer();
+  return (
+    <Dialog.Portal container={container} ref={focusModal}>
+      <Dialog.Popup {...popup} className={styles.screen} data-kit="" />
+    </Dialog.Portal>
+  );
+}
+
 type KitDialogHeaderProps = Readonly<{
   /** One word: "Swap". Names the dialog. Leave it out when `children` fill the head; then add a hidden {@link KitDialogTitle}. */
   title?: ReactNode;

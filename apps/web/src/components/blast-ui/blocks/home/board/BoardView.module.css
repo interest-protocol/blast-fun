@@ -1,0 +1,77 @@
+/*
+ * The board covers the whole window: one line of words, the squares, one row of controls. On a phone the controls are two
+ * rows under the thumb. Nothing in it scrolls but the squares.
+ */
+.board {
+  box-sizing: border-box;
+  display: grid;
+  block-size: 100%;
+  grid-template: "top top top" auto "area area area" minmax(0, 1fr) "filters press exit" auto / auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: background-color var(--t2) var(--ease-std);
+}
+/* A finger trades one side: the whole board says which one. */
+.board[data-side="buy"] { --tone: var(--up); background: var(--up-on-bg-8); }
+.board[data-side="sell"] { --tone: var(--down); --others: .22; --own-ground: var(--down); --own-ink: var(--bg); background: var(--down-on-bg-20); }
+
+/* The hints keep their room under the news. */
+.says { grid-area: top; justify-self: start; display: grid; min-inline-size: 0; padding: .5rem .75rem 0; overflow: hidden; color: var(--ink-2); font-size: .9375rem; line-height: 1.25rem; white-space: nowrap; }
+.says > * { grid-area: 1 / 1; min-inline-size: 0; }
+.hints { display: flex; gap: 1rem; }
+.hints[data-covered] { visibility: hidden; }
+.news { overflow: hidden; color: var(--tone, var(--ink)); font-weight: 700; text-overflow: ellipsis; }
+.says b { color: var(--ink); font-weight: 700; }
+.says .tap { color: var(--tone); }
+.warning { display: flex; align-items: center; gap: .5rem; color: var(--warn); font-weight: 600; }
+.warning svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+
+.money { grid-area: top; justify-self: end; inline-size: 18rem; padding: .5rem .75rem 0 0; text-align: end; }
+.balance { display: inline-flex; align-items: center; gap: .25rem; color: var(--ink-2); font-size: .875rem; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.25rem; }
+.unit { color: var(--muted); }
+
+.area { grid-area: area; position: relative; align-self: stretch; min-block-size: 0; }
+
+.filters { grid-area: filters; justify-self: start; margin: 0 0 .75rem .75rem; }
+[data-blast-ui] .filter.filter { flex-direction: column; gap: .125rem; padding-inline: .25rem; font-size: .75rem; }
+.filter svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.stage * { animation: none; }
+
+.press { grid-area: press; justify-self: center; display: flex; align-items: center; gap: .5rem; margin-block-end: .75rem; font-size: .8125rem; }
+[data-blast-ui] .press > :global([aria-haspopup]) { min-block-size: 2.75rem; }
+[data-blast-ui] .exit.exit { grid-area: exit; justify-self: end; margin: 0 .75rem .75rem 0; }
+
+/* The switch of a finger: the picked side is filled with its color. */
+.sides { inline-size: 11rem; }
+[data-blast-ui] .sides.sides > :global(.k-thumb) { background: var(--tone); transition: transform var(--t2) var(--ease-std), background-color var(--t2) var(--ease-std); }
+[data-blast-ui] .half.half { padding-inline: 0; }
+[data-blast-ui] .half.half[aria-checked="true"] { color: var(--bg); }
+.trade { display: grid; gap: .125rem; justify-items: center; font-size: .9375rem; line-height: 1; }
+.trade b { font-weight: 700; }
+.trade > span { display: inline-flex; align-items: center; gap: .125rem; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.up { inline-size: .75rem; block-size: .75rem; rotate: 180deg; stroke-width: 3; }
+/* It keeps its room while Sell is picked: only a press on the picked Buy opens the amounts. */
+.half[aria-checked="false"] .up { visibility: hidden; }
+
+/* Room for the words beside the icons, and for the amounts in the very middle. */
+@media (width >= 64rem) {
+  .board { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  [data-blast-ui] .filter.filter { flex-direction: row; gap: .5rem; padding-inline: .75rem; font-size: .8125rem; }
+}
+
+@media (width <= 760px) {
+  .board { grid-template: "says says says" auto "area area area" minmax(0, 1fr) "filters filters filters" auto "exit money press" auto / auto minmax(0, 1fr) auto; }
+  .says { grid-area: says; }
+  .filters { justify-self: stretch; margin: 0 .5rem; }
+  [data-blast-ui] .filter.filter { padding-inline: 0; }
+  .press { margin: .5rem .5rem .5rem 0; }
+  .money { grid-area: money; justify-self: stretch; inline-size: auto; padding: 0 .5rem; text-align: start; }
+  .balance { font-size: .8125rem; }
+  .unit { display: none; }
+  [data-blast-ui] .exit.exit { --fs: .75rem; --ic: 1rem; flex-direction: column; gap: 0; inline-size: 3.25rem; margin: .5rem 0 .5rem .5rem; padding: 0; line-height: 1rem; }
+}
+@media (width <= 350px) { .sides { inline-size: 9.5rem; } [data-blast-ui] .filter.filter { letter-spacing: -.035em; } }
+@media (prefers-reduced-motion: reduce) { [data-blast-ui] .sides.sides > :global(.k-thumb) { transition: none; } }

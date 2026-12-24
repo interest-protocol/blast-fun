@@ -11,8 +11,10 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
+import { BoardDoor } from "./board/BoardDoor";
 import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
@@ -48,6 +50,11 @@ export function AppHomeScreen(props: AppHomeScreenProps) {
   return <Activity mode="visible"><HomeBoard {...props} /></Activity>;
 }
 
+/** How tall Home is now. The wrappers around it have no box of their own. */
+function homeHeight(list: HTMLElement | null): number {
+  return Math.max(1, ...Array.from(list?.querySelectorAll<HTMLElement>("[data-phone-home], [data-desktop-home]") ?? [], ({ offsetHeight }) => offsetHeight));
+}
+
 function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, seeds, topSeed, trading }: AppHomeScreenProps) {
   // Only delay the initial hydration, never suspend an interactive board.
   const [navigation] = useState(initialNavigation);
@@ -66,8 +73,12 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const unreadPosts = useUnreadPosts(home.tab === "posts");
   const buy = useRef<QuickBuyTap>(null);
   const tap: QuickBuyTap = (...args) => buy.current?.(...args);
+  // While the Snowflake board covers Home, Home rests: it reads and draws nothing. The page stays as tall, so Home is where it was.
+  const hydrated = useHydrated();
+  const [rests, setRests] = useState<number | null>(null);
+  const shown = rests === null ? "visible" : "hidden";
   const desktop = onPhone === null && phoneOnly ? <WidePending /> : onPhone ? null : (
-    <Activity mode="visible">
+    <Activity mode={shown}>
       <DesktopHome topSeed={topSeed} home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
     </Activity>
   );
@@ -81,7 +92,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
     <div data-density={prefs.focus ? "focus" : "standard"} className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
       <div className={styles.phoneTree}>
         {onPhone === false ? null : (
-          <Activity mode="visible">
+          <Activity mode={shown}>
             <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
           </Activity>
         )}
@@ -91,7 +102,9 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
             its breakpoint while the desktop code loads. */}
         {phoneOnly ? <Suspense fallback={<WidePending />}>{desktop}</Suspense> : desktop}
       </div>
+      {rests !== null && <div aria-hidden="true" style={hydrated ? { blockSize: rests } : undefined} />}
     </div>
+    {trading && <BoardDoor initial={initial} initialAt={nowMs} onCover={(covered) => setRests(covered ? homeHeight(list.current) : null)} quick={home.quick} quickBuys={home.quickBuys} tap={tap} />}
     </HomeDisplay>
   </HomeQuickBuy>;
 }

@@ -1,0 +1,63 @@
+/*
+ * The board's squares. Each one stands where `board-layout.ts` puts it and slides when the market moves it. On a phone the
+ * boards lie one under the other: a swipe goes one whole board further.
+ */
+.area {
+  --pad: .75rem;
+  position: absolute;
+  inset: 0;
+}
+.scroller {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: var(--pad, .5rem);
+  overscroll-behavior: contain;
+}
+.scroller[data-more] {
+  overflow-y: auto;
+  scroll-padding-block: var(--pad, .5rem);
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+/* One board. The next one is far enough down to stay out of sight. */
+.stop { display: block; block-size: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.stop + .stop { margin-block-start: calc(var(--pad, .5rem) * 2); }
+
+.squares { position: absolute; inset: var(--pad, .5rem) var(--pad, .5rem) auto; margin: 0; padding: 0; list-style: none; }
+.seat {
+  position: absolute;
+  inset: 0 auto auto 0;
+  contain: layout style size;
+  transition: transform var(--t4) var(--ease-io), inline-size var(--t4) var(--ease-io), block-size var(--t4) var(--ease-io), opacity var(--t2) var(--ease-std), scale var(--t2) var(--ease-std);
+}
+@starting-style { .seat { opacity: 0; scale: .95; } }
+
+/* A square whose coin is still being read. */
+.pending { display: block; inline-size: 100%; block-size: 100%; border-radius: var(--rd-l); }
+
+.empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 1.5rem; }
+
+/* Which board this is, beside the squares. */
+.dots {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: .25rem;
+  inline-size: var(--pad, .5rem);
+  pointer-events: none;
+}
+.dots i { inline-size: .25rem; block-size: .5rem; border-radius: 62.4375rem; background: var(--faint); transition: block-size var(--t2) var(--ease-std), background-color var(--t2) var(--ease-std); }
+.dots i[data-on] { block-size: 1.5rem; background: var(--ink); }
+
+@media (width <= 760px) {
+  .area { --pad: .5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat { transition: opacity var(--t2) linear; }
+  .dots i { transition: none; }
+  @starting-style { .seat { scale: 1; } }
+}

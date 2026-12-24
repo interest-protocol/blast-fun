@@ -25,19 +25,15 @@
 .market { display:flex; margin-inline-start:auto; }
 .quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
 .quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
-.quote b, .cash span, .preset b { color:var(--ink); font-weight:550; }
-.dock .cash.cash, .quote, .preset { font-variant-numeric:tabular-nums; }
+.quote b, .cash span { color:var(--ink); font-weight:550; }
+.dock .cash.cash, .quote { font-variant-numeric:tabular-nums; }
 .dock .cash.cash { display:flex; align-items:center; justify-content:center; min-width:20.25rem; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
 .dock .cash .balanceSlots { gap:inherit; }
-.dock .cash .available, .quickLabel { color:var(--ink-2); font-weight:500; }
+.dock .cash .available { color:var(--ink-2); font-weight:500; }
 .dock .pricePlaceholder, .dock .balancePlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
 .pricePlaceholder, .balancePlaceholder { width:4.5rem; height:.875rem; }
 .dock .presetPlaceholder { width:12.75rem; height:2.25rem; border-radius:var(--rd-toolbar); }
-.dock .preset.preset { min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
-.preset b { margin-inline-start:.25rem; }
-.bolt { color:var(--pink-text); }
-.preset[aria-expanded="false"] [data-ui-chevron] { transform:rotate(180deg); }
-.preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }
+.dock .preset.preset { min-width:12.75rem; }
 @media (width > 760px) { :global(html):has(.dock) { scroll-padding-bottom:5rem; } }
 @media (width < 1080px) {
   .dock { gap:.5rem; }

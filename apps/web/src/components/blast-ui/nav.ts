@@ -135,11 +135,14 @@ type SearchKey = Readonly<{
   defaultPrevented?: boolean;
 }>;
 
-/** An open menu owns letters for typeahead and arrows for navigation. */
-export function shortcutBlocked(target: EventTarget | null): boolean {
-  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]')) return true;
+const OPEN_LAYER = 'dialog[open], [aria-modal="true"], [role="dialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]';
+
+/** An open menu owns letters for typeahead and arrows for navigation. `own` is the layer that asks: it does not stand in its own way. */
+export function shortcutBlocked(target: EventTarget | null, own: Element | null = null): boolean {
+  if ([...document.querySelectorAll(OPEN_LAYER)].some((layer) => layer !== own)) return true;
   if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
-  return !!target.closest('[role="dialog"], [role="menu"], [role="listbox"]') || target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName);
+  const layer = target.closest('[role="dialog"], [role="menu"], [role="listbox"]');
+  return (layer !== null && layer !== own) || target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName);
 }
 
 export function isSearchShortcut(event: SearchKey): boolean {

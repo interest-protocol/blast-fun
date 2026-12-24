@@ -768,6 +768,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --creator-violet: #3b2f66;
   --creator-violet-ink: #cfc4ff;
   --cyan-14: rgba(95,214,242, 0.14);
+  --down-on-bg-20: color-mix(in srgb, var(--down) 20%, var(--bg));
   --down-on-card-36: color-mix(in srgb, var(--down) 36%, var(--card));
   --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
   --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
@@ -828,6 +829,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
+  --up-on-bg-8: color-mix(in srgb, var(--up) 8%, var(--bg));
   --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
   --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
@@ -1603,6 +1605,8 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 
 /* The kit puts 8px between touch segments; the phone's two-part View switch has none, held or not. */
 [data-blast-ui] [data-phone-home] .k-seg[aria-label="View"] { --gap: 0px; }
+/* The board has five words in one row: on the narrowest phones the room between them goes first. */
+@media (width <= 350px) { html[data-board] [data-blast-ui] .k-seg.k-seg[data-n="5"] { --gap: .125rem; } }
 
 [data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
   box-shadow: none;
@@ -1663,6 +1667,8 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 [data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
+/* Held, the helmet opens the Snowflake board (`BoardDoor`), not the browser's own link preview. */
+[data-board-door] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 [data-blast-ui][data-applied-palette] .k-vb {
   background-color: var(--picker-accent);
 }

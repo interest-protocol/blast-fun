@@ -722,7 +722,7 @@ function streamedChange(stat: LiveStat | undefined, window: HomeTrendingWindow, 
  * window, so a rolling one rolls on by the screen clock: its buckets' sum as each leaves, and past its last trade's
  * span nothing, pushed or not.
  */
-function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, observedAt: number, nowMs: number | undefined) {
+export function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, observedAt: number, nowMs: number | undefined) {
   const flow = stat?.windows[window];
   if (!flow || (flow.atMs ?? stat?.atMs ?? -1) < observedAt) return undefined;
   if (nowMs === undefined) return flow;

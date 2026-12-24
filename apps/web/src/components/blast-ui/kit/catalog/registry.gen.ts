@@ -164,6 +164,9 @@ import blocksHomePresaleTag from "#web/components/blast-ui/blocks/home/PresaleTa
 import blocksHomeRowSignals from "#web/components/blast-ui/blocks/home/RowSignals.example.tsx";
 import blocksHomeStageIcon from "#web/components/blast-ui/blocks/home/StageIcon.example.tsx";
 import blocksHomeTickerHintLine from "#web/components/blast-ui/blocks/home/TickerHintLine.example.tsx";
+import blocksHomeBoardBoardSquare from "#web/components/blast-ui/blocks/home/board/BoardSquare.example.tsx";
+import blocksHomeBoardBoardSquares from "#web/components/blast-ui/blocks/home/board/BoardSquares.example.tsx";
+import blocksHomeBoardBoardView from "#web/components/blast-ui/blocks/home/board/BoardView.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
 import blocksHomeDesktopBuyMode from "#web/components/blast-ui/blocks/home/desktop/BuyMode.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
@@ -418,6 +421,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeRowSignals, { component: "RowSignals", path: "src/components/blast-ui/blocks/home/RowSignals.tsx", layer: 3 }),
   ...withSource(blocksHomeStageIcon, { component: "StageIcon", path: "src/components/blast-ui/blocks/home/StageIcon.tsx", layer: 3 }),
   ...withSource(blocksHomeTickerHintLine, { component: "TickerHintLine", path: "src/components/blast-ui/blocks/home/TickerHintLine.tsx", layer: 3 }),
+  ...withSource(blocksHomeBoardBoardSquare, { component: "BoardSquare", path: "src/components/blast-ui/blocks/home/board/BoardSquare.tsx", layer: 3 }),
+  ...withSource(blocksHomeBoardBoardSquares, { component: "BoardSquares", path: "src/components/blast-ui/blocks/home/board/BoardSquares.tsx", layer: 3 }),
+  ...withSource(blocksHomeBoardBoardView, { component: "BoardView", path: "src/components/blast-ui/blocks/home/board/BoardView.tsx", layer: 3 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopBuyMode, { component: "BuyMode", path: "src/components/blast-ui/blocks/home/desktop/BuyMode.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),

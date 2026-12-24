@@ -12,6 +12,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { AmountFit } from "../../../AmountFit.tsx";
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
@@ -246,7 +247,10 @@ function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: Wal
   }, [open]);
 }
 
-function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: DesktopPortfolioProps) {
+/** What the headline and the header's pill say. */
+export type PortfolioFigures = Pick<DesktopPortfolioProps, "total" | "today" | "todayUsd" | "hasUnpricedAssets">;
+
+function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: PortfolioFigures) {
   if (total === HIDDEN_AMOUNT) return "hidden.";
   const note = hasUnpricedAssets ? `. ${UNPRICED_NOTE}` : ".";
   return `${total ?? "value unavailable"}${todaySaid(today, todayUsd)}${note}`;
@@ -284,19 +288,29 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
   );
 }
 
-/** The drawer's headline: the total, big, and the 24-hour move in dollars and percent. */
-function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
-  const { total, today, todayUsd } = portfolio;
-  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
-  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{total === null || portfolio.hasUnpricedAssets ? "*" : null}</span>;
+/**
+ * What the wallet is worth, big, and its 24-hour move in dollars and percent: the drawer's headline. On the board it is
+ * `stacked`: the total fits its place, and the move stands under it beside `children`.
+ */
+export function PortfolioTotal({ portfolio, stacked = false, children }: Readonly<{ portfolio: PortfolioFigures; stacked?: boolean; children?: ReactNode }>) {
+  const { total, today, todayUsd, hasUnpricedAssets } = portfolio;
+  const [whole, allCents] = splitCents(total ?? UNAVAILABLE_USD);
+  // Beside a long total the cents would only make it smaller.
+  const cents = stacked && whole.length > 5 ? "" : allCents;
+  const note = total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
+  const figure = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{note ? "*" : null}</span>;
+  const amount = note ? <HoverTip say={note}>{figure}</HoverTip> : figure;
   return (
-    <div className={styles.hero}>
-      {total === null || portfolio.hasUnpricedAssets ? <HoverTip say={total === null ? UNAVAILABLE_NOTE : UNPRICED_NOTE}>{amount}</HoverTip> : amount}
-      {today ? (
-        <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
-          {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
-        </span>
-      ) : null}
+    <div className={styles.hero} data-stacked={stacked || undefined}>
+      {stacked ? <AmountFit value={`${whole}${cents}`}>{amount}</AmountFit> : amount}
+      <span className={styles.under}>
+        {children}
+        {today ? (
+          <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
+            {ARROW[today.dir]} {todayUsd ? <>{SIGN[today.dir]}{todayUsd}<span className={styles.percent}> · {today.amount} 24h</span></> : `${today.amount} 24h`}
+          </span>
+        ) : null}
+      </span>
       <span className="vh">{`Portfolio ${balanceSaid(portfolio)}`}</span>
     </div>
   );
@@ -433,7 +447,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
-      <div className={styles.head}><Hero portfolio={portfolio} /></div>
+      <div className={styles.head}><PortfolioTotal portfolio={portfolio} /></div>
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>

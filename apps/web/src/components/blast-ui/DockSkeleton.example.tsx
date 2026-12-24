@@ -1,9 +1,12 @@
+import clsx from "clsx";
+
 import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "./DockSkeleton.tsx";
 import type { KitExample } from "./kit/catalog/example.ts";
 import shell from "./AppShell.module.css";
 import styles from "./HomeDock.module.css";
 import { BoltIcon } from "./Icons.tsx";
 import { DisclosureButton } from "./kit/DisclosureButton.tsx";
+import chip from "./PresetChip.module.css";
 
 function DockPreview({ accountReady = false }: { accountReady?: boolean }) {
   return <div className={shell.shell} data-kit="">
@@ -12,8 +15,8 @@ function DockPreview({ accountReady = false }: { accountReady?: boolean }) {
       {accountReady ? <>
         <div className={styles.market}><DockPriceSkeleton /></div>
         <DockBalanceSkeleton />
-        <DisclosureButton size="chip" className={styles.preset} leadingIcon={<BoltIcon className={styles.bolt} />}>
-          <span className={styles.quickLabel}>Buy preset</span> <b>2 SUI</b>
+        <DisclosureButton size="chip" className={clsx(chip.chip, styles.preset)} leadingIcon={<BoltIcon className={chip.bolt} />}>
+          <span className={chip.label}>Buy preset</span> <b>2 SUI</b>
         </DisclosureButton>
       </> : <DockSkeleton />}
     </footer>

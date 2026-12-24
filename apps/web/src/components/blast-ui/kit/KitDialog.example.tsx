@@ -1,6 +1,6 @@
 import type { KitExample } from "./catalog/example.ts";
 import { BackButton } from "../PageBack.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "./KitDialog.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup, KitScreenPopup } from "./KitDialog.tsx";
 
 const examples: KitExample[] = [
   {
@@ -28,6 +28,20 @@ const examples: KitExample[] = [
         <KitDialogPopup>
           <KitDialogHeader back={<BackButton />} title="Pay with" />
         </KitDialogPopup>
+      </KitDialog>
+    ),
+  },
+  {
+    // A view that takes the whole window, on a phone too.
+    id: "dialog-screen",
+    title: "Whole-window dialog",
+    frame: "both",
+    height: 400,
+    render: () => (
+      <KitDialog defaultOpen>
+        <KitScreenPopup aria-label="Board">
+          <KitDialogHeader title="Board" />
+        </KitScreenPopup>
       </KitDialog>
     ),
   },

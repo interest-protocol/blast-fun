@@ -760,6 +760,7 @@ A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape.
 | --- | --- | --- |
 | `dialog-swap` | Desktop dialog | desktop |
 | `dialog-swap-back` | Desktop dialog, back | desktop |
+| `dialog-screen` | Whole-window dialog | both |
 
 ### KitPopover
 
@@ -2115,6 +2116,44 @@ One market event on Home's live pill: its icon in the ball a trader's face takes
 | `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
 | `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
 
+### BoardSquare
+
+[blocks/home/board/BoardSquare.tsx](blocks/home/board/BoardSquare.tsx) · examples [blocks/home/board/BoardSquare.example.tsx](blocks/home/board/BoardSquare.example.tsx) · `/dev/ui#blocks/home/board/BoardSquare`
+
+One coin on the board: dark and gray while you do not hold it, in its own colours as soon as you do.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board-square` | Board square, coins you do not hold | both |
+| `board-square-held` | Board square, coins you hold | both |
+
+### BoardSquares
+
+[blocks/home/board/BoardSquares.tsx](blocks/home/board/BoardSquares.tsx) · examples [blocks/home/board/BoardSquares.example.tsx](blocks/home/board/BoardSquares.example.tsx) · `/dev/ui#blocks/home/board/BoardSquares`
+
+The board itself: every square in its place.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board-squares` | Board, every coin by its worth | both |
+| `board-squares-mine` | Board, your positions by what you hold | both |
+| `board-squares-loading` | Board, coins loading | both |
+| `board-squares-empty` | Board, no coins | both |
+
+### BoardView
+
+[blocks/home/board/BoardView.tsx](blocks/home/board/BoardView.tsx) · examples [blocks/home/board/BoardView.example.tsx](blocks/home/board/BoardView.example.tsx) · `/dev/ui#blocks/home/board/BoardView`
+
+The board: the whole window, with the squares always in full above the controls.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `board` | Board, left click buys and right click sells | desktop |
+| `board-held` | Board, a trade being held for more | desktop |
+| `board-phone` | Board, a tap buys | phone |
+| `board-phone-sell` | Board, a tap sells | phone |
+| `board-phone-late` | Board, prices stopped and trading waits | phone |
+
 ### BridgeView
 
 [blocks/home/bridge/BridgeView.tsx](blocks/home/bridge/BridgeView.tsx) · examples [blocks/home/bridge/BridgeView.example.tsx](blocks/home/bridge/BridgeView.example.tsx) · `/dev/ui#blocks/home/bridge/BridgeView`
@@ -2290,6 +2329,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio-long-preset` | Portfolio sheet with an exact fractional Quick Buy | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 | `desktop-header-served-balance` | Balance that came with the page, account still loading | desktop |
+| `portfolio-total-stacked` | Total with its move under it | both |
 
 ### DesktopPreset
 

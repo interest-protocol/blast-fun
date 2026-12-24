@@ -29,6 +29,11 @@ const hooks = registerHooks({
     if (specifier === "./use-quick-buy") {
       return { shortCircuit: true, url: "data:text/javascript,export const useQuickBuy = () => ({ tap: () => {}, runner: null, walletPending: false })" };
     }
+    if (specifier === "./board/BoardDoor") {
+      const stub = `import { createElement as h } from ${JSON.stringify(reactUrl)};
+        export const BoardDoor = ({ onCover }) => h("button", { "data-board": "", onClick: ({ detail }) => onCover(detail === 1) });`;
+      return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
+    }
     if (specifier === "./PhoneHome" || specifier === "./desktop/lazy-desktop-home") {
       const name = specifier === "./PhoneHome" ? "PhoneHome" : "DesktopHome";
       const stub = `import { createElement as h, useLayoutEffect } from ${JSON.stringify(reactUrl)};
@@ -78,6 +83,36 @@ for (const phoneOnly of [false, true]) for (const width of ["phone", "desktop"])
     container.remove();
     document.removeEventListener("mount-PhoneHome", mounted);
     document.removeEventListener("mount-DesktopHome", mounted);
+    delete document.body.dataset.width;
+  }
+});
+
+test("while the board covers Home it rests and holds its height, then goes on where it was", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  let mounts = 0;
+  const mounted = () => { mounts += 1; };
+  document.body.dataset.width = "phone";
+  document.addEventListener("mount-PhoneHome", mounted);
+  const frame = () => container.querySelector<HTMLElement>("[data-frame]");
+  const covers = (covered: boolean) => act(async () => { container.querySelector("[data-board]")!.dispatchEvent(testEvent("click", { detail: covered ? 1 : 0 })); });
+  try {
+    await act(async () => root.render(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+      <AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={1_764_800_000_000} seeds={null} trading />
+    </PresetPrefsProvider>));
+    await act(async () => frame()!.querySelectorAll("button")[1]!.click());
+    const before = frame();
+    const spacers = () => container.querySelectorAll("[data-density] > [aria-hidden=true]").length;
+    assert.deepEqual([mounts, spacers()], [1, 0]);
+    await covers(true);
+    assert.deepEqual([frame()?.style.display, spacers()], ["none", 1]);
+    await covers(false);
+    assert.equal(frame(), before);
+    assert.deepEqual([frame()?.style.display, spacers(), mounts], ["", 0, 2], "its effects start again");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    document.removeEventListener("mount-PhoneHome", mounted);
     delete document.body.dataset.width;
   }
 });

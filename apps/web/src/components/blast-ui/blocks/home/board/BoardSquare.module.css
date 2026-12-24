@@ -1,0 +1,105 @@
+/*
+ * One coin's square. It fills the place the board gives it; `board-fit.ts` says how big each part in it is.
+ * Dark and gray: not yours. In the coin's own colours: yours.
+ */
+.square {
+  --edge: var(--hair-2);
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  border-radius: var(--rd-l);
+  background: linear-gradient(var(--glass-solid), var(--card));
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity var(--t2) var(--ease-std);
+}
+/* While a finger sells, only what is yours counts: the board fades the others. */
+.square:not([data-own]) { opacity: var(--others, 1); }
+.square[data-lined] { border-radius: var(--rd-f); }
+.square[data-stage="graduated"] { --edge: var(--gold-glow-55); }
+.square[data-own] { --edge: var(--white-16); }
+.square[data-own][data-stage="graduated"] { --edge: var(--bonding-gold); }
+
+/* Yours: the color of its own picture, under a shade that keeps the words readable on any of them. */
+.colours { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: var(--rd-l); }
+.square[data-lined] .colours { border-radius: var(--rd-f); }
+.colour { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; filter: saturate(3); }
+.colours::after { content: ""; position: absolute; inset: 0; background: radial-gradient(130% 96% at 50% 0, var(--art-0), var(--art-glass) 62%, var(--art-85)); }
+
+/* The price over the day, quiet, behind the words. */
+.line { position: absolute; inset: 50% 0 0; overflow: hidden; border-end-start-radius: var(--rd-f); border-end-end-radius: var(--rd-f); opacity: .5; }
+[data-blast-ui] .line > :global(.k-spark) { inline-size: 100%; block-size: 100%; }
+
+.inner {
+  position: absolute;
+  inset: var(--pad, .5rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--between, .5rem);
+}
+.square[data-flat] .inner { flex-direction: row; }
+
+.picture { position: relative; flex: none; inline-size: var(--picture, 4rem); block-size: var(--picture, 4rem); }
+[data-blast-ui] .picture > .tile.tile { --k-s: 100%; --k-r: 23%; font-size: calc(var(--picture, 4rem) * .5); transition: filter var(--t2) ease-out; }
+.square:not([data-own]) .tile { filter: grayscale(1) brightness(.84) contrast(.95); }
+@media (hover: hover) and (pointer: fine) { .square:not([data-own]):hover .tile { filter: none; } }
+.square[aria-busy] .picture > .tile { filter: brightness(.5); }
+.spinner { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-art); }
+
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.square[data-flat] .words { align-items: flex-start; }
+.symbol { display: flex; align-items: center; gap: .2em; max-inline-size: 100%; padding-block: .07em; font-size: var(--symbol, 1rem); font-weight: 700; letter-spacing: -.015em; }
+/* Room around the letters, so a cut ticker keeps its tails. */
+.symbol > span { overflow: hidden; margin: -.2em -.14em; padding: .2em .14em; text-overflow: ellipsis; }
+.square .mark.mark { flex: none; inline-size: 1em; block-size: 1em; color: var(--bonding-gold); }
+.square .mark.mark * { animation: none; }
+.cap { padding-block: .18em; color: var(--muted); font-size: var(--cap, .75rem); font-weight: 650; }
+.square[data-own] .cap { color: var(--on-art); }
+.own { margin-block-start: .125rem; padding: .18em .42em; border-radius: 62.4375rem; background: var(--own-ground, var(--art-glass)); color: var(--own-ink, inherit); font-size: var(--own, .875rem); font-weight: 700; letter-spacing: -.02em; transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
+/* A held coin's own colors lie under these: green and red as on any picture, and dark on the red of a sale. */
+[data-blast-ui] .square[data-own] .words [data-dir="up"] { color: var(--on-art-up); }
+[data-blast-ui] .square[data-own] .words [data-dir="down"] { color: var(--on-art-down); }
+[data-blast-ui] .square[data-own] .own [data-dir="up"] { color: var(--own-ink, var(--on-art-up)); }
+[data-blast-ui] .square[data-own] .own [data-dir="down"] { color: var(--own-ink, var(--on-art-down)); }
+[data-blast-ui] .words .change { margin-inline-start: .36em; font-size: var(--cap, .75rem); font-weight: 650; letter-spacing: 0; }
+/* No room for the figure: only which way it went. */
+[data-blast-ui] .words .arrow { display: inline-block; inline-size: .5rem; block-size: .4375rem; margin-inline-start: .25rem; background: currentcolor; clip-path: polygon(50% 0, 100% 100%, 0 100%); font-size: 0; vertical-align: middle; }
+[data-blast-ui] .words .arrow[data-dir="down"] { transform: scaleY(-1); }
+
+/* The edge: how full the curve is, or gold once it graduated. */
+.rim { position: absolute; inset: .0625rem; inline-size: calc(100% - .125rem); block-size: calc(100% - .125rem); overflow: visible; fill: none; pointer-events: none; }
+.rim rect { rx: calc(var(--rd-l) - .0625rem); }
+.square[data-lined] .rim rect { rx: calc(var(--rd-f) - .0625rem); }
+.track { stroke: var(--edge); stroke-width: 1.5; }
+.square[data-stage="graduated"] .track { stroke-width: 2.5; }
+.fill { stroke: var(--ring); stroke-width: 3; transition: stroke-dasharray var(--t4) var(--ease-std); }
+
+.square > .pop.pop { inset-block-start: 1.5rem; inset-inline: 50% auto; translate: -50% 0; }
+
+/* For the keyboard and a screen reader. A sighted keyboard user sees the one that has the focus. */
+[data-blast-ui] .trade.trade { position: absolute; z-index: 3; inset: auto .25rem .25rem; overflow: hidden; padding-inline: .25rem; opacity: 0; pointer-events: none; }
+[data-blast-ui] .trade.trade:focus-visible { opacity: 1; }
+
+/* What covers the square has its corners, and buys are green here. A finger leaves no ring behind where it tapped. */
+.square > [data-buy-mode-face], .square > [data-buy-mode-face] > * { border-radius: var(--rd-l); }
+.square[data-lined] > [data-buy-mode-face], .square[data-lined] > [data-buy-mode-face] > * { border-radius: var(--rd-f); }
+.square > [data-buy-mode-face] > [data-side="buy"] { --tone: var(--up); color: var(--up); }
+.square.square:hover > [data-buy-mode-face] { box-shadow: inset 0 0 0 .125rem var(--up); }
+@media (hover: none) { .square.square:hover > [data-buy-mode-face] { box-shadow: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill, [data-blast-ui] .picture > .tile.tile { transition: none; }
+}

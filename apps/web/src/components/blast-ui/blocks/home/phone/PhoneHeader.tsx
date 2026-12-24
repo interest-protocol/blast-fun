@@ -55,7 +55,7 @@ export type PhoneHeaderProps = Readonly<{
 export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account }: PhoneHeaderProps) {
   return <>
     <header ref={barRef} data-shell-topbar="" className={clsx("bar", styles.bar)}>
-      <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
+      <Link aria-label="Blast home" className={kitSlots.homeLink} data-board-door="" draggable={false} href={homeHref}>
         <HelmetLogo />
       </Link>
       {lead}

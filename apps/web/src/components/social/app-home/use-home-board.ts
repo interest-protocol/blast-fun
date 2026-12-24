@@ -217,7 +217,7 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups };
+  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups, covered: modalOpen };
 }
 
 export type HomeBoardInput = Readonly<{
@@ -483,7 +483,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       updateHomeTape(tapeHistory, { id, side, coin: row }, tickerTrade, noted);
     }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
-    if (!pop || tickerOnly || modalOpen()) return;
+    if (!pop || tickerOnly || tapeHistory.covered()) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
     const value = exactDecimal(usd);
     const now = Date.now();

@@ -1,0 +1,7 @@
+/* Example glue only: a place for one square, and the room of a phone's or a window's board. */
+.row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; padding: 1rem; }
+.big, .wide, .least { position: relative; flex: none; }
+.big { inline-size: 10rem; block-size: 10rem; }
+.wide { inline-size: 13rem; block-size: 6rem; }
+.least { inline-size: 4.5rem; block-size: 4.5rem; }
+.room { position: relative; block-size: 100dvh; }

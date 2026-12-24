@@ -1,0 +1,7 @@
+/* What one quick buy spends, on the button that sets it. Its settings open above it. */
+[data-blast-ui] .chip.chip { font-size: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--ink-tint-10); }
+.chip b { margin-inline-start: .25rem; color: var(--ink); font-weight: 550; }
+.label { color: var(--ink-2); font-weight: 500; }
+.bolt { color: var(--pink-text); }
+.chip[aria-expanded="false"] [data-ui-chevron] { transform: rotate(180deg); }
+.chip.chip[aria-expanded="true"] [data-ui-chevron] { transform: none; }

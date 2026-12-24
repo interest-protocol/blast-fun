@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test, { type TestContext } from "node:test";
+
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { BoardDoor as Door } from "./BoardDoor.tsx";
+
+const { document, window } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+registerHooks({
+  resolve(specifier, context, next) {
+    if (!context.parentURL?.endsWith("/BoardDoor.tsx") || specifier !== "./BoardScreen.tsx") return next(specifier, context);
+    const stub = `import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+      document.documentElement.setAttribute("data-board-loaded", "");
+      export const BoardScreen = ({ onGone }) => createElement("button", { "data-board-screen": "", onClick: onGone });`;
+    return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
+  },
+});
+const { BoardDoor } = await import("./BoardDoor.tsx");
+
+/** Home's header with its helmet, and the door. The hold ends only when the test says so. */
+async function home(t: TestContext) {
+  const holds: (null | (() => void))[] = [];
+  t.mock.method(window, "setTimeout", (run: () => void) => holds.push(run));
+  t.mock.method(window, "clearTimeout", (at?: number) => { if (at) holds[at - 1] = null; });
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  page.innerHTML = '<header><a data-board-door href="#home"><svg></svg></a><a href="#home">Home</a><input></header><main></main>';
+  const root = createRoot(page.querySelector("main")!);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<BoardDoor {...{} as Parameters<typeof Door>[0]} />));
+  const helmet = page.querySelector("svg")!;
+  const fire = async (target: Element, type: string, fields: Record<string, unknown> = {}) => {
+    const event = testEvent(type, { isPrimary: true, button: 0, clientX: 20, clientY: 20, detail: 1, ...fields });
+    await act(async () => { target.dispatchEvent(event); });
+    return event;
+  };
+  return {
+    fire, helmet, page,
+    screen: () => page.querySelector<HTMLButtonElement>("[data-board-screen]"),
+    opened: () => waitFor(() => page.querySelector("[data-board-screen]"), "the board"),
+    /** The time of a full hold passes. */
+    held: () => act(async () => { for (const run of holds.splice(0)) run?.(); }),
+    key: (target: Element, key = "*") => fire(target, "keydown", { key }),
+  };
+}
+
+test("nothing of the board is loaded until the key is pressed outside a field", async (t) => {
+  const { key, opened, page, screen } = await home(t);
+  const loaded = () => document.documentElement.hasAttribute("data-board-loaded");
+  await key(page.querySelector("input")!);
+  await key(page, "8");
+  assert.deepEqual([loaded(), screen()], [false, null]);
+  await key(page);
+  const board = await opened();
+  assert.equal(loaded(), true);
+  await act(async () => board.click());
+  assert.equal(screen(), null);
+  await key(page);
+  await opened();
+});
+
+test("holding the helmet opens the board, and letting go of it is no click on it", async (t) => {
+  const { fire, held, helmet, opened } = await home(t);
+  await fire(helmet, "pointerdown");
+  assert.equal((await fire(helmet, "contextmenu")).defaultPrevented, true);
+  await held();
+  await opened();
+  await fire(helmet, "pointerup");
+  assert.equal((await fire(helmet, "click")).defaultPrevented, true);
+  assert.equal((await fire(helmet, "click")).defaultPrevented, false, "the next click is one");
+});
+
+test("a short press, a swipe over the helmet and a hold anywhere else open nothing", async (t) => {
+  const { fire, held, helmet, page, screen } = await home(t);
+  const other = page.querySelectorAll("a")[1]!;
+  for (const [target, type, fields] of [
+    [helmet, "pointerup", {}], [helmet, "pointercancel", {}], [helmet, "pointermove", { clientY: 40 }], [other, "pointermove", {}],
+  ] as const) {
+    await fire(target, "pointerdown");
+    await fire(target, type, fields);
+    await held();
+    assert.equal((await fire(target, "click")).defaultPrevented, false, type);
+  }
+  assert.equal(screen(), null);
+});

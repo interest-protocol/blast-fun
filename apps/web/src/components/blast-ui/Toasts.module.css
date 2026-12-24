@@ -241,6 +241,8 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
   :global(html):has(:is(:global([data-second-bar]), :global([data-coin-trade-dock]))) ol.toasts[data-sonner-toaster] { bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); }
+  /* The board keeps two rows of controls under the thumb. */
+  :global(html[data-board]) ol.toasts[data-sonner-toaster] { bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   :global(html):has(:global(.k-dialog[role="dialog"]:not([aria-hidden="true"]))) ol.toasts[data-sonner-toaster] { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
 }

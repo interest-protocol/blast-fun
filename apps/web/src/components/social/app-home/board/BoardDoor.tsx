@@ -1,0 +1,80 @@
+"use client";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+
+import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+
+import { boardKey } from "./board-key.ts";
+import type { BoardScreen, BoardScreenProps } from "./BoardScreen.tsx";
+
+/** How long the helmet is held. */
+const HOLD_MS = 750;
+/** A finger that moves this far scrolls the page instead. */
+const STILL_PX = 10;
+
+/**
+ * The hidden way to the board: the `*` key, or a finger or mouse held on the pink helmet of the header. This is all that
+ * Home carries of it. The board itself is loaded by the one who opens it, and by nobody else.
+ */
+export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) {
+  const [open, setOpen] = useState<Readonly<{ Screen: typeof BoardScreen; openedMs: number }> | null>(null);
+  const loading = useRef(false);
+  const enter = useEffectEvent(() => {
+    if (open || loading.current) return;
+    loading.current = true;
+    void import("./BoardScreen.tsx").then(
+      ({ BoardScreen: Screen }) => setOpen({ Screen, openedMs: Date.now() }),
+      () => showToast("The board did not load. Try again.", { tone: "error", id: "board" }),
+    ).finally(() => { loading.current = false; });
+  });
+
+  useEffect(() => {
+    const listening = new AbortController();
+    const options = { capture: true, signal: listening.signal };
+    let hold: Readonly<{ timer: number; x: number; y: number }> | null = null;
+    let held = false;
+    const drop = () => {
+      if (hold) window.clearTimeout(hold.timer);
+      hold = null;
+    };
+    const onDoor = (event: Event) => event.target instanceof Element && event.target.closest("[data-board-door]") !== null;
+
+    window.addEventListener("keydown", (event) => {
+      if (boardKey(event) && !shortcutBlocked(event.target)) enter();
+    }, options);
+    window.addEventListener("pointerdown", (event) => {
+      drop();
+      held = false;
+      if (!event.isPrimary || event.button !== 0 || !onDoor(event)) return;
+      const timer = window.setTimeout(() => {
+        hold = null;
+        held = true;
+        navigator.vibrate?.(16);
+        enter();
+      }, HOLD_MS);
+      hold = { timer, x: event.clientX, y: event.clientY };
+    }, options);
+    window.addEventListener("pointermove", (event) => {
+      if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > STILL_PX) drop();
+    }, options);
+    for (const end of ["pointerup", "pointercancel", "blur"]) window.addEventListener(end, drop, options);
+    // The browser's own menu for a held link would take the finger away.
+    window.addEventListener("contextmenu", (event) => {
+      if ((hold || held) && onDoor(event)) event.preventDefault();
+    }, options);
+    // The helmet is a link home: letting go of it after a full hold is not a click on it.
+    window.addEventListener("click", (event) => {
+      if (!held || !onDoor(event) || event.detail === 0) return;
+      held = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, options);
+    return () => {
+      listening.abort();
+      drop();
+    };
+  }, []);
+
+  return open && <open.Screen {...props} onGone={() => setOpen(null)} openedMs={open.openedMs} />;
+}

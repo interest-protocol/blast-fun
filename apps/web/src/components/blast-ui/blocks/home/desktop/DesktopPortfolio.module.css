@@ -98,9 +98,15 @@
 .orderInset { padding-inline: 0.5rem; }
 .head { padding: 0 4rem 0.5rem 1rem; }
 .hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; min-width: 0; }
-.big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
-.big small { font-size: 1.25rem; font-weight: 600; color: var(--muted); }
+.big { font-size: var(--amount-font-size, 2rem); line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+.big small { font-size: .625em; font-weight: 600; color: var(--muted); }
+.under { display: contents; }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
+/* The board: one line under the total. Where it has no room, first the percent goes, then the move. */
+.hero[data-stacked] { display: block; container-type: inline-size; --amount-max-size: 2rem; }
+.hero[data-stacked] .big { display: block; line-height: 1.75rem; }
+.hero[data-stacked] .under { display: inline-flex; flex-flow: row-reverse wrap; justify-content: flex-end; column-gap: 0.5rem; block-size: 1.25rem; max-inline-size: 100%; overflow: hidden; vertical-align: top; white-space: nowrap; }
+@container (width < 11rem) { .hero[data-stacked] .percent { display: none; } }
 .note { margin: 0; padding: 0 1rem; }
 
 .pageHead { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }

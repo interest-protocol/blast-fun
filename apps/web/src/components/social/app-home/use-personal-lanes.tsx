@@ -62,6 +62,8 @@ export function usePersonalLanes(selection: LaunchSelection, filtered: Readonly<
   };
   return {
     personal, observe,
+    /** The live figures of the coins added past the lanes. */
+    stats: live.stats,
     // Rows wait for the whole answer, so none moves under the pointer when the rest lands.
     lanes: loading ? LOADING : withCoinsPastLanes(selection.filter(filtered.lanes), rows, { filters: filtered.filters, stats: live.stats, nowMs }),
     figuresOf: (coin: AppHomeCoin) => added.has(statKey(coin.coin_type)) ? live.figuresOf(coin) : board.figuresOf(coin),
