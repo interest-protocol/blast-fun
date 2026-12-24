@@ -28,6 +28,19 @@ function prefetchOf(href: LinkProps["href"], prefetch: LinkProps["prefetch"]): L
   return toHome && openedOnSharedCopy() ? false : prefetch;
 }
 
+/**
+ * A coin's frame is on screen from the press, but Next adds the history entry only when the page answers. Back in between
+ * would leave the page under the frame, and Blast itself on the visit's first page. So the press adds an entry for the
+ * page under the frame, and the coin's page replaces that entry. It carries Next's own state, so Back in between returns
+ * through Next, which then drops the coin on its way.
+ */
+function keepPageBehind(href: string): void {
+  const { history, location } = window;
+  // A second press before the first page answers already has its entry.
+  if (history.state?.blastOpening === location.href || new URL(href, location.href).href === location.href) return;
+  history.pushState({ ...history.state, blastOpening: location.href }, "");
+}
+
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
@@ -35,9 +48,11 @@ export function RouteLink({
   onClick,
   onNavigate,
   prefetch,
+  replace,
   ...props
 }: LinkProps & { destinationCoin?: OpeningCoin }) {
   const begin = useRouteFeedback();
+  const framed = !replace && typeof href === "string" && opensMarket(href, destinationCoin);
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
   return (
@@ -45,6 +60,7 @@ export function RouteLink({
       {...props}
       href={href}
       prefetch={prefetchOf(href, prefetch)}
+      replace={replace || framed}
       onClick={(event) => {
         pointerLink.current = event.detail > 0 ? event.currentTarget : null;
         onClick?.(event);
@@ -58,6 +74,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
+        if (framed) keepPageBehind(href);
         begin?.(href, destinationCoin);
       }}
     />

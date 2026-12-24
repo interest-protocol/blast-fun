@@ -242,3 +242,39 @@ test("only an accepted pointer navigation releases the focused Home coin row", a
     host.remove();
   }
 });
+
+test("a coin's press keeps the page behind it one step back until the coin's page answers", async () => {
+  const { history, location } = dom.window;
+  const steps: string[] = [];
+  const router = { ...linkRouter, push: async () => !!steps.push("push"), replace: async () => !!steps.push("replace") };
+  const moon = { symbol: "MOON", name: "Moon", logo: null };
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  const root = createRoot(host);
+  const original = location.href;
+  try {
+    history.replaceState({ __NA: true, blastLists: "home" }, "", "/");
+    await act(async () => root.render(
+      <RouterContext value={router}>
+        <RouteLink href="/coin/moon" destinationCoin={moon} onNavigate={(event) => event.preventDefault()} prefetch={false}>Cancel</RouteLink>
+        <RouteLink href="/presale/moon" destinationCoin={moon} prefetch={false}>Raise</RouteLink>
+        <RouteLink href="/coin/moon" destinationCoin={moon} prefetch={false}>Coin</RouteLink>
+      </RouterContext>,
+    ));
+    const [cancel, raise, coin] = host.querySelectorAll("a");
+    const home = history.length;
+    await act(async () => cancel!.click());
+    await act(async () => raise!.click());
+    assert.equal(history.length, home, "only a page shown before it answers needs the step");
+    await act(async () => coin!.click());
+    await act(async () => coin!.click());
+    assert.equal(history.length, home + 1, "a second press adds no second step");
+    assert.equal(location.pathname, "/", "the address changes with the page");
+    assert.deepEqual(history.state, { __NA: true, blastLists: "home", blastOpening: location.href });
+    assert.deepEqual(steps, ["push", "replace", "replace"]);
+  } finally {
+    await act(async () => root.unmount());
+    history.replaceState(null, "", original);
+    host.remove();
+  }
+});
