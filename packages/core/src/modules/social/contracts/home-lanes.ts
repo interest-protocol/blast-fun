@@ -178,6 +178,8 @@ export const homeLaneCoinSchema = z.object({
   launch: objectId.optional(),
   sale: objectId.optional(),
   r: z.tuple([atoms, atoms, tally, ms, ms]).optional(),
+  /** Whether that sale has an allowlist: 1 or 0 where the server says it. */
+  al: z.union([z.literal(0), z.literal(1)]).optional(),
   q: quote,
   cl: z.enum(CURVE_STAGES).nullable(),
   s: homeLaneStatSchema,
@@ -279,6 +281,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     born: coin.launched_ms ?? raising?.start_ms ?? null, ...(graduated ? { g: graduated } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
     ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
+    ...(coin.allowlisted === undefined ? {} : { al: coin.allowlisted ? 1 as const : 0 as const }),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.

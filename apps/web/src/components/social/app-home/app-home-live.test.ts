@@ -435,6 +435,8 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
   assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
+  const allowlisted = (al?: 0 | 1) => laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null, r: ["1", "2", 1, NOW - 1, NOW + 1], ...(al === undefined ? {} : { al }) }), "1h")!.allowlisted;
+  assert.deepEqual([allowlisted(1), allowlisted(0), allowlisted()], [true, false, undefined], "a sale says so at once, where the server does");
 });
 
 test("lane board: a coin the read left out for its slur does not come back from the lane, and the boosted coin keeps place 2", () => {
