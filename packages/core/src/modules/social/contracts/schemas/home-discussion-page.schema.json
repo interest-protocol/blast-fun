@@ -746,7 +746,7 @@
           ]
         },
         "graduated_ms": {
-          "description": "When the coin graduated on Blast: its first DEX pool's creation. A migrated curve and a migrated sale both carry it (a sale falls back to its migration event while no pool is indexed). Null when the time is not known: a curve still filling, a sale still raising, and a coin that graduated before Blast indexed it, such as a Blast V1 coin. Present only with `curve=1`.",
+          "description": "When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`.",
           "oneOf": [
             {
               "type": "null"
@@ -761,10 +761,148 @@
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
         },
         "promoted_until_ms": {
-          "description": "Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers.",
+          "description": "Expiry of a paid place, on Trending or in a Launches column, in Unix milliseconds. Absent for organic rows and on older servers.",
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "pool_key": {
+          "description": "The current market's subscription key. Discover returns it with live_metrics=1.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recorded_high": {
+          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "at_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "all_stamped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "usd",
+            "at_ms",
+            "all_stamped"
+          ],
+          "additionalProperties": false
+        },
+        "pool_liquidity": {
+          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
+          "type": "object",
+          "properties": {
+            "chain": {
+              "type": "string",
+              "const": "sui"
+            },
+            "pool_key": {
+              "type": "string",
+              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "reserves_as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "chain",
+            "pool_key",
+            "usd",
+            "reserves_as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "curve_liquidity": {
+          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+            }
+          },
+          "required": [
+            "usd"
+          ],
+          "additionalProperties": false
+        },
+        "holder_observation": {
+          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
