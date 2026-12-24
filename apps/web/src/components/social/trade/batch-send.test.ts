@@ -5,8 +5,8 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 
-import { batchAsk, batchBytes, batchWorld, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
-import { fixtureCoinType, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
 import { adoptSentTrades } from "./sent-trades.ts";
 
@@ -24,12 +24,14 @@ async function signed(world: World, asks: readonly BatchAsk[] = [MOON, NOVA], wa
   return signBatch(world.deps, signer, { ...build, transaction: build.transaction! }, () => undefined);
 }
 
-/** Why it stopped; fails when it went on. */
-async function why(going: Promise<unknown>): Promise<string> {
+/** How it stopped; fails when it went on. */
+async function stop(going: Promise<unknown>): Promise<BatchStopped> {
   const error = await going.then(() => assert.fail("it went on"), (reason: unknown) => reason);
   assert.ok(error instanceof BatchStopped, String(error));
-  return error.why;
+  return error;
 }
+const why = async (going: Promise<unknown>) => (await stop(going)).why;
+const never = () => new Promise<never>(() => undefined);
 
 test("nothing is signed unless the transaction holds exactly the trades that were pressed", async () => {
   const first = (build: TradeBatchBuild, change: Partial<TradeBatchBuild["trades"][number]>) => ({ ...build, trades: build.trades.map((trade, index) => index === 0 ? { ...trade, ...change } : trade) });
@@ -59,6 +61,69 @@ test("nothing is signed unless the transaction holds exactly the trades that wer
   assert.equal(world.signed.length, 1, "a better minimum is welcome");
 });
 
+test("a curve buy paid with another coin is held to what the wallet gives, not to what reaches the curve", async () => {
+  const coin = fixtureCoinType("CURVE");
+  const ask: BatchAsk = { trade: { kind: "curve_buy", coin_type: coin, launch_id: normalizeSuiAddress("0x1a"), quote_id: "sealed", min_out: "77" }, inCoin: FIXTURE_USDC, amountIn: 1_000_000_000n, outCoin: coin, minOut: 77n };
+  const world = batchWorld(WALLET, { asks: [ask] });
+  // Letter for letter what `trade-batch.test.ts` in packages/server expects of the server for this buy.
+  const answered = { coin_type: coin, in_coin: FIXTURE_USDC, amount_in: "1000000000", out_coin: coin, expected_out: "78", min_out: "77", commands_after: 0 };
+  world.answer = (build) => ({ ...build, trades: [answered] });
+  await signed(world, [ask]);
+  assert.equal(world.signed.length, 1);
+  world.answer = (build) => ({ ...build, trades: [{ ...answered, in_coin: FIXTURE_SUI, amount_in: "250000000" }] });
+  assert.equal(await why(askForBatch(world.deps, [ask], WALLET)), "failed");
+});
+
+test("a fee the wallet pays is signed only by a wallet that shows it to its trader", async () => {
+  const slush = worldOf("wallet");
+  slush.answer = onOwnGas;
+  await sendBatch(slush.deps, await signed(slush), WALLET, COINS);
+  assert.deepEqual([slush.signed.length, slush.sent], [1, slush.signed]);
+
+  const blast = worldOf("privy");
+  blast.answer = onOwnGas;
+  assert.match((await stop(signed(blast))).message, /Nothing was sent/);
+  assert.deepEqual([blast.signed, blast.sent], [[], []]);
+});
+
+test("a wallet is called short of SUI only when it is, not when Sui does not answer", async () => {
+  const world = worldOf("wallet");
+  world.answer = onOwnGas;
+  world.gas = async () => { throw new Error("No valid gas coins found for the transaction."); };
+  assert.match((await stop(signed(world))).message, /^Your wallet needs more SUI for the network fee\. Nothing was sent\./);
+  world.gas = async () => { throw new Error("14 UNAVAILABLE"); };
+  assert.match((await stop(signed(world))).message, /^Nothing was sent\. Try again\./);
+  assert.deepEqual(world.signed, []);
+});
+
+test("a step nobody answers ends after 30 seconds with nothing sent, and a wallet window stays open for its trader", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const hangs: Record<string, (world: World) => void> = {
+    "the wallet's account": (world) => { Object.assign(world.deps, { wallet: never }); },
+    "the server's transaction": (world) => { world.answer = never; },
+    "the wallet's own gas": (world) => { world.answer = onOwnGas; world.gas = never; },
+    "a signature that asks nobody": (world) => { world.sign = never; },
+  };
+  for (const [name, hang] of Object.entries(hangs)) {
+    const world = worldOf(name === "the wallet's own gas" ? "wallet" : "privy");
+    hang(world);
+    let message = "";
+    void stop(signed(world)).then((error) => { message = error.message; });
+    await pass(t.mock.timers, 29_900);
+    assert.equal(message, "", name);
+    await pass(t.mock.timers, 200);
+    assert.match(message, /^That took too long\. Nothing was sent\. Try again\./, name);
+  }
+
+  const world = worldOf("wallet");
+  const answered = Promise.withResolvers<void>();
+  world.sign = () => answered.promise;
+  const signing = signed(world);
+  await pass(t.mock.timers, 40_000);
+  answered.resolve();
+  assert.equal((await signing).digest, world.signed[0]);
+});
+
 test("only the wallet that pressed signs, and nothing goes out once its account changed", async () => {
   const world = worldOf();
   assert.equal(await why(batchSigner(world.deps, OTHER)), "failed");
@@ -68,13 +133,25 @@ test("only the wallet that pressed signs, and nothing goes out once its account 
   world.here = true;
   world.sign = async () => { world.here = false; };
   assert.equal(await why(signed(world)), "failed", "changed while the wallet was open");
+  world.here = true;
+  world.signed.length = 0;
+  world.answer = (build) => { world.here = false; return build; };
+  assert.equal(await why(signed(world)), "failed");
+  assert.deepEqual(world.signed, [], "changed while the server built: no wallet opens");
 });
 
 test("a signature that came after the prices ran out is never sent", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const world = worldOf("wallet");
   world.sign = async () => { t.mock.timers.tick(60_000); };
-  await assert.rejects(signed(world), /too long.*Nothing was sent/);
+  await assert.rejects(signed(world), /prices are old\. Nothing was sent/);
+});
+
+test("a wallet is not opened on prices that ran out before it could be", async () => {
+  const world = worldOf("wallet");
+  world.answer = (build) => ({ ...build, transaction: { ...build.transaction, expires_at_ms: Date.now() - 1 } });
+  await assert.rejects(signed(world), /prices are old\. Nothing was sent/);
+  assert.deepEqual(world.signed, []);
 });
 
 test("a round that landed comes back as Sui ran it, once, and is forgotten", async () => {
@@ -121,6 +198,38 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   world.outcome = () => RAN_WELL;
   assert.deepEqual([await end.check(), await end.check()], ["confirmed", "confirmed"]);
   assert.equal(world.moved, 2, "once when the wait ended, once when it settled");
+});
+
+test("a sending nobody answers may have reached Sui, so Sui is asked after 30 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const world = worldOf();
+  world.execute = never;
+  const batch = await signed(world);
+  let end: Awaited<ReturnType<typeof sendBatch>> | undefined;
+  void sendBatch(world.deps, batch, WALLET, COINS).then((how) => { end = how; });
+  await pass(t.mock.timers, 29_900);
+  assert.equal(end, undefined);
+  await pass(t.mock.timers, 200);
+  assert.ok(end?.status === "landed" && end.transaction.digest === batch.digest);
+});
+
+test("a look at a coin that nobody answers is given up, and the wallet's next trades go on", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const limit = new AbortController();
+    setTimeout(() => limit.abort(new DOMException("Too long", "TimeoutError")), ms);
+    return limit.signal;
+  });
+  for (const hangs of ["object", "transaction"] as const) {
+    const world = worldOf();
+    world.outcome = () => null;
+    world.coin = { version: "8", usedBy: "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA" };
+    world.look = (what, signal) => what === hangs ? new Promise((_, refuse) => signal?.addEventListener("abort", () => refuse(signal.reason))) : Promise.resolve();
+    let end = "";
+    void sendBatch(world.deps, await signed(world), WALLET, COINS).then(({ status }) => { end = status; });
+    await pass(t.mock.timers, 55_000);
+    assert.equal(end, "sent", hangs);
+  }
 });
 
 test("a round whose coin another transaction used up can never run, and says so at once", async (t) => {

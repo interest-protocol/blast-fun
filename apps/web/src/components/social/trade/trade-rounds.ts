@@ -10,7 +10,7 @@ import { withoutDiagnostic } from "#web/lib/errors.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { BatchAsk, BatchEnd, BatchStopped, Landed } from "./batch-send.ts";
 import type { TradeKit, TradeSettlement } from "./trade-kit.ts";
-import { inTurn, NotSent, pressPrice, type TurnNews } from "./trade-turns.ts";
+import { inTime, inTurn, NotSent, pressPrice, STEP_MS, type TurnNews } from "./trade-turns.ts";
 
 /**
  * One-tap trades pressed one after the other leave together, as one transaction and one wallet pop-up (Jose,
@@ -33,7 +33,7 @@ const SENT_WITHIN_MS = 1_500;
 const PRICE_WITHIN_MS = 5_000;
 /** A press that could not leave by then never does: nobody expects it any more. */
 export const LONGEST_PRESS_MS = 45_000;
-/** How long a finished round stays to be read, and one with a reason in it. */
+/** How long a finished round stays to be read, and one with a reason in it. The next one takes its place at once. */
 const DONE_MS = 3_000;
 const REASON_MS = 5_000;
 
@@ -121,7 +121,7 @@ const failed = (message: string): PressEnd => ({ kind: "failed", message });
 
 /** Why a coin of a round that Sui refused was not traded. */
 function refusedWhy(press: Press, end: Extract<BatchEnd, { status: "failed" }>, round: readonly Press[]): string {
-  if (end.busy) return "Sui is too busy with this coin. Try again.";
+  if (end.busy) return `Sui was too busy. Nothing was ${press.shown.side === "buy" ? "bought" : "sold"}.`;
   const culprit = round.find(({ priced }) => priced?.ask.trade.coin_type === end.coin);
   if (!culprit || culprit === press) return "It failed on Sui. You can try again.";
   return `${culprit.shown.symbol} failed on Sui and stopped this one too. You can try again.`;
@@ -267,7 +267,7 @@ function walletRounds(wallet: string) {
     let sent = false;
     let inside = going;
     try {
-      const [batch, deps] = await Promise.all([import("./batch-send.ts"), going[0]!.kit.batch()]);
+      const [batch, deps] = await inTime(() => Promise.all([import("./batch-send.ts"), going[0]!.kit.batch()]), STEP_MS, () => new NotSent(NOT_STARTED));
       if ("refused" in deps) throw new batch.BatchStopped(deps.refused);
       const from = await batch.batchSigner(deps, wallet);
       asks = from.asks;

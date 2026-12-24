@@ -1,5 +1,6 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
+import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -188,13 +189,6 @@ function checkObjects(deployment: BlastDeployment, objects: readonly RequiredObj
       ]);
     }
   }
-}
-
-function isGasBalanceError(error: unknown): boolean {
-  return error instanceof Error && (
-    error.message.startsWith("Unable to perform gas selection due to insufficient SUI balance") ||
-    error.message === "No valid gas coins found for the transaction."
-  );
 }
 
 async function buildForSimulation(
