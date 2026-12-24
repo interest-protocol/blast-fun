@@ -1,0 +1,185 @@
+"use client";
+
+import clsx from "clsx";
+import { lazy, Suspense, use, useRef, useState, type ComponentType } from "react";
+import { flushSync } from "react-dom";
+
+import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CoinPositionProvider, CoinPositionSlot, PositionActions } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import fade from "#web/components/blast-ui/FadeCard.module.css";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { ClockIcon, SwapIcon, TrendIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
+import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
+import { useOpenOrders, type OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
+
+import { portfolioCoinViews } from "../app-home/swap/swap-dialog-model.ts";
+import { useHomeTradingPortfolio } from "../app-home/use-trading-portfolio.ts";
+import { ActiveWalletAlone } from "../bonding/HolderLine.tsx";
+import type { WalletCoinView } from "../coins/coin-model.ts";
+import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
+import { useShellMoney } from "../ShellDesktopHeader.tsx";
+import { useSocialViewer } from "../SignInGate.tsx";
+import { useAccountSwitchPending } from "../use-header-account-state.ts";
+import { TradeForm } from "./TradeForm.tsx";
+import { TradeMarketCard } from "./TradeMarketCard.tsx";
+import { marketView, type MarketView } from "./trade-market-view.ts";
+import { dearestFirst, typeNote } from "./trade-money.ts";
+import { TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
+import styles from "./trade-page.module.css";
+import { MoneyLine, Panel, PortfolioCard, SignInToSee, type TradePortfolio } from "./TradeWallet.tsx";
+import { useTradeCoin } from "./use-trade-coin.ts";
+import { useTradeMarket } from "./use-trade-market.ts";
+import { useOpeningCoin, useTradePage } from "./use-trade-page.ts";
+
+const OrderBook = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
+
+type PageProps = Readonly<{ trading: boolean; expected: ExpectedDeployment | null }>;
+
+/** `/trade`: one coin, one form at a time, and the wallet they work on. */
+export function TradePage(props: PageProps) {
+  // Limits and DCA sign through a wallet session, as on a coin's page; the shell's setup names the chain.
+  const setup = use(CurveTradeSetupContext);
+  if (setup?.availability.status !== "available") return <TradeScreen {...props} closed />;
+  const { availability: { config }, connection: { nonce, privyAppId } } = setup;
+  return <CoinTradeSignerProvider network={config.network} nonce={nonce} privyAppId={privyAppId}><TradeScreen {...props} closed={false} /></CoinTradeSignerProvider>;
+}
+
+function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
+  const { signedIn, sessionPending } = useSocialViewer();
+  const guest = !signedIn && !sessionPending;
+  const switching = useAccountSwitchPending();
+  const { portfolio, money, dock, runners } = useShellMoney(trading, true);
+  usePublishHeaderExtras({ buy: null, money, dock });
+  const address = signedIn && !switching ? portfolio.address : undefined;
+
+  const [held, setHeld] = useState(false);
+  const page = useTradePage({ owner: guest ? null : address, held });
+  const { state } = page;
+  const opening = useOpeningCoin(state.coin === null, guest ? null : heldCoins(portfolio, address !== undefined));
+  if (state.coin === null && opening !== null) page.start(opening);
+
+  // The coin the form itself went to: no list on the page has to know it.
+  const [picked, setPicked] = useState<WalletCoinView | null>(null);
+  const holdings = portfolioCoinViews(useHomeTradingPortfolio(true));
+  const { coin, retry: retryCoin } = useTradeCoin(state.coin, picked ? [picked, ...holdings] : holdings);
+  const market = useTradeMarket(state.coin, expected);
+  const view = state.coin !== null && market.data ? marketView(state.coin, market.data) : undefined;
+  const retryMarket = market.isError && !market.data ? () => void market.refetch() : null;
+
+  const orders = useOpenOrders(address ?? null).data;
+  const balances = useOrderBalances(state, view, address);
+  const now = useClock();
+  const [below, setBelow] = useState<Below>("orders");
+  const form = useRef<HTMLDivElement>(null);
+  /** Fills the form and sends nothing. */
+  const fill = (side: TradeSide) => {
+    flushSync(() => page.openSide(side));
+    form.current?.querySelector("input")?.focus();
+  };
+  const listed = state.type !== "swap";
+
+  return <div className={styles.page} data-trade-page="">
+    <div className={styles.top}>{guest ? <p className={styles.total}>Trade</p> : <MoneyLine orders={orders} portfolio={portfolio} switching={switching} />}</div>
+    <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
+      <div className={styles.layout} data-below={listed ? below : undefined}>
+        <Types held={held} now={now} onPick={page.pickType} orders={orders} type={state.type} />
+        <div className={styles.view}>
+          {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
+          <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
+            <TradeMarketCard coin={coin} expected={expected} limits={orders?.limit ?? []} onMoved={() => void market.refetch()} retry={retryCoin ?? retryMarket} view={view} />
+          </div>
+          {listed ? <>
+            <div className={styles.strip}><UnderlineTabs label="Lists" names={BELOW_NAMES} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
+            <div className={clsx("k-card m", fade.surface, styles.orders)} id="trade-list-orders-panel" inert={held}>
+              <Orders address={address} guest={guest} onPick={(type) => page.openCoin(coinKey(type) ?? type)} picked={state.coin} type={state.type} />
+            </div>
+          </> : null}
+        </div>
+        <div className={styles.trade} ref={form}>
+          <TradeForm balances={balances} closed={closed} coin={coin} onForm={(on) => { setPicked(on.coin); page.followForm(on.type, on.side); }} onHeld={setHeld}
+            onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }} retry={retryCoin ?? retryMarket} state={state} view={view} />
+          <CoinPositionSlot orders={false} />
+        </div>
+        <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
+          <PortfolioCard guest={guest} onPick={page.openCoin} picked={state.coin} portfolio={portfolio} switching={switching} />
+        </div>
+      </div>
+    </PositionActions></ActiveWalletAlone></CoinPositionProvider>
+    {runners}
+  </div>;
+}
+
+/** What the wallet holds, for the coin the page opens on: undefined while it is read, null when it could not be. */
+function heldCoins({ positions, coins }: TradePortfolio, known: boolean): readonly string[] | null | undefined {
+  if (known && positions === "unavailable") return null;
+  return known && positions !== "pending" && coins !== null ? dearestFirst(coins) : undefined;
+}
+
+/** Half a minute is close enough for "next in 4h". */
+function useClock() {
+  const [start] = useState(Date.now);
+  return useNow(start, 30_000);
+}
+
+const atomsOf = (read: WalletCoinBalance) => (read.status === "ready" ? read.atoms : null);
+
+/** What a limit or a DCA can spend. A swap reads its own two coins. */
+function useOrderBalances({ type, coin }: TradePageState, view: MarketView | null | undefined, address: string | undefined) {
+  const wanted = type !== "swap" && !!view && !view.major;
+  const waiting = address === undefined;
+  const meme = atomsOf(useWalletCoinBalance(address, coin ?? "", wanted, waiting));
+  const quote = atomsOf(useWalletCoinBalance(address, view?.quote.coinType ?? SUI_COIN_TYPE, wanted, waiting));
+  usePublishHeldBalance(coin, meme, wanted ? address : null);
+  return quote === null ? null : { quote, meme };
+}
+
+const TYPE_ICONS: Readonly<Record<TradeType, ComponentType>> = { swap: SwapIcon, limit: TrendIcon, dca: ClockIcon };
+
+/** What the form does. While the wallet has a press, the others wait. */
+function Types({ type, orders, now, held, onPick }: Readonly<{
+  type: TradeType; orders: OpenOrders | undefined; now: number; held: boolean; onPick: (type: TradeType) => void;
+}>) {
+  const notes: Readonly<Record<TradeType, string | null>> = { swap: null, limit: typeNote("Limit", orders, now), dca: typeNote("DCA", orders, now) };
+  return <section aria-label="Ways to trade" className={clsx("k-card m", fade.surface, styles.types)}>
+    {TRADE_TYPES.map((id) => {
+      const Icon = TYPE_ICONS[id];
+      return <BoardAction aria-pressed={id === type} className={styles.type} disabled={held && id !== type} key={id} onClick={() => onPick(id)} surface="plain">
+        <Icon /><span>{TRADE_NAMES[id]}</span>{notes[id] ? <small className="num">{notes[id]}</small> : null}
+      </BoardAction>;
+    })}
+  </section>;
+}
+
+function PositionButtons({ held, onFill }: Readonly<{ held: boolean; onFill: (side: TradeSide) => void }>) {
+  return <div className={styles.positionActions}>
+    <KitButton disabled={held} onClick={() => onFill("buy")} size="md">Buy more</KitButton>
+    <KitButton disabled={held} onClick={() => onFill("sell")} size="md">Sell</KitButton>
+  </div>;
+}
+
+/** With no room for the portfolio's own column, it takes turns with the orders. */
+const BELOW = ["orders", "portfolio"] as const;
+type Below = (typeof BELOW)[number];
+const BELOW_NAMES: Readonly<Record<Below, string>> = { orders: "Orders", portfolio: "Portfolio" };
+
+const LISTS = { limit: { kind: "Limit", title: "Limit orders", what: "your limit orders" }, dca: { kind: "DCA", title: "DCA orders", what: "your DCA orders" } } as const;
+
+/** The wallet's orders of the type in the form, for every coin. */
+function Orders({ type, address, guest, onPick, picked }: Readonly<{
+  type: keyof typeof LISTS; address: string | undefined; guest: boolean; onPick: (coinType: string) => void; picked: string | null;
+}>) {
+  const { kind, title, what } = LISTS[type];
+  let list = <OrdersFrame />;
+  if (guest) list = <SignInToSee what={what} />;
+  else if (address) list = <Suspense fallback={<OrdersFrame />}><OrderBook address={address} kind={kind} onPick={onPick} picked={picked ?? undefined} /></Suspense>;
+  return <Panel title={title}>{list}</Panel>;
+}

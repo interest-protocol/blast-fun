@@ -19,7 +19,7 @@ test("every exception is still needed, and nothing else is unreachable", () => {
   assert.deepEqual(computed, []);
 });
 
-test("only a file Next serves is a route: not page2, not a private folder; a .jsx page is", () => {
+test("only a file Next serves is a route: not page2, not a private folder; a .jsx page and one open on dev alone are", () => {
   assert.ok(isSource("src/app/old/page.jsx"), "the inventory reads every page Next serves");
   const files = { "src/components/Old.tsx": "export function Old() {}" };
   const mounted = (page) => unreachableFiles(app({ ...files, [page]: 'import "#web/components/Old.tsx";' })).length === 0;
@@ -27,6 +27,7 @@ test("only a file Next serves is a route: not page2, not a private folder; a .js
   assert.equal(mounted("src/app/_private/page.tsx"), false);
   assert.equal(mounted("src/app/old/page.jsx"), true);
   assert.equal(mounted("src/app/icon2.tsx"), true);
+  assert.equal(mounted("src/app/trade/page.dev.tsx"), true, "a page still open on dev alone");
 });
 
 test("a script a route runs keeps what it reads", () => {

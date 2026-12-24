@@ -61,7 +61,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { bondPreviewContexts, useBondPreview, useBondPreviewState } from "#web/components/launchpad/trade/BondPreview.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import type { TerminalSlots } from "#web/components/launchpad/LaunchpadTerminal.tsx";
-import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
+import { formatAmountShort, raisedText } from "#web/components/launchpad/coin/coin-format.ts";
 import { allocationRows, coinIdentity, coinMarketOffline, feeRouteLabel, pageLifecycle, sectionData, venueMarketCatchingUp, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinCreatorAddress, witnessVenue, type CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
@@ -156,16 +156,10 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
       ? <span className={styles.amount} title={atomsGrouped(value, quoteDecimals)}>{shortFloorExact(exact)}{quoteMark}</span>
       : amount(value);
   };
-  /** The same figure as words, for the chart's graduation line: "1,420 SUI". */
-  const bondText = (value: bigint) => {
-    const exact = exactAtoms(value, quoteDecimals);
-    if (!exact || quoteDecimals === null) return null;
-    return `${atLeastPow10(exact, 4) ? shortFloorExact(exact) : formatAmountShort(value, quoteDecimals)} ${identity.quoteSymbol}`;
-  };
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
   const counted = page.coin.provenance;
   const holders: HolderRead = { holders: coin?.stats.holders ?? null, checkpoint: counted?.checkpoint, atMs: counted?.timestampMs };
-  return { identity, curve, coin, holders, fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
+  return { identity, curve, coin, holders, fresh, quoteMark, amount, bondAmount, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
 type View = ReturnType<typeof coinView>;
@@ -805,7 +799,7 @@ function curveGraduation(graduated: boolean, lifecycle: string | null, view: Vie
   if (price === null) return null;
   // The bonding bar's own target, so the line and the bar name one number.
   const target = view.inputs?.graduationTarget;
-  return { price, target: target == null ? null : view.bondText(target) };
+  return { price, target: target == null ? null : raisedText(target, view.quoteDecimals, view.identity.quoteSymbol) };
 }
 
 /**

@@ -400,15 +400,15 @@
 /* Increase Contrast (OA-31): the menus get a defined edge (their glass is solid, blast-ui.css). */
 @media (prefers-contrast: more) { .moreMenu { outline: 1px solid var(--hair-2); outline-offset: -1px; } }
 
-/* A coin terminal gives the price chart Home's whole workspace, and stops where the header and the dock stop. */
+/* A coin terminal and the Trade page give the price chart Home's whole workspace, and stop where the header and the dock stop. */
 @media not all and (max-width: 760px) {
-  .shell.shell:has(:global([data-coin-page=""])) {
+  .shell.shell:has(:global([data-coin-page=""]), :global([data-trade-page])) {
     grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   /* A graduated coin at its sale's address: the raise's side box, still loading, has no column here. */
-  .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); --aside-display: none; }
-  .shell .main:has(:global([data-coin-page=""])) { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
+  .shell:has(:global([data-coin-page=""]), :global([data-trade-page])) { --shell-page-inline: var(--home-gutter-left); --aside-display: none; }
+  .shell .main:has(:global([data-coin-page=""]), :global([data-trade-page])) { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
 }
 
 /* The rail and the account controls stay put while routes stream in. */

@@ -1,0 +1,135 @@
+"use client";
+
+import { Suspense, type ReactNode } from "react";
+
+import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
+import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { ChartCoin, OwnTradeHistory } from "#web/components/charts/kline/chart-coin.ts";
+import { GraduationLevel, OrderLevels } from "#web/components/charts/kline/key-levels.ts";
+import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { ChartPriceLaunch, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
+import { CoinChart, CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
+import { CoinPriceCurrencyProvider } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
+import { coinChartOptions } from "#web/components/launchpad/coin/coin-chart-options.ts";
+import { useLiveCoin } from "#web/components/launchpad/coin/live-coin.ts";
+import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
+import type { LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-at.tsx";
+
+import {
+  listedFacts, livePriceCursor, MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket,
+} from "../bonding/coin-market.tsx";
+import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
+import { coinMarks, type WalletCoinView } from "../coins/coin-model.ts";
+import { PoolChart } from "../coins/PoolChartEntry.tsx";
+import { limitLines } from "./trade-money.ts";
+import type { MarketView } from "./trade-market-view.ts";
+
+/** Beside the price there is room for two. The rest is on the coin's own page. */
+const HEADER_FACTS: ReadonlySet<string> = new Set(["Holders", "24h volume"]);
+
+type Identity = Readonly<{ coin: WalletCoinView | null; major?: boolean; postQuantum?: string }>;
+
+function MarketIdentity({ coin, major = false, postQuantum }: Identity) {
+  if (!coin) return <SkeletonRegion label="Loading coin"><SkeletonBox /></SkeletonRegion>;
+  const { coinType, name, symbol, iconUrl } = coin;
+  const { verified, community, twin } = coinMarks(coin);
+  return <CoinIdentityHeader compact metadataInChart graduated={false} status={twin ? "Unverified" : ""}
+    coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} name={name} symbol={symbol}
+    mark={<CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? communityMarks(coinType)?.postQuantum} verified={verified} />} />;
+}
+
+/** The card without a market: its chart is on its way, could not be read, or does not exist. */
+function MarketFrame({ coin, price, children }: Identity & Readonly<{ price: ReactNode; children: ReactNode }>) {
+  return <CoinTerminal activity={null} chart={children} foot={null} identity={<MarketIdentity coin={coin} />} metadata={null} overview={null} price={price} returns={{}} />;
+}
+
+const waitingPrice = <MarketPrice read={null} showCurrency={false} units={null} />;
+const waitingChart = <CompactChartLoading controls={DEFAULT_CHART_CONTROLS} />;
+
+type CardProps = Readonly<{
+  coin: WalletCoinView | null;
+  /** Undefined while it is read, null for a coin in no pool Blast follows. */
+  view: MarketView | null | undefined;
+  /** The read of the coin or of its market failed. */
+  retry: (() => unknown) | null;
+  /** The curve filled: the coin trades in a pool now. */
+  onMoved: () => void;
+  limits: readonly LimitOrder[];
+  expected: ExpectedDeployment | null;
+}>;
+
+/** The coin page's own chart card: the coin, its market cap and its chart, with the wallet's open limits as lines. */
+export function TradeMarketCard({ coin, view, retry, ...market }: CardProps) {
+  if (view && coin) return <CoinOpenedAtProvider key={view.coinType}><OpenMarket {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
+  if (retry) return <MarketFrame coin={coin} price={null}><ActivityError retry={retry} title="The chart could not load" /></MarketFrame>;
+  if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={`No chart for ${coin.symbol} yet`} /></MarketFrame>;
+  return <MarketFrame coin={coin} price={waitingPrice}>{waitingChart}</MarketFrame>;
+}
+
+function OpenMarket({ coin, view, onMoved, limits, expected }: Pick<CardProps, "onMoved" | "limits" | "expected"> & Readonly<{ coin: WalletCoinView; view: MarketView }>) {
+  const { coinType, poolKey, decimals, quote, launch, major, graduation } = view;
+  const live = useLiveCoin({
+    coin: coinType, pools: poolKey ? [poolKey] : [], expected: launch && expected, onMigration: onMoved,
+    enabled: useLiveScreen() && poolKey !== null && (!launch || expected !== null),
+  });
+  useReportListening(live.live);
+  const discovery = useLegacyMarket(coinType, !launch && !major, useLiveListening());
+  const market = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
+  const read = useChartPriceRead(poolKey, null, launch?.launchId);
+  const tradeId = livePriceCursor(read);
+  // Home's supply is the newer one. A coin it does not list has its launch's own.
+  const supply = market.supply == null && view.supply ? view.supply : market.supply;
+  const units = {
+    coinType, symbol: coin.symbol, iconUrl: coin.iconUrl, memeDecimals: decimals,
+    quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
+    quoteMark: <QuoteMark coinKey={markKey(quote.coinType)} coinType={quote.coinType} symbol={quote.symbol} />,
+  };
+  const facts = listedFacts({ untracked: false, homeMarket: market, major }, false).filter(({ label }) => HEADER_FACTS.has(label));
+  return <WalletTradesProvider deployer={null}>
+    <CoinPriceCurrencyProvider quoteSymbol={quote.symbol} quoteType={quote.coinType}>
+      <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
+      <ChartPriceLaunch value={launch && { poolKey, launchId: launch.launchId }}>
+        <ChartMarketCapSupply value={supply}><GraduationLevel value={graduation}><OrderLevels value={limitLines(limits, coinType, quote.coinType)}>
+          <PoolTerminal activity={null} foot={null} metadata={null} overview={null}
+            hour={market.hour} launchedMs={market.launchedAt} streamed={live.stats} streamJoining={live.joining}
+            identity={<MarketIdentity coin={coin} major={major} postQuantum={market.postQuantum} />}
+            price={{
+              coinType: major ? null : coinType, quoteType: quote.coinType, units, read, tradeId, showCurrency: false, priced: poolKey !== null,
+              facts: <HeaderFacts facts={facts} tradeId={tradeId} />,
+            }}
+            chart={<SectionBoundary subject="chart"><OwnTradeHistory value={launch !== null}><ChartCoin value={coinType}>
+              <CoinPlot coin={coin} expected={expected} view={view} />
+            </ChartCoin></OwnTradeHistory></SectionBoundary>} />
+        </OrderLevels></GraduationLevel></ChartMarketCapSupply>
+      </ChartPriceLaunch>
+    </CoinPriceCurrencyProvider>
+  </WalletTradesProvider>;
+}
+
+const markKey = (coinType: string) => coinType === SUI_COIN_TYPE ? "sui" : coinType === USDC_COIN_TYPE ? "usdc" : coinType;
+
+/** A launch's candles run from its curve into its pool; any other coin has its pool's. */
+function CoinPlot({ coin, view, expected }: Readonly<{ coin: WalletCoinView; view: MarketView; expected: ExpectedDeployment | null }>) {
+  const { launch, poolKey, coinType, decimals, quote } = view;
+  if (launch) {
+    const chart = coinChartOptions(launch, { expected }, DEFAULT_CHART_CONTROLS);
+    if (typeof chart !== "string") return <Suspense fallback={waitingChart}><CoinChart key={coinType} compact {...chart} /></Suspense>;
+  } else if (poolKey) {
+    return <Suspense fallback={<CompactChartLoading controls={DEFAULT_CHART_CONTROLS} external />}>
+      <PoolChart decimals={decimals} initialControls={DEFAULT_CHART_CONTROLS} key={poolKey} poolKey={poolKey} quote={quote} symbol={coin.symbol} />
+    </Suspense>;
+  }
+  return <EmptyState title={`No chart for ${coin.symbol} yet`} />;
+}

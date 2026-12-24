@@ -1,0 +1,112 @@
+/*
+ * The Trade page. On a wide window: the ways to trade over the portfolio, the chart over the orders, and the form over
+ * the coin's position. With less room the first column goes: its types become a row on top, and the portfolio takes
+ * turns with the orders under the chart. The parts keep one order in the page, so the Tab key follows what the eye does.
+ */
+.page { display: grid; gap: 1rem; padding-block: 1rem; }
+
+/* As tall as the figures in it, so the page below stands still while they load, and for a guest. */
+.top { min-block-size: 3rem; display: grid; align-items: center; }
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 2.25rem;
+  font-weight: 650;
+  line-height: 2.5rem;
+  letter-spacing: -0.04em;
+}
+.total > :nth-child(2) { font-family: var(--font); font-size: 0.875rem; font-weight: 600; letter-spacing: normal; }
+.unread { display: flex; align-items: center; gap: 0.75rem; margin: 0; color: var(--muted); }
+.money { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2.5rem; }
+.moneyActions { display: flex; gap: 0.5rem; margin-inline-start: auto; }
+.parts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; }
+.parts dt { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.parts dd { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.layout > * { min-inline-size: 0; }
+.view, .trade { display: flex; flex-direction: column; gap: 1rem; }
+
+/* One row where the page is narrow, one column beside the chart where it is wide. */
+.types { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem; }
+.type {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rd-m);
+  color: var(--ink-2);
+  font-weight: 600;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.type svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; color: var(--muted); }
+.type small { margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
+.type[aria-pressed="true"] { background: var(--board-tint-8); color: var(--ink); }
+.type[aria-pressed="true"] svg { color: var(--pink-text); }
+@media (hover: hover) { .type[aria-pressed="false"]:not(:disabled):hover { background: var(--board-tint-6); color: var(--ink); } }
+
+/* The coin's header lays itself out by this card's width, as it does by the market column's on the coin's page. */
+.chart { container-type: inline-size; }
+@container (width >= 44rem) {
+  .chart.chart [data-coin-chart-header] {
+    grid-template-columns: minmax(0, 1fr) fit-content(26rem);
+    grid-template-areas: "identity price";
+    min-block-size: 0;
+  }
+}
+
+.panel h2 { margin: 0 0 0.75rem; font-size: 1.0625rem; font-weight: 650; }
+.group { margin-block-start: 1rem; }
+.group h3 { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 550; }
+
+/* `--sheet-px`: how far the ground of the button that stays in view reaches, which is the card's own side. */
+.form { --sheet-px: 1rem; overflow: clip; }
+.formTitle { margin: 0 0 0.75rem; font-size: 1.0625rem; font-weight: 650; }
+/* As tall as a limit, so its fields land where they were waited for. */
+.noMarket { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: 22rem; }
+.positionActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-block-start: 0.25rem; }
+
+/* The strip names both lists, so their own titles step back while it is there. */
+@media (width < 84rem) {
+  .layout[data-below] :is(.orders, .portfolio) .panel > h2 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .layout[data-below="orders"] .portfolio, .layout[data-below="portfolio"] .orders { display: none; }
+}
+
+@media (width >= 60rem) {
+  .layout { grid-template-columns: minmax(0, 1fr) 22rem; grid-template-areas: "types types" "view trade" "portfolio trade"; grid-template-rows: auto auto minmax(0, 1fr); }
+  .types { grid-area: types; }
+  .view { grid-area: view; }
+  .trade { grid-area: trade; }
+  .portfolio { grid-area: portfolio; }
+  /* The coin page's fit to the window, less room for the first orders. `--coin-plot-top` is measured; until then it is a guess. */
+  .page .chart [data-compact-chart]:not(dialog *) {
+    --coin-plot-estimate: max(16.25rem, 100svh - var(--coin-plot-top, var(--plot-top)) - var(--shell-dock-clearance, 0px) - 8.5rem);
+    --kline-grow: calc(var(--coin-plot-estimate) - 26rem);
+  }
+  .chart { --plot-top: 25rem; }
+}
+
+/*
+ * The form and the position stay in view beside the chart as one piece, never taller than the window. On a short window
+ * they move with the page instead: there is no room for a whole form and a position.
+ */
+@media (width >= 60rem) and (min-height: 48rem) {
+  .trade {
+    position: sticky;
+    inset-block-start: var(--stick-top, 5rem);
+    max-block-size: calc(100dvh - var(--stick-top, 5rem) - var(--shell-dock-clearance, 0px) - 0.75rem);
+    overflow: auto;
+  }
+  .trade > *, .trade > [data-coin-slot] > * { flex-shrink: 0; }
+}
+
+@media (width >= 84rem) {
+  .layout { grid-template-columns: 17.5rem minmax(0, 1fr) 22rem; grid-template-areas: "types view trade" "portfolio view trade"; grid-template-rows: auto minmax(0, 1fr); }
+  .types { grid-auto-flow: row; }
+  .strip { display: none; }
+  .chart { --plot-top: 20rem; }
+}

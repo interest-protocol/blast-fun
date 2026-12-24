@@ -3,6 +3,7 @@
 
 import { significantPrice } from "../format.ts";
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
+import { atLeastPow10, exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 /** A non-negative canonical decimal string times 10^places, exactly. */
@@ -49,4 +50,11 @@ export function formatDuration(ms: bigint): string {
 /** Atomic `atoms` of a coin with `decimals` as whole units and its symbol; a missing scale leaves the amount unknown. */
 export function formatQuantity(atoms: bigint, decimals: number | bigint | null, symbol: string): string {
   return decimals === null ? NO_VALUE : `${formatAmountShort(atoms, Number(decimals))} ${symbol}`;
+}
+
+/** A raise in words, for the chart's graduation line: "1,420 SUI". The bonding bar shortens the same way. */
+export function raisedText(atoms: bigint, decimals: number | null, symbol: string): string | null {
+  const exact = exactAtoms(atoms, decimals);
+  if (!exact || decimals === null) return null;
+  return `${atLeastPow10(exact, 4) ? shortFloorExact(exact) : formatAmountShort(atoms, decimals)} ${symbol}`;
 }

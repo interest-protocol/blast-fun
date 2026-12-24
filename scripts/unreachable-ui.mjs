@@ -6,14 +6,15 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { git } from "./eslint/git-env.mjs";
 
-const NEXT_FILE = /^src\/app\/(?!(?:.*\/)?_)(?:.*\/)?(?:(?:page|layout|route|template|default|error|global-error|not-found|loading|sitemap|robots|manifest)|(?:opengraph-image|twitter-image|icon|apple-icon)\d*)\.[jt]sx?$/;
+/** `page.dev.tsx` is a page still open on dev alone (`pageExtensions` in the Next config). */
+const NEXT_FILE = /^src\/app\/(?!(?:.*\/)?_)(?:.*\/)?(?:(?:page(?:\.dev)?|layout|route|template|default|error|global-error|not-found|loading|sitemap|robots|manifest)|(?:opengraph-image|twitter-image|icon|apple-icon)\d*)\.[jt]sx?$/;
 const OTHER_ENTRY = /^(?:src\/(?:proxy|instrumentation|instrumentation-client)\.ts|next\.config\.[mc]?[jt]s|(?:scripts|analytics|loadtest)\/.*)$/;
 /** A spec, unit or browser, and its helpers check what traders see; they never make a file one of those things. */
 const TEST = /\.(?:test|spec|testing)\.(?:tsx?|mjs)$|^(?:test|e2e)\//;
 const CODE = /\.[cm]?[jt]sx?$/;
 export const isSource = (file) => CODE.test(file) || /\.(?:css|json)$/.test(file);
 /** The catalog and its data: they show live components and are never what makes one live. */
-const CATALOG = /\.example(?:\.client)?\.tsx$|\.example\.module\.css$|\.example-data\.ts$|\.dev\.tsx$|^src\/components\/blast-ui\/(?:.*\/)?example-[^/]*$|\/kit\/catalog\/|^src\/app\/dev\//;
+const CATALOG = /\.example(?:\.client)?\.tsx$|\.example\.module\.css$|\.example-data\.ts$|(?<!\/page)\.dev\.tsx$|^src\/components\/blast-ui\/(?:.*\/)?example-[^/]*$|\/kit\/catalog\/|^src\/app\/dev\//;
 /** Kept on purpose, each with its reason. Every other file has to earn its place through a route. */
 export const KEPT = new Set([
   // Read by tests alone.
@@ -22,8 +23,6 @@ export const KEPT = new Set([
   "src/components/blast-ui/spacing-scale.ts",
   // The saved-layout route still validates old Blast mode layouts; its codec's tests drive it through this store.
   "src/components/social/blast-mode/workspace/model.ts",
-  // The Trade page's market read, proven by its test for every kind of coin; the page that opens it is the next pull request, which removes this line.
-  "src/components/launchpad/trade/trade-market.ts",
 ]);
 
 const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !TEST.test(file) && !CATALOG.test(file);

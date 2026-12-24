@@ -24,8 +24,8 @@ export type TradeSide = "buy" | "sell";
 /**
  * The one Buy/Sell card on every coin page, whatever trades the coin underneath (its bonding curve,
  * a graduated pool, a listed coin's routes). Read in order: the side, the order type, what you pay,
- * what you get, its costs, the action. Both tab rows always render, so a coin without orders still
- * puts its pay box at the same height as one with them.
+ * what you get, its costs, the action. A coin page always draws both tab rows, so a coin without
+ * orders still puts its pay box at the same height as one with them.
  */
 export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, className, children, ...data }: Readonly<{
   /** Prefix for the side tabs and their panels: `${id}-tab-buy`, `${id}-panel-buy`. */
@@ -34,8 +34,8 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
   onSide: (side: TradeSide) => void;
   /** A trade still settling holds its side. */
   sideLocked?: boolean;
-  /** Market · Limit · DCA: the order-type row under the side tabs. */
-  modes: ReactNode;
+  /** Market · Limit · DCA: the order-type row under the side tabs. Left out on a page that picks the type elsewhere. */
+  modes?: ReactNode;
   className?: string;
   children: ReactNode;
 } & Record<`data-${string}`, string | boolean | undefined>>) {
@@ -55,7 +55,7 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
           disabled: sideLocked && value !== side,
         }))}
       />
-      <div className={styles.modes}>{modes}</div>
+      {modes === undefined ? null : <div className={styles.modes}>{modes}</div>}
       {children}
     </div>
   );

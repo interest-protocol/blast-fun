@@ -391,7 +391,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
 }
 
 const placedTitle = (mode: OrderMode, side: OrderSide) => (mode === "limit" ? `Limit ${side} placed` : side === "buy" ? "DCA started" : "DCA sell started");
-const actionVerb = (mode: OrderMode, side: OrderSide) => (mode === "limit" ? `Place limit ${side}` : side === "buy" ? "Start DCA" : "Start DCA sell");
+export const actionVerb = (mode: OrderMode, side: OrderSide) => (mode === "limit" ? `Place limit ${side}` : side === "buy" ? "Start DCA" : "Start DCA sell");
 
 /** The step under way, in the button's own words; null at rest. */
 function workingText(phase: Phase, mode: OrderMode, paySymbol: string, quoteSymbol: string): string | null {
