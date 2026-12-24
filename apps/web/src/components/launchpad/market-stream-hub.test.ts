@@ -2500,12 +2500,14 @@ test("while the relay takes no new pools, prices and what it streams already go 
 
   prices(bell);
   await settle();
+  s.advance(1_000);
   assert.deepEqual([last().trade_cues, last().price_coins.length, last().pools], [false, 3, [brookPool]]);
   const quiet = { ...more, price_coins: last().price_coins, trade_cues: false };
   source.emit("set", { seq: 4, ok: true, held: quiet });
   s.advance(49_000);
   assert.deepEqual([last().pools.toSorted(), last().trade_cues], [[VENUE, brookPool].toSorted(), false]);
   source.emit("set", { seq: 5, ok: true, held: { ...quiet, pools: last().pools } });
+  s.advance(1_000);
   assert.deepEqual([last().seq, last().trade_cues], [6, true]);
 });
 
@@ -2526,6 +2528,7 @@ test("while the relay takes no new pools, the pool of a coin whose trade cues ju
   row.stop();
   s.hub.subscribe({ pools: [indexedPoolCoin(brook)!.poolKey], expected: null, listener: { state() {} } });
   await settle();
+  s.advance(1_000);
   assert.deepEqual(source.sets().slice(2).map(({ pools, price_coins }) => [pools, price_coins]), [[[], [SUI]]]);
 });
 
@@ -2548,6 +2551,7 @@ test("while the relay takes no new pools, what the page just left is not free fo
     source.emit("set", { seq: 2, ok: true, held: { ...held, trade_cues: true } });
     s.hub.subscribe({ pools: [VENUE], expected: null, listener: watcher([VENUE]).listener });
     await settle();
+    s.advance(1_000);
     source.emit("set", { seq: 3, ok: false, reason: "churn", retry_ms: 49_000, held: { ...held, trade_cues: true } });
     ({ tape, pools: rows })[left].stop();
     cues(brook);
@@ -2608,15 +2612,16 @@ test("a tab sends ten sets a minute and its latest wish when the oldest expires"
     const source = s.source();
     source.hello();
     const screens = { [VENUE]: watcher([VENUE]), [OTHER]: watcher([OTHER]) };
-    let shown = s.hub.subscribe({ pools: [VENUE], expected, listener: screens[VENUE]!.listener });
+    // Each is a page of its own (another sale), so none waits for the gaps between one page's changes.
+    const page = (pool: string) => s.hub.subscribe({ pools: [pool], presale: `0x${(pool === VENUE ? "4" : "5").repeat(64)}`, expected, listener: screens[pool]!.listener });
+    let shown = page(VENUE);
     await settle();
     source.answer();
     for (let change = 1; change <= 12; change += 1) {
       s.advance(1_000);
       if (change === 10) s.sleep(clock);
       shown.stop();
-      const pool = change % 2 ? OTHER : VENUE;
-      shown = s.hub.subscribe({ pools: [pool], expected, listener: screens[pool]!.listener });
+      shown = page(change % 2 ? OTHER : VENUE);
       await settle();
       if (source.sets().length === change + 1) source.answer();
     }
@@ -2634,6 +2639,61 @@ test("a tab sends ten sets a minute and its latest wish when the oldest expires"
     await settle();
     assert.deepEqual(s.source().sets().map(({ pools }) => pools), [[CURVE]], "a new socket counts from zero");
   }
+});
+
+// This fails if each step of a page that opens takes one of the minute's ten: a trader who looks at another tab and comes
+// back then finds the lanes still for most of a minute.
+test("Home opens in many steps, and its lanes are asked for at once after a look at another tab", async () => {
+  const s = setup();
+  const subscribe = (request: Partial<Parameters<typeof s.hub.subscribe>[0]>) => s.hub.subscribe({ pools: [], expected: null, listener: { state() {} }, ...request });
+  const states: MarketStreamState[] = [];
+  const pool = (n: number) => `cetus:0x${String(n).padStart(2, "0").repeat(32)}`;
+  /** Rows come one after the other, a fifth of a second apart, and the relay answers each `set` at once. */
+  const rows = async (from: number, count: number) => {
+    for (let n = from; n < from + count; n += 1) {
+      subscribe({ pools: [pool(n)], listener: { state: (state) => states.push(state) } });
+      await settle();
+      reply();
+      s.advance(200);
+      reply();
+    }
+  };
+  const lanes = () => subscribe({ homeLanes: ["new"] });
+  let home = lanes();
+  const source = s.source();
+  type HomeSet = SetFrame & { home_lanes: string[]; home_rank: boolean };
+  const last = () => source.sets().at(-1) as HomeSet;
+  let answered = 0;
+  const reply = () => {
+    while (answered < source.sets().length) {
+      const { seq, pools, price_coins, presale, home_lanes, home_rank } = source.sets()[answered++] as HomeSet;
+      source.emit("set", { seq, ok: true, held: { pools, price_coins, presale, home_lanes, home_rank } });
+    }
+  };
+  homeHello(source);
+  await rows(10, 10);
+  s.advance(1_000);
+  reply();
+  assert.equal(last().pools.length, 10);
+  assert.ok(source.sets().length <= 6, `${source.sets().length} sets to open`);
+  assert.equal(states.includes("unavailable"), false, "no row polls for a wait of a second");
+
+  home.stop();
+  const ranking = subscribe({ homeRank: true });
+  await settle();
+  reply();
+  assert.deepEqual([last().home_lanes, last().home_rank], [[], true]);
+  await rows(30, 10);
+  ranking.stop();
+  home = lanes();
+  await settle();
+  assert.deepEqual([last().home_lanes, last().home_rank, last().pools.length], [["new"], false, 20]);
+  reply();
+
+  await rows(50, 1);
+  s.advance(15_000);
+  assert.equal(last().pools.length, 21, "a row that came late waits a quarter of a minute at most");
+  home.stop();
 });
 
 // This fails if the page counts a `set` the relay refused for `rate`, which the relay does not count.
