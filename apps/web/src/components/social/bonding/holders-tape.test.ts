@@ -257,7 +257,7 @@ test("only classified public wallets get tags, with one icon per signal", () => 
 
 test("a holder tag keeps the engine's reasons from the latest trade that earned it", () => {
   const older = { whale: [{ rule: "trade_usd" as const, value: "20000", cutoff: "10000" }] };
-  const newer = { whale: [{ rule: "holding_bps" as const, value: "412", cutoff: "300", balance: "412", liveSupply: "10000" }] };
+  const newer = { whale: [{ rule: "trade_usd" as const, value: "640", cutoff: "500" }] };
   const tags = holderTags([], [
     { actor: "a", timestampMs: 20, labels: ["whale"], labelReasons: older },
     { actor: "a", timestampMs: 30, labels: ["whale"], labelReasons: newer },

@@ -14,7 +14,7 @@ import { BackButton } from "../../PageBack.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
-import { SIGNAL_CONCEPTS, signalDetail, type SignalName } from "./wallet-tags.ts";
+import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
@@ -135,7 +135,7 @@ function SummaryRow(status: LevelStatus) {
   </div>;
 }
 
-type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null }>;
+type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null; place?: TradePlace }>;
 
 /** One spoken wait for both groups, then how many trades the averages cover. */
 function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }) {
@@ -144,14 +144,14 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 }
 
 /** Trade averages and markers in the Traders popover and phone sheet. */
-export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
+export function TradeLevelSettings({ on, toggle, result, pending, groups, place, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   const status = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
     {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={signalDetail("Smart Money")} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
-    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={signalDetail("Whale")} />
+    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={signalDetail("Whale", place)} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}
   </div>;

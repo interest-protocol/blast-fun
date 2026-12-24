@@ -45,8 +45,8 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   A trade carries its recorded fees in the asset charged and its immutable
- *   indexer labels: whale and top trader, by the indexer's own cutoffs
+ *   A trade carries its recorded fees in the asset charged and its indexer
+ *   labels, whale and top trader, by the indexer's cutoffs when it is read
  *   (`labelCutoffs`).
  *
  * `readMigratedChart` reads both sources independently: a venue that is

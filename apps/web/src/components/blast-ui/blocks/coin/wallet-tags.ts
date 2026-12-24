@@ -1,4 +1,4 @@
-import { bpsShare, dollarsText } from "@blast/core/lib/format.ts";
+import { dollarsText } from "@blast/core/lib/format.ts";
 import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
 import { labelCutoffs } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -39,16 +39,21 @@ function money(text: string): string {
   return dollarsText(Number(text));
 }
 
-function whaleDetail(): string {
+/** Where a trade happens: on the coin's curve, or in a pool once it graduated or when we only list it. */
+export type TradePlace = "curve" | "pool";
+
+/** A whale is one trade, never a holding. Its size differs by place, so without one the line gives both. */
+function whaleDetail(place?: TradePlace): string {
   const cutoffs = labelCutoffs();
-  if (!cutoffs) return "A large trade, or a wallet with a large share of the supply after its trade.";
-  return `A trade of ${money(cutoffs.whale_trade_usd)} or more, or a wallet with ${bpsShare(cutoffs.whale_holding_bps)} or more of the supply after its trade.`;
+  if (!cutoffs) return "One large trade.";
+  const size = { curve: `${money(cutoffs.whale_curve_trade_usd)} or more`, pool: `${money(cutoffs.whale_pool_trade_usd)} or more` };
+  return place ? `One trade of ${size[place]}.` : `One trade of ${size.curve} on a curve, or ${size.pool} in a pool.`;
 }
 
 /** What puts a wallet under the tag. One Smart Money description everywhere (tags, Holders, chart hints): `smartMoneyRule`. */
-function tagDetail(tag: WalletTag, smartRule?: SmartMoneyRule): string {
+function tagDetail(tag: WalletTag, smartRule?: SmartMoneyRule, place?: TradePlace): string {
   if (tag === "smart-money") return smartMoneyRule(smartRule).long;
-  return tag === "whale" ? whaleDetail() : GENERIC[tag];
+  return tag === "whale" ? whaleDetail(place) : GENERIC[tag];
 }
 
 /**
@@ -59,9 +64,7 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
   const facts: string[] = [];
   if (tag === "whale") {
     for (const reason of reasons?.whale ?? []) {
-      facts.push(reason.rule === "trade_usd"
-        ? `Trade of ${money(reason.value)} · whale size ${money(reason.cutoff)}`
-        : `Held ${bpsShare(Number(reason.value))} of supply after the trade · whale share ${bpsShare(Number(reason.cutoff))}`);
+      facts.push(`Trade of ${money(reason.value)} · whale size ${money(reason.cutoff)}`);
     }
   }
   if (tag === "sniper") {
@@ -74,10 +77,10 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
 }
 
 /**
- * What a chart group means. The chart draws blast-infra's own labels, so its Smart Money is the best by all-time
- * realized profit, not the rule of a leaderboard read.
+ * What a chart group means, for the chart of a pool or of a curve (`place`). The chart draws blast-infra's own labels,
+ * so its Smart Money is the best by all-time realized profit, not the rule of a leaderboard read.
  */
-export function signalDetail(name: SignalName): string {
+export function signalDetail(name: SignalName, place?: TradePlace): string {
   const cutoffs = labelCutoffs();
-  return tagDetail(SIGNAL_CONCEPTS[name], cutoffs && { basis: "realized", cutoff: cutoffs.top_trader_rank_cutoff });
+  return tagDetail(SIGNAL_CONCEPTS[name], cutoffs && { basis: "realized", cutoff: cutoffs.top_trader_rank_cutoff }, place);
 }

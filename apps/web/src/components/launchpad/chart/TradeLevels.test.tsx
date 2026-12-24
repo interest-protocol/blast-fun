@@ -311,7 +311,8 @@ test("a group with no labelled trade in the sample says so", async () => {
     assert.equal(description("Smart Money"), `${signalDetail("Smart Money")} · None of the last 4 trades`);
     assert.equal(row("Smart Money"), "Smart MoneyNo recent Smart Money", "the row says it without a count");
     assert.equal(description("Whale"), `${signalDetail("Whale")} · From the last 100 trades`);
-    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} />));
+    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} place="pool" />));
+    assert.equal(description("Whale"), `${signalDetail("Whale", "pool")} · None of the last 4 trades`);
     assert.equal(row("Whale"), "WhaleNo recent whale trades");
   } finally {
     await act(async () => root.unmount());
