@@ -80,15 +80,10 @@ test("another account that signed in meanwhile sees nothing of the sale", async 
 
 for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/]] as const) {
   test(`a sale Sui had not shown yet says so, and later that it ${ended}`, async (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
     const digest = (ended === "failed" ? "g" : "h").repeat(44);
     const sale = await press(t, { stopped: { kind: "unsettled", coins: [own("one"), own("two")], digest, check: async () => ended } });
     assert.equal(sale.result?.stopped?.kind, "unsettled");
-    assert.match(words(), /Selling 2 coins/);
-    await act(async () => {
-      t.mock.timers.tick(2_000);
-      for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-    });
-    assert.match(words(), said);
+    await waitFor(() => /Selling 2 coins/.test(words()), "the sale on its way");
+    await waitFor(() => said.test(words()) && !words().includes("Selling"), "its end, in the place of the wait");
   });
 }
