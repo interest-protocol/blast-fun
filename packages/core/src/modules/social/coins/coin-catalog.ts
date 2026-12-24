@@ -23,6 +23,17 @@ const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
+/** What blast-infra's `whale` and `top_trader` labels mean now: the settings its writer runs with. */
+const labelCutoffsSchema = z.object({
+  /** A trade of at least this many dollars. */
+  whale_trade_usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/),
+  /** A trade whose wallet then holds at least this share of the supply. */
+  whale_holding_bps: z.number().int().min(1).max(10_000),
+  /** The last all-time rank by realized profit that is a top trader's. */
+  top_trader_rank_cutoff: z.number().int().positive().safe(),
+}).readonly();
+export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
+
 const listedPoolSchema = z.object({
   key: z.string().regex(MIGRATOR_POOL_KEY),
   quote_type: coinType,
@@ -63,6 +74,8 @@ export const listedCoinSchema = z.object({
   holders_tracked: z.boolean(),
   tracking_started_at_ms: z.number().int().positive().safe().nullable(),
   pools: z.array(listedPoolSchema).max(16).readonly(),
+  /** The same on every row. Only hints read it, so a value we cannot read is left out and never costs the list. */
+  label_cutoffs: labelCutoffsSchema.nullish().catch(undefined),
 }).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
@@ -447,6 +460,11 @@ export function coinPriority(coinType: string): number {
 
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
+
+/** The numbers behind the Whale and Smart Money labels, or undefined where the list does not say them. */
+export function labelCutoffs(): LabelCutoffs | undefined {
+  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
+}
 
 /** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
 export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
