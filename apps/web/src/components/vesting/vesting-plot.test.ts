@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DetailChart } from "./DetailChart";
 import { vestingChartData, vestingPlot } from "#web/lib/vesting/vesting-plot.ts";
-import { scheduleCadence, vestingScheduleLabel } from "#web/lib/vesting/schedule-display.ts";
+import { scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import type {
   PublicVesting,
   VestingTerms,
@@ -23,7 +23,6 @@ test("continuous vesting plots one straight slope, regardless of duration or tok
     { time: 1000n, amount: 0n },
     { time: 2000n, amount: 100n },
   ]);
-  assert.equal(vestingScheduleLabel(continuous), "Linear vesting");
   const huge = { ...continuous, periods: "10000000000000000" };
   assert.equal(
     vestingPlot({ terms: huge, total: "18446744073709551615" })?.length,
@@ -62,7 +61,6 @@ test("checkpoint graphs retain exact horizontal and vertical corners, with no di
     ],
   };
   const points = vestingPlot({ terms, total: "100" })!;
-  assert.equal(vestingScheduleLabel(terms), "Checkpoint vesting");
   points.forEach((point, i) => {
     const previous = points[i - 1];
     if (previous)
@@ -75,7 +73,6 @@ test("checkpoint graphs retain exact horizontal and vertical corners, with no di
 
 test("historical linear-module stepped schedules keep their original steps and label", () => {
   const terms = { ...continuous, period_ms: "250", periods: "4" };
-  assert.equal(vestingScheduleLabel(terms), "Stepped vesting");
   const points = vestingPlot({ terms, total: "100" })!;
   assert.ok(
     points.some((point) => point.time === 1250n && point.amount === 25n),

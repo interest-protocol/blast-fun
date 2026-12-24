@@ -328,13 +328,13 @@ export function PnlReplayCard({ replay, autoPlay = true }: Readonly<{ replay: Pn
   return <div className={styles.replay}>
     <PnlReplayArt replay={replay} progress={shown} />
     <div className={styles.controls}>
-      <IconButton hit aria-label={running ? "Pause replay" : ended ? "Replay from the start" : "Play replay"} onClick={toggle}>
+      <IconButton hit aria-label={running ? "Pause" : ended ? "Play again" : "Play"} onClick={toggle}>
         {running ? <PauseIcon /> : ended ? <ReplayIcon /> : <PlayIcon />}
       </IconButton>
-      <label className="sr" htmlFor={scrubber}>Replay position</label>
+      <label className="sr" htmlFor={scrubber}>Position in the video</label>
       <RangeSlider id={scrubber} min={0} max={1000} step={1} value={Math.round(shown * 1000)}
         onChange={event => { setTouched(true); setPlaying(false); setProgress(Number(event.target.value) / 1000); }} />
-      <IconButton hit size="lg" tone="muted" aria-label={`Replay speed ${speed}×, change speed`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>
+      <IconButton hit size="lg" tone="muted" aria-label={`Speed ${speed}×, change speed`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>
         <span className={styles.speed}>{speed}×</span>
       </IconButton>
     </div>

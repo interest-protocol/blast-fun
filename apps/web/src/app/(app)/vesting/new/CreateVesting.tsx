@@ -855,7 +855,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
       className={createStyles.custom}
       {...fieldProps(form, "releases")}
       tabIndex={-1}
-      aria-label="Checkpoint release allocation"
+      aria-label="Release dates and amounts"
     >
       <CheckpointGenerator form={form} />
 
