@@ -50,6 +50,11 @@ export type { BlastMenuPlacement } from "./menu-placement.ts";
  * Its trigger is a `BlastMenuTrigger`, given as `trigger`.
  */
 
+/** A menu opened inside a sheet: the sheet already dims the page. */
+function markOverSheet(backdrop: HTMLElement | null) {
+  backdrop?.toggleAttribute("data-over-sheet", document.querySelector("[data-sheet-scrim]:not([data-closing])") !== null);
+}
+
 /**
  * A menu's trigger: base-ui's `Menu.Trigger`, opening on the click instead of
  * the press (the gate's timing, and the Feel layer's expand/collapse cue,
@@ -150,7 +155,7 @@ export function BlastMenu({
       {trigger}
       <Menu.Portal container={container} ref={docked ? focusModal : undefined}>
         {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
-        {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
+        {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} ref={markOverSheet} />}
         <Menu.Positioner
           align={at.align}
           alignOffset={at.alignOffset ?? 0}
