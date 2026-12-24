@@ -8,6 +8,12 @@ import type {
   HomeTraderHolding,
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
+import type {
+  HomeTraderResults,
+  TraderHeldCoin,
+  TraderResultList,
+  TraderSoldCoin,
+} from "@blast/core/modules/social/contracts/trader-results.ts";
 import { accountPlayer, type AccountPlayer, type Player } from "./scores.ts";
 
 export const players: Player[] = [
@@ -58,13 +64,6 @@ export const sale: SmartMoneyFill = {
   returnPct: "342.26",
   smart: true,
 };
-export const loss: SmartMoneyFill = {
-  ...sale,
-  position: "1:2:3:5",
-  usd: "169.70",
-  profitUsd: "-30.30",
-  returnPct: "-15.15",
-};
 
 // An account's read names no wallet: each shared wallet's score and every
 // sale carry the account's callsign and a null address.
@@ -84,24 +83,14 @@ export const accountSale: SmartMoneyFill = {
   wallet: null,
   callsign: "mira",
 };
-export const accountLoss: SmartMoneyFill = {
-  ...loss,
-  wallet: null,
-  callsign: "mira",
-};
-/** One page of an account's wins or losses, from two shared wallets. */
-export function accountSample(
-  callsign: string,
-  outcome: "wins" | "losses" = "wins",
-  next: string | null = null,
-): SmartMoneyPage {
+/** One page of an account's sales of one coin, from two shared wallets. */
+export function accountSample(callsign: string, next: string | null = null): SmartMoneyPage {
   const own = { wallet: null, callsign };
-  const wins = [
+  const sales = [
     accountSale,
     {
       ...accountSale,
       position: "1:2:3:6",
-      symbol: "PIP",
       timestampMs: sale.timestampMs - 86_400_000,
       usd: "520.00",
       costUsd: "400.00",
@@ -122,13 +111,76 @@ export function accountSample(
         losses: 0,
       },
     ],
-    trades: (outcome === "wins" ? wins : [accountLoss]).map((t) => ({
-      ...t,
-      ...own,
-    })),
+    trades: sales.map((t) => ({ ...t, ...own })),
     next,
   };
 }
+
+const coin = (symbol: string, n: number, pnl_usd: string) => ({
+  coin_type: "0x" + String(n).repeat(64) + "::" + symbol.toLowerCase() + "::" + symbol,
+  symbol,
+  icon_url: null,
+  decimals: 9,
+  pnl_usd,
+});
+const units = (n: number) => n + "0".repeat(9);
+const soldCoin = (
+  symbol: string,
+  n: number,
+  pnl: string,
+  rest: Pick<TraderSoldCoin, "cost_usd" | "sold_usd" | "sales">,
+): TraderSoldCoin => ({
+  ...coin(symbol, n, pnl),
+  amount: units(1_000_000),
+  sold_on: "2026-12-1" + n,
+  ...rest,
+});
+/** One million of a coin bought and still held; `received` more came from somebody else. */
+export const heldCoin = (
+  symbol: string,
+  n: number,
+  pnl: string,
+  rest: Pick<TraderHeldCoin, "cost_usd" | "value_usd"> & Partial<TraderHeldCoin>,
+): TraderHeldCoin => ({
+  ...coin(symbol, n, pnl),
+  balance: units(1_000_000),
+  bought: units(1_000_000),
+  held_since: "2026-12-0" + n,
+  ...rest,
+});
+const list = <Coin>(usd: string, ...coins: Coin[]): TraderResultList<Coin> => ({ usd, total: coins.length, coins });
+/** The three lists of Mira's figure: 1,650,804.52 − 30.30 + 3,547.00 = 1,654,321.22. */
+export const miraResults: HomeTraderResults = {
+  pnl_usd: "1654321.22",
+  as_of_ms: sample.asOfMs,
+  wins: list(
+    "1650804.52",
+    soldCoin("ORBIT", 3, "1650000.00", { cost_usd: "12000.00", sold_usd: "1662000.00", sales: 14 }),
+    { ...soldCoin("SUI", 2, "804.52", { cost_usd: "600.00", sold_usd: "1404.52", sales: 2 }), coin_type: sale.coin, amount: "13820625000000000" },
+  ),
+  losses: list("-30.30", soldCoin("LUNA", 4, "-30.30", { cost_usd: "200.00", sold_usd: "169.70", sales: 1 })),
+  holding: list(
+    "3547.00",
+    heldCoin("PIP", 1, "3200.00", { cost_usd: "5200.00", value_usd: "8400.00" }),
+    heldCoin("MRDN", 5, "-310.25", { cost_usd: "1810.50", value_usd: "2100.35", balance: units(1_400_200) }),
+    heldCoin("WARP", 6, "657.25", { cost_usd: "282.75", value_usd: "940.00", held_since: null }),
+    heldCoin("GIFT", 7, "0.00", { cost_usd: "0", value_usd: "120.00", bought: "0", held_since: null }),
+  ),
+};
+
+/** A trader with more wins than an open row shows at first. */
+export const longResults: HomeTraderResults = {
+  ...miraResults,
+  pnl_usd: "781.00",
+  wins: list(
+    "780.00",
+    ...Array.from({ length: 12 }, (_, i) => 120 - i * 10).map((won) =>
+      soldCoin("WIN" + won, 1, won + ".00", { cost_usd: "50.00", sold_usd: 50 + won + ".00", sales: 1 }),
+    ),
+  ),
+  losses: list("0.00"),
+  holding: list("1.00", heldCoin("PIP", 1, "1.00", { cost_usd: "4.00", value_usd: "5.00" })),
+};
 
 export const clockMs = 1797242400000;
 const holding = (
@@ -233,8 +285,12 @@ export const board: HomeTradersPage = {
   traders: accounts,
 };
 
-export const mira: AccountPlayer = accountPlayer(
-  board.traders[0]!,
-  accountSample("mira").wallets,
-  board.clock_ms,
-)!;
+/** An account's three lists: Mira has all of them, the others made their whole figure on one coin they still hold. */
+export function accountResults(callsign: string): HomeTraderResults {
+  if (callsign === "mira") return miraResults;
+  const pnl = accounts.find((t) => t.key === "c:" + callsign)?.portfolio.pnl_usd ?? "0.00";
+  const held = Number(pnl) ? [heldCoin("PIP", 1, pnl, { cost_usd: "2000.00", value_usd: (2000 + Number(pnl)).toFixed(2) })] : [];
+  return { pnl_usd: pnl, as_of_ms: clockMs, wins: list("0.00"), losses: list("0.00"), holding: list(pnl, ...held) };
+}
+
+export const mira: AccountPlayer = accountPlayer(board.traders[0]!, board.clock_ms)!;

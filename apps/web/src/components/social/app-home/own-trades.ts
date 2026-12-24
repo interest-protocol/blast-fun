@@ -62,7 +62,26 @@ export function takeOwnTrade(coinType: string, side: string, tx: string, atMs = 
   return true;
 }
 
+/** A presale's live report names no wallet, so this long after the viewer's own commitment any on that sale may be theirs. */
+const OWN_COMMIT_MS = 30_000;
+const commitments = new Map<string, number>();
+
+/** Sends the viewer's commitment; until it is answered, and for the moment its report takes, `mayBeOwnCommitment` says yes. */
+export async function sendOwnCommitment<Result>(presaleId: string, send: () => Promise<Result>): Promise<Result> {
+  commitments.set(presaleId, Number.POSITIVE_INFINITY);
+  try {
+    return await send();
+  } finally {
+    commitments.set(presaleId, Date.now() + OWN_COMMIT_MS);
+  }
+}
+
+export function mayBeOwnCommitment(presaleId: string, atMs = Date.now()): boolean {
+  return atMs < (commitments.get(presaleId) ?? 0);
+}
+
 /** Tests only: no claim outlives its test. */
 export function forgetOwnTrades() {
   claims.clear();
+  commitments.clear();
 }

@@ -37,6 +37,7 @@ function solidCue(swap: MarketCoinSwap, fresh: boolean): SolidCue {
     cursor: swap.cursor,
     kind: swap.side,
     amount: solidNativeAmount(swap.quote_amount, quote.quoteDecimals, quote.quoteSymbol),
+    trader: swap.sender,
     venue: swap.venue,
     large: solidLarge(swap.usd_value),
     fresh,
