@@ -22,12 +22,10 @@ const { act, useContext, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const noop = () => {};
 
-/** Withdraw from an empty form to one ready to send. */
-const WITHDRAW = { "Withdraw empty": "form", "Withdraw cut address": "address", "Withdraw lookup": "lookup", "Withdraw name": "name", Withdraw: "ready" } as const;
-
 /**
  * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
- * a step that draws its own head, and the coin page's trade sheet, which is the older `Sheet`.
+ * a step that draws its own head, the coin page's trade sheet, which is the older `Sheet`, and Withdraw from an empty
+ * form to one ready to send.
  */
 async function loadSheets() {
   const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow] = await Promise.all([
@@ -72,7 +70,11 @@ async function loadSheets() {
       <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />
     </flow.PhoneWalletFlowSheet>,
     Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
-    ...Object.fromEntries(Object.entries(WITHDRAW).map(([name, state]) => [name, <wallet.PhoneWalletFlowExample key={name} tab="withdraw" withdraw={state} />])),
+    "Withdraw empty": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="form" />,
+    "Withdraw cut address": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="address" />,
+    "Withdraw lookup": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="lookup" />,
+    "Withdraw name": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="name" />,
+    Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
 }
 
@@ -80,7 +82,8 @@ async function loadSheets() {
 const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   "Quick buy": ["Back", "Close"], Theme: ["Back", "Close"], Sound: ["Back", "Close"], Status: ["Back", "Close"],
   Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"], Trade: ["Close"],
-  "Bridge coins": ["Back"], ...Object.fromEntries(Object.keys(WITHDRAW).map(name => [name, ["Back"]])),
+  "Bridge coins": ["Back"], Withdraw: ["Back"],
+  "Withdraw empty": ["Back"], "Withdraw cut address": ["Back"], "Withdraw lookup": ["Back"], "Withdraw name": ["Back"],
 };
 
 /** The sheet's markup once open. `keyboard` is the height a software keyboard leaves of the screen. */
@@ -116,7 +119,7 @@ test("every phone sheet has its handle, title and buttons in one place, and With
           handle: 11, title: 42,
           buttons: BUTTONS[name]!.map(button => ({ button, y: 42, side: button === "Back" ? 12 : 16, answers: true })),
         }, `${name} at ${width} px`);
-        if (name in WITHDRAW) sends.set(name, await readSend(page));
+        if (name.startsWith("Withdraw")) sends.set(name, await readSend(page));
       }
       const ready = sends.get("Withdraw")!;
       assert.deepEqual([ready.address, ready.lines, ready.cut], [66, 2, false], `the whole address stands above Withdraw at ${width} px`);
