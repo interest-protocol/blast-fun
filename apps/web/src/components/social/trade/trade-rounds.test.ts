@@ -81,6 +81,37 @@ test("one buy alone waits for its price and nothing else", async (t) => {
   }
 });
 
+test("a trader who never stops clicking gets the wallet's window three seconds after the first click", async (t) => {
+  const { world, press, pass } = trader(t, "wallet");
+  for (const symbol of TEN.slice(0, 5)) {
+    press(symbol);
+    await pass(590);
+  }
+  assert.equal(world.signed.length, 0);
+  await pass(50);
+  assert.deepEqual(symbols(world.requests), [TEN.slice(0, 5)]);
+  assert.equal(world.signed.length, 1);
+});
+
+test("the next window does not open over a click made just before the first one was answered", async (t) => {
+  const { world, ends, press, pass } = trader(t, "wallet");
+  let approve = () => {};
+  world.sign = () => new Promise((resolve) => { approve = resolve; });
+  press("MOON");
+  await pass(1_000);
+  press("NOVA");
+  await pass(1_000);
+  world.sign = async () => undefined;
+  press("SOL", { priceMs: 0 });
+  await pass(100);
+  approve();
+  await pass(550);
+  assert.deepEqual([kinds(ends)[0], world.signed.length], [["ok"], 1]);
+  await pass(100);
+  assert.deepEqual(symbols(world.requests), [["MOON"], ["NOVA", "SOL"]]);
+  assert.equal(world.signed.length, 2);
+});
+
 test("a slow price holds the others up for 1.5 seconds at most, and goes with the next round", async (t) => {
   const { world, ends, press, pass } = trader(t, "privy");
   press("FAST");
@@ -254,6 +285,25 @@ test("a wallet window left open holds the next clicks 45 seconds, never forever"
   answered.resolve();
   await pass(200);
   assert.deepEqual([ends["buy MOON"]?.length, world.signed.length], [1, 1]);
+});
+
+test("a click put back by a full transaction still ends 45 seconds after it was made", async (t) => {
+  const { world, ends, press, pass } = trader(t, "wallet");
+  let approve = () => {};
+  world.sign = () => new Promise((resolve) => { approve = resolve; });
+  world.answer = (build) => world.requests.length === 1 ? build : { ...build, trades: without(build, "SOL"), later: [fixtureCoinType("SOL")] };
+  press("MOON");
+  await pass(1_000);
+  press("NOVA");
+  press("SOL");
+  await pass(30_000);
+  approve();
+  await pass(1_000);
+  assert.deepEqual(symbols(world.requests), [["MOON"], ["NOVA", "SOL"]]);
+  await pass(13_900);
+  assert.deepEqual(ends["buy SOL"], []);
+  await pass(200);
+  assert.deepEqual(ends["buy SOL"]?.map(({ kind }) => kind), ["failed"]);
 });
 
 test("a click can be taken out while it waits, not once it is on its way", async (t) => {
