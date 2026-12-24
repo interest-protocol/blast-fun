@@ -8,6 +8,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { AppHomePrefs } from "./app-home-model";
 import { fillSeeds, followSeeds, prepareSeedPages, reopenedListKey } from "./home-seeds";
 import { phoneNow } from "./use-home-board";
+import { useTrendingAhead } from "./use-trending-ahead";
 
 /**
  * The server's first pages (`homeSeedState`) in the browser's query cache: lists the cache does not
@@ -15,6 +16,7 @@ import { phoneNow } from "./use-home-board";
  * after mount, reconcile existing cache entries before enabling Trending reads. Once the width
  * and queries are ready, refresh the list Home opened on and drop the stale hidden Trending key.
  * HydrationBoundary would replace loaded Posts pages and skip Trending's own merge.
+ * Opened on another tab, Trending has no seed: its first page is read ahead (`useTrendingAhead`).
  */
 export function useHomeSeeds(state: DehydratedState | null, renderedAt: number, opened: AppHomePrefs | null, widthKnown: boolean): boolean {
   const client = useAppQueryClient();
@@ -41,5 +43,6 @@ export function useHomeSeeds(state: DehydratedState | null, renderedAt: number, 
       hidden: reopenedListKey(reopened, phone ? "desktop" : "phone"),
     } : undefined);
   }, [client, state, renderedAt, reopened, widthKnown, ready]);
+  useTrendingAhead(opened, widthKnown);
   return ready;
 }
