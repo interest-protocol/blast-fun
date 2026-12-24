@@ -17,18 +17,19 @@ import {
 
 /**
  * Rules the slippage floor and the amount formats keep for every input, not only the listed cases.
- * The seed is fixed, so a run never fails by chance. To search further:
+ * The seed is fixed and a slow machine is not a failure, so a run never fails by chance. To search further:
  * `PBT_SEED=<n> PBT_MAX_RUNS=100000`. A failure prints its smallest input and a replay command.
  */
-const options = { seed: 1, maxRuns: 1_000 };
+const options = { seed: 1, maxRuns: 1_000, suppressHealthChecks: ["TooSlow"] } as const;
 
 const UNITS: Readonly<Record<string, bigint>> = { K: 1_000n, M: 1_000_000n, B: 1_000_000_000n };
 
-/** The amount a reader takes from the text: `1.24M` is 1,240,000. */
+/** The amount a reader takes from the text: `1.24M` is 1,240,000. A thousand K must read as 1M, a thousand M as 1B. */
 function readBack(text: string): Exact {
   const unit = UNITS[text.slice(-1)];
   const decimal = exactDecimal((unit ? text.slice(0, -1) : text).replaceAll(",", ""));
   assert.ok(decimal, `${text} is not an amount`);
+  assert.ok(!/[KM]$/.test(text) || compareExact(decimal, { n: 1_000n, scale: 0 }) < 0, `${text} belongs in the next unit`);
   return unit ? multiplyExact(decimal, { n: unit, scale: 0 }) : decimal;
 }
 
@@ -60,7 +61,7 @@ function neverOverstates(name: string, format: (value: Exact) => string) {
 neverOverstates("shortFloorExact", shortFloorExact);
 neverOverstates("qtyExact with floor", (value) => qtyExact(value, "floor"));
 
-// Fails if a smaller amount reads as more than a larger one, as a missed carry or a wrong unit does.
+// Fails if a smaller amount reads as more than a larger one, as a wrong unit or rounding down after a carry does.
 function keepsOrder(name: string, format: (value: Exact) => string) {
   propTest(`${name} never reads a smaller amount as more`, options, property(amount, amount, (a, b) => {
     const [low, high] = compareExact(a, b) <= 0 ? [a, b] : [b, a];
