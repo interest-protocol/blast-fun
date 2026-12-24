@@ -12,7 +12,7 @@ export function promotedSale(sale: Sale): PromotedCoin {
   return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
 }
 
-/** The link a presale is shared by (`coinLink`). `offered`: false where nothing shares it now, so its name is not read. */
-export function useSaleLink(sale: Sale, metadata: SocialSaleMetadata | null, offered = true): string {
-  return coinLink(useBoughtName(offered ? promotedSale(sale) : null), presalePreviewUrl({ ...sale, metadata }));
+/** The link a presale is shared by (`coinLink`). */
+export function useSaleLink(sale: Sale, metadata: SocialSaleMetadata | null): string {
+  return coinLink(useBoughtName(promotedSale(sale)), presalePreviewUrl({ ...sale, metadata }));
 }

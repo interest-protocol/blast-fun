@@ -221,6 +221,26 @@ for (const [outcome, settle, button, says] of [
   });
 }
 
+test("a bought name stays when a read from before the purchase answers after it", async (t) => {
+  let answer: () => CoinNameRead | Promise<CoinNameRead> = () => ({ sale: offer, offer: null, name: null });
+  const { reads, press, blocked, readAgain, close } = await nameForm(t, {
+    buy: () => Response.json({ ...order, state: "held" }),
+    settle: landed,
+    read: (asked) => asked === key ? answer() : { sale: offer, offer: null, name: null },
+  });
+  await press("Pay 50 SUI");
+  const older = Promise.withResolvers<CoinNameRead>();
+  answer = () => older.promise;
+  const asked = reads.length;
+  void readAgain(key);
+  await waitFor(() => reads.length > asked || null, "the older read");
+  await press("Check payment");
+  await blocked("Copy link");
+  await act(() => older.resolve({ sale: offer, offer: null, name: null }));
+  await close();
+  assert.match(document.body.textContent!, /Coin name until/);
+});
+
 test("the second tap of a double tap on a refusal never pays, and a real press does", async (t) => {
   let suiAtoms = "0";
   const { calls, reads, press, pressBlocked, blocked, type } = await nameForm(t, { buy: () => refused("cannot_pay"), suiAtoms: () => suiAtoms });

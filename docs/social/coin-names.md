@@ -100,7 +100,8 @@ read cache, and the edge shares it like any public social read.
 - The availability check runs 400 ms after the buyer stops typing.
 - After paying, the buyer sees their name at once. Everyone else, and a
   removed name, catch up within about a minute (10 s backend cache plus the
-  edge's share window).
+  edge's share window). A page left open reads a live name again when it ends,
+  and once an hour until then, so a name an operator took back leaves it too.
 
 Added origin load per visible tab: at most one name read every 30 seconds
 while the page is open (React Query `staleTime`), absorbed by the edge cache.

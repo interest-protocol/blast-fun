@@ -1,6 +1,9 @@
 import { coinPagePath, shortCoinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { SITE_ORIGIN } from "./site.ts";
 
+/** What stands before a coin's name where a page writes its address out: "blast.fun/coin/", or the site this one is. */
+export const COIN_ADDRESS = `${SITE_ORIGIN.replace(/^https?:\/\/(www\.)?/u, "")}/coin/`;
+
 /** The link of a name somebody bought for a coin (`docs/social/coin-names.md`). */
 export function coinNameUrl(name: string): string {
   return `${SITE_ORIGIN}/coin/${name}`;

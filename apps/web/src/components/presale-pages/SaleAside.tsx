@@ -433,7 +433,7 @@ export function SaleAside({
   const { editable, metadata } = useSaleDetails(detail.presale);
   const toast = useToast();
   const step = editable ? creatorNextStep(detail, now) : null;
-  const link = useSaleLink(detail.presale, metadata, step?.share === true);
+  const link = useSaleLink(detail.presale, metadata);
   if (!compact && detail.presale.phase === "trading") return null;
   return (
     <>
