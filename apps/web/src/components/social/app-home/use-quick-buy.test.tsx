@@ -31,14 +31,14 @@ const buy = {
 const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{ address: "0xa11ce", kind: "embedded" }] }, refresh: () => {} } as unknown as UseSocialAccount;
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
 
-/** Home over the portfolio, each with its own buy buttons. */
+/** Home over the wallet in the shell, each with its own buy buttons. */
 async function open(t: import("node:test").TestContext, kit: TradeKit) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
   const taps: Record<string, QuickBuyTap> = {};
   function Board({ name, store }: Readonly<{ name: string; store: QuickBuys }>) {
-    const quick = useQuickBuy(store);
+    const quick = useQuickBuy(store, name === "home" ? "page" : "shell");
     useLayoutEffect(() => { taps[name] = quick.tap; });
     return quick.runner;
   }
@@ -49,10 +49,10 @@ async function open(t: import("node:test").TestContext, kit: TradeKit) {
     client.clear();
   });
   const other = createQuickBuys();
-  const page = (home: boolean, session = "first") => act(async () => root.render(
+  const page = (home: boolean, session = "first", portfolio = true) => act(async () => root.render(
     <AppRouterContext value={{ push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
       {withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity={session} getAccessToken={async () => null}>
-        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
+        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}{portfolio && <Board name="portfolio" store={other} />}</ToastProvider></FeedOverlaysProvider></SocialAccountContext>
       </SocialViewerProvider>)}
     </AppRouterContext>,
   ));
@@ -123,7 +123,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
 });
 
-test("a pool buy that still waits when Home is left is not sent and says so; the portfolio's goes on", async (t) => {
+test("a pool buy that still waits when Home is left is not sent and says so; the wallet's goes on, also when the shell takes the wallet away", async (t) => {
   const lefts: (AbortSignal | undefined)[] = [];
   const { page, taps } = await open(t, {
     signedIn: true, signIn: () => {}, wallet: async () => null,
@@ -142,5 +142,7 @@ test("a pool buy that still waits when Home is left is not sent and says so; the
   await waitFor(() => words().includes("NOVA not bought. You left the page before its turn. Nothing was sent."), "the words of the page that was left");
   assert.deepEqual(lefts.map((left) => left?.aborted), [true, false]);
   assert.ok(lefts[0]!.reason instanceof NotSent);
+  await page(false, "first", false);
+  assert.equal(lefts[1]!.aborted, false, "a phone that is turned leaves nothing");
   assert.ok(!words().includes("CAT not bought"));
 });

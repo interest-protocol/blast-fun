@@ -9,8 +9,13 @@ import { buyReceipt, notTraded, showFailedTrade, showTradeReceipt } from "./trad
 
 const BUY_FAILED = "It failed on Sui. You can try again.";
 const LEFT = "Couldn’t follow the buy. See your activity before trying again.";
-/** Why a buy that still waited was not sent. */
-export const LEFT_IN_LINE = "You left the page before its turn. Nothing was sent.";
+/** Whose buy buttons these are: a page's, or the wallet's in the shell, which also changes with the window's width. */
+export type BuyOwner = "page" | "shell";
+/** Why a buy that still waited was not sent, by whose it was. */
+export const LEFT_IN_LINE: Readonly<Record<BuyOwner, string>> = {
+  page: "You left the page before its turn. Nothing was sent.",
+  shell: "The screen changed before its turn. Nothing was sent. Try again.",
+};
 
 /** What a buy says on its coin, and whether it still waits for its turn. */
 export function followTurn(say: TradeShow): Pick<QuickBuyJob, "show" | "waits"> {
@@ -24,10 +29,11 @@ export function followTurn(say: TradeShow): Pick<QuickBuyJob, "show" | "waits"> 
   };
 }
 
-/** Ends a curve buy whose page is left: one that still waits was not sent, any other may have been. */
-export function showLeftBuy({ buy, isCurrentViewer, show, toast, waits }: Pick<QuickBuyJob, "buy" | "isCurrentViewer" | "show" | "toast" | "waits">): void {
+/** Ends a curve buy whose owner is gone: one that still waits was not sent, any other may have been. */
+export function showLeftBuy({ buy, isCurrentViewer, show, toast, waits }: Pick<QuickBuyJob, "buy" | "isCurrentViewer" | "show" | "toast" | "waits">, owner: BuyOwner): void {
+  const unsent = LEFT_IN_LINE[owner];
   const { end, why, message, code } = waits()
-    ? { end: "failed", why: LEFT_IN_LINE, message: notTraded("buy", buy.action.coin.symbol, LEFT_IN_LINE), code: "not_sent" } as const
+    ? { end: "failed", why: unsent, message: notTraded("buy", buy.action.coin.symbol, unsent), code: "not_sent" } as const
     : { end: "unknown", why: LEFT, message: LEFT, code: "quick_buy_left" } as const;
   show(end, why);
   if (isCurrentViewer()) showToast(diagnosticMessage(message, { code }), { tone: "error", id: toast });

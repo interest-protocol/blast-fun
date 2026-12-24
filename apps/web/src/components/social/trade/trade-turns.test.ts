@@ -198,10 +198,23 @@ test("a trade that still waits when its page is left ends with the words of the 
   assert.deepEqual([await going, await other, begun, said], ["landed", "landed too", ["first", "alone"], ["waiting"]]);
 });
 
+const tooSlow = (error: unknown) => error instanceof NotSent && error.message === "The price took too long. Nothing was sent. Try again.";
+
 test("a price answered more than two seconds after it was asked is not the price of the press", async (t) => {
   const clock = t.mock.method(Date, "now", () => 10_000);
   const answeredAt = (ms: number) => pressPrice(async () => { clock.mock.mockImplementation(() => ms); return "price"; });
   assert.equal(await answeredAt(12_000), "price");
   clock.mock.mockImplementation(() => 10_000);
-  await assert.rejects(answeredAt(12_001), (error) => error instanceof NotSent && error.message === "It waited too long. Nothing was sent. Try again.");
+  await assert.rejects(answeredAt(12_001), tooSlow);
+});
+
+test("a price that does not come ends after two seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let ended = false;
+  const never = assert.rejects(pressPrice(() => new Promise(() => {})), tooSlow).then(() => { ended = true; });
+  t.mock.timers.tick(1_999);
+  await settle();
+  assert.equal(ended, false);
+  t.mock.timers.tick(1);
+  await never;
 });

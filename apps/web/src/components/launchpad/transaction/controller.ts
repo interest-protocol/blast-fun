@@ -177,11 +177,13 @@ export function createActionController<Input, Fresh>({
   /** Prepares an action once the wallet's trades before it are over, and keeps its place in line until it is over too. */
   async function signInTurn(current: Extract<ActionState<Input>, { phase: "preflighting" }>, signing: LaunchpadSigner) {
     let held: Promise<Input> | undefined;
+    const unpriced = new AbortController();
     const hold = async (input: Input) => adapter.hold?.({ client: chain.client, deployment: defineBlastDeployment(chain.manifest), signer: signing, input }) ?? input;
     const tell = (now: TurnNews) => {
       if (now === "waiting") {
         held = pressPrice(() => hold(current.input));
-        held.catch(() => undefined);
+        // Without the price of its press it is never sent, so it does not wait either.
+        held.catch((error: unknown) => unpriced.abort(error));
       }
       onTurn?.(now);
     };
@@ -203,7 +205,7 @@ export function createActionController<Input, Fresh>({
       stillHere();
       await resolvePreflight({ ...current, input }, signing);
       await doneWithCoins();
-    }, tell);
+    }, tell, unpriced.signal);
   }
 
   /** Resolves once the action has landed, failed or been given up. */

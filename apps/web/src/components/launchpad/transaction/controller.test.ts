@@ -498,9 +498,22 @@ test("an action whose price is answered more than two seconds after it was asked
     const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { clock.mock.mockImplementation(() => asked + took); return input; } } });
     const state = await go();
     assert.equal(state.phase, phase, `${took} ms`);
-    if (state.phase === "blocked") assert.equal(state.block.message, "It waited too long. Nothing was sent. Try again. Code: ineligible.");
+    if (state.phase === "blocked") assert.equal(state.block.message, "The price took too long. Nothing was sent. Try again. Code: ineligible.");
     assert.equal(h.counts.signatures, phase === "succeeded" ? 1 : 0);
   }
+});
+
+test("an action whose price does not come says so after two seconds, not when its turn comes", async (t) => {
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: () => new Promise(() => {}) } });
+  t.mock.timers.tick(1_999);
+  await pause();
+  assert.equal(h.controller.getState().phase, "preflighting");
+  t.mock.timers.tick(1);
+  await pause();
+  const state = h.controller.getState();
+  assert.equal(state.phase === "blocked" && state.block.message, "The price took too long. Nothing was sent. Try again. Code: ineligible.");
+  assert.equal(await go(), state, "its turn changes nothing");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });
 
 test("an action whose page is left while its turn reads the price builds nothing", async (t) => {

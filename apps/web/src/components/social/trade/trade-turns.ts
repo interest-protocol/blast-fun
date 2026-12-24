@@ -15,16 +15,26 @@ export class NotSent extends Error {}
 export const PRICE_MOVED = "The price moved. Nothing was sent. Try again.";
 const STILL_OPEN = "Another trade is still open in your wallet. Nothing was sent.";
 const TOO_LATE = "It waited too long. Nothing was sent. Try again.";
+const TOO_SLOW = "The price took too long. Nothing was sent. Try again.";
 
 /** A trade that has to wait, and then that its turn has come. */
 export type TurnNews = "waiting" | "going";
 
-/** The price a trade that waits is held to. One that is answered too late is no longer the price of the press, and the trade is not sent. */
+/** The price a trade that waits is held to. One that takes too long is no longer the price of the press, and the trade is not sent. */
 export async function pressPrice<Price>(read: () => Promise<Price>): Promise<Price> {
   const asked = Date.now();
-  const price = await read();
-  if (Date.now() - asked > PRESS_MS) throw new NotSent(TOO_LATE);
-  return price;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<never>((_, refuse) => {
+    timer = setTimeout(() => refuse(new NotSent(TOO_SLOW)), PRESS_MS);
+  });
+  try {
+    const price = await Promise.race([read(), slow]);
+    // No timer runs while a phone sleeps.
+    if (Date.now() - asked > PRESS_MS) throw new NotSent(TOO_SLOW);
+    return price;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -42,20 +52,20 @@ export async function pressPrice<Price>(read: () => Promise<Price>): Promise<Pri
  * `tell` hears about the wait, when there is one. From then on the trade is held to the price of its press. No timer
  * runs while a phone sleeps, so the clock decides: a trade that was not held in time is not sent either.
  *
- * `left` ends a trade that still waits, with the `NotSent` it aborts with. One whose turn has come goes on.
+ * `stop` ends a trade that still waits, with the reason it aborts with. One whose turn has come goes on.
  */
-export async function inTurn<Result>(wallet: string, spends: readonly string[] | null, trade: () => Promise<Result>, tell?: (now: TurnNews) => void, left?: AbortSignal): Promise<Result> {
+export async function inTurn<Result>(wallet: string, spends: readonly string[] | null, trade: () => Promise<Result>, tell?: (now: TurnNews) => void, stop?: AbortSignal): Promise<Result> {
   const line = `blast:trade:${normalizeSuiAddress(wallet)}`;
   // Always in the same order, so two trades never hold what the other waits for.
   const coins = [...new Set(spends?.map((coin) => normalizeStructTag(coin)))].sort();
   const pressedAt = Date.now();
   const limit = new AbortController();
   AbortSignal.timeout(LONGEST_WAIT_MS).addEventListener("abort", () => limit.abort(new NotSent(STILL_OPEN)), { once: true });
-  const leave = () => limit.abort(left?.reason);
-  left?.addEventListener("abort", leave);
+  const end = () => limit.abort(stop?.reason);
+  stop?.addEventListener("abort", end);
   let waits = false;
   const waiting = setTimeout(() => {
-    if (left?.aborted) return leave();
+    if (stop?.aborted) return end();
     if (Date.now() - pressedAt > PRESS_MS) return limit.abort(new NotSent(TOO_LATE));
     waits = true;
     tell?.("waiting");
@@ -71,7 +81,7 @@ export async function inTurn<Result>(wallet: string, spends: readonly string[] |
     return await next(line, "shared", limit.signal, coins.reduceRight((run, coin) => () => next(`${line}:${coin}`, "exclusive", limit.signal, run), go));
   } finally {
     clearTimeout(waiting);
-    left?.removeEventListener("abort", leave);
+    stop?.removeEventListener("abort", end);
   }
 }
 

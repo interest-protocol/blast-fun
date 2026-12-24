@@ -20,7 +20,7 @@ import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
-import { followTurn, LEFT_IN_LINE, showBuyResult, showLeftBuy } from "./quick-buy-result";
+import { followTurn, LEFT_IN_LINE, showBuyResult, showLeftBuy, type BuyOwner } from "./quick-buy-result";
 import { quickBuySwap } from "./quick-swap";
 import { showTapEnd } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
@@ -113,8 +113,10 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
  * what is being bought, and the shared trade path buys. The outcome is told in the same place, by a toast where the
  * coin cannot, and only then is the button free: from the press to the outcome there is always a sign.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
+ * A pool buy that still waits ends with its page. One from the wallet in the shell goes on: turning a phone, or
+ * opening Home, takes that wallet away without the trader leaving anything.
  */
-export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
+export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
@@ -137,7 +139,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   /** Taps made before the runner loaded. */
   const waiting = useRef<QuickBuyJob[]>([]);
   const next = useRef(0);
-  /** Curve buys on their way: they run in `runner`, so they end with this page. */
+  /** Curve buys on their way: they run in `runner`, so they end with it. */
   const running = useRef(new Set<QuickBuyJob>());
   const mounted = useRef(false);
   /** Ends the pool buys that still wait when this page is left. */
@@ -149,15 +151,15 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     mounted.current = true;
     return () => {
       mounted.current = false;
-      leave.abort(new NotSent(LEFT_IN_LINE));
+      if (owner === "page") leave.abort(new NotSent(LEFT_IN_LINE.page));
       for (const job of jobs) {
         buying.delete(buyLock(job.walletAddress, job.buy));
-        showLeftBuy(job);
+        showLeftBuy(job, owner);
       }
       jobs.clear();
       setJobs([]);
     };
-  }, []);
+  }, [owner]);
   const { buy: dispatch } = quickBuys;
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
