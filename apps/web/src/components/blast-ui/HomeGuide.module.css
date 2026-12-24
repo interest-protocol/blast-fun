@@ -6,7 +6,7 @@
   border-radius: var(--rd-toolbar);
   box-shadow: 0 0 0 .125rem var(--pink), 0 0 0 150vmax var(--scrim);
 }
-.backdrop:has(.spotlight[hidden]) { background: var(--scrim); }
+.backdrop[data-empty] { background: var(--scrim); }
 [data-blast-ui] .guide.guide { width: 22rem; padding: 1rem; gap: 1rem; }
 .guide [aria-live] { overflow-y: auto; }
 .guide small { color: var(--muted); font-variant-numeric: tabular-nums; }

@@ -309,7 +309,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
     <span className="tr-c1" role="cell">
       <span className={styles.picture}>
         <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        {boosted && <PaidMark className={styles.paid} />}
+        {boosted && <PaidMark coin={coin.name} className={styles.paid} />}
       </span>
       <span className="k-row-main">
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>

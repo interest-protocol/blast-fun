@@ -29,7 +29,6 @@ import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
 import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
-import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
@@ -167,7 +166,6 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
   const pill = useRef<HTMLButtonElement>(null);
   const container = usePortalContainer();
   const isOpen = Boolean(portfolio && (portfolio.open ?? own));
-  useSideDrawerFlag(isOpen);
   usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
@@ -217,19 +215,6 @@ export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBal
       <PanelRightIcon className={styles.drawerIcon} />
     </Chip>
   );
-}
-
-/**
- * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toasts
- * (Toasts.module.css) sit beside the drawer: a sale's result never lands under it.
- */
-function useSideDrawerFlag(open: boolean): void {
-  useEffect(() => {
-    if (!open) return undefined;
-    const root = blastUiRoot();
-    root?.setAttribute("data-side-drawer", "");
-    return () => root?.removeAttribute("data-side-drawer");
-  }, [open]);
 }
 
 /** A reopen during the exit slide skips settled. Clear the previous page on that open. */

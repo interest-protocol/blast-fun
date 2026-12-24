@@ -135,7 +135,7 @@ A {@link DataRow} about a coin.
 
 [CursorGlow.tsx](CursorGlow.tsx) · examples [CursorGlow.example.tsx](CursorGlow.example.tsx) · `/dev/ui#CursorGlow`
 
-The mouse in the theme's colour: its pictures, and a soft light that trails it (Jose, 2026-12-23).
+The mouse in the theme's colour: its pictures for everyone, and a soft light that trails it for who turned that on in Settings.
 
 | Example | Title | Frame |
 | --- | --- | --- |
