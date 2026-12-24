@@ -64,7 +64,7 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
   }
   // Sent and not settled: another press must not become a second sale.
   assert.equal(coin({ sell: { ...HELD, pending: true } }).sell.blocked, "Trade on its way");
-  assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You don’t hold this coin");
+  assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You hold no CAT");
   assert.equal(coin({ sell: { ...HELD, disabled: true, disabledReason: "Choose a different payout currency" } }).sell.blocked, "Choose a different payout currency");
   const shown = coin({ row: null });
   assert.equal(shown.buy.blocked, shown.sell.blocked);

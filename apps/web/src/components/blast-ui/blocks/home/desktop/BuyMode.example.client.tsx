@@ -26,7 +26,7 @@ const HELD = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 const VIEWS: readonly BuyModeView[] = [
   { side: "buy", text: "Buy 4 SUI", step: 1, steps: 4 },
   { side: "sell", text: "Sell 100%", into: "SUI", step: 3, steps: 4, sent: true },
-  { note: "You don’t hold this coin" },
+  { note: "You hold no CAT" },
 ];
 
 /** Every line a coin can answer with, on the narrowest coin. */

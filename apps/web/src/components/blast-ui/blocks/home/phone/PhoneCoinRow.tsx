@@ -109,7 +109,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
 /** Keep the exact side counts and price available without squeezing the
  * figures or moving a touch target. A new fill takes precedence briefly. */
-function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trending: boolean) {
+function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trending: boolean, paid: boolean) {
   if (pop) return tradeDescription(pop);
   // A row that leads with its price has said it already.
   const price = coin.priceUsd && coin.soloPrice === undefined ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
@@ -118,7 +118,7 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trend
   const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
   const volume = trending ? shownVolume(coin.activity)?.label : null;
   const liquidity = trending ? coin.activity?.liquidity?.label : null;
-  return [price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
+  return [paid ? "Boosted" : null, price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
 type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
@@ -143,9 +143,9 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
-      {paid && <PaidMark className={styles.paid} />}
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
@@ -183,9 +183,9 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
-      {paid && <PaidMark className={styles.paid} />}
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>

@@ -333,7 +333,7 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
-  const paid = rankings.getByRole("button", { name: "Boosted", exact: true });
+  const paid = rankings.getByRole("button", { name: /^Boosted, / });
   const before = (await paid.boundingBox())!;
   await rankings.hover();
   await page.mouse.wheel(48, 0);

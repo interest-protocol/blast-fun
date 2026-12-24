@@ -26,6 +26,7 @@
   [data-blast-ui] .mark:hover > svg { color: var(--card-ground); background: var(--warn); }
 }
 [data-blast-ui] .mark:focus-visible { outline: none; }
-[data-blast-ui] .mark:focus-visible > svg { outline: .125rem solid var(--ink); }
+/* A dark ring inside a white one: the picture under it can be any colour. */
+[data-blast-ui] .mark:focus-visible > svg { outline: .125rem solid var(--on-art); outline-offset: .125rem; box-shadow: 0 0 0 .125rem var(--art-ground); }
 
 .title { display: block; font-weight: 600; }

@@ -6,6 +6,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle, BuyModeNews } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
+import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
 import { BuyModePress } from "./buy-mode-press.ts";
@@ -20,7 +21,7 @@ function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: Stor
   const scope = new FeelScope(window);
   const press = new BuyModePress({
     scope, events: window, clicks: document,
-    faces, taken,
+    faces, taken, mac: isMac(),
     focused: () => document.hasFocus() && !document.hidden,
     now: () => performance.now(),
     tell: (now) => news.setState(now, true),
