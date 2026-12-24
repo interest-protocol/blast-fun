@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { renderAsync, Resvg } from "@resvg/resvg-js";
 import { escapeSvgText } from "@blast/core/modules/mission-control/card-renderer/card-brand.ts";
 import { createPresaleReceiptLogo, PRESALE_RECEIPT_LOGO_SIZE, type PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { cachedCoinLogo, fetchCoinLogo } from "@blast/server/modules/presale/receipts/logo.ts";
 import { artworkColors, identityStops, pnlPaint as ink } from "#web/components/blast-ui/artwork-colors.ts";
 import { coinArtworkIdentity } from "#web/components/blast-ui/coin-artwork-identity.ts";

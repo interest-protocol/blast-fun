@@ -4,6 +4,7 @@ import test from "node:test";
 import { Pool } from "pg";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { freshTestDatabase } from "../../../../../packages/core/test/fixtures/modules/database/template.ts";
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { FIXTURE_CHECKPOINT, FIXTURE_FINGERPRINT } from "../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { finish, prepare, prune, type Config } from "./queue.ts";
 import { message } from "./message.ts";
@@ -277,16 +278,16 @@ test("QSUI isolates migrated venue buys, rejects a ticker clone and never replay
   const reader = new Pool({ connectionString: db.url, options: "-c role=blast_telegram" });
   const preview: Config = { ...config, feed: "qsui-dry-run", binding: "preview" };
   const live: Config = { ...config, feed: "qsui-live", binding: "qsui" };
-  const one = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  const solo = listedType("SOLO");
   try {
     await admin.query(`CREATE TABLE launch_rows(checkpoint bigint, tx_slot bigint, event_slot bigint,
       part bigint, timestamp_ms bigint, event_type text, payload jsonb, tx_digest text);
       CREATE VIEW chain_read_v1.launch_activity AS SELECT * FROM launch_rows;
       INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals)
-        VALUES ('${QSUI.coinType}','QSUI',9),('CLONE','QSUI',9),('${one}','SUIPUMP',6);
+        VALUES ('${QSUI.coinType}','QSUI',9),('CLONE','QSUI',9),('${solo}','JustOneCoin',6);
       INSERT INTO pools VALUES
-        ('blast_curve:${QSUI.launch}','blast_curve','${QSUI.coinType}','${one}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}'),
-        ('blast_curve:${launch}','blast_curve','CLONE','${one}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}')`);
+        ('blast_curve:${QSUI.launch}','blast_curve','${QSUI.coinType}','${solo}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}'),
+        ('blast_curve:${launch}','blast_curve','CLONE','${solo}','migrated',${FIXTURE_CHECKPOINT},0,0,'{}')`);
     await admin.query(await readFile(new URL("../../../scripts/telegram-reader.sql", import.meta.url), "utf8"));
     const now = await marketTime(admin);
     assert.equal((await prepare(reader, preview, now)).queued, 0);
@@ -302,7 +303,7 @@ test("QSUI isolates migrated venue buys, rejects a ticker clone and never replay
         VALUES ($1,1,1,0,$2,'fake','trade_buy','market','user','user','CLONE',$4,10000000,'cetus',840),
                ($1,1,2,0,$2,'sell','trade_sell','market','user','user',$3,$4,10000000,'cetus',10),
                ($1,1,3,0,$2,'buy','trade_buy','market','user','user',$3,$4,10000000,'cetus',12)`,
-        [cp, now + n, QSUI.coinType, one]);
+        [cp, now + n, QSUI.coinType, solo]);
       await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1,timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [cp, now + n]);
     }
     await advance(1);
@@ -311,7 +312,7 @@ test("QSUI isolates migrated venue buys, rejects a ticker clone and never replay
     const post = first.claim!.posts[0];
     assert.equal(post.launch, QSUI.launch);
     assert.equal(post.coinType, QSUI.coinType);
-    assert.match(message([post], now).text, /10 ONE.*QSUI\/ONE/s);
+    assert.match(message([post], now).text, /10 SOLO.*QSUI\/SOLO/s);
     await finish(reader, preview.feed, first.claim!, { status: "preview" }, now + 1);
     assert.equal((await prepare(reader, live, now + 1)).queued, 0);
     await advance(2);

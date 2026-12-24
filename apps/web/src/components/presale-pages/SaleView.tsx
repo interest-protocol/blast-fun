@@ -51,7 +51,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 
 import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";

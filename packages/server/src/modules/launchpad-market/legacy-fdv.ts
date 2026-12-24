@@ -8,13 +8,11 @@ import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { LegacyCoinMarket, LegacyDiscoveryMarket } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { fromCatalog, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
-
-type IndexedPoolCoin = (typeof INDEXED_POOL_COINS)[number];
 
 type UsdObservation = Readonly<{
   priceUsd: string;
@@ -39,11 +37,12 @@ const POOL_TYPES = {
   bluefin: "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267::pool::Pool",
 };
 
-const pools = INDEXED_POOL_COINS.map((coin) => {
+/** The pools paid in SUI: the figures below are computed at its price. */
+const suiPools = fromCatalog(({ tracked }) => tracked.filter((coin) => !coin.major).map((coin) => {
   const [venue, objectId] = coin.poolKey.split(":");
   const poolType = POOL_TYPES[venue as keyof typeof POOL_TYPES];
   return { coin, objectId, type: `${poolType}<${coin.coinType},${SUI_COIN_TYPE}>` };
-});
+}));
 
 const QUOTE_DECIMALS = 9;
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
@@ -115,7 +114,7 @@ async function readSuiUsd(): Promise<UsdObservation | null> {
   return Number.isSafeInteger(asOfMs) && asOfMs > 0 ? { priceUsd: row.usd, asOfMs } : null;
 }
 
-async function readCoinInfo(coin: IndexedPoolCoin, signal: AbortSignal) {
+async function readCoinInfo(coin: ListedPoolCoin, signal: AbortSignal) {
   const node = socialMainnetClient("legacy-fdv");
   const { response } = await node.stateService.getCoinInfo({ coinType: coin.coinType }, { abort: signal });
   if (!response.coinType || normalizeStructTag(response.coinType) !== coin.coinType) return null;
@@ -151,6 +150,7 @@ export function legacyCoinMarket(
 }
 
 async function loadLegacyMarket(): Promise<PoolMarketSnapshot> {
+  const pools = suiPools();
   const signal = AbortSignal.timeout(2_000);
   const node = socialMainnetClient("legacy-fdv");
   const [suiUsd, poolsRead, infos, zeroBalances] = await Promise.all([

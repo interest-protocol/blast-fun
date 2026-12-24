@@ -87,6 +87,7 @@ test("UI-09/10: presale formats build the prototype's strings (FEATURE-MAP §0.2
   assert.equal(f.ago(now - 6 * 60_000, now), "6m");
   assert.equal(f.ago(now - 2 * 3_600_000, now), "2h");
   assert.equal(f.ago(now - 4 * 86_400_000, now), "4d");
+  assert.deepEqual([f.agoText(now - 10_000, now), f.agoText(now - 6 * 60_000, now)], ["now", "6m ago"]);
   assert.equal(f.shortAddress(`0x1a2b${"0".repeat(56)}9f0e`), "0x1a2b…9f0e");
 });
 
@@ -224,6 +225,10 @@ test("R3-06: times read local, with UTC only in a tooltip's second half", async 
     assert.equal(f.localTime(Date.UTC(2026, 9, 13, 23, 5)), "00:05", "midnight reads 00, not 24");
     assert.equal(f.localAt(at), "Oct 14, 19:14");
     assert.equal(f.localFull(at), "Oct 14, 19:14 · 18:14 UTC");
+    const [day, late] = [86_400_000, Date.UTC(2026, 9, 14, 23, 5)];
+    assert.deepEqual([f.localDays(at, at), f.localDays(at, late), f.localDays(at, late, "UTC"), f.localDays(at, at + 30 * day)], ["Oct 14", "Oct 14 – 15", "Oct 14", "Oct 14 – Nov 13"]);
+    assert.deepEqual([f.localDays(at, at + 90 * day), f.localDays(at, at + 365 * day)], ["Oct 14 – Jan 12", "Oct 14, 2026 – Oct 14, 2027"], "years only where the days alone mislead");
+    assert.deepEqual([f.localSpan(at, at + 5_400_000), f.localSpan(at, late)], ["Oct 14, 19:14 – 20:44", "Oct 14, 19:14 – Oct 15, 00:05"]);
     assert.equal(f.utc(at), "Oct 14, 18:14 UTC", "the base pages keep UTC in the body copy");
     assert.equal(f.localWhen(at + 49 * 3_600_000, at), "Oct 16", "from 48 hours it is the date");
   } finally {

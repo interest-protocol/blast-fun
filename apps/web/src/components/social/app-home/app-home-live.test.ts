@@ -14,6 +14,7 @@ import {
   resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat, withLiveRaises,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
+import { paidCoins, seatPaidCoins } from "./paid-places.ts";
 import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
@@ -112,6 +113,7 @@ function view(coins: readonly HomeLaneCoin[], seq = 1): HomeLaneView {
   return { coins: new Map(coins.map((each) => [each.i, each])), order: { "5m": ids, "1h": ids, "6h": ids.toReversed(), "24h": ids }, seq };
 }
 
+const graduate = (n: number) => coin(n, { lifecycle: "migrated", curve: { lifecycle: "migrated" }, progress_bps: null, pool_key: `cetus:${ID(n)}` });
 const live = (over: Partial<LiveStat> = {}): LiveStat => ({ ...laneStat(stat())!, ...over });
 const stats = (entries: readonly (readonly [number, LiveStat])[]) => new Map(entries.map(([n, stat]) => [statKey(`${ID(n)}::c::C`), stat]));
 
@@ -419,6 +421,15 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
 });
 
+test("lane board: a coin the read left out for its slur does not come back from the lane, and the boosted coin keeps place 2", () => {
+  const read = { new: [], graduating: [], graduated: [graduate(1), graduate(3), graduate(5)] };
+  const pushed = view([1, 2, 3, 4, 5].map((n, i) => laneCoin(n, i, { cl: "migrated", x: "migrated", pool: `cetus:${ID(n)}`, ...(n === 2 && { name: "Mysten Fags" }), ...(n === 4 && { sym: "FAGS" }) })));
+  const board = liveBoard(laneBoard(read, { graduated: pushed }, "24h"), [], new Map(), NOW);
+  assert.deepEqual(board.graduated.map((row) => row.symbol), ["C1", "C3", "C5"]);
+  const { lanes } = seatPaidCoins(board, paidCoins([graduate(5)], new Map(), NOW), () => true);
+  assert.deepEqual(lanes.graduated?.map((row) => row.symbol), ["C1", "C5", "C3"]);
+});
+
 test("lane board: a coin only the lane knows shows the day's volume the lane names", () => {
   const read = laneCoin(4, 0, { s: stat({ k: 0, w: { "24h": ["125.00", null] } }) });
   const row = laneRowOf(read, "24h")!;
@@ -554,6 +565,7 @@ test("a New launch from the stream: a live curve with known progress with a real
   assert.equal(launchRowOf({ ...row, progressBps: 4_000 }, "1h", NOW)?.progress_bps, 4_000);
   assert.equal(launchRowOf({ ...row, progressBps: null }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, symbol: null }, "1h", NOW), null);
+  assert.equal(launchRowOf({ ...row, symbol: "FAGS" }, "1h", NOW), null, "a slur is no row");
   assert.equal(launchRowOf({ ...row, lifecycle: "opening_round" } as DiscoveryRow, "1h", NOW), null);
 });
 

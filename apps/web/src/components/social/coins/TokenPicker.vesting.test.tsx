@@ -6,10 +6,10 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
-const { PUBLIC_PREFERRED_COINS } = await import("./coin-model");
+const { publicPreferredCoins } = await import("./coin-model");
 import type { WalletCoinView } from "./coin-model";
 const UNLISTED: WalletCoinView = {
-  ...PUBLIC_PREFERRED_COINS[0]!,
+  ...publicPreferredCoins()[0]!,
   key: "unlisted",
   coinType: `0x${"a".repeat(64)}::coin::TOKEN`,
   name: "Unlisted coin",
@@ -114,7 +114,7 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
 });
 test("swap keeps its eligibility restrictions for the same coin", async (t) => {
   const container = await mount(t, {
-    current: PUBLIC_PREFERRED_COINS[0]!,
+    current: publicPreferredCoins()[0]!,
     wallet: [UNLISTED],
     pins: [],
     hidden: false,
@@ -261,7 +261,7 @@ test("vesting resolves case-sensitive full types without Swap search normalizati
 test("vesting catalog balances stay unavailable until a successful wallet read", async (t) => {
   const container = await mount(t, {
     current: null, wallet: [], pins: [], hidden: false,
-    listCoins: async () => PUBLIC_PREFERRED_COINS, onPick: () => {}, purpose: "vesting",
+    listCoins: async () => publicPreferredCoins(), onPick: () => {}, purpose: "vesting",
   });
   await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
   assert.match(container.textContent!, /Balance unavailable/);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, LAUNCH_DEFAULT_RAISE_USD, launchAmountsForTarget, launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
 
 import { fewHoldersStat } from "./coin-checks.ts";
@@ -37,7 +37,7 @@ test("a payout says whether it goes to the Dev, the launcher or somebody else", 
 });
 
 test("a coin launched on the form's defaults is Low in every quote coin, before anyone buys it", () => {
-  for (const { quote_type, decimals } of CREATE_QUOTES) {
+  for (const { quote_type, decimals } of createQuotes()) {
     // Real price ranges: a meme quote coin, a dollar coin or SUI, and Bitcoin.
     for (const usd of decimals === 8 ? [60_000, 100_000] : [0.0004, 1, 3.7]) {
       const draft = { ...blankLaunchDraft(quote_type), ...launchDefaultAmounts(quote_type, usd)! };
@@ -195,7 +195,7 @@ test("starting price comparisons show direction and do not depend on buyer depos
 });
 
 test("a 25.19% lower pool price is Medium by itself, and the default launch beside it stays Low", () => {
-  const quote = CREATE_QUOTES.find(q => q.symbol === "ONE")!;
+  const quote = createQuotes().find(q => q.symbol === "SOLO")!;
   const target = 20_000_000;
   const defaults = launchAmountsForTarget(quote.quote_type, target)!;
   const at = (amount: number) => curveRisk({ ...input, economics: null, target: BigInt(target) * unit, virtual: BigInt(amount) * unit });

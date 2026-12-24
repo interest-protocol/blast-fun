@@ -3,7 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -40,7 +40,7 @@ const unframed = (chart: ReactNode) => chart;
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
  */
-export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
+export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPoolQuote(), initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
   quote?: PoolQuote;
   initialControls: ChartControls;

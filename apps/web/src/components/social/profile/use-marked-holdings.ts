@@ -2,7 +2,7 @@
 
 import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMemo } from "react";
 import { neverBought } from "#web/lib/bought-part.ts";

@@ -7,6 +7,8 @@ import { presaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-w
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import type { SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialCoinsRoutes, type SocialCoinsRoutes, type TransferLookup } from "@blast/server/modules/social/coins/route.ts";
+import { createListedCoins, startListedCoins, type ListedCoinsDependencies } from "@blast/core/modules/social/coins/listed-coins.ts";
+import { createListedCoinsRoute } from "./listed-route.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 
 /** The mainnet node with the app's Sui client configuration (`socialMainnetClient`), one per process. */
@@ -49,4 +51,16 @@ export function socialCoinsRoutes(): SocialCoinsRoutes {
       transactions: () => fullnodeTransferLookup(mainnet),
       blastWallet: blastWalletOf,
     }));
+}
+
+export function listedCoinsRoute() {
+  return processSingleton("social.listed-coins-route", () => createListedCoinsRoute(sharedSocialRouteKit()));
+}
+
+/** The API's own loop: it reads blast-infra's list and leaves the copy the hints service lives on. */
+export function startApiListedCoins(copy: NonNullable<ListedCoinsDependencies["copy"]>) {
+  return startListedCoins(createListedCoins({
+    database: () => autocommitReader(primaryPool(), "social", { label: "social.listed_coins" }),
+    copy,
+  }));
 }

@@ -4,7 +4,7 @@ import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
-import { CORE_COINS, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, preferredCoins, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -65,9 +65,9 @@ export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
 }
 
 /** The curated Sui ecosystem coins as picker rows: each routes through the aggregator, so each can be quoted. */
-export const ECOSYSTEM_COIN_VIEWS: readonly WalletCoinView[] = CORE_COINS.map((coin) =>
+export const ecosystemCoinViews = fromCatalog((): readonly WalletCoinView[] => listedCoins().map((coin) =>
   tradableCoinView({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.logoUrl, usd_price: null, presale_id: null }),
-);
+));
 
 /** Known decimals allow a router quote; sale coins retain their trading gate (`pay-route.ts`). */
 export { canTrade } from "./pay-route";
@@ -517,8 +517,8 @@ export function pickerGroups(input: Readonly<{
   // Unsearched, Blast's own coins follow the preferred coins and the rest of the curated catalog trails them; a search leads with curated matches, as the server does.
   const rank = (coin: WalletCoinView) => {
     const priority = coinPriority(coin.coinType);
-    if (query || priority < PREFERRED_COINS.length) return priority;
-    return coreCoin(coin.coinType) ? PREFERRED_COINS.length + 1 : PREFERRED_COINS.length;
+    if (query || priority < preferredCoins().length) return priority;
+    return coreCoin(coin.coinType) ? preferredCoins().length + 1 : preferredCoins().length;
   };
   // The gate's wording: `More coins` under your coins, `Coins` when none of yours is listed (none held, or none matching).
   if (rest.length) groups.push({ label: held.length ? "More coins" : "Coins", coins: rest.sort((a, b) => rank(a) - rank(b)) });

@@ -1,7 +1,8 @@
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { z } from "zod";
 
-import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import { assertChainReadThroughViews, throughViews } from "@blast/core/modules/database/modules.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   HOME_BIG_TRADE_USD,
@@ -19,7 +20,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { actorOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople } from "@blast/server/modules/social/home/coins.ts";
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
-import { HOME_MARKET_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_MARKET_COIN_SOURCES, homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 
@@ -113,16 +114,15 @@ assertChainReadThroughViews(KNOWN_COIN_SQL);
  * $1 coin type: the wallet whose trades receive the Dev marker. A sale's is its creator, as
  * the sale's page names it; a curve coin's is its current Dev, the wallet Home's Dev figures count
  * (`trader-stats.ts`). Null for a coin nobody launched here. Only that wallet is read, never others its owner linked.
- * A curve still filling is known here too (`HOME_LIST_COIN_SOURCES`), looked up by id as the holders read does.
+ * A curve still filling is known here too (`homeListCoinSources`), looked up by id as the holders read does.
  */
-export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.presale_id IS NULL THEN k.dev ELSE p.creator END AS creator
-  FROM ${HOME_LIST_COIN_SOURCES} c
+export const coinCreatorSql = fromCatalog(() => throughViews(`SELECT CASE WHEN c.presale_id IS NULL THEN k.dev ELSE p.creator END AS creator
+  FROM ${homeListCoinSources()} c
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = c.presale_id
   LEFT JOIN chain_read_v1.launch_roles k ON k.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT s.presale_id FROM ${SHOWN_PRESALES} s WHERE s.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
-  LIMIT 1`;
-assertChainReadThroughViews(COIN_CREATOR_SQL);
+  LIMIT 1`));
 
 // Funding a vesting moves coins too. Exclude its entire digest, ambiguous
 // custody and trades before classifying a direct outgoing transfer.
@@ -183,7 +183,7 @@ export async function readChartTrades(
   viewerWallets: readonly string[] | null,
   context: ChartTradesContext,
 ): Promise<HomeChartTradesPage> {
-  const [bounds, asOf, known] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<{ creator?: string | null }>(query.creator ? COIN_CREATOR_SQL : KNOWN_COIN_SQL, [query.coinType])]);
+  const [bounds, asOf, known] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<{ creator?: string | null }>(query.creator ? coinCreatorSql() : KNOWN_COIN_SQL, [query.coinType])]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   if (known.rows.length === 0) throw new SocialRouteError("not_found");
   const toMs = Math.min(query.toMs, bounds.clockMs);

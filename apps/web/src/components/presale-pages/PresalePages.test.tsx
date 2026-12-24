@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -8,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CLAIM_IDLE, claimSettled, type ClaimView } from "#web/components/social/claim/claims.ts";
 import type { Claims } from "#web/components/social/claim/use-claims.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureMine, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleAside, SideBox } from "./SaleAside";
@@ -305,13 +306,13 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   const refund = box("hlcn");
   assert.match(refund, /class="coin-amount" title="USDC">250/);
   assert.match(refund, /<button data-claim="claim_refund" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
-  const usdSui = PREFERRED_COINS[2];
+  const buck = coreCoin(listedType("BUCK"))!;
   const detail = fixtureDetail("hlcn");
-  const usdSuiDetail = { ...detail, presale: { ...detail.presale, quote_symbol: usdSui.symbol, quote_type: usdSui.coinType } };
-  const usdSuiRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={usdSuiDetail} entry={fixtureViewer()[hlcn]} now={FIXTURE_NOW} />));
-  assert.match(usdSuiRefund, /class="coin-amount" title="USDsui">250/);
-  assert.ok(usdSuiRefund.includes(usdSui.logoUrl));
-  assert.match(text(usdSuiRefund), /Your refund 250 USDsui Claim refund/);
+  const buckDetail = { ...detail, presale: { ...detail.presale, quote_symbol: buck.symbol, quote_type: buck.coinType } };
+  const buckRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={buckDetail} entry={fixtureViewer()[hlcn]} now={FIXTURE_NOW} />));
+  assert.match(buckRefund, /class="coin-amount" title="BUCK">250/);
+  assert.ok(buckRefund.includes(buck.logoUrl));
+  assert.match(text(buckRefund), /Your refund 250 BUCK Claim refund/);
   assert.doesNotMatch(refund, /once the sale contract is live/, "a working claim carries no 'not yet' note");
   views[`refund:${hlcn}`] = { state: "claiming" };
   const claiming = JSDOM.fragment(box("hlcn")).querySelector('button[type="button"][data-claim="claim_refund"][aria-busy="true"][aria-disabled="true"]');

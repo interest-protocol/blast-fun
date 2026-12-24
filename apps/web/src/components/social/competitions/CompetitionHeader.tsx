@@ -9,7 +9,7 @@ import { competitionWhen, competitionStatus } from "./competition-format.ts";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { competitionViewerSummarySchema, socialCompetitionRankPath, type Competition, type CompetitionViewerRank } from "@blast/core/modules/social/competitions/contracts.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { ExternalIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

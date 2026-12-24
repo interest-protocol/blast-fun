@@ -1,6 +1,6 @@
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { createQuoteOf, PRESALE_PAR_QUOTE_TYPES } from "@blast/core/web/contracts/create.ts";
+import { createQuoteOf, parQuoteTypes } from "@blast/core/web/contracts/create.ts";
 import { PRICE_TIER_SPAN_MS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 
@@ -8,7 +8,7 @@ export type Fill = Readonly<{ at: number; digest: string; paid: bigint; received
 export type Order = ReturnType<typeof describeOrder>;
 
 function quotePriority(type: string) {
-  if (PRESALE_PAR_QUOTE_TYPES.includes(type) || coreCoin(type)?.category === "Stablecoin") return 3;
+  if (parQuoteTypes().includes(type) || coreCoin(type)?.category === "Stablecoin") return 3;
   if (type === normalizeStructTag("0x2::sui::SUI")) return 2;
   return createQuoteOf(type) ? 1 : 0;
 }

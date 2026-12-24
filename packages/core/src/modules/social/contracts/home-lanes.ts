@@ -6,7 +6,8 @@ import { marketCapUsd } from "../../launchpad-contract/market-cap-usd.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { coinCatalog } from "../coins/coin-catalog.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
 import { HOME_TRENDING_WINDOWS, HOME_NEW_SPAN_MS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "./home.ts";
 
 /**
@@ -143,17 +144,17 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  // Any index this build could grow to hold, not only the ones it holds now:
-  // a reader on an older build meets indexes from a newer publisher during a
+  // Any raise number this build could grow to hold, not only the ones it holds now:
+  // a reader on an older build meets numbers from a newer publisher during a
   // rolling deploy, and the whole frame used to fail the schema over one coin.
-  // An index this build cannot name is resolved by the read that follows.
+  // A number this build cannot name is resolved by the read that follows.
   z.number().int().min(0).max(255),
   z.object({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
- * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
+ * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is the raise number of an original quote, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
@@ -236,10 +237,9 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
-  const index = CREATE_QUOTES.findIndex((each) => each.quote_type === coin.quote.type);
-  return index >= 0 ? index : { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
-};
+const raiseNumberOf = (type: string): number | undefined => coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
+const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] =>
+  raiseNumberOf(coin.quote.type) ?? { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
 type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv" | "rv">;
@@ -295,8 +295,8 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = CREATE_QUOTES.findIndex((each) => each.quote_type === row.quoteType);
-  if (row.lifecycle !== "live" || !row.symbol || q < 0 || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  const q = raiseNumberOf(row.quoteType);
+  if (row.lifecycle !== "live" || !row.symbol || q === undefined || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS || row.createdAtMs <= atMs - HOME_NEW_SPAN_MS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),

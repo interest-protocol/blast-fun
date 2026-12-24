@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isValidStructTag } from "@mysten/sui/utils";
 import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { CORE_COINS, coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coinNameMatches, coreCoin, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
@@ -30,7 +30,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * open or migrated Blast sale as `SHOWN_PRESALES` shows it, on a venue the app trades
  * (`SOCIAL_TRADE_VENUES`: Cetus, Bluefin, an Aftermath DAO-fee pool), with R3-20's latest price
  * when it is fresh; a search's first page also leads with the curated ecosystem
- * coins (`CORE_COINS`) it names. The coins sheet's picker lists them under "More coins".
+ * coins (`listedCoins`) it names. The coins sheet's picker lists them under "More coins".
  *
  * Sales are read with one statement on the replica per page: the shown sales (blast-infra's
  * view; about two thousand rows at launch scale) joined to `prices` by its
@@ -172,13 +172,13 @@ const PRICE = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 /**
  * The curated ecosystem coins whose ticker or name contains a search (not a
  * coin type): an exact ticker first, then a ticker prefix, then the rest in
- * `CORE_COINS` order. Each one routes through the aggregator, so it is tradable.
+ * `listedCoins` order. Each one routes through the aggregator, so it is tradable.
  */
-function ecosystemSearchCoins(q: string): readonly (typeof CORE_COINS)[number][] {
+function ecosystemSearchCoins(q: string): readonly ListedCoin[] {
   if (q.startsWith("0x")) return [];
   const term = q.toLowerCase();
   const rank = (symbol: string) => (symbol === term ? 0 : symbol.startsWith(term) ? 1 : 2);
-  return CORE_COINS
+  return listedCoins()
     .filter((coin) => coin.symbol.toLowerCase().includes(term) || coinNameMatches(coin.coinType, coin.name, term))
     .sort((a, b) => rank(a.symbol.toLowerCase()) - rank(b.symbol.toLowerCase()));
 }

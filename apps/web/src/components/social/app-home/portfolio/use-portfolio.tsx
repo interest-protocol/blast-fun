@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, us
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { displayPriceCoinSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoin, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -494,7 +494,7 @@ function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: stri
 function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly DesktopPortfolioCoin[] {
   const wallet = state.status === "ready" ? state.summary.wallet : undefined;
   if (!wallet) return [];
-  return [["SUI", wallet.sui] as const, ["USDC", wallet.usdc] as const]
+  return [["sui", wallet.sui] as const, ["usdc", wallet.usdc] as const]
     .filter(([, coin]) => coin.units > 0)
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
 }

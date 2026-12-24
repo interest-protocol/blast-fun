@@ -1,5 +1,6 @@
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { atomsToField, fmtLive, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
-import { CORE_COINS, coinPriority } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coinPriority } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compareHoldings } from "./coin-model";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -170,11 +171,11 @@ test("the toast uses a short address", () => {
 
 
 test("coin lists sort all holdings by USD value regardless of preferred identity", () => {
-  const preferred = ["SUI", "USDC", "USDsui"].map((symbol, index) => ({
-    ...SUI, coinType: CORE_COINS.find(coin => coin.symbol === symbol)!.coinType,
+  const preferred = ["SUI", "USDC", "BUCK"].map((symbol, index) => ({
+    ...SUI, coinType: listedCoins().find(coin => coin.symbol === symbol)!.coinType,
     symbol, value: index === 0 ? null : index,
   }));
-  const richCore = { ...SUI, coinType: CORE_COINS.find(coin => coin.symbol === "WAL")!.coinType, symbol: "WAL", value: 999999 };
+  const richCore = { ...SUI, coinType: listedType("BROOK"), symbol: "BROOK", value: 999999 };
   const copycat = { ...KSTL, symbol: "SUI", value: 1000000 };
   assert.deepEqual([copycat, richCore, ...preferred.toReversed()].sort(compareHoldings).map(coin => coin.coinType), [copycat, richCore, preferred[2]!, preferred[1]!, preferred[0]!].map(coin => coin.coinType));
   assert.equal(coinPriority("0x2::sui::SUI"), 0);
@@ -182,7 +183,7 @@ test("coin lists sort all holdings by USD value regardless of preferred identity
 });
 
 test("equal USD values use preferred identity, then core status, then coin type", () => {
-  const identities = ["SUI", "USDC", "USDsui", "WAL"].map(symbol => ({ ...SUI, coinType: CORE_COINS.find(coin => coin.symbol === symbol)!.coinType }));
+  const identities = ["SUI", "USDC", "BUCK", "BROOK"].map(symbol => ({ ...SUI, coinType: listedCoins().find(coin => coin.symbol === symbol)!.coinType }));
   const other = [{ ...SUI, coinType: "0x0::coin::A" }, { ...SUI, coinType: "0x0::coin::B" }];
   for (const value of [10, 0, null]) {
     const expected = [...identities, ...other].map(coin => ({ ...coin, value }));
@@ -191,7 +192,7 @@ test("equal USD values use preferred identity, then core status, then coin type"
 });
 
 test("held ecosystem coins retain their verified units when indexed decimals are unavailable", () => {
-  for (const canonical of CORE_COINS) {
+  for (const canonical of listedCoins()) {
     const coin = coinView({ coin_type: canonical.coinType, symbol: canonical.symbol, name: canonical.symbol, decimals: null, atoms: (10n ** BigInt(canonical.decimals)).toString(), usd_price: null, value_usd: null, icon_url: null, presale: null });
     assert.equal(coin.metadataAvailable, true);
     assert.equal(coin.amount, 1);
@@ -200,8 +201,8 @@ test("held ecosystem coins retain their verified units when indexed decimals are
 });
 
 test("a curated coin shows its curated symbol with its curated name", () => {
-  const hashi = coinView({ coin_type: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", symbol: "hBTC", name: "BTC", decimals: 8, atoms: "100000000", usd_price: null, value_usd: null, icon_url: null, presale: null });
-  assert.deepEqual([hashi.symbol, hashi.name], ["hashiBTC", "Hashi BTC"]);
+  const vault = coinView({ coin_type: listedType("vaultBTC"), symbol: "vBTC", name: "BTC", decimals: 8, atoms: "100000000", usd_price: null, value_usd: null, icon_url: null, presale: null });
+  assert.deepEqual([vault.symbol, vault.name], ["vaultBTC", "Vault BTC"]);
 });
 
 test("the account switch says what is wrong with this wallet: short of the coin, or already the receiver", () => {

@@ -171,9 +171,12 @@ const MIN_POOL_BPS = 7_000;
 export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
   // The creator-fee field starts as the wallet default, so the first save tells the server this client renders it.
+  const blank: LaunchDraft = { ...blankLaunchDraft(quote), creator_fee_recipient: "" };
+  // This file makes such a draft as it loads, when there may be no coin list. It is never saved or compared.
+  if (!rules) return blank;
   // Parsed, so the key sits where a saved draft has it: drafts are compared as JSON.
-  const draft = parseLaunchDraft({ ...blankLaunchDraft(quote), creator_fee_recipient: "" });
-  return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
+  const draft = parseLaunchDraft(blank);
+  return { ...draft, ...compatibleLaunchPool(draft, rules, quote) };
 }
 
 export function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {

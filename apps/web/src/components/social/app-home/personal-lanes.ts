@@ -1,7 +1,7 @@
 import { appHomeFilterFacts, matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { livePosition, statKey, type LiveStat, type LiveStats } from "./app-home-live.ts";
 import type { HomeLanes } from "./use-home-board.ts";

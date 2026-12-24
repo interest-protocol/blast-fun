@@ -14,7 +14,7 @@ import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
-import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 
 function PayMark({ pay, alt = "" }: { pay: keyof typeof PAY_COIN_ICON; alt?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- Local 14px SVG, as in the Quick Buy sheet.
@@ -41,9 +41,9 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey, amoun
     <span className="vh">{onPortfolio ? "Open portfolio" : "Portfolio unavailable"}</span>
     {loading ? <DockBalanceSkeleton inButton /> : <>
       <span className={styles.available}>Available</span>
-      {(["SUI", "USDC"] as const).map((token) => <span key={token}>
-        <PayMark pay={token} />
-        {amountsHidden ? "•••" : token === "SUI" ? headerToken(balances?.sui, 9) : headerToken(balances?.usdc, 6)} {token}
+      {(["sui", "usdc"] as const).map((pay) => ({ pay, ...quickPayCoin(pay) })).map(({ pay, symbol, decimals }) => <span key={pay}>
+        <PayMark pay={symbol} />
+        {amountsHidden ? "•••" : headerToken(balances?.[pay], decimals)} {symbol}
       </span>)}
     </>}
   </KitButton>;

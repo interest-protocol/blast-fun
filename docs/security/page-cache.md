@@ -65,11 +65,12 @@ Rules for twins (also in `apps/web/AGENTS.md`):
   the balance only for a verified sign-in on a page load (`readHeaderSession`,
   `readHeaderWallet`), and a stored copy's render has neither;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
-  hand-over page; needed before a coin, profile or post family goes on). A
-  twin throws when its backend read fails or answers "unavailable", so a
-  rebuild keeps the last good copy; only the build itself stores an empty
-  copy, so an outage never fails a deploy. With no stored copy at all (evicted
-  during an outage), that visitor gets an error page until the backend is back;
+  hand-over page; needed before a coin, profile or post family goes on). When
+  its backend read fails, a twin is built from the region's last good board, with
+  the time that board was read (`readSharedHomeBoard`). The build itself stores no
+  copy, as it has no coin list, so an outage never fails a deploy. The first
+  visitor after a deploy waits for the copy. With no good board at all, the copy
+  has an empty one for 30 seconds, and the visitor's browser reads it;
 - share the page body with the strict route; only the input differs.
 
 A stored copy can be up to `revalidate` seconds old, and older for the first

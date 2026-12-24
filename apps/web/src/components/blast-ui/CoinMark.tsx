@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import { CoinArtwork } from "./CoinArtwork";

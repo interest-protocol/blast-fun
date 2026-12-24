@@ -24,7 +24,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
+import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
@@ -166,7 +166,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
 
   const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 
-  const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
+  const attempt = useRef<WithdrawAttempt | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);
   useEffect(() => {
     if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
@@ -178,11 +178,8 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
     }
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
-    if (attempt.current?.key !== key) {
-      const receipt = readWithdrawReceipt(key);
-      attempt.current = { key, requestId: receipt?.requestId ?? crypto.randomUUID(), digest: receipt?.digest ?? null };
-    }
-    const current = attempt.current;
+    const current = withdrawAttempt(key, attempt.current);
+    attempt.current = current;
     const rememberDigest = (digest: string) => {
       current.digest = digest;
       saveWithdrawReceipt(key, { requestId: current.requestId, digest });

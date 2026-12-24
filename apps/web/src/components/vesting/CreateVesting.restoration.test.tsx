@@ -18,19 +18,19 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { QueryClient } = await import("@tanstack/react-query");
 
 test("coin links preselect any coin without setting an amount or trusting a ticker", async t => {
-  const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
+  const { listedCoins } = await import("@blast/core/modules/social/coins/coin-catalog.ts");
   const container = document.createElement("div");
   const root = createRoot(container);
   const client = new QueryClient();
   t.after(async () => { await act(() => root.unmount()); client.clear(); });
-  for (const symbol of ["DEEP", "MANIFEST", "unknown"]) {
-    const coin = CORE_COINS.find(item => item.symbol === symbol);
-    await act(() => root.render(<QueryProvider client={client}><CreateVesting key={symbol} initialCoin={coin?.coinType ?? "DEEP"} /></QueryProvider>));
+  for (const symbol of ["BROOK", "OLDIE", "unknown"]) {
+    const coin = listedCoins().find(item => item.symbol === symbol);
+    await act(() => root.render(<QueryProvider client={client}><CreateVesting key={symbol} initialCoin={coin?.coinType ?? "BROOK"} /></QueryProvider>));
     assert.equal(container.querySelector("#vesting-coin")?.getAttribute("aria-label"), coin ? "Change coin, " + symbol : "Select coin");
   }
   // A Blast coin is outside the catalog: its chain metadata, not the link, sets precision.
   const joey = "0x" + "a".repeat(64) + "::joey::JOEY";
-  client.setQueryData(["blast", "vesting-coin", joey], { ...CORE_COINS[0], key: joey, coinType: joey, symbol: "JOEY", decimals: 6, metadataAvailable: true, atoms: 0n, amount: 0, iconUrl: null, round: false, price: null, value: null, presale: null });
+  client.setQueryData(["blast", "vesting-coin", joey], { ...listedCoins()[0], key: joey, coinType: joey, symbol: "JOEY", decimals: 6, metadataAvailable: true, atoms: 0n, amount: 0, iconUrl: null, round: false, price: null, value: null, presale: null });
   await act(() => root.render(<QueryProvider client={client}><CreateVesting key={joey} initialCoin={joey} /></QueryProvider>));
   assert.equal(container.querySelector("#vesting-coin")?.getAttribute("aria-label"), "Change coin, JOEY");
 });
@@ -57,8 +57,8 @@ test("restoring a signed-in session never offers sign-in; helpers settle without
 });
 
 test("the main button names the first thing to fill in or fix, and a press goes there", async t => {
-  const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
-  const deep = CORE_COINS.find(item => item.symbol === "DEEP")!;
+  const { listedCoins } = await import("@blast/core/modules/social/coins/coin-catalog.ts");
+  const brook = listedCoins().find(item => item.symbol === "BROOK")!;
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -68,7 +68,7 @@ test("the main button names the first thing to fill in or fix, and a press goes 
   const signedIn = { wallet: `0x${"a".repeat(64)}`, walletLoading: false, walletError: false, retryWallet, fee: "sponsored", busy: false, node: null, viewer: { signedIn: true, sessionPending: false } };
   const render = (wallet: Record<string, unknown>) => {
     globals.creationWallet = wallet;
-    return act(() => root.render(<QueryProvider client={client}><CreateVesting initialCoin={deep.coinType} /></QueryProvider>));
+    return act(() => root.render(<QueryProvider client={client}><CreateVesting initialCoin={brook.coinType} /></QueryProvider>));
   };
   const button = () => container.querySelector<HTMLButtonElement>("#vesting-review")!;
   const type = (field: string, value: string) => act(async () => {
@@ -90,7 +90,7 @@ test("the main button names the first thing to fill in or fix, and a press goes 
   assert.equal(document.activeElement?.id, "vesting-total");
   assert.ok(container.querySelector("#vesting-total-error"), "the field is marked once it is asked for");
   await type("total", "0.0000001");
-  assert.equal(button().textContent, "Check the amount", "DEEP has six decimals");
+  assert.equal(button().textContent, "Check the amount", "BROOK has six decimals");
   await type("total", "5");
   assert.equal(button().textContent, "Add a recipient");
   await type("beneficiary", "0x12");

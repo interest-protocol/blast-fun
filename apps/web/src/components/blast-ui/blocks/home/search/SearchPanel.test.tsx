@@ -1,3 +1,4 @@
+import { listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -114,13 +115,13 @@ test("a checked team's coin shows and says its mark, and its copy has none", asy
   assert.equal(copy!.querySelector(".coinVerified"), null);
 });
 
-test("FAITH and QCAT show their own marks and a same-ticker copy has none", async (t) => {
+test("listed coins show their own marks and a same-ticker copy has none", async (t) => {
   const { listedCoinRow } = await import("#web/components/social/app-home/search/search-panel-model.ts");
-  const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
-  const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
-  const qcat = INDEXED_POOL_COINS.find((coin) => coin.symbol === "QCAT")!;
-  const rows = [faith.coinType, "other", qcat.coinType].map((coinType) => listedCoinRow({
-    key: coinType, coinType, name: coinType === qcat.coinType ? qcat.name : "FAITH", symbol: coinType === qcat.coinType ? qcat.symbol : "FAITH", iconUrl: null, presaleId: null, price: null, changePct: null,
+  const { coreCoin } = await import("@blast/core/modules/social/coins/coin-catalog.ts");
+  const bell = coreCoin(listedType("BELL"))!;
+  const meow = coreCoin(listedType("MEOW"))!;
+  const rows = [bell.coinType, "other", meow.coinType].map((coinType) => listedCoinRow({
+    key: coinType, coinType, name: coinType === meow.coinType ? meow.name : "BELL", symbol: coinType === meow.coinType ? meow.symbol : "BELL", iconUrl: null, presaleId: null, price: null, changePct: null,
   }, `/coin/${encodeURIComponent(coinType)}`));
   const container = document.createElement("div");
   const root = createRoot(container);

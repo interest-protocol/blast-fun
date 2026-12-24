@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SOCIAL_PRICES_PATH } from "@blast/core/modules/social/contracts/prices.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -13,7 +13,7 @@ import { isOff, secondTap, setInputValue } from "../../../../test/fixtures/socia
 
 import { mountSwap, swapDom } from "../../../../test/fixtures/social/coins/coins.test-support.tsx";
 import { CoinSheet, type CoinSheetTrading } from "./CoinSheet";
-import { PUBLIC_PREFERRED_COINS, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { publicPreferredCoins, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { DEFAULT_SWAP_MODE, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
@@ -39,9 +39,9 @@ test("Swap can select every zero-balance preferred coin from rows and quick choi
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const picks: WalletCoinView[] = [];
-  await act(async () => root.render(<TokenPickerBody current={PUBLIC_PREFERRED_COINS[0]!} hidden={false}
-    listCoins={async () => []} onPick={coin => { picks.push(coin); }} pins={[]} wallet={PUBLIC_PREFERRED_COINS} />));
-  for (const coin of PUBLIC_PREFERRED_COINS) {
+  await act(async () => root.render(<TokenPickerBody current={publicPreferredCoins()[0]!} hidden={false}
+    listCoins={async () => []} onPick={coin => { picks.push(coin); }} pins={[]} wallet={publicPreferredCoins()} />));
+  for (const coin of publicPreferredCoins()) {
     const row = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("b")?.textContent === coin.symbol);
     assert.ok(row, `${coin.symbol} remains listed at zero`);
     assert.notEqual(row.getAttribute("aria-disabled"), "true");
@@ -86,7 +86,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
     inline open session={1} trading={trading({ signedIn: false })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
-  for (const symbol of ["CETUS", "DEEP"]) {
+  for (const symbol of ["HARBOR", "LEAF"]) {
     await act(async () => container.querySelector<HTMLButtonElement>('[data-coin-pick="out"]')!.click());
     const input = container.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
     await act(async () => {
@@ -105,7 +105,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
   const pricedSymbols = fetch.mock.calls.map((call) => new URL(String(call.arguments[0]), "https://blast.test"))
     .filter((url) => url.pathname === SOCIAL_PRICES_PATH)
     .map((url) => url.searchParams.getAll("coin").map((coin) => coin.split("::").at(-1)).join(","));
-  assert.deepEqual(pricedSymbols, ["SUI", "CETUS", "DEEP"], "a price for each chosen coin without one, and no other read");
+  assert.deepEqual(pricedSymbols, ["SUI", "HARBOR", "LEAF"], "a price for each chosen coin without one, and no other read");
 });
 
 test("Swap's More coins reaches every curated coin and every server page, and a press never moves a row already shown", async (t) => {
@@ -136,7 +136,7 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   await act(async () => settleQueries(client));
   const listed = () => [...container.querySelectorAll<HTMLElement>('[role="option"]')].map((row) => row.querySelector("b")?.firstChild?.textContent);
   const more = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Load more supported coins");
-  assert.ok(listed().includes("USDsui"), "USDsui shows without a search");
+  assert.ok(listed().includes("BUCK"), "BUCK shows without a search");
   for (let press = 0; more() && press < 10; press++) {
     const before = listed();
     await act(async () => more()!.click());
@@ -145,14 +145,14 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   }
   assert.equal(more(), undefined);
   const symbols = new Set(listed());
-  assert.deepEqual([...CORE_COINS, ...blast].filter((coin) => !symbols.has(coin.symbol)).map((coin) => coin.symbol), []);
+  assert.deepEqual([...listedCoins(), ...blast].filter((coin) => !symbols.has(coin.symbol)).map((coin) => coin.symbol), []);
   // Blast's earlier coins list like any other: no version badge on their rows.
   const rows = [...container.querySelectorAll<HTMLElement>('[role="option"]')];
   assert.doesNotMatch(rows.map((row) => row.querySelector("b")?.textContent).join("|"), /V1/);
-  const ourBlastBot = rows.find((row) => row.textContent?.includes("OurBlastBot"));
-  assert.ok(ourBlastBot);
-  await act(async () => ourBlastBot.click());
-  assert.match(container.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /BLAST/);
+  const oldie = rows.find((row) => row.textContent?.includes("Oldie"));
+  assert.ok(oldie);
+  await act(async () => oldie.click());
+  assert.match(container.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /OLDIE/);
 });
 
 function render(stack: readonly CoinScreen[], extra: Partial<CoinSheetTrading> = {}, fee: "sponsored" | "wallet" = "sponsored") {
@@ -277,7 +277,7 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
     );
   const html = picker();
   assert.match(html, /<input[^>]*role="combobox"[^>]*aria-label="Search coins" maxLength="200" placeholder="Search name, ticker or coin type"/);
-  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="tokChip tpChip" type="button">.*USDsui<\/button><\/div>/);
+  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="tokChip tpChip" type="button">.*BUCK<\/button><\/div>/);
   assert.match(html, /role="listbox"[^>]*aria-label="Coins"/);
   const container = swapDom.document.createElement("div");
   container.innerHTML = html;
