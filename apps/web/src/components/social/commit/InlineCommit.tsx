@@ -10,7 +10,7 @@ import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import type { QuoteSnapshot } from "./commit-quote";
 import { commitFactsAt, viaEntryOf } from "./commit-view";
-import { panelClass, type CommitPlace } from "./CommitFormParts";
+import { panelClass, type CommitPlace } from "./commit-place.tsx";
 import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPanel";
 import { PresalePageLink } from "./PresalePageLink";
 import { SaleRaise } from "./SaleRaise";

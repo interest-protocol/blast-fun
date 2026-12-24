@@ -24,7 +24,8 @@ import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts"
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { SwapDialog, swapDock, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import { swapDock } from "#web/components/blast-ui/blocks/home/swap/swap-dock.tsx";
+import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
@@ -189,11 +190,13 @@ function SwapSession(props: SessionProps) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [buyingSale, setBuyingSale] = useState(false);
   const [field, setField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
-  const pair = useLivePair(chosen, active && !buyingSale, (launched) => {
-    setPair(launched);
+  const pair = useLivePair(chosen, active && !buyingSale);
+  if (inSale(chosen) && !inSale(pair)) {
+    // The coin trades now, and the pair is an ordinary one.
+    setPair(pair);
     // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
-    setField(typedAmount("", launched.pay.decimals));
-  });
+    setField(typedAmount("", pair.pay.decimals));
+  }
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
@@ -253,13 +256,12 @@ function SwapSession(props: SessionProps) {
   );
 }
 
-/** The pair as the bought coin's presale stands. Once that coin trades, the pair is an ordinary one. A buy under way keeps the form it was sent from. */
-function useLivePair(chosen: SwapPair, follows: boolean, onLaunched: (pair: SwapPair) => void): SwapPair {
-  const inSale = presaleOf(chosen.get) !== null;
-  const get = useLiveTradeCoin(chosen.get, follows && inSale);
-  const pair = useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
-  if (inSale && presaleOf(get) === null) onLaunched(pair);
-  return pair;
+const inSale = (pair: SwapPair) => presaleOf(pair.get) !== null;
+
+/** The pair as the bought coin's presale stands. A buy under way keeps the form it was sent from. */
+function useLivePair(chosen: SwapPair, follows: boolean): SwapPair {
+  const get = useLiveTradeCoin(chosen.get, follows && inSale(chosen));
+  return useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
 }
 
 /** Home passes its live lanes directly. Other pages need the same rows only while picking. */

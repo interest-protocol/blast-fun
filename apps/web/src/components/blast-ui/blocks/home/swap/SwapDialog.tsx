@@ -32,6 +32,7 @@ import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
+import { swapDock } from "./swap-dock.tsx";
 import styles from "./SwapDialog.module.css";
 
 /** One coin as the Swap dialog draws it: a logo, or a letter tile on the coin's art or tint. */
@@ -228,9 +229,6 @@ export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen,
     </KitWindow>
   );
 }
-
-/** The button stays in reach while the form scrolls behind it. */
-export const swapDock = (end: ReactNode) => <div className={styles.dock}>{end}</div>;
 
 type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 

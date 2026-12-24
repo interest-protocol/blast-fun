@@ -1,17 +1,14 @@
 "use client";
 
-import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
-import { capLabel, commitTerms, minimumLabel, toAtoms, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
+import { capLabel, commitTerms, minimumLabel, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { FactRows, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
-import { saleQuoteCoin } from "./commit-payment";
 import { saleMcaps, type CommitSaleRead } from "./commit-view";
-import styles from "./commit.module.css";
 
 /*
  * What a presale promises, as rows: a name and one figure, never a sentence (Jose, 2026-12-24). The buy form and the
@@ -95,19 +92,4 @@ export function heldRows({ detail, sale, committed }: Readonly<{ detail: CommitS
     ...unlockRows(detail.terms?.buyer_vesting),
     REFUND,
   ];
-}
-
-/** The trader's own commitment, in its own box: how much, what it gets, when it unlocks and how it comes back. */
-export function HeldCommitment(held: Parameters<typeof heldRows>[0]) {
-  const { sale, committed } = held;
-  const quote = saleQuoteCoin(sale);
-  const amount = groupedExact({ n: toAtoms(committed, quote.decimals), scale: quote.decimals }, quote.decimals);
-  return (
-    <section aria-label="Your commitment" className={styles.held} data-held-commitment="">
-      <FactRows rows={[
-        { label: "You committed", total: true, value: <CoinAmount amount={amount} coinType={quote.coinType} iconUrl={quote.iconUrl} own symbol={quote.symbol} /> },
-        ...heldRows(held),
-      ]} />
-    </section>
-  );
 }

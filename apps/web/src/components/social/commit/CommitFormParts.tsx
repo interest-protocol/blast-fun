@@ -1,13 +1,11 @@
 "use client";
 
-import clsx from "clsx";
 import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TradeBalance, TradeCoin } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { AmountField, AmountOutput } from "#web/components/blast-ui/kit/Field.tsx";
 import { FormSection, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
-import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { CoinChip } from "../coins/CoinChip.tsx";
@@ -15,32 +13,13 @@ import { useSocialViewer } from "../SignInGate.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import { BUY_VERB } from "./commit-button.ts";
 import { routedPayment, saleQuoteCoin } from "./commit-payment.ts";
+import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
 import { SaleRaiseLoading } from "./SaleRaise.tsx";
-import styles from "./commit.module.css";
 
 /*
  * What the presale form (`CommitPanel`) and the wait before it (`CommitFormLoading`) both draw, so the form is as tall
  * while its sale is read as it is once it is ready.
  */
-
-type Dock = NonNullable<ComponentProps<typeof TransactionForm>["dock"]>;
-
-/** Where the form stands: the sheet over a post, the coin window, the presale's own page, or a window that scrolls by itself and brings its own dock. Its rows are the same in all of them. */
-export type CommitPlace = "sheet" | "window" | "page" | Readonly<{ dock: Dock }>;
-
-/** Its frame. The window scrolls the form behind its button; a sheet does that itself. */
-export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window);
-
-const sheetDock: Dock = (end) => <SheetDock>{end}</SheetDock>;
-const windowDock: Dock = (end) => <div className={styles.windowDock}>{end}</div>;
-
-/** Where the button stands: in reach on the bottom edge of what scrolls. On a page it ends the form. */
-export function commitDock(place: CommitPlace): Dock | undefined {
-  if (typeof place === "object") return place.dock;
-  if (place === "sheet") return sheetDock;
-  if (place === "window") return windowDock;
-  return undefined;
-}
 
 /** The dollars of an amount, or a blank line as tall. */
 export function DollarLine({ usd }: Readonly<{ usd: string | null }>) {

@@ -37,10 +37,12 @@ import type { CommitPhase } from "./commit-flow";
 import { CHECKING_LAST_BUY } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { ownCommitment, type CommitSaleRead } from "./commit-view";
-import { AllocationOutput, commitDock, DollarLine, panelClass, type CommitPlace } from "./CommitFormParts.tsx";
+import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
+import { AllocationOutput, DollarLine } from "./CommitFormParts.tsx";
 import { CommitPendingNotice } from "./CommitPendingNotice";
 import { PaymentCoinSelector } from "./PaymentCoinSelector";
-import { HeldCommitment, presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
+import { HeldCommitment } from "./HeldCommitment.tsx";
+import { presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
 import { useCommitSwap } from "./use-commit-swap";
 import { useWhileActive } from "./use-while-active.ts";
 
