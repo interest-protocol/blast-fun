@@ -13,6 +13,7 @@ import {
   coinPriority,
   communityMarks,
   coreCoin,
+  countsHolders,
   curatedIdentity,
   ecosystemListCoins,
   fromCatalog,
@@ -83,6 +84,12 @@ test("every listed pool, tapes included, is a pool with no launch behind it", ()
 
 test("a wallet's three coins come first, then other listed coins, then the rest", () => {
   assert.deepEqual([SUI_COIN_TYPE, USDC_COIN_TYPE, listedType("BUCK"), listedType("HARBOR"), "0x99::x::X"].map(coinPriority), [0, 1, 2, 3, 4]);
+});
+
+test("holders are counted for a coin with a pool of its own, unless the list says they are not", () => {
+  assert.deepEqual(["BELL", "OLDIE", "BROOK", "HARBOR"].map((symbol) => countsHolders(listedType(symbol))), [true, true, false, false]);
+  assert.equal(countsHolders(SUI_COIN_TYPE), false);
+  assert.equal(countsHolders(`0x${"5a".repeat(32)}::bell::BELL`), false);
 });
 
 test("names and marks belong to the exact coin", () => {
