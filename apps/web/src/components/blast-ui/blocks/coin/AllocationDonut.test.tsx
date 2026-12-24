@@ -15,7 +15,7 @@ const portions = (buyers: number, pool: number, team = 0, treasury = 0): readonl
 const draw = (parts: readonly AllocationPortion[]) => JSDOM.fragment(renderToStaticMarkup(<AllocationDonut label="Token split" portions={parts} />));
 const arcs = (dom: DocumentFragment) => [...dom.querySelectorAll("circle[data-shade]")].map((arc) => ({
   shade: arc.getAttribute("data-shade"),
-  start: -Number(arc.getAttribute("stroke-dashoffset")),
+  start: 0 - Number(arc.getAttribute("stroke-dashoffset")),
   length: Number(arc.getAttribute("stroke-dasharray")!.split(" ")[0]),
 }));
 const middle = (dom: DocumentFragment) => [...dom.querySelector("svg + span")!.children].map((part) => part.textContent);

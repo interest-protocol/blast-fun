@@ -67,13 +67,7 @@
   --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
   /* How strong a glow in a series hue is: light needs the dark, on a light page it is only a tint. */
   --series-glow: .55;
-  /*
-   * Split shades (allocation bars, fee splits and their keys), by place in the
-   * bar: ink, tint 2, tint 1, tint 3, repeating (splitShades). Tint 1 sits on
-   * ink's side and tints 2 and 3 on the light side, so neighbours alternate
-   * dark and light at 3:1 or more in both themes. Neutral on purpose: a split
-   * reads by order and label, never by hue.
-   */
+  /* Neutral steps between ink and the page: the linked-holders bar and the chart. */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
