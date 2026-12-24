@@ -21,7 +21,7 @@ import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
-import { signLabelText, type SignLabel } from "./create-review-model";
+import type { SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
@@ -299,40 +299,6 @@ export type Fold = ReturnType<typeof useFold>;
 /** The folded rows of a step: plain rows in one card under its main card, split by hairlines. */
 export function FoldList({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={cx("card cr-card cr-folds")}>{children}</div>;
-}
-
-/**
- * A Review group folded into one row ("Splits · Buyers 45%, pool 30%"):
- * pressing it shows the group's rows. Review never opens a group by itself,
- * so the page fits one phone screen: a group with a missing or wrong value
- * names it in the row instead (`attention`, "Splits · Team wallet missing"),
- * in the attention ink. The form steps still open their folds by themselves.
- */
-export function ReviewFold({ id, title, value, attention, children }: Readonly<{ id: string; title: string; value: ReactNode; attention: string; children: ReactNode }>) {
-  const fold = useFold("", 0);
-  return (
-    <FoldSection fold={fold} id={id} sectionId={id} title={title} value={attention ? <span className={cx("cr-fold-attn")}>{attention}</span> : value}>
-      <div className={cx("cr-group")}><dl>{children}</dl></div>
-    </FoldSection>
-  );
-}
-
-/** The wallet's signatures as one Review row ("Signatures · 3 in your wallet"); pressing it lists them in order. */
-export function SignaturesFold({ id, labels, children }: Readonly<{ id: string; labels: readonly SignLabel[]; children?: ReactNode }>) {
-  const fold = useFold("", 0);
-  return (
-    <FoldSection fold={fold} id={id} sectionId={id} title="Signatures" value={`${labels.length} in your wallet`}>
-      <ol className={cx("cr-signs")}>
-        {labels.map((label, index) => (
-          <li key={signLabelText(label)}>
-            <span aria-hidden="true" className={cx("n", index === 0 && "next")}>{index + 1}</span>
-            <span className={cx("t")}><b><SignLabelText label={label} /></b></span>
-          </li>
-        ))}
-      </ol>
-      {children}
-    </FoldSection>
-  );
 }
 
 /**

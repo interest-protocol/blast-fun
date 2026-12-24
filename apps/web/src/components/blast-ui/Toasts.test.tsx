@@ -152,6 +152,19 @@ test("every transaction reads the same: a check, what happened, View transaction
   assert.match(markup(latest()), />View transaction</);
 });
 
+test("what goes beside a transaction's link keeps the message's time, and stands alone without a payment", () => {
+  const also = { label: "Copy link", onClick: () => undefined };
+  showToast("You own x69", { sub: "blast.fun/x69", transaction: { digest: DIGEST, status: "confirmed" }, also });
+  assert.equal(latest().duration, 10_000);
+  assert.match(markup(latest()), /<div class="links"><a [^>]*>View transaction<svg.*<\/a><button[^>]*>.*Copy link/);
+
+  showToast("You own x69", { transaction: { digest: null, status: "confirmed" }, also });
+  const granted = markup(latest());
+  assert.doesNotMatch(granted, /View transaction/, "a granted name has no payment");
+  assert.match(granted, /Copy link/);
+  assert.match(granted, /aria-label="Dismiss"/);
+});
+
 test("OA-28 M1: the dismiss button closes its own toast through sonner", () => {
   const frame = globalThis.requestAnimationFrame;
   const cancel = globalThis.cancelAnimationFrame;

@@ -8,6 +8,7 @@
 .section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
 .heading { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
 .number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--rd-s); background: var(--raised); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.amounts { display: grid; gap: 0.75rem; min-width: 0; }
 .label { display: grid; gap: 0.5rem; min-width: 0; color: var(--ink-2); font-size: 0.8125rem; font-weight: 550; }
 .amount input { height: 3rem; font: 550 1.125rem var(--display); }
 .amount > span { flex-shrink: 0; max-width: 6rem; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; }
@@ -28,6 +29,8 @@
 .rowViews { flex: none; margin-inline-start: auto; }
 .rowSearch > svg { flex: none; width: 1rem; height: 1rem; margin-inline-start: 0.75rem; color: var(--muted); }
 .rows { display: grid; gap: 0.5rem; min-width: 0; }
+/* Their gap goes with them, so the list slides once as they come and go. */
+.rowTools, .rowHead { margin-bottom: 0.5rem; }
 .rowHead, .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 2.25rem; column-gap: 0.5rem; align-items: center; }
 .rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: 2rem minmax(0, 1fr) minmax(7rem, 9rem) 2.25rem; }
 .rowHead { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }

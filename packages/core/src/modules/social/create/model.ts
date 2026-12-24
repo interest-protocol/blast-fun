@@ -183,6 +183,7 @@ export function draftShort(draft: Pick<CreateDraft, "quote_type">, amount: numbe
   const digits = amount < 1 ? 4 : 2;
   const value = exactDecimal(Math.max(0, amount).toFixed(digits));
   if (value === null) return `0 ${quote.symbol}`;
+  if (value.n === 0n && amount > 0) return `<0.0001 ${quote.symbol}`;
   return `${amount < 100 ? groupedExact(value, digits) : numShortExact(value)} ${quote.symbol}`;
 }
 
@@ -196,10 +197,17 @@ function ratioOf(text: string): Ratio | null {
   return { n: BigInt(match[1] + fraction), d: 10n ** BigInt(fraction.length) };
 }
 
-/** Whether `wallets` at `each` reach `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. */
-function reaches(each: number, wallets: number, target: number): boolean {
+/** What `wallets` at `each` raise against `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. Below 0 falls short, above 0 goes over. */
+export function capacityAgainst(each: number, wallets: number, target: number): number {
   const [cap, goal] = [ratioOf(String(each)), ratioOf(String(target))];
-  return cap !== null && goal !== null && cap.n * BigInt(Math.trunc(wallets)) * goal.d >= goal.n * cap.d;
+  if (cap === null || goal === null) return -1;
+  const difference = cap.n * BigInt(Math.trunc(wallets)) * goal.d - goal.n * cap.d;
+  if (difference === 0n) return 0;
+  return difference > 0n ? 1 : -1;
+}
+
+function reaches(each: number, wallets: number, target: number): boolean {
+  return capacityAgainst(each, wallets, target) >= 0;
 }
 
 /** `ratio` rounded half up to a whole number. */

@@ -16,10 +16,14 @@ import { parseAllowlist } from "./allowlist-csv";
 import { createStore, issuesOf, type CreateState } from "./create-store";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { checklistOf } from "./readiness-model";
+import type { CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { draftQuote } from "@blast/core/modules/social/create/model.ts";
+import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
 import { QuotePicker } from "./QuoteSheet";
 
-import { fixLabel, presaleFeeText, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
+import { fixLabel, presaleFeeText, publishOffLine, reviewLinks } from "./create-review-model";
+import { presaleReviewGroups } from "./create-review-rows.tsx";
 
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
@@ -102,8 +106,13 @@ function ready(patch: Partial<CreateState> = {}): CreateState {
 
 const view = (state: CreateState) =>
   renderToStaticMarkup(<SocialViewerProvider signedIn={state.phase !== "visitor"} sessionPending={state.phase === "loading"}><CreateView onList={() => undefined} onLogo={() => undefined} onPublish={() => undefined} onRetry={() => undefined} signIn={<a href="/sign-in">Sign in</a>} state={state} /></SocialViewerProvider>);
-/** Review's end: the payment, the reason and Publish. */
-const publishing = (state: CreateState) => view({ ...state, step: "review" }).split('<section aria-label="Publishing"')[1] ?? "";
+/** Review's form: every group of terms, what publishing costs, and Publish. */
+const publishing = (state: CreateState) => view({ ...state, step: "review" }).split('<section aria-label="Publish presale"')[1] ?? "";
+/** A review group's rows by name, and the wallets under them. */
+function reviewGroup(state: CreateState, title: string) {
+  const group = presaleReviewGroups({ ...state, allowlistWallets: null }, issuesOf(state)).find((each) => each.title === title)!;
+  return { ...group, facts: Object.fromEntries(group.rows.map(({ label, value }) => [label, words(renderToStaticMarkup(<>{value}</>)).trim()])) };
+}
 const publishButton = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Publish for 10 SUI(?:(?!<\/button>).)*<\/button>/s)?.[0] ?? "";
 const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -200,7 +209,7 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.deepEqual(errors(raise), []);
   assert.ok(raise.indexOf("Raised in") < raise.indexOf('aria-label="Pool venue"'));
   assert.ok(raise.indexOf('aria-label="Pool venue"') < raise.indexOf('aria-label="Pool fee"'));
-  assert.match(raise, /Closes Oct 6, 18:00 UTC\./);
+  assert.match(raise, /Closes 3 days after you publish\./);
   assert.match(raise, /data-f="start_ms"[^>]*type="datetime-local"[^>]*value=""/);
   assert.match(raise, /Opens when you publish\./);
   assert.match(raise, /At the minimum, 30,000 wallets raise \$300,000, enough for the target/);
@@ -208,7 +217,7 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.match(raise, /Paired with the pool’s tokens/);
   assert.equal(raise.match(/\$187,500/g)?.length, 1, "the pool's cash is stated once on Raise");
   assert.match(raise, new RegExp(`<b class="[^"]*cr-me[^"]*">You</b><span class="[^"]*cr-wallet[^"]*">${WALLET.slice(0, 10)}…${WALLET.slice(-8)}</span>`));
-  assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to every holder<\/span>/);
+  assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to eligible holders<\/span>/);
 });
 
 test("steps map to the checked sections, and hashes (old section links included) open their step", () => {
@@ -240,11 +249,12 @@ test("Launch exposes both timings without lifting limits and review shows the se
     assert.deepEqual(choices(launch, "Launch timing"), [
       ["At target", String(launch_when_filled)], ["At scheduled end", String(!launch_when_filled)],
     ]);
-    assert.match(html, launch_when_filled ? /Closes at the target or by/ : /Closes Oct 6, 18:00 UTC/);
+    assert.match(html, launch_when_filled ? /Closes at the target, or 3 days after you publish/ : /Closes 3 days after you publish/);
     assert.doesNotMatch(html, /aria-label="Stop at the target"/);
-    const review = view(ready({ draft: { ...filledSample(), launch_when_filled }, step: "review" }));
-    assert.match(review, new RegExp(`<dt>Launch timing</dt><dd class="num"><span>${launch_when_filled ? "At target" : "At scheduled end"}</span></dd>`));
-    assert.match(review, launch_when_filled ? /<dt>Closes<\/dt><dd class="num"><span>At the target, or by Oct 6, 18:00 UTC<\/span>/ : /<dt>Closes<\/dt><dd class="num"><span>Oct 6, 18:00 UTC<\/span>/);
+    const state = ready({ draft: { ...filledSample(), launch_when_filled } });
+    assert.equal(reviewGroup(state, "Pool").facts["Can launch"], launch_when_filled ? "At the target" : "At the scheduled end");
+    const raise = reviewGroup(state, "Raise").facts;
+    assert.deepEqual([raise["Closes"], raise["Latest close"]], launch_when_filled ? ["At the target", "3 days after it opens"] : ["3 days after it opens", undefined]);
   }
   const lifted = view(ready({ draft: { ...filledSample(), launch_when_filled: true, lift: true }, step: "raise" }));
   assert.doesNotMatch(lifted, /aria-label="Stop at the target"/);
@@ -256,9 +266,8 @@ test("Advanced offers only 6 and 9 decimals, defaults to 9, and keeps the select
   assert.match(words(defaults), /Advanced · 9 decimals/);
   assert.match(section(defaults, "decimals"), /^<h2[^>]*><button[^>]*aria-expanded="false"/);
   assert.deepEqual(choices(defaults, "Coin decimals"), [["6", "false"], ["9", "true"]]);
-  const selected = view(ready({ draft: { ...filledSample(), decimals: 6 }, step: "review" }));
-  assert.match(selected, /<dt>Decimals<\/dt><dd class="num"><span>6<\/span>/);
-  assert.match(selected, /<dt>After launch<\/dt><dd class="num"><span>Fixed supply<\/span>/);
+  const selected = reviewGroup(ready({ draft: { ...filledSample(), decimals: 6 } }), "Coin").facts;
+  assert.deepEqual([selected["Decimals"], selected["After launch"]], ["6", "Fixed supply"]);
 });
 
 test("reserved coin names and tickers show actionable errors in the form and review checklist", () => {
@@ -291,7 +300,7 @@ test("UI-20: a left field shows its error; after Review every error shows (the d
 test("the figures sit on top of Raise, what is left sits above Details' buttons, and Review ends with the payment", () => {
   const raise = view(ready({ step: "raise" }));
   // Market caps, never per-token prices (owner ruling, 2026-12-17).
-  assert.match(words(raise), /Entry MCap \$556K Launch MCap \$625K \+13% Presale fee 10 SUI/);
+  assert.match(words(raise), /Entry MCap \$556K Pool opens at \$625K Pool price 12.5% above entry/);
   assert.doesNotMatch(raise, /FDV/);
   assert.match(raise, />Back<\/button>.*>Continue to details<\/button>/s);
   const details = view(ready({ step: "details" }));
@@ -307,7 +316,7 @@ test("the figures sit on top of Raise, what is left sits above Details' buttons,
   assert.deepEqual(issuesOf(ready({ draft: filledSample() })), []);
   assert.match(view(ready({ draft: filledSample(), step: "details" })), /<span class="sr-only" role="status">Nothing left to fix<\/span>/);
   const review = publishing(ready({ draft: filledSample(), publish: { available: true } }));
-  assert.match(words(review), /Network fees Paid by Blast Presale fee 10 SUI Available balance .*The fee is not refunded\. Publishing locks these terms\. .*Publish for 10 SUI/);
+  assert.match(words(review), /Presale fee 10 SUI Fee refund None After publishing You can’t edit it .*Publish for 10 SUI/);
   // An allowlist just read in the browser (no root yet) counts for the form; the chain's checks wait for the server's summary.
   const listed = ready({ draft: { ...filledSample(), eligibility: "allowlist", allowlist_id: "00000000-0000-4000-8000-000000000a11" }, localAllowlist: { n: 1_200, min: 100, max: 5_000, quoteType: CREATE_QUOTE_TYPE }, step: "raise" });
   assert.deepEqual(issuesOf(listed), []);
@@ -318,15 +327,15 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
   const html = view(ready({ draft: filledSample(), step: "review" }));
   assert.match(words(publishing(ready({ draft: filledSample() }))), /Publishing is off\. Check again/);
   assert.equal(publishButton(html), "", "the button says it is off, not what it would do");
-  assert.doesNotMatch(html, /Available balance/, "nothing to pay yet, so no balance is read");
-  // An empty optional row stays blank: no filler rendered as data.
-  assert.match(html, /<dt>Links<\/dt><dd class="num"><\/dd>/);
-  const text = words(html);
-  assert.match(text, /Token 45% to buyers 30% pool · 25% recipients and Blast/);
-  assert.match(text, /Team vesting Vests 12 mo, 3-mo cliff/);
-  assert.match(text, /Blast 15% of total trading fees/);
-  assert.match(text, /Holders 50% of the rest · daily rewards/);
-  assert.match(text, /You 50% of the rest/);
+  assert.doesNotMatch(words(html), /Available(?! now)/, "nothing to pay yet, so no balance is read");
+  const state = ready({ draft: filledSample() });
+  const tokens = reviewGroup(state, "Token split");
+  assert.deepEqual([tokens.facts["Buyers"], tokens.facts["Pool"]], ["45%", "30%"]);
+  assert.deepEqual([tokens.facts["Wallet 1 vests"], tokens.facts["Wallet 1 cliff"]], ["12 mo", "3 mo"]);
+  assert.match(tokens.payees[0]!.label, /^1\. [\d.]+% · Team wallet$/);
+  const fees = reviewGroup(state, "Trading fees");
+  assert.deepEqual([fees.facts["Blast"], fees.facts["Holders"], fees.facts["Holder rewards"]], ["15% of all fees", "50% of the rest", "Daily"]);
+  assert.equal(fees.payees[0]!.label, "1. 50% of the rest · You");
   assert.equal(publishOffLine(["quote_unavailable"]), "No allowed raise coin is available right now. Your draft is saved.");
   assert.equal(publishOffLine(["creation_policy"]), "Presale permissions couldn’t be read from Sui. Try again shortly. Your draft is saved.");
   assert.equal(publishOffLine(["quote_unavailable"], false), "No allowed raise coin is available right now.", "the paused sheet's note says it instead");
@@ -410,9 +419,10 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.ok(errors(late).includes("start_ms:Pick a time from now on"));
   assert.match(late, /aria-describedby="[^"]*-opens-help cr-error-start_ms" aria-invalid="true" data-f="start_ms"/);
 
-  const rows = (start_ms: number | null) => Object.fromEntries(reviewGroups({ ...ready({ draft: { ...filledSample(), start_ms } }), allowlistWallets: null }).find((group) => group.title === "Raise")!.rows.map((row) => [row.key, row.value]));
-  assert.equal(rows(null)["Opens"], `When you publish · ${filledSample().days} days`);
-  assert.equal(rows(start)["Opens"], `${utc(start)} · ${draft.days} days`);
+  const rows = (start_ms: number | null) => reviewGroup(ready({ draft: { ...filledSample(), start_ms } }), "Raise").facts;
+  assert.equal(rows(null)["Opens"], "When you publish");
+  assert.equal(rows(start)["Opens"], utc(start));
+  assert.equal(rows(start)["Runs for"], `${draft.days} days`);
   assert.equal(rows(start)["Closes"], utc(start + draft.days * DAY));
 });
 
@@ -423,47 +433,40 @@ test("Publish names the first gap of an incomplete draft instead of its price; a
   assert.match(pending, /<button[^>]*>(?:(?!<\/button>).)*Add a name/s);
   const complete = view(ready({ ...open, draft: filledSample(), step: "review" }));
   assert.doesNotMatch(complete, /type="checkbox"|I understand|can’t change/);
-  assert.equal(complete.match(/Publishing locks these terms/g)?.length, 1);
+  assert.equal(words(complete).match(/After publishing You can’t edit it/g)?.length, 1);
 });
 
-test("the review's coin rows show a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {
+test("the review shows a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const html = view(ready({ draft: { ...filledSample(), symbol }, step: "review" }));
-  // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit.
-  assert.doesNotMatch(html, /Name and ticker/);
-  assert.match(html, new RegExp(`<b>Meridian</b><span><span class="ticker">\\$${symbol}</span> · Presale on Blast</span>`));
-  assert.match(html, new RegExp(`<dt>Total supply</dt><dd class="num"><span>[\\d,]+ <span class="ticker">${symbol}</span></span></dd>`));
-  assert.doesNotMatch(html, /cr-one-line|title="[^"]*ABCDEFGHIJ/);
+  assert.match(words(html), new RegExp(`Meridian \\$${symbol} · Presale on Blast`));
+  assert.doesNotMatch(html, /title="[^"]*ABCDEFGHIJ/);
   const css = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
   // One shared ticker class: whole when it fits its line, broken anywhere only when it cannot, never clipped.
   assert.match(css, /\[data-blast-ui\] \.ticker \{ min-width: 0; overflow-wrap: anywhere; \}/);
   assert.doesNotMatch(css, /\.ticker[^{]*\{[^}]*(nowrap|overflow: hidden|ellipsis)/);
-  // A review value's text may shrink below its longest word, so a long run never starts left of the card.
-  assert.match(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"), /\.cr-group dd > span:not\(:has\(img\)\) \{ min-width: 0; \}/);
   // A money sentence sets each whole-word ticker in the shared class, and its box may shrink below that word.
   assert.equal(renderToStaticMarkup(<TickerText symbols={[symbol, "SUI"]} text={`You pay 1 SUI, and get at least 89.9M ${symbol}.`} />),
     `You pay 1 <span class="ticker">SUI</span>, and get at least 89.9M <span class="ticker">${symbol}</span>.`);
   assert.equal(renderToStaticMarkup(<TickerText symbols={["PI"]} text="PIP costs 1 PI." />), 'PIP costs 1 <span class="ticker">PI</span>.');
 });
 
-test("the review leaves an empty wallet’s row blank, and a signed-out creator is only asked to sign in", () => {
+test("the review marks an empty wallet, and a signed-out creator is only asked to sign in", () => {
   const sample = filledSample();
   const draft = { ...sample, token_recipients: sample.token_recipients.map((row) => ({ ...row, address: "" })) };
   const open = { publish: { available: true } as const, step: "review" as const };
   const state = ready({ ...open, draft });
   const signedOut = publishing(ready({ ...open, draft, phase: "visitor" }));
   assert.match(words(signedOut), /Sign in/);
-  const splits = reviewGroups({ ...state, allowlistWallets: null }).find((group) => group.title === "Splits")!.rows;
-  assert.deepEqual(splits.filter((row) => /wallet$/.test(row.key)).map((row) => [row.key, row.value]), [["Team wallet", ""], ["Treasury wallet", ""], ["Team wallet", ""]]);
-  const nameless = ready({ ...open, draft: { ...sample, name: "", symbol: "" } });
-  assert.ok(reviewGroups({ ...nameless, allowlistWallets: null }).every((group) => group.rows.every((row) => row.key !== "Name and ticker")));
-  // An empty required wallet shows the muted dash. Review opens no group by itself (it fits one phone screen):
-  // the Splits row names what is missing, in the attention ink, and a press opens it.
+  const split = reviewGroup(state, "Token split");
+  assert.deepEqual(split.payees.map((row) => row.address), ["", ""]);
+  // Review opens no group by itself: a group that needs a fix says so on its own line.
+  assert.deepEqual([split.warning, reviewGroup(state, "Raise split").warning, reviewGroup(state, "Pool").warning], ["Check token split", undefined, undefined]);
   const review = view(state);
-  assert.match(review, /<dt>Team wallet<\/dt><dd[^>]*><span class="[^"]*cr-none[^"]*">—<\/span>/);
   assert.equal(review.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  assert.match(review, /<span id="cr-rv-splits-title">Splits<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span class="[^"]*cr-fold-dot[^"]*">· <\/span><span class="[^"]*cr-fold-attn[^"]*">Team wallet missing, 1 more<\/span>/);
-  assert.match(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"), /\.cr-fold-attn \{ color: var\(--warn\); \}/);
+  assert.match(words(review), /Check token split/);
+  // The name stands above the groups, so a missing one marks none of them.
+  assert.equal(reviewGroup(ready({ ...open, draft: { ...sample, name: "", symbol: "" } }), "Coin").warning, undefined);
 });
 
 test("a blocked Publish says the first thing to fix, short enough for its button", () => {
@@ -509,30 +512,35 @@ test("disabled words, the current step and the switch's off edge stay readable",
   assert.match(create, /\.switch\[aria-checked="true"\] \{ background: var\(--ink\); box-shadow: none; \}/);
 });
 
-test("Review's last row lists the three signatures", () => {
-  // "Signatures · 3 in your wallet"; pressing it lists them.
-  const html = view(ready({ draft: filledSample(), step: "review" }));
-  assert.match(html, /<span id="cr-rv-signatures-title">Signatures<\/span>/);
-  assert.match(words(html), /Signatures · 3 in your wallet/);
-  assert.deepEqual([...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, "")), ["Publish $MRDN", "Register the currency", "Create the presale"]);
-  assert.match(html, /<b>Publish <span class="ticker">\$MRDN<\/span><\/b>/, "the ticker, as Launch writes it, and no title");
+test("Review's last group lists the three signatures, with the ticker as Launch writes it", () => {
+  const signatures = reviewGroup(ready({ draft: filledSample() }), "Signatures");
+  assert.equal(signatures.value, "3 in your wallet");
+  assert.deepEqual(Object.values(signatures.facts), ["Publish $MRDN", "Register the currency", "Create the presale"]);
 });
 
-test("Review shows the coin over its cover and every group; the stepper is the one way back to edit", () => {
+test("Review shows the coin under its banner, its market caps and every group; the stepper is the one way back to edit", () => {
   const html = view(ready({ draft: filledSample(), step: "review", cover: { url: "https://blob.example/c.webp", width: 1_536, height: 512 } }));
   assert.match(html, /aria-label="Presale terms to review"[^>]*role="region"/);
-  assert.match(html, /<div class="[^"]*cr-hero[^"]*has-cover[^"]*" data-surface=""><img alt="Meridian cover"[^>]*src="https:\/\/blob\.example\/c\.webp"/);
-  assert.match(html, /<b>Meridian<\/b><span><span class="ticker">\$MRDN<\/span> · Presale on Blast<\/span>/);
-  // Each group is one folded row with its short value; a finished draft opens none, so Review and Publish fit one phone screen.
-  const groups = [...html.matchAll(/<span id="cr-rv-[a-z-]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>([^<]+)<\/span>/g)];
-  assert.deepEqual(groups.map((match) => match[1]), ["Coin", "Raise", "Splits", "Launch", "Trading fees", "Details", "Signatures"]);
-  assert.equal(groups[2]![2], "Buyers 45%, pool 30%");
-  assert.equal(groups[6]![2], "3 in your wallet");
-  // A value with a ticker is one inline run, so the cell's flex gap never splits the ticker from its amount.
-  for (const cell of html.match(/<dd[^>]*>.*?<\/dd>/g)!.filter((dd) => dd.includes('class="ticker"'))) assert.match(cell, /^<dd[^>]*>(?:<span[^>]*>(?:[^<]|<span class="ticker">[^<]*<\/span>)*<\/span>)+<\/dd>$/, cell);
-  assert.equal(html.match(/aria-expanded="true"/g)?.length ?? 0, 0);
+  assert.match(html, /<img alt="Coin banner"[^>]*src="https:\/\/blob\.example\/c\.webp"/);
+  assert.match(words(html), /Meridian \$MRDN · Presale on Blast .*Entry MCap \$556K Pool opens at \$625K Pool price 12.5% above entry/);
+  const state = ready({ draft: filledSample() });
+  const groups = presaleReviewGroups({ ...state, allowlistWallets: null }, []);
+  assert.deepEqual(groups.map(({ title }) => title), ["Description & links", "Coin", "Raise", "Token split", "Raise split", "Pool", "Trading fees", "Signatures"]);
+  assert.equal(groups[3]!.value, "Buyers 45% · pool 30%");
+  assert.equal(html.match(/aria-expanded="true"/g)?.length ?? 0, 0, "it opens none, so Review and Publish fit one phone screen");
   assert.doesNotMatch(html, /aria-label="Edit |cr-edit/);
-  assert.doesNotMatch(view(ready({ draft: filledSample(), step: "review" })), /cr-hero[^"]*has-cover/);
+  assert.doesNotMatch(view(ready({ draft: filledSample(), step: "review" })), /alt="Coin banner"/);
+});
+
+test("every row of the review fits one line of a small phone: a short name and one figure", () => {
+  const longest = { vest: true, duration: 31_536_000_000, duration_unit: "milliseconds", cliff: 7_776_000_000, cliff_unit: "milliseconds" } as const;
+  const sample = filledSample();
+  const long = { ...sample, buyer_vesting: longest, token_recipients: sample.token_recipients.map((row) => ({ ...row, ...longest })), lift_access: "anyone" as const, target: 250_000.49, lift: true, eligibility: "open" as const, launch_when_filled: true, start_ms: NOW + 86_400_000 };
+  for (const group of presaleReviewGroups({ ...ready({ draft: long }), allowlistWallets: null }, [])) for (const row of group.rows) {
+    if (row.wide) continue;
+    const value = words(renderToStaticMarkup(<>{row.value}</>)).trim();
+    assert.ok(`${row.label}${value}`.length <= 36, `${row.label}: ${value}`);
+  }
 });
 
 // ---- R3-25: the Links section and the cover, the preview's cover slot, the review's links ----
@@ -587,9 +595,10 @@ test("R3-25-AC-5: the review lists the stored links, or None yet", () => {
     ["Audit report", "https://audits.example/m.pdf"],
   ]);
   assert.deepEqual(reviewLinks(filledSample()), []);
-  const html = view(ready({ draft, step: "review" }));
-  assert.match(html, /<dt>Links<\/dt><dd class="num"><span>https:\/\/meridian\.finance · @meridianfx · t\.me\/meridianfx · https:\/\/audits\.example\/m\.pdf<\/span>/);
-  assert.match(html, /<dt>Short description<\/dt><dd class="num"><span>Onchain FX for stablecoins on Sui<\/span>/);
+  const about = reviewGroup(ready({ draft }), "Description & links");
+  assert.equal(about.value, "5 added");
+  assert.deepEqual(about.facts, Object.fromEntries(reviewLinks(draft)));
+  assert.deepEqual(about.said, ["Onchain FX for stablecoins on Sui"]);
 });
 
 test("R3-25-AC-8: the launch card keeps only Liquidity; the Summary states the prices once", () => {
@@ -690,33 +699,16 @@ test("R3-42: with no SUI price the picker offers USDC only, and a SUI draft alwa
 });
 
 
-test("Review derives its prices, premium and value at launch from the draft and fee policy, and leaves out a figure it can't make", () => {
+test("the market caps come from the draft and fee policy, and a figure the draft can't make is a dash", () => {
   const draft = filledSample();
-  const launch = (patch: Partial<CreateState>) => {
-    const state = ready({ draft, ...patch });
-    const rows = reviewGroups({ ...state, allowlistWallets: null }).find((group) => group.title === "Launch")!.rows;
-    return Object.fromEntries(rows.map((row) => [row.key, row.value]));
-  };
-  const usdc = launch({});
-  // Market caps, never per-token prices (owner ruling, 2026-12-17); the launch MCap is the old FDV, so it is not repeated.
-  assert.equal(usdc["Backers’ entry MCap"], "$556K");
-  assert.equal(usdc["Launch MCap"], "$625K · +13% versus entry");
-  assert.equal(usdc["Launch FDV"], undefined);
-  assert.equal(usdc["Presale price"], undefined);
-  assert.equal(usdc["Pool"], "1% pool fee");
-  assert.equal(usdc["Launch window"], "7 days after it closes");
-  assert.equal(usdc["Blast fee"], undefined, "the raise fee is stated once, on the Raise step");
-  const fees = { ...CREATE_DEFAULT_FEE_POLICY, token_bps: 200 };
-  const adjusted = launch({ draft: { ...draft, buyers_bps: 4_400 }, fees });
-  assert.match(adjusted["Launch MCap"]!, / · \+10% versus entry$/);
-  const sui = launch({ draft: { ...draft, quote_type: CREATE_SUI_QUOTE_TYPE } });
-  assert.equal(sui["Backers’ entry MCap"], "556K SUI");
-  assert.equal(sui["Launch MCap"], "625K SUI · +13% versus entry");
-  assert.match(launch({ fees: { ...CREATE_DEFAULT_FEE_POLICY, raise_bps: 3_000 } })["Launch MCap"]!, / · −29% versus entry$/);
-  const noPool = launch({ draft: { ...draft, pool_bps: 0 } });
-  assert.equal(noPool["Launch MCap"], undefined);
-  const html = view(ready({ draft, step: "review" }));
-  assert.match(html, /<dt>Pool<\/dt><dd class="num"><span class="[^"]*"[^>]*title="Bluefin">.*?<\/span><span>1% pool fee<\/span>/);
+  const caps = (patch: Partial<CreateState>) => words(view(ready({ draft, step: "review", ...patch }))).match(/Entry MCap (.*?) Pool opens at (.*?) Pool price (.*?) (?:Description|Coin)/)!.slice(1);
+  // Market caps, never per-token prices (owner ruling, 2026-12-17).
+  assert.deepEqual(caps({}), ["$556K", "$625K", "12.5% above entry"]);
+  assert.equal(caps({ draft: { ...draft, buyers_bps: 4_400 }, fees: { ...CREATE_DEFAULT_FEE_POLICY, token_bps: 200 } })[2], "10% above entry");
+  assert.match(caps({ fees: { ...CREATE_DEFAULT_FEE_POLICY, raise_bps: 3_000 } })[2]!, /^29\.5% below entry$/);
+  assert.deepEqual(caps({ draft: { ...draft, pool_bps: 0 } }).slice(1), ["—", "—"]);
+  const pool = reviewGroup(ready({ draft }), "Pool").facts;
+  assert.deepEqual([pool["Venue"], pool["Pool fee"], pool["Launch window"]], ["Bluefin", "1%", "7 days after close"]);
 });
 
 test("trading fee labels distinguish total fees from the remainder, including unequal coin fees", () => {
@@ -778,9 +770,11 @@ test("review shows independently selected cliff and vesting units", () => {
   const draft = filledSample();
   const weekly = { ...draft.token_recipients[0]!, cliff: 2, cliff_unit: "weeks", duration: 6, duration_unit: "months" } as const;
   const minute = { ...draft.raise_recipients[0]!, vest: true, cliff: 1, cliff_unit: "minutes", duration: 5, duration_unit: "minutes" } as const;
-  const text = words(view(ready({ draft: { ...draft, token_recipients: [weekly, draft.token_recipients[1]!], raise_recipients: [minute] }, step: "review" })));
-  assert.match(text, /Team vesting Vests 6 mo, 2-wk cliff/);
-  assert.match(text, /Team raise vesting Vests 5 min, 1-min cliff/);
+  const state = ready({ draft: { ...draft, token_recipients: [weekly, draft.token_recipients[1]!], raise_recipients: [minute] } });
+  for (const [title, vests, cliff] of [["Token split", "6 mo", "2 wk"], ["Raise split", "5 min", "1 min"]] as const) {
+    const { facts } = reviewGroup(state, title);
+    assert.deepEqual([facts["Wallet 1 vests"], facts["Wallet 1 cliff"]], [vests, cliff]);
+  }
 });
 
 test("the short description is a bounded catalog line with its character count", () => {
@@ -874,7 +868,8 @@ test("buyer vesting controls and review identify the claim-relative start", () =
   assert.match(html, /data-f="buyer_vesting.vest"[^>]*aria-controls="([^"]+)"/);
   assert.match(html, /Unlocks evenly over 12 mo from each buyer’s claim/);
   assert.doesNotMatch(html, /cr-vest-chart/, "the schedule is said by the row, the inputs and one sentence; no chart repeats it (TS-2)");
-  assert.match(words(view(ready({ draft: on, step: "review" }))), /Buyer vesting Vests 12 mo · from each buyer’s claim/);
+  const review = reviewGroup(ready({ draft: on }), "Token split").facts;
+  assert.deepEqual([review["Buyers vest"], review["Vesting starts"]], ["12 mo", "At each buyer’s claim"]);
   const off = view(ready({ draft, step: "raise" }));
   assert.match(off, /aria-checked="false" aria-label="Presale buyers vesting"[^>]*role="switch"/);
   // The team's schedule in one sentence, the cliff spelled as everywhere else.
@@ -946,10 +941,9 @@ test("missing DEX configuration disables the empty coin picker and gives a recov
 test("final presale review preserves inspectable raise, token and fee destinations", () => {
   const draft = filledSample();
   const extra = addr("f1");
-  const html = view(ready({ draft: { ...draft, fee_recipients: [...draft.fee_recipients, { self: false, label: "Operations", address: extra, bps: 1000 }] }, selfAddress: WALLET, step: "review" }));
-  for (const address of [...draft.raise_recipients, ...draft.token_recipients].map(row => row.address).concat(extra, WALLET)) {
-    assert.ok(html.includes(`Copy full recipient address: ${address}`), address);
-  }
+  const state = ready({ draft: { ...draft, fee_recipients: [...draft.fee_recipients, { self: false, label: "Operations", address: extra, bps: 1000 }] }, selfAddress: WALLET });
+  const shown = presaleReviewGroups({ ...state, allowlistWallets: null }, []).flatMap(({ payees }) => payees.map(({ address }) => address));
+  assert.deepEqual(shown, [...draft.token_recipients, ...draft.raise_recipients].map((row) => row.address).concat(WALLET, extra));
 });
 
 
@@ -1007,37 +1001,80 @@ test("a fresh draft starts on a fee its venue offers, and on Cetus only when Cet
   }
 });
 
+const reviewed = (patch: Partial<CreateState["draft"]>, title = "Raise") => reviewGroup(ready({ draft: { ...filledSample(), ...patch } }), title).facts;
+
 test("the review writes an amount as the presale takes it, cents and all", () => {
-  const raise = (patch: Partial<CreateState["draft"]>) => {
-    const groups = reviewGroups({ ...ready({ draft: { ...filledSample(), ...patch } }), allowlistWallets: null });
-    const { summary, rows } = groups.find((group) => group.title === "Raise")!;
-    const liquidity = groups.find((group) => group.title === "Launch")!.rows.find((row) => row.key === "Liquidity")!.value;
-    return { summary, liquidity, ...Object.fromEntries(rows.map((row) => [row.key, row.value])) } as Record<string, string>;
-  };
-  const exact = raise({ target: 250_000.49, min_commitment: 10.5, wallet_cap: 25_000.49 });
-  assert.equal(exact["Target"], "$250,000.49");
-  assert.match(exact["summary"]!, /^Target \$250,000\.49,/);
-  assert.equal(exact["Who can join"], "Anyone, $10.50 to $25,000.49 each");
-  assert.match(exact["liquidity"]!, / \+ \$187,500\.37$/);
-  // A whole amount stays without cents.
-  assert.deepEqual([raise({})["Target"], raise({})["Who can join"]], ["$250,000", "Anyone, $10 to $25,000 each"]);
-  assert.match(raise({ quote_type: VAULT, target: 1.2345 })["liquidity"]!, / \+ 0\.9259 /);
+  const exact = reviewed({ target: 250_000.49, min_commitment: 10.5, wallet_cap: 25_000.49 });
+  assert.deepEqual([exact["Target"], exact["Least per wallet"], exact["Most per wallet"]], ["$250,000.49", "$10.50", "$25,000.49"]);
+  // A whole amount stays without cents; one that was only worked out and rounded says so.
+  assert.equal(reviewed({})["Target"], "$250,000");
+  assert.equal(reviewed({}, "Pool")["Raise in pool"], "$187,500");
+  assert.equal(reviewed({ target: 250_000.49 }, "Pool")["Raise in pool"], "About $187,500.37");
+  assert.equal(reviewed({ supply: 1_001 }, "Pool")["Pool tokens"], "300.3");
+  // From a million up it is whole, so a small phone shows its coin; next to nothing never reads 0.
+  assert.match(reviewed({ target: 9_999_999_999.49, quote_type: BROOK }, "Pool")["Raise in pool"]!, /^About 7,500,000,000 BROOK$/);
+  assert.equal(reviewed({ quote_type: VAULT, target: 0.0001 }, "Pool")["Raise in pool"], "About 0.0001 vaultBTC");
+  // What is still empty is a dash.
+  const empty = reviewed({ target: 0, min_commitment: 0, lift: true, lift_access: "anyone", lift_min: 25 });
+  assert.deepEqual([empty["Target"], empty["Least per wallet"], empty["Then least"], reviewed({ eligibility: "allowlist" })["Who can join"]], ["—", "—", "—", "—"]);
 });
 
-test("the review says what still holds once limits lift: only the wallet cap goes", () => {
-  const lifted = (patch: Partial<CreateState["draft"]>) => reviewGroups({ ...ready({ draft: { ...filledSample(), lift: true, lift_hours: 6, launch_when_filled: false, lift_hard_cap: false, ...patch } }), allowlistWallets: null })
-    .find((group) => group.title === "Raise")!.rows.find((row) => row.key === "Lift limits near the end")!.value;
-  assert.equal(lifted({ lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 }), "Last 6 hours: no wallet cap for anyone, from $5.25 each, 50,000 wallets at most");
+test("the review says what still holds once the wallet cap lifts", () => {
+  const lift = { lift: true, lift_hours: 6, launch_when_filled: false, lift_hard_cap: false } as const;
+  const anyone = reviewed({ ...lift, lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 });
+  assert.deepEqual([anyone["Wallet cap ends"], anyone["Then open to"], anyone["Then least"], anyone["Then most wallets"], anyone["Then stops"]], ["Last 6 hours", "Anyone", "$5.25", "50,000", undefined]);
   // Whoever could join before still can, at the lower minimum they had.
-  assert.match(lifted({ lift_access: "anyone", lift_min: 25, min_commitment: 10 }), /, from \$10 each,/);
-  assert.match(lifted({ eligibility: "allowlist", lift_access: "anyone", lift_min: 25 }), /, others from \$25 each,/);
-  assert.equal(lifted({ lift_access: "eligible" }), "Last 6 hours: no wallet cap for the same wallets");
-  assert.equal(lifted({ lift_access: "eligible", lift_hard_cap: true }), "Last 6 hours: no wallet cap for the same wallets, stops at the target");
+  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, min_commitment: 10 })["Then least"], "$10");
+  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, eligibility: "allowlist" })["Others’ least"], "$25");
+  const same = reviewed({ ...lift, lift_access: "eligible", lift_hard_cap: true });
+  assert.deepEqual([same["Then open to"], same["Then least"], same["Then stops"]], ["The same wallets", undefined, "At the target"]);
+  assert.equal(reviewed({ lift: false })["Wallet cap ends"], "Never");
 });
 
-test("the review promises daily rewards only when holders get a share, and names the whole presale fee", () => {
-  const holders = (holders_bps: number) => reviewGroups({ ...ready({ draft: { ...filledSample(), holders_bps } }), allowlistWallets: null })
-    .find((group) => group.title === "Trading fees")!.rows.find((row) => row.key === "Holders")!.value;
-  assert.deepEqual([holders(5_000), holders(0)], ["50% of the rest · daily rewards", "0% of the rest"]);
+test("a one-day sale that lifts the cap in its last day never has one, and says so", () => {
+  const start = { days: 1, lift: true, lift_hours: 24, launch_when_filled: false } as const;
+  const rows = reviewed({ ...start, lift_access: "anyone", lift_min: 5, lift_max_wallets: 50_000, eligibility: "allowlist", lift_hard_cap: true });
+  assert.deepEqual([rows["Who can join"], rows["Others’ least"], rows["Most per wallet"], rows["Most wallets"], rows["Stops"]], ["Anyone", "$5", "No cap", "50,000", "At the target"]);
+  assert.equal(rows["Listed wallets’ least"], "None");
+  assert.equal(rows["Wallet cap ends"], undefined);
+  assert.match(words(view(ready({ draft: { ...filledSample(), ...start, lift_access: "anyone", lift_max_wallets: 50_000, eligibility: "allowlist" }, step: "raise" }))), /Who can join · Anyone, 50,000 max/);
+  assert.deepEqual([reviewed({ ...start, lift_access: "eligible" })["Most per wallet"], reviewed({ ...start, lift_access: "eligible" })["Most wallets"]], ["No cap", filledSample().max_wallets.toLocaleString("en-US")]);
+  assert.match(words(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" }))), /Starts with the sale, so no wallet cap ever applies\./);
+});
+
+test("a wrong pool or pool fee is marked on Pool, not on Raise", () => {
+  const issue = (path: string) => [{ section: "raise", path, message: "Wrong" }] as const;
+  const marked = (path: string) => presaleReviewGroups({ ...ready({ draft: filledSample() }), allowlistWallets: null }, issue(path) as never).filter(({ warning }) => warning).map(({ title }) => title);
+  assert.deepEqual([marked("venue"), marked("pool_fee"), marked("target")], [["Pool"], ["Pool"], ["Raise"]]);
+});
+
+test("holders are promised rewards only with a share, and the fee is named whole", () => {
+  assert.equal(reviewed({ holders_bps: 5_000 }, "Trading fees")["Holder rewards"], "Daily");
+  assert.equal(reviewed({ holders_bps: 0 }, "Trading fees")["Holder rewards"], undefined);
   assert.deepEqual([presaleFeeText(10_004_000_000n), presaleFeeText(10_000_000_000n)], ["10.004 SUI", "10 SUI"]);
+});
+
+test("the Raise step names the presale fee", () => {
+  assert.match(words(view(ready({ draft: filledSample(), step: "raise" }))), /Presale fee 10 SUI/);
+});
+
+test("switching the raise coin says when it had to round the target", () => {
+  const [brook, buck] = [BROOK, BUCK].map((quote_type) => draftQuote({ quote_type })) as [CreateQuote, CreateQuote];
+  assert.equal(quoteSwitchMessage(buck, brook, true), QUOTE_PICKER_COPY.rounded);
+  assert.equal(quoteSwitchMessage(buck, brook, false), QUOTE_PICKER_COPY.unchanged);
+});
+
+test("three wallets at $333.35 reach $1,000.05 exactly: enough, not above it", () => {
+  const draft = { ...filledSample(), target: 1_000.05, max_wallets: 3, min_commitment: 333.35, lift: true, lift_access: "anyone" as const, lift_min: 333.35, lift_max_wallets: 3, lift_hard_cap: true, launch_when_filled: false };
+  const raise = words(view(ready({ draft, step: "raise" })));
+  assert.match(raise, /3 wallets raise \$1,000\.05 ?, enough for the target/);
+  assert.match(raise, /3 open slots · Enough for the target\./);
+});
+
+test("at 0% the fee step promises holders nothing", () => {
+  assert.match(words(view(ready({ draft: { ...filledSample(), holders_bps: 0 }, step: "raise" }))), /Holders No holder rewards/);
+});
+
+test("a market cap next to nothing never reads 0", () => {
+  assert.equal(words(renderToStaticMarkup(<>{valuation(0.00003333, "hashiBTC")}</>)).trim(), "&lt;0.0001 hashiBTC");
 });

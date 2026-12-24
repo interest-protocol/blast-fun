@@ -13,7 +13,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -52,6 +52,7 @@ import {
   type WalletCoinView,
 } from "./coin-model";
 import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
+import { PresaleBadge } from "#web/components/blast-ui/CoinLine.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
@@ -657,7 +658,6 @@ export function AllCoins({
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
                   <b>{coin.name}</b>
-                  {coreCoin(coin.coinType) ? <span>{coreCoin(coin.coinType)!.category}</span> : null}
                   <span className="num">{hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)}</span>
                 </span>
                 <span className={styles.v}>
@@ -704,7 +704,7 @@ function CoinHead({
       ) : null}
       <div className={styles.headText}>
         <h2 className="k-title" id={id}>{title}</h2>
-        {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><em className={styles.presaleBadge}>Presale</em></DisclosureButton> : null}
+        {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><PresaleBadge /></DisclosureButton> : null}
         {lead ? <p className={styles.lead}>{lead}</p> : null}
       </div>
     </div>

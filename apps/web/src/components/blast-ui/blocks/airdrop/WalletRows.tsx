@@ -6,6 +6,7 @@ import { largestFirst, listedRows, type RowsView } from "#web/lib/airdrop/airdro
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { AlertCircleIcon, CloseIcon, NextIcon, PlusIcon, PreviousIcon, SearchIcon } from "../../Icons.tsx";
+import { SmoothHeight } from "../../kit/form-motion.tsx";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -70,34 +71,38 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
 
   return (
     <div className={styles.rows} data-amounts={column}>
-      <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={toFix.size} checkCount={toCheck.size} view={view} onView={choose} />
-      {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
-      {column ? (
-        <div className={styles.rowHead} aria-hidden="true">
-          <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span>
-        </div>
-      ) : null}
-      <ol className={styles.rowList} aria-label="Wallets">
-        {shown.map((row, index) => (
-          <Row
-            key={row.id}
-            row={row}
-            number={position.get(row.id) ?? 0}
-            note={notes.get(row.id)}
-            amounts={amounts}
-            each={each}
-            unit={unit}
-            disabled={disabled}
-            autoFocus={focus === row.id}
-            placeholder={rows.length === 1 ? "Paste wallet or list" : "0x…"}
-            onChange={handlers.onChange}
-            onRemove={handlers.onRemove}
-            // Locked rows stay copyable but read-only: a paste or Enter there changes nothing.
-            onEnter={() => { if (!disabled && index === shown.length - 1 && appendable && lastPage) add(); }}
-            onPaste={(event) => { if (!disabled && handlers.onPaste(row.id, event.clipboardData.getData("text"))) event.preventDefault(); }}
-          />
-        ))}
-      </ol>
+      <div>
+        <SmoothHeight>
+          <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={toFix.size} checkCount={toCheck.size} view={view} onView={choose} />
+          {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
+          {column ? (
+            <div className={styles.rowHead} aria-hidden="true">
+              <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span>
+            </div>
+          ) : null}
+        </SmoothHeight>
+        <ol className={styles.rowList} aria-label="Wallets">
+          {shown.map((row, index) => (
+            <Row
+              key={row.id}
+              row={row}
+              number={position.get(row.id) ?? 0}
+              note={notes.get(row.id)}
+              amounts={amounts}
+              each={each}
+              unit={unit}
+              disabled={disabled}
+              autoFocus={focus === row.id}
+              placeholder={rows.length === 1 ? "Paste wallet or list" : "0x…"}
+              onChange={handlers.onChange}
+              onRemove={handlers.onRemove}
+              // Locked rows stay copyable but read-only: a paste or Enter there changes nothing.
+              onEnter={() => { if (!disabled && index === shown.length - 1 && appendable && lastPage) add(); }}
+              onPaste={(event) => { if (!disabled && handlers.onPaste(row.id, event.clipboardData.getData("text"))) event.preventDefault(); }}
+            />
+          ))}
+        </ol>
+      </div>
       {query && listed.length === 0 ? <p className={styles.rowsMore}>No wallet matches “{query}”.</p> : null}
       {pages > 1 ? <Pager page={shownPage} pages={pages} total={listed.length} onPage={setPage} /> : null}
       <div className={styles.rowActions}>
