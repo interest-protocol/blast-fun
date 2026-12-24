@@ -5,7 +5,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotificationUnreadNewest } from "@blast/core/modules/social/contracts/notifications.ts";
-import type { SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
+import type { SignalList, SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -43,7 +43,7 @@ type Fixture = Readonly<{
   trade: (trade: Trade) => Promise<string>;
   /** Any other notification to Kai. */
   notify: (row: Readonly<{ kind: string; key: string; launch?: string; presale?: string; actor?: typeof MIRA; ago: number; data?: object }>) => Promise<string>;
-  read: (options?: Readonly<{ cursor?: string | null; coins?: boolean; account?: string }>) => Promise<SocialSignals>;
+  read: (options?: Readonly<{ cursor?: string | null; coins?: boolean; account?: string; list?: SignalList }>) => Promise<SocialSignals>;
   bell: (options?: Readonly<{ coins?: boolean }>) => Promise<SocialNotificationUnreadNewest>;
   /** Marks everything the page showed read; answers the count left. */
   readAll: (through: string) => Promise<number>;
@@ -118,10 +118,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       },
       notify: ({ kind, key, launch = null, presale = null, actor, ago, data = {} }) =>
         insert([kind, key, launch, presale, actor?.id ?? null, null, NOW - ago, { ...data, ...(actor && { wallet: actor.wallet }) }]),
-      read: async ({ cursor = null, coins = true, account = KAI } = {}) => {
+      read: async ({ cursor = null, coins = true, account = KAI, list } = {}) => {
         [signedIn, coinsShown] = [account, coins];
-        const query = cursor === null ? "" : `?cursor=${cursor}`;
-        const page = await answer<SocialSignals>(await routes.signals.GET(new Request(`${ORIGIN}/api/social/me/signals${query}`, { headers }), testClient()));
+        const query = new URLSearchParams({ ...(cursor !== null && { cursor }), ...(list && { list }) });
+        const page = await answer<SocialSignals>(await routes.signals.GET(new Request(`${ORIGIN}/api/social/me/signals?${query}`, { headers }), testClient()));
         assert.deepEqual(validator.validate("signals-response", page).errors, []);
         return page;
       },
@@ -312,6 +312,34 @@ test("an older page starts at the next event, however long ago, the last one say
     assert.deepEqual([older.trades.map((row) => row.usd), older.from_ms], [["7"], NOW - 40 * DAY]);
     const last = await read({ cursor: older.next_cursor });
     assert.deepEqual([last.payouts.length, last.next_cursor], [60, null]);
+  }));
+
+test("read on for one list, a page starts at its next row, and says whether another one is left", { skip }, () =>
+  withFixture(async ({ trade, notify, read }) => {
+    await trade({ who: MIRA, usd: "9", ago: HOUR });
+    await notify({ kind: "fill", key: "near:x", launch: COIN.launch, ago: 2 * HOUR, data: { progress: 90 } });
+    await trade({ who: MIRA, side: "sell", usd: "5", ago: 10 * DAY });
+    // The first page has this coin's bonding already.
+    await notify({ kind: "follow", key: "launch:x", launch: COIN.launch, actor: MIRA, ago: 12 * DAY, data: { action: "launch" } });
+    // Under a dollar: no row, so nothing to read on for.
+    await trade({ who: MIRA, side: "sell", usd: "0.40", ago: 20 * DAY });
+    await notify({ kind: "referral_paid", key: "referral_paid:2026-10", ago: 30 * DAY, data: { month: "2026-10" } });
+    await notify({ kind: "fill", key: "near:y", launch: OTHER.launch, ago: 35 * DAY, data: { progress: 80 } });
+    await trade({ who: MIRA, side: "sell", usd: null, ago: 45 * DAY });
+    const { next_cursor: cursor } = await read();
+    const sold = await read({ cursor, list: "sell" });
+    assert.deepEqual([sold.trades.map((row) => [row.side, row.usd]), sold.next_cursor === null], [[["sell", "5"]], false]);
+    const first = await read({ cursor: sold.next_cursor, list: "sell" });
+    assert.deepEqual([first.trades.map((row) => [row.side, row.usd]), first.next_cursor], [[["sell", null]], null]);
+    const bonding = await read({ cursor, list: "bonding" });
+    assert.deepEqual([bonding.bonding.map(({ note }) => note.coin?.symbol), bonding.next_cursor], [["SABL"], null]);
+    const paid = await read({ cursor, list: "payout" });
+    assert.deepEqual([paid.payouts.length, paid.next_cursor], [1, null]);
+    for (const list of ["buy", "presale", "move"] as const) {
+      const none = await read({ cursor, list });
+      assert.deepEqual([none.from_ms, none.next_cursor, none.trades], [null, null, []], `no older ${list}`);
+    }
+    await assert.rejects(read({ cursor, list: "sold" as SignalList }), /invalid_parameter/, "a list the page does not have");
   }));
 
 test("bonding and presales show their state now, and everything else stands alone", { skip }, () =>
