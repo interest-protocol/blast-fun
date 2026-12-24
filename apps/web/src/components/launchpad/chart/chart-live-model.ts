@@ -103,7 +103,8 @@ function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: 
     low: comparePrices(trade.price, base.low) < 0 ? trade.price : base.low,
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
-    volumeUsd: sumUsd(base.volumeUsd, trade.volumeUsd),
+    // A candle that began without dollars stays without: a part of them would draw its price too low.
+    volumeUsd: active?.volumeUsd === null ? null : sumUsd(base.volumeUsd, trade.volumeUsd),
     buys: base.buys + (trade.side === "buy" ? 1 : 0),
     sells: base.sells + (trade.side === "sell" ? 1 : 0),
     trades: base.trades + 1,

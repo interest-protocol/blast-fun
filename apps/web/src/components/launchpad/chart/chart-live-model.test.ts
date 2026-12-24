@@ -40,7 +40,8 @@ test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate 
   const frame = parseChartFrame(wire(), POOL, expected, null);
   assert.equal(frame.cursor, "11:1:0:2");
   assert.equal(frame.type === "trade" && frame.trade.cursor, "11:1:0:0");
-  const first = applyChartFrame(page(), frame, request);
+  const priced = { ...page(), candles: page().candles.map((held) => ({ ...held, volumeUsd: "0" })) };
+  const first = applyChartFrame(priced, frame, request);
   assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "0.000000000000000001", buys: 2, sells: 0, trades: 2 });
   const raw = wire(12, NOW + 200, "0.000000000000000000000000000000000001");
   raw.trade.side = "sell";
@@ -49,6 +50,7 @@ test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate 
   assert.equal(next.candles[0].low, raw.trade.price);
   assert.equal(next.candles[0].sells, 1);
   assert.equal(page().candles[0].volumeQuote, 7n, "the durable baseline is immutable");
+  assert.equal(applyChartFrame(page(), frame, request).candles[0].volumeUsd, null, "dollars of a part of the trades are no volume");
 });
 
 test("a new second opens at the previous close across gaps and never fills empty seconds", () => {
