@@ -19,8 +19,8 @@ export type CostBasisRow = Readonly<{
   pnl_cost_unknown?: boolean;
   /** A presale claim whose coins all went into a vesting schedule for the wallet. It gets them later, as they unlock. */
   vested?: boolean;
-  /** A transfer in that a wallet sent, by the receipt: a gift or its own coins back, never coins that unlocked. */
-  from_wallet?: boolean;
+  /** A transfer in that such a schedule paid, by its own event. Anything else a contract pays out is no unlock. */
+  unlocked?: boolean;
   /**
    * The position the row belongs to, and the book's key: the coin on this
    * ledger (a presale row takes the coin that sale delivers), the launch's
@@ -223,7 +223,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
     if (usd === null) state.unknown = true;
     else state.basis += usd;
   };
-  /** Acquires what a contract paid out of the locked atoms, and returns what is left of it. */
+  /** Acquires what the schedule paid out of the locked atoms, and returns what no claim explains. */
   const unlock = (state: MutableCoin, atoms: bigint): bigint => {
     const { locked } = state;
     const unlocked = least(atoms, locked.atoms);
@@ -341,7 +341,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       case "pnl_unordered_balance": {
         const state = coin(row.asset_id);
         const moved = BigInt(row.coin_amount!);
-        const atoms = row.kind === "pnl_transfer_in" && !row.from_wallet ? unlock(state, moved) : moved;
+        const atoms = row.unlocked ? unlock(state, moved) : moved;
         const bought = state.tracked;
         if (row.kind === "pnl_transfer_in") bringBack(state, atoms);
         else if (row.kind === "pnl_transfer_out") sendAway(state, atoms);

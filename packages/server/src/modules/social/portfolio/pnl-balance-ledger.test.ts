@@ -140,19 +140,24 @@ test("a vested claim's coins are acquired at its price as they unlock, and nothi
   };
   const held = { tracked: 100n, basis: usd(200n), purchased: usd(200n), received: 0n, locked: 1_000n, realised: 0n, unknown: false, seen: "buy" };
   assert.deepEqual(state([vested], []), held);
-  // A gift of the same coin is no unlock, whatever its size.
+  // Coins without a schedule's own event are no unlock: a wallet sent them, or another contract paid them out.
   const gift = { ...change("15", 1_000n, 0n, false), counterparty: OTHER };
   assert.deepEqual(state([vested], [gift]), { ...held, received: 1_000n });
-  const unlock = change("20", 400n, 0n, false);
+  assert.deepEqual(state([vested], [change("15", 1_000n, 0n, false)]), { ...held, received: 1_000n });
+  const paid = { ...change("20", 0n, 0n, false), unlocked: "400" };
+  const unlock = [change("20", 400n, 0n, false), paid];
   const unlocked = { ...held, tracked: 500n, basis: usd(600n), purchased: usd(600n), locked: 600n, seen: "buy,buy" };
-  assert.deepEqual(state([vested], [unlock]), unlocked);
-  assert.deepEqual(state([vested], [gift, unlock]), { ...unlocked, received: 1_000n });
+  assert.deepEqual(state([vested], unlock), unlocked);
+  assert.deepEqual(state([vested], [gift, ...unlock]), { ...unlocked, received: 1_000n });
+  assert.deepEqual(state([vested], [change("20", 450n, 0n, false), paid]), { ...unlocked, received: 50n });
   const sell = row("trade_sell", "30", 500n, { usd_value: "9.00", signed_trade: true });
-  assert.deepEqual(state([vested, sell], [unlock, change("30", 0n, 500n)]),
-    { ...unlocked, tracked: 0n, basis: 0n, realised: usd(300n), seen: "buy,buy,sale" });
+  const allSold = { ...unlocked, tracked: 0n, basis: 0n, realised: usd(300n), seen: "buy,buy,sale" };
+  assert.deepEqual(state([vested, sell], [...unlock, change("30", 0n, 500n)]), allSold);
+  // Unlocked and sold in one transaction: the balance change is the difference.
+  assert.deepEqual(state([vested, { ...sell, checkpoint: "20" }], [change("20", 0n, 100n), paid]), allSold);
   // A movement nobody can read makes what the wallet holds unknown, not what it has locked.
-  const sold = state([vested], [change("12", 0n, 100n), unlock]);
+  const sold = state([vested], [change("12", 0n, 100n), ...unlock]);
   assert.deepEqual([sold.tracked, sold.basis, sold.locked, sold.unknown], [400n, usd(400n), 600n, false]);
   // Without the schedule nothing says where the claimed coins went.
-  assert.equal(state([{ ...vested, vested: false }], [unlock]).unknown, true);
+  assert.equal(state([{ ...vested, vested: false }], unlock).unknown, true);
 });

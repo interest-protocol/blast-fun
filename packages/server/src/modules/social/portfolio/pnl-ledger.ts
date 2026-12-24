@@ -34,10 +34,22 @@ CROSS JOIN LATERAL (
       AND (NOT a.presale OR $3::bigint >= batch.cut)
   )
   SELECT asset_id, NULL::text AS owner, NULL::text AS checkpoint, NULL::text AS tx_slot,
-    NULL::text AS timestamp_ms, NULL::text AS received, NULL::text AS sent, NULL::text AS counterparty, false AS custody_ambiguous
+    NULL::text AS timestamp_ms, NULL::text AS received, NULL::text AS sent, NULL::text AS counterparty, false AS custody_ambiguous,
+    NULL::text AS unlocked
   FROM covered_assets
   UNION ALL
-  SELECT b.asset_id, wallet.owner, b.checkpoint, b.tx_slot, b.timestamp_ms, b.received, b.sent, b.counterparty, b.custody_ambiguous
+  (
+    SELECT a.asset_id, v.beneficiary, e.checkpoint::text, e.tx_slot::text, e.timestamp_ms::text, '0', '0', NULL, false, e.payload->>'amount'
+    FROM chain_read_v1.vesting_schedules v
+    JOIN chain_read_v1.presales p USING (presale_id)
+    JOIN covered_assets a ON a.coin_type = p.sale_token
+    JOIN chain_read_v1.utility_vesting_events e USING (schedule_id)
+    WHERE v.beneficiary = ANY(batch.wallets) AND v.share = 'participant' AND e.kind IN ('claimed', 'canceled')
+      AND e.checkpoint BETWEEN a.first_checkpoint AND batch.cut
+    LIMIT $4
+  )
+  UNION ALL
+  SELECT b.asset_id, wallet.owner, b.checkpoint, b.tx_slot, b.timestamp_ms, b.received, b.sent, b.counterparty, b.custody_ambiguous, NULL
   FROM unnest(batch.wallets) AS wallet(owner)
   CROSS JOIN LATERAL (
     SELECT a.asset_id, d.checkpoint::text, d.tx_slot::text, d.timestamp_ms::text, d.received::text, d.sent::text, d.counterparty, d.custody_ambiguous

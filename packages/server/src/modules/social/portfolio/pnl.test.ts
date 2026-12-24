@@ -153,7 +153,7 @@ test("an unknown total names its reason: the price, or what left the cost or the
     ["a sale of coins with a gap", [opening, row("trade_sell", "100", "150")], "0", ["opening"]],
     ["coins with a gap that left and came back", [opening, sent, returned], "100", ["opening"]],
     ["an opening commitment", [row("pnl_opening_commitment", "0", null), claim], "100", ["claim"]],
-    ["a claim without dollars, still partly locked", [row("presale_claim", "300", null, { vested: true }), returned], "100", ["claim"]],
+    ["a claim without dollars, still partly locked", [row("presale_claim", "300", null, { vested: true }), { ...returned, unlocked: true }], "100", ["claim"]],
     ["an opening commitment never claimed", [row("pnl_opening_commitment", "0", null), row("trade_buy", "100", null, { actor: "wallet-b" })], "100", ["trade"]],
     ["a balance change without an order", [bought, row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
     ["coins back after such a change", [bought, row("pnl_unordered_balance", "0", null), returned], "100", ["movement"]],
@@ -389,7 +389,7 @@ test("a trade's spend counts a vested claim only as its coins unlock", () => {
   const locked = [row("trade_buy", "100", "100"), row("presale_commit", "0", "900", { quote_amount: "900" }),
     row("presale_claim", "300", null, { quote_refund: "0", vested: true }), row("trade_sell", "100", "150")];
   assert.deepEqual(closed(locked), ["100.00", "50.00"]);
-  assert.deepEqual(closed([...locked, row("pnl_transfer_in", "100", null), row("trade_sell", "100", "380")]), ["300.00", "80.00"]);
+  assert.deepEqual(closed([...locked, row("pnl_transfer_in", "100", null, { unlocked: true }), row("trade_sell", "100", "380")]), ["300.00", "80.00"]);
 });
 
 test("a claim that is still locked is no trade yet", () => {
@@ -398,7 +398,7 @@ test("a claim that is still locked is no trade yet", () => {
     lifetimePnl({ rows: [...rows, ...more], truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);
   const locked = read([], "0");
   assert.deepEqual([locked.assets, locked.history_complete], [[], true]);
-  const unlocked = read([row("pnl_transfer_in", "150", null)], "150").assets[0];
+  const unlocked = read([row("pnl_transfer_in", "150", null, { unlocked: true })], "150").assets[0];
   assert.deepEqual([unlocked?.basis_usd, unlocked?.realized_usd], ["5.00", "0.00"]);
 });
 

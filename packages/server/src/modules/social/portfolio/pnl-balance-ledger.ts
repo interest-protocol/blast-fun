@@ -21,6 +21,8 @@ export type PnlBalanceChange = Readonly<{
   sent: string;
   counterparty: string | null;
   custody_ambiguous: boolean;
+  /** Only on a row that is no balance change: what the wallet's sale schedule paid it in this transaction. */
+  unlocked?: string | null;
 }>;
 
 type Movement = {
@@ -29,9 +31,9 @@ type Movement = {
   txSlot: string;
   activity: PnlActivity[];
   received: bigint;
-  /** The part of `received` that a wallet sent. */
-  given: bigint;
   sent: bigint;
+  /** What the wallet's sale schedule paid it, whether it kept the coins or not. */
+  unlocked: bigint;
   ambiguous: boolean;
 };
 
@@ -46,13 +48,14 @@ function custodyRow({ assetId, timestamp_ms }: Movement, kind: CostBasisRow["kin
   };
 }
 
-/** Coins that came with no trade: what a wallet sent, and what a contract paid out. */
-function transfersIn(movement: Movement, atoms: bigint): readonly CostBasisRow[] {
-  const given = atoms < movement.given ? atoms : movement.given;
-  return [
-    ...(given > 0n ? [{ ...custodyRow(movement, "pnl_transfer_in", given), from_wallet: true }] : []),
-    ...(atoms > given ? [custodyRow(movement, "pnl_transfer_in", atoms - given)] : []),
-  ];
+/** Unlocked coins come before the rest of their transaction, which can have sold them. Its balance change is then the rest's. */
+function takeUnlocked(movement: Movement): readonly CostBasisRow[] {
+  const { unlocked, received, sent } = movement;
+  if (unlocked === 0n) return [];
+  const rest = received - unlocked;
+  movement.received = rest > 0n ? rest : 0n;
+  movement.sent = rest > 0n ? sent : sent - rest;
+  return [{ ...custodyRow(movement, "pnl_transfer_in", unlocked), unlocked: true }];
 }
 
 function executionBalance(rows: readonly PnlActivity[]) {
@@ -135,7 +138,7 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
   }
   // A leftover larger than a fee may have been sold for something the rows do not say.
   if (trades.length < swaps.length) return null;
-  return [...complete, ...(rest > 0n ? transfersIn(movement, rest) : [custodyRow(movement, "pnl_transfer_out", -rest)])];
+  return [...complete, rest > 0n ? custodyRow(movement, "pnl_transfer_in", rest) : custodyRow(movement, "pnl_transfer_out", -rest)];
 }
 
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
@@ -155,7 +158,7 @@ function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint
     return;
   }
   result.push(...rows);
-  if (inbound > 0n) result.push(...transfersIn(movement, inbound));
+  if (inbound > 0n) result.push(custodyRow(movement, "pnl_transfer_in", inbound));
   if (outbound > 0n) result.push(custodyRow(movement, "pnl_transfer_out", outbound));
 }
 
@@ -171,7 +174,7 @@ export function mergePnlBalances(
     const key = `${checkpoint}:${txSlot}:${assetId}`;
     const current = movements.get(key);
     if (current) return current;
-    const created = { assetId, checkpoint, txSlot, timestamp_ms, activity: [], received: 0n, given: 0n, sent: 0n, ambiguous: false };
+    const created = { assetId, checkpoint, txSlot, timestamp_ms, activity: [], received: 0n, sent: 0n, unlocked: 0n, ambiguous: false };
     movements.set(key, created);
     return created;
   }
@@ -183,8 +186,8 @@ export function mergePnlBalances(
     if (change.counterparty !== null && wallets.has(change.counterparty)) continue;
     const movement = transaction(change.asset_id, change.checkpoint, change.tx_slot, change.timestamp_ms);
     movement.received += BigInt(change.received);
-    if (change.counterparty !== null) movement.given += BigInt(change.received);
     movement.sent += BigInt(change.sent);
+    movement.unlocked += BigInt(change.unlocked ?? "0");
     movement.ambiguous ||= change.custody_ambiguous === true;
   }
 
@@ -193,17 +196,18 @@ export function mergePnlBalances(
     compareInteger(a.checkpoint, b.checkpoint) || compareInteger(a.txSlot, b.txSlot));
   const result: CostBasisRow[] = [];
   for (const movement of ordered) {
-    const { assetId, received, sent } = movement;
+    const { assetId, unlocked } = movement;
     // The coins of a vested claim never reached the wallet, so its balance says nothing about them.
     result.push(...movement.activity.filter((row) => row.vested));
     movement.activity = movement.activity.filter((row) => !row.vested);
+    result.push(...takeUnlocked(movement));
     if (uncoveredAssets.has(assetId)) {
       result.push(...movement.activity);
       continue;
     }
     const { opening, bought, sold } = executionBalance(movement.activity);
-    const held = (balances.get(assetId) ?? 0n) + opening;
-    const after = held + received - sent;
+    const held = (balances.get(assetId) ?? 0n) + unlocked + opening;
+    const after = held + movement.received - movement.sent;
     if (after < 0n) {
       uncoveredAssets.add(assetId);
       result.push(...movement.activity);
