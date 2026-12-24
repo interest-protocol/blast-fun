@@ -634,10 +634,18 @@ test("a vested claim keeps its cost: the coins that unlocked carry their share o
       share: "participant", schedule_id: hex("7e5702"), presale_id: ONLY_CLAIM, beneficiary: W.nova, total: "1000000000000000",
       claimed: "400000000000000", start_ms: NOW - DAY, cliff_ms: "0", end_ms: String(NOW + DAY),
     }] });
+    // The vesting reader is at the wallet's checkpoint and has no event of the schedule, as when it started after it.
+    await admin.query(`INSERT INTO watermarks
+      SELECT (jsonb_populate_record(w, '{"pipeline":"vesting"}')).* FROM watermarks w WHERE pipeline = 'presale'`);
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)), UNKNOWN_BASIS, "an unread schedule makes no gift");
     // The schedule's own event says these are its coins.
     await admin.query(`INSERT INTO blast_infra_fixture.utility_vesting_events
-      SELECT checkpoint, tx_slot, 0, $2, 'claimed', timestamp_ms, digest, jsonb_build_object('beneficiary', owner, 'amount', received::text)
-      FROM blast_infra_fixture.pnl_receipt_movements WHERE coin_type=$1`, [coinOf(ONLY_CLAIM), hex("7e5702")]);
+      SELECT checkpoint - 1000 * (kind = 'created')::int, tx_slot, 0, $2, kind, timestamp_ms, digest, jsonb_build_object('beneficiary', owner, 'amount', received::text)
+      FROM blast_infra_fixture.pnl_receipt_movements CROSS JOIN unnest(ARRAY['created', 'claimed']) AS kind WHERE coin_type=$1`, [coinOf(ONLY_CLAIM), hex("7e5702")]);
+    await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 98999 WHERE pipeline = 'vesting'");
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)), UNKNOWN_BASIS, "the reader has not reached the coins that arrived");
+    // It has now, and is still behind the wallet's own checkpoint: the figure stays.
+    await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 99000 WHERE pipeline = 'vesting'");
     // 400,000 at $0.0042 = $1,680 over 40% of $999.80.
     assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)),
       { basis_usd: "399.92", basis_complete: true, pnl_usd: "1280.08", pnl_multiple: "4.2008" });

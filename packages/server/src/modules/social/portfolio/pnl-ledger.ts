@@ -27,11 +27,24 @@ FROM jsonb_to_recordset($1::jsonb) AS batch(owner_key text, assets jsonb, wallet
 CROSS JOIN LATERAL (
   WITH assets AS (
     SELECT * FROM jsonb_to_recordset(batch.assets) AS a(asset_id text, coin_type text, presale boolean, first_activity bigint)
+  ), unread_unlocks AS MATERIALIZED (
+    -- Sale coins the wallet received that the vesting reader has not reached, or whose schedule it never saw: an
+    -- unlock among them would pass for a gift. A reader a few checkpoints behind the receipts hides nothing.
+    SELECT p.sale_token AS coin_type
+    FROM chain_read_v1.vesting_schedules v JOIN chain_read_v1.presales p USING (presale_id)
+    WHERE v.beneficiary = ANY(batch.wallets) AND v.share = 'participant' AND NOT EXISTS (
+      SELECT FROM chain_read_v1.projection_coverage r
+      JOIN chain_read_v1.utility_vesting_events e ON e.schedule_id = v.schedule_id AND e.kind = 'created'
+      WHERE r.pipeline = 'vesting' AND r.network = 'mainnet' AND r.checkpoint IS NOT NULL AND NOT EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_movements d
+        WHERE d.owner = v.beneficiary AND d.coin_type = p.sale_token AND d.received > 0
+          AND d.checkpoint > r.checkpoint AND d.checkpoint <= batch.cut))
   ), covered_assets AS MATERIALIZED (
     SELECT a.asset_id, a.coin_type, greatest(c.first_checkpoint, $2::bigint) AS first_checkpoint
     FROM assets a JOIN chain_read_v1.blast_pnl_receipt_coverage c USING (coin_type)
     WHERE c.first_checkpoint <= greatest(a.first_activity, $2::bigint) AND c.through_checkpoint >= batch.cut
       AND (NOT a.presale OR $3::bigint >= batch.cut)
+      AND NOT EXISTS (SELECT FROM unread_unlocks u WHERE u.coin_type = a.coin_type)
   )
   SELECT asset_id, NULL::text AS owner, NULL::text AS checkpoint, NULL::text AS tx_slot,
     NULL::text AS timestamp_ms, NULL::text AS received, NULL::text AS sent, NULL::text AS counterparty, false AS custody_ambiguous,
