@@ -6,7 +6,7 @@
 // only from the completed event; only a completed `Bought` is a conversion.
 // These are client diagnostics, not outcomes: the conversion that counts is
 // the server-verified Buy outcome, which the rail reports at the same point
-// (`curveCompletionHandler`, `outcomes.ts`; docs/launchpad/trades.md).
+// (`curveCompletionHandler`, `outcomes.ts`).
 
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 

@@ -1,5 +1,5 @@
 // Spot Buy and Sell on a Live bonding curve, as adapters of the shared
-// transaction boundary (`docs/launchpad/transactions.md`). Each review reads
+// transaction boundary. Each review reads
 // the launch and balances fresh, previews with the SDK (`previewBuy`,
 // `previewSell`), and builds with the SDK (`LaunchpadTransactions.buy`,
 // `sell`); success needs the completed `Bought` or `Sold` event.

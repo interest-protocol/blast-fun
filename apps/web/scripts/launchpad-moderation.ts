@@ -2,8 +2,7 @@
 // record, or prints a post's audit. Authenticated like the Mission Control
 // operator procedure (MISSION_CONTROL_OPERATOR_ALLOWED_ID and
 // MISSION_CONTROL_OPERATOR_TOKEN_SHA256; BLAST_OPERATOR_ID and
-// BLAST_OPERATOR_TOKEN presented), against DATABASE_URL. See
-// docs/launchpad/social.md.
+// BLAST_OPERATOR_TOKEN presented), against DATABASE_URL.
 //
 //   npm run launchpad:moderate -- hide <recordId> <reason>
 //   npm run launchpad:moderate -- restore <recordId> <reason>

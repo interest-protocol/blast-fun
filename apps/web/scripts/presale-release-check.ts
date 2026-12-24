@@ -1,7 +1,7 @@
 // The presale release gate (T-008): `npm run presale:release-check -- --sdk
 // <SDK worktree> --contracts <contracts worktree> [--manifest <identity.json>]`.
 // The identity is the manifest file, or PRESALE_DEPLOYMENT_MANIFEST. Exit 0
-// passes; 1 blocks the release; 2 is a usage error. See docs/presale/foundation.md.
+// passes; 1 blocks the release; 2 is a usage error.
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";

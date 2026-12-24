@@ -1,7 +1,7 @@
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { safeErrorCode } from "#web/lib/errors.ts";
 // Spot Buy and Sell on a migrated launch's recorded venue pool, as adapters of
-// the shared transaction boundary (`docs/launchpad/transactions.md`). Each
+// the shared transaction boundary. Each
 // review reads the recorded route from chain records (`readVenueRoute`), the
 // venue's availability from the confirmed deployment, the signer's balances,
 // and a fresh exact-input quote; it builds with the SDK's venue builder, and

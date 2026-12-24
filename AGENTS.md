@@ -55,8 +55,8 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
   limits, and cache and coalesce shared reads. Configure concurrency limits
   through the environment. In the PR, report added browser and origin requests
   per second and state how each limit was measured or mark it as unmeasured.
-- **Product.** For launch creation, discovery, ranking, creator identity or
-  post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
+- **Product.** Trending's paid spots follow their own rules: read
+  [promoted coins](docs/social/promoted-coins.md) before changing them.
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
   New and substantially changed screens must pass the Blast UI skill's
@@ -64,12 +64,14 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
   using real app components and data before release.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
-  the local target and result in the PR. The `public` schema -- accounts,
-  follows, notifications, presale allowlists and the Season Zero cards -- has no
-  replay path and is backed up nightly to R2 by
-  [the db-backup job](apps/db-backup/README.md). Read it before a restore, and
-  before changing what that schema holds: the job's size floor and its three
-  named tables are tied to the current shape.
+  the local target and result in the PR. The `public` schema has no replay path:
+  accounts, follows, notifications, presale allowlists and the Season Zero cards
+  live only there and in the nightly backup. Read [the backup guide](apps/db-backup/README.md)
+  before a restore or a change to what that schema holds.
+- **Docs.** The code is the docs. Write a page only for what code cannot say: an
+  owner's ruling and its reason, a recovery step, a danger to money or data. Put
+  a reason that belongs to one place in a comment there. When a change makes a
+  page wrong, fix or delete the page in the same PR.
 
 Target `dev` for anything a trader can see, and `main` only for work that cannot
 change the UI: backend API routes that add rather than alter, blast-infra, and docs.
@@ -80,79 +82,21 @@ an additive route on `main` already serves dev. Use the
 
 ## PR reviews
 
-Run affected tests and verify user-facing changes visually on desktop and
-mobile. Iterate until the behavior holds. When the change is
-stable, get one independent review from the other company's strongest model:
-in Claude Code, run Astra through Codex; in Codex, run the latest Opus through Claude. Fix findings, rerun affected checks and
-record evidence on the PR. Respect explicit holds, resolve existing review
-threads and merge the tested head once its required checks pass.
+1. Run the affected tests and check visible changes on desktop and a phone-sized screen.
+2. Get one independent review of the finished diff from the other company's strongest
+   model: Astra through Codex when you work in Claude Code, the latest Opus through
+   Claude when you work in Codex. Give it the diff, not your conclusions, and confirm
+   which model answered. If it cannot run, report the review as pending and ask Jose.
+   Use Fable only with Jose's approval for the task. If you are the reviewer, answer
+   directly and start no other review.
+3. Fix findings, rerun the affected checks, and merge the tested head once it is
+   authorized and green. Respect holds and resolve open threads. After the merge, verify
+   the merged tree.
 
-Keep large releases draft through integration and visual testing. Explain
-the scope in the PR. Use `deep-review` for large releases and `major-infra` for
-major infrastructure. These labels mark required reviews, never optional
-ones. Check **Deep review** and the merge queue before merging.
-
-## Blast PR reviews
-
-Use this policy across Blast repositories, branches and worktrees. It replaces
-older Blast instructions about when to request CodeRabbit. Fetch the target
-branch and read its AGENTS.md. Preserve tests, required checks, independent
-reviews and holds.
-Test first and verify visible changes in the browser. Then get one independent
-local review of the finished change from the other company's strongest model:
-in Claude Code, run Astra through the Codex CLI; in Codex, run the latest Opus (5.6
-today) through the Claude CLI. A different model catches what yours misses, so never use your own
-company's model instead. Give it the diff, not your conclusions, and confirm which
-model answered. If you are that reviewer, answer directly and start no other
-review. Fix findings, rerun affected checks and merge only when authorized
-and green. If that model cannot run, report the review as pending and ask Jose.
-Never invoke Fable without explicit user approval for this task.
-
-CodeRabbit is a second reviewer for complex code, on top of the local review:
-
-- **Required** before merging a large release or release-scale integration
-  (including large dev-to-main merges), or a major infrastructure change
-  such as replacing ingestion, rewriting settlement across services or migrating
-  live state with broad rollback risk. Keep any stricter required gate.
-- **Ask once when the code is complex**: trading behavior, wallet access, signing
-  or transaction execution, smart contracts, concurrency, migrations, and
-  significant backend or database behavior. Judge the behavior, not the size of
-  the diff.
-- **Skip** simple code: cosmetic UI, copy, docs, routine fixes and other low-risk work.
-  Never book a slot or wait for the bot on these PRs.
-
-Keep PRs draft during iteration. Where automatic review is enabled, include
-`@coderabbitai ignore` in the description from creation through merge to
-suppress automatic runs. Use manual requests only.
-
-**Shared budget.** Aim for 45–50 review events per rolling seven days across
-all repos using the same developer seat. Check [Review Usage](https://app.coderabbit.ai/dashboard/review-capacity)
-before requesting. Use the rolling count under Refill rate and recent events,
-including repeats. Reserve the last five for required reviews. At 45 or more,
-or if usage is unknown, defer optional requests and proceed with the local review
-and normal checks. Required gates still apply above target. Never enable or accept
-paid overages. Above 300 selected files after filters, split required changes
-and skip optional requests.
-
-**One owner per PR.** Only the chat that opened the PR or its explicitly
-designated successor may request review. Record a unique owner and any handoff
-in the PR description before requesting. If ownership is unclear, stop requests. Before each
-request, finish testing and the local review's fixes, freeze pushes, then re-read the live
-head SHA, PR comments, reviews, threads and checks. Reuse automatic, pending
-or completed work. If a request may already have landed, reconcile it first.
-
-Request `@coderabbitai full review` once on a stable, ready head only if
-unreviewed. Record the SHA and request link in the PR. Never repeat a pending
-or completed request, retry on a timer, or request again just because CI ran,
-the branch rebased or a new commit landed. Batch findings into one push and
-retest. For optional reviews, verify the fixes and stop. For a required
-gate, request one follow-up only if the final SHA changed and still needs
-review. If another round is needed, hold that PR and escalate before spending
-more. For an explicitly rate-limited request that never ran, only the owner
-may retry a required review once after the stated wait and a fresh status
-check. If still blocked, hold and escalate.
-
-Resolve findings and check the latest result per job. Required reviews need
-a substantive CodeRabbit review on the final SHA. A skip, green check alone,
-thread reply or outstanding change request cannot clear the gate. While
-blocked, hold only that PR and continue unrelated work.
+CodeRabbit reviews only when asked. It is required for large releases (label
+`deep-review`) and major infrastructure (`major-infra`). Ask once for complex code, such
+as trading, wallets, signing, contracts, concurrency, migrations and significant backend
+or database behavior. Skip it for everything simple. Before asking, read the full
+policy, `documents/workspace/pr-reviews.md` in the private blast-home workspace. If you
+cannot open it, do not ask: report that review as pending. Only the chat that owns the
+PR asks, never twice for the same work, and nobody accepts paid overages.

@@ -1,7 +1,6 @@
 /**
  * The direct browser socket: `wss://<live host>/v1/socket` on the hints process. Each message is
- * one SSE event block from the market relay. Wire protocol, close codes and operator settings:
- * docs/architecture/live-data-delivery.md.
+ * one SSE event block from the market relay.
  *
  * It is the only unsigned route on the hints service that does work, so it must not become a free
  * fan-out, an amplifier or a way to starve other tabs. It carries only public market data the pages
