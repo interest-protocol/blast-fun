@@ -1023,7 +1023,7 @@ test("another device can find what a draft already signed, only when it asks and
       creator: KAI.wallet,
       publish_coin: { digest: DIGEST, package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id },
     });
-    await admin.query("UPDATE social_launch_drafts SET published_launch_id=$2 WHERE draft_id=$1", [id, OBJECT("9a")]);
+    await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = now() WHERE draft_id = $1", [id, COIN, OBJECT("9a")]);
     assert.equal(await progress(), undefined);
   }));
 
