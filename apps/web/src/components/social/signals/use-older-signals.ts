@@ -45,8 +45,8 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
     return () => controller.abort();
   }, [kind]);
 
-  /** Older weeks until one has a row the reader asked for: the next one, but for a person or a search. False says a read failed. */
-  async function more(wanted: (item: SignalItem) => boolean): Promise<boolean> {
+  /** Older weeks until one adds a row the reader asked for: the next one, but for a person or a search. False says a read failed. */
+  async function more(adds: (item: SignalItem) => boolean): Promise<boolean> {
     const signal = opened.current;
     for (let week = 0; week < WEEKS_KEPT; week++) {
       const read = await (data || week ? fetchNextPage({ cancelRefetch: false }) : refetch());
@@ -55,8 +55,9 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
         toast(diagnosticMessage("Older signals couldn’t load. Try again.", apiResultOfError(read.error)));
         return false;
       }
-      const last = read.data?.pages.at(-1);
-      if (!last || !read.hasNextPage || signalItems(last).some(wanted)) break;
+      const pages = read.data?.pages ?? [];
+      const last = pages.at(-1);
+      if (!last || !read.hasNextPage || signalItems(last, pages.length).some(adds)) break;
     }
     return true;
   }

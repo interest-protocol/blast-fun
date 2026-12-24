@@ -382,6 +382,26 @@ test("under a person a press reads on to their next row, or takes the button awa
   assert.equal(page.rows("Buys").length, 2);
 });
 
+test("a coin stands once: a press reads past an older week that only repeats it", async (t) => {
+  const reached = (coin: typeof COINS.PUFF, percent: number, days: number): SocialSignals["bonding"][number] =>
+    ({ note: note(percent, { kind: "fill", title: `${coin.symbol} reached ${percent}% of its bonding target`, coin, occurred_at_ms: NOW - days * 24 * HOUR }), new: false, curve: null });
+  const page = await open(t, {
+    "": { ...FIRST, next_cursor: "w1", bonding: [reached(COINS.PUFF, 90, 1)] },
+    w1: { ...EMPTY, next_cursor: "w2", bonding: [reached(COINS.PUFF, 70, 10), reached(COINS.NOVA, 60, 10)] },
+    w2: { ...EMPTY, next_cursor: "w3", bonding: [reached(COINS.PUFF, 50, 20)] },
+    w3: { ...EMPTY, bonding: [reached(COINS.BRRR, 40, 30), reached(COINS.NOVA, 30, 30)] },
+  });
+  const [puff] = await page.shows("Bonding", 1);
+  await page.kind("Bonding");
+  const two = await page.shows("Bonding", 2);
+  assert.equal(two[0], puff, "as it is now, not as it was");
+  await page.press("Show more");
+  const three = await page.shows("Bonding", 3);
+  assert.deepEqual(three.slice(0, 2), two);
+  assert.match(three[2]!, /BRRR/);
+  assert.equal(more(page), false);
+});
+
 test("an older week that fails says so on its button, which reads it again", async (t) => {
   let up = false;
   const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: () => up ? Response.json(week(COINS.PUFF, "mira", 20, null)) : Response.json({ error: { code: "bad_request" } }, { status: 400 }) });

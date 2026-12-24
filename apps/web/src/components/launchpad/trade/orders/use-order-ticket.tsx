@@ -49,12 +49,12 @@ import {
   percentAway,
   spentCoinUsd,
   placedSub,
+  recipientBlock,
   spanText,
   swappedOrderAmount,
   swappedSpend,
   swapShortBlock,
   typedAmountBlock,
-  validRecipient,
   wholeNumber,
   type DcaDraft,
   type LimitDraft,
@@ -545,7 +545,7 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
 }
 
 /** Another wallet, in full: it is where the money goes. */
-const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient && validRecipient(recipient) ? [
+const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient !== undefined && recipientBlock(recipient) === null ? [
   { label: "All proceeds go to", value: recipient, tone: "warn", wide: true },
   { label: "Once sent", value: "Cannot be reversed", tone: "warn" },
 ] : []);

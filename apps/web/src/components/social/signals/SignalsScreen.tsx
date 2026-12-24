@@ -90,12 +90,15 @@ function picked({ choice, ...filters }: ReturnType<typeof useFilters>, first: Op
   // The person and the search first, then what waits: a row that only now has them is news too.
   const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
   const { rows, waiting } = steady(pick(first.items), pick(live));
-  const groups = signalGroups(uniqueItems([...rows, ...pick(older)]), { kind, limit, you: who || searching ? null : you });
+  // A coin or a sale stands once, as it is now: an older week can carry it again.
+  const all = uniqueItems([...rows, ...pick(older)]);
+  const groups = signalGroups(all, { kind, limit, you: who || searching ? null : you });
+  const adds = (item: SignalItem) => !all.some(({ key }) => key === item.key) && signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0);
   // While You loads its rows stand behind the skeleton, but for a search of the whole board.
   const loading = you === "loading" && !who && (kind === "you" || !searching);
   const onScreen = groups.flatMap(({ group, items }) => loading && group === "you" ? [] : items);
   const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
-  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, news: newRows(first.items, live, onScreen, who) };
+  return { ...filters, kind, people, person, who, adds, groups, waiting, unseen, news: newRows(first.items, live, onScreen, who) };
 }
 
 /** What the page opened with. Another wallet's money never stays on it. */
@@ -134,11 +137,11 @@ function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToD
   return { shown: hidden ? shown.map(maskedToDo) : shown, later: live.filter(({ key }) => !known.has(key)) };
 }
 
-/** What brings more of an opened group: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
-function nextRows(here: boolean, { hasMore, more, opening, reading }: ReturnType<typeof useOlderSignals>, wanted: (item: SignalItem) => boolean, grow: () => void): SignalsViewProps["older"] {
+/** What brings more of an opened group: rows the page already has, else older weeks until one adds a row. Null when that was all. */
+function nextRows(here: boolean, { hasMore, more, opening, reading }: ReturnType<typeof useOlderSignals>, adds: (item: SignalItem) => boolean, grow: () => void): SignalsViewProps["older"] {
   if (here) return { more: grow, reading: "idle" };
   if (opening) return "opening";
-  return hasMore ? { more: () => { grow(); return more(wanted); }, reading } : null;
+  return hasMore ? { more: () => { grow(); return more(adds); }, reading } : null;
 }
 
 /** Everything worth a press now, and what of it the page opens with. */
@@ -309,7 +312,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const filters = useFilters(`signals:${accountId ?? ""}`);
   const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.still);
   const older = useOlderSignals({ accountId: accountId ?? "", kind: filters.choice.kind, cursor: pages.cursor, fresh: pages.fresh !== null, getAccessToken: viewer.getAccessToken ?? noToken });
-  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, news } = picked(filters, first, you, live, older.items);
+  const { kind, choose, search, limit, grow, people, person, who, adds, groups, waiting, unseen, news } = picked(filters, first, you, live, older.items);
   useSeenPage(accountId, pages.fresh, news, { whole, unseen });
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
@@ -335,7 +338,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       message={pages.message}
       mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
       now={now}
-      older={nextRows(groups.some(({ total }) => total > limit), older, item => signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0), grow)}
+      older={nextRows(groups.some(({ total }) => total > limit), older, adds, grow)}
       onKind={next => choose({ kind: next })}
       onPerson={next => choose({ person: next })}
       onRetry={account ? pages.retry : refresh}

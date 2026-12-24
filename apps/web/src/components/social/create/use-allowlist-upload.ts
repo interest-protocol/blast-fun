@@ -181,6 +181,12 @@ function allowlistServerErrors(error: Readonly<Record<string, unknown>>, parsed:
   }).toSorted((a, b) => a.line - b.line);
 }
 
+/** "invalid address", or "invalid address: 2 characters missing" when the server knows. */
+function serverAddressIssue(reason: string): Pick<AllowlistRowError, "field" | "reason" | "category"> | null {
+  const said = /^invalid address(?:: (.+))?$/.exec(reason);
+  return said && { field: "Address", category: "address", reason: said[1] ?? NOT_AN_ADDRESS };
+}
+
 function serverRowError(reason: string, entry: ParsedAllowlist["entries"][number], parsed: ParsedAllowlist): AllowlistRowError {
   const known: Readonly<Record<string, Pick<AllowlistRowError, "field" | "reason" | "category">>> = {
     "a row needs exactly a wallet and a cap": { field: "Row", category: "columns", reason: "Expected two columns: address,amount" },
@@ -191,10 +197,7 @@ function serverRowError(reason: string, entry: ParsedAllowlist["entries"][number
   };
   const firstRow = /^duplicate wallet \(first on row ([1-9][0-9]*)\)$/.exec(reason)?.[1];
   const original = firstRow ? parsed.entries[Number(firstRow) - 1] : null;
-  // "invalid address", or "invalid address: 2 characters missing" when the server knows.
-  const address = /^invalid address(?:: (.+))?$/.exec(reason);
-  const knownIssue = address ? { field: "Address" as const, category: "address" as const, reason: address[1] ?? NOT_AN_ADDRESS }
-    : Object.hasOwn(known, reason) ? known[reason] : null;
+  const knownIssue = serverAddressIssue(reason) ?? (Object.hasOwn(known, reason) ? known[reason] : null);
   const issue = firstRow ? { field: "Address" as const, category: "duplicate" as const, reason: original ? `Duplicate wallet; first on line ${original.line}` : "Duplicate wallet" }
     : knownIssue ?? { field: "Row" as const, category: "other" as const, reason: "Check this address and contribution limit" };
   const value = issue.field === "Address" ? entry.sourceAddress : issue.field === "Amount" ? entry.sourceAmount : `${entry.sourceAddress},${entry.sourceAmount}`;

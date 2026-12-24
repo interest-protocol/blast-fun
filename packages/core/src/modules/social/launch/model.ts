@@ -9,7 +9,7 @@ import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.t
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
-import { NOT_A_WALLET, wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -274,14 +274,10 @@ export function launchVenueTiers(rules: Pick<LaunchRules, "cetus_tiers" | "bluef
 }
 
 const SYMBOL = /^[A-Z][A-Z0-9_]*$/;
-/** Why the contract cannot pay this address: it takes a full one, never 0x0 (`errors::invalid_destination`). */
-function payoutProblem(address: string): string | null {
-  return /^0x0{64}$/i.test(address) ? NOT_A_WALLET : wholeSuiAddressProblem(address);
-}
-
+/** What is wrong with a wallet the contract pays: it takes a full address, never 0x0 (`errors::invalid_destination`). */
 function recipientWalletIssue(label: string, address: string): string | null {
   if (!address) return `Add ${label.trim() || "the recipient"}'s wallet`;
-  const problem = payoutProblem(address);
+  const problem = payeeProblem(address);
   return problem && `${label.trim() || "Recipient"}'s wallet: ${problem}`;
 }
 
@@ -345,7 +341,7 @@ export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
   }
   const input = draft.creator_fee_recipient.trim();
   if (!input) return { kind: "publishing_wallet" };
-  if (payoutProblem(input) === null) return { kind: "address", address: input.toLowerCase() };
+  if (payeeProblem(input) === null) return { kind: "address", address: input.toLowerCase() };
   if (/^@[a-z0-9_]{1,15}$/i.test(input)) return { kind: "x", handle: input.slice(1) };
   return { kind: "invalid" };
 }
@@ -365,7 +361,7 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
     else {
       const input = draft.creator_fee_recipient.trim();
-      add("fees", "creator_fee_recipient", input.startsWith("0x") ? payoutProblem(input)! : "Enter a full Sui address or an @handle");
+      add("fees", "creator_fee_recipient", input.startsWith("0x") ? payeeProblem(input)! : "Enter a full Sui address or an @handle");
     }
   }
   const feeTotal = launchFeeTotalBps(draft);

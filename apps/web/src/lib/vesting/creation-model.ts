@@ -9,7 +9,7 @@ import {
   parseVestingAmount,
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
-import { NOT_A_WALLET, wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { isValidSuiNSName } from "@mysten/sui/utils";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
@@ -213,9 +213,9 @@ function addressAction(field: keyof typeof ADDRESS_ACTIONS, address: string): [a
   return ["Use a 0x address or name.sui", false];
 }
 
-function addressMessage(address: string): string {
+function addressMessage(address: string, problem: string): string {
   if (!address || isValidSuiNSName(address)) return "Enter a full Sui address: 0x followed by 64 hexadecimal characters.";
-  return wholeSuiAddressProblem(address) ?? NOT_A_WALLET;
+  return problem;
 }
 
 export function createIntent(
@@ -226,15 +226,8 @@ export function createIntent(
   const addresses: (keyof typeof ADDRESS_ACTIONS)[] = input.cancelable ? ["beneficiary", "refund", "capRecipient"] : ["beneficiary"];
   for (const field of addresses) {
     const address = input[field].trim();
-    if (
-      !/^0x[\da-f]{64}$/i.test(address) ||
-      /^0x0{64}$/i.test(address)
-    )
-      throw new CreationFieldError(
-        field,
-        addressMessage(address),
-        ...addressAction(field, address),
-      );
+    const problem = payeeProblem(address);
+    if (problem) throw new CreationFieldError(field, addressMessage(address, problem), ...addressAction(field, address));
   }
   return createVestingSchema.parse({
     action: "create",

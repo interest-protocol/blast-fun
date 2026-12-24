@@ -1,5 +1,5 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
-import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -347,7 +347,7 @@ export function withdrawCheck(input: Readonly<{
   const atoms = parseAtoms(input.amountText, coin.decimals);
   const v = numIn(input.amountText);
   const address = input.to.trim();
-  const problem = wholeSuiAddressProblem(address);
+  const problem = payeeProblem(address);
   const ok = problem === null;
   const own = ok && input.own !== null && canonicalRecipient(address) === input.own;
   const error = own ? WITHDRAW_OWN_ADDRESS : address && problem;

@@ -243,7 +243,7 @@ test("a DCA to another wallet names it in full, and that it cannot be reversed",
   await press('[role="switch"][id$="-order-recipient-on"]');
   await type("amount", "100");
   await type("recipient", "0xabc");
-  assert.equal(text("[data-trade]"), "Enter a full Sui wallet address");
+  assert.equal(text("[data-trade]"), "61 characters missing");
   assert.equal(row("All proceeds go to"), null, "half an address is nowhere to send money");
   await type("recipient", address);
   assert.deepEqual([row("All proceeds go to"), row("Once sent")], [address, "Cannot be reversed"]);

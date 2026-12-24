@@ -24,8 +24,6 @@ export function isWholeSuiAddressInput(value: string): boolean {
 }
 
 export const NOT_AN_ADDRESS = "Not a Sui address";
-/** For a whole address that belongs to nobody, such as 0x0, where a wallet is asked for. */
-export const NOT_A_WALLET = "Not a wallet";
 
 /**
  * Why typed or pasted text is no whole Sui address, for the person who sent it; null when it is one. A wallet that
@@ -38,4 +36,9 @@ export function wholeSuiAddressProblem(value: string): string | null {
   if (missing === 0) return null;
   // Some tools drop a leading zero, and the last place to look for one lost character is the front.
   return missing === 1 ? "1 character missing. If it starts with 0, add the 0 after 0x" : `${missing} characters missing`;
+}
+
+/** The same for a field that pays a wallet: nobody has 0x0, so what is sent there is gone. */
+export function payeeProblem(value: string): string | null {
+  return /^0x0{64}$/i.test(value.trim()) ? "Not a wallet" : wholeSuiAddressProblem(value);
 }
