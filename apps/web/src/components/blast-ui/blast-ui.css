@@ -302,7 +302,7 @@ html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: 1rem; }
 }
 
 html:has(> body > [data-blast-ui]),
-html:has(> body > [data-blast-ui]) > body {
+html > body:has(> [data-blast-ui]) {
   min-width: 0;
   background: #f5f5f7;
   color-scheme: light;
@@ -313,7 +313,7 @@ html:has(> body > [data-blast-ui]) > body {
 
 @media (prefers-color-scheme: dark) {
   html:has(> body > [data-blast-ui]:not([data-theme="light"])),
-  html:has(> body > [data-blast-ui]:not([data-theme="light"])) > body {
+  html > body:has(> [data-blast-ui]:not([data-theme="light"])) {
     background: #0a0a0d;
     color-scheme: dark;
     scrollbar-color: #2e2e35 transparent;
@@ -321,7 +321,7 @@ html:has(> body > [data-blast-ui]) > body {
 }
 
 html:has(> body > [data-blast-ui][data-theme="dark"]),
-html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
+html > body:has(> [data-blast-ui][data-theme="dark"]) {
   background: #0a0a0d;
   color-scheme: dark;
   scrollbar-color: #2e2e35 transparent;
@@ -579,6 +579,22 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
     transition-property: opacity, color, background-color, border-color, box-shadow !important; transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- the bars at the page's foot, and the toasts above them (Toasts.module.css) ---------- */
+/* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
+@media (min-width: 761px) {
+  html:has([data-shell-dock]) { --dock-clear: 4rem; }
+  /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
+  html:has([data-coin-trade-dock], [id="coin-trade"] [data-trade-action]) { --dock-clear: 7.75rem; }
+}
+@media (max-width: 760px) {
+  /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
+  html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
+  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
+  /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
+  #main[data-covered] [data-second-bar] { visibility: hidden; }
 }
 
 /* ---------- native theme and layout transitions ---------- */
