@@ -37,7 +37,7 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     const job: SellJob = {
       owner, walletAddress: "signer", isCurrentViewer: () => true, id: drawer.nextId(), key: "coin",
       coin: { coin_type: "coin", symbol: "K", decimals: 0, icon_url: null }, amount: "20",
-      atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100,
+      atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {},
     };
     await route("profile");
     assert.equal(queue!.busy.has(key), true);

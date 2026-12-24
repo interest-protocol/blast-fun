@@ -21,6 +21,8 @@ import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { linkTip } from "#web/components/blast-ui/blocks/coin/link-tip.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
@@ -195,6 +197,29 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   await act(async () => tag.click());
   assert.deepEqual(copies, [page.coin.data.creator, page.coin.data.coinType]);
   assert.equal(tag.getAttribute("aria-label"), "Copied");
+});
+
+test("Copy link gives the coin's bought name to everybody while it is paid for, and its short link before, after and where names are off", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const page = coinScreenFixture();
+  assert.ok(page.coin.state === "available" && page.coin.data.coinType && page.curve.state === "available");
+  const key = page.coin.data.coinType;
+  const client = createTestQueryClient();
+  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; client.clear(); });
+  const own = (name: string, left: number) => client.setQueryData(["coin-name", key], { sale: null, offer: null, name: { name, coin_key: key, ends_at_ms: Date.now() + left } });
+  const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-actions] button[aria-label^="Copy link"]')!;
+  const site = linkTip("Copy link", SITE_ORIGIN) + "/coin/";
+  own("quark", 60_000);
+  const short = button().getAttribute("aria-label")!;
+  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "a site that hides names never copies one: its page would not open");
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  assert.equal(button().getAttribute("aria-label"), site + "quark");
+  own("quark", 0);
+  assert.equal(button().getAttribute("aria-label"), short, "an ended name");
+  client.removeQueries({ queryKey: ["coin-name"] });
+  assert.equal(button().getAttribute("aria-label"), short, "a name still being read");
+  assert.equal(button().hasAttribute("disabled"), false);
 });
 
 test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {

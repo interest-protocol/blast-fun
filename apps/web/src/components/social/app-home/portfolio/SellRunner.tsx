@@ -10,6 +10,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
@@ -36,6 +37,7 @@ export type SellJob = Readonly<{
   /** The balance read the sale was cut from (`Spent`). */
   from: string;
   readAt?: number;
+  show: TradeShow;
 }>;
 
 /**
@@ -43,7 +45,7 @@ export type SellJob = Readonly<{
  */
 export type SellOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;

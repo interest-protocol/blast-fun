@@ -14,9 +14,12 @@ export function presalePreviewUrl(sale: SocialPresaleSummary): string {
   return url.href;
 }
 
-export function presaleXIntent(sale: SocialPresaleSummary): string {
+/** A post on X with the sale's `link`. Its revision makes X read the preview again once the sale changed. */
+export function presaleXIntent(sale: SocialPresaleSummary, link: string): string {
+  const url = new URL(link);
+  url.searchParams.set("share", presaleShareRevision(sale));
   const intent = new URL("https://x.com/intent/post");
-  intent.searchParams.set("url", presalePreviewUrl(sale));
+  intent.searchParams.set("url", url.href);
   return intent.href;
 }
 
