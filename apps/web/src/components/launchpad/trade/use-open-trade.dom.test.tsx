@@ -38,14 +38,9 @@ async function lostBuy(t: TestContext) {
   });
   controllers.buy.edit({ ...controllers.buy.getState().input, amount: "10" });
   controllers.buy.submit({ confirmInWallet: true });
-  await reach(() => controllers.buy.getState().phase === "ambiguous");
+  await waitFor(() => controllers.buy.getState().phase === "ambiguous", "the lost answer");
   t.after(() => window.localStorage.clear());
   return { fixture, controllers };
-}
-
-async function reach(done: () => boolean) {
-  for (let turn = 0; turn < 500 && !done(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(done());
 }
 
 /** The page is loaded again a minute after the press: no form is on the trade. */
@@ -139,7 +134,7 @@ test("a buy that settles in its own form is not kept", async (t) => {
   assert.equal(Object.keys(window.localStorage).length, 1);
   fixture.state.confirmation = "checkpointed";
   controllers.buy.recheck();
-  await reach(() => controllers.buy.getState().phase === "succeeded");
+  await waitFor(() => controllers.buy.getState().phase === "succeeded", "the landed buy");
   assert.equal(Object.keys(window.localStorage).length, 0);
 });
 
@@ -164,8 +159,11 @@ test("a sponsor that refuses the signed trade, and an account that changes after
     });
     controllers.buy.edit({ ...controllers.buy.getState().input, amount: "5" });
     controllers.buy.submit({ confirmInWallet: true });
-    await reach(() => ["failed", "blocked"].includes(controllers.buy.getState().phase));
-    const state = controllers.buy.getState();
+    const state = await waitFor(() => {
+      const now = controllers.buy.getState();
+      assert.match(now.phase, /^(failed|blocked)$/);
+      return now;
+    }, "the refusal", 5_000);
     return "message" in state ? state.message : JSON.stringify(state);
   };
   const privy = { ...fixturePrivySigner(), accessToken: async () => "fixture-access-token" };
