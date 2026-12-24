@@ -17,6 +17,7 @@ import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-opti
 import { cetusPaused } from "#web/lib/cetus-paused.ts";
 
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { SmoothHeight, useStateReveal } from "#web/components/blast-ui/kit/form-motion.tsx";
 
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import { useEffect, useId, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
@@ -309,11 +310,12 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
 
 // ---------- Raise ----------
 
-function TimingHelp({ whenFilled, atTarget, atEnd }: Readonly<{ whenFilled: boolean; atTarget: ReactNode; atEnd: ReactNode }>) {
+/** What a choice says each way, in the room of the longer one: only one shows, and choosing moves nothing. */
+function EitherText({ on, yes, no }: Readonly<{ on: boolean; yes: ReactNode; no: ReactNode }>) {
   return (
-    <span className={cx("cr-timing-help")}>
-      <span aria-hidden={!whenFilled}>{atTarget}</span>
-      <span aria-hidden={whenFilled}>{atEnd}</span>
+    <span className={cx("cr-either")}>
+      <span aria-hidden={!on}>{yes}</span>
+      <span aria-hidden={on}>{no}</span>
     </span>
   );
 }
@@ -365,13 +367,13 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
       <div className={cx("cr-grid cr-grid-target")}>
         <CrField
           error={<CrErr message={form.shown("target")} path="target" />}
-          help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`${targetInDollars(form.state)}The sale closes when it reaches this.`} atEnd={`${targetInDollars(form.state)}${liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."}`} />}
+          help={<EitherText on={draft.launch_when_filled} yes={`${targetInDollars(form.state)}The sale closes when it reaches this.`} no={`${targetInDollars(form.state)}${liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."}`} />}
           htmlFor={`${ids}-target`}
           label="Target"
         >
           <Field className="cr-target" form={form} id={`${ids}-target`} label="Target" path="target" precision={presaleTargetDecimals(draft.quote_type)} size="lg" type="money" {...targetAffix(draft)} />
         </CrField>
-        <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`Closes at the target, or ${closes}.`} atEnd={`Closes ${closes}.`} />} label="Runs for">
+        <CrField help={<EitherText on={draft.launch_when_filled} yes={`Closes at the target, or ${closes}.`} no={`Closes ${closes}.`} />} label="Runs for">
           <CrSeg label="Runs for" onChange={(days) => edit({ days })} options={saleDayOptions(draft.days).map((days) => [days, dayCount(days)] as const)} value={draft.days} />
         </CrField>
       </div>
@@ -441,41 +443,47 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
   const open = draft.eligibility === "open";
   const anyone = draft.lift_access === "anyone";
+  const newcomers = useRef<HTMLDivElement>(null);
+  useStateReveal(draft.lift_access, newcomers);
   const { slots } = liftSlots(draft, allowlistForChecks(form.state));
   const liftReach = draft.lift && anyone && draft.lift_min > 0 && slots > 0 ? draft.lift_min * slots : null;
   const reachNote = liftCapacityNote(draft, slots);
   return (
     <div className={cx("cr-sub cr-lift")}>
-      <div className={cx("cr-grid")}>
-        <CrField help={liftsFromStart(draft) ? "Starts with the sale, so no wallet cap ever applies." : undefined} label="Starts">
-          <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
-        </CrField>
-        <CrField help={anyone ? "Any wallet, no per-wallet maximum." : "Wallets that could already join, no per-wallet maximum."} label="Open to">
-          <CrSeg label="Who can join once limits lift" onChange={(lift_access) => edit({ lift_access })} options={[["eligible", open ? "Same wallets" : "Allowlist"], ["anyone", "Anyone"]]} value={draft.lift_access} />
-        </CrField>
-      </div>
-      {anyone ? (
-        <>
+      <SmoothHeight>
+        <div className={cx("cr-parts")}>
           <div className={cx("cr-grid")}>
-            <CrField error={<CrErr message={form.shown("lift_max_wallets")} path="lift_max_wallets" />} help="Counting everyone who joined before." htmlFor={`${ids}-lift-wallets`} label="Maximum participating wallets">
-              <Field form={form} id={`${ids}-lift-wallets`} label="Maximum participating wallets once limits lift" max={CREATE_MAX_WALLETS * 10} path="lift_max_wallets" type="int" />
+            <CrField help={liftsFromStart(draft) ? "Starts with the sale, so no wallet cap ever applies." : undefined} label="Starts">
+              <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
             </CrField>
-            <CrField error={<CrErr message={form.shown("lift_min")} path="lift_min" />} htmlFor={`${ids}-lift-min`} label="Minimum contribution per wallet">
-              <Field form={form} id={`${ids}-lift-min`} label="Minimum contribution per new wallet" path="lift_min" type="money" {...quoteAffix(draft)} />
+            <CrField help={anyone ? "Any wallet, no per-wallet maximum." : "Wallets that could already join, no per-wallet maximum."} label="Open to">
+              <CrSeg label="Who can join once limits lift" onChange={(lift_access) => edit({ lift_access })} options={[["eligible", open ? "Same wallets" : "Allowlist"], ["anyone", "Anyone"]]} value={draft.lift_access} />
             </CrField>
           </div>
-          {liftReach !== null ? (
-            <ReachLine ok={capacityAgainst(draft.lift_min, slots, draft.target) >= 0}>
-              <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
-            </ReachLine>
+          {anyone ? (
+            <div className={cx("cr-parts")} ref={newcomers}>
+              <div className={cx("cr-grid")}>
+                <CrField error={<CrErr message={form.shown("lift_max_wallets")} path="lift_max_wallets" />} help="Counting everyone who joined before." htmlFor={`${ids}-lift-wallets`} label="Maximum participating wallets">
+                  <Field form={form} id={`${ids}-lift-wallets`} label="Maximum participating wallets once limits lift" max={CREATE_MAX_WALLETS * 10} path="lift_max_wallets" type="int" />
+                </CrField>
+                <CrField error={<CrErr message={form.shown("lift_min")} path="lift_min" />} htmlFor={`${ids}-lift-min`} label="Minimum contribution per wallet">
+                  <Field form={form} id={`${ids}-lift-min`} label="Minimum contribution per new wallet" path="lift_min" type="money" {...quoteAffix(draft)} />
+                </CrField>
+              </div>
+              {liftReach !== null ? (
+                <ReachLine ok={capacityAgainst(draft.lift_min, slots, draft.target) >= 0}>
+                  <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
+                </ReachLine>
+              ) : null}
+            </div>
           ) : null}
-        </>
-      ) : null}
+        </div>
+      </SmoothHeight>
       {draft.launch_when_filled ? null : (
         <div className={cx("cr-toggle-row plain")}>
           <span className={cx("cr-toggle-text")}>
             <b>Stop at the target</b>
-            <span>{draft.lift_hard_cap ? "Takes only what is left of the target; launches at the scheduled end." : "It can go over the target; everyone gets the same share."}</span>
+            <EitherText on={draft.lift_hard_cap} yes="Takes only what is left of the target; launches at the scheduled end." no="It can go over the target; everyone gets the same share." />
           </span>
           <CrSwitch checked={draft.lift_hard_cap} label="Stop at the target" onChange={(lift_hard_cap) => edit({ lift_hard_cap })} />
         </div>
@@ -514,39 +522,43 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const liftId = useId();
+  const limits = useRef<HTMLDivElement>(null);
+  useStateReveal(draft.eligibility, limits);
   const fold = useCardFold(form, (section) => section === "join");
   return (
     <Card fold={fold} id="join" title="Who can join" value={joinValue(draft, allowlist?.leaf_count ?? null)}>
-      <div className={cx("cr-grid")}>
-        <CrField help={open ? undefined : allowlistHelp(draft)} label="Access">
-          <CrSeg label="Who can join" onChange={(eligibility) => edit({ eligibility })} options={[["open", "Anyone"], ["allowlist", "Allowlist"]]} value={draft.eligibility} />
-        </CrField>
-        {open ? (
-          <CrField error={<CrErr message={form.shown("max_wallets")} path="max_wallets" />} htmlFor={`${ids}-wallets`} label="Maximum participating wallets">
-            <Field form={form} id={`${ids}-wallets`} label="Maximum participating wallets" max={CREATE_MAX_WALLETS * 10} path="max_wallets" type="int" />
-          </CrField>
-        ) : null}
-      </div>
-      {open ? (
-        <>
+      <SmoothHeight>
+        <div className={cx("cr-parts")}>
           <div className={cx("cr-grid")}>
-            <CrField error={<CrErr message={form.shown("wallet_cap")} path="wallet_cap" />} htmlFor={`${ids}-cap`} label="Maximum contribution per wallet">
-              <Field form={form} id={`${ids}-cap`} label="Maximum contribution per wallet" path="wallet_cap" type="money" {...quoteAffix(draft)} />
+            <CrField help={open ? undefined : allowlistHelp(draft)} label="Access">
+              <CrSeg label="Who can join" onChange={(eligibility) => edit({ eligibility })} options={[["open", "Anyone"], ["allowlist", "Allowlist"]]} value={draft.eligibility} />
             </CrField>
-            <CrField error={<CrErr message={form.shown("min_commitment")} path="min_commitment" />} htmlFor={`${ids}-min`} label="Minimum contribution per wallet">
-              <Field form={form} id={`${ids}-min`} label="Minimum contribution per wallet" path="min_commitment" type="money" {...quoteAffix(draft)} />
-            </CrField>
+            {open ? (
+              <CrField error={<CrErr message={form.shown("max_wallets")} path="max_wallets" />} htmlFor={`${ids}-wallets`} label="Maximum participating wallets">
+                <Field form={form} id={`${ids}-wallets`} label="Maximum participating wallets" max={CREATE_MAX_WALLETS * 10} path="max_wallets" type="int" />
+              </CrField>
+            ) : null}
           </div>
-          {reach !== null ? (
-            <ReachLine ok={enough}>
-              At the minimum, {draft.max_wallets.toLocaleString("en-US")} wallets raise {draftMoney(draft, reach)}
-              {enough ? ", enough for the target" : `, short of the ${draftTarget(draft)} target`}
-            </ReachLine>
-          ) : null}
-        </>
-      ) : (
-        <AllowlistCard actions={allowlistActions} busy={form.state.allowlistUploading} count={allowlist?.leaf_count ?? null} error={form.shown("allowlist")} input={<FileField accept=".csv,text/csv,text/plain" hidden onChange={pick} ref={fileInput} />} onUpload={() => fileInput.current?.click()} symbol={allowlist && !allowlistFitsQuote(allowlist.quote_type, draft.quote_type) ? quoteDisplaySymbol(draftQuote({ quote_type: allowlist.quote_type }).symbol) : quoteSymbol(draft)} />
-      )}
+          <div className={cx("cr-parts")} ref={limits}>
+            {open ? <>
+              <div className={cx("cr-grid")}>
+                <CrField error={<CrErr message={form.shown("wallet_cap")} path="wallet_cap" />} htmlFor={`${ids}-cap`} label="Maximum contribution per wallet">
+                  <Field form={form} id={`${ids}-cap`} label="Maximum contribution per wallet" path="wallet_cap" type="money" {...quoteAffix(draft)} />
+                </CrField>
+                <CrField error={<CrErr message={form.shown("min_commitment")} path="min_commitment" />} htmlFor={`${ids}-min`} label="Minimum contribution per wallet">
+                  <Field form={form} id={`${ids}-min`} label="Minimum contribution per wallet" path="min_commitment" type="money" {...quoteAffix(draft)} />
+                </CrField>
+              </div>
+              {reach !== null ? (
+                <ReachLine ok={enough}>
+                  At the minimum, {draft.max_wallets.toLocaleString("en-US")} wallets raise {draftMoney(draft, reach)}
+                  {enough ? ", enough for the target" : `, short of the ${draftTarget(draft)} target`}
+                </ReachLine>
+              ) : null}
+            </> : <AllowlistCard actions={allowlistActions} busy={form.state.allowlistUploading} count={allowlist?.leaf_count ?? null} error={form.shown("allowlist")} input={<FileField accept=".csv,text/csv,text/plain" hidden onChange={pick} ref={fileInput} />} onUpload={() => fileInput.current?.click()} symbol={allowlist && !allowlistFitsQuote(allowlist.quote_type, draft.quote_type) ? quoteDisplaySymbol(draftQuote({ quote_type: allowlist.quote_type }).symbol) : quoteSymbol(draft)} />}
+          </div>
+        </div>
+      </SmoothHeight>
       <div className={cx("cr-toggle-row")}>
         <span className={cx("cr-toggle-text")}><b>Lift limits near the end</b></span>
         <CrSwitch checked={draft.lift} controls={liftId} label="Lift limits near the end" onChange={(lift) => edit({ lift })} />
@@ -579,7 +591,7 @@ function LaunchCard({ form }: Readonly<{ form: Form }>) {
   return (
     <Card fold={fold} id="launch" title="Launch" value={`${draft.launch_when_filled ? "At target" : "At scheduled end"}, ${draft.lp_days}-day window`}>
       <div className={cx("cr-grid")}>
-        <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget="Stops at the target; the pool can launch once it fills." atEnd="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
+        <CrField help={<EitherText on={draft.launch_when_filled} yes="Stops at the target; the pool can launch once it fills." no="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
           <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "At target"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
         </CrField>
         <CrField help="Launch the pool within this, or anyone can cancel and refund everyone." label="Launch window">
@@ -681,7 +693,7 @@ function BuyerVesting({ form }: Readonly<{ form: Form }>) {
       <div className={cx("cr-toggle-row plain")}>
         {/* The card's title names it; the switch keeps its own accessible name. */}
         <span className={cx("cr-toggle-text")}>
-          <span>{row.vest ? "Starts at each buyer’s first claim; rewards go straight to them." : "Buyers get everything at claim."}</span>
+          <EitherText on={row.vest} yes="Starts at each buyer’s first claim; rewards go straight to them." no="Buyers get everything at claim." />
         </span>
         <CrSwitch checked={row.vest} controls={disclosureId} describedBy={form.shown("buyer_vesting.vest") ? "cr-error-buyer_vesting.vest" : undefined} label="Presale buyers vesting" onChange={(vest) => createStore.edit((draft) => setPath(draft, "buyer_vesting.vest", vest))} path="buyer_vesting.vest" />
       </div>
@@ -753,8 +765,10 @@ function Recipients({ form, list, lead, colors }: Readonly<{ form: Form; list: R
                 <CrErr message={form.shown(`${list}.${index}.bps`)} path={`${list}.${index}.bps`} />
               </span>
             </div>
-            {!fees && "vest" in row && row.vest ? (
-              <VestingFields form={form} path={`${list}.${index}`} row={row} scope={`${scope}: ${row.label || "Recipient"}`} />
+            {!fees && "vest" in row ? (
+              <Collapse focusOnClose={() => document.querySelector<HTMLElement>(`#cr [data-rec="${list}.${index}"] [role="switch"]`)} keepMounted={false} open={row.vest}>
+                <VestingFields form={form} path={`${list}.${index}`} row={row} scope={`${scope}: ${row.label || "Recipient"}`} />
+              </Collapse>
             ) : null}
           </div>
         );

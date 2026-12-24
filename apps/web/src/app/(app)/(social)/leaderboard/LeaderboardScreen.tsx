@@ -5,10 +5,11 @@ import { FIRST_BOARD, saleStory, traders, type BoardQuery } from "#web/component
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { capOf, useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account";
 import { useSocialViewer } from "#web/components/social/SignInGate";
 import { useAccountSwitchPending } from "#web/components/social/use-header-account-state";
-import { Leaderboard } from "#web/components/blast-ui/blocks/leaderboard/Leaderboard";
+import { Leaderboard, type LiveCoins } from "#web/components/blast-ui/blocks/leaderboard/Leaderboard";
 import { SaleStoryContext, TradeOwnerContext } from "#web/components/blast-ui/blocks/leaderboard/card-session";
 
 function useShareAccount() {
@@ -49,12 +50,27 @@ function useBoardReads() {
   return { load, last };
 }
 
+/** The coins the opened account holds, at their prices as they move. */
+function useLiveCoins(): LiveCoins {
+  const [coins, watch] = useState<Parameters<LiveCoins["watch"]>[0]>([]);
+  const { market, pending } = useCoinMarkets(coins, coins.length > 0);
+  return {
+    watch,
+    pending,
+    now: (coinType) => {
+      const coin = market(coinType);
+      return coin && { price: coin.price_usd, cap: capOf(coin) };
+    },
+  };
+}
+
 export default function LeaderboardScreen() {
   const account = useShareAccount();
   const board = useBoardReads();
+  const live = useLiveCoins();
   return (
     <TradeOwnerContext.Provider value={account}>
-      <SaleStoryContext.Provider value={saleStory}><Leaderboard {...board} /></SaleStoryContext.Provider>
+      <SaleStoryContext.Provider value={saleStory}><Leaderboard {...board} live={live} /></SaleStoryContext.Provider>
     </TradeOwnerContext.Provider>
   );
 }

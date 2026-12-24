@@ -4,6 +4,7 @@ import clsx from "clsx";
 import actionStyles from "../../../kit/BoardAction.module.css";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { Unverified } from "../../../CoinLine.tsx";
 import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import type { MouseEvent, ReactNode } from "react";
 import type { OpeningCoin } from "../../../opening-coin.ts";
@@ -30,6 +31,8 @@ export type HotCoinCard = Readonly<{
   kind?: OpeningCoin["kind"];
   /** The team verified the coin with Blast: the card draws the check a row would. */
   verified?: boolean;
+  /** Why its ticker cannot be trusted, as a picker row says it. */
+  warning?: string;
   postQuantum?: string;
   /** This coin is already on the picker's side, as a row marks it. */
   current?: boolean;
@@ -106,7 +109,8 @@ export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", opti
                 {coin.verified ? <VerifiedMark labelled={false} size="s" tip /> : null}
                 {coin.postQuantum ? <CoinPostQuantumMark size="sm" decorative /> : null}
               </b>
-              <span className={styles.ticker}>${coin.symbol}</span>
+              {/* A card has no room for both, and the ticker is the part not to trust. */}
+              <span className={styles.ticker}>{coin.warning ? <Unverified why={coin.warning} /> : `$${coin.symbol}`}</span>
             </span>
           </span>
           <span className={styles.plot}>

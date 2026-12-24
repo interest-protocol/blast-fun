@@ -416,6 +416,9 @@ test("first-buy progress is only shown for a positive buy and valid target", () 
   const base = ready({ logoUrl: null });
   const draft = { ...base.draft, first_buy: 1 };
   assert.match(text(card({ ...base, draft })), /0\.1% of target/);
+  const share = (first_buy: number) => text(card({ ...base, draft: { ...draft, first_buy, graduation_target: 1_000 } })).match(/First buy (.*?target)/)?.[1];
+  assert.deepEqual([0.5, 25, 999.9, 1_000, 10_603].map(share), ["&lt;0.1% of target", "2.5% of target", "99% of target", "100% of target", "Over target"],
+    "short enough for half a line on a phone, and never rounded up to a full raise");
   assert.doesNotMatch(text(card({ ...base, draft: { ...draft, graduation_target: 0 } })), /% of target/);
   assert.doesNotMatch(text(card(base)), /% of target/);
 });

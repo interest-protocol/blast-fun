@@ -1,12 +1,16 @@
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
 /**
- * What makes a wallet Smart Money, as the read that tagged it says: a short hint and a full sentence. The one Smart
- * Money description (tags, Holders, chart hints all reach it, the tags through `describeTag`). With no stamp the
- * read's rule is unknown, so the line is neutral and states no figure.
+ * Who counts as Smart Money: the server's list keeps the 50 wallets with the highest net profit, all in profit. Said
+ * before the list is read, and wherever its answer names no rule of its own.
  */
-export function smartMoneyRule(rule?: SmartMoneyRule | null): { short: string; long: string } {
-  if (!rule) return { short: "Top trader on Blast", long: "Top trader on Blast." };
+export const SMART_MONEY_RULE: SmartMoneyRule = { basis: "net", cutoff: 50 };
+
+/**
+ * What makes a wallet Smart Money: a short hint and a full sentence. The one Smart Money description (tags, Holders,
+ * chart hints all reach it, the tags through `describeTag`).
+ */
+export function smartMoneyRule(rule: SmartMoneyRule = SMART_MONEY_RULE): { short: string; long: string } {
   const basis = (rule.basis === "realized" ? "realized" : "net realized") + " profit on Blast";
   const cutoff = rule.cutoff;
   const top = Number.isSafeInteger(cutoff) && cutoff! > 0 ? "Top " + cutoff + " by " + basis : "Top trader by " + basis;

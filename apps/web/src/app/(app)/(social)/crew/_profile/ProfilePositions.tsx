@@ -20,7 +20,7 @@ import { AMOUNTS_HIDDEN, Withheld } from "./ProfileTrades.tsx";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
 /** The card carries the row's own figure: what this coin made since launch. */
-function coinCard(asset: PnlAsset | undefined, callsign: string | undefined, wallet: boolean) {
+function coinCard(asset: PnlAsset | undefined, callsign: string | undefined, wallet?: string) {
   if (!asset || !callsign || !canCreatePnlCard(asset)) return null;
   return <PnlCardButton icon label={`PnL card for ${asset.symbol}`} snapshot={() => ({
     callsign, asset, figures: asset, period: "Since launch", returnText: assetReturn(asset), wallet,
@@ -47,7 +47,7 @@ function emptyHoldings(holdings: Holdings, own: boolean) {
 }
 
 /** Every card one position can make, for the account that signs them. */
-function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: string | undefined, wallet: boolean) {
+function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: string | undefined, wallet?: string) {
   if (!signer || pnl.status !== "ready" || holdings.status !== "ready") return null;
   return <PositionCards callsign={signer} coins={holdings.sources} coinType={coinType} pnl={pnl.value} wallet={wallet} />;
 }
@@ -86,12 +86,12 @@ function sellOf(trade: Trade | undefined, hidden: boolean) {
  * What the chosen wallets hold, and what they sold out of. Your row opens the position and sells
  * from the header's wallet. Anyone else's goes to the coin and offers its PnL card.
  */
-export function ProfilePositions({ read, callsign, wallet = false, hidden, trade }: Readonly<{
+export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Readonly<{
   read: PositionsRead;
   /** Whose cards these are; a wallet with no account has none. */
   callsign?: string;
-  /** One wallet's positions, rather than the account's across its linked wallets. */
-  wallet?: boolean;
+  /** One wallet's positions, by its address, rather than the account's across its linked wallets. */
+  wallet?: string;
   hidden: boolean;
   trade?: Trade;
 }>) {

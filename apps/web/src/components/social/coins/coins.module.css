@@ -226,15 +226,15 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .srH { padding: 0.75rem 0.8125rem 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 .tpRow { cursor: pointer; outline: 0; }
 .tpRow[data-disabled] { cursor: var(--blast-cursor-arrow, default); opacity: 1; background: var(--raised); border-radius: var(--r-sm); }
-.tpRow[data-disabled] .identityText > :is(b, span) { color: var(--muted); }
+.tpRow[data-disabled] > :first-child { color: var(--muted); }
 .tpRow[data-disabled]:active { background: var(--raised); }
 .tpRow .t b { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
-.presaleBadge { display: inline-flex; align-items: center; flex: none; padding: 0.1875rem 0.4375rem; border-radius: var(--r-inner); background: var(--chip); color: var(--ink); font-size: var(--text-2xs); font-weight: 600; font-style: normal; line-height: 1.3; }
 .tpRow.kb { background: var(--raised); }
 /* OA-31: a row greys as it is pressed (the gate's `.lrow:active`). */
 .tpRow:active { background: var(--hair); transform: none; }
-.tpRow .v { flex: none; max-width: 40%; overflow-wrap: anywhere; text-align: right; }
-.tpRow .identityText b { flex-wrap: wrap; }
+/* A figure keeps its one line: the name gives way first, down to its least width, and then the figure ends in dots. */
+.tpRow .v { min-width: 0; white-space: nowrap; text-align: right; }
+.tpRow .v > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tpRow .t span { font-size: 0.75rem; color: var(--muted); }
 .qtick { flex: none; width: 1.375rem; height: 1.375rem; border-radius: 62.4375rem; display: grid; place-items: center; color: var(--ink); }
 .qtick svg { width: 1.25rem; height: 1.25rem; stroke-width: 2.6; }
@@ -249,8 +249,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
  * must come after them.
  */
 @media (prefers-reduced-motion: reduce) { .coinFav:active, .coinRow:active, button.tpChip:active, .swapFlip:active { transform: none; scale: none; opacity: .7; } .swapFlip:active { transition-duration: 0s; } }
-
-.skeleton:global([data-coin-mark]) { height: 2.125rem; }
 
 @media (prefers-reduced-motion: reduce) { .tpRow { transition: none; } .tpRow:active { opacity: 1; } }
 
@@ -276,22 +274,11 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .identityText { display: flex; flex-direction: column; min-width: 0; gap: 0.125rem; }
 .identityText b { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .identityText > span { font-size: 0.875rem; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
-.pickerIdentity { flex: 1; min-width: 0; }
-.pickerIdentity > span:not(.identity) { display: block; margin: 0.25rem 0 0 2.25rem; font-size: 0.875rem; color: var(--muted); }
-/* The coin type spans the whole row under the name, so it never runs under the balance; a long one wraps inside the row.
-   The name column's `flex: 1` (a zero basis) keeps a long name from pushing the balance onto this line. Loading rows hold the same line. */
-/* A class, not :has(), so browsers without :has() still give the type its own line. */
-.coinRow.typed { flex-wrap: wrap; row-gap: 0.25rem; }
-.coinRow > .pickerType { display: flex; flex-basis: 100%; min-width: 0; padding-inline-start: 2.25rem; box-sizing: border-box; font-size: 0.75rem; color: var(--muted); }
 .receivingCoin { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; min-height: 2rem; min-width: 0; max-width: 100%; border-radius: var(--r-button); color: var(--ink-2); text-align: left; font-size: 0.875rem; }
 .receivingCoin > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .receivingCoin > svg { width: 1rem; height: 1rem; flex: none; color: var(--muted); }
 @media (hover:hover) and (pointer:fine) { .receivingCoin:enabled:hover { background: var(--raised); } }
 .receivingCoin:enabled:active { background: var(--chip); }
-@media (max-width: 760px) {
-  /* A phone row is too narrow to indent the coin type under the name and keep it on one line. */
-  .coinRow > .pickerType { padding-inline-start: 0; }
-}
 
 .browser { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; flex: 1; }
 .browserMeta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); }

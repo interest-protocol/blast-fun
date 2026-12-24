@@ -2,6 +2,7 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { accountSwitchSignal } from "../account-selection.ts";
+import { sendOwnCommitment } from "../app-home/own-trades.ts";
 import dynamic from "next/dynamic";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -524,7 +525,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
       return { ok: false, message: diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }) };
     }
     const { runCommitFor } = await loadCommitRun();
-    const result = await runCommitFor({
+    const result = await sendOwnCommitment(target.presaleId, () => runCommitFor({
       api,
       signer,
       blockers:
@@ -534,7 +535,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
       sourceEntryId,
       allowlist: proof,
       onPhase: from.onPhase,
-    });
+    }));
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
       void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId: target.presaleId })).catch(() => {});

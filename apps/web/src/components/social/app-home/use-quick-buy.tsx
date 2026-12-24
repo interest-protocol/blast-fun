@@ -121,6 +121,8 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
   const kit = useTradeKit();
   const viewer = useSocialViewer();
   const { address, walletPending, reconnect, reconnected, walletCount } = useHomeWalletIdentity();
+  // The first render draws a guest's Buy for everyone (`walletPending` is false): a press on it still waits for the session.
+  const pressWaits = walletPending || viewer.sessionPending === true;
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -255,13 +257,13 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
     const walletAddress = coin.walletAddress ?? address;
     const lock = buyLock(walletAddress ?? "", buy);
     const busy = quickBuys.read().busy.has(coin.key) || buying.has(lock);
-    const press = accountSwitchPending() ? "wait" : quickBuyPress({
+    const press = accountSwitchPending() ? "walletPending" : quickBuyPress({
       signedIn: viewer.signedIn,
       busy,
       enough: buy.pill.enough,
       routes: buy.pill.routes === true,
       join: buy.route === "join",
-      walletPending,
+      walletPending: pressWaits,
       wallet: Boolean(walletAddress),
       reconnected,
     });

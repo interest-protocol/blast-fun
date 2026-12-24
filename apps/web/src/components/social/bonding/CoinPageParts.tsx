@@ -6,16 +6,15 @@ import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
-import { CurrentMap } from "./CurrentMap.tsx";
+import { CurrentMap, useCountingHolders } from "./CurrentMap.tsx";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { CurveSplit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { saveListContent, useListContent, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
@@ -130,7 +129,6 @@ function netText(pressure: Pressure): string {
 }
 
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
-  const { amountsHidden } = useShellPrefs();
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
@@ -167,14 +165,14 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        Buying <b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        Buying <b>{readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
           The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{amountsHidden ? HIDDEN_AMOUNT : netText(pressure)} · {pressure.window}</span>
+      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.sold))}</b> Selling
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{readableUsd(String(pressure.sold))}</b> Selling
       </span>
     </p>
     {/* A trade the read could not price is left out of the split rather than counted as nothing, and
@@ -332,6 +330,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { if (arrival.view && arrival.link) top.current?.scrollIntoView({ block: "start" }); }, [arrival]);
@@ -339,7 +338,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     setChosen({ visit: arrival.id, view: next });
     show(next === "map" ? WHOLE_MAP : null);
   }
-  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
+  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} counting={counting} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
