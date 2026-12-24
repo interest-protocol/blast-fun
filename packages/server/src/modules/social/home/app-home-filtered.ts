@@ -5,12 +5,14 @@ import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market
 import {
   APP_HOME_BONDING_MIN_BPS,
   APP_HOME_COLUMN_ROWS,
+  APP_HOME_COLUMNS,
   appHomeLaneRows,
   compareBondingProgress,
   compareNewProgress,
   type AppHomeColumn,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { PROMOTION_SPOTS } from "@blast/core/modules/social/contracts/promotions.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
 
@@ -28,15 +30,22 @@ import {
 import { fdvOf, readSupplies, supplyOf } from "./fdv.ts";
 import type { HomeBounds } from "./sql.ts";
 
-/** One board of a build: its lanes, and each Graduated coin's newest trade when the board is filtered by it. */
-export type HomeBoardColumns = Readonly<{ columns: Readonly<Record<AppHomeColumn, readonly Candidate[]>>; lastTrades?: ReadonlyMap<string, number> }>;
+/** A coin with a paid place in its column, until then. */
+export type PaidLaneCoin = Readonly<{ column: AppHomeColumn; candidate: Candidate; endsAtMs: number }>;
+/** One board of a build: its lanes, each Graduated coin's newest trade when the board is filtered by it, and an unfiltered board's paid coins. */
+export type HomeBoardColumns = Readonly<{
+  columns: Readonly<Record<AppHomeColumn, readonly Candidate[]>>;
+  lastTrades?: ReadonlyMap<string, number>;
+  paid?: readonly PaidLaneCoin[];
+}>;
 
 /**
  * What a board picks from: the filling curves (the fullest of each lane, `LANE_CURVES_BASE`; for a filtered board all of
- * them, `FILLING_CURVES_BASE`), Discover's whole list, and the presales raising now.
+ * them, `FILLING_CURVES_BASE`), Discover's whole list, and that list with the presales raising now and the coins with a paid place.
  */
 export type AppHomeBases<Base = HomeDiscoverBase> = Readonly<{ curves: Base; all: Base; sales?: Base }>;
-type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
+type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds"> & Partial<Pick<HomeDiscoverBase, "promotions">>;
+type LaneTest = (column: AppHomeColumn, base: ColumnBase) => (candidate: Candidate) => boolean;
 
 /** Facts the bases do not carry as the rows show them, read only for the filters that ask. */
 type Observations = Readonly<{
@@ -70,6 +79,28 @@ function raisingSales(base: ColumnBase | undefined): readonly Candidate[] {
   });
 }
 
+const isSale = ({ facts }: Candidate) => isPresaleNotTrading(facts);
+
+/** Every coin of each lane that `matches`, before any order or cut. */
+function settledLanes(bases: AppHomeBases<ColumnBase>, matches: LaneTest): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
+  // The bases are cached apart, so a coin that just graduated can still read as a filling curve or a raising sale.
+  const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
+  const moved = new Set(graduated.map(({ coinType }) => coinType));
+  const unmoved = ({ coinType }: Candidate) => !moved.has(coinType);
+  const curves = bases.curves.candidates.filter((candidate) => candidate.progressBps != null && unmoved(candidate));
+  const inBonding = (candidate: Candidate) => (candidate.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS || candidate.facts.curve_lifecycle === "migration_ready";
+  const sales = raisingSales(bases.sales).filter(unmoved);
+  const lane = (column: "new" | "graduating", of: (candidate: Candidate) => boolean) => [
+    ...curves.filter(of).filter(matches(column, bases.curves)),
+    ...(bases.sales ? sales.filter(of).filter(matches(column, bases.sales)) : []),
+  ];
+  return {
+    new: lane("new", (candidate) => !inBonding(candidate)),
+    graduating: lane("graduating", (candidate) => inBonding(candidate) && (isSale(candidate) || !isBlastDust(candidate.facts, candidate.marketCapUsd))),
+    graduated: graduated.filter(matches("graduated", bases.all)),
+  };
+}
+
 /**
  * A board's three columns (rules in `contracts/app-home.ts`). Each lane is settled first, then
  * filtered, then cut to its rows, so a coin that matches is never lost behind twenty that do not.
@@ -80,7 +111,7 @@ export function appHomeColumns(
   filters: AppHomeFilters = {},
   { holders, lastTrades, presaleCaps }: Observations = {},
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
-  const matches = (column: AppHomeColumn, { bounds }: ColumnBase) => (candidate: Candidate) => matchesAppHomeLaneFilter(filters[column], {
+  const lanes = settledLanes(bases, (column, { bounds }) => (candidate) => matchesAppHomeLaneFilter(filters[column], {
     marketCapUsd: presaleCaps?.get(keyOf(candidate)) ?? candidate.marketCapUsd,
     holders: holders?.get(candidate.coinType) ?? null,
     volumeUsd: candidate.inputs.volume,
@@ -88,27 +119,32 @@ export function appHomeColumns(
     launchedMs: candidate.launchedMs,
     progressBps: candidate.progressBps ?? null,
     lastTradeMs: lastTrades?.get(candidate.coinType) ?? null,
-  }, bounds.clockMs);
-  // The bases are cached apart, so a coin that just graduated can still read as a filling curve or a raising sale.
-  const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
-  const moved = new Set(graduated.map(({ coinType }) => coinType));
-  const unmoved = ({ coinType }: Candidate) => !moved.has(coinType);
-  const curves = bases.curves.candidates.filter((candidate) => candidate.progressBps != null && unmoved(candidate));
-  const inBonding = (candidate: Candidate) => (candidate.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS || candidate.facts.curve_lifecycle === "migration_ready";
-  const sales = raisingSales(bases.sales).filter(unmoved);
-  const isSale = ({ facts }: Candidate) => isPresaleNotTrading(facts);
-  const lane = (column: "new" | "graduating", of: (candidate: Candidate) => boolean) => [
-    ...curves.filter(of).filter(matches(column, bases.curves)),
-    ...(bases.sales ? sales.filter(of).filter(matches(column, bases.sales)) : []),
-  ];
+  }, bounds.clockMs));
   return {
-    new: appHomeLaneRows(lane("new", (candidate) => !inBonding(candidate)).sort(compareNewProgress), isSale),
-    graduating: appHomeLaneRows(lane("graduating", (candidate) => inBonding(candidate) && (isSale(candidate) || !isBlastDust(candidate.facts, candidate.marketCapUsd)))
-      .sort(compareBondingProgress), isSale),
-    graduated: selectHomeDiscoverPage({ ...bases.all, candidates: graduated.filter(matches("graduated", bases.all)) }, {
+    new: appHomeLaneRows(lanes.new.toSorted(compareNewProgress), isSale),
+    graduating: appHomeLaneRows(lanes.graduating.toSorted(compareBondingProgress), isSale),
+    graduated: selectHomeDiscoverPage({ ...bases.all, candidates: lanes.graduated }, {
       ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
     }, null).page,
   };
+}
+
+/**
+ * The coins with a paid place, earliest payer first, each in the column these rules put it in now. The fullest curves
+ * leave a quiet one out, and a quiet coin is the kind that buys a place: it comes from the list that adds the paid coins.
+ * Under the dust line a coin keeps only the place it earns, as on Trending.
+ */
+export function paidLaneCoins(bases: AppHomeBases<ColumnBase>): readonly PaidLaneCoin[] {
+  const { candidates = [], promotions = [] } = bases.sales ?? {};
+  if (promotions.length === 0) return [];
+  const listed = new Set(bases.curves.candidates.map(({ coinType }) => coinType));
+  const quiet = candidates.filter(({ coinType }) => !listed.has(coinType));
+  const lanes = settledLanes({ ...bases, curves: { ...bases.curves, candidates: [...bases.curves.candidates, ...quiet] } }, () => () => true);
+  const byKey = new Map(APP_HOME_COLUMNS.flatMap((column) => lanes[column].map((candidate) => [keyOf(candidate), { column, candidate }] as const)));
+  return promotions.flatMap(({ coinKey, endsAtMs }) => {
+    const coin = byKey.get(coinKey);
+    return coin && !isBlastDust(coin.candidate.facts, coin.candidate.marketCapUsd) ? [{ ...coin, endsAtMs }] : [];
+  }).slice(0, PROMOTION_SPOTS.length);
 }
 
 /** The count a row shows (`readAppHomeMetrics`): the last one committed by the read's market checkpoint. */

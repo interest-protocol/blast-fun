@@ -4,7 +4,7 @@ import test from "node:test";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { appHomeColumns } from "@blast/server/modules/social/home/app-home-filtered.ts";
+import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
 const CLOCK = 100_000_000_000;
@@ -135,4 +135,28 @@ test("a catalog pool or an open sale of the same coin leaves its filling curve i
   ]);
   const columns = appHomeColumns({ curves: base([curve("pool", 5_000), curve("sold", 6_000)]), all }, "24h");
   assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["sold", "pool"]);
+});
+
+const paidUntil = (coinKey: string, endsAtMs = CLOCK + MINUTE) => ({ coinKey, startedAtMs: 0, endsAtMs });
+
+test("each paid coin is in its own column, earliest payer first, a quiet curve and a raising sale included", () => {
+  const quiet = curve("quiet", 6_000, { cap: 5_000 });
+  const paid = paidLaneCoins({
+    curves: base([curve("busy", 4_000, { cap: 5_000 })]),
+    all: base([graduate("grad", { cap: 5_000 })]),
+    sales: { ...base([quiet, sale("a1", 44)]), promotions: [paidUntil("quiet", 7), paidUntil("grad"), paidUntil("busy"), paidUntil("0xa1")] },
+  });
+  assert.deepEqual(paid.map(({ column, candidate, endsAtMs }) => [column, candidate.coinType, endsAtMs]), [
+    ["graduating", "quiet", 7], ["graduated", "grad", CLOCK + MINUTE], ["new", "busy", CLOCK + MINUTE], ["new", A1, CLOCK + MINUTE],
+  ]);
+});
+
+test("a paid coin under the dust line, one of no column and a fifth one take no place", () => {
+  const coins = ["one", "two", "three", "four", "five"];
+  const paid = paidLaneCoins({
+    curves: base([curve("dust", 100, { cap: 10 }), ...coins.map((name) => curve(name, 100, { cap: 5_000 }))]),
+    all: base([row("listed", { cap: 5_000, facts: { tracked_pool_only: true, lifecycle: "migrated", curve_lifecycle: null } })]),
+    sales: { ...base([]), promotions: ["dust", "listed", "gone", ...coins].map((key) => paidUntil(key)) },
+  });
+  assert.deepEqual(paid.map(({ candidate }) => candidate.coinType), ["one", "two", "three", "four"]);
 });

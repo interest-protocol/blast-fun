@@ -240,8 +240,9 @@ export class HomeLanes {
     }
     const graduated = this.#lanes.graduated;
     for (let rank = 0; rank < APP_HOME_COLUMN_ROWS; rank++) for (const window of POOL_WINDOWS) add(graduated, window, rank);
-    // A row a launch displaced can come back at the next fill, so its numbers stay live too.
-    for (const { pool } of this.#lanes.new.coins.values()) if (pool && pools.size < HOME_LANE_MAX_POOLS) pools.add(pool);
+    // A coin in no order still shows its numbers: a tab seats a paid one, and a row a launch displaced can come back at the next fill.
+    const unplaced = APP_HOME_COLUMNS.flatMap((name) => [...this.#lanes[name].coins.values()]);
+    for (const { pool } of unplaced) if (pool && pools.size < HOME_LANE_MAX_POOLS) pools.add(pool);
     return [...pools];
   }
 

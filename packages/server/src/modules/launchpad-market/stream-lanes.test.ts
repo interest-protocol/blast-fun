@@ -242,6 +242,13 @@ test("a displaced New coin can retake first place before the next read", () => {
   lanes.stop();
 });
 
+test("a paid coin in no order gets live numbers in every lane, and no place of its own", () => {
+  const lanes = new HomeLanes(() => {});
+  const withPaid = (ns: readonly number[], paid: number) => ({ ...lane(ns), coins: [...lane(ns).coins, laneCoin(paid, ns.length)] });
+  lanes.apply({ ...membership(1, [1]), lanes: { new: withPaid([1], 2), graduating: withPaid([50], 51), graduated: withPaid([90], 91) } });
+  assert.deepEqual(lanes.pools(), [1, 50, 90, 2, 51, 91].map(poolOf));
+});
+
 test("a presale nobody has backed yet keeps its place when a launch joins a full New lane, until it misses its target", () => {
   const newIds = (endMs: number) => {
     const lanes = new HomeLanes(() => {});
