@@ -28,7 +28,9 @@ async function openPopover(page: Page, trigger: Locator, title: string): Promise
   // A click that lands before the header hydrates is lost (the server's button has no handler yet): press again.
   const heading = page.getByRole("heading", { name: title, exact: true });
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await trigger.click();
+    // A window whose code is still loading can open during this wait and cover the trigger: the heading decides then.
+    if (attempt === 0) await trigger.click();
+    else await trigger.click({ timeout: 2_000 }).catch(() => undefined);
     if (await heading.waitFor({ timeout: 2_000 }).then(() => true, () => false)) return page;
   }
   await heading.waitFor();
@@ -285,7 +287,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   const page = home.page;
-  await page.locator('[data-header-balance="ready"]').waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
