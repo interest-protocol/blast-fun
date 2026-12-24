@@ -516,7 +516,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
+    <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
@@ -530,7 +530,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
         shown={want}
       />}
     />}
-    <HomeRetry className={styles.retry} key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={`retry:${read.callsign}`} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
   </FeedLive>;
 }
 

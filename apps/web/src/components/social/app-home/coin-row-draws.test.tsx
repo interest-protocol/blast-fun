@@ -21,6 +21,7 @@ const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-prese
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { MarketStreamHub, coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { SocialViewerProvider } = await import("../SignInGate");
 const { ShellPortfolioProvider } = await import("../shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("../shell-portfolio-context-model.ts");
 const { APP_HOME_DEFAULT_PREFS, LAUNCHES_WINDOW } = await import("./app-home-model.ts");
@@ -56,24 +57,24 @@ const PERSONAL = {
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
 
 type Tab = "launches" | "trending";
-type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid" }>;
+type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean }>;
 
 /** The desktop lists under a page that makes every figure, Sell and coin again on each update, as Home does. */
-function Desktop({ coins, tab, tap = noop, view }: Shown) {
+function Desktop({ coins, tab, tap = noop, view, following = false }: Shown) {
   const ctx: DesktopListContext = {
     home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs: NOW, tap, trading: true,
     quickSell: () => ({ held: true, onSell: () => {} }),
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
-  if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={false} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
+  if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={following} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
   return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs: NOW })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;
 }
 
-function Phone({ tab, tap = noop, view }: Omit<Shown, "coins">) {
-  const home = useHomeController({ ...APP_HOME_DEFAULT_PREFS, tab, trendingWindow: "24h", view }, noop);
+function Phone({ tab, tap = noop, view, following = false }: Omit<Shown, "coins">) {
+  const home = useHomeController({ ...APP_HOME_DEFAULT_PREFS, tab, trendingWindow: "24h", view, following }, noop);
   return <PhoneHome home={home} initial={null} initialAt={NOW} live={false} nowMs={NOW} tap={tap} trading unreadPosts={false} />;
 }
 
@@ -213,5 +214,16 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
     assert.equal(buys.length, 3);
     assert.deepEqual(buys[1], buys[0], "from a row kept as it was");
     assert.deepEqual(buys[2], buys[0], "from a row drawn again");
+  });
+}
+
+for (const screen of ["desktop", "phone"] as const) {
+  test(`${screen} Following: its notice and its Retry are two different things to React`, async (t) => {
+    const errors: string[] = [];
+    t.mock.method(console, "error", (...parts: unknown[]) => { errors.push(parts.join(" ")); });
+    await page(t).show(<SocialViewerProvider signedIn sessionIdentity="first" callsign="viewer" getAccessToken={async () => "token"}>
+      {screen === "desktop" ? <Desktop coins={[]} following tab="trending" view="list" /> : <Phone following tab="trending" view="list" />}
+    </SocialViewerProvider>);
+    assert.deepEqual(errors.filter((error) => error.includes("same key")), []);
   });
 }

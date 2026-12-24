@@ -503,7 +503,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const ordered = followedOrder(kept, shownSort, figure);
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
-    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
+    <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
         ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
@@ -511,7 +511,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
         rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} sort={columnSort(shownSort, false)} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />
-    <Retry key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
+    <Retry key={`retry:${read.callsign}`} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
   </>;
 }
 
