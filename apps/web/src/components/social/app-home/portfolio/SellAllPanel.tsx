@@ -4,7 +4,7 @@ import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fro
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
-import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
+import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SellAllFor } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
 import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -81,7 +81,7 @@ function useOrderIsLate(): boolean {
 /** What the trader set, and what the last sale left behind. */
 type Choices = Readonly<{
   picks: ReadonlyMap<string, boolean>;
-  refused: ReadonlyMap<string, SellAllReason>;
+  refused: ReadonlyMap<string, TradeBatchReason>;
   stopped: SaleStop | null;
 }>;
 const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: null };

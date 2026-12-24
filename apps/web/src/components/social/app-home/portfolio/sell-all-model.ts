@@ -1,7 +1,7 @@
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
+import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -65,15 +65,16 @@ export const SELL_ALL_MAX_IMPACT_BPS = 1_000;
 /** Below it the trade costs more than it brings. */
 const DUST_USD = 0.1;
 
-export const REASON_WORDS: Readonly<Record<SellAllReason, string>> = {
+export const REASON_WORDS: Readonly<Record<TradeBatchReason, string>> = {
   no_market: "No market",
   price_moved: "Price moved",
-  balance_changed: "Balance changed",
-  cannot_sell: "Can’t be sold",
+  insufficient_balance: "Balance changed",
+  cannot_trade: "Can’t be sold",
   try_again: "Try again",
 };
+export const SALE_FAILED = "The sale failed on Sui. You still have your coins.";
 /** Nothing on this page can change these. */
-const FINAL_REASONS: ReadonlySet<SellAllReason> = new Set(["no_market", "cannot_sell"]);
+const FINAL_REASONS: ReadonlySet<TradeBatchReason> = new Set(["no_market", "cannot_trade"]);
 
 const CASH: ReadonlySet<string | null> = new Set([coinKey(SUI_COIN_TYPE), coinKey(USDC_COIN_TYPE)]);
 
@@ -115,7 +116,7 @@ type SellAllTick = Readonly<{
   /** What the trader set. */
   pick?: boolean;
   /** Why the last sale kept it. */
-  refused?: SellAllReason;
+  refused?: TradeBatchReason;
   /** The list it was put in when the prices came: a coin does not tick itself after that. */
   sold?: boolean;
 }>;

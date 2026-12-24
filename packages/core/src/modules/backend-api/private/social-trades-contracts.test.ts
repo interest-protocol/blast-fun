@@ -9,7 +9,7 @@ test("trade transport grants only existing exact methods, bytes and finite budge
     ["HEAD", "/api/social/trades/coins", 0, 30_000],
     ["POST", "/api/social/trades/quote", 4096, 120_000],
     ["POST", "/api/social/trades/curve-buy", 4096, 120_000],
-    ["POST", "/api/social/trades/sell-all", 65_536, 120_000],
+    ["POST", "/api/social/trades/batch", 65_536, 120_000],
     ["POST", "/api/social/trades", 4096, 180_000],
     ["POST", "/api/social/trades/00000000-0000-4000-8000-000000000001/settle", 0, 30_000],
   ] as const;

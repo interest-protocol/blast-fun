@@ -16,9 +16,7 @@ const { saleKey, unsold } = await import("./portfolio-model");
 const { runSellAll } = await import("./sell-all-run.ts");
 
 const OWNER = saleKey("account", "signer");
-/** As the wallet lists it, with a short address; the server answers with the full one. */
 const own = (name: string) => `0xa1::${name}::${name.toUpperCase()}`;
-const full = (name: string) => `0x${"a1".padStart(64, "0")}::${name}::${name.toUpperCase()}`;
 const pick = (name: string): SellAllPick => ({
   coin: { coinType: own(name), symbol: name.toUpperCase(), name, icon: null, presaleId: null, decimals: 9, atoms: "40", balance: "40", usd: 5 },
   estimate: { status: "priced", out: 100n, minOut: 99n, impactBps: 0, share: null },
@@ -41,7 +39,7 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const asked: SellAllInput[] = [];
   const kit = { sellAll: async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
-    return { sold: [], received: 0n, digest: null, kept: [], stopped: null, ...end };
+    return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   } };
   const source = { address: "signer", owner: OWNER, readAt: 100, slippageBps: 100 };
   let result: Awaited<ReturnType<typeof runSellAll>> = null;
@@ -51,8 +49,8 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
 }
 
 test("what sold leaves the wallet, what stayed can be sold again and the receipt says why it stayed", async (t) => {
-  const sale = await press(t, { sold: [full("one")], received: 3_038_000_000_000n, digest: "d".repeat(44), kept: [{ coin_type: full("two"), reason: "price_moved" }] });
-  assert.deepEqual(sale.asked[0]?.coins, [{ coin_type: full("one"), amount: "40", min_out: "99" }, { coin_type: full("two"), amount: "40", min_out: "99" }]);
+  const sale = await press(t, { sold: [own("one")], received: 3_038_000_000_000n, digest: "d".repeat(44), kept: new Map([[own("two"), "price_moved"]]) });
+  assert.deepEqual(sale.asked[0]?.coins, ["one", "two"].map((name) => ({ coinType: own(name), symbol: name.toUpperCase(), atoms: "40", minOut: 99n })));
   assert.deepEqual([sale.left("one"), sale.left("two")], ["0", "40"]);
   assert.deepEqual(sale.result, { kept: new Map([[own("two"), "price_moved"]]), stopped: null });
   assert.match(words(), /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/);
@@ -68,14 +66,29 @@ test("a sale that sent nothing keeps every coin", async (t) => {
 });
 
 test("a coin already being sold on its own stays out of the sale", async (t) => {
-  const sale = await press(t, { sold: [full("two")], received: 1n, digest: "e".repeat(44) }, { busy: own("one") });
-  assert.deepEqual(sale.asked[0]?.coins.map(({ coin_type }) => coin_type), [full("two")]);
+  const sale = await press(t, { sold: [own("two")], received: 1n, digest: "e".repeat(44) }, { busy: own("one") });
+  assert.deepEqual(sale.asked[0]?.coins.map(({ coinType }) => coinType), [own("two")]);
   assert.deepEqual(sale.result?.kept, new Map([[own("one"), "try_again"]]));
   assert.ok(sale.busy("one"), "its own sale still holds it");
 });
 
 test("another account that signed in meanwhile sees nothing of the sale", async (t) => {
-  const sale = await press(t, { sold: [full("one"), full("two")], received: 1n, digest: "f".repeat(44) }, { sameViewer: () => false });
+  const sale = await press(t, { sold: [own("one"), own("two")], received: 1n, digest: "f".repeat(44) }, { sameViewer: () => false });
   assert.equal(sale.result, null);
   assert.doesNotMatch(words(), /Sold/);
 });
+
+for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/]] as const) {
+  test(`a sale Sui had not shown yet says so, and later that it ${ended}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const digest = (ended === "failed" ? "g" : "h").repeat(44);
+    const sale = await press(t, { stopped: { kind: "unsettled", coins: [own("one"), own("two")], digest, check: async () => ended } });
+    assert.equal(sale.result?.stopped?.kind, "unsettled");
+    assert.match(words(), /Selling 2 coins/);
+    await act(async () => {
+      t.mock.timers.tick(2_000);
+      for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    });
+    assert.match(words(), said);
+  });
+}

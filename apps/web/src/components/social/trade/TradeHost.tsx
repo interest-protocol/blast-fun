@@ -60,7 +60,7 @@ const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate
  */
 
 const NOT_STARTED = "could not start. Check your connection and try again.";
-const nothingSold = (message: string): SellAllEnd => ({ sold: [], received: 0n, digest: null, kept: [], stopped: { kind: "failed", message } });
+const nothingSold = (message: string): SellAllEnd => ({ sold: [], received: 0n, digest: null, kept: new Map(), stopped: { kind: "failed", message } });
 
 /** How long one wallet read serves every surface (a fresh balance after a trade is asked for explicitly). */
 export const TRADE_WALLET_MAX_AGE_MS = 5_000;
