@@ -192,8 +192,8 @@ type Connection = {
   held: Topics; heldPriceCoins: ReadonlySet<string>; sent: (Topics & { seq: number; joins: boolean }) | null; settable: boolean; wideSets?: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
 type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string; expected: ExpectedDeployment | null };
-/** What a refused `set` holds up: trade cues, every new pool, or everything. */
-type SetWait = "cancelCueRetry" | "cancelJoinRetry" | "cancelRetry";
+/** What a refused `set` holds up: its swap tape, trade cues, every new pool, or everything. */
+type SetWait = "cancelTapeRetry" | "cancelCueRetry" | "cancelJoinRetry" | "cancelRetry";
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
 type Socket = "connecting" | "open" | "reconnecting" | "paused" | "refused";
 
@@ -645,7 +645,10 @@ export class MarketStreamHub {
   private stopConnectivity: (() => void) | null = null;
   /** The deadline of the `set` in flight (`SET_ANSWER_MS`). */
   private cancelAnswer: (() => void) | null = null;
-  /** The wait a refused `set` named: before one that adds trade cues, before one that adds a pool, or before the next one. */
+  /** The coin whose swap tape the relay refused, while `cancelTapeRetry` waits. */
+  private refusedTape: string | undefined;
+  /** The wait a refused `set` named: before one with that tape, one that adds trade cues, one that adds a pool, or the next one. */
+  private cancelTapeRetry: (() => void) | null = null;
   private cancelCueRetry: (() => void) | null = null;
   private cancelJoinRetry: (() => void) | null = null;
   private cancelRetry: (() => void) | null = null;
@@ -1056,7 +1059,8 @@ export class MarketStreamHub {
     // A set's additions are all-or-nothing. Join Home first so an optional
     // trade-cue subscription cannot hold the lanes behind a pool churn limit.
     const joins = !this.cancelJoinRetry;
-    const wanted = joins ? topics(connection) : withoutJoins(topics(connection), connection.held);
+    const asked = this.askedTopics(connection);
+    const wanted = joins ? asked : withoutJoins(asked, connection.held);
     // A stale publisher needs the same budget for visible fallback rows.
     // Keep already admitted cues since dropping and rejoining costs more.
     const next = this.deferCues(connection, wanted) ? { ...wanted, tradeCues: false } : wanted;
@@ -1076,6 +1080,12 @@ export class MarketStreamHub {
       this.cancelAnswer = null;
       if (this.connection === connection && connection.source === source) this.reconnect(true);
     }, SET_ANSWER_MS);
+  }
+
+  /** What the tab wants, less a swap tape the relay refused: another coin's tape does not wait for that one. */
+  private askedTopics(connection: Connection): Topics {
+    const asked = topics(connection);
+    return this.cancelTapeRetry && asked.swapCoin === this.refusedTape ? { ...asked, swapCoin: undefined } : asked;
   }
 
   /** Whether a screen of one coin (its chart, its header) waits for a pool the socket does not stream: the trader opened that coin. */
@@ -1113,6 +1123,7 @@ export class MarketStreamHub {
   }
 
   private retrySet(connection: Connection, retryMs: number, key: SetWait) {
+    this[key]?.();
     this[key] = this.deps.schedule(() => {
       this[key] = null;
       if (this.connection === connection) this.sync();
@@ -1143,17 +1154,21 @@ export class MarketStreamHub {
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
     if (retryMs !== null) {
-      this.retrySet(connection, retryMs, this.refusedPart(sent, held, reason));
+      const part = this.refusedPart(sent, held, reason);
+      if (part === "cancelTapeRetry") this.refusedTape = sent.swapCoin;
+      this.retrySet(connection, retryMs, part);
     }
     this.sync();
     this.publish();
   }
 
   /**
-   * What waits after a refusal. Too many new pools (`churn`) holds up only what adds one: the trade cues
-   * alone, or every new pool. Any other reason stops all, and so does one for a `set` that added none.
+   * What waits after a refusal. A coin the relay does not list yet (`coin`) holds up its own swap tape alone:
+   * the rest of that `set` streams. Too many new pools (`churn`) holds up only what adds one: the trade cues
+   * alone, or every new pool. Any other reason stops all, and so does one for a `set` that added none or had no tape.
    */
   private refusedPart(sent: Topics & { joins: boolean }, held: Topics, reason: unknown): SetWait {
+    if (reason === "coin" && sent.swapCoin) return "cancelTapeRetry";
     if (reason !== "churn" || !sent.joins) return "cancelRetry";
     return sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held) ? "cancelCueRetry" : "cancelJoinRetry";
   }
@@ -1500,6 +1515,8 @@ export class MarketStreamHub {
     const connection = this.connection;
     this.cancelAnswer?.();
     this.cancelAnswer = null;
+    this.cancelTapeRetry?.();
+    this.cancelTapeRetry = null;
     this.cancelCueRetry?.();
     this.cancelCueRetry = null;
     this.cancelJoinRetry?.();
