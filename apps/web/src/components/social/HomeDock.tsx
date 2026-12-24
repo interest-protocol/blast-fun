@@ -42,7 +42,7 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey, amoun
     <span className="vh">{onPortfolio ? "Open portfolio" : "Portfolio unavailable"}</span>
     {loading ? <DockBalanceSkeleton inButton /> : <>
       <span className={styles.available}>Available</span>
-      {(["sui", "usdc"] as const).map((pay) => ({ pay, ...quickPayCoin(pay) })).map(({ pay, symbol, decimals }) => <span key={pay}>
+      {(["sui", "usdc"] as const).map((pay) => ({ pay, ...quickPayCoin(pay) })).map(({ pay, symbol, decimals }) => <span data-balance={symbol} key={pay}>
         <PayMark pay={symbol} />
         {amountsHidden ? "•••" : headerToken(balances?.[pay], decimals)} {symbol}
       </span>)}

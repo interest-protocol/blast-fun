@@ -252,18 +252,5 @@ export function soundEnabledNow(): boolean {
   return snapshot();
 }
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-/**
- * Whether the layer may animate at all, read at the moment of the gesture.
- * Under reduced motion the answer is no, and the layer then adds **no
- * animation**: no ball is created, no keyframes run, the charge glow gets no
- * transition. Not a shorter animation — none (FEEL-LAYER.md §6.2).
- */
-export function motionAllowed(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return !window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
 /** Turns trades and alerts on or off. The signed-in shell replaces it with one that keeps the choice on the account. */
 export const SoundChoice = createContext<(enabled: boolean) => void>(setSoundEnabled);

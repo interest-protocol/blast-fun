@@ -17,6 +17,9 @@ export type TradeShow = (end: TradeEnd, why?: string, money?: string) => void;
 /** What a trade is called on its way and done, wherever it is said. */
 export const TRADE_VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
 
+/** On the box of a coin that shows its trades, with the trade's `coin` as its value: money flies there. */
+export const TRADE_COIN = "data-trade-coin";
+
 export type ShownTrade = Readonly<{
   side: "buy" | "sell";
   /** The coin's type as `coinKey` writes it. Not a row's key: Home and the portfolio have their own for one coin. */
@@ -28,11 +31,13 @@ export type ShownTrade = Readonly<{
   amount: string;
   /** What a sale pays out in: "SUI". */
   into?: string;
+  /** A buy paid with other coins than `amount` says. */
+  routed?: boolean;
   iconUrl?: string | null;
 }>;
 
 /** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so; `at` counts up with every news of any trade. */
-export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; late: boolean }>;
+export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; late: boolean; /** The same end, for whoever waits for it: also when the coin no longer shows it. */ ended: Promise<TradeEnd> }>;
 
 /** A trade slower than this says "Still buying". */
 export const LATE_MS = 5_000;
@@ -114,9 +119,11 @@ export function showTrade(shown: ShownTrade): TradeShow {
     else trades.delete(key);
     ownTrades.setState(trades, true);
   };
+  let settle!: (end: TradeEnd) => void;
+  const ended = new Promise<TradeEnd>((resolve) => { settle = resolve; });
   const trades = new Map(ownTrades.getState());
   trades.delete(key);
-  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false }), true);
+  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false, ended }), true);
 
   let over = false;
   let traded = false;
@@ -128,6 +135,7 @@ export function showTrade(shown: ShownTrade): TradeShow {
     }
     if (over) return money ? change({ money }) : undefined;
     over = true;
+    settle(how);
     for (const timer of timers) clearTimeout(timer);
     if (how === "confirmed") change({ end: how, money, late: false, at: ++news });
     else change(why ? { end: how, why, late: false, at: ++news } : null);

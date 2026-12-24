@@ -4,7 +4,7 @@
  * (docs/social/audio.md). AudioMenu holds their controls beside the music's.
  */
 
-export { FeelProvider, useFeel, useFeelMotion, useFeelSound, type FeelContextValue } from "./FeelProvider.tsx";
+export { FeelProvider, useFeel, useFeelSound, type FeelContextValue } from "./FeelProvider.tsx";
 export { holdAriaLabel, holdLabel, useFeelHold, type FeelHold, type FeelHoldOptions, type FeelHoldProps } from "./use-feel-hold.ts";
 export {
   FeelHoldGesture,
@@ -16,7 +16,6 @@ export {
   type HoldScope,
   type HoldTimers,
 } from "./feel-hold-gesture.ts";
-export { feelBarFor, flashBar } from "./feel-ball.ts";
 export {
   FEEL_HOLD_AMOUNTS_USD,
   FEEL_HOLD_ARM_MS,
@@ -30,7 +29,6 @@ export {
   FEEL_SOUND_DEFAULT,
   FEEL_SOUND_KEY,
   markSoundSaved,
-  motionAllowed,
   soundChangeMark,
   soundSavePending,
   startSoundSave,

@@ -16,7 +16,7 @@ const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blo
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
 const { SEEN_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
-const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
+const { ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 
 type BuyModeCoin = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeCoin;
 type Handle = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeFaceHandle;
@@ -84,6 +84,7 @@ test("every real coin is gray only while the wallet does not hold it, and tells 
     const root = page.querySelector("[data-buy-mode-coin]")!;
     const parts = () => Object.values(buyModeSlots).map((slot) => root.querySelectorAll(`.${slot}`).length);
     assert.equal(root.getAttribute("data-held"), "no", name);
+    assert.equal(root.getAttribute(TRADE_COIN), buyMode.coinType, `${name}: the money of its trades finds it`);
     assert.deepEqual(parts(), [1, 1, 1], `${name}: one picture, one name, one block of lines`);
     const told = () => root.querySelector(`.${buyModeSlots.lines}`)!.lastElementChild!.textContent;
     let end!: ReturnType<typeof showTrade>;
