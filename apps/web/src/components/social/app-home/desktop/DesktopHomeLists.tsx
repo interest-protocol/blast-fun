@@ -112,7 +112,7 @@ type BuyCoinProps = Omit<CoinContext, "home" | "quickSell"> & Readonly<{ home: C
 
 const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: BuyCoinProps): ReactNode {
   const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
-  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const sell = sellable(buy) ? quickSell : undefined;
   const shared = {
@@ -556,7 +556,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
       return { ...ranked, buyMode: shownOnly(ctx, ranked.coin) };
     }
     const figures = figuresOf(row);
-    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)), ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)) });
     const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
     if (buy) buys.set(coin.key, buy);
     const busy = activity.busy.has(homeCoinKey(row));

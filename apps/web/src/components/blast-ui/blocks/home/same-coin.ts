@@ -26,5 +26,5 @@ export function sameCoin<Props extends object>(before: Props & Sells, after: Pro
  * time or a move too small to write: that is no news to a row. The line ends at the live price, so its last point is out.
  */
 export function writtenCoin(coin: DesktopCoin): DesktopCoin {
-  return { ...coin, tick: 0, priceUsd: coin.priceUsd && readableUsdPrice(coin.priceUsd), spark: coin.spark?.slice(0, -1), change: coin.change && { ...coin.change, bps: 0 } as DesktopCoin["change"] };
+  return { ...coin, priceUsd: coin.priceUsd && readableUsdPrice(coin.priceUsd), spark: coin.spark?.slice(0, -1), change: coin.change && { ...coin.change, bps: 0 } as DesktopCoin["change"] };
 }

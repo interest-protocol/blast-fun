@@ -584,7 +584,8 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
 function writtenFigures(row: AppHomeCoin, figures: LiveFigures) {
   return {
     ...figures, asOfMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
-    marketCapUsd: shownMarketCap(row, figures), changeBps: changeText(figures.changeBps),
+    marketCapUsd: shownMarketCap(row, figures),
+    changeBps: changeText(figures.changeBps), readChangeBps: changeText(figures.readChangeBps),
   };
 }
 

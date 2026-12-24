@@ -38,13 +38,13 @@ notifyManager.setScheduler(queueMicrotask);
 const NOW = 1_764_800_000_000;
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
 
-/** 200M coins in circulation, so $0.00002 each is a $4K market cap. */
+/** 200M coins in circulation, so $0.00002 each is a $4K market cap. The day opened 1.05% under the price. */
 const coin = (symbol: string, price: number, at = NOW, lifecycle = "live") => ({
   presale_id: null, launch_id: `0x${symbol.charCodeAt(0)}`, coin_type: `0x${symbol.charCodeAt(0)}::c::${symbol}`, symbol, name: symbol, decimals: 9, icon_url: null,
   lifecycle, venue: "blast_curve", tradable: true, opened_ms: NOW - 60_000, launched_ms: NOW - 60_000, quote: { symbol: "SUI", type: "0x2::sui::SUI", decimals: 9 },
   curve: { lifecycle, progress_bps: 1_000, quote_remaining: "1" }, progress_bps: 1_000, price_usd: String(price), price_as_of_ms: at, market_cap_usd: String(price * 2e8),
   mobile_market: { market_cap_usd: String(price * 2e8), change_1h_bps: null }, change_24h_bps: 100, holders: 10, holders_as_of_ms: at, volume_usd: "10.00", spark: [], links: {},
-  live_inputs: { price_checkpoint: 1, circulating_supply: "200000000000000000", total_supply: "200000000000000000", baselines_until_ms: NOW, open_1h_usd: null, open_24h_usd: null },
+  live_inputs: { price_checkpoint: 1, circulating_supply: "200000000000000000", total_supply: "200000000000000000", baselines_until_ms: NOW + 600_000, open_1h_usd: null, open_24h_usd: String(price / 1.0105) },
   sale: null, top_holders: { holders: [], share_bps: null }, dex_volume: { usd: "10.00", usd_complete: true }, dex_swaps: null,
   activity: { window: "24h", scope: "pool", from_ms: NOW - 86_400_000, to_ms: NOW, bought: [], sold: [], committed: [], events: 7 },
 }) as unknown as AppHomeCoin;
@@ -186,19 +186,20 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
     const { digits, drawn, prices, text } = await trending(t);
     drawn();
     let quiet = 0;
-    // 0.1% at a time, 60 times: $4K to $4.2K.
-    for (let step = 1; step <= 60; step += 1) {
-      await prices(0.000025, 0.00002 * 1.001 ** step, 0.000015);
+    // 0.03% at a time, 100 times: $4K to $4.1K, and 1% to 4.1% over the day's open.
+    for (let step = 1; step <= 100; step += 1) {
+      await prices(0.000025, 0.00002 * 1.0003 ** step, 0.000015);
       if (drawn().length === 0) quiet += 1;
     }
-    assert.match(text("DOG"), /\$4\.2K/);
-    assert.ok(quiet > 20, `${quiet} of 60 messages drew nothing`);
+    assert.match(text("DOG"), /\$4\.1K/);
+    assert.match(text("DOG"), /\+4\.1%/);
+    assert.ok(quiet > 60, `${quiet} of 100 messages drew nothing`);
     await prices(0.000025, 0.000045, 0.000015);
     const first = digits("DOG");
     await prices(0.000025, 0.000045, 0.000015);
     await prices(0.000025, 0.000025, 0.000015);
     assert.match(text("DOG"), /\$5K/);
-    assert.notEqual(digits("DOG"), first, "the same class twice would not play again");
+    assert.deepEqual(new Set([first, digits("DOG")]), new Set(["rl a", "rl b"]), "the same class twice would not play again");
   });
 
   test(`${screen} Trending ${view}: a Buy press is the same whatever the live price says`, async (t) => {

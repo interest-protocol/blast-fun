@@ -64,8 +64,6 @@ export type DesktopCoin = Readonly<{
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: the card's creator line and the List row's byline. */
   creator?: CoinCreator;
-  /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
-  tick?: number;
   activity?: CoinActivityView;
   /** Trader stats; the card and the List view show TX, Net, Top 10 and Dev. */
   stats?: CoinStats;
