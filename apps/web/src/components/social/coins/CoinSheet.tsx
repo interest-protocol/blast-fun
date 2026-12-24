@@ -65,6 +65,7 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
@@ -1051,8 +1052,12 @@ function WithdrawForm({
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
-      <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
-        funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+      <TradeDock docked>
+        <div className={styles.withdrawEnd}>
+          <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
+            funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+        </div>
+      </TradeDock>
     </>
   );
 }
