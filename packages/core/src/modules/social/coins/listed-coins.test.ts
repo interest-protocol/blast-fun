@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { clearCoinCatalog, coreCoin, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
 import { createListedCoins, LISTED_COINS_REFRESH_MS, listedCoinsCopyKey, startListedCoins } from "./listed-coins.ts";
 
 const KEY = listedCoinsCopyKey("blast");

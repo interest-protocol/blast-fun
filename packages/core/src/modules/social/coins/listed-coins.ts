@@ -1,9 +1,7 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { installCoinCatalog, installedCoinCatalog, LISTED_COINS_PATH, type ListedCoinsResponse } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { installCoinCatalog, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 /** A coin added to blast-infra's list reaches every process within this time. */
 export const LISTED_COINS_REFRESH_MS = 60_000;
@@ -88,13 +86,4 @@ export function startListedCoins(coins: Pick<ReturnType<typeof createListedCoins
       clearTimeout(timer);
     },
   };
-}
-
-/** `GET /api/social/coins/listed`: the list this process works with. */
-export function createListedCoinsRoute(kit: SocialRouteKit) {
-  return kit.route({ name: `GET ${LISTED_COINS_PATH}`, auth: "none", cache: "private" }, async (ctx) => {
-    const catalog = installedCoinCatalog();
-    if (!catalog) throw new SocialRouteError("service_unavailable");
-    return ctx.json({ coins: catalog.rows } satisfies ListedCoinsResponse);
-  });
 }

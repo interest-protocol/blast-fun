@@ -2,7 +2,7 @@ import { configuredRedis } from "@blast/core/lib/redis.ts";
 import {
   createListedCoins,
   startListedCoins,
-} from "@blast/server/modules/social/coins/listed-coins.ts";
+} from "@blast/core/modules/social/coins/listed-coins.ts";
 import { logBackendListening } from "../logging.ts";
 import { hintsConfig } from "./config.ts";
 import { createHintsServer } from "./server.ts";

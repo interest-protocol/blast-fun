@@ -3,9 +3,9 @@ import { after, before, test } from "node:test";
 import { Pool } from "pg";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { clearCoinCatalog, coinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
-import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
-import { LISTED_COIN_ROWS } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { seedChainRead } from "../../../../test/fixtures/modules/database/chain-read-rows.ts";
+import { urlAs } from "../../../../test/fixtures/modules/database/role-fixtures.ts";
+import { LISTED_COIN_ROWS } from "../../../../test/fixtures/modules/social/listed-coins.ts";
 import { createListedCoins } from "./listed-coins.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
