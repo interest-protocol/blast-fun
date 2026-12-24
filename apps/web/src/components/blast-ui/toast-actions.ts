@@ -14,6 +14,12 @@ export function keepToast(id: string, life: number): void {
   toast.custom(() => jsx, { id, dismissible: false, duration: life });
 }
 
+/** The life a toast on the page was last given, for new words in it that must not cut it short. */
+export function lifeOfToast(id: string): number | undefined {
+  const shown = toast.getToasts().find((entry) => entry.id === id);
+  return shown && "duration" in shown ? shown.duration : undefined;
+}
+
 /** Check before updating a notification so a late result cannot reopen it. */
 export function hasActiveToast(id: string): boolean {
   return toast.getToasts().some((entry) => entry.id === id);

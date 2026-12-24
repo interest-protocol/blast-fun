@@ -12,6 +12,7 @@ test("the result is the live price against the price at the post, a loss as plai
   assert.deepEqual(resultOf("1", "1.184"), { text: "+18.4%", tone: "up" });
   assert.deepEqual(resultOf("1", "0.379"), { text: "−62.1%", tone: "down" });
   assert.equal(resultOf("1", "1")?.tone, null);
+  assert.deepEqual([resultOf("1", "1.2")?.text, resultOf("1", "1.00004")?.text, resultOf("1", "0.00004")?.text], ["+20.0%", "+<0.1%", "−99.9%"], "never flat, never all gone");
   assert.equal(resultOf("0.0001", "0.1234")?.text, "1,234×");
   assert.deepEqual([resultOf(null, "1"), resultOf("1", null), resultOf("0", "1")], [null, null, null]);
 });

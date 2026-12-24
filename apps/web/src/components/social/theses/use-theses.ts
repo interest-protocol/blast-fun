@@ -31,9 +31,15 @@ const scopeOf = (viewer: Viewer) => viewer.sessionIdentity ?? viewer.callsign ??
 export const useViewerScope = () => scopeOf(useSocialViewer());
 
 const NOTHING_YET: OwnTheses = { deleted: new Set() };
-/** A list the reader took further is not read again page after page: its results are live, and its new words wait for the next visit. */
-const readAgain = ({ state }: Readonly<{ state: { data?: InfiniteData<ThesisFeed, unknown> } }>) => (state.data?.pages.length ?? 0) < 2;
-const listOf = (data: InfiniteData<ThesisFeed, string | null>) => ({ theses: data.pages.flatMap((page) => page.theses), record: data.pages[0]?.record });
+/** And one this old however far the reader took it, so a position made private since does not stay on the page. */
+const FEED_OLD_MS = 10 * 60_000;
+
+/** A page of theses, and when it was read by this browser's clock. */
+type Page = ThesisFeed & Readonly<{ readAtMs: number }>;
+type Kept = Readonly<{ state: { data?: InfiniteData<Page, unknown>; dataUpdatedAt: number; isInvalidated: boolean } }>;
+/** A list the reader took further is not read again page after page on every return: its results are live, and its new words can wait. */
+const readAgain = ({ state }: Kept) => state.isInvalidated || (state.data?.pages.length ?? 0) < 2 || Date.now() - state.dataUpdatedAt > FEED_OLD_MS;
+const listOf = ({ pages }: InfiniteData<Page, string | null>) => ({ theses: pages.flatMap((page) => page.theses), record: pages[0]?.record, readAtMs: pages[0]?.readAtMs ?? 0 });
 
 /** What a list is about, where it is not every coin by everybody. */
 type About = Readonly<{ coin: string } | { author: string }>;
@@ -48,9 +54,12 @@ export function useThesisFeed(order: ThesisOrder, about?: About) {
   const mine = order === "following";
   const read = useInfiniteQuery({
     queryKey: mine ? queryKeys.me.thesesFollowing.list(scope) : queryKeys.home.theses(order, about),
-    queryFn: ({ pageParam, signal }) => mine
-      ? fetchThesesFollowing(viewer.getAccessToken ?? signedOut, pageParam ?? undefined, signal)
-      : fetchThesisFeed(order, { ...about, before: pageParam ?? undefined }, signal),
+    queryFn: async ({ pageParam, signal }): Promise<Page> => {
+      const page = mine
+        ? await fetchThesesFollowing(viewer.getAccessToken ?? signedOut, pageParam ?? undefined, signal)
+        : await fetchThesisFeed(order, { ...about, before: pageParam ?? undefined }, signal);
+      return { ...page, readAtMs: Date.now() };
+    },
     select: listOf,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
@@ -61,11 +70,12 @@ export function useThesisFeed(order: ThesisOrder, about?: About) {
     staleTime: FEED_FRESH_MS,
     refetchOnMount: readAgain,
     refetchOnWindowFocus: readAgain,
+    refetchOnReconnect: readAgain,
     retryOnMount: (query) => healsByItself(query.state.error),
   }, client);
   const own = useOwnTheses(scope);
   const stands = order === "new" && own.posted !== undefined && isAbout(about, own.posted.card);
-  const theses = useMemo(() => read.data && withOwn(read.data.theses, stands ? own : { deleted: own.deleted }, read.dataUpdatedAt), [read.data, read.dataUpdatedAt, stands, own]);
+  const theses = useMemo(() => read.data && withOwn(read.data.theses, stands ? own : { deleted: own.deleted }, read.data.readAtMs), [read.data, stands, own]);
   // A post the list does not have yet is not in its count either.
   const record = read.data?.record;
   const added = stands && theses !== undefined && theses[0] === own.posted?.card;
@@ -97,7 +107,11 @@ export function useWarmThesisTurn(): () => void {
   const latest = useRef(viewer);
   useLayoutEffect(() => { latest.current = viewer; }, [viewer]);
   return useCallback(() => {
-    if (latest.current.signedIn) void client.prefetchQuery(turnQuery(latest.current));
+    if (!latest.current.signedIn) return;
+    const turn = turnQuery(latest.current);
+    // One read hours ago can have come since: it opens here, before any clock on the page has looked.
+    client.setQueryData(turn.queryKey, (known) => known?.next_at_ms && known.next_at_ms <= Date.now() ? { next_at_ms: null } : known);
+    void client.prefetchQuery(turn);
   }, [client]);
 }
 
@@ -120,7 +134,8 @@ export const VIEWER_LEFT = "owner_changed";
 
 /**
  * Posts a thesis on the coin, and puts what the answer changes in every place that shows theses. It resolves with every
- * outcome. Only the viewer who pressed can send it: every attempt asks again who is signed in.
+ * outcome. Only the viewer who pressed can send it: every attempt asks again who is signed in, also once it has the
+ * token, and none waits for a connection that could come back to somebody else.
  */
 export function useThesisPost(coinType: string, post: typeof postThesis = postThesis) {
   const client = useAppQueryClient();
@@ -139,10 +154,15 @@ export function useThesisPost(coinType: string, post: typeof postThesis = postTh
     }
   };
   return useMutation({
+    networkMode: "always",
     mutationFn: async (words: string): Promise<ApiResult<ThesisPosted>> => {
       const sameViewer = captureViewer();
       // Without a token a request would go out as whoever the page's session is by then: a refusal to give one stops it.
-      const getAccessToken = () => sameViewer() ? (viewer.getAccessToken ?? signedOut)() : Promise.reject(new Error(VIEWER_LEFT));
+      const getAccessToken = async () => {
+        const token = sameViewer() ? await (viewer.getAccessToken ?? signedOut)() : null;
+        if (!sameViewer()) throw new Error(VIEWER_LEFT);
+        return token;
+      };
       const result = await post({ getAccessToken }, coinType, words).catch(() => ({ status: "error" }) as const);
       if (!sameViewer()) return { status: "error", code: VIEWER_LEFT };
       keep(result);

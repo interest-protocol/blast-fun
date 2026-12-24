@@ -15,7 +15,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { playFeel } from "#web/components/blast-feel/feel-play.ts";
-import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
+import { hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -381,6 +381,7 @@ export function CurveTradeProvider({
             href: explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined,
             titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} />,
             transaction: { digest, status: "confirmed", side: read.kind === "Bought" ? "buy" : "sell" },
+            life: lifeOfToast(id),
           });
         }
       },

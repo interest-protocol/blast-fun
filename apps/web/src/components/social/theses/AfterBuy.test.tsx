@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { onlineManager } from "@tanstack/react-query";
 import { toast as sonner } from "sonner";
 
 import { LISTED_COIN, thesisCard } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
@@ -13,6 +14,8 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { showTradeReceipt } = await import("../app-home/trade-receipt-toast.tsx");
 const { AfterBuy } = await import("./AfterBuy.tsx");
+const { useWarmThesisTurn } = await import("./use-theses.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 
 const HOUR = 3_600_000;
 const coin = { coinType: LISTED_COIN, symbol: "MANIFEST" };
@@ -87,10 +90,32 @@ test("a thesis goes out only as the person who pressed Post", async (t) => {
   ] });
   const field = container.querySelector("input")!;
   await act(async () => { setInputValue(field, "Mine alone."); field.dispatchEvent(testEvent("input")); });
+  // A press that waited for the connection would go out as whoever is signed in once it is back.
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
   await act(async () => container.querySelector("form")!.dispatchEvent(testEvent("submit")));
   await waitFor(() => bodies.length === 1, "the first try");
   await switchTo("mika");
   assert.equal(container.childElementCount, 0, "somebody else is not asked about this buy");
   await waitFor(idle, "the end of the tries", 5_000);
   assert.equal(bodies.length, 1, "the next try is never sent as them");
+});
+
+test("a turn that came since it was read hours ago is open to a buy that confirms at once", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData(queryKeys.me.thesisTurn("did:jose"), { next_at_ms: Date.now() - HOUR }, { updatedAt: Date.now() - 7 * HOUR });
+  showTradeReceipt({ id: "five", coin, side: "buy", status: "confirmed", digest: "five" });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); sonner.dismiss(); });
+  const Buy = ({ sent }: Readonly<{ sent: boolean }>) => {
+    const warm = useWarmThesisTurn();
+    return sent ? <AfterBuy confirmed toastId={tradeToastId("five")} /> : <button onClick={warm}>Buy</button>;
+  };
+  const render = (sent: boolean) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign="jose" sessionIdentity="did:jose" getAccessToken={async () => "jose"}><Buy sent={sent} /></SocialViewerProvider>)));
+  await render(false);
+  await act(async () => container.querySelector("button")!.click());
+  await render(true);
+  assert.ok(container.querySelector("input"), "it asks");
 });

@@ -20,7 +20,8 @@ export function resultOf(from: string | null, to: string | null): ThesisResult |
   const times = end / start;
   if (times >= 100) return { text: `${Math.round(times).toLocaleString("en-US")}×`, tone: "up" };
   if (times >= 2) return { text: multiple(times), tone: "up" };
-  const bps = Math.round((times - 1) * 10_000);
+  // Kept to a thousandth: a move under a hundredth of a percent is still one, and 1.2 / 1 is +20.0%.
+  const bps = Math.round((times - 1) * 1e7) / 1e3;
   return { text: changeText(bps), tone: bps === 0 ? null : bps > 0 ? "up" : "down" };
 }
 

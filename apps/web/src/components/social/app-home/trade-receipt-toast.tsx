@@ -3,7 +3,7 @@
 import { TRADE_VERBS } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
+import { dismissToast, hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
@@ -96,7 +96,9 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid: paidInstead.get(digest ?? "") ?? paid, amount });
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown });
+  // The same trade told again, by what it really paid or by a late check: words being written in its message keep it.
+  const life = digest ? lifeOfToast(receiptId) : undefined;
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown, life });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */

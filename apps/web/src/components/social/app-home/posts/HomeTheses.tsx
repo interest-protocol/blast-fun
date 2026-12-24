@@ -56,14 +56,17 @@ export function HomeTheses({ theses, coinOf, ...place }: ThesisPlace & ThesisMar
   const { rows, ready, guest, order, read, pages } = theses;
   if (!ready) return <ThesesLoading frame={frame} grid={grid} />;
   if (guest) return <GuestFollowing />;
-  if (!rows.length) return <NoTheses order={order} read={read} />;
+  // A page of nothing but coins Home hides can have more behind it.
+  if (!rows.length && !pages.hasNextPage) return <NoTheses order={order} read={read} />;
   return (
     <ThesisPages read={pages}>
-      <PostSurface frame={frame} grid={grid}>
-        <PostRows grid={grid}>
-          {rows.map((card) => <TradedThesis card={card} coin={coinOf(card)} key={card.thesis_id} {...place} />)}
-        </PostRows>
-      </PostSurface>
+      {rows.length ? (
+        <PostSurface frame={frame} grid={grid}>
+          <PostRows grid={grid}>
+            {rows.map((card) => <TradedThesis card={card} coin={coinOf(card)} key={card.thesis_id} {...place} />)}
+          </PostRows>
+        </PostSurface>
+      ) : null}
     </ThesisPages>
   );
 }
