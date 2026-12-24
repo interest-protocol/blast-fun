@@ -464,8 +464,8 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
     return { left: x - reach, right: x + reach + extra, near: reach, far: reach + stackOf(count) };
   };
   const plain = slotsBeside(track, spaceOf(room), []);
-  // A name in the way folds more of the stack, to a lone "+N" if need be, before a bubble covers it; never the viewer's own trades, nor a single one.
-  const fewest = ranked.length === 1 ? 1 : own;
+  // A name in the way folds more of the stack, to a lone "+N" if need be, before a bubble covers it. A single trade never folds, and the viewer keeps a face of their own.
+  const fewest = own || ranked.length === 1 ? 1 : 0;
   const clear = plain && mostFaces(room, Math.min(room, fewest), (count) => slotsBeside(track, spaceOf(count), names));
   const at: Slots = clear?.at ?? plain ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
   const shown = ranked.slice(0, clear?.count ?? room);

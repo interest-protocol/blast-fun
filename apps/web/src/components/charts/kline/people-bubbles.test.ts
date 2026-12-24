@@ -274,13 +274,21 @@ test("keeping off a name folds a stack before it covers the name, and never cost
   const entry = { left: 767, right: 831, top: 206, bottom: 222 };
   const folded = layoutBubbles(three, threeAt, 833, 286, 20, { topInset: 28, names: [entry] });
   assert.deepEqual([folded.length, shownIn(folded), nobodyOn(entry, folded, 20)], [2, 3, true]);
-  // With less room, one "+3" stands clear of it; the viewer's own faces never fold away.
+  // With less room, one "+3" stands clear of it; the viewer always keeps a face of their own.
   const [low, lowAt] = placedAt([A, B, C].map((address) => [person(address, 0), 799, 30, 174] as const));
   const lower = { ...entry, top: 230, bottom: 246 };
   const group = layoutBubbles(low, lowAt, 833, 286, 20, { topInset: 28, names: [lower] });
   assert.deepEqual([group.length, shownIn(group), nobodyOn(lower, group, 20)], [1, 3, true]);
   const own = layoutBubbles(low.map((one) => ({ ...one, own: true })), () => lowAt(low[0]!), 833, 286, 20, { topInset: 28, names: [lower] });
   assert.equal(own.filter((bubble) => bubble.kind === "person").length, 3);
+
+  // Read off a real chart: three of the viewer's buys and sells and others' share the newest candles, under "Chart high".
+  const busy = Array.from({ length: 13 }, (_, i) => person(i % 7 < 3 ? ME : `0x${i.toString(16).padStart(64, "0")}`, i, { ...(i > 6 && sell), own: i % 7 < 3 }));
+  const [traders, tradersAt] = placedAt(busy.map((one, i) => [one, 820 + (i % 7) * 2, 233, 244] as const));
+  const high = { left: 803, right: 866, top: 34, bottom: 50 };
+  const tower = layoutBubbles(traders, tradersAt, 869, 341, 20, { names: [high, { ...high, top: 208, bottom: 224 }] });
+  assert.deepEqual([shownIn(tower), nobodyOn(high, tower, 20)], [13, true]);
+  for (const side of ["buy", "sell"]) assert.ok(tower.some((bubble) => bubble.kind === "person" && bubble.person.own && bubble.person.side === side), `the viewer keeps a face among the ${side}s`);
 
   // Moving the buys off the name would leave the first sell no spot.
   const sellers = Array.from({ length: 10 }, (_, i) => [person(`0x${i.toString(16).padStart(64, "0")}`, i, sell), i ? 765 : 740, 100, 105] as const);
