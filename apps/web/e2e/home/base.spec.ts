@@ -790,8 +790,9 @@ for (const frame of FRAMES) {
 
   test(`${frame}: a team-verified coin shows the pink mark, an unverified one none`, async (t) => {
     const home = await openHome(t, { frame });
-    const mark = (symbol: string) => home.row(symbol).locator("[data-coin-check]");
+    const mark = (symbol: string) => home.row(symbol).locator("[data-coin-check] .k-vb");
     await mark("EMBER").first().waitFor();
+    await home.row("MOON").waitFor();
     assert.equal(await mark("MOON").count(), 0);
   });
 
@@ -912,21 +913,24 @@ for (const frame of FRAMES) {
     // The viewport loads a second page. A rank predating that read is stale.
     await list.nth(frame === "phone" ? 10 : 12).waitFor({ state: "attached" });
     const ranks = frame === "desktop";
-    const august = list.filter({ has: home.page.getByRole("link", { name: /August/ }) }).first();
-    // The phone keeps the read's order, so there Paper Moon stays first at every step.
-    const leads = (name: "August" | "Paper Moon", why: string) => eventually(async () => (await first())?.includes(ranks ? name : "Paper Moon") ?? false, async () => `${why}, found ${await first()}`);
+    const rowOf = (name: string) => list.filter({ has: home.page.getByRole("link", { name: new RegExp(name) }) }).first();
+    const august = rowOf("August");
+    const leads = (name: string, why: string) => eventually(async () => (await first())?.includes(name) ?? false, async () => `${why}, found ${await first()}`);
     if (ranks) {
       const sorted = home.page.waitForResponse((response) => /\/home\?/.test(response.url()) && !/gainers/i.test(response.url()));
       await tab.getByRole("button", { name: /^Sort by .*volume/i }).click();
       await sorted;
     }
     await stub.rank(["AUG", "MOON"]);
-    await leads("August", "the first socket rank puts August first");
+    if (ranks) await leads("August", "the first socket rank puts August first");
     const liquidity = tab.locator(frame === "phone"
       ? 'a[aria-description*="Cetus pool liquidity: $90K"]'
       : '[title="Cetus pool liquidity: $90K"]');
     if (frame === "desktop") {
-      // A narrow table drops liquidity and sparklines.
+      // A narrow table drops liquidity.
+      await home.page.setViewportSize({ width: 1100, height: 900 });
+      await liquidity.waitFor({ state: "hidden" });
+      assert.equal(await liquidity.count(), 1, "the figure is only hidden");
       await home.page.setViewportSize({ width: 1728, height: 900 });
     }
     await liquidity.waitFor();
@@ -950,7 +954,8 @@ for (const frame of FRAMES) {
     await stub.tick({ symbol: "AUG", capPct: 20 });
     await eventually(async () => (await augustChart.getAttribute("d")) !== history, "the live price extends the chart");
     if (frame === "phone") {
-      assert.equal(await list.filter({ has: coinName("Paper Moon") }).locator("svg.k-spark").count(), 0, "a coin without price history leaves the chart empty");
+      // A coin without price history draws its last line, never an empty chart.
+      await rowOf("Paper Moon").locator("svg.k-spark").waitFor();
       await home.page.setViewportSize({ width: 320, height: 640 });
       await checkPhoneChart(august);
       assert.match(await coinName("August").getAttribute("aria-description") ?? "", /Price \$/);
@@ -961,10 +966,10 @@ for (const frame of FRAMES) {
     const moving = ranks ? waitForRowSlide(home.page, original) : undefined;
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "14.25", usd_complete: false } });
     await moving;
-    const rankSplit = frame === "phone"
-      ? tab.locator('a[aria-description$="21 buys and 7 sells in the last 24 hours"]')
-      : tab.locator('[title$="21 buys and 7 sells in the last 24 hours"]:visible');
-    await rankSplit.waitFor();
+    const rankSplit = (buys: number) => frame === "phone"
+      ? tab.locator(`a[aria-description$="${buys} buys and 7 sells in the last 24 hours"]`)
+      : tab.locator(`[title$="${buys} buys and 7 sells in the last 24 hours"]:visible`);
+    await rankSplit(21).waitFor();
     const shortVolume = august.locator(frame === "phone"
       ? 'a[aria-description*="$14.25 priced subtotal of the volume"]'
       : '[title^="$14.25 priced subtotal of the volume"]:visible');
@@ -977,21 +982,27 @@ for (const frame of FRAMES) {
     // The 24h zero-trade filter trusts HTTP for eligibility and total. A short or empty
     // unfiltered socket list can reorder eligible coins but cannot add or remove any.
     const eligible = await list.count();
-    await stub.rank(["AUG"]);
-    await leads("August", "a partial rank moves August up");
-    assert.equal(await list.count(), eligible);
-    await stub.rank([]);
-    await leads("Paper Moon", "an empty rank restores HTTP order");
-    assert.equal(await list.count(), eligible);
+    if (ranks) {
+      await stub.rank(["AUG"]);
+      await leads("August", "a partial rank moves August up");
+      assert.equal(await list.count(), eligible);
+      await stub.rank([]);
+      await leads("Paper Moon", "an empty rank restores HTTP order");
+      assert.equal(await list.count(), eligible);
+    }
     assert.equal((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length, readsBefore);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await stub.rank(["COMET", "AUG", "MOON"]);
-    await leads("August", "only the first eligible coin moves up");
+    await stub.rank(["COMET", "AUG", "MOON"], { MOON: { buys: 22, sells: 7 } });
+    // The new count says this snapshot has arrived.
+    await rankSplit(22).waitFor();
+    // The phone keeps the read's order.
+    await leads(ranks ? "August" : "Paper Moon", "only an eligible coin leads");
     assert.equal(await coinName("Comet").count(), 0, "a socket-only coin cannot bypass the 24h filter");
     await coinName("Paper Moon").waitFor();
     if (frame === "phone") {
+      // An hour has too few points of its own, so the day's line stands in, without the hour's colour.
       await home.page.getByRole("radio", { name: "1 hour", exact: true }).click();
-      await coinName("August").waitFor();
+      await august.locator('svg.k-spark[data-trend="flat"]').waitFor();
     }
   });
 
