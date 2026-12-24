@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FocusEvent } from "react";
 import type { ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { pressEnterOnce } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { hasActiveToast, keepToast } from "#web/components/blast-ui/toast-actions.ts";
 import type { AfterBuyProps } from "#web/components/blast-ui/Toasts.tsx";
@@ -79,7 +80,7 @@ function Question({ coinType, toastId, mayPost }: Readonly<{ coinType: string; t
   // They posted somewhere else since: nothing more can be sent from here.
   if (!mayPost && !write.isPending) return null;
   return (
-    <form className={styles.ask} onSubmit={(event) => { event.preventDefault(); void submit(); }} ref={form}
+    <form className={styles.ask} onKeyDown={pressEnterOnce} onSubmit={(event) => { event.preventDefault(); void submit(); }} ref={form}
       onFocus={(event) => { keepFocusHere(event); keepToast(toastId, Infinity); }}
       onBlur={(event) => { keepFocusHere(event); if (!write.isPending) keepToast(toastId, text ? DRAFT_MS : EMPTY_MS); }}>
       <FieldBox element="div" size="md">

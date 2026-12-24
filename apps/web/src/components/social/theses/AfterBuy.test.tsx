@@ -66,6 +66,9 @@ test("a confirmed buy asks why without taking the focus, and its message stays w
   await act(async () => { field!.focus(); setInputValue(field!, "Adding here."); field!.dispatchEvent(testEvent("input")); });
   await act(async () => field!.blur());
   assert.equal(lifeOf("one"), 60_000, "words nobody sends do not hold the message for ever");
+  const held = testEvent("keydown", { key: "Enter", repeat: true });
+  await act(async () => field!.dispatchEvent(held));
+  assert.equal(held.defaultPrevented, true, "a held Enter is no press");
   await act(async () => container.querySelector("form")!.dispatchEvent(testEvent("submit")));
   await waitFor(() => /Your thesis is posted/.test(container.textContent), "the thesis", 5_000);
   const body = { coin_type: LISTED_COIN, text: "Adding here.", card: true };

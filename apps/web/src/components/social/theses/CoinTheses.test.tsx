@@ -104,6 +104,8 @@ test("a holder posts, the thesis takes the top row, and the box closes until the
   assert.equal(said(container)[0], "Shows if you add or sell");
   assert.equal(button(container, "Post")!.disabled, true);
   const field = await type(container, "Adding here.");
+  await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter", repeat: true })); });
+  assert.equal(bodies.length, 0, "a held Enter is no press");
   await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
   await waitFor(() => /Adding here/.test(text(rowsOf(container)[0])), "the new row");
   assert.deepEqual(bodies, [{ coin_type: LISTED_COIN, text: "Adding here.", card: true }]);
