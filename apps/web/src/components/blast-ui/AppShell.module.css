@@ -357,7 +357,8 @@
   /* The coin trade dock and the Launch action sit above the same floating navigation. */
   .shell {
     --shell-header-height: 3rem;
-    --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    /* Pixels, like the tab bar itself (60px, 12px off the edge): a rem grows on a wide phone, and what rests on the bar then floats above it. */
+    --shell-phone-nav-height: calc(72px + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }
   .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
