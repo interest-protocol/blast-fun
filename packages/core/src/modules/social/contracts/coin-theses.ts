@@ -209,7 +209,7 @@ export type ThesisCard = Readonly<z.infer<typeof thesisCardSchema>>;
 export const thesisFeedSchema = z.object({
   theses: z.array(thesisCardSchema).max(THESES_TOP_SIZE),
   next_cursor: z.string().nullable(),
-  /** One author's theses over every coin, the ones they deleted included: how many, how many are up now, the best multiple. */
+  /** One author's newest 1,000 theses over every coin, the ones they deleted included: how many, how many are up now, the best multiple. */
   record: z.object({ theses: millis, up: millis, best: decimal.nullable() }).optional(),
 });
 export type ThesisFeed = Readonly<z.infer<typeof thesisFeedSchema>>;

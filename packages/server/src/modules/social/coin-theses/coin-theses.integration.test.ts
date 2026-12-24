@@ -614,10 +614,14 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     const sale = (wallet: string, atoms: string, usd: string) => ({ ...trade(wallet, COIN, at, "trade_sell"), checkpoint: 90_000, digest: `Sale${wallet.slice(-4)}`.padEnd(44, "1"), tx_slot: Number(`0x${wallet.slice(-2)}`), coin_amount: atoms, usd_value: usd });
     const decimals = posted[0]!.coin.decimals;
     const dollars = (atoms: number) => (3 * atoms / 10 ** decimals).toFixed(18);
+    const cut = (through: number) => admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1, 0, $2) ON CONFLICT (coin_type) DO UPDATE SET through_checkpoint = excluded.through_checkpoint", [COIN, through]);
+    await cut(89_999);
     await seedChainRead(admin, { activity: [sale(W.maya, "1000", dollars(1_000)), sale(W.leo, "1000", dollars(1_000)), sale(W.kai, "400", dollars(400))] });
     for (const [owner, atoms] of [[W.nova, 1_000], [W.kai, 600]] as const) {
       await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 90001, 1, $3, 'sent', $4, 0, $5, false)", [owner, COIN, at, hex("5e4d"), atoms]);
     }
+    assert.deepEqual([(await positions()).maya, (await positions()).kai], [null, null], "a sale the receipts have not reached is not told");
+    await cut(90_001);
     const [sold, moved, part] = [await positions()].flatMap((all) => [all.maya, all.nova, all.kai]);
     assert.deepEqual(sold, { state: "sold", sold_at_ms: at, sold_price_usd: "3" });
     assert.deepEqual(moved, { state: "moved" });
@@ -625,8 +629,9 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     const page = await feed({});
     const private_ = page.theses.find((thesis) => thesis.author.callsign === "leo")!;
     assert.deepEqual([private_.position, private_.posted.price_usd, private_.coin.price_usd], [null, "0.5", "2"], "a private position shows the coin's result and nothing of the wallets");
+    await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [W.kai]);
     await setPortfolio(admin, A.maya, false);
-    assert.equal((await positions()).maya, null, "private from now on");
+    assert.deepEqual([(await positions()).maya, (await positions()).kai], [null, null], "private from now on, and unlinked for a while");
   }));
 
 test("Top is the likes plus how many times the price multiplied; one like per account; following and the record", { skip }, () =>

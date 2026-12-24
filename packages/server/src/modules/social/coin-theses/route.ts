@@ -140,12 +140,6 @@ function thesisOf(row: ThesisText, stamp: CoinThesisStamp, live: CoinThesis["liv
   };
 }
 
-/** The market cap at another price of the coin, over the coins in circulation now: for a thesis that did not keep its own. */
-function marketCapAt(price: string | null, coin: ThesisCoin): string | null {
-  if (price === null || coin.market_cap_usd === null || !Number(coin.price_usd)) return null;
-  return (Number(coin.market_cap_usd) * Number(price) / Number(coin.price_usd)).toFixed(2);
-}
-
 /** The thesis as a card. */
 function cardOf(
   row: Pick<ThesisCardRow, "thesis_id" | "text" | "created_ms" | "likes" | "posted_usd" | "posted_market_cap_usd"> & IdentityRow,
@@ -160,7 +154,7 @@ function cardOf(
     text: row.text,
     created_at_ms: Number(row.created_ms),
     coin,
-    posted: { price_usd: row.posted_usd, market_cap_usd: row.posted_market_cap_usd ?? marketCapAt(row.posted_usd, coin) },
+    posted: { price_usd: row.posted_usd, market_cap_usd: row.posted_market_cap_usd },
     likes: row.likes,
     position,
   };
@@ -215,12 +209,13 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     });
   };
 
-  /** The page's authors' shared wallets: linked on the replica, shared by the primary's settings. */
-  async function sharedWalletsOf(rows: readonly ThesisRow[]): Promise<ReadonlyMap<string, readonly string[]>> {
+  /** The page's authors' shared wallets, linked on the replica, shared by the primary's settings; and when each was linked. */
+  async function sharedWalletsOf(rows: readonly ThesisRow[]) {
     const authors = [...new Set(rows.map((row) => row.account_id))];
-    if (authors.length === 0) return new Map();
-    const linked = await authorWallets.walletsForAccounts(authors);
-    return readSharedWallets(primary(), new Map(authors.map((id) => [id, addressesOf(linked.get(id) ?? [])])));
+    const linked = authors.length === 0 ? new Map<string, readonly SocialAccountWallet[]>() : await authorWallets.walletsForAccounts(authors);
+    const shared = await readSharedWallets(primary(), new Map(authors.map((id) => [id, addressesOf(linked.get(id) ?? [])])));
+    const linkedMs = new Map([...linked.values()].flat().map((wallet) => [wallet.address, wallet.linked_at_ms]));
+    return { shared, linkedMs };
   }
 
   async function readFeed(query: ThesisFeedQuery, hiddenKinds: readonly string[]): Promise<ThesisFeed> {
@@ -230,17 +225,19 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       query.author && !query.coin && !query.before ? readThesisRecord(db, query.author) : undefined,
     ]);
     const page = query.order === "top" ? rows : rows.slice(0, COIN_THESES_PAGE_SIZE);
-    const [coins, sharedOf] = await Promise.all([
+    const [coins, { shared, linkedMs }] = await Promise.all([
       readThesisCoins(db, page.map((row) => row.coin_type), { nowMs: now(), trackedPoolMarket }),
       sharedWalletsOf(page),
     ]);
     const stamps = new Map<string, CoinThesisSharedStamp>();
     const asked = page.flatMap((row): PositionAsk[] => {
-      const wallets = sharedOf.get(row.account_id) ?? [];
+      const wallets = shared.get(row.account_id) ?? [];
       const stamp = stampOf(row, wallets);
-      if (stamp.position !== "shared") return [];
+      const postedMs = Number(row.created_ms);
+      // A wallet unlinked after the post and linked again: what it did in between was never shared.
+      if (stamp.position !== "shared" || wallets.some((wallet) => linkedMs.get(wallet)! > postedMs)) return [];
       stamps.set(row.thesis_id, stamp);
-      return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: Number(row.created_ms), wallets, stamp }];
+      return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
     });
     // Without it the cards show no position, never none at all.
     const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(db, asked, hiddenKinds), new Map<string, PositionEvidence>());
@@ -266,7 +263,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       readAsOf(db),
     ]);
     const page = rows.slice(0, COIN_THESES_PAGE_SIZE);
-    const sharedOf = await sharedWalletsOf(page);
+    const { shared: sharedOf } = await sharedWalletsOf(page);
     const positions = await readLivePositions(db, sharedOf, coin.coin_type);
     const theses = page.flatMap((row) => {
       const stamp = stampOf(row, sharedOf.get(row.account_id) ?? []);
