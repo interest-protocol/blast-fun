@@ -1,5 +1,5 @@
 import { withdrawalSwitchBlock } from "../social/coins/withdraw-attempt.ts";
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { gatedFetch, type GatedInit } from "#web/lib/api-gate-client.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import {
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH,
