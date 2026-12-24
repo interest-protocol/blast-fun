@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { pctText } from "@blast/core/modules/social/create/model.ts";
+import { pctText } from "@blast/core/lib/format.ts";
 
 import { useStyleNonce } from "#web/components/ui-libraries/style-nonce.tsx";
 

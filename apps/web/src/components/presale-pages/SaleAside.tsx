@@ -335,16 +335,14 @@ function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) 
   return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>Allocation</h2></div>
-      <p className={cx("plain flush")}>
-        {share === null ? "Everyone gets tokens for their full amount." : `Everyone gets ${share} of their amount in tokens and the rest back.`}
-      </p>
-      {mine ? (
-        <dl className={cx("terms")}>
+      <dl className={cx("terms")}>
+        <div><dt>Filled</dt><dd>{share === null ? "100%" : `${share}, rest refunded`}</dd></div>
+        {mine ? <>
           <div><dt>You committed</dt><dd className={cx("num")}><QuoteAmount atoms={mine.commitment_atoms} sale={sale} /></dd></div>
-          {tokens !== null ? <div><dt>Estimated tokens</dt><dd className={cx("num")}><SaleTokenAmount amount={qty(tokens)} sale={sale} /></dd></div> : null}
-          <div><dt>Estimated refund</dt><dd className={cx("num")}><QuoteAmount atoms={overflowRefund(sale, mine.commitment_atoms)} sale={sale} /></dd></div>
-        </dl>
-      ) : null}
+          {tokens !== null ? <div><dt>You get</dt><dd className={cx("num")}><SaleTokenAmount amount={qty(tokens)} sale={sale} /></dd></div> : null}
+          <div><dt>You get back</dt><dd className={cx("num")}><QuoteAmount atoms={overflowRefund(sale, mine.commitment_atoms)} sale={sale} /></dd></div>
+        </> : null}
+      </dl>
     </div>
   );
 }

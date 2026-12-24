@@ -4,6 +4,7 @@ import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-de
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -11,7 +12,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
+import { cleanAmount, coinWords, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
@@ -61,8 +62,9 @@ export function coinMark(coin: WalletCoinView): WalletCoinMark {
 }
 
 function rowOf(coin: WalletCoinView, hidden: boolean): WalletWithdrawRow {
-  const face = { key: coin.key, mark: coinMark(coin), name: coin.name };
-  if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${coin.symbol}. Withdraw` };
+  const marks = coinMarks(coin.coinType, coin.verifiedTeam);
+  const face = { key: coin.key, mark: coinMark(coin), name: coin.name, verified: marks.verified, verifiedCommunity: marks.verifiedCommunity };
+  if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${coinWords(coin)}. Withdraw` };
   return { ...face, usd: coin.value === null ? "" : shortUsd(coin.value), amount: `${kfmt(coin.amount)} ${coin.symbol}`, aria: rowAria(coin) };
 }
 

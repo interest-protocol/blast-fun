@@ -33,7 +33,7 @@ function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
 }
 
 function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false, x = false) {
-  return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum, creatorFeeAssignment: x ? { provider: "x", handleAtAssignment: "moon" } : undefined }} slots={{
+  return <BondingCoinScreen page={page} marks={{ verified }} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum, creatorFeeAssignment: x ? { provider: "x", handleAtAssignment: "moon" } : undefined }} slots={{
     chart: charted ? <><PriceCurrencySelect /><p>Chart fixture</p></> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
@@ -388,7 +388,7 @@ test("live fees separate the curve share from the projected pool share and its r
   assert.equal(chart.hasAttribute("data-coin-surface"), false);
   const supply = doc.querySelector('[data-kind="supply"]')!;
   assert.equal(supply.querySelectorAll("circle[pathLength]").length, 3 + page.curve.data.plan.recipients.length);
-  assert.match(supply.textContent!, /Initial allocation100%/);
+  assert.match(supply.textContent!, /Initial allocation[\d.]+%CurveBonding curve/, "the largest share, by its name, is in the ring");
 });
 
 test("venue facts remain visible when curve history cannot be read", () => {

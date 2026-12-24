@@ -7,6 +7,7 @@ import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.t
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
+import { LevelControls } from "#web/components/launchpad/chart/use-trade-levels.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -670,7 +671,8 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} /> : null;
+  const place = useContext(LevelControls)?.place;
+  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} place={place} /> : null;
 }
 
 /**

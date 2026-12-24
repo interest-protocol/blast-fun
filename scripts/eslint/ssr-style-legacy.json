@@ -24,8 +24,8 @@
     "why": "Rendered inside ClientOnly (RaiseChart.tsx), never in server HTML."
   },
   "apps/web/src/components/presale-pages/SaleView.tsx": {
-    "dyn": 3,
-    "why": "Three dyn spreads sit under the sale page's mounted CspStyles."
+    "dyn": 2,
+    "why": "Two dyn spreads sit under the sale page's mounted CspStyles."
   },
   "apps/web/src/components/presale-pages/bits.tsx": {
     "dyn": 1,

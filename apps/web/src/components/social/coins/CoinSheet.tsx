@@ -10,6 +10,7 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -45,6 +46,7 @@ import {
   maxWithdrawAtoms,
   numIn,
   publicPreferredCoins,
+  rowMarks,
   withPreferredCoins,
   withdrawCheck,
   withdrawSwitchReason,
@@ -327,6 +329,12 @@ function swapPromotionEnabled(open: boolean, screen: CoinScreen): boolean {
   return open && (screen.kind === "trade" || screen.kind === "pickt");
 }
 
+/** The check after the coin's name, with the space before it: our coin list's, or the one the wallet read sent. */
+function WalletCoinCheck({ coin }: Readonly<{ coin: WalletCoinView }>) {
+  const { community, verified } = rowMarks(coin);
+  return verified ? <> <VerifiedMark community={community} /></> : null;
+}
+
 /** A coin to withdraw. Its balance line is a skeleton while the wallet is read, and absent when there is no read to wait for. */
 function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, onPick }: Readonly<{
   coin: WalletCoinView; balanceKnown: boolean; balancePending: boolean; hidden: boolean; disabled: boolean; onPick: () => void;
@@ -335,7 +343,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   return <ButtonBase className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
     <CoinMark coin={coin} />
     <span className={styles.t}>
-      <b>{coin.name}</b>
+      <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
       {/* A no-break space holds the line when there is no balance to show, so a recovered read does not grow the row. */}
       <span className="num">{balance ?? "\u00a0"}</span>
     </span>
@@ -657,7 +665,7 @@ export function AllCoins({
               <ButtonBase className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
-                  <b>{coin.name}</b>
+                  <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
                   <span className="num">{hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)}</span>
                 </span>
                 <span className={styles.v}>

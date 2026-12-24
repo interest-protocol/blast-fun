@@ -60,7 +60,7 @@ function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
 }
 
 function screen(page: CoinPage) {
-  return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
+  return <BondingCoinScreen page={page} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
     chart: <CoinReturnStrip active="all" onRange={() => {}} />, execution: <CoinExecution page={page} />,
     activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
