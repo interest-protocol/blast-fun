@@ -11,6 +11,7 @@ import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
 import styles from "./Toasts.module.css";
 import { toastCopy } from "./toast-copy.ts";
+import { toastRegion } from "./toast-region.ts";
 
 export type ToastCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
@@ -48,6 +49,9 @@ export type ToastOptions = Readonly<{
   onShown?: () => void;
 }>;
 
+/** The id of every message about a copy: a second try replaces the first, also when the first one failed. */
+export const COPY_TOAST = "copy-value";
+
 export type ShowToast = (title: string, options?: ToastOptions) => void;
 
 const noop: ShowToast = () => undefined;
@@ -79,6 +83,7 @@ const NO_HOTKEY: string[] = [];
 /** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands beside the link of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
+  useEffect(() => toastRegion.isUp(), []);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>

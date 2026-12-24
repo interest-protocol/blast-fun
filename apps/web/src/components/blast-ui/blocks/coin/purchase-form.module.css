@@ -1,9 +1,8 @@
 /*
  * Buying something for a coin (`CoinNameForm`, `BoostForm`). What is bought is the hero: a
  * small line above it and the value in the display face beside the coin's logo, inside one
- * field. Every slot under it
- * keeps its height through typing, checking, paying, failing and the bought state, so
- * nothing moves under the buyer's finger.
+ * field. Every slot under it keeps its height through typing, checking, paying and
+ * failing, so nothing moves under the buyer's finger.
  */
 .form { display: grid; justify-items: start; gap: 1rem; min-width: 0; inline-size: 100%; max-inline-size: 29.5rem; }
 .form > * { min-width: 0; max-inline-size: 100%; }
@@ -33,6 +32,4 @@
 
 .money { margin: 0; min-block-size: 1.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 
-/* The one action; once paid, View transaction joins it and the main action takes what is left, or its own row on a 320px phone. */
-.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; inline-size: 100%; }
-.actions.actions > button { flex: 1 1 0; min-inline-size: 6.5rem; }
+.actions { display: grid; inline-size: 100%; }

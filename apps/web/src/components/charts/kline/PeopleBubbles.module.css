@@ -143,8 +143,10 @@
   padding-block: .125rem;
   border-block-start: 1px solid var(--hair);
 }
-.groupIdentity { display: grid; justify-items: start; min-inline-size: 0; }
-.groupIdentity > * { max-inline-size: 100%; }
+.groupIdentity { display: grid; grid-template-columns: minmax(0, max-content); justify-items: start; min-inline-size: 0; }
+.groupIdentity > * { grid-column: 1; max-inline-size: 100%; }
+/* Beside the name, so your rows stand as tall as the others. */
+.groupIdentity > .you { grid-area: 1 / 2; align-self: center; margin-inline-start: .5rem; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
 .groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }

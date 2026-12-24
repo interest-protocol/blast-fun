@@ -252,7 +252,7 @@ test("an unconfirmed transaction keeps wallet recovery instructions until a retr
   const root = await mount(t, kit);
   await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
-  assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying. Code: execution_unconfirmed.");
+  assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying.");
   assert.equal(primary(root)?.textContent, "Buy allocation · $100");
   await act(async () => primary(root)!.click());
   assert.equal(root.querySelector('[role="alert"]'), null);

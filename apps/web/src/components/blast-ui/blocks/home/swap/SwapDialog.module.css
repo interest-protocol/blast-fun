@@ -46,17 +46,7 @@
   }
 }
 
-/* The button stays in view while the form scrolls behind it on a short window. */
 .form { flex: none; outline: none; }
-.dock {
-  position: sticky;
-  z-index: 2;
-  /* Down through the window's own bottom padding, or the form shows under it. */
-  inset-block-end: calc(-1 * var(--sheet-px));
-  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
-  padding: 0.5rem var(--sheet-px) var(--sheet-px);
-  background: var(--card);
-}
 
 [data-blast-ui] .dialog.picking {
   /* The window's own ceiling still holds with the keyboard open. */
