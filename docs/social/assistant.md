@@ -32,7 +32,7 @@ An account without an invite gets `notAdmitted` (403) on every route.
 | `GET /v1/memory` | | `memorySchema` | Memory opens |
 | `PATCH /v1/memory/{id}` | `memoryChangeSchema` | `memoryItemSchema` | an item is edited |
 | `DELETE /v1/memory/{id}`, `DELETE /v1/memory` | | 204 | one or all are deleted |
-| `POST /v1/voice/hear?turn` | the clip | `heardSchema` | a recording ends |
+| `POST /v1/voice/hear?turn` | the clip, `audio/pcm` | `heardSchema` | a recording ends |
 | `POST /v1/voice/say` | `{ turn }` | `audio/mpeg`, or 404 | an answer is to be spoken |
 
 Any other answer is `refusalSchema`. The Telegram link keeps the website's own route,
@@ -64,10 +64,17 @@ Any other answer is `refusalSchema`. The Telegram link keeps the website's own r
 
 ## Voice
 
-Agreed with the voice chat on 23 December 2026. Not built on either side.
+Agreed with the voice chat on 23 December 2026, the clip's format on 24 December. Not built on the
+website.
 
-- One clip per press: webm, ogg or mp4, at most 60 seconds and 1 MB, recorded at 32 kbit/s. The
-  microphone is open only while the person records.
+- One clip per press, at most 60 seconds. The microphone is open only while the person records.
+- The clip is raw sound: 16-bit little-endian mono at 16 kHz, 32 KB a second, so a minute is
+  1.92 MB. A small webm or mp4 file can hold hours of silence, and raw sound cannot hide its length.
+  Over 61 seconds the agent answers `tooLong`.
+- The browser makes it from the recording when the person stops: `decodeAudioData` of an
+  `OfflineAudioContext(1, 1, 16000)`, its channels mixed into one and held to -1..1, as an
+  `Int16Array`. No library.
+- The website's server passes the bytes on as they are, and signs the SHA-256 of those bytes.
 - The words go into the message box and are sent as a normal turn. A turn with spoken words never
   runs an order by itself, even with Auto on: it shows the card and waits for the press.
 - An answer is spoken by its turn, never by text, for the account that owns it and for 10 minutes.

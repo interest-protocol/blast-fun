@@ -18,10 +18,9 @@ export const ASSISTANT_LIMITS = {
   parts: 60,
   /** What a person can teach it, in characters. */
   memory: 280,
-  /** One voice clip. A browser's recording does not say how long it is, so its size is the real limit. */
+  /** One voice clip, sent as raw 16-bit mono sound: its size is its length, two bytes for each sample. */
   clipSeconds: 60,
-  clipBytes: 1024 * 1024,
-  clipBitsPerSecond: 32_000,
+  clipSamplesPerSecond: 16_000,
 } as const;
 
 const network = z.union([z.enum(["sui:mainnet", "solana:mainnet"]), z.templateLiteral(["eip155:", z.number().int().positive()])]);
