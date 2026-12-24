@@ -78,8 +78,8 @@
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
   --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
-  /* Blast mode: how strong a trade's fill and its edge at rest are, over figures that stay readable, and how light a gray coin is. */
-  --trade-fill: .15; --trade-edge: rgba(var(--tint-rgb), .3); --gray-light: 1; --gray-fade: .6;
+  /* Blast mode: how strong a trade's fill is, over figures that stay readable, and how light a gray coin is. */
+  --trade-fill: .15; --gray-light: 1; --gray-fade: .6;
   --scrim: rgba(15, 14, 19, .34); --glass-card: rgba(255, 255, 255, .82);
   /* The account ball. */
   --tip-bg: #0f0e13; --tip-fg: #ffffff;

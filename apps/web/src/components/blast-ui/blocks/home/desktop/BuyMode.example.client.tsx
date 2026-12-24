@@ -1,14 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 
 import { showTrade, useOwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { BlastModeBarExample } from "./BlastModeBar.example.client.tsx";
-import { BuyModeFace, BuyModePicture, BuyModeWords, PayLogo, TradeSpin } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModePicture, BuyModeWords, PayLogo, TradeLight } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin, BuyModeSide, BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
@@ -33,8 +33,11 @@ const VIEWS: readonly BuyModeView[] = [
   { side: "sell", text: "Sell 75%", into: "SUI", step: 2, steps: 4 },
 ];
 
+/** What a buy sets around its light. */
+const TONE = { "--tone": "var(--pink-accent)", "--tone-hi": "var(--pink-text)", "--rd-edge": "var(--rd-s)" } as CSSProperties;
+
 /** Every line a coin can answer with, on the narrowest coin. */
-const NOTES = ["Nothing sent", "Click again", "Changed, nothing sent", "Not enough, nothing sent", "Blast mode needs a mouse", "Press Esc to open coins", "Already buying, one click is enough", "You hold no CAT", "Getting ready", "Type an amount first", "Reading your balance", "Choose a different payout currency"];
+const NOTES = ["Buy canceled", "Sell canceled", "Click again", "Page moved, click again", "Changed, click again", "Not enough USDC", "Blast mode needs a mouse", "Press Esc to open coins", "Already buying, one click is enough", "You hold no CAT", "Getting ready", "Type an amount first", "Reading your balance", "Choose a different payout currency"];
 
 export function BuyModeNotes() {
   const register: BuyModeRegister = (_, face) => {
@@ -62,7 +65,8 @@ export function BuyModeParts() {
       <span className={buyModeSlots.lines}><b className={buyModeSlots.name}>CAT</b><BuyModeWords coin={coin} /></span>
     </div>
     <div><KitButton onClick={() => play("buy")} size="sm">Buy</KitButton> <KitButton onClick={() => play("sell")} size="sm">Sell</KitButton></div>
-    <div><PayLogo coin="SUI" /> <PayLogo coin="USDC" /> <span className={buyModeSlots.picture}><Tile decorative face src={null} symbol="CAT" toneKey="CAT" /><TradeSpin /></span></div>
+    <div><PayLogo coin="SUI" /> <PayLogo coin="USDC" /></div>
+    <div className={styles.box} style={TONE}><TradeLight /></div>
   </div>;
 }
 

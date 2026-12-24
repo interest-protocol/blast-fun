@@ -85,12 +85,12 @@ test("a sold coin's button stays busy until the result is on the page, for every
   queue.bindOwner(owner);
   const job: SellJob = {
     owner, walletAddress: "signer", isCurrentViewer: () => true, id: 1, key: "coin",
-    coin: { coin_type: "coin", symbol: "NOVA", decimals: 0, icon_url: null }, amount: "20",
-    atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: (...said) => { shown.push(said); }, toast: "press",
+    coin: { coin_type: "coin", symbol: "NOVA", decimals: 9, icon_url: null }, amount: "1180.134040434",
+    atoms: 1_180_134_040_434n, from: "5000000000000", readAt: 100, payout: "usdc", slippageBps: 100, show: (...said) => { shown.push(said); }, toast: "press",
   };
   const shown: unknown[][] = [];
   const ends = [
-    [{ kind: "ok", sent: false, digest: "b".repeat(44), received: "1.2 USDC" }, /Sold 20 NOVA/],
+    [{ kind: "ok", sent: false, digest: "b".repeat(44), received: "1.2 USDC" }, /Sold 1,180.13 NOVA/],
     [{ kind: "failed", message: "Couldn’t sell. Nothing was sent." }, /Nothing was sent/],
     [{ kind: "cancelled", message: "You said no in your wallet." }, /You said no/],
     [{ kind: "fallback" }, /Quick Sell unavailable/],

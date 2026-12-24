@@ -140,11 +140,11 @@
 .end { display: flex; align-items: center; justify-self: end; }
 .exit.exit { position: relative; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
 .trades { position: absolute; inset-inline-end: calc(100% + 1rem); display: flex; align-items: center; gap: .75rem; }
-.trade { position: relative; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; animation: enter .25s var(--ease-std); }
+.trade { --rd-edge: 1rem; position: relative; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; animation: enter .25s var(--ease-std); }
 .trade[data-end="failed"], .trade[data-end="unknown"] { --tone: var(--down); --tone-hi: var(--down); }
 .picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
-.trade > i { border-radius: 50%; }
-.closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); }
+.trade > svg { inset: -.25rem; inline-size: 1.875rem; block-size: 1.875rem; }
+.closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 50%; }
 .mark { position: absolute; inset: auto -.5rem -.25rem auto; display: grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--tone); color: var(--on-pink); animation: enter .3s cubic-bezier(.3, 1.6, .5, 1); }
 .trade:not([data-end="confirmed"][data-side="buy"]) .mark { color: var(--bg); }
 .mark svg { inline-size: .625rem; block-size: .625rem; stroke-width: 4; }

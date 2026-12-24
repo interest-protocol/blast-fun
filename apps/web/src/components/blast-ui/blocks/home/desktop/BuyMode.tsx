@@ -101,8 +101,8 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
     <i className={styles.halo} />
     <i className={styles.cover} />
     <i className={styles.fill} />
-    <i className={styles.beam} />
     <i className={styles.ring} />
+    {look?.is === "wait" && <TradeLight />}
     {look?.covers && <Say coin={coin} held={held} view={look.covers} />}
   </span>;
 }
@@ -138,9 +138,9 @@ export function PayLogo({ coin, className }: Readonly<{ coin: PayCoin; className
   return <span className={clsx(styles.logo, className)}><img alt="" height={16} src={PAY_COIN_ICON[coin]} width={16} /></span>;
 }
 
-/** The light that runs round a coin's picture while its trade is on its way, in the `--tone` around it. */
-export function TradeSpin() {
-  return <i className={styles.spin} />;
+/** A trade on its way: a light runs round the edge of what it stands in, corners included, in the `--tone` and the `--rd-edge` corner around it. A coin has one. */
+export function TradeLight() {
+  return <svg className={styles.light}>{["edge", "tail", "body", "head"].map((part) => <rect key={part} pathLength={100} />)}</svg>;
 }
 
 /** A trade on its way, or just done, as the parts of a coin show it; null when they show nothing. */
@@ -157,16 +157,15 @@ function useShownTrade(coin: TradeOf["coin"]) {
   return coin && trade && is ? { trade, is } : null;
 }
 
-/** On the coin's picture (`buyModeSlots.picture`): a light runs round it for as long as its trade is on its way; then a bought coin jumps, and a sold one gets the coin it was paid in. */
+/** On the coin's picture (`buyModeSlots.picture`) once its trade is done: a bought coin jumps, and a sold one gets the coin it was paid in. */
 export function BuyModePicture({ coin }: TradeOf) {
   const shown = useShownTrade(coin);
-  if (!shown) return null;
-  const { trade: { id, side, into }, is } = shown;
-  return <span aria-hidden="true" className={styles.over} data-is={is} data-side={side} key={`${id},${is}`}>
-    {is === "wait" && <TradeSpin />}
-    {is === "done" && <i className={styles.wave} />}
-    {is === "done" && side === "buy" && <span className={styles.bolts}>{Array.from({ length: 6 }, (_, at) => <BoltIcon key={at} />)}</span>}
-    {is === "done" && side === "sell" && (into === "SUI" || into === "USDC") && <PayLogo className={styles.paid} coin={into} />}
+  if (shown?.is !== "done") return null;
+  const { id, side, into } = shown.trade;
+  return <span aria-hidden="true" className={styles.over} data-side={side} key={id}>
+    <i className={styles.wave} />
+    {side === "buy" && <span className={styles.bolts}>{Array.from({ length: 6 }, (_, at) => <BoltIcon key={at} />)}</span>}
+    {side === "sell" && (into === "SUI" || into === "USDC") && <PayLogo className={styles.paid} coin={into} />}
   </span>;
 }
 

@@ -96,7 +96,8 @@ test("every real coin is gray only while the wallet does not hold it, and tells 
     await act(async () => { end = showTrade({ side: "buy", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "2 SUI" }); });
     assert.equal(told(), "Buying2", `${name}: the coin's mark stands between them`);
     assert.equal(root.getAttribute("data-own-trade"), "wait", name);
-    assert.equal(root.querySelectorAll(`.${buyModeSlots.picture} [data-is="wait"]`).length, 1, name);
+    assert.equal(root.querySelectorAll("[data-buy-mode-face] rect").length, 4, `${name}: the light runs round the coin's edge`);
+    assert.equal(root.querySelectorAll(`.${buyModeSlots.picture} [data-side]`).length, 0, `${name}: and nothing runs round its picture`);
     await act(async () => end("confirmed"));
     assert.equal(told(), "Bought2", name);
     assert.equal(root.getAttribute("data-held"), null, `${name}: bought, and the wallet not read again yet`);
