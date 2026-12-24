@@ -40,7 +40,7 @@ import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.t
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
-import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
+import { presaleWord, saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 
 /**
  * `trending` (the default): the 3 × 2 trader stats. `graduating`: the bonding curve's fill, then
@@ -410,7 +410,7 @@ function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; o
 function SaleStats({ coin, presale }: Readonly<{ coin: DesktopCoin; presale: SaleRaise }>) {
   return (
     <>
-      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word="Presale" />}
+      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word={presaleWord(presale.allowlisted)} />}
       <StatCells cells={[{ key: "backers", label: "Backers", value: figure(holdersText(presale.backers), false) }]} old={false} />
     </>
   );

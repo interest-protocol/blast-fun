@@ -674,13 +674,16 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
  * coin ("$7.3K" of "$10K" for USDC, "1.2K SUI" for SUI; short of its target it never reads as there),
  * its backers and its clock. Null for any other coin, and for a sale once it migrated (then it is a coin).
  */
-export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote">, nowMs: number): SaleRaise | null {
+export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote" | "allowlisted">, nowMs: number): SaleRaise | null {
   if (row.presale_id === null || row.lifecycle === "migrated" || !row.sale) return null;
   const { raised, target } = raiseFigures(row);
   if (raised === null || target === null) return null;
   // The amount and its coin stay on one line.
   const joined = (figure: string) => figure.replace(" ", "\u00a0");
-  return { raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs) };
+  return {
+    raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs),
+    ...(row.allowlisted === undefined ? {} : { allowlisted: row.allowlisted }),
+  };
 }
 
 /** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Ended". */
