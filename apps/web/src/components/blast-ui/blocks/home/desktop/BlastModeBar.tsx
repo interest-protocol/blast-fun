@@ -54,21 +54,16 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
   const held = view && { side: view.side, step: view.step, ...tradeWords(view) };
-  const done = latestNews(trades.filter(({ end }) => end === "confirmed"));
   return <>
-    <div aria-hidden="true" className={styles.frame} data-side={held?.side} data-step={held?.step}>
-      <i className={styles.edge} />
-      <i className={styles.hot} />
-      {done && <i className={styles.burst} data-side={done.side} key={done.id} />}
-    </div>
+    <div aria-hidden="true" className={styles.frame} />
     <div aria-label="Blast mode" className={clsx(dock.place, styles.bar)} data-shell-dock="" data-side={held?.side} data-step={held?.step} role="group">
-      <span aria-hidden="true" className={styles.skin}>{done && <i className={styles.flash} data-side={done.side} key={done.id} />}</span>
+      <span aria-hidden="true" className={styles.skin} />
       <span className={styles.who}><span className={styles.bolt}><BoltIcon /></span><b>Blast mode</b></span>
       <span className={styles.acts}>
         <span className={styles.act} title="Left click buys">
           <Mouse button="left" /><span className="vh">Left click</span><b>Buy</b>
           <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} draft={draft} onAmount={onAmount} onDraft={onDraft} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
-          <PaySwitch balances={balances} done={done} onPay={onPay} pay={pay} />
+          <PaySwitch balances={balances} onPay={onPay} pay={pay} />
         </span>
         <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
         <span className={styles.hold} data-waits={trades.length ? "" : undefined} title="Hold for more">
@@ -141,17 +136,14 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
 }
 
 /** The coin a buy pays with, and a sale pays out in. Both balances are there: a press on the other one changes it. */
-function PaySwitch({ pay, balances, done, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay"> & Readonly<{ done: OwnTrade | undefined }>) {
-  // A buy paid it, a sale brought it in.
-  const moved = done?.side === "sell" ? done.into : done && tradeWords({ text: done.money ?? done.amount }).pay;
+function PaySwitch({ pay, balances, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay">) {
   return <Seg aria-label="Buy with, sell to" className={styles.pays} fit onValueChange={onPay} size="sm" value={pay}
     items={PAY_COINS.map((coin) => ({
       value: coin,
       "aria-label": `Pay with ${coin}. You have ${balances[coin]}`,
       className: "num",
       icon: <PayLogo coin={coin} />,
-      // It answers a trade that is done: less after a buy, more after a sale.
-      label: <span className={styles.balance} data-balance={coin} data-turn={moved === coin ? done?.side : undefined} key={moved === coin ? done?.id : ""}>{balances[coin]}</span>,
+      label: <span className={styles.balance} data-balance={coin}>{balances[coin]}</span>,
     }))} />;
 }
 

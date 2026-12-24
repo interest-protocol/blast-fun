@@ -27,7 +27,7 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModeWords } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
@@ -311,7 +311,6 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
       <span className={clsx(styles.picture, buyModeSlots.picture)}>
         <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {boosted && <PaidMark coin={coin.name} className={styles.paid} />}
-        <BuyModePicture coin={buyMode} />
       </span>
       <span className={clsx("k-row-main", buyModeSlots.lines)}>
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>

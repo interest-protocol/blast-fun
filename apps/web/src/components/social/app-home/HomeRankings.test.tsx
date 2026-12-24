@@ -127,7 +127,6 @@ test("while the bar holds no amount a card buys nothing, and a card shows a trad
   assert.equal(card(1).getAttribute("data-own-trade"), "wait");
   assert.equal(card(1).querySelector(`.${buyModeSlots.lines}`)?.lastElementChild?.textContent, "Buying2");
   assert.equal(card(1).querySelectorAll("[data-buy-mode-face] rect").length, 4, "the light runs round the card");
-  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.picture} [data-side]`).length, 0, "and nothing runs round its picture");
   assert.equal(card(1).querySelectorAll(`.${buyModeSlots.name}`).length, 1);
   assert.deepEqual(sent, []);
 });

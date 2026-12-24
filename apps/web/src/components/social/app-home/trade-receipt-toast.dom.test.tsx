@@ -5,6 +5,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 
 const { document } = installTestDom();
 const { act } = await import("react");
+const { toast } = await import("sonner");
 const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { keepToast, lifeOfToast } = await import("#web/components/blast-ui/toast-actions.ts");
@@ -12,6 +13,10 @@ const { tradeToastId } = await import("./own-trades.ts");
 const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 const { showBuyResult } = await import("./quick-buy-result.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
+const { ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
+const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
 const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as Parameters<typeof correctPaid>[0];
@@ -95,4 +100,95 @@ test("a result that is never drawn still lets the button go", async (t) => {
   let shown = 0;
   showTradeReceipt({ id: "quick-buy:gone", coin: NOVA, side: "buy", status: "confirmed", digest: null, paid: "2 SUI", onShown: () => { shown += 1; } });
   await waitFor(() => shown === 1, "the button may let go", 3_000);
+});
+
+async function closeAll() {
+  await act(async () => { for (const { id } of toast.getToasts()) toast.dismiss(id); });
+  await waitFor(() => words().length === 0, "a page without messages");
+}
+
+/** A coin on a page without messages, in Blast mode with its own words for its trades. The sounds are what the page is asked to play. */
+async function coinOnPage(t: import("node:test").TestContext, inMode: boolean) {
+  await closeAll();
+  const box = document.body.appendChild(document.createElement("div"));
+  box.setAttribute(TRADE_COIN, coinKey(NOVA.coinType)!);
+  if (inMode) box.setAttribute(BUY_MODE_COIN, "");
+  box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 40, height: 40 }) as DOMRect;
+  const look = { over: box as Element };
+  document.elementFromPoint = () => look.over;
+  const heard: string[] = [];
+  const stop = answerFeel(({ kind }, options) => { if (!heard.includes(`${kind} ${options?.id}`)) heard.push(`${kind} ${options?.id}`); });
+  t.after(async () => {
+    stop();
+    box.remove();
+    ownTrades.setState(new Map(), true);
+    await closeAll();
+  });
+  const press = (side: "buy" | "sell") => {
+    const show = showTrade({ side, coin: coinKey(NOVA.coinType)!, symbol: "NOVA", wallet: "0xme", amount: side === "buy" ? "2 SUI" : "25%", into: "SUI" });
+    return { show, id: showTradeStarted({ coin: NOVA, side, ...(side === "buy" ? { paid: "2 SUI" } : { share: "25%" }) }, () => true) };
+  };
+  return { heard, press, hide: () => { look.over = document.createElement("dialog"); }, settled: () => act(async () => undefined) };
+}
+
+test("a coin in Blast mode tells its own trade: no message, and one ka-ching from the trade itself", async (t) => {
+  const { heard, press, settled } = await coinOnPage(t, true);
+  for (const side of ["buy", "sell"] as const) {
+    const digest = (side === "buy" ? "m" : "n").repeat(44);
+    const { id, show } = press(side);
+    let free = 0;
+    showTradeReceipt({ id, coin: NOVA, side, status: "confirmed", digest, paid: "2 SUI", onShown: () => { free += 1; show("confirmed"); } });
+    await settled();
+    assert.equal(free, 1, "the button may let go");
+  }
+  assert.deepEqual(words(), []);
+  assert.deepEqual(heard, [`buy ${"m".repeat(44)}`, `sell ${"n".repeat(44)}`]);
+});
+
+test("the message comes when the coin is out of sight at the answer, still with one ka-ching", async (t) => {
+  const { heard, hide, press } = await coinOnPage(t, true);
+  const { id } = press("buy");
+  hide();
+  showTradeReceipt({ id, coin: NOVA, side: "buy", status: "confirmed", digest: "g".repeat(44), paid: "2 SUI" });
+  await waitFor(() => says("Bought NOVA for 2 SUI"), "the message");
+  assert.deepEqual(heard, [`buy ${"g".repeat(44)}`]);
+});
+
+test("the message comes when the trade was not made, and when nobody can say", async (t) => {
+  const { press } = await coinOnPage(t, true);
+  const sale = press("sell");
+  showFailedTrade(sale.id, "h".repeat(44), "Sale failed on Sui.", () => sale.show("failed", "Sale failed on Sui."));
+  await waitFor(() => says("Sale failed on Sui."), "the failure");
+
+  const buy = press("buy");
+  assert.ok(!says("Buying NOVA"));
+  buy.show("unknown");
+  await waitFor(() => says("Buying NOVA for 2 SUI"), "the buy nobody can tell the end of");
+  showTradeReceipt({ id: buy.id, coin: NOVA, side: "buy", status: "confirmed", digest: "i".repeat(44), paid: "2 SUI" });
+  await waitFor(() => says("Bought NOVA for 2 SUI") && !says("Buying NOVA"), "its late answer, in the same message");
+});
+
+test("change from a curve is told by the coin, or by a message once the coin has stopped", async (t) => {
+  const { press, settled } = await coinOnPage(t, true);
+  const { id, show } = press("buy");
+  const digest = "j".repeat(44);
+  showTradeReceipt({ id, coin: NOVA, side: "buy", status: "confirmed", digest, paid: "2 SUI", onShown: () => show("confirmed") });
+  ownTrades.setState(new Map(), true);
+  correctPaid(BUY, digest, "1.25 SUI");
+  await waitFor(() => says("Bought NOVA for 1.25 SUI"), "what was paid");
+
+  const next = press("buy");
+  const nextDigest = "k".repeat(44);
+  showTradeReceipt({ id: next.id, coin: NOVA, side: "buy", status: "confirmed", digest: nextDigest, paid: "2 SUI", onShown: () => next.show("confirmed") });
+  correctPaid(BUY, nextDigest, "1.5 SUI");
+  await settled();
+  assert.ok(!says("1.5 SUI"));
+});
+
+test("a coin that shows no words keeps its messages: outside Blast mode, and in a post", async (t) => {
+  const { press } = await coinOnPage(t, false);
+  const { id } = press("buy");
+  await waitFor(() => says("Buying NOVA for 2 SUI"), "the Buying message");
+  showTradeReceipt({ id, coin: NOVA, side: "buy", status: "confirmed", digest: "l".repeat(44), paid: "2 SUI" });
+  await waitFor(() => says("Bought NOVA for 2 SUI"), "the Bought message");
 });

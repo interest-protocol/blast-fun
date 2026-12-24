@@ -1,12 +1,15 @@
 "use client";
 
-import { TRADE_VERBS } from "#web/components/blast-feel/trade-show.ts";
+import { playFeel } from "#web/components/blast-feel/feel-play.ts";
+import { ownTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
+import { coinTellsTrade } from "../trade-flights.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 import type { RowBuy } from "./phone-home-model";
 
@@ -46,6 +49,18 @@ type Receipt = Readonly<{
   onShown?: () => void;
 }>;
 
+/** The trade as the coin itself tells it now, in sight of the trader: a message would say it twice. */
+function toldByCoin({ coinType }: ReceiptCoin, side: "buy" | "sell"): OwnTrade | undefined {
+  const key = coinKey(coinType) ?? coinType;
+  const trade = [...ownTrades.getState().values()].findLast((each) => each.coin === key && each.side === side);
+  return trade && coinTellsTrade(key) ? trade : undefined;
+}
+
+/** The presses with no message so far, because the coin tells them. */
+const untold = new Set<string>();
+/** The trades that ended without one, by their transaction. */
+const toldOnCoin = new Set<string>();
+
 let presses = 0;
 /** The last press on each coin and side: its toast, and whether its viewer is still here. */
 const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => boolean }>>();
@@ -53,17 +68,33 @@ const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => 
 /**
  * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
  * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
- * the end of an older trade never touches a newer one; a new press clears what the last one left.
+ * the end of an older trade never touches a newer one; a new press clears what the last one left. While the coin tells
+ * its own trade (`showTrade`, called first) there is none, until nobody can say how it ended.
  */
 export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">, isCurrentViewer: () => boolean): string {
   const key = `${side}:${coin.coinType}`;
   const last = lastPress.get(key);
-  if (last) dismissToast(last.id);
+  if (last) {
+    dismissToast(last.id);
+    untold.delete(last.id);
+  }
   presses += 1;
   const id = `trade-press:${presses}`;
   lastPress.set(key, { id, isCurrentViewer });
-  const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
-  showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
+  const show = () => {
+    const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
+    showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
+  };
+  const told = toldByCoin(coin, side);
+  if (!told) {
+    show();
+    return id;
+  }
+  untold.add(id);
+  void told.ended.then((end) => {
+    const silent = untold.delete(id) && !hasActiveToast(id);
+    if (end === "unknown" && silent && isCurrentViewer()) show();
+  });
   return id;
 }
 
@@ -92,15 +123,27 @@ const paidInstead = new Map<string, string>();
 export function correctPaid(buy: RowBuy, digest: string, paid: string): void {
   const id = tradeToastId(digest);
   paidInstead.set(digest, paid);
-  if (hasActiveToast(id)) showTradeReceipt({ ...buyReceipt(buy), id, digest, status: "confirmed" });
+  // The coin says it too, for as long as it tells the trade.
+  const missed = toldOnCoin.delete(digest) && !toldByCoin(buyReceipt(buy).coin, "buy");
+  if (missed || hasActiveToast(id)) showTradeReceipt({ ...buyReceipt(buy), id, digest, status: "confirmed" });
 }
 
-/** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */
+/**
+ * The toast of a one-tap trade that reached Sui: what was traded, and its transaction. A confirmed one the coin tells
+ * itself has only its sound, unless a message about it is there already: that one says how it ended.
+ */
 export function showTradeReceipt({ id, coin, side, status, digest, paid, amount, onShown }: Receipt) {
   // This receipt is the trader's own proof of the trade, so the live tape leaves it to the receipt even
   // if the feed reports the fill without naming a wallet (`own-trades.ts`).
   const receiptId = digest ? tradeToastId(digest) : id;
   claimOwnTrade(receiptId, coin.coinType, side);
+  untold.delete(id);
+  if (status === "confirmed" && !hasActiveToast(id) && !hasActiveToast(receiptId) && toldByCoin(coin, side)) {
+    if (digest) toldOnCoin.add(digest);
+    playFeel({ kind: side }, digest ? { id: digest } : undefined);
+    onShown?.();
+    return;
+  }
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid: paidInstead.get(digest ?? "") ?? paid, amount });
   // The same trade told again, by what it really paid or by a late check: words being written in its message keep it.

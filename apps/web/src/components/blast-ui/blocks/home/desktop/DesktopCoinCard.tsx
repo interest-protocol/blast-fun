@@ -32,7 +32,7 @@ import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
-import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModeWords } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinCard.module.css";
@@ -184,7 +184,6 @@ function CardImage({ coin, buyMode, pop, quickBuy, quickSell, busy, onQuickBuy }
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
-      <BuyModePicture coin={buyMode} />
     </span>
   );
 }

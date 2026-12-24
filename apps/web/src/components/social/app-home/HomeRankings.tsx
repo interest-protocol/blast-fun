@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { Suspense, use, useEffect, type ReactNode } from "react";
-import { BuyModePicture, BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { buyModeSlots } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -143,7 +143,6 @@ function Leader({ coin, rank, nowMs, metrics, wallet, children }: { coin: AppHom
       <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
       <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
         <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
-        <BuyModePicture coin={traded} />
       </span>
       <span className={clsx(styles.rankInfo, buyModeSlots.lines)}>
         <span className={styles.rankName}>

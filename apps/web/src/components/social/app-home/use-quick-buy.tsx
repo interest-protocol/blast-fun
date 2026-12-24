@@ -109,8 +109,8 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
- * (the press explains and sends nothing). Otherwise the button goes busy in place, one toast says
- * what is being bought, and the shared trade path buys. The outcome takes that toast's place, and
+ * (the press explains and sends nothing). Otherwise the button goes busy in place, one toast or the
+ * coin itself says what is being bought, and the shared trade path buys. The outcome takes that toast's place, and
  * only then is the button free: from the press to the outcome there is always a sign.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
@@ -300,11 +300,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     next.current += 1;
     const { pill } = buy;
     const isCurrentViewer = captureViewer();
-    const job: QuickBuyJob = {
-      id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href,
-      toast: showTradeStarted(buyReceipt(buy), isCurrentViewer),
-      show: showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url }),
-    };
+    const show = showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url });
+    const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
     dispatch({ type: "start", key: coin.key });
     if (!coin.route) return submit(job);
     void coin.route.then((routed) => routed && isCurrentViewer() ? submit({ ...job, buy: routed }) : onSettled(job, { kind: "fallback" }));
