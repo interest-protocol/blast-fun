@@ -268,7 +268,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       refresh();
       return;
     }
-    const atoms = sellAtoms(left, pct);
+    const atoms = sellAtoms(left, pct, coin.coin_type);
     if (!atoms) {
       clearBusy(scopedKey);
       showToast("Amount too small to sell.", { tone: "neutral", id: `sell:${key}` });
@@ -335,6 +335,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       // A sale waiting on settlement keeps its Sell: a second press rechecks it and frees the reservation.
       held: available || pending,
+      pending,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,

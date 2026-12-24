@@ -18,6 +18,7 @@
   }
 
   /* A press here buys. */
+  [data-blast-ui] :where([data-buy-mode-coin="buys"], [data-buy-mode-coin="buys"] :is(.gc-a, .lr2-lnk, .tr-a)),
   [data-blast-ui] :where([data-cursor="buy"]),
   [data-blast-ui] :where([data-cursor="buy"]) :where(:hover) {
     cursor: var(--blast-cursor-buy, pointer) !important;

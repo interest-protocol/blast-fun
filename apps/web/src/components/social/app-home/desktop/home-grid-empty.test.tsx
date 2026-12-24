@@ -8,9 +8,12 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { BuyModeFaceHandle } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
-import { APP_HOME_DEFAULT_PREFS, type AppHomePrefs } from "../app-home-model.ts";
+import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { APP_HOME_DEFAULT_PREFS, liveFigures, type AppHomePrefs } from "../app-home-model.ts";
 import { hasCurrentHomeLane, useHomeTradeHistory } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
@@ -19,17 +22,21 @@ const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;
 const emptyBoard = { new: [], graduating: [], graduated: [] };
 const noop = () => {};
 
-function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; failed?: boolean; prefs?: AppHomePrefs }>) {
+function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT_PREFS, coins = [], buyMode = null, view = "grid" }: Readonly<{
+  pending?: boolean; failed?: boolean; prefs?: AppHomePrefs; coins?: AppHome["columns"]["new"]; buyMode?: string | null; view?: "grid" | "list";
+}>) {
+  const board = { ...emptyBoard, new: coins };
   const home = useHomeController(prefs, noop);
   const read = useQuery({
     queryKey: ["fixture"], queryFn: () => new Promise<AppHome>(() => {}),
-    initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
+    initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: board, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
     personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
-    board={pending ? null : emptyBoard}
-    figuresOf={() => { throw new Error("The fixture has no coins"); }}
+    buyMode={buyMode}
+    board={pending ? null : board}
+    figuresOf={(row) => liveFigures(row)}
     home={home}
     live={{
       arrivals: { seq: 0, items: [] },
@@ -48,14 +55,14 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     onMore={noop}
     pops={new Map()}
     presses={0}
-    quickSell={() => ({ disabled: true, onSell: noop })}
+    quickSell={() => ({ held: true, onSell: noop })}
     read={read}
     staleLaneBoard={false}
     stats={new Map()}
     tap={noop}
     tradeHistory={useHomeTradeHistory()}
-    trading={false}
-    view="grid"
+    trading
+    view={view}
   />;
 }
 
@@ -120,4 +127,36 @@ test("a failed refresh needs a live result for the selected lane", () => {
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "new"), false);
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "stale" }, "graduating"), false);
   assert.equal(hasCurrentHomeLane({ ...failed, isError: false, isPending: true }, { ...live, health: "live" }, "new"), false);
+});
+
+test("in Buy mode a held coin that left the lane keeps the mode's face and trades nothing", async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  const faces = new Map<Element, BuyModeFaceHandle>();
+  const register = (element: Element, face: BuyModeFaceHandle) => { faces.set(element, face); return () => { faces.delete(element); }; };
+  const cat = {
+    presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat", decimals: 9, icon_url: null, lifecycle: "live", tradable: true,
+    quote: { symbol: "SUI", type: "0x2::sui::SUI" }, curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000,
+    price_usd: "0.00002", spark: [], links: {}, live_inputs: {}, activity: { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 7 },
+  } as unknown as AppHome["columns"]["new"][number];
+  const draw = (view: "grid" | "list", coins: AppHome["columns"]["new"]) => act(async () => root.render(
+    <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><BuyModeFaces value={register}><DesktopGrid buyMode="0xme" coins={coins} view={view} /></BuyModeFaces></PresetPrefsProvider>));
+  for (const view of ["grid", "list"] as const) {
+    await draw(view, [cat]);
+    const [[element, face]] = [...faces] as [[Element, BuyModeFaceHandle]];
+    assert.notEqual(face.coin().buy.blocked, "Can’t trade this coin here", view);
+    const over = new window.Event("pointerover", { bubbles: true });
+    Object.assign(over, { pointerType: "mouse" });
+    await act(async () => element.dispatchEvent(over as unknown as Event));
+    await draw(view, []);
+    assert.ok(element.isConnected && element.closest("[inert]"), `${view}: the place is held`);
+    assert.equal(faces.get(element), face, `${view}: with the same face`);
+    for (const side of ["buy", "sell"] as const) assert.equal(face.coin()[side].blocked, "Can’t trade this coin here", `${view} ${side}`);
+    assert.equal(element.querySelector("[aria-label*='Quick buy']"), null, `${view}: and no control of its own back`);
+  }
 });

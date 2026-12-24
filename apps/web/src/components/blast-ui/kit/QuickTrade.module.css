@@ -11,9 +11,10 @@
   mask-image: none;
   transition-duration: 0s;
 }
-/* Measure the same two figures in both states. The hidden sizing text
+/* `.room`: Buy mode takes the buttons away and the figures stay where they were.
+   Measure the same two figures in both states. The hidden sizing text
    occupies the left column while the visible cap is right aligned at rest. */
-:global([data-blast-ui]) .dock :global(.lr-end) {
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-end) {
   display: grid;
   grid-template-columns: max-content max-content;
   justify-content: end;
@@ -22,19 +23,19 @@
   column-gap: .5rem;
   min-inline-size: 4.5rem;
 }
-:global([data-blast-ui]) .dock :global(.lr-end)[data-cap][data-change="true"]::before {
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-end)[data-cap][data-change="true"]::before {
   content: attr(data-cap);
   visibility: hidden;
   grid-area: 1 / 1;
   line-height: 1.25rem;
 }
-:global([data-blast-ui]) .dock.row :global(.lr-end) {
+:global([data-blast-ui]) :is(.dock, .room).row :global(.lr-end) {
   min-inline-size: 7rem;
 }
-:global([data-blast-ui]) .dock :global(.lr-mc) {
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-mc) {
   grid-area: 1 / 1 / 2 / -1;
 }
-:global([data-blast-ui]) .dock :global(.k-delta) {
+:global([data-blast-ui]) :is(.dock, .room) :global(.k-delta) {
   grid-area: 2 / 2;
 }
 :global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end) {
