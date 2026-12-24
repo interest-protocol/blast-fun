@@ -177,7 +177,7 @@ const examples: KitExample[] = [
   {
     // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.
     id: "phone-coin-row-presale",
-    title: "Presales beside curves: New at 18% and Bonding at 73% (commit only)",
+    title: "Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only)",
     frame: "phone",
     height: 520,
     render: () => (
@@ -187,6 +187,7 @@ const examples: KitExample[] = [
             { coin: BOARD_NEW[0]!, lane: "new" },
             { coin: { ...BOARD_NEW[1]!, key: "kelp", href: "#kelp", symbol: "KELP", name: "Kelp", progress: 18.4, priceUsd: null, marketCap: null, change: null, age: null, presale: { raised: "$1.8K", target: "$10K", backers: 23, clock: "6h left" } }, lane: "new", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
             { coin: { ...BOARD_NEW[2]!, key: "tide", href: "#tide", symbol: "TIDE", name: "Tidal", kind: "graduating", progress: 73.1, priceUsd: null, marketCap: null, change: null, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388, clock: "11d left" } }, lane: "graduating", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
+            { coin: { ...BOARD_NEW[2]!, key: "halo", href: "#halo", symbol: "HALO", name: "Halo", kind: "graduating", progress: 100, priceUsd: null, marketCap: null, change: null, presale: { raised: "$10.4K", target: "$10K", backers: 388, clock: "23h left", allowlisted: true } }, lane: "graduating", quickBuy: { amount: "10", coin: "SUI", enough: true, signs: false } },
           ]} />
         </StageSection>
       </PhoneStage>

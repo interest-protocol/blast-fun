@@ -372,6 +372,20 @@ test("New starts with an open presale nobody has backed yet, and a paid coin nev
   assert.deepEqual(paid.slice(0, 3).map((row) => row.coin_type), [presale, launches[4]!, launches[5]!].map((row) => row.coin_type));
 });
 
+test("of four open presales the three fullest lead New and the fourth goes by fill; paid coins stand between the first and the others", () => {
+  const presale = (n: number, fill: number) => coin(n, { presale_id: ID(n), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: fill * 100, price_as_of_ms: null,
+    sale: { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: String(fill), participants: 1 } });
+  const [least, most, second, third] = [presale(96, 1), presale(97, 30), presale(98, 5), presale(99, 2)];
+  const [fullest, ...launches] = Array.from({ length: 21 }, (_, n) => coin(n + 1, { progress_bps: n === 0 ? 4_000 : 1_000 }));
+  const rows = liveBoard({ new: [least, most, second, third], graduating: [], graduated: [] }, [fullest!, ...launches], new Map(), NOW).new;
+  const types = (shown: readonly AppHomeCoin[]) => shown.map((row) => row.coin_type);
+  assert.deepEqual([rows.length, types(rows.slice(0, 4)), rows.at(-1)?.coin_type], [20, types([most, second, third, fullest!]), least.coin_type]);
+
+  const boosted = launches.slice(0, 4);
+  const paid = seatPaidCoins({ new: rows, graduating: [], graduated: [] }, paidCoins(boosted, new Map(), NOW), () => true).lanes.new!;
+  assert.deepEqual(types(paid.slice(0, 8)), types([most, ...boosted, second, third, fullest!]));
+});
+
 test("a presale's furthest raise wins between a filtered read and the live lanes, and a missed target leaves on the clock", () => {
   const sale = { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: "45", participants: 1 };
   const at = (raised: string, over: Partial<AppHomeCoin> = {}) => coin(9, {
