@@ -137,6 +137,10 @@
       "main": null,
       "dev": "6d956856fd36edfb167f545a1e2ee50b5ee8169d"
     },
+    "apps/web/src/app/(launchpad)/coin/coin-route.integration.test.ts": {
+      "main": "02aaf77f18f3a575c287e4257b296366efb814ca",
+      "dev": "5bb2c8f8cbafbeba375f6d498121e0bd1559f6d3"
+    },
     "apps/web/src/app/telegram/owner-buy.ts": {
       "main": null,
       "dev": "ef2c7902f79cb886c8623ead45f3517b1dc10b0a"
