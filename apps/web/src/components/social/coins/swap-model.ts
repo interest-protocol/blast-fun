@@ -59,6 +59,7 @@ export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
     value: 0,
     iconUrl: listed?.logoUrl ?? coin.icon_url,
     round: false,
+    ...(coin.verified_team && { verifiedTeam: true as const }),
     presale: coin.presale_id === null ? null : { presaleId: coin.presale_id, venue: "", trading: coin.in_presale !== true,
       ...(coin.in_presale ? { inPresale: true, quoteSymbol: coin.quote_symbol, quoteType: coin.quote_type } : {}), multiple: null },
   };

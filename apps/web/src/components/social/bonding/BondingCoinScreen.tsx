@@ -19,7 +19,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -1148,6 +1148,8 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     asOf,
     /** The publish digest of a coin with the quantum mark. */
     postQuantum: coin?.post_quantum,
+    /** The server's word on who is behind the coin; our coin list has its own (`coinMarks`). */
+    verifiedTeam: coin?.verified_team,
     /** When the coin launched, where Home knows it. */
     hour: coin?.mobile_market?.change_1h_bps,
     launchedAt: useKeptLaunch(coinType, coin?.launched_ms),
@@ -1592,9 +1594,9 @@ function listedPromotions(major: boolean, coin: PromotedCoin) {
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
-  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string; dev?: string | null;
+  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; postQuantum?: string; dev?: string | null;
 }>) {
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
@@ -1611,7 +1613,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
-  const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
+  const marks = coinMarks(coinType, homeMarket.verifiedTeam);
+  const mark = <CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? marks.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   const inHeader = useHeaderFactsShown(chart);

@@ -53,6 +53,6 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
  * The catalog coins people look for here by name: Blast's own first launches and the verified communities. A check
  * alone does not lift a coin: SUI, USDC and WAL wear one too, and would push every launch off the page.
  */
-function leadsLaunches(coin: ListedCoin): boolean {
+export function leadsLaunches(coin: ListedCoin): boolean {
   return coin.kind === "blast_v1" || coin.verifiedCommunity === true;
 }

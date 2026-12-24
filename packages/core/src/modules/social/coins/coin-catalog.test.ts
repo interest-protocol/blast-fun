@@ -12,7 +12,6 @@ import {
   coinMarks,
   coinNameMatches,
   coinPriority,
-  communityMarks,
   coreCoin,
   countsHolders,
   curatedIdentity,
@@ -127,9 +126,6 @@ test("names and marks belong to the exact coin", () => {
   assert.deepEqual(curatedIdentity(listedType("vaultBTC"), "vBTC", "BTC"), { symbol: "vaultBTC", name: "Vault BTC" });
   assert.deepEqual(curatedIdentity(listedType("LEAF"), "LEAF", "Leaf on chain"), { symbol: "LEAF", name: "Leaf on chain" });
   assert.deepEqual(curatedIdentity(listedType("OLDIE"), "OLDIE", "old name"), { symbol: "OLDIE", name: "Oldie" });
-  assert.deepEqual(communityMarks(listedType("MEOW")), { verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
-  assert.deepEqual(communityMarks(listedType("BELL")), { verifiedCommunity: true });
-  assert.equal(communityMarks(listedType("LEAF")), undefined);
   assert.equal(blastV1Coin(listedType("OLDIE"))?.dev, `0x${"f1".padStart(64, "0")}`);
   assert.equal(blastV1Coin(listedType("LEAF")), undefined);
 });

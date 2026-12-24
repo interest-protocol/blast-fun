@@ -121,6 +121,8 @@ export type WalletCoinView = Readonly<{
   value: number | null;
   iconUrl: string | null;
   round: boolean;
+  /** The server's word on who is behind the coin; what a row draws is `coinMarks`. */
+  verifiedTeam?: true;
   /** A sale coin's presale: where it trades and its multiple since the presale. */
   presale: Readonly<{ presaleId: string; venue: string; trading: boolean; inPresale?: boolean; quoteSymbol?: string; quoteType?: string; multiple: number | null }> | null;
 }>;
@@ -183,6 +185,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     value: holdingValue(coin),
     iconUrl: coin.icon_url,
     round: key === "usdc" || key === "sui",
+    ...(coin.verified_team && { verifiedTeam: true as const }),
     presale: coin.presale
       ? {
         presaleId: coin.presale.presale_id,

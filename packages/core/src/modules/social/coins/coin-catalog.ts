@@ -490,13 +490,6 @@ export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
   };
 }
 
-/** Community checks and external publication proofs belong to the exact mainnet type. */
-export function communityMarks(coinType: string) {
-  const coin = coreCoin(coinType);
-  if (!coin?.verifiedCommunity) return undefined;
-  return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
-}
-
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
 export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onChainName: string }>) | undefined {
   const coin = coreCoin(coinType);

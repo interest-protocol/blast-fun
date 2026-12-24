@@ -2,7 +2,7 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -655,8 +655,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
-    ...communityMarks(row.coin_type),
-    verified: row.verified_team === true,
+    ...coinMarks(row.coin_type, row.verified_team),
     ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     ...(presale ? { presale } : {}),
     // Commits are not trades: a sale has no volume or trade count until its pool opens.
@@ -733,8 +732,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     young: false,
     links: {},
     hot: false,
-    ...communityMarks(row.coin_type),
-    verified: false,
+    ...coinMarks(row.coin_type),
     activity: {
       volume: rankVolume(row.metrics, window),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),

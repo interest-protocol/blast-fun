@@ -4,7 +4,7 @@
  * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
-import { communityMarks, coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -128,9 +128,15 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
   return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
 }
 
+/** The check a coin wears here: `verified` is what Home's market says of it, for a coin that came without its own word. */
+function swapMarks(coin: WalletCoinView, verified: boolean) {
+  const marks = coinMarks(coin.coinType, verified || coin.verifiedTeam);
+  return { verified: marks.verified, verifiedCommunity: marks.verifiedCommunity };
+}
+
 export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
   const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
-  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: communityMarks(coin.coinType)?.verifiedCommunity };
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, ...swapMarks(coin, verified) };
 }
 
 /** What a picker row or card says for the check it draws. */
@@ -150,7 +156,7 @@ export function portfolioCoinViews(portfolio: SocialPortfolio | null): readonly 
   const coins = (portfolio.coins ?? []).flatMap((coin): WalletCoinView[] => {
     if (typeof coin.decimals !== "number") return [];
     const atoms = BigInt(coin.balance);
-    const view = tradableCoinView({ coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null });
+    const view = tradableCoinView({ coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null, verified_team: coin.verified_team });
     const value = coin.value_usd === null ? null : Number(coin.value_usd);
     return [{ ...view, atoms, amount: atomsValue(atoms, coin.decimals) ?? 0, value, price: value !== null && atoms > 0n ? value / (atomsValue(atoms, coin.decimals) || 1) : null }];
   });
@@ -216,21 +222,21 @@ const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
-  const verifiedCommunity = communityMarks(coin.coinType)?.verifiedCommunity;
+  const marks = swapMarks(coin, verified);
   return {
     key: coin.coinType,
     name: coin.name,
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
-    verified: verified || verifiedCommunity,
+    verified: marks.verified || marks.verifiedCommunity,
     current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,
     value,
     change: market.change,
     label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, moveText(market.change)].filter(Boolean).join(", ")
-      + checkWords({ verified, verifiedCommunity }),
+      + checkWords(marks),
   };
 }
 const pickerEcosystem = fromCatalog(() => ecosystemCoinViews().filter((coin) => {

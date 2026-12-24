@@ -3,6 +3,7 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import {
+  coinMarks,
   coinPriority,
   coreCoin,
   preferredCoins,
@@ -25,6 +26,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -565,6 +567,7 @@ function PickerCoin({
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
+  const marks = coinMarks(coin.coinType, coin.verifiedTeam);
   // Vesting rows read like Swap's: core coins by name, every other coin with its address to tell twins apart.
   const typed = !coreCoin(coin.coinType);
   return (
@@ -587,6 +590,7 @@ function PickerCoin({
     >
       <span className={styles.pickerIdentity}>
         <CoinIdentity coin={coin}>
+          {marks.verified || marks.verifiedCommunity ? <CoinVerifiedMark community={marks.verifiedCommunity} /> : null}
           {coin.presale?.inPresale ? (
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}

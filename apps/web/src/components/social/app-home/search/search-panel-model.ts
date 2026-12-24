@@ -1,5 +1,5 @@
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -11,7 +11,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
 
@@ -76,12 +76,12 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
 }
 
-/** Some Home rows do not know the coin's marks: the search service or our catalog does. */
+/** Some Home rows do not know the coin's marks: the search service does. */
 function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
   const postQuantum = listing?.postQuantum ?? coin.postQuantum;
   return {
     ...coin,
-    verified: coin.verified || listing?.verifiedTeam === true || teamInCatalog(coin.address),
+    ...coinMarks(coin.address, coin.verified || listing?.verifiedTeam),
     ...(postQuantum && { postQuantum }),
   };
 }
@@ -92,8 +92,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
-    verified: coin.verified,
-    ...communityMarks(coin.address),
+    ...coinMarks(coin.address, coin.verified),
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
@@ -161,8 +160,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
-    verified: coin.verifiedTeam === true,
-    ...communityMarks(type),
+    ...coinMarks(type, coin.verifiedTeam),
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },

@@ -33,6 +33,7 @@ import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeSearchQuery, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
@@ -56,7 +57,6 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
-  isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
   type SearchRow,
@@ -147,18 +147,27 @@ function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
 
+const searchMarks = (coin: SearchCoin) => coinMarks(coin.coinType ?? "", coin.verifiedTeam);
+
+function checkLabel(coin: SearchCoin): string | null {
+  const marks = searchMarks(coin);
+  if (marks.verifiedCommunity) return "Verified community";
+  return marks.verified ? VERIFIED_MARK_LABEL : null;
+}
+
 function postQuantumCoinOptionLabel(coin: SearchCoin) {
   return [
     coin.name,
     coinSearchDetails(coin),
     coin.marketCap ? `Market cap ${coin.marketCap}` : null,
-    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? VERIFIED_MARK_LABEL : null,
+    checkLabel(coin),
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
   ].filter(Boolean).join(", ");
 }
 
 function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
+  const marks = searchMarks(coin);
   return (
     <>
       {coin.presaleId ? (
@@ -169,7 +178,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={isVerifiedCommunity(coin.coinType)} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>
