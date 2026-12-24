@@ -326,8 +326,8 @@
 /* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
    the list is sorted by one of them, so its arrow is there to see and to undo. */
 @container (740px < width <= 860px) {
-  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
-  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) :is(.sideStat, .old[data-side]) { display: none; }
+  :global([data-blast-ui]) .withStats:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .withStats:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
