@@ -790,9 +790,9 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   );
 }
 
-/** What the page's list says the wallet holds of the order's two coins. A zero of the traded one may only mean the list never read it. */
+/** What the page's list says the wallet holds of the order's two coins. A zero may only mean the list never read it. */
 const listedBalances = (coins: readonly WalletCoinView[], quoteType: string, coinType: string) =>
-  ({ quote: walletCoinOf(coins, quoteType)?.atoms ?? 0n, meme: walletCoinOf(coins, coinType)?.atoms || null });
+  ({ quote: walletCoinOf(coins, quoteType)?.atoms || null, meme: walletCoinOf(coins, coinType)?.atoms || null });
 
 /** The sheet's list can name one coin twice (a zero preferred SUI as 0x2::sui::SUI beside the wallet's long form): take the held one. */
 function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {

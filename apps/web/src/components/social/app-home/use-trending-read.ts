@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
+import { pollInterval, type AnsweredQuery } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { marketRetryAfterAt } from "../coin-home/market-refresh";
@@ -12,7 +13,7 @@ import type { trendingReadOptions } from "./home-seeds";
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** An empty key must wait on Retry-After too. TanStack ignores staleness when it has no data. */
-export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>) {
+export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>, refreshMs?: number) {
   const client = useAppQueryClient();
   const { queryKey } = options;
   const cached = client.getQueryCache().find({ queryKey, exact: true });
@@ -34,6 +35,11 @@ export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>)
   const throttledEmpty = retryAt > 0 && cached?.state.data === undefined;
   const read = useQuery({
     ...options,
+    // Without its own refresh the app's default stands: a failed read asks again by itself.
+    ...(refreshMs !== undefined && {
+      refetchInterval: waiting ? false as const : (query: AnsweredQuery) => pollInterval(refreshMs, query),
+      refetchOnWindowFocus: true,
+    }),
     enabled: options.enabled && !(waiting && throttledEmpty),
     placeholderData: throttledEmpty ? undefined : options.placeholderData,
   }, client);

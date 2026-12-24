@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { PaidPlaces, PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 
 import { endFirstTap } from "#web/lib/first-tap.ts";
@@ -57,9 +58,10 @@ import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-cont
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
+import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
-import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
+import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "./MyCoins";
 import { useFollowingRows } from "./use-following-rows";
 import { useTrendingFilters } from "./use-trending-filters";
 import { SwapHost, useSwap } from "./swap";
@@ -101,8 +103,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
   const { refresh: traded } = useShellPortfolioContext();
-  const { markets, ticker, tradeHistory } = usePhoneTicker({ initial, initialAt, nowMs, board, live,
-    enabled: (live || swap.host.request !== null) && home.tab !== "launches" });
+  const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live });
+  // Off Launches, Swap reads its own rows while the reader picks a coin.
+  const markets = useMemo(() => board?.board ? boardCoins(board.board, board.figuresOf, nowMs).markets : undefined, [board, nowMs]);
   const onSwap = () => swap.open();
   const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({
@@ -204,7 +207,7 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   };
   const feedLive = useFeedLive();
   usePublishHeaderExtras({ buy: null, prices: priceStatus });
-  return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
+  return <div className={clsx(styles.screen, pill && styles.paged)} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
     <PhoneFrame current="home" ticker={ticker} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
       <section className={styles.section} data-home-lists="" ref={section}>
@@ -367,6 +370,8 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const rows = shown[lane];
   const status = filtered.status(lane);
   const { loading, error } = launchReadState(Boolean(rows?.length), status);
+  const retry = <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
+    fetching={status.fetching} name="Launches" onRetry={status.retry} />;
   const pick = (next: AppHomeColumn) => { moveThumb.current?.(null); home.pickLane(next); };
 
   // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
@@ -395,27 +400,25 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     ticker={ticker}
   >
     <span className="vh" ref={announcement} role="status" />
-    {personal.notice}
+    <div>{personal.notice}</div>
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
-    {!personal.failed && <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
+    {personal.failed ? <div>{retry}</div> : <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => {
           if (!moved && position !== laneIndex) setMoved(true);
           moveThumb.current?.(position);
         }}
-        page={laneIndex} pages={LANES.map(page)} view={home.view}
+        page={laneIndex} pages={LANES.map(page)} view={home.view} more={retry}
       />
     </div></PaidPlaces>}
-    <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
-      fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen></FeedLive>;
 }
 
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
- * Following chip on, the same list holds only the coins the traders you follow bought.
+ * Following chip on, the same list holds only the coins you follow and the coins people you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const { personal, shown, chips } = useTrendingFilters(home);
@@ -495,7 +498,7 @@ const FOLLOWED_FIRST = 20;
 const FOLLOWED_STEP = 10;
 
 /**
- * The coins the traders you follow bought, in the Filters sheet's order (Trending: the most traded first),
+ * The coins you follow and the coins people you follow bought, in the Filters sheet's order (Trending: the most traded first),
  * live; a new timeframe or order starts again at twenty.
  */
 function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort }: TrendingListProps) {
@@ -510,7 +513,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    {home.myCoins && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
+    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}

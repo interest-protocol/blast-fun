@@ -38,7 +38,7 @@ export type PhoneListCardProps = Readonly<{
   empty?: ReactNode;
   /** No gap above the list (Trending, whose bar sits right above it). */
   flush?: boolean;
-  /** Under the list: Trending's `MoreButton` while the read holds more rows. */
+  /** Under the list's last row: Trending's `ListEnd`, or Launches' Retry. */
   more?: ReactNode;
 }>;
 
@@ -57,7 +57,8 @@ function reducedMotion() {
 /**
  * Home's list on the phone: the rows (or the grid of cards), the "loading more" spinner under
  * them, and one empty state inside the active page. It is the only list on the screen, so it has
- * no card of its own. On Launches it holds the three lanes as swipeable pages.
+ * no card of its own. On Launches it holds the three lanes as swipeable pages, and in a column that has
+ * room to spare the pager takes it, so a short lane swipes from the empty space under it as well.
  */
 export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe, loading = false, empty, flush = false, more }: PhoneListCardProps) {
   const pager = useRef<HTMLDivElement>(null);
@@ -118,6 +119,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   };
   const takeOver = () => { travelling.current = false; };
 
+  const skeleton = loading ? <SkeletonRows count={2} label="Loading more coins" /> : null;
   const panels = pages.map((one, index) => {
     const message = !loading && index === page ? one.empty : null;
     const grid = view === "grid" && !message;
@@ -125,6 +127,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     return (
       <div aria-label={one.label} className={panel || undefined} inert={swipeable && index !== page} key={one.key} role="tabpanel">
         {message || one.rows}
+        {swipeable && (index === page || !one.rows) ? <div className={styles.under}>{skeleton}{index === page ? more : null}</div> : null}
       </div>
     );
   });
@@ -132,16 +135,16 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   return (
     <>
       <h2 className="vh">{heading}</h2>
-      <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list)}>
+      <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list, swipeable && styles.fill)}>
       {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
       {swipeable ? (
         <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onPointerDown={takeOver} onScroll={onScroll} onWheel={takeOver} ref={pager}>
           {panels}
         </div>
       ) : panels}
-      {loading ? <SkeletonRows count={2} label="Loading more coins" /> : null}
+      {swipeable ? null : skeleton}
       </div>
-      {more}
+      {swipeable ? null : more}
     </>
   );
 }

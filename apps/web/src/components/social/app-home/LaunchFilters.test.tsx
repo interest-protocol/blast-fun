@@ -18,6 +18,11 @@ test("launch filters intersect by canonical type, retaining lane order and unava
   assert.deepEqual(filterLaunches(board, held, following), { new: [a], graduating: [a], graduated: null });
 });
 
+test("Following keeps a presale's row by the presale id it was followed under", () => {
+  const sale = { ...coin(4), presale_id: "0xsale" } as AppHomeCoin;
+  assert.deepEqual(filterLaunches({ ...board, new: [a, sale, c] }, undefined, new Set(["0xsale"])).new, [sale]);
+});
+
 test("pending, empty and unavailable filters cannot leak the unfiltered board", () => {
   for (const state of ["pending", "unavailable", new Set<string>()] as const) {
     assert.deepEqual(filterLaunches(board, state).new, []);

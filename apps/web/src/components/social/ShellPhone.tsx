@@ -34,7 +34,7 @@ export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
 function ShellTicker() {
   const [started] = useState(Date.now);
   const nowMs = useNow(started, 30_000);
-  return usePhoneTicker({ nowMs, enabled: true, live: true }).ticker;
+  return usePhoneTicker({ nowMs, live: true }).ticker;
 }
 
 function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch" | null; trading: boolean; strip: boolean }>) {

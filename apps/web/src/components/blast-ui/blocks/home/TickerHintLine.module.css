@@ -1,6 +1,5 @@
 /*
- * A market event on Home's live pill. The ball sits where a trader's face sits on a trade (24px), so a
- * hint and a trade line up in the same pill. Colours keep the meaning they have elsewhere on Home:
+ * A market event on Home's live pill, its icon in a 24px ball. Colours keep the meaning they have elsewhere on Home:
  * bonding is the Bonding lane's pink, bonded the Graduated lane's gold, a launch the New lane's blue,
  * the flame the HOT tag's pink, and money or buys flowing in is green.
  */
@@ -49,10 +48,4 @@
 /* Over the pill's own `.tk b` ink: the figure carries the event's colour. */
 [data-blast-ui] .line b.figure {
   color: var(--hint-figure);
-}
-
-[data-blast-ui] .symbol {
-  white-space: normal;
-  word-break: break-all;
-  text-wrap: balance;
 }

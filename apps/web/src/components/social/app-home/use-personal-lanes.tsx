@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type { AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -9,14 +9,13 @@ import { statKey } from "./app-home-live";
 import { HomeRetry } from "./HomeRetry";
 import type { LaunchSelection } from "./LaunchFilters";
 import { coinsPastLanes, withCoinsPastLanes } from "./personal-lanes";
-import { useCoinRows } from "./use-following-rows";
+import { useCoinRows, useKept } from "./use-following-rows";
 import type { HomeLanes, HomeTradeHistory, useHomeBoard } from "./use-home-board";
 import { useRowFigures } from "./use-home-rows";
 
 const LOADING: HomeLanes = Object.freeze({ new: [], graduating: [], graduated: [] });
 
 type Board = ReturnType<typeof useHomeBoard>;
-type Kept = Readonly<{ key: string; rows: readonly AppHomeCoin[] }>;
 
 /** One row ref for both lists' visibility, or none when neither needs it. */
 function useBothObservers(board: Board["observe"], own: Board["observe"]): Board["observe"] {
@@ -39,11 +38,7 @@ export function usePersonalLanes(selection: LaunchSelection, filtered: Readonly<
   const { key: selected, members, readIds } = selection;
   const own = useCoinRows(readIds, APP_HOME_LAUNCHES_WINDOW, members !== null);
   // A trade changes the ids and starts a new read: the same selection keeps its last rows until that answers.
-  const [kept, setKept] = useState<Kept | null>(null);
-  const settled = members !== null && !own.loading;
-  if (settled && (kept?.key !== selected || kept.rows !== own.all)) setKept({ key: selected, rows: own.all });
-  const mine = kept?.key === selected ? kept.rows : null;
-  const read = settled ? own.all : mine;
+  const read = useKept(selected, own.all, members !== null && !own.loading);
   const loading = members !== null && read === null;
 
   const past = coinsPastLanes(filtered.lanes, read ?? [], members);

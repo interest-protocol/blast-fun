@@ -1,7 +1,8 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ArrivingTickerExample, HintLifecycleExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
-import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
-import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerMover } from "./PhoneTicker.tsx";
+import { EXAMPLE_LEADERS } from "./example-phone-coins.ts";
+import { ExampleTopTen, PhoneStage, StageSection } from "./example-phone-stage.tsx";
+import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
 import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
@@ -14,14 +15,6 @@ const RHO: PhoneTickerBuy = {
   big: false,
   coin: { symbol: "STONE", name: "Stone Cut", href: "#stone", logo: null, tone: "cyan" },
 };
-
-/** What the slot shows while no trade has landed: the board's own order, each coin's own move. */
-const MOVERS: PhoneTickerMover[] = [
-  { key: "seed", symbol: "SEED", href: "#seed", logo: null, tone: "cyan", change: { text: "+21.8%", dir: "up" } },
-  { key: "mq", symbol: "MQ", href: "#mq", logo: null, tone: "warn", change: { text: "+10.6%", dir: "up" } },
-  { key: "qntm", symbol: "QNTM", href: "#qntm", logo: null, change: { text: "−2.7%", dir: "down" } },
-  { key: "wire", symbol: "WIRE", href: "#wire", logo: null, change: null },
-];
 
 /** A public Blast account: their callsign and face stand in for the wallet address (`tape-names.ts`). */
 const MAYA: PhoneTickerBuy = {
@@ -41,10 +34,10 @@ const examples: KitExample[] = [
       <PhoneTicker buy={{ ...RHO, id: "long", who: { name: "averyveryverylongtraderhandle", avatar: null }, amount: 12840.5, pay: "USDC", big: true, coin: { ...RHO.coin, symbol: "SUPERLONGTICKER" } }} />
     ),
   },
-  { id: "phone-ticker-named", title: "Ticker, a Blast account (callsign and picture)", frame: "phone", height: 60, render: () => <PhoneTicker buy={MAYA} /> },
+  { id: "phone-ticker-named", title: "Ticker, a Blast account (callsign)", frame: "phone", height: 60, render: () => <PhoneTicker buy={MAYA} /> },
   {
     id: "phone-ticker-named-no-picture",
-    title: "Ticker, a Blast account with no picture: their initial on their own tint",
+    title: "Ticker, a short callsign",
     frame: "phone",
     height: 60,
     render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "sam", avatar: null, tone: "buyer-gold" } }} />,
@@ -73,6 +66,20 @@ const examples: KitExample[] = [
     render: () => <PhoneTicker buy={RHO} hint={WORST_HINT} />,
   },
   { id: "phone-ticker-hint-live", title: "Ticker, a market event takes the pill, a stronger one follows, then the trade returns (3 s each)", frame: "phone", height: 60, render: () => <HintLifecycleExample first={RHO} /> },
+  {
+    id: "phone-ticker-unnamed-sale",
+    title: "Ticker, a sale by a wallet the feed does not name",
+    frame: "phone",
+    height: 60,
+    render: () => <PhoneTicker buy={{ ...RHO, id: "unnamed", who: { name: "A trader", avatar: null }, verb: "sold", amount: 160, coin: { ...RHO.coin, symbol: "QCAT", name: "QCAT" } }} />,
+  },
+  {
+    id: "phone-ticker-sale-result",
+    title: "Ticker, a sale with its result",
+    frame: "phone",
+    height: 60,
+    render: () => <PhoneTicker buy={{ ...MAYA, id: "result", verb: "sold", sellReturn: { costAtoms: "4", proceedsAtoms: "12" } }} />,
+  },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },
   {
     id: "phone-ticker-arrives",
@@ -99,15 +106,20 @@ const examples: KitExample[] = [
     }} fresh={false} nowMs={3 * 60_000} />,
   },
   { id: "phone-ticker-none", title: "Ticker, no trade and no board yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
-  { id: "phone-ticker-movers", title: "Ticker, no trade yet: the coins moving now", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} movers={MOVERS} startHref="#create" /></PhoneStage> },
-  { id: "phone-ticker-one-mover", title: "Ticker, no trade yet and one coin moving", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} movers={[MOVERS[0]!]} startHref="#create" /></PhoneStage> },
-  { id: "phone-ticker-start", title: "Ticker, a board with nothing on it: the one thing to do", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} movers={[]} startHref="#create" /></PhoneStage> },
+  { id: "phone-ticker-loading", title: "Ticker, no trade yet and the Top 10 loading", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} pending /> },
+  { id: "phone-ticker-movers", title: "Ticker, no trade on show: Home’s Top 10, with a paid place", frame: "phone", height: 844, render: () => <PhoneStage><ExampleTopTen /></PhoneStage> },
+  { id: "phone-ticker-one-mover", title: "Ticker, a Top 10 of one coin", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} leaders={EXAMPLE_LEADERS.slice(0, 1)} /></PhoneStage> },
+  { id: "phone-ticker-start", title: "Ticker, a board with nothing on it: the one thing to do", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} leaders={[]} startHref="#create" /></PhoneStage> },
+  { id: "phone-ticker-retry", title: "Ticker, no trade yet and the Top 10 did not load", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} onRetry={() => {}} /> },
   {
     id: "phone-ticker-movers-worst",
-    title: "Worst case: a 32-character ticker and a four-figure move with no trade yet",
+    title: "Worst case: a 32-character ticker, a four-figure move and a move over a shorter time in the Top 10",
     frame: "phone",
     height: 844,
-    render: () => <PhoneStage><PhoneTicker buy={null} movers={[{ key: "giga", symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", href: "#giga", logo: null, change: { text: "+9,999%", dir: "up" } }, ...MOVERS]} startHref="#create" /></PhoneStage>,
+    render: () => <PhoneStage><PhoneTicker buy={null} leaders={[
+      { key: "giga", rank: 1, symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", name: "Gigachad Super Cycle", href: "#giga", logo: null, change: { text: "+9,999%", dir: "up", period: "3h" } },
+      ...EXAMPLE_LEADERS.slice(1),
+    ]} /></PhoneStage>,
   },
   {
     id: "phone-ticker-worst",
