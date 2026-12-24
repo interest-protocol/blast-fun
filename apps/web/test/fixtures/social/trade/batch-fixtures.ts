@@ -61,7 +61,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     sign: async (): Promise<void> => undefined,
     execute: (digest: string): Response => json({ digest, effects: { status: "success" } }),
     /** How Sui ran a sent transaction; null while it does not show it. */
-    outcome: (_digest: string): Ran | null => RAN_WELL,
+    outcome: (() => RAN_WELL) as (digest: string) => Ran | null,
     /** What the wallet's balances did in a transaction that ran. */
     changes: [] as SuiClientTypes.BalanceChange[],
     /** The coin object as Sui has it now, and who used it last. */
