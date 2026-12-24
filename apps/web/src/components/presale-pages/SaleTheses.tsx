@@ -17,7 +17,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 export function SaleTheses({ presaleId, coinType, symbol, nowMs }: Readonly<{ presaleId: string; coinType: string; symbol: string; nowMs: number }>) {
   const read = useInfiniteQuery(discussionQuery(presaleId), useAppQueryClient());
   const items = read.data?.pages.flatMap((page) => page.items) ?? [];
-  return <TradingCoinTheses coinType={coinType} symbol={symbol} reading={items.length > 0}
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} hasOlder={read.isPending || read.hasNextPage || items.length > 0}
     older={(under) => <OlderTheses read={read} under={under} rows={items.length > 0 ? <WrittenTheses items={items} nowMs={nowMs} /> : null} />} />;
 }
 

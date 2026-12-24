@@ -1,6 +1,6 @@
 /**
- * Home's Posts tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's posts,
- * load more, the new-posts pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
+ * Home's Theses tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's theses, then its trades:
+ * load more, the new-trades pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
  * desktop rail, and sign-in for a signed-out press. The feed's pages are the stub's own items, reshaped in the
  * page (`page.route`) where a spec needs a second page, a coin talked about twice or newer posts.
  *
@@ -23,6 +23,8 @@ const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const MOON_POST = "a:1003:1:0:0";
 const AUG_POST = "a:1002:1:0:0";
 const SNOW_POST = "a:1001:1:0:0";
+/** The trades and their words, under people's theses. */
+const TRADES = 'article[data-pid^="a:"]';
 
 type FeedPage = { items: FeedItem[]; next_cursor: string | null; as_of: unknown };
 /** Reshapes the stub's first page: `cursor` is the page asked for (null: the first). */
@@ -67,7 +69,7 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   // On the local page server the first press on any tab takes up to 14 s while a signed-in page is still loading.
   await home.page.getByRole("tab", { name: "Theses", exact: true }).click({ timeout: 40_000 });
   const panel = home.page.getByRole("tabpanel", { name: "Theses" });
-  const first = home.page.locator("article[data-pid]").first();
+  const first = home.page.locator(TRADES).first();
   const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
   if (!shown) {
     if (options.waitForLive === false) assert.fail("Posts did not load from the feed");
@@ -75,7 +77,7 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
     return null;
   }
   const post = (id: string) => home.page.locator(`article[data-pid="${id}"]`);
-  const ids = () => home.page.locator("article[data-pid]").evaluateAll((els) => els.map((el) => el.getAttribute("data-pid") ?? ""));
+  const ids = () => home.page.locator(TRADES).evaluateAll((els) => els.map((el) => el.getAttribute("data-pid") ?? ""));
   return { ...home, panel, post, ids };
 }
 
@@ -89,12 +91,41 @@ async function point(post: Locator) {
 }
 
 for (const frame of FRAMES) {
-  test(`${frame}: the Theses tab shows the stub's theses, newest first, and no board signals`, async (t) => {
+  test(`${frame}: people's theses come first, in the picked order, each with its live result`, async (t) => {
+    const posts = await openPosts(t, frame, { signedIn: true });
+    assert.ok(posts);
+    const theses = posts.panel.locator('article[data-pid]:not([data-pid^="a:"])');
+    const authors = () => theses.getByRole("heading", { level: 3 }).evaluateAll((all) => all.map((name) => name.textContent.split(",")[0]!.replace(/ (Verified|verified).*/, "")));
+    const best = theses.first();
+    assert.match((await best.innerText()).replace(/\s+/g, " "), /Mika.*still holds.*3\.4×.*\$MOON.*\$2\.\d+K.*\$9\.\d+K/i);
+    assert.match((await theses.nth(2).innerText()).replace(/\s+/g, " "), /sold.*−62/);
+    const [thesis, trade] = await Promise.all([best.boundingBox(), posts.post(MOON_POST).boundingBox()]);
+    assert.ok(thesis!.y < trade!.y);
+    await posts.panel.getByRole("heading", { name: "Latest trades" }).waitFor();
+    assert.equal(await best.getByRole("button", { name: /^Quick buy/ }).count(), 1);
+
+    // The coin moves, so does what the thesis made of it.
+    await posts.live();
+    await stub.tick({ symbol: "MOON", capPct: 100 });
+    await eventually(async () => /6\.8×/.test(await best.innerText()), "the live result");
+
+    const rocket = best.getByRole("button", { name: /^Rocket, / });
+    await rocket.click();
+    await eventually(async () => (await rocket.getAttribute("aria-label")) === "Rocket, 42", "the like");
+
+    const order = posts.page.getByRole("radiogroup", { name: "Theses" });
+    await order.getByRole("radio", { name: "New" }).click();
+    await eventually(async () => (await authors())[0]?.startsWith("Rho") === true, "the newest first");
+    await order.getByRole("radio", { name: "Following" }).click();
+    await eventually(async () => (await theses.count()) === 1, "the followed ones");
+  });
+
+  test(`${frame}: the latest trades stand under the theses, newest first, and no board signals`, async (t) => {
     const posts = await openPosts(t, frame);
     if (!posts) return;
-    await eventually(async () => (await posts.ids()).length === 3, "three theses");
+    await eventually(async () => (await posts.ids()).length === 3, "three trades");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
-    // Theses are the one object: no bonding-curve signal cards between them.
+    // No bonding-curve signal cards between them.
     assert.equal(await posts.panel.getByRole("article", { name: /bonding curve/ }).count(), 0);
     // Both frames draw the headline, then the post's words.
     assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
@@ -115,7 +146,7 @@ for (const frame of FRAMES) {
     await eventually(async () => (await posts.ids()).length === 3, "the first page");
     const top = await posts.post(MOON_POST).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
     release();
-    await posts.page.locator("article[data-pid]").last().scrollIntoViewIfNeeded();
+    await posts.page.locator(TRADES).last().scrollIntoViewIfNeeded();
     await posts.page.mouse.wheel(0, 4000);
     await eventually(async () => (await posts.ids()).length === 6, "the second page");
     assert.deepEqual((await posts.ids()).slice(3), ["a:900:1:0:0", "a:899:1:0:0", "a:898:1:0:0"]);
@@ -134,7 +165,7 @@ for (const frame of FRAMES) {
     await posts.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const pill = posts.page.locator(".np");
     await pill.waitFor({ timeout: 15_000 });
-    assert.match(await pill.innerText(), /2 new theses/);
+    assert.match(await pill.innerText(), /2 new trades/);
     await pill.click();
     await eventually(async () => (await posts.ids()).length === 5, "the new posts");
     assert.deepEqual((await posts.ids()).slice(0, 2), ["a:2000:1:0:0", "a:1999:1:0:0"]);
@@ -241,7 +272,7 @@ test("desktop: Shift-click on a post opens the amount picker without signing", a
 });
 
 for (const frame of FRAMES) {
-  test(`${frame}: Theses scrolls through five pages of the same coin to the next post`, async t => {
+  test(`${frame}: the trades scroll through five pages of the same coin to the next one`, async t => {
     const cursors: string[] = [];
     const newest = Date.now();
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
@@ -257,7 +288,7 @@ for (const frame of FRAMES) {
     assert.ok(posts);
     await posts.post(AUG_POST).waitFor();
     assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
     assert.equal(await posts.page.getByRole("button", { name: /40 trades$/ }).count(), 2);
     assert.equal((await posts.ids()).length, 5);
   });
@@ -273,7 +304,7 @@ for (const frame of FRAMES) {
     });
     assert.ok(posts);
     await eventually(async () => (await posts.ids()).length === 3, "auto-page past the run");
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
     const cards = [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"];
     const tops = () => posts.panel.locator(".hp").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
     const before = await tops();
@@ -305,7 +336,7 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: Theses skips an empty first page with a next cursor", async t => {
+test("phone: the trades skip an empty first page with a next cursor", async t => {
   const cursors: string[] = [];
   const posts = await openPosts(t, "phone", { waitForLive: false }, (page, cursor) => {
     if (!cursor) return { ...page, items: [], next_cursor: "older" };
@@ -317,7 +348,7 @@ test("phone: Theses skips an empty first page with a next cursor", async t => {
 });
 
 for (const frame of FRAMES) {
-  test(`${frame}: every thesis card is as tall as the next in the grid, and the longest thesis stays inside its card`, async (t) => {
+  test(`${frame}: every trade card is as tall as the next in the grid, and the longest words stay inside their card`, async (t) => {
     const posts = await openPosts(t, frame, { signedIn: true, waitForLive: false }, (page, cursor) => {
       if (cursor !== null) return { ...page, items: [], next_cursor: null };
       const [moon, aug, snow] = page.items as [FeedItem, FeedItem, FeedItem];
@@ -336,7 +367,7 @@ for (const frame of FRAMES) {
       await posts.page.setViewportSize({ width: 1120, height: 900 });
     }
     await posts.post(AUG_POST).getByRole("button", { name: /^Sell/ }).waitFor();
-    const cards = await posts.panel.locator("article[data-pid]").evaluateAll((all) => all.map((card) => {
+    const cards = await posts.panel.locator(TRADES).evaluateAll((all) => all.map((card) => {
       const { width, height } = card.getBoundingClientRect();
       const { right } = card.querySelector(".hp-main")!.getBoundingClientRect();
       const long = [...card.querySelectorAll("span")].filter((part) => part.textContent.length > 200);

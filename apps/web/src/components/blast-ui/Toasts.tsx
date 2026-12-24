@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ComponentType, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -63,21 +63,22 @@ export function ToastRoute({ show, children }: Readonly<{ show: ShowToast; child
 
 /** What the message of the viewer's own buy asks them: `confirmed` once Sui shows the trade. */
 export type AfterBuyProps = Readonly<{ toastId: string; confirmed: boolean }>;
-const AfterBuyContext = createContext<ComponentType<AfterBuyProps> | null>(null);
+type RenderAfterBuy = (props: AfterBuyProps) => ReactNode;
+const AfterBuyContext = createContext<RenderAfterBuy | null>(null);
 
 /** sonner's two wrappers around a custom toast's markup take no box, so the gate's children lay out in the toast. */
 const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles.contents };
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-/** Hosts the toast region; the app shell mounts it once. `afterBuy` stands under the words of the viewer's own buys. */
-export function ToastProvider({ children, afterBuy = null }: Readonly<{ children: ReactNode; afterBuy?: ComponentType<AfterBuyProps> | null }>) {
+/** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands under the words of the viewer's own buys. */
+export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>
       {children}
-      <AfterBuyContext value={afterBuy}>
+      <AfterBuyContext value={renderAfterBuy}>
         <Toaster
           className={styles.toasts}
           customAriaLabel="Notifications"
@@ -119,9 +120,9 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
 
 /** The question a buy's own message asks. */
 function BuyQuestion({ id, options: { transaction, tone } }: Readonly<{ id: number | string; options: ToastOptions }>) {
-  const AfterBuy = useContext(AfterBuyContext);
-  if (!AfterBuy || transaction?.side !== "buy" || tone === "error") return null;
-  return <AfterBuy confirmed={transaction.status === "confirmed"} toastId={String(id)} />;
+  const renderAfterBuy = useContext(AfterBuyContext);
+  if (transaction?.side !== "buy" || tone === "error") return null;
+  return renderAfterBuy?.({ toastId: String(id), confirmed: transaction.status === "confirmed" });
 }
 
 /** Reports that the toast is on the page; one that takes the place of another has its own `onShown`, so it reports too. */

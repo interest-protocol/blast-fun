@@ -1,4 +1,4 @@
-import { THESIS_EVERY_MS } from "@blast/core/web/contracts/coin-theses.ts";
+import { COIN_THESIS_REFUSAL_COPY, THESIS_EVERY_MS, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -15,6 +15,11 @@ const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
   ["unauthorized", "Sign in again to post."],
   ...Object.entries(WHY_TEXT_MESSAGES),
 ]);
+
+/** Why the viewer can't post, naming the coin. */
+export function refusalCopy(reason: CoinThesisRefusal, symbol: string): string {
+  return COIN_THESIS_REFUSAL_COPY[reason].replace("{symbol}", () => `$${symbol}`).replaceAll("'", "’");
+}
 
 /** The words for a refused or failed post; one nobody expected comes with its code, on the same line. */
 export function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {

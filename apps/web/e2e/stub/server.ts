@@ -25,6 +25,7 @@ import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
+import { resetTheses, thesisRoutes } from "./theses.ts";
 import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
 import { json, matchRoute, type Route, type StubContext, type StubLaneMode, type StubLive } from "./route.ts";
 
@@ -235,7 +236,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes()];
+const routes: Route[] = [...socialRoutes(), ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;
@@ -302,6 +303,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetReads();
       resetLaunch();
       resetTrades();
+      resetTheses();
       resetFullnode();
       setPortfolioEmpty(false);
       return json({ ok: true });

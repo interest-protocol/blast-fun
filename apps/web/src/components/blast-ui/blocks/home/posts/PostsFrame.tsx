@@ -106,8 +106,13 @@ export function PostPlaceholders({ grid, count, label, ref }: Readonly<{
   );
 }
 
-/** The tab before its first theses, and before its own code: nothing moves when either comes. */
-export function PostsLoading({ frame, view }: Readonly<{ frame: PostFrame; view?: "list" | "grid" }>) {
+/** Theses on their way, on the surface they come on. */
+export function ThesesLoading({ frame, grid }: Readonly<{ frame: PostFrame; grid: boolean }>) {
+  return <PostSurface frame={frame} grid={grid}><PostPlaceholders count={4} grid={grid} label="Loading theses" /></PostSurface>;
+}
+
+/** The tab before its own code, as it stands before its first theses: nothing moves when either comes. `order` is the phone's switch. */
+export function PostsLoading({ frame, view, order }: Readonly<{ frame: PostFrame; view?: "list" | "grid"; order?: ReactNode }>) {
   const grid = frame === "desktop" && view === "grid";
-  return <PostsFrame frame={frame} grid={grid}><PostPlaceholders count={4} grid={grid} label="Loading theses" /></PostsFrame>;
+  return <PostsFrame frame={frame} grid={grid} theses={<>{order}<ThesesLoading frame={frame} grid={grid} /></>} />;
 }

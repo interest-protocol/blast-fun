@@ -1,9 +1,9 @@
 "use client";
 
 import { useContext, useId, useState, type MouseEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { localTime } from "@blast/core/web/format.ts";
-import { COIN_THESIS_REFUSAL_COPY, type CoinThesisEligibility, type CoinThesisRefusal, type CoinThesisStamp, type ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
+import type { CoinThesisEligibility, CoinThesisRefusal, CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
 import { personName } from "@blast/core/lib/format.ts";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -14,16 +14,15 @@ import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
 import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
-import type { ApiResult } from "#web/components/social/social-api.ts";
 import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
-import { postFailureMessage } from "./post-failure.ts";
-import { fetchThesisEligibility, postThesis } from "./thesis-client.ts";
-import { useThesisTurn, useThesisWritten } from "./use-theses.ts";
+import { postFailureMessage, refusalCopy } from "./post-failure.ts";
+import { fetchThesisEligibility } from "./thesis-client.ts";
+import { useThesisPost, useThesisTurn } from "./use-theses.ts";
 import styles from "./ThesisWriter.module.css";
 
 const signedOut = async () => null;
@@ -52,10 +51,8 @@ function SignedInBox({ coinType, symbol }: Props) {
   // Kept here, so a draft outlives a reading that says the wallets are syncing.
   const [text, setText] = useState("");
   const turn = useThesisTurn();
-  const written = useThesisWritten();
-  const eligibilityKey = queryKeys.me.thesisEligibility(viewer.sessionIdentity ?? viewer.callsign ?? "", coinType);
   const eligibility = useQuery({
-    queryKey: eligibilityKey,
+    queryKey: queryKeys.me.thesisEligibility(viewer.sessionIdentity ?? viewer.callsign ?? "", coinType),
     queryFn: ({ signal }) => fetchThesisEligibility(getAccessToken, coinType, signal),
     staleTime: ELIGIBILITY_MS,
     retryOnMount: (query) => healsByItself(query.state.error),
@@ -69,27 +66,13 @@ function SignedInBox({ coinType, symbol }: Props) {
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
   if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   if (turn && !turn.open) return <ClosedBox symbol={symbol}><p className={styles.note} role="status">{`Your next thesis opens at ${localTime(turn.nextAtMs)}`}</p></ClosedBox>;
-  return (
-    <Composer shows={showsOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText}
-      post={(body) => postThesis({ getAccessToken }, coinType, body)}
-      onPosted={(posted) => { setText(""); written.posted(posted); }}
-      onRefused={(code) => {
-        if (code === "thesis_limit") written.limited();
-        // The answer is newer than the one that opened the box.
-        if (code === "not_eligible" || code === "position_syncing") void client.invalidateQueries({ queryKey: eligibilityKey });
-      }} />
-  );
+  return <Composer coinType={coinType} shows={showsOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText} />;
 }
 
 /** What stops the viewer, or null when they may post or it could not be read. An account still to be set up has no callsign. */
 function refusalOf(data: CoinThesisEligibility | undefined, error: Error | null): CoinThesisRefusal | null {
   if (data) return data.reason === "holds" || data.reason === "traded" ? null : data.reason;
   return error instanceof QueryRefusal && error.code === "account_required" ? "no_callsign" : null;
-}
-
-/** Why the viewer can't post, naming the coin. */
-export function refusalCopy(reason: CoinThesisRefusal, symbol: string): string {
-  return COIN_THESIS_REFUSAL_COPY[reason].replace("{symbol}", () => `$${symbol}`).replaceAll("'", "’");
 }
 
 /** What people will see of the writer's position. Nobody sees an amount, and wallets kept private show nothing but that a post takes a holder or a past trader. */
@@ -114,27 +97,18 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
  * The thesis as it will be posted: who writes it and what it shows of them, over the words. What stops the words is on
  * Post; what stopped the post is on the line kept under them.
  */
-function Composer({ shows, symbol, text, onText, post, onPosted, onRefused }: Readonly<{
-  shows: string;
-  symbol: string;
-  text: string;
-  onText: (text: string) => void;
-  post: (text: string) => Promise<ApiResult<ThesisPosted>>;
-  onPosted: (posted: ThesisPosted) => void;
-  onRefused: (code: string) => void;
-}>) {
+function Composer({ coinType, shows, symbol, text, onText }: Props & Readonly<{ shows: string; text: string; onText: (text: string) => void }>) {
   const [failure, setFailure] = useState<string | null>(null);
-  const write = useMutation({ mutationFn: post }, useAppQueryClient());
+  const write = useThesisPost(coinType);
   const position = useId();
   const checked = checkThesis(text);
 
   async function submit() {
     if (!checked.text || write.isPending) return;
     setFailure(null);
-    const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
-    if (result.status === "ok") return onPosted(result.body);
-    if (result.status === "refused") onRefused(result.code);
-    setFailure(postFailureMessage(result));
+    const result = await write.mutateAsync(checked.text);
+    if (result.status === "ok") onText("");
+    else setFailure(postFailureMessage(result));
   }
 
   return (

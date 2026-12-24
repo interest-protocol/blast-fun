@@ -23,18 +23,18 @@ import styles from "./theses.module.css";
  * A trading coin's theses: the box, what people wrote on the coin newest first, then the older theses, written on
  * trades. When the list can't be read the older ones stand alone; with none of those either, it says so beside Retry.
  */
-export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly<{
+export function TradingCoinTheses({ coinType, symbol, hasOlder, older }: Readonly<{
   coinType: string;
   symbol: string;
-  /** There are older theses to read. */
-  reading: boolean;
+  /** There are older theses, or there may be. */
+  hasOlder: boolean;
   /** The older theses as the whole tab, or under the box; `after` theses, only their own rows show. */
   older: (under?: OlderPlace) => ReactNode;
 }>) {
   const { read, theses } = useThesisFeed("new", coinType);
   if (!theses) {
     if (!hasFailed(read)) return <PendingPanel label="Loading theses" />;
-    return reading ? older() : <ThesesUnavailable read={read} />;
+    return hasOlder ? older() : <ThesesUnavailable read={read} />;
   }
   return <>
     <ThesisWriter coinType={coinType} symbol={symbol} />

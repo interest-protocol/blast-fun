@@ -450,8 +450,8 @@ export function facepile(
   return { faces, followed: followedCount, others: Math.max(0, backers.participants - followedCount) };
 }
 
-/** The person kinds whose author may explain them (the why route's named items). */
-const WHY_KINDS = new Set(["presale_commit", "presale_claim", "trade_buy", "trade_sell"]);
+/** The person kinds whose author may explain them. A trade's words are a thesis on its coin (`social/theses/`). */
+const WHY_KINDS = new Set(["presale_commit", "presale_claim"]);
 
 /**
  * Whether the viewer may add a why to `item` now (T-021): their own named
@@ -471,7 +471,7 @@ export function canAddWhy(item: FeedItem, viewerCallsign: string | null, nowMs: 
 
 /** The why box's label: the commit dialog's question for buying in, plain words otherwise. */
 export function whyPrompt(kind: string): string {
-  return kind === "presale_commit" || kind === "trade_buy" ? "Why are you in?" : "Your thesis";
+  return kind === "presale_commit" ? "Why are you in?" : "Your thesis";
 }
 
 /** Whether the post is the viewer's own (its named actor is the viewer). */

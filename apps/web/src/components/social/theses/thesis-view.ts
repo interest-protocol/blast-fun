@@ -1,10 +1,17 @@
 import { ago, multiple, px, short } from "@blast/core/lib/format.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { ThesisCard, ThesisPosition, ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
 import type { PostedThesisView, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
 import { changeText } from "../app-home/app-home-model.ts";
+import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 
 /** A coin's live price and market cap, in dollars. */
 export type CoinFigures = Readonly<{ priceUsd: string | null; marketCapUsd: string | null }>;
+
+/** The page of a thesis's coin. */
+export function thesisCoinHref({ presale_id, coin_type }: ThesisCard["coin"]): string {
+  return presale_id === null ? coinPagePath(coin_type) : presaleHref(presale_id);
+}
 
 /** What the coin's price did from `from` to `to`: "3.4×" from twice the price on, else "+18.4%" or "−62.1%". Null when either is unknown. */
 export function resultOf(from: string | null, to: string | null): ThesisResult | null {

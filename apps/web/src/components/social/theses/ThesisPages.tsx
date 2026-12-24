@@ -25,12 +25,12 @@ export function ThesisPages({ read, more = "Show more", children }: Readonly<{ r
   useEffect(() => {
     if (read.isFetchingNextPage || !asked.current) return;
     const { shown, from } = asked.current;
-    asked.current = null;
-    const lost = document.activeElement === document.body;
-    if (!lost && document.activeElement !== from) return;
     const theses = thesesIn(group.current);
-    const thesis = theses[shown] ?? (lost ? theses[shown - 1] : undefined);
+    const thesis = theses[shown] ?? (read.hasNextPage ? undefined : theses[shown - 1]);
+    // The page is yet to come, or came empty with more behind it: the button is still there.
     if (!thesis) return;
+    asked.current = null;
+    if (document.activeElement !== document.body && document.activeElement !== from) return;
     thesis.tabIndex = -1;
     thesis.focus();
   });

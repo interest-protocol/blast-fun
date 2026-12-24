@@ -45,7 +45,7 @@ const usd = (value: number) => value.toFixed(2);
 const decimal = (value: number) => { const text = value.toFixed(12); return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text; };
 const coinHref = (coin: BoardCoin) => `/coin/${encodeURIComponent(coin.coinType)}`;
 const bad = (parameter: string) => json({ error: { code: "invalid_parameter", parameter } }, 400);
-const signedIn = (handle: (r: RouteRequest) => Response | Promise<Response>) => (r: RouteRequest) => sessionOf(r) ? handle(r) : unauthorized();
+export const signedIn = (handle: (r: RouteRequest) => Response | Promise<Response>) => (r: RouteRequest) => sessionOf(r) ? handle(r) : unauthorized();
 /** A board coin's USD price per whole token, as the Home rows show it. */
 const priceOf = (board: Board, coin: BoardCoin) => Number(board.row(coin.n, "1h").price_usd);
 
@@ -59,7 +59,7 @@ const actorOf = (i: number): FeedItemAccountActor => ({ type: "account", callsig
 
 let unread = new Set(["101", "102", "103"]);
 let portfolioEmpty = false;
-const rocketed = new Set<string>();
+export const rocketed = new Set<string>();
 /** Back to three unread notifications, no viewer rockets and a held portfolio. */
 export function resetReads(): void { unread = new Set(["101", "102", "103"]); rocketed.clear(); portfolioEmpty = false; }
 export function setPortfolioEmpty(on: boolean): void { portfolioEmpty = on; }

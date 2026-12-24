@@ -209,6 +209,7 @@ test("T-021: Add thesis shows on the viewer's own named item inside 24 h with no
   assert.equal(canAddWhy(own, "mirachen", own.occurred_at_ms + 24 * HOUR + 1), false, "after 24 h");
   assert.equal(canAddWhy({ ...own, kind: "presale_funded", actor: null }, "mirachen", FIXTURE_NOW), false, "a presale's own post");
   assert.equal(canAddWhy({ ...own, kind: "presale_claim" }, "mirachen", FIXTURE_NOW), true, "a claim");
+  assert.equal(canAddWhy({ ...own, kind: "trade_buy" }, "mirachen", FIXTURE_NOW), false, "a trade: its words are a thesis on the coin");
   assert.equal(whyPrompt("presale_commit"), "Why are you in?");
   assert.equal(whyPrompt("presale_claim"), "Your thesis");
 });

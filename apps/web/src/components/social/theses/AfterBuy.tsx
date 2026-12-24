@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FocusEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
 
 import type { ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
@@ -9,15 +8,13 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { holdToast } from "#web/components/blast-ui/toast-actions.ts";
 import type { AfterBuyProps } from "#web/components/blast-ui/Toasts.tsx";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { ownTradeCoin } from "../app-home/own-trades.ts";
 import { checkThesis, postLabel } from "../post/thesis-check.ts";
 import type { ApiResult, SocialApiOptions } from "../social-api.ts";
-import { useSocialViewer } from "../SignInGate.tsx";
 import { postFailureMessage } from "./post-failure.ts";
 import { postThesis } from "./thesis-client.ts";
-import { useThesisTurn, useThesisWritten } from "./use-theses.ts";
+import { useThesisPost, useThesisTurn } from "./use-theses.ts";
 import styles from "./AfterBuy.module.css";
 
 /** One message asks at a time, so the messages of quick buys stay small and out of the way. */
@@ -46,21 +43,15 @@ function WhyBuy({ toastId, mayPost }: Readonly<{ toastId: string; mayPost: boole
 const keepFocusHere = (event: FocusEvent) => event.stopPropagation();
 
 function Question({ coinType, toastId }: Readonly<{ coinType: string; toastId: string }>) {
-  const { getAccessToken = async () => null } = useSocialViewer();
-  const written = useThesisWritten();
   const [text, setText] = useState("");
-  const write = useMutation({ mutationFn: (words: string) => postOnceSeen({ getAccessToken }, coinType, words) }, useAppQueryClient());
+  const write = useThesisPost(coinType, postOnceSeen);
   const { text: words, problem } = checkThesis(text);
   const posted = write.data?.status === "ok";
 
   async function submit() {
     if (!words || write.isPending) return;
-    const result = await write.mutateAsync(words).catch(() => ({ status: "error" }) as const);
-    if (result.status === "ok") written.posted(result.body);
-    else {
-      if (result.status === "refused" && result.code === "thesis_limit") written.limited();
-      showToast(postFailureMessage(result), { tone: "error", id: "thesis-after-buy" });
-    }
+    const result = await write.mutateAsync(words);
+    if (result.status !== "ok") showToast(postFailureMessage(result), { tone: "error", id: "thesis-after-buy" });
     holdToast(toastId, result.status !== "ok");
   }
 

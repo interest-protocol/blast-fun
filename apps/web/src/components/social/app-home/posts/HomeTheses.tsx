@@ -7,14 +7,15 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { PostBuy } from "#web/components/blast-ui/blocks/home/posts/PostBuy.tsx";
 import { WellMark, type PostFrame } from "#web/components/blast-ui/blocks/home/posts/PostParts.tsx";
-import { PostPlaceholders, PostRows, PostSurface } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
+import { PostRows, PostSurface, ThesesLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { ThesisPages } from "../../theses/ThesisPages.tsx";
-import { ThesisRow, thesisCoinHref } from "../../theses/ThesisRow.tsx";
+import { ThesisRow } from "../../theses/ThesisRow.tsx";
+import { thesisCoinHref } from "../../theses/thesis-view.ts";
 import { useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
 import type { BoardCoin } from "./posts-model.ts";
 import type { useCoinMarket } from "./use-coin-market.ts";
@@ -56,7 +57,7 @@ type Place = Readonly<{ frame: PostFrame; grid: boolean; nowMs: number }>;
 export function HomeTheses({ theses, coinOf, ...place }: Place & Market & Readonly<{ theses: Theses; coinOf: (card: ThesisCard) => BoardCoin | undefined }>) {
   const { frame, grid } = place;
   const { rows, ready, guest, order, read, pages } = theses;
-  if (!ready) return <PostSurface frame={frame} grid={grid}><PostPlaceholders count={4} grid={grid} label="Loading theses" /></PostSurface>;
+  if (!ready) return <ThesesLoading frame={frame} grid={grid} />;
   if (guest) return <GuestFollowing />;
   if (!rows.length) return <NoTheses order={order} read={read} />;
   return (

@@ -9,7 +9,6 @@ import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { thesesPage, thesisEligibility, thesisRow } from "../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { launchThesesAnswer } from "../stub/coin-page.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
@@ -78,14 +77,10 @@ test("hovering each trader icon explains its direction without toggling the over
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " a launch's coin takes a thesis in the box every coin has, over the older ones", async t => {
     const { page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
-    const coinType = COINS.AUG!.coinType;
     const launchId = launchIdOf(COINS.AUG!.n);
     const older = FIXTURE_ALPHA_THESES.theses.map(post => ({ ...post, launchId }));
     const mine = "Watching liquidity and returning buyers after graduation.";
     const answer = (url: string, body: unknown) => page.route(({ pathname }) => pathname === url, route => route.fulfill({ json: body }));
-    await answer("/api/social/home/theses", { ...thesesPage(), coin_type: coinType });
-    await answer("/api/social/me/home/theses/eligibility", { ...thesisEligibility("holds"), coin_type: coinType });
-    await answer("/api/social/me/home/theses", thesisRow(99, "trader_you", { text: mine, hoursAgo: 0 }));
     await answer("/api/launchpad/theses", launchThesesAnswer(launchId, older));
     await page.reload({ waitUntil: "load" });
     await page.getByRole("tab", { name: /^Theses/ }).click();
@@ -101,7 +96,10 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.deepEqual(await form.boundingBox(), box, "a refusal moves nothing");
     await field.fill(mine);
     await field.press("Enter");
-    await page.getByRole("list", { name: "Theses", exact: true }).getByText(mine).waitFor();
+    const written = page.getByRole("list", { name: "Theses", exact: true }).getByRole("article").first();
+    await written.getByText(mine).waitFor();
+    assert.match(await written.innerText(), /still holds/);
+    await page.getByText(/^Your next thesis opens at/).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   });
 }

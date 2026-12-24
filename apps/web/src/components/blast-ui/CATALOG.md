@@ -1785,6 +1785,17 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 | --- | --- | --- |
 | `position-well-compact` | Compact wells on a thesis: a call, a trade, a commit with no price yet | both |
 
+### PostedThesis
+
+[blocks/coin/PostedThesis.tsx](blocks/coin/PostedThesis.tsx) · examples [blocks/coin/PostedThesis.example.tsx](blocks/coin/PostedThesis.example.tsx) · `/dev/ui#blocks/coin/PostedThesis`
+
+A person's words about a coin: who and when, what became of their position, what the price did since on the right edge, then the words, first and large.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `posted-thesis-home` | Over every coin: a win, a loss, long words, nothing known | both |
+| `posted-thesis-coin` | On the coin's own page | both |
+
 ### PriceCurrencySelect
 
 [blocks/coin/PriceCurrencySelect.tsx](blocks/coin/PriceCurrencySelect.tsx) · examples [blocks/coin/PriceCurrencySelect.example.tsx](blocks/coin/PriceCurrencySelect.example.tsx) · `/dev/ui#blocks/coin/PriceCurrencySelect`
@@ -2614,6 +2625,7 @@ The one-tap buy of the coin a thesis is about, after its Sell for a holder.
 | --- | --- | --- |
 | `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
 | `post-coin-wells-phone` | Coin wells (phone) | phone |
+| `post-well-mark` | Coin art of a well: desktop, phone | both |
 | `post-curve` | Curve: filling, nearly full | both |
 | `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
 | `post-parts-phone` | Headline and words, well, actions (phone) | phone |
@@ -2629,30 +2641,34 @@ Where the Theses tab puts its parts.
 | `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
 | `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
 | `posts-frame-phone` | The Theses tab before its code (phone) | phone |
+| `posts-frame-theses` | Theses over the latest trades | desktop |
+| `posts-frame-theses-loading` | Theses on their way | desktop |
+| `posts-frame-theses-grid` | Theses as cards of one height | desktop |
+| `posts-frame-theses-phone` | Theses over the latest trades (phone) | phone |
 | `posts-frame-more` | Loading more alone in the tab's frame | desktop |
 
 ### PostsPanel
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more.
+The Theses tab's panel: people's theses, then the trades newest first, their new-trades pill and loading more.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `posts-panel-desktop` | Theses tab (board) | desktop |
-| `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
-| `posts-panel-desktop-grid` | Theses as cards of one height | desktop |
+| `posts-panel-desktop-feed` | Latest trades: with and without words, a call, missing figures | desktop |
+| `posts-panel-desktop-grid` | Trades as cards of one height | desktop |
 | `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
-| `posts-panel-desktop-new` | Two new theses waiting (the pill shows them) | desktop |
+| `posts-panel-desktop-new` | Two new trades waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
-| `posts-panel-desktop-empty` | No theses, no most traded | desktop |
+| `posts-panel-desktop-empty` | No trades, no most traded | desktop |
 | `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
 | `posts-panel-phone` | Theses tab (board) | phone |
-| `posts-panel-phone-feed` | Theses feed: trades, a call, missing figures | phone |
-| `posts-panel-phone-new` | Three new theses waiting | phone |
+| `posts-panel-phone-feed` | Latest trades: with and without words, a call, missing figures | phone |
+| `posts-panel-phone-new` | Three new trades waiting | phone |
 | `posts-panel-phone-open` | A thesis open with its replies | phone |
 | `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Theses did not load | phone |
+| `posts-panel-phone-empty` | Trades did not load | phone |
 | `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
 
 ### PostsRail

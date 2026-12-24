@@ -20,7 +20,7 @@ import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { HeaderProfilePreview, ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
-import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
+import { ToastProvider, type AfterBuyProps } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
@@ -67,6 +67,7 @@ import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
 const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} />;
+const renderAfterBuy = (props: AfterBuyProps) => <AfterBuy {...props} />;
 
 /**
  * The frame of every social page (`src/app/(app)/layout.tsx`) and, while
@@ -94,7 +95,7 @@ const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
-  return <ToastProvider afterBuy={AfterBuy}><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
+  return <ToastProvider renderAfterBuy={renderAfterBuy}><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {

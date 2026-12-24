@@ -65,7 +65,7 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
 
 function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
   const read = useHolderTheses(coinType);
-  return <TradingCoinTheses coinType={coinType} symbol={symbol} reading={!!read.data && holderPosts(read.data.holders).length > 0}
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} hasOlder={read.isPending || holderPosts(read.data?.holders ?? []).length > 0}
     older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
 }
 

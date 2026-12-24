@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useRef } from "react";
-import { keepPreviousData, skipToken, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import type { ThesisCard, ThesisFeed, ThesisPosted, ThesisTurn } from "@blast/core/web/contracts/coin-theses.ts";
+import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import type { ThesisCard, ThesisFeed, ThesisTurn } from "@blast/core/web/contracts/coin-theses.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { healsByItself } from "#web/lib/query/client.ts";
@@ -16,7 +16,7 @@ import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportW
 import type { SocialApiOptions } from "../social-api.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import type { ThesisOrder } from "../app-home/app-home-model.ts";
-import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, reportThesis } from "./thesis-client.ts";
+import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, postThesis, reportThesis } from "./thesis-client.ts";
 import { withPosted } from "./thesis-view.ts";
 
 export type { ThesisOrder };
@@ -84,18 +84,24 @@ export function useThesisTurn(active = true): Readonly<{ open: true } | { open: 
   return next === null || next <= clock ? { open: true } : { open: false, nextAtMs: next };
 }
 
-/** What a post, or a refusal that names the next turn, changes for every place that shows theses. */
-export function useThesisWritten() {
+/** Posts a thesis on the coin, and puts what the answer changes in every place that shows theses. It resolves with every outcome. */
+export function useThesisPost(coinType: string, post: typeof postThesis = postThesis) {
   const client = useAppQueryClient();
-  const scope = scopeOf(useSocialViewer());
-  return useMemo(() => ({
-    posted: ({ thesis, next_at_ms }: ThesisPosted) => {
-      client.setQueryData<ThesisCard>(queryKeys.me.postedThesis(scope), thesis);
-      client.setQueryData<ThesisTurn>(queryKeys.me.thesisTurn(scope), { next_at_ms });
+  const viewer = useSocialViewer();
+  const scope = scopeOf(viewer);
+  return useMutation({
+    mutationFn: (words: string) => post({ getAccessToken: viewer.getAccessToken ?? signedOut }, coinType, words).catch(() => ({ status: "error" }) as const),
+    onSuccess: (result) => {
+      if (result.status === "ok") {
+        client.setQueryData<ThesisCard>(queryKeys.me.postedThesis(scope), result.body.thesis);
+        client.setQueryData<ThesisTurn>(queryKeys.me.thesisTurn(scope), { next_at_ms: result.body.next_at_ms });
+      } else if (result.status === "refused") {
+        // The answer is newer than what opened the box: another tab may have posted, or the position is not there yet.
+        if (result.code === "thesis_limit") void client.invalidateQueries({ queryKey: queryKeys.me.thesisTurn(scope) });
+        if (result.code === "not_eligible" || result.code === "position_syncing") void client.invalidateQueries({ queryKey: queryKeys.me.thesisEligibility(scope, coinType) });
+      }
     },
-    /** Another tab or device posted: ask when the next turn is. */
-    limited: () => void client.invalidateQueries({ queryKey: queryKeys.me.thesisTurn(scope) }),
-  }), [client, scope]);
+  }, client);
 }
 
 /** Takes a deleted thesis out of every list on this page. */

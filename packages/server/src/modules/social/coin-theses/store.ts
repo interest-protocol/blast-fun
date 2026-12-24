@@ -1,5 +1,5 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { type CoinThesisSharedStamp, type CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import type { CoinThesisSharedStamp, CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import type { IdentityRow } from "@blast/server/modules/social/home/aggregate.ts";
 
 /** This branch's own rule; `main`'s servers, which every site reads, take one every 6 hours (`THESIS_EVERY_MS`). */

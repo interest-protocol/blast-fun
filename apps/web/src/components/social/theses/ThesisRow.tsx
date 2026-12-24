@@ -2,23 +2,16 @@
 
 import type { ReactNode } from "react";
 
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { thesisEntryId, type ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { PostedThesis } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
 import { ThesisActions } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import type { ThesisOpen } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 
-import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 import { RocketButton } from "../post/RocketButton.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { thesisAuthor } from "./thesis-author.tsx";
-import { postedThesisView, type CoinFigures } from "./thesis-view.ts";
+import { postedThesisView, thesisCoinHref, type CoinFigures } from "./thesis-view.ts";
 import { useThesisActions } from "./use-theses.ts";
-
-/** The page of a thesis's coin. */
-export function thesisCoinHref({ presale_id, coin_type }: ThesisCard["coin"]): string {
-  return presale_id === null ? coinPagePath(coin_type) : presaleHref(presale_id);
-}
 
 /** One person's thesis with its live result, its likes, Share, and Delete for its author or Report for anybody else. */
 export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
