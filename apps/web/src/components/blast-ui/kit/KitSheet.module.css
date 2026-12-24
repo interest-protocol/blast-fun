@@ -22,7 +22,7 @@
  * the gap a screen picks between its own parts can't move the title and its buttons. Named three
  * times to outrank a screen's own padding.
  */
-.viewport > :global(.k-sheet.k-sheet.k-sheet) { padding-block-start: 1.8125rem; }
+.viewport > :global(.k-sheet.k-sheet.k-sheet) { padding-block-start: 1.5rem; }
 .viewport > :global(.k-sheet) > :global(.k-grab) {
   position: absolute;
   inset: .5rem 0 auto;
@@ -40,9 +40,14 @@
 /* A step with its own way back keeps Close at the other end. */
 [data-blast-ui] :global(.k-head.rf-hd) > .endClose.endClose { justify-self: end; }
 
-/* The round buttons stay on the title's first line, with a line under it or on a phone so narrow that it wraps. */
-[data-blast-ui] :global(.k-head.rf-hd).firstLine { align-items: start; }
-[data-blast-ui] .firstLine > div { padding-block-start: 0.375rem; }
+/* With a line under the title, the buttons stay on the title's line. */
+[data-blast-ui] :global(.k-head.rf-hd).tall { align-items: start; }
+[data-blast-ui] .tall > div { padding-block-start: 0.5rem; }
+
+/* The narrowest phones: "Quick Buy Settings" keeps its one line. Each button's touch area already holds it off. */
+@media (max-width: 374px) {
+  [data-blast-ui] :global(.k-head.rf-hd).round { column-gap: 0; }
+}
 
 /* The board's inline `style="flex: 0 0 auto"` on a sheet title's glyph. */
 .title > svg {
