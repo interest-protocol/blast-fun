@@ -30,7 +30,7 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { checksSigner, type LaunchPayment } from "./launch-payment";
 import { launchBalanceFacts } from "./launch-facts.tsx";
-import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
+import { launchPageDock, launchVerb, useLaunchEnd } from "./launch-end.tsx";
 import { cx, createSlots } from "../create/cx";
 import { BannerField } from "../create/BannerField";
 import { CoinMark, CrErr, CrField } from "../create/fields";
@@ -189,7 +189,7 @@ export function LaunchCard({
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
       <LaunchMarketCaps state={state} rules={rules} />
-      <TransactionForm aria-label="Coin launch" {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
+      <TransactionForm aria-label="Coin launch" dock={launchPageDock} {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
         inputs={<>
           <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
           <PairRow form={form} key={"pair-" + state.draftId} />
@@ -205,6 +205,13 @@ export function LaunchCard({
   );
 }
 
+/** The first buy's part of the raise. Short whatever is typed: on a phone it shares half a line with the field's name. */
+function targetShare(percent: number): string {
+  if (percent > 100) return "Over target";
+  if (percent < 0.1) return "<0.1% of target";
+  return `${percent < 10 ? Math.floor(percent * 10) / 10 : Math.floor(percent)}% of target`;
+}
+
 function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: string }>) {
   const { state, issues } = form;
   const { first_buy: buy, graduation_target: target } = state.draft;
@@ -218,7 +225,7 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
             <label htmlFor={id}>First buy</label>
             {/* On the name's own line, so typing an amount moves nothing. */}
             <span className={styles.progress} id={id + "-progress"} role="status">
-              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span> : "Optional"}
+              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{targetShare(percent)}</span> : "Optional"}
             </span>
           </div>
           <span id={id + "-balance"}>

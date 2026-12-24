@@ -41,7 +41,7 @@ function money(text: string): string {
 
 /**
  * What earned the tag. With the engine's reasons, the figures it judged and each cutoff; without, the generic line.
- * Smart Money states the rule the read that tagged it sends (`smartRule`), so its basis and cutoff are never typed here.
+ * Smart Money states its rule: the one the read that tagged it sends (`smartRule`), or the site's own.
  */
 export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: SmartMoneyRule): TagDescription {
   const facts: string[] = [];
@@ -58,7 +58,7 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
       facts.push(`First buy ${reason.value} s after trading opened${paid} · sniper window ${reason.cutoff} s`);
     }
   }
-  // One Smart Money description everywhere (tags, Holders, chart hints): smartMoneyRule, from the read's stamp.
+  // One Smart Money description everywhere (tags, Holders, chart hints): smartMoneyRule.
   const detail = tag === "smart-money" ? smartMoneyRule(smartRule).long : GENERIC[tag];
   return { name: WALLET_TAG_NAMES[tag], detail, facts };
 }

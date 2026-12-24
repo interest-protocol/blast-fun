@@ -85,7 +85,7 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
     const next = !pressed;
     if (next) setLaunching(true);
     const result = await store.setReaction(entryId, ROCKET, next, count);
-    if (result.status !== "ok") toast(reactionErrorMessage(result));
+    if (result.status !== "ok") toast(reactionErrorMessage(result), { id: `rocket:${entryId}`, tone: "error", life: 7000 });
   }
 
   return (

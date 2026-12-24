@@ -14,7 +14,7 @@ import type { CurveTradeInput } from "./curve-adapter.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
 
 import { describeError } from "../transaction/errors.ts";
-import { atomsGrouped } from "@blast/core/web/format.ts";
+import { amtExact } from "@blast/core/web/exact-amount.ts";
 
 export type CompletedTrade =
   /**
@@ -89,11 +89,11 @@ export async function readCompletedTrade(client: ClientWithCoreApi, deployment: 
   }
 }
 
+/** Written as every other trade's are (`trade-result.ts`), what the trader received rounded down; the transaction's own page has every decimal. */
 export function completedTradeAmounts(trade: CompletedTrade, decimals: number, quoteDecimals: number) {
-  return {
-    meme: atomsGrouped(trade.kind === "Bought" ? trade.memeOutNet : trade.memeIn, decimals),
-    quote: atomsGrouped(trade.kind === "Bought" ? trade.quoteIn : trade.quoteOutNet, quoteDecimals),
-  };
+  return trade.kind === "Bought"
+    ? { meme: amtExact({ n: trade.memeOutNet, scale: decimals }, "floor"), quote: amtExact({ n: trade.quoteIn, scale: quoteDecimals }) }
+    : { meme: amtExact({ n: trade.memeIn, scale: decimals }), quote: amtExact({ n: trade.quoteOutNet, scale: quoteDecimals }, "floor") };
 }
 
 /** What a completed trade did, in words, from its event. */
