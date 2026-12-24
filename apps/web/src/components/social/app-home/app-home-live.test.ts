@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -717,6 +718,13 @@ test("a sell from Bonding cannot displace a matching coin from a full filtered N
   const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_999 })]]), NOW, { new: { verified: 1 } });
   assert.deepEqual(board.new, rows.toReversed());
   assert.deepEqual(board.graduating, []);
+});
+
+test("a New filtered to verified coins keeps the coin that only our list verifies", () => {
+  const listed = coin(1, { coin_type: listedType("OLDIE"), verified_team: undefined, progress_bps: 5_100 });
+  const read = { new: [], graduating: [listed, coin(2, { progress_bps: 5_100 })], graduated: [] };
+  const sold = stats([[2, live({ progressBps: 4_900 })]]).set(statKey(listed.coin_type), live({ progressBps: 4_900 }));
+  assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1 } }).new, [listed]);
 });
 
 test("a verified coin that a sell moves from Bonding stays in a New filtered to verified coins", () => {

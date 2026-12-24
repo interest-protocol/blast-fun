@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { MarketStreamListener, MarketTrade } from "../market-stream-hub.ts";
+import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { levelTape, withLevelHistory, tradeLevels, type Trade } from "../../charts/kline/trade-levels.ts";
 
@@ -12,7 +14,7 @@ const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
 const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, namesFrom, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
-const { describeTag } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
+const { signalDetail } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
 const { TradeLevelSettings } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
@@ -329,7 +331,10 @@ test("Smart Money says it is unavailable when its list cannot be read, and Whale
   }
 });
 
-test("a group with no labelled trade in the sample says so", async () => {
+test("a group with no labelled trade in the sample says so", async (t) => {
+  // With the server's sizes a curve and a pool have different lines, so a menu that forgot its place says the wrong one.
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" } })));
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -340,15 +345,15 @@ test("a group with no labelled trade in the sample says so", async () => {
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
     // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
     const row = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.closest("[data-ui-row]")?.textContent;
-    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} · None of the last 4 trades`);
+    assert.equal(description("Smart Money"), `${signalDetail("Smart Money")} · None of the last 4 trades`);
     assert.equal(row("Smart Money"), "Smart MoneyNone recent", "the row says it in two words, so its name keeps one line");
-    assert.equal(description("Whale"), `${describeTag("whale").detail} · From the last 100 trades`);
-    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} />));
-    assert.equal(description("Whale"), `${describeTag("whale").detail} · None of the last 4 trades`);
+    assert.equal(description("Whale"), `${signalDetail("Whale")} · From the last 100 trades`);
+    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} place="pool" />));
+    assert.equal(description("Whale"), "One trade of $1,000 or more. · None of the last 4 trades");
     assert.equal(row("Whale"), "WhaleNone recent");
     for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
-      await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} />));
-      assert.equal(description("Whale"), `${describeTag("whale").detail} · ${words}`);
+      await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} place="pool" />));
+      assert.equal(description("Whale"), `${signalDetail("Whale", "pool")} · ${words}`);
     }
   } finally {
     await act(async () => root.unmount());

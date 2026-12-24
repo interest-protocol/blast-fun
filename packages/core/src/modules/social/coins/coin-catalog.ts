@@ -23,6 +23,17 @@ const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
+const usdCutoff = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/);
+
+/** What blast-infra's `whale` label means now: the settings its writer runs with. */
+const labelCutoffsSchema = z.object({
+  /** One trade of at least this many dollars, on a coin's curve. */
+  whale_curve_trade_usd: usdCutoff,
+  /** The same in a pool: a graduated or a listed coin. */
+  whale_pool_trade_usd: usdCutoff,
+}).readonly();
+export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
+
 const listedPoolSchema = z.object({
   key: z.string().regex(MIGRATOR_POOL_KEY),
   quote_type: coinType,
@@ -63,6 +74,8 @@ export const listedCoinSchema = z.object({
   holders_tracked: z.boolean(),
   tracking_started_at_ms: z.number().int().positive().safe().nullable(),
   pools: z.array(listedPoolSchema).max(16).readonly(),
+  /** The same on every row. Only hints read it, so a value we cannot read is left out and never costs the list. */
+  label_cutoffs: labelCutoffsSchema.nullish().catch(undefined),
 }).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
@@ -365,6 +378,11 @@ export function installedCoinCatalog(): CoinCatalog | null {
   return rows === null ? null : installCoinCatalog(rows);
 }
 
+/** The sizes behind the Whale label, or undefined where the list does not say them. */
+export function labelCutoffs(): LabelCutoffs | undefined {
+  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
+}
+
 /** Whether wrong coins were left out of this process's list. Such a list is never kept as a copy. */
 export const coinCatalogIsPartial = (): boolean => coinCatalogSlot.held?.partial ?? false;
 
@@ -469,21 +487,6 @@ export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
     ...(coin?.postQuantum !== undefined && { postQuantum: coin.postQuantum }),
   };
 }
-
-/** Community checks and external publication proofs belong to the exact mainnet type. */
-export function communityMarks(coinType: string) {
-  const coin = coreCoin(coinType);
-  if (!coin?.verifiedCommunity) return undefined;
-  return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
-}
-
-/** `$USDC`, `usdc` and `USDC.` read as one ticker; a ticker with no letter or digit stays itself. */
-const tickerKey = (symbol: string) => symbol.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || symbol;
-const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
-
-/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
-export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
-  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
 
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
 export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onChainName: string }>) | undefined {

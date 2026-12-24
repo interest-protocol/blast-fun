@@ -45,7 +45,8 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   Only the trade's immutable whale flag is retained.
+ *   A trade carries its recorded fees in the asset charged and its indexer
+ *   labels, whale and top trader.
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about
