@@ -24,11 +24,15 @@ const ONE = runCard("t1", { trades: buys, people: [first], bought: `Bought ${sum
 const WAITING = runCard("t2", { total: "waiting" });
 const FLOOR = runCard("t3", { bought: `${run.bought}+`, sold: `${run.sold}+`, total: "floor" });
 
-const cards = [RUN, ONE, WAITING, FLOOR];
+// The longest a card's first line gets: the coin's name gives way, never the days.
+const LONG: PostView = { ...runCard("t4", {}), ago: "Dec 28 – Jan 2", author: { ...RUN.author, name: "$MANIFESTTHEMOON trades" },
+  coin: { ...RUN.coin!, symbol: "MANIFESTTHEMOON", name: "Manifest the Moon, the long one" } };
+
+const cards = [RUN, ONE, WAITING, FLOOR, LONG];
 
 const examples: KitExample[] = [
-  // Many traders, one trader, a run the next page may lengthen, and one past that page: "at least".
-  { id: "trade-run-desktop", title: "Runs of trades: many traders, one, still counting, at least", frame: "desktop", height: 900,
+  // Many traders, one trader, a run the next page may lengthen, one past that page ("at least"), and a long name.
+  { id: "trade-run-desktop", title: "Runs of trades: many traders, one, still counting, at least, a long name", frame: "desktop", height: 900,
     render: () => <div className={styles.desk}><PostsExample frame="desktop" more={false} posts={cards} /></div> },
   { id: "trade-run-phone", title: "Runs of trades (phone)", frame: "phone", height: 900,
     render: () => <PhoneStage><StageSection><PostsExample defs={false} frame="phone" more={false} posts={cards} /></StageSection></PhoneStage> },

@@ -1,6 +1,6 @@
 "use client";
 
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 
 import { coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameRead, type CoinNameRecord, type CoinNameSale } from "@blast/core/modules/social/contracts/coin-names.ts";
@@ -20,17 +20,14 @@ import { useBalanceCheck } from "../coins/use-balance-check.ts";
 import { promotionPrice } from "../promotions/promotion-flow.ts";
 import { promotionKeys, type PromotedCoin } from "../promotions/promoted-coin.ts";
 import { blockedBy, failedButton, failureText, purchaseFailure, readAgain } from "../purchase-failure.ts";
-import { NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
+import { coinNameQuery, NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
 import { buyCoinName, checkCoinName, type CoinNameFailure, type CoinNameOutcome } from "./coin-name-flow.ts";
-
-const NAME_STALE_MS = 30_000;
 
 /** A coin's live name and what one costs today: one shared, edge-cached read per coin page. Null reads nothing. */
 export function useCoinNameRead(coinKey: string | null) {
   const read = useQuery({
-    queryKey: ["coin-name", coinKey],
-    queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
-    staleTime: NAME_STALE_MS,
+    ...coinNameQuery(coinKey ?? ""),
+    enabled: coinKey !== null,
     // Another of the coin's names may take over when this one ends. A failed read keeps the name it had, and the next is due as before.
     refetchInterval: ({ state }) => untilNextName(state.data),
   }, useAppQueryClient());

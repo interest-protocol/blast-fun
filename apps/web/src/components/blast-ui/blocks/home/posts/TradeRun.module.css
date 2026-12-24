@@ -1,10 +1,17 @@
 /* A run of trades: what it came to on the card, and the window that lists it. */
 .deed {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .25rem .5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .25rem;
+  inline-size: 100%;
+  container-type: inline-size;
 }
+
+/* The count keeps one line; on the narrowest cards the faces make room for its words. */
+.count { white-space: nowrap; }
+.faces { display: flex; }
+@container (max-width: 17rem) { .faces { display: none; } }
 
 .totals {
   display: flex;

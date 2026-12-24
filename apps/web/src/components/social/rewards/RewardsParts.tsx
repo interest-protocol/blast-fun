@@ -20,6 +20,7 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
+import { agoText } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH, HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
@@ -39,7 +40,6 @@ import {
   quoteText,
   relayOwed,
   waitReason,
-  whenText,
   anyUsd,
   WAIT_KINDS,
   RW_PAGE_N,
@@ -380,7 +380,7 @@ export function SummaryFigures({
       {last ? (
         <div className={styles.fig} data-secondary="">
           <span>Last payout</span>
-          <b>{whenText(last.atMs, nowMs)}</b>
+          <b>{agoText(last.atMs, nowMs)}</b>
           <em>{`${last.name} · Round ${last.round}`}</em>
         </div>
       ) : null}
@@ -447,7 +447,7 @@ export function RewardsSideCard({
         {["Received", `${payouts.toLocaleString("en-US")} ${payouts === 1 ? "payout" : "payouts"}`, ...headline.rest.map((part) => masked(part, ctx.hidden))].join(" · ")}
       </span>
       <a
-        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${whenText(last.atMs, ctx.nowMs)}. Opens the transaction`}
+        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${agoText(last.atMs, ctx.nowMs)}. Opens the transaction`}
         className={styles.sideLast}
         href={ctx.href(last.digest) ?? undefined}
         rel="noopener noreferrer"
@@ -460,7 +460,7 @@ export function RewardsSideCard({
         <span className={styles.sideT}>
           <b className="num">{amounts}</b>
           <span>
-            Last payout · {last.name} · {whenText(last.atMs, ctx.nowMs)}
+            Last payout · {last.name} · {agoText(last.atMs, ctx.nowMs)}
           </span>
         </span>
       </a>
