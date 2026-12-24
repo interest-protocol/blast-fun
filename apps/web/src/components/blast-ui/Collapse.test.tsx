@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
@@ -53,5 +54,11 @@ test("hiding a focused region returns focus immediately and retains inert input 
   } finally {
     await act(async () => root.unmount());
     container.remove();
+  }
+});
+
+test("a key opens it with the same movement as a pointer, since the rest of the form moves either way", () => {
+  for (const sheet of ["./Collapse.module.css", "./kit/form-motion.module.css"]) {
+    assert.doesNotMatch(readFileSync(new URL(sheet, import.meta.url), "utf8"), /data-blast-input/, sheet);
   }
 });

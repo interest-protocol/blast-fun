@@ -13,6 +13,7 @@ import { CoinFacts, type BalanceFact } from "#web/components/blast-ui/blocks/ves
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { SmoothHeight, useStateReveal } from "#web/components/blast-ui/kit/form-motion.tsx";
 import { FieldGroup, FileField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { landOnField } from "#web/components/blast-ui/kit/land-on-field.ts";
@@ -123,7 +124,9 @@ function balanceFact(form: AirdropForm, hidden: boolean): BalanceFact {
 
 function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form: AirdropForm; locked: boolean; fixRequest: number; onFix: () => void }>) {
   const file = useRef<HTMLInputElement>(null);
+  const each = useRef<HTMLDivElement>(null);
   const { coin, list, listed, rows } = form;
+  useStateReveal(list.mode, each);
   const { parsed } = list;
   const unit = listed ? runUnit(listed) : coinUnit(coin);
   const drop = useListDrop(locked, rows.paste, rows.load);
@@ -139,16 +142,20 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
         <span className={styles.number}>2</span>
         <h2 id="airdrop-recipients-title">Wallets</h2>
       </div>
-      <Seg aria-label="Amounts" disabled={locked} items={MODES} value={list.mode} onValueChange={(mode: AirdropMode) => rows.setMode(mode)} fit />
-      {list.mode === "same" ? (
-        <div className={styles.label}>
-          <label htmlFor="airdrop-amount">Amount each</label>
-          <FieldGroup size="lg" className={styles.amount}>
-            <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" readOnly={locked} value={list.amount} {...decimalFieldProps(rows.setAmount, { locked })} />
-            {unit ? <span>{unit}</span> : null}
-          </FieldGroup>
+      <SmoothHeight>
+        <div className={styles.amounts}>
+          <Seg aria-label="Amounts" disabled={locked} items={MODES} value={list.mode} onValueChange={(mode: AirdropMode) => rows.setMode(mode)} fit />
+          {list.mode === "same" ? (
+            <div className={styles.label} ref={each}>
+              <label htmlFor="airdrop-amount">Amount each</label>
+              <FieldGroup size="lg" className={styles.amount}>
+                <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" readOnly={locked} value={list.amount} {...decimalFieldProps(rows.setAmount, { locked })} />
+                {unit ? <span>{unit}</span> : null}
+              </FieldGroup>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </SmoothHeight>
       <div className={styles.listFoot}>
         <span className={styles.listCount}>
           {count ? <span><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "wallet" : "wallets"}</span> : <span>Paste a list anywhere, or drop a CSV here.</span>}
