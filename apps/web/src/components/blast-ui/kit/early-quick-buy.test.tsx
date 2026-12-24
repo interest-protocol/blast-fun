@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { setImmediate } from "node:timers/promises";
 
 import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { watchEarlyBuy } from "./early-quick-buy.ts";
@@ -98,7 +97,7 @@ test("the words for an early press come when the page can show them, and never l
   const server = paint(renderToString(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Paper Moon" onClick={() => {}} signs />));
   await press(server.querySelector("button")!);
   const [late, early] = [answerEarlyBuy(pressedAt - 2_000), answerEarlyBuy(pressedAt)];
-  await setImmediate();
+  await act(async () => {});
   assert.equal(toast.getToasts().length, 0, "nothing waits for a page that has not started");
   const host = document.body.appendChild(document.createElement("div"));
   const root = await act(async () => hydrateRoot(host, <ToastProvider>Home</ToastProvider>, { onRecoverableError: () => {} }));
