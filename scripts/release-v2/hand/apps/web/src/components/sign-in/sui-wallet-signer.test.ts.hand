@@ -759,7 +759,7 @@ test("a refused sign-in with another wallet app keeps the app remembered before"
   t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
   const before = walletFixture("Nightly");
   const other = walletFixture("OKX Wallet");
-  t.after(async () => { await before.kit.disconnectWallet(); before.cleanup(); other.cleanup(); });
+  t.after(() => { before.cleanup(); other.cleanup(); });
   await signedInWith(before.uiWallet);
   const remembered = () => stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`);
   assert.equal(remembered(), getWalletUniqueIdentifier(before.uiWallet));
