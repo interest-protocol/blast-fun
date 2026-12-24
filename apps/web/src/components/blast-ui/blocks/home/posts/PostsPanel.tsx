@@ -42,8 +42,10 @@ export type PostsPanelProps = Readonly<{
 /** The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more. */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, newPosts, onShowNew, posts, handlers, now } = props;
-  // The run that was pressed; it keeps its rows while its window closes.
+  // The run that was pressed, with every trade that joined it since; it keeps its rows while its window closes.
   const [trades, setTrades] = useState<Readonly<{ run?: PostView; open: boolean }>>({ open: false });
+  const run = trades.run && pressedRun(posts, trades.run);
+  if (run && lengthOf(run) > lengthOf(trades.run)) setTrades({ ...trades, run });
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
@@ -53,7 +55,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   ) : null;
   const more = props.more ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
-      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" more ref={moreRef} />
+      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
   ) : null;
 
   return <>
@@ -61,10 +63,12 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       standalone={Boolean(props.empty && !posts.length && !props.traded?.length)} traded={props.traded}>
       <PostList {...props} grid={grid} onTrades={(id) => setTrades({ run: posts.find((post) => post.id === id), open: true })} />
     </PostsFrame>
-    <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={trades.run && pressedRun(posts, trades.run)}
+    <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={run}
       onClose={() => setTrades(({ run }) => ({ run, open: false }))} />
   </>;
 }
+
+const lengthOf = (post: PostView | undefined) => post?.run?.trades.length ?? 0;
 
 function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean; onTrades: (id: string) => void }>) {
   if (posts.length) {

@@ -1,6 +1,6 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { SignalPerson, SignalTrade, SocialSignals } from "@blast/core/web/contracts/signals.ts";
-import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT, namesText, personName, shortDollars, shortQty, signPct, sumDollars, timeUntil } from "@blast/core/web/format.ts";
+import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT, lineDollars, namesText, personName, shortQty, signPct, sumDollars, timeUntil } from "@blast/core/web/format.ts";
 import { bondingPercent } from "#web/components/blast-ui/kit/Tile.tsx";
 import { deltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { ClaimTarget } from "../claim/claims.ts";
@@ -243,7 +243,7 @@ const pastText = (at: number, now: number) => {
 const line = (...parts: readonly (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
 /** "$12.50", "$1,240", "$1.26M": read at once, whatever the size. */
-const dollars = (usd: string | number) => Number(usd) < 100_000 ? bxUsd(Number(usd)) : shortDollars(Number(usd));
+const dollars = (usd: string | number, atLeast = false) => Number(usd) < 100_000 ? bxUsd(Number(usd)) : lineDollars(Number(usd), atLeast);
 
 /** What the people behind a trade are to its coin: its dev before its launcher, when both traded. */
 export function roleOf(people: readonly SignalPerson[]): SignalRow["role"] {

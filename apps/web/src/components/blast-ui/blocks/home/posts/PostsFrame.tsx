@@ -61,16 +61,14 @@ export function PostsFrame({ frame, grid, bare, standalone, pill, more, traded, 
 }
 
 /** Theses on their way, as rows or cards of the size they come in. */
-export function PostPlaceholders({ grid, count, label, more, ref }: Readonly<{
+export function PostPlaceholders({ grid, count, label, ref }: Readonly<{
   grid: boolean;
   count: number;
   label: string;
-  /** They follow the cards, in the same columns. */
-  more?: boolean;
   ref?: Ref<HTMLDivElement>;
 }>) {
   return (
-    <div aria-busy="true" aria-label={label} className={clsx(more && styles.more)} ref={ref} role="status">
+    <div aria-busy="true" aria-label={label} ref={ref} role="status">
       <div aria-hidden="true" className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
         {Array.from({ length: count }, (_, index) => (
           <ThesisPost key={index}

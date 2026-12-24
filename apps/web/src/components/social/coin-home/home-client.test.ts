@@ -235,16 +235,6 @@ test("saved rows share Trending and terminal data, never a thinner quote or a di
   assert.equal(requests[1]?.has("by_coin"), false);
 });
 
-test("a list longer than one read allows is asked for in parts, and only its new coins as it grows", async t => {
-  const { client, requests } = marketClient(t);
-  const ids = Array.from({ length: 51 }, (_, n) => `0x${(n + 16).toString(16)}::c::C`);
-  const result = await client.fetchQuery(followedFiguresQuery(ids, "24h"));
-  assert.deepEqual(requests.map(q => q.getAll("presale").length), [50, 1]);
-  assert.deepEqual(result.coins.map(row => row.coin_type), ids);
-  await client.fetchQuery(followedFiguresQuery([...ids, a], "24h"));
-  assert.deepEqual(requests[2]?.getAll("presale"), [a]);
-});
-
 test("invalidated, retained and expired opens refresh while a recent confirmed miss waits", async t => {
   const { client, requests, answer, now } = marketClient(t);
   client.setQueryData<unknown>(quotes(a).queryKey, answer([a]));

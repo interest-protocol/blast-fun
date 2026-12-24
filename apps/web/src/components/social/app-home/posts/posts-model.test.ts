@@ -7,7 +7,7 @@ import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { boardCoinOf, boardCoins, groupTrades, homePost, mostTraded, newestAt, salesOffBoard, shownItems, withReadCoins, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { boardCoinOf, boardCoins, groupTrades, homePost, mostTraded, newestAt, saleFill, salesOffBoard, shownItems, withReadCoins, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -195,11 +195,20 @@ test("a coin the board does not list is read by its sale, so its card has figure
   assert.equal(boardCoinOf(coins, sale("e", "cancelled", "a")), undefined);
 });
 
-test("a sale read by its id keeps the bar its card stood with", () => {
-  const presale = fixturePresale({ lifecycle: "open", raised: "430", raise_target: "1000" });
-  const read = { presale_id: presale.presale_id, coin_type: presale.coin_type ?? "0x1::c::C", launch_id: null, curve: null, lifecycle: "open", graduated_ms: null,
-    sale: { start_ms: 0, end_ms: FIXTURE_NOW + MIN, raised: "430", raise_target: "1000", participants: 1 }, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
-  assert.equal(boardCoinOf(withReadCoins(new Map(), [read]), presale)?.row.progress_bps, 4_300);
+test("a sale's bar is the same from its post and from its read, only while it raises, and never full before it is", () => {
+  const raise = { lifecycle: "open", start_ms: 0, end_ms: FIXTURE_NOW + MIN, raised: "430", raise_target: "1000" };
+  const bars = (change: Partial<typeof raise>, nowMs = FIXTURE_NOW) => {
+    const presale = fixturePresale({ ...raise, ...change });
+    const { lifecycle, start_ms, end_ms, raised, raise_target } = presale;
+    const read = { presale_id: presale.presale_id, coin_type: "0x1::c::C", launch_id: null, curve: null, lifecycle, graduated_ms: null,
+      sale: { start_ms, end_ms, raised, raise_target, participants: 1 }, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
+    const coin = withReadCoins(new Map(), [read]).get(presale.presale_id);
+    return [homePost(feedItem({ presale }), ctx({ nowMs }))?.view.coin?.curve, saleFill(coin!.raise!, nowMs)];
+  };
+  assert.deepEqual(bars({}), [43, 43]);
+  assert.deepEqual(bars({}, FIXTURE_NOW + 2 * MIN), [null, null], "ended short of its target");
+  assert.deepEqual(bars({ lifecycle: "cancelled" }), [null, null]);
+  assert.deepEqual(bars({ raised: "9999999999999999", raise_target: "10000000000000000" }), [99, 99]);
 });
 
 test("a run an older page can lengthen never shows its figures as final", () => {
@@ -230,10 +239,13 @@ test("a run an older page can lengthen never shows its figures as final", () => 
   // The next page did not load: the count so far, never a wait without an end. No next page: the run is over.
   assert.deepEqual(totals(run(PAGE), { loading: false }), [[20, "floor"]]);
   assert.deepEqual(totals(run(PAGE), { more: false }), [[20, undefined]]);
-  // Forty large trades ranked over what came between them: the card is not final, and nothing says when the next page comes.
-  const raised = run(40).map((item) => post(item));
-  const first = (untilMs: number) => groupTrades(raised, { untilMs, lastPage: new Set(raised.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
-  assert.deepEqual([first(FIXTURE_NOW - 10 * MIN), first(Infinity)], ["waiting", "floor"]);
+  // Forty large trades ranked over what came between them: the card is not final. With posts to scroll past under it
+  // the next page is not on its way, so it says what it knows.
+  const raised = (under: number) => {
+    const rows = [...run(40), ...others(under, 40)].map((item) => post(item));
+    return groupTrades(rows, { untilMs: FIXTURE_NOW - 10 * MIN, lastPage: new Set(rows.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
+  };
+  assert.deepEqual([raised(0), raised(2), raised(3)], ["waiting", "waiting", "floor"]);
   // A floor says so in its figures.
   const floor = groupTrades(run(PAGE).map((item) => post(item)), { untilMs: 0, lastPage: new Set(), loading: false })[0]?.run;
   assert.match(floor?.bought ?? "", /^Bought \$.*\+$/);

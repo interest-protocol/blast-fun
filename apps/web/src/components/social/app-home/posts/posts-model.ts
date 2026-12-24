@@ -6,7 +6,7 @@
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { countWords, dollarsText, fillPercent, namesText, NO_VALUE, sumDollars } from "@blast/core/web/format.ts";
+import { countWords, lineDollars, namesText, NO_VALUE, sumDollars } from "@blast/core/web/format.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
@@ -17,6 +17,7 @@ import { walletPagePath } from "@blast/core/modules/social/contracts/wallet-page
 import { followingColumn, homeRow } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import { liveFigures } from "../app-home-model";
+import { homeCoinKey } from "../../coin-home/home-model";
 import { windowTrades } from "../home-coin-view";
 import { presaleHref } from "../../feed-ui/shell-bridge-model";
 import { ago, decimal, multiple, px, transactionDigest } from "../../post/post-format";
@@ -142,11 +143,17 @@ function readCoin(sale: FeedItemPresale, nowMs: number): Omit<LiveCoin, "buy"> {
   return { marketCap: null, price: null, change: null, spark: null, curve: saleFill(sale, nowMs) };
 }
 
-/** How full a raising sale is, 0–100; null for any other. The board's rule (`raisingSales`), so its answer adds or takes no bar. */
-function saleFill({ lifecycle, start_ms, end_ms, raised, raise_target }: FeedItemPresale, nowMs: number): number | null {
-  const reached = BigInt(raised) >= BigInt(raise_target);
-  const raising = lifecycle === "funded" || (lifecycle === "open" && start_ms <= nowMs && (nowMs < end_ms || reached));
-  return raising && raise_target !== "0" ? Math.min(100, fillPercent(Number(raised), Number(raise_target))) : null;
+type Raise = Pick<FeedItemPresale, "lifecycle" | "start_ms" | "end_ms" | "raised" | "raise_target">;
+
+/**
+ * How full a raising sale is, in whole percent, rounded down; null for any other. The board's rule (`raisingSales`), so
+ * its answer adds or takes no bar.
+ */
+export function saleFill({ lifecycle, start_ms, end_ms, raised, raise_target }: Raise, nowMs: number): number | null {
+  const [paid, target] = [BigInt(raised), BigInt(raise_target)];
+  const raising = lifecycle === "funded" || (lifecycle === "open" && start_ms <= nowMs && (nowMs < end_ms || paid >= target));
+  if (!raising || target === 0n) return null;
+  return paid >= target ? 100 : Number((paid * 100n) / target);
 }
 
 function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined, nowMs: number): PostCoin {
@@ -223,26 +230,29 @@ export type FeedTail = Readonly<{
   untilMs: number;
   /** The posts its last page brought. */
   lastPage: ReadonlySet<string>;
-  /** The next page comes by itself as the reader nears the end. */
+  /** The next page comes by itself once the end is near the screen. */
   loading: boolean;
 }>;
 
+/** With no more posts than this under it, a run on screen has the feed's end near, and the next page on its way. */
+const NEAR_END = 2;
+
 /**
- * Whether a run is all here, `next` being the post under it. An older page can add to the run while `next` is older than
- * that page: nothing yet, or a pinned or raised post. A full card ends with its own last trade. With only raised posts
- * loaded, nothing says how far the pages go, so no run waits for the next one.
+ * Whether a run is all here, `under` being the posts under it. An older page can add to the run while the next of them
+ * is older than that page: nothing yet, or a pinned or raised post. A full card ends with its own last trade. A run
+ * waits only for a page that comes without another scroll.
  */
-function runEnd(trades: readonly PostTrade[], next: HomePost | undefined, tail: FeedTail | undefined): Pick<PostRun, "total"> {
-  const end = trades.length === TRADES_PER_CARD ? trades.at(-1)!.at : next?.atMs;
+function runEnd(trades: readonly PostTrade[], under: readonly HomePost[], tail: FeedTail | undefined): Pick<PostRun, "total"> {
+  const end = trades.length === TRADES_PER_CARD ? trades.at(-1)!.at : under[0]?.atMs;
   if (!tail || (end !== undefined && end >= tail.untilMs)) return {};
-  return { total: tail.loading && tail.untilMs < Infinity && trades.every(({ id }) => tail.lastPage.has(id)) ? "waiting" : "floor" };
+  return { total: tail.loading && under.length <= NEAR_END && trades.every(({ id }) => tail.lastPage.has(id)) ? "waiting" : "floor" };
 }
 
 /** What one side of a run came to: "Bought $170", "Bought $170+" while more may join it, or "14 buys" when no price says it. */
 function sideTotal(trades: readonly PostTrade[], side: PostTrade["side"], open: boolean): string | null {
   const own = trades.filter((trade) => trade.side === side);
   if (!own.length) return null;
-  const total = sumDollars(own, dollarsText, open);
+  const total = sumDollars(own, lineDollars, open);
   return total === NO_VALUE ? countWords(own.length, side, `${side}s`) : `${side === "buy" ? "Bought" : "Sold"} ${total}`;
 }
 
@@ -271,13 +281,13 @@ export function groupTrades(posts: readonly HomePost[], tail?: FeedTail): PostVi
       trades.push(next.trade);
       index++;
     }
-    rows.push(trades.length > 1 ? runView(first.view, trades, runEnd(trades, posts[index], tail)) : first.view);
+    rows.push(trades.length > 1 ? runView(first.view, trades, runEnd(trades, posts.slice(index), tail)) : first.view);
   }
   return rows;
 }
 
-/** A coin on Home's board, and the column it stands in. */
-export type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
+/** A coin on Home's board, and the column it stands in. One read by its sale has the raise beside it, which the board gives as a share. */
+export type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn; raise?: Raise }>;
 
 /** The board's coins by coin type and, for a coin with a sale, by its sale too: one object under both names. */
 export function boardCoins(columns: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>): ReadonlyMap<string, BoardCoin> {
@@ -309,23 +319,21 @@ export function salesOffBoard(coins: ReadonlyMap<string, BoardCoin>, items: read
   return [...new Set(items.flatMap(({ presale }) => presale && presale.lifecycle !== "cancelled" && !boardCoinOf(coins, presale) ? [presale.presale_id] : []))];
 }
 
+/** What each coin last said, `now` being the newest answers: a coin they leave out stands as it was, unless they say it is gone. */
+export function lastSaid(before: readonly HomeCoin[], now: readonly HomeCoin[], gone: readonly string[]): readonly HomeCoin[] {
+  const answered = new Set([...now.map(homeCoinKey), ...gone]);
+  return [...now, ...before.filter((coin) => !answered.has(homeCoinKey(coin)))];
+}
+
 /** The board's coins and the sales read by id beside them. The board's own row stands. */
 export function withReadCoins(board: ReadonlyMap<string, BoardCoin>, read: readonly HomeCoin[]): ReadonlyMap<string, BoardCoin> {
   const coins = new Map(board);
   for (const coin of read) {
     if (coin.presale_id === null || coins.has(coin.presale_id)) continue;
-    const row = saleRow(coin);
-    coins.set(coin.presale_id, { row, column: followingColumn(row) });
+    const row = homeRow(coin);
+    coins.set(coin.presale_id, { row, column: followingColumn(row), ...(coin.sale ? { raise: { ...coin.sale, lifecycle: coin.lifecycle } } : {}) });
   }
   return coins.size === board.size ? board : coins;
-}
-
-/** A coin read by its sale as a Home row. The read gives a sale's fill as its amounts, where the board gives a share. */
-function saleRow(coin: HomeCoin): AppHomeCoin {
-  const row = homeRow(coin);
-  const { sale } = coin;
-  if (row.progress_bps !== null || !sale || sale.raise_target === "0") return row;
-  return { ...row, progress_bps: 100 * Math.min(100, fillPercent(Number(sale.raised), Number(sale.raise_target))) };
 }
 
 const TRADED_ROWS = 4;

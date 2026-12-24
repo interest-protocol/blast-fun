@@ -47,12 +47,24 @@ test("a press on a run lists its trades in a window with the coin's buy, and lea
   await panel.press(panel.window()!.querySelector<HTMLElement>('[aria-label^="Quick buy"]')!);
   assert.deepEqual(panel.bought, ["newer"]);
 
-  // An older page puts another coin's trade between two of them: the window keeps the run that was pressed.
+  // An older page puts another coin's trade between two of them: the window keeps all it had, the newer one too.
   const rest = RUN.run!.trades.slice(1);
-  await panel.draw([{ ...RUN, run: undefined }, OTHER, { ...RUN, id: rest[0]!.id, run: { ...RUN.run!, trades: rest } }]);
-  assert.equal(panel.window()?.querySelectorAll("li").length, 14);
+  await panel.draw([{ ...RUN, id: "newer", run: { ...RUN.run!, trades: [newer, RUN.run!.trades[0]!] } }, OTHER, { ...RUN, id: rest[0]!.id, run: { ...RUN.run!, trades: rest } }]);
+  assert.equal(panel.window()?.querySelectorAll("li").length, 15);
   await panel.press(panel.window()!.querySelector<HTMLElement>('[aria-label^="Quick buy"]')!);
-  assert.deepEqual(panel.bought, ["newer", RUN.id]);
+  assert.deepEqual(panel.bought, ["newer", "newer"]);
+  await panel.end();
+});
+
+test("a full card's window keeps its forty trades when a newer one moves the last to the next card", async () => {
+  const trades = Array.from({ length: 41 }, (_, n) => ({ ...RUN.run!.trades[0]!, id: `n${41 - n}` }));
+  const card = (own: typeof trades): PostView => ({ ...RUN, id: own[0]!.id, run: { ...RUN.run!, trades: own } });
+  const panel = await drawPanel();
+  await panel.draw([card(trades.slice(1))]);
+  await panel.press(panel.host.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!);
+  await waitFor(panel.window, "the trades window");
+  await panel.draw([card(trades.slice(0, 40)), { ...RUN, id: "n1" }]);
+  assert.equal(panel.window()?.querySelectorAll("li").length, 40);
   await panel.end();
 });
 

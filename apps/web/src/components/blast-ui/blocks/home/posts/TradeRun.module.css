@@ -14,6 +14,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+.totals > * { white-space: nowrap; }
 .totals [data-tone="up"] { color: var(--up); }
 .totals [data-tone="down"] { color: var(--down); }
 

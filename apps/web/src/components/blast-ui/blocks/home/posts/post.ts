@@ -169,8 +169,8 @@ export function tradesWords(count: number, window?: string): string {
 }
 
 /**
- * The card that tells a pressed run now: it grows with its run. A page read since can deal the trades out to other
- * cards; the run then stays as it was pressed, with its coin's buttons.
+ * The card that tells a pressed run now: it grows with its run. When its trades are dealt out to other cards, by a page
+ * read since or by a newer trade over a full card, the run stays as it was, with its coin's buttons.
  */
 export function pressedRun(posts: readonly PostView[], pressed: PostView): PostView {
   const { id, run } = pressed;

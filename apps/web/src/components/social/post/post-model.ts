@@ -1,4 +1,4 @@
-import { atomsValue, dollarsText, qm, qs, quoteOf, quoteUsd, readsInCoin, servedUsd, shortDollars, personName } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, lineDollars, qm, qs, quoteOf, quoteUsd, readsInCoin, servedUsd, shortDollars, personName } from "@blast/core/web/format.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import type { FeedItem, FeedItemBacker, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { WHY_WINDOW_MS } from "@blast/core/modules/social/whys/validate.ts";
@@ -112,19 +112,25 @@ function quoteAmount(atoms: string, presale: FeedItemPresale): string | null {
   return dollars === null ? null : dollarsText(dollars);
 }
 
+/** A headline's amount: its dollars when known, else in its coin (`qm`); from 100,000 in the short form, so no card has to cut it. */
+function headAmount(coin: Parameters<typeof qm>[0], atoms: string, dollars: number | null): string | null {
+  if (dollars !== null) return lineDollars(dollars);
+  const write = (atomsValue(atoms, coin?.decimals) ?? 0) < 100_000 ? qm : qs;
+  return write(coin, { usd: null, atoms });
+}
+
 /**
  * The item's amount: a commit to a SUI sale in SUI (R3-40, the gate's
- * `qm(s, p.q)`) unless `inCoin` is off, else its dollars (`dollarsText` of
- * `amounts.usd`, or an unpriced USDC quote at $1), else its Quote amount with the symbol, to `qm`'s two places.
+ * `qm(s, p.q)`) unless `inCoin` is off, else its dollars (`amounts.usd`, or an unpriced USDC quote at $1), else its
+ * Quote amount with the symbol, to `qm`'s two places.
  */
 function itemAmount(item: FeedItem, inCoin = true): string | null {
   const coin = item.amounts?.quote_symbol && item.amounts.quote_decimals !== null
     ? { symbol: item.amounts.quote_symbol, decimals: item.amounts.quote_decimals }
     : null;
-  if (inCoin && readsInCoin(coin) && item.kind.startsWith("presale_")) return qm(coin, { usd: null, atoms: item.amounts!.quote });
+  if (inCoin && readsInCoin(coin) && item.kind.startsWith("presale_")) return headAmount(coin, item.amounts!.quote, null);
   if (!item.amounts) return null;
-  const dollars = itemDollars(item);
-  return dollars === null ? qm(coin, { usd: null, atoms: paidAtoms(item.amounts) }) : dollarsText(dollars);
+  return headAmount(coin, paidAtoms(item.amounts), itemDollars(item));
 }
 
 /** The item's amount in dollars as a number: as served, or an unpriced USDC quote at $1; null when nothing prices it. */
@@ -157,8 +163,9 @@ function claimBody(item: FeedItem): PostBody {
     return { kind: "action", chip: "claim", amount: qty(claimed), presale, tail: price === null || price <= 0 ? null : `worth ${shortDollars(claimed * price)} now` };
   }
   // A refund-only claim (a cancelled sale): the refund in dollars, or in SUI for a SUI sale (R3-40).
-  const refund = isZero(item.amounts?.quote_refund) || !presale ? null : quoteAmount(item.amounts!.quote_refund!, presale);
   const coin = presale !== null && readsInCoin(quoteOf(presale));
+  const back = isZero(item.amounts?.quote_refund) ? null : item.amounts!.quote_refund;
+  const refund = !back || !presale ? null : headAmount(quoteOf(presale), back, coin ? null : quoteUsd(presale, back));
   return { kind: "action", chip: "claim", amount: coin ? refund : itemAmount(item) ?? refund, presale, tail: "refund" };
 }
 

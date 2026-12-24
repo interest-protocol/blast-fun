@@ -1,4 +1,4 @@
-import { dollarsText, sumDollars } from "@blast/core/web/format.ts";
+import { lineDollars, sumDollars } from "@blast/core/web/format.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { PhoneStage, StageSection } from "../phone/example-phone-stage.tsx";
 import { FEED_POSTS } from "./example-posts.ts";
@@ -20,9 +20,9 @@ function runCard(id: string, change: Partial<PostRun>): PostView {
 
 const first = run.people[0]!;
 const buys = run.trades.filter(({ who, side }) => who.toneKey === first.toneKey && side === "buy");
-const ONE = runCard("t1", { trades: buys, people: [first], bought: `Bought ${sumDollars(buys, dollarsText)}`, sold: null });
+const ONE = runCard("t1", { trades: buys, people: [first], bought: `Bought ${sumDollars(buys, lineDollars)}`, sold: null });
 const WAITING = runCard("t2", { total: "waiting" });
-const FLOOR = runCard("t3", { bought: "Bought $985+", sold: "9 sells", total: "floor" });
+const FLOOR = runCard("t3", { bought: `${run.bought}+`, sold: `${run.sold}+`, total: "floor" });
 
 const cards = [RUN, ONE, WAITING, FLOOR];
 

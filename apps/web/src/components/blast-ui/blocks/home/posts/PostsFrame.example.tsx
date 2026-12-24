@@ -11,7 +11,7 @@ const examples: KitExample[] = [
   { id: "posts-frame-phone", title: "The Theses tab before its code (phone)", frame: "phone", height: 844,
     render: () => <PhoneStage><StageSection><PostsLoading frame="phone" /></StageSection></PhoneStage> },
   { id: "posts-frame-more", title: "Loading more alone in the tab's frame", frame: "desktop", height: 500,
-    render: () => <div className={styles.wide}><PostsFrame frame="desktop" grid more={<PostPlaceholders count={2} grid label="Loading more theses" more />}>{null}</PostsFrame></div> },
+    render: () => <div className={styles.wide}><PostsFrame frame="desktop" grid more={<PostPlaceholders count={2} grid label="Loading more theses" />}>{null}</PostsFrame></div> },
 ];
 
 export default examples;

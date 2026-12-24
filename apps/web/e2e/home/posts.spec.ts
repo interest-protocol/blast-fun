@@ -298,3 +298,25 @@ test("phone: Theses skips an empty first page with a next cursor", async t => {
   assert.ok(posts);
   assert.deepEqual(cursors, ["older"]);
 });
+
+test("desktop: every thesis card is as tall as the next, at the narrowest card and with a Sell beside the Buy", async (t) => {
+  const posts = await openPosts(t, "desktop", { signedIn: true, waitForLive: false }, (page, cursor) => {
+    if (cursor !== null) return { ...page, items: [], next_cursor: null };
+    const [moon, aug, snow] = page.items as [FeedItem, FeedItem, FeedItem];
+    const trade = (n: number, kind: FeedItem["kind"]): FeedItem => ({
+      ...moon, kind, why: null, entry_id: `a:${1100 - n}:1:0:0`, occurred_at_ms: moon.occurred_at_ms + 60_000 - n,
+      amounts: { quote: "1", quote_symbol: "USDC", quote_decimals: 6, tokens: "1", quote_refund: null, ...moon.amounts, usd: "112845400" },
+    });
+    const says = (item: FeedItem, text: string): FeedItem => ({ ...item, why: { why_id: item.entry_id, text } });
+    const long = "The team ships every week and holders keep growing. ".repeat(8);
+    return { ...page, items: [trade(0, "trade_buy"), trade(1, "trade_sell"), says(aug, long), says(snow, long), says(moon, "Early.")], next_cursor: null };
+  });
+  assert.ok(posts);
+  await posts.page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
+  await posts.page.setViewportSize({ width: 1040, height: 900 });
+  await posts.post(AUG_POST).getByRole("button", { name: /^Sell/ }).waitFor();
+  const cards = await posts.panel.locator("article[data-pid]").evaluateAll((all) => all.map((card) => card.getBoundingClientRect()).map(({ width, height }) => ({ width: Math.round(width), height: Math.round(height) })));
+  assert.equal(cards.length, 4);
+  assert.ok(cards[0]!.width < 330, `${cards[0]!.width}px wide: two cards to a row`);
+  assert.equal(new Set(cards.map(({ height }) => height)).size, 1, JSON.stringify(cards));
+});

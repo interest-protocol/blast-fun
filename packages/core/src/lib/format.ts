@@ -99,6 +99,15 @@ export function shortDollars(value: number): string {
 }
 
 /**
+ * Dollars that must fit one line of a card, whatever their size: `dollarsText`, and from $100K the short form, `$112.85M`.
+ * A sum that is `atLeast` this much is rounded down.
+ */
+export function lineDollars(value: number, atLeast = false): string {
+  if (value < 100_000) return dollarsText(value);
+  return atLeast ? `$${shortFloor(value)}` : short(value);
+}
+
+/**
  * Compact coin amount for a narrow tile (the collapsed right column's coin strip):
  * `1.3M`, `18K`, `5K`, `5.4K`, `412`, `41.3`; `999,999` reads `1M`.
  */
@@ -296,13 +305,15 @@ export function namesText(people: readonly Readonly<{ name: string }>[]): string
 
 /**
  * What trades came to, as `write` says dollars. With one that has no price, or more to come (`open`), it is at least
- * that: rounded down, "$84+", or `NO_VALUE` while that is under a cent.
+ * that: rounded down, "$84+", or `NO_VALUE` while that is under a cent. A `write` that shortens rounds down on `atLeast`.
  */
-export function sumDollars(trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number) => string, open = false): string {
+export function sumDollars(
+  trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number, atLeast?: boolean) => string, open = false,
+): string {
   const known = trades.filter(({ usd }) => usd !== null);
   const total = known.reduce((sum, { usd }) => sum + Number(usd), 0);
   if (!open && known.length === trades.length) return write(total);
-  return total < 0.01 ? NO_VALUE : `${write(flooredDollars(total))}+`;
+  return total < 0.01 ? NO_VALUE : `${write(flooredDollars(total), true)}+`;
 }
 
 /** An editable figure as the prototype shows it in a field: en-US grouping, at most two decimals (`fmtNum`). */
