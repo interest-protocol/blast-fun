@@ -13,13 +13,13 @@ type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string
 
 const VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
 
-/** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Sold 1,200 MOON`. */
-export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount }: Readonly<{ paid?: string; amount?: string }> = {}) {
+/** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
+export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
   const verb = VERBS[side][status];
   const what = amount
     ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;
-  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {what}{paid && <> for {paid}</>}</> };
+  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <> for {paid}</>}</> };
 }
 
 type Receipt = Readonly<{
@@ -33,6 +33,8 @@ type Receipt = Readonly<{
   paid?: string;
   /** How much of the coin a sale sold. */
   amount?: string;
+  /** The part of the holding a sale sells, such as `25%`, before its amount is known. */
+  share?: string;
   /** The receipt is on the page: the button that was busy for this trade may let go. */
   onShown?: () => void;
 }>;
@@ -41,8 +43,8 @@ type Receipt = Readonly<{
  * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. It has the tap's own id, so the
  * result takes its place; a trade that ends with no toast of its own closes it with `dismissToast(id)`.
  */
-export function showTradeStarted({ id, coin, side, paid, amount }: Pick<Receipt, "id" | "coin" | "side" | "paid" | "amount">) {
-  const { title, titleContent } = tradeWords(side, "pending", coin, { paid, amount });
+export function showTradeStarted({ id, coin, side, paid, share }: Pick<Receipt, "id" | "coin" | "side" | "paid" | "share">) {
+  const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
   showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
 }
 

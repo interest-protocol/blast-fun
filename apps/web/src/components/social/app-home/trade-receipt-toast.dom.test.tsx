@@ -34,13 +34,13 @@ test("a buy says Buying from the press on, and lets the button go only when the 
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {
-  showTradeStarted({ id: "sell:nova", coin: NOVA, side: "sell", amount: "1,200" });
-  await waitFor(() => says("Selling 1,200"), "the Selling message");
+  showTradeStarted({ id: "sell:nova", coin: NOVA, side: "sell", share: "25%" });
+  await waitFor(() => says("Selling 25% of NOVA"), "the Selling message");
   let shown = 0;
   showFailedTrade("sell:nova", "b".repeat(44), "Sale failed on Sui.", () => { shown += 1; });
   assert.equal(shown, 0);
   await waitFor(() => shown === 1 && says("Sale failed on Sui."), "the failure");
-  await waitFor(() => !says("Selling 1,200"), "Selling is gone");
+  await waitFor(() => !says("Selling 25%"), "Selling is gone");
 });
 
 test("a result that is never drawn still lets the button go", async (t) => {

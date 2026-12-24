@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
@@ -34,29 +35,32 @@ type Runner = typeof SellRunner;
 export const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
 const SALE_FAILED = "Sale failed on Sui. You can try again.";
 
+/** The one toast of a sale, from the press to its end. */
+export const sellToast = (key: string) => `sell:${key}`;
+
 /**
  * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
  * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
  */
-function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
+function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
   if (outcome.kind === "cancelled") {
-    showToast(outcome.message, { tone: "neutral", id: `sell:${job.key}` });
+    showToast(outcome.message, { tone: "neutral", id: sellToast(job.key), onShown });
     return true;
   }
   if (outcome.kind !== "failed") return false;
   replan(job.key);
-  showToast(outcome.message, { tone: "error", id: `sell:${job.key}` });
+  showToast(outcome.message, { tone: "error", id: sellToast(job.key), onShown });
   return true;
 }
 
-function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void) {
-  if (!unsentSell(job, outcome, replan)) showToast(UNAVAILABLE, { tone: "neutral", id: `sell:${job.key}` });
+function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void) {
+  if (!unsentSell(job, outcome, replan, onShown)) showToast(UNAVAILABLE, { tone: "neutral", id: sellToast(job.key), onShown });
 }
 
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
   const { coin } = job;
   return {
-    id: `sell:${job.key}`,
+    id: sellToast(job.key),
     coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
     side: "sell",
     status,
@@ -81,9 +85,17 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   const waiting = useRef<SellJob[]>([]);
   const next = useRef(0);
 
-  const clearBusy = useCallback((key: string) => {
+  /**
+   * Ends a press. The lock opens now; the returned call frees the button, once the sale's toast says how it ended, so
+   * from the press to the end there is always a sign.
+   */
+  const endPress = useCallback((key: string) => {
     active.current.delete(key);
-    setBusy(new Set(active.current));
+    return () => setBusy((current) => {
+      const rest = new Set(current);
+      if (!active.current.has(key)) rest.delete(key);
+      return rest;
+    });
   }, []);
 
   const loadRunner = (job: SellJob) => {
@@ -93,35 +105,44 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     loading.current = true;
     importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
       for (const queued of waiting.current) {
-        clearBusy(saleKey(queued.owner, queued.key));
-        queued.show("failed", NOT_SOLD);
+        const free = endPress(saleKey(queued.owner, queued.key));
+        showToast(NOT_SOLD, { tone: "error", id: sellToast(queued.key), onShown: () => { free(); queued.show("failed", NOT_SOLD); } });
       }
       setJobs([]);
-      showToast(NOT_SOLD, { tone: "error" });
     }).finally(() => {
       loading.current = false;
       waiting.current = [];
     });
   };
   /** A sent sale has settled: the coin can be sold again, and its toast says how it ended. */
-  const settlePending = useCallback((key: string, pending: PendingSale, status: "confirmed" | "failed") => {
+  const settlePending = useCallback((key: string, pending: PendingSale, status: "confirmed" | "failed", free?: () => void) => {
     if (pendingSales.current.get(key) !== pending) return;
     const { job, digest } = pending;
     pendingSales.current.delete(key);
-    job.show(status, SALE_FAILED);
+    const onShown = () => {
+      free?.();
+      job.show(status, SALE_FAILED);
+    };
     setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
     refresh();
-    if (status === "confirmed") showTradeReceipt(saleReceipt(job, "confirmed", digest));
-    else showFailedTrade(`sell:${job.key}`, digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }));
+    if (status === "confirmed") showTradeReceipt({ ...saleReceipt(job, "confirmed", digest), onShown });
+    else showFailedTrade(sellToast(job.key), digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }), onShown);
   }, [refresh]);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
     const key = saleKey(job.owner, job.key);
     const currentViewer = job.isCurrentViewer();
-    clearBusy(key);
-    showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
+    const freeButton = endPress(key);
+    const free = () => {
+      freeButton();
+      showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
+    };
+    if (!currentViewer) {
+      dismissToast(sellToast(job.key));
+      free();
+    }
     if (outcome.kind !== "ok") {
-      if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin));
+      if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin), free);
       return;
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
@@ -142,17 +163,17 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     }));
     if (!currentViewer) return;
     refresh();
-    showTradeReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
-  }, [clearBusy, refresh, settlePending]);
+    showTradeReceipt({ ...saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest), onShown: free });
+  }, [endPress, refresh, settlePending]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
   const recheckPendingSale = async (scopedKey: string, isCurrentViewer: () => boolean, pending: PendingSale) => {
     const status = await pending.recheck().catch(() => "pending" as const);
-    clearBusy(scopedKey);
-    if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return;
-    if (status === "pending") showTradeReceipt(saleReceipt(pending.job, "pending", pending.digest));
-    else settlePending(scopedKey, pending, status);
+    const free = endPress(scopedKey);
+    if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return free();
+    if (status === "pending") showTradeReceipt({ ...saleReceipt(pending.job, "pending", pending.digest), onShown: free });
+    else settlePending(scopedKey, pending, status, free);
   };
 
   // An equal balance later may be a new deposit. Retire a confirmed debit once a newer
@@ -182,7 +203,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   function reserve(key: string) {
     if (active.current.has(key)) return false;
     active.current.add(key);
-    setBusy(new Set(active.current));
+    setBusy((current) => new Set(current).add(key));
     return true;
   }
 
@@ -193,7 +214,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
 
   return {
     actions: {
-      bindOwner, bindReplan, reconcile, reserve, busy, clearBusy, spent, enqueue, recheckPendingSale, onSettled,
+      bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, enqueue, recheckPendingSale, onSettled,
       isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
       pendingSale: (key: string) => pendingSales.current.get(key),
       nextId: () => ++next.current,

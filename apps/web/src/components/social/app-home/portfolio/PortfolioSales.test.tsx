@@ -6,6 +6,7 @@ import type { SellJob } from "./SellRunner";
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
@@ -63,5 +64,53 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(drawer.isOwner(owner), false);
   } finally {
     await act(() => root.unmount());
+  }
+});
+
+test("a sold coin's button stays busy until the result is on the page, for every way a sale can end", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  let queue!: ReturnType<typeof usePortfolioSales>;
+  let atRelease: string | undefined;
+  const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
+  const owner = saleKey("account", "signer");
+  const key = saleKey(owner, "coin");
+  function Surface() {
+    const current = usePortfolioSales();
+    const busy = current.busy.has(key);
+    useLayoutEffect(() => { queue = current; });
+    useLayoutEffect(() => { if (!busy) atRelease ??= words(); }, [busy]);
+    return null;
+  }
+  await act(async () => root.render(<ToastProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Surface /></ShellPortfolioProvider></ToastProvider>));
+  queue.bindOwner(owner);
+  const job: SellJob = {
+    owner, walletAddress: "signer", isCurrentViewer: () => true, id: 1, key: "coin",
+    coin: { coin_type: "coin", symbol: "NOVA", decimals: 0, icon_url: null }, amount: "20",
+    atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {},
+  };
+  const ends = [
+    [{ kind: "ok", sent: false, digest: "b".repeat(44) }, /Sold 20 NOVA/],
+    [{ kind: "failed", message: "Couldn’t sell. Nothing was sent." }, /Nothing was sent/],
+    [{ kind: "cancelled", message: "You said no in your wallet." }, /You said no/],
+    [{ kind: "fallback" }, /Quick Sell unavailable/],
+  ] as const;
+  try {
+    for (const [outcome, says] of ends) {
+      await act(async () => { assert.equal(queue.reserve(key), true); });
+      atRelease = undefined;
+      await act(async () => queue.onSettled({ ...job, id: queue.nextId() }, outcome));
+      await waitFor(() => !queue.busy.has(key), "the button lets go");
+      assert.match(atRelease ?? "", says);
+    }
+    let ended = false;
+    await act(async () => {
+      queue.reserve(key);
+      queue.onSettled({ ...job, id: queue.nextId(), show: () => { ended = true; } }, { kind: "fallback" });
+      assert.equal(queue.reserve(key), true, "the lock itself waits for no message");
+    });
+    await waitFor(() => ended, "the first sale's message");
+    assert.ok(queue.busy.has(key), "the first sale's end leaves a newer sale's button busy");
+  } finally {
+    await act(async () => root.unmount());
   }
 });
