@@ -480,6 +480,7 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | --- | --- | --- |
 | `toast-transaction` | Transaction toast | both |
 | `toast-transaction-after-buy` | Transaction toast of a buy, with a second link | both |
+| `toast-transaction-name` | Transaction toast of a coin's name | both |
 | `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
 | `toast-transaction-failed` | Transaction toast, failed on Sui | both |
 | `toast-transaction-long` | Transaction toast, long coin name | both |
@@ -544,7 +545,6 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `board-wallet-details` | Wallet details | both |
 | `board-wallet-recent` | Wallet recent | both |
 | `board-swap-pick` | Swap pick | both |
-| `board-swap-row` | Swap row | both |
 | `board-search-shortcut` | Search shortcut | both |
 | `board-navigation` | Navigation | both |
 | `board-tab` | Tab | both |
@@ -1223,7 +1223,6 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
-| `boost-form-paid` | Paid | both |
 
 ### ChartIndicatorsMenu
 
@@ -1379,7 +1378,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
-| `coin-name-bought` | Bought | both |
 
 ### CoinPosition
 
@@ -1836,7 +1834,6 @@ The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then
 | `purchase-action-block` | Pay is off, and why | both |
 | `purchase-action-retry` | It failed | both |
 | `purchase-action-check` | Paid, and the answer is not in yet | both |
-| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 

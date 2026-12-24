@@ -9,6 +9,17 @@
 .address { display: block; color: var(--ink); font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
 /* What leaves and that it can't be undone, always beside the button that sends it. */
 .send { display: flex; flex-direction: column; gap: .75rem; }
+/* A field in use stops above that button and its four lines, in whichever box the form scrolls. */
+[data-blast-ui] :is(:global(.k-sheet), :global(.k-dialog), :global(.ws-pn)):has(.send) { scroll-padding-block-end: 11rem; }
+/* Firefox before 121 has no :has(). */
+@supports not selector(:has(*)) { .to input { scroll-margin-block-end: 11rem; } }
+/*
+ * Over a keyboard or in a short window four empty lines would cover the address field, so they come with the address.
+ * Under this height the form scrolls even without them, so the button stands on the panel's foot either way: it never moves.
+ */
+@container (height < 22rem) {
+  .line.line.line { min-block-size: 0; }
+}
 
 /* Sent: Done keeps a full tap target beside View transaction, or takes its own row on a 320px phone. */
 .sent { flex-wrap: wrap; }

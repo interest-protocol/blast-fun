@@ -39,6 +39,14 @@ const examples: KitExample[] = [
     ),
   },
   {
+    // A name bought on the coin page: its window is closed, and its link is one press away.
+    id: "toast-transaction-name",
+    title: "Transaction toast of a coin's name",
+    frame: "both",
+    height: 300,
+    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" }, also: { label: "Copy link", onClick: () => undefined } }} />,
+  },
+  {
     id: "toast-transaction-pending",
     title: "Transaction toast, sent and not confirmed yet",
     frame: "both",
