@@ -197,7 +197,6 @@
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
-.historyEnd:empty { display: none; }
 /* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }

@@ -452,6 +452,9 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   const { createRoot } = await import("react-dom/client");
   const client = createTestQueryClient();
   const container = document.createElement("div");
+  // More trades than fit: every one of them is on the page, so there is nothing more to show.
+  container.dataset.activityPanel = "trades";
+  Object.defineProperties(container, { clientHeight: { value: 430 }, scrollHeight: { value: 5_000 } });
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
