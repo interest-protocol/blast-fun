@@ -22,7 +22,8 @@ function setup(answer: readonly unknown[] | null, stored?: string) {
     execute: async ([command, key, ...rest]: string[]) => {
       if (!state.redisUp) throw new Error("redis is down");
       if (command === "SET") return state.store.set(key!, rest[0]!), "OK";
-      return state.store.get(key!) ?? "";
+      const [from, to] = rest.map(Number);
+      return Buffer.from(state.store.get(key!) ?? "").subarray(from, to! + 1).toString();
     },
   };
   return { state, database, copy: { redis, namespace: "blast" } };
@@ -93,6 +94,15 @@ test("a copy that cannot be written does not lose the list", async () => {
   assert.equal(coreCoin(LEAF)?.symbol, "LEAF");
 });
 
+test("a list too long for a reader never replaces the copy", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS, "the good copy");
+  await createListedCoins(deps).refresh();
+  const good = state.store.get(KEY);
+  state.answer = LISTED_COIN_ROWS.map((row) => ({ ...row, notes: "x".repeat(100_000) }));
+  await createListedCoins(deps).refresh();
+  assert.equal(state.store.get(KEY), good);
+});
+
 test("a process without a database follows the copy", async () => {
   const { state, copy } = setup(null, JSON.stringify(LISTED_COIN_ROWS));
   const coins = createListedCoins({ database: null, copy });
@@ -133,4 +143,15 @@ test("a process is ready with its first good list, asks again soon until then, o
   t.mock.timers.tick(LISTED_COINS_REFRESH_MS);
   await settle();
   assert.equal(passes, 4);
+});
+
+test("a pass that fails in an unexpected way does not end the loop", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let passes = 0;
+  const running = startListedCoins({ refresh: async () => { passes += 1; throw new Error("unexpected"); } });
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(2_000);
+  await new Promise((resolve) => setImmediate(resolve));
+  running.stop();
+  assert.equal(passes, 2);
 });

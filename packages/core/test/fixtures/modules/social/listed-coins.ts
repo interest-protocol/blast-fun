@@ -44,8 +44,8 @@ const ENTRIES: readonly Entry[] = [
   { coin_type: `${id("e2")}::visor::VISOR`, symbol: "Visor", name: "Blast Visor", kind: "blast_v1", category: "Legacy", dev: id("f2"), verified_team: true, price_source: "pool", pools: [inSui(cetus("ad"))] },
   /** Its name on chain is another one. */
   { coin_type: `${id("c6")}::solo::SOLO`, symbol: "SOLO", name: "Just One Coin", chain_name: "JustOneCoin", decimals: 6, category: "Community", verified_community: true, raise_order: 10, price_source: "pool", pools: [inSui(cetus("ae"))] },
-  { coin_type: `${id("71")}::play_sui::PLAY_SUI`, symbol: "PLAY_SUI", name: "Play Sui", kind: "test", category: "Test", raise_order: 6 },
-  { coin_type: `${id("72")}::play_two::PLAY_TWO`, symbol: "PLAY_TWO", name: "Play Two", kind: "test", category: "Test" },
+  { coin_type: `${id("71")}::play_sui::PLAY_SUI`, symbol: "PLAY_SUI", name: "Play Sui", kind: "test", category: null, raise_order: 6 },
+  { coin_type: `${id("72")}::play_two::PLAY_TWO`, symbol: "PLAY_TWO", name: "Play Two", kind: "test", category: null },
 ];
 
 /** As `chain_read_v1.listed_coins` sends them. */

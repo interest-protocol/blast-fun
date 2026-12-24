@@ -3,7 +3,7 @@ import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { installCoinCatalog, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
-/** A coin added to blast-infra's list reaches every process within this time. */
+/** How often a process asks. A process on the copy (`database: null`) hears of a new coin up to two such times later. */
 export const LISTED_COINS_REFRESH_MS = 60_000;
 /** A process with no list yet asks again soon, then less often, up to once a minute. */
 const FIRST_RETRY_MS = 2_000;
@@ -31,13 +31,17 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
     const { rows } = await source().read<{ coin: unknown }>(LISTED_COINS_SQL);
     const list = rows.map((row) => row.coin);
     installCoinCatalog(list);
-    if (!copy) return;
-    await copy.redis.execute(["SET", listedCoinsCopyKey(copy.namespace), JSON.stringify(list)])
-      .catch((error: unknown) => failed("copy_write", error));
+    if (copy) await writeCopy(copy, JSON.stringify(list)).catch((error: unknown) => failed("copy_write", error));
+  }
+
+  async function writeCopy({ redis, namespace }: NonNullable<typeof copy>, json: string): Promise<void> {
+    // A reader takes no more than this, so a longer copy would replace a good one with half a list.
+    if (Buffer.byteLength(json) > COPY_MAX_BYTES) throw new Error("The coin list is too long for its copy.");
+    await redis.execute(["SET", listedCoinsCopyKey(namespace), json]);
   }
 
   async function readCopy({ redis, namespace }: NonNullable<typeof copy>): Promise<void> {
-    const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES)]);
+    const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES - 1)]);
     installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : []);
   }
 
@@ -56,7 +60,7 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
   };
 }
 
-function failed(source: "database" | "copy" | "copy_write", error: unknown): void {
+function failed(source: "database" | "copy" | "copy_write" | "pass", error: unknown): void {
   observeMetric("social.listed_coins", { source, outcome: "failed", held: installedCoinCatalog() !== null, error: errorLabel(error) });
 }
 
@@ -67,7 +71,8 @@ export function startListedCoins(coins: Pick<ReturnType<typeof createListedCoins
   let retryMs = FIRST_RETRY_MS;
   let stopped = false;
   const pass = async () => {
-    await coins.refresh();
+    // `refresh` reports its own failures; whatever else goes wrong must not end the loop.
+    await coins.refresh().catch((error: unknown) => failed("pass", error));
     if (stopped) return;
     let waitMs = LISTED_COINS_REFRESH_MS;
     if (installedCoinCatalog()) {

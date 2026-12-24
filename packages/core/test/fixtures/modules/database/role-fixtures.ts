@@ -509,7 +509,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     coin_type TEXT PRIMARY KEY,
     position INTEGER NOT NULL UNIQUE,
     kind TEXT NOT NULL,
-    category TEXT NOT NULL,
+    category TEXT,
     symbol TEXT NOT NULL,
     name TEXT NOT NULL,
     chain_name TEXT,

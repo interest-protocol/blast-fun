@@ -112,8 +112,11 @@ for (const [reason, why, rows] of [
   ["a coin priced in itself", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", listedType("LEAF"), "chart")] })],
   ["decimals that are text", /decimals invalid_type/, withRow("CENT", { decimals: "2" })],
   ["missing decimals", /decimals invalid_type/, withRow("CENT", { decimals: undefined })],
+  ["a listed coin without a category", /LEAF has no category/, withRow("LEAF", { category: null })],
   ["a short coin type", /coin_type invalid_format/, withRow("LEAF", { coin_type: "0xc4::leaf::LEAF" })],
   ["a list without SUI", /SUI is missing/, LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI")],
+  ["a list that does not raise in USDC", /USDC is missing/, withRow("USDC", { raise_order: null })],
+  ["SUI with six decimals", /SUI has other decimals/, withRow("SUI", { decimals: 6 })],
 ] as const) {
   test(`${reason} is refused, with or without a good list`, () => {
     assert.throws(() => buildCoinCatalog(rows), why);
@@ -129,6 +132,23 @@ test("a known coin keeps its decimals and its raise number while a process runs"
     assert.throws(() => installCoinCatalog(rows), /than before/);
     assert.equal(coinCatalog(), good);
   }
+});
+
+test("a coin that left the list, or stopped being a raise coin, comes back with the same numbers", () => {
+  installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row.symbol !== "CENT"));
+  assert.throws(() => installCoinCatalog(withRow("CENT", { decimals: 6 })), /other decimals than before/);
+  installCoinCatalog(withRow("CENT", { raise_order: null }));
+  assert.throws(() => installCoinCatalog(withRow("CENT", { raise_order: 11 })), /another raise number than before/);
+  const fresh = { ...LISTED_COIN_ROWS[3]!, coin_type: `0x${"c9".padStart(64, "0")}::fresh::FRESH`, symbol: "FRESH", position: 90, raise_order: 8, pools: [] };
+  assert.throws(() => installCoinCatalog([...withRow("CENT", { raise_order: null }), fresh]), /raise number of another coin/);
+  installCoinCatalog(LISTED_COIN_ROWS);
+  assert.equal(coreCoin(listedType("CENT"))?.raiseOrder, 8);
+});
+
+test("nobody can change a row of the installed list", () => {
+  const [sui] = coinCatalog().rows;
+  assert.throws(() => { (sui as { decimals: number }).decimals = 6; }, TypeError);
+  assert.throws(() => { (sui!.pools as unknown[]).pop(); }, TypeError);
 });
 
 test("the order is the list's own, not the order of arrival", () => {
