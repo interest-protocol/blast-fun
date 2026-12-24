@@ -16,7 +16,7 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
-import type { ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
+import { useToast, type ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -35,8 +35,9 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
+import { useOpenTrade, type LastTrade } from "./use-open-trade";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
 
@@ -60,6 +61,8 @@ export type CurveTradeSession = Readonly<{
   setDirection(direction: TradeDirection): void;
   /** Both directions' controllers, gated by `gateWhileUnresolved`: nothing new starts while a trade is unresolved. */
   controllers: Readonly<Record<TradeDirection, ActionController<CurveTradeInput>>>;
+  /** The wallet's last trade of this coin, while its end is not known and no form is on it. */
+  lastTrade?: LastTrade | null;
   /** What a completed trade's event said, by digest. */
   completed: Readonly<Record<string, CompletedTrade | "unavailable">>;
 }>;
@@ -74,6 +77,10 @@ async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, m
   ]);
   return { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) };
 }
+
+const failedToast = (digest: string, side: TradeDirection) => ({
+  id: tradeToastId(digest), tone: "error", sub: "No coins were traded.", transaction: { digest, status: "confirmed", side },
+}) as const;
 
 /**
  * Tells every balance and every panel of this coin about each settled trade, for the controllers' whole life: a trade
@@ -185,7 +192,7 @@ export function CurveTradeProvider({
           const id = tradeToastId(digest);
           dropOwnTrade(id);
           // The form says what failed. A toast that still says "sent" says it too.
-          if (hasActiveToast(id)) show("Trade failed on Sui", { id, tone: "error", sub: "No coins were traded.", href: explorerUrl ?? undefined, transaction: { digest, status: "confirmed", side: direction } });
+          if (hasActiveToast(id)) show("Trade failed on Sui", { ...failedToast(digest, direction), href: explorerUrl ?? undefined });
           else if (show.same()) playFeel({ kind: "error" }, { id: digest });
           return;
         }
@@ -322,6 +329,24 @@ export function CurveTradeProvider({
     };
   }, [chain, deployment, launchId, refreshes, walletIdentity, preflightOnly]);
 
+  // A trade whose form is gone: a headless trade has no form to say it in.
+  const toast = useToast();
+  const lastTrade = useOpenTrade({
+    client: chain.client,
+    launchId,
+    address: showPendingReceipt && curve.status === "ok" ? wallet?.address ?? null : null,
+    onSettled({ digest, side }, end) {
+      const coin = tradedCoins.get(launchId);
+      const href = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined;
+      if (end === "failed") return toast("Trade failed on Sui", { ...failedToast(digest, side), href });
+      const words = coin ? tradeWords(side, end, coin) : { title: "Trade confirmed" };
+      toast(words.title, { ...words, id: tradeToastId(digest), href, transaction: { digest, status: end, side, coin } });
+      refresh();
+      void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
+    },
+  });
+  useEffect(() => () => leaveTrades(controllers), [controllers]);
+
   // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
   const curveAnswered = curve.status !== "reading";
   useEffect(() => {
@@ -401,7 +426,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
     >
       {children}
     </Session>

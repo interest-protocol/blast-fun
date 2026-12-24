@@ -3,6 +3,12 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 
+/** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
+export const LOST_ANSWER_MS = 30_000;
+/** What a form says meanwhile, and after it. */
+export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
+export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+
 /** How long one look may take: one that hangs must not hold up the next. */
 const LOOK_MS = 10_000;
 
