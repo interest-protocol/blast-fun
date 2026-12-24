@@ -20,7 +20,7 @@ export function PostPage({ loaded, postId }: Readonly<{ postId: string; loaded: 
       {loaded ? (
         <PostCard item={loaded.post.item} nowMs={loaded.nowMs} variant="detail" />
       ) : (
-        <EmptyState action={<KitReloadLink href={`/p/${postId}`}>Try again</KitReloadLink>} framed role="alert" title="This thesis couldn’t load">
+        <EmptyState action={<KitReloadLink href={`/p/${postId}`}>Try again</KitReloadLink>} framed role="alert" title="Activity couldn’t load">
           Check your connection, then try again.
         </EmptyState>
       )}

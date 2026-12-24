@@ -765,7 +765,7 @@ for (const frame of FRAMES) {
       return { x, y, width, height };
     }));
     const start = await bounds();
-    for (const name of ["Theses", "Trending", "Launches", "Trending", "Theses", "Launches"]) {
+    for (const name of ["Activity", "Trending", "Launches", "Trending", "Activity", "Launches"]) {
       await list.getByRole("tab", { name, exact: true }).click();
       await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
       // The desktop's tab is a filled pill; the phone's has a line under its word.
@@ -1692,7 +1692,7 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await page.locator('[data-header-balance="ready"]').waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
-  for (const [key, name] of [["w", "Trending"], ["e", "Theses"], ["q", "Launches"]] as const) {
+  for (const [key, name] of [["w", "Trending"], ["e", "Activity"], ["q", "Launches"]] as const) {
     await press(key);
     await eventually(async () => (await selectedTab(page)) === name, `${key.toUpperCase()} opens ${name}`);
   }

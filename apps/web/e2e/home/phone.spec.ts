@@ -436,7 +436,7 @@ test("phone: a tab picked from the keyboard keeps focus on the tabs row", async 
   const page = home.page;
   const list = page.getByRole("tablist", { name: "Home lists" });
   await list.getByRole("tab", { name: "Launches", selected: true }).focus();
-  for (const [key, name] of [["ArrowRight", "Trending"], ["ArrowRight", "Theses"], ["Home", "Launches"], ["ArrowLeft", "Theses"]] as const) {
+  for (const [key, name] of [["ArrowRight", "Trending"], ["ArrowRight", "Activity"], ["Home", "Launches"], ["ArrowLeft", "Activity"]] as const) {
     await page.keyboard.press(key);
     const active = list.getByRole("tab", { name, selected: true });
     await active.and(page.locator('[tabindex="0"]:focus-visible')).waitFor();

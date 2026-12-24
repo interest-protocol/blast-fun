@@ -6,7 +6,7 @@ export function PostHeader() {
   return (
     <>
       <BackBar href="/" label="Home" />
-      <PageHeader title="Thesis" />
+      <PageHeader title="Activity" />
     </>
   );
 }

@@ -269,11 +269,11 @@ function useLocalWhy(item: FeedItem): Readonly<{ why: FeedItemWhy | null; set: (
   return { why: local.why, set };
 }
 
-/** Who came through this thesis ("6 bought too · $3.1K"). */
+/** Who came through this post ("6 bought too · $3.1K"). */
 function Through({ post }: Readonly<{ post: PostView }>) {
   if (!post.through) return null;
   return (
-    <span className={styles.thru} title="Through this thesis">
+    <span className={styles.thru} title="Through this post">
       <PeopleIcon />
       <b className={styles.num}>{post.through.people.toLocaleString("en-US")}</b> {post.throughWord}
       {post.through.volume === null ? null : (
@@ -286,7 +286,7 @@ function Through({ post }: Readonly<{ post: PostView }>) {
   );
 }
 
-/** The last line's evidence: who came through this thesis, then its on-chain proof. */
+/** The last line's evidence: who came through this post, then its on-chain proof. */
 function ThesisLead({ post, txHref }: Readonly<{ post: PostView; txHref: string | null }>) {
   if (!post.through && !txHref) return null;
   return <span className={styles.evidence}><Through post={post} />{txHref ? <ThesisProof href={txHref} /> : null}</span>;

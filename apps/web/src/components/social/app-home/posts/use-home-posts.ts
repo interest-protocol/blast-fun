@@ -127,8 +127,8 @@ function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled
 }
 
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
-  if (loaded) return count ? null : "No theses yet";
-  return failed ? "Theses did not load" : null;
+  if (loaded) return count ? null : "No activity yet";
+  return failed ? "Activity did not load" : null;
 }
 
 /** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */
@@ -177,7 +177,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedSelection }, client);
   const { refetch } = feed;
-  useHomeFreshness("Theses", feed.data?.asOf, feed.isRefetchError);
+  useHomeFreshness("Activity", feed.data?.asOf, feed.isRefetchError);
   const loaded = feed.data !== undefined;
   const items = useMemo(() => shownItems(feed.data?.items ?? [], nowMs), [feed.data, nowMs]);
   const viewer = useSocialViewer();

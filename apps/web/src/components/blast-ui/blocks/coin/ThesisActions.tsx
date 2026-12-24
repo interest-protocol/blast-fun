@@ -61,7 +61,7 @@ function ShareAction({ onCopyLink }: Readonly<{ onCopyLink: () => Promise<boolea
   }, [copied]);
   return (
     <HoverTip say={copied ? "Link copied" : "Share: copy the link"}>
-      <IconButton aria-label={copied ? "Link copied" : "Share: copy the link to this thesis"} size="sm" tone="muted"
+      <IconButton aria-label={copied ? "Link copied" : "Share: copy the link"} size="sm" tone="muted"
         onClick={() => void onCopyLink().then((ok) => setCopied(ok))}>
         {copied ? <CheckIcon /> : <ShareIcon />}
       </IconButton>

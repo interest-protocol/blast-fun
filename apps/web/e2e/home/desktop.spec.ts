@@ -994,8 +994,8 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
     json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
   }));
   await row("MOON").waitFor();
-  await page.getByRole("tab", { name: "Theses" }).click();
-  const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
+  await page.getByRole("tab", { name: "Activity" }).click();
+  const posts = page.getByRole("tabpanel", { name: "Activity" }).locator(".hp");
   await posts.nth(1).waitFor();
   const firstInList = await posts.nth(0).boundingBox();
   const secondInList = await posts.nth(1).boundingBox();

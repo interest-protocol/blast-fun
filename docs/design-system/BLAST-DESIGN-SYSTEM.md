@@ -358,7 +358,7 @@ button on the bottom edge, with the free room above it.
   which carries the same mark, palette and theme menu. Both messages are
   `EmptyState`'s `page` variant with one primary and one secondary action.
 - **Desktop Home keys.** Q, W and E select the three tabs in order (Launches,
-  Trending and Theses by default). For signed-in traders, P toggles Portfolio,
+  Trending and Activity by default). For signed-in traders, P toggles Portfolio,
   B edits the buy preset and U switches between SUI and USDC. Hide these
   three actions until the wallet is ready.
   A opens the account menu or guest settings. N opens Notifications,

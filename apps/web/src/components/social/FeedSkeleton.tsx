@@ -8,18 +8,18 @@ import thesis from "#web/components/blast-ui/blocks/coin/ThesisPost.module.css";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import post from "./post/PostCard.module.css";
 
-export function PostSkeleton({ presale = false, named = true }: Readonly<{
+export function PostSkeleton({ presale = false, label = "Loading thesis" }: Readonly<{
   presale?: boolean;
-  /** False inside a region that already names the read ("Loading more theses"). */
-  named?: boolean;
+  /** Null inside a region that already names the read ("Loading more theses"). */
+  label?: string | null;
 }>) {
   // The thesis row itself (`ThesisPost`) with text-shaped placeholders, so nothing moves when it loads.
   return (
     <div
-      aria-busy={named || undefined}
-      aria-label={named ? "Loading thesis" : undefined}
+      aria-busy={label ? true : undefined}
+      aria-label={label ?? undefined}
       className={post.thesis}
-      role={named ? "status" : undefined}
+      role={label ? "status" : undefined}
     >
       <div aria-hidden="true" className={post.skeleton}>
         <ThesisPost

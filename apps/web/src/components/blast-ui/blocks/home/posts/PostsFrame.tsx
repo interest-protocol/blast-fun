@@ -13,14 +13,14 @@ import styles from "./PostsPanel.module.css";
 import { PostsRail } from "./PostsRail.tsx";
 
 /**
- * Where the Theses tab puts its parts. Desktop: the feed fills the width beside the rail, as the board's `hp-cq` grid;
+ * Where the Activity tab puts its parts. Desktop: the feed fills the width beside the rail, as the board's `hp-cq` grid;
  * the rail keeps its place from the first frame, so new highlights never reflow the feed mid-scroll. Phone: the list's
- * hidden heading, then the docked new-theses pill over the list and what follows it.
+ * hidden heading, then the docked new-updates pill over the list and what follows it.
  */
 export function PostsFrame({ frame, grid, bare, standalone, pill, more, traded, children }: Readonly<{
   frame: PostFrame;
   grid: boolean;
-  /** Words in place of theses: no card around them. */
+  /** Words in place of the list: no card around them. */
   bare?: boolean;
   /** Nothing for the rail either: the words take the middle. */
   standalone?: boolean;
@@ -32,9 +32,9 @@ export function PostsFrame({ frame, grid, bare, standalone, pill, more, traded, 
   if (frame === "phone") {
     return (
       <>
-        <h2 className="vh">Theses</h2>
+        <h2 className="vh">Activity</h2>
         <div className={clsx("hp-list", styles.phoneList, thesis.flat)}>
-          <div aria-label="Theses" role="tabpanel">
+          <div aria-label="Activity" role="tabpanel">
             <div aria-live="polite" className="np-dock">{pill}</div>
             {children}
           </div>
@@ -44,7 +44,7 @@ export function PostsFrame({ frame, grid, bare, standalone, pill, more, traded, 
     );
   }
   return (
-    <div aria-label="Theses" className={styles.panel} role="tabpanel">
+    <div aria-label="Activity" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
         <div className={clsx("hp-wrap", standalone && styles.standalone)}>
           {/* The list's rows share one matte surface, as Home's lanes do; the grid's cards keep their own. */}
@@ -60,7 +60,7 @@ export function PostsFrame({ frame, grid, bare, standalone, pill, more, traded, 
   );
 }
 
-/** Theses on their way, as rows or cards of the size they come in. */
+/** Activity on its way, as rows or cards of the size it comes in. */
 export function PostPlaceholders({ grid, count, label, ref }: Readonly<{
   grid: boolean;
   count: number;
@@ -86,8 +86,8 @@ export function PostPlaceholders({ grid, count, label, ref }: Readonly<{
   );
 }
 
-/** The tab before its first theses, and before its own code: nothing moves when either comes. */
+/** The tab before its first rows, and before its own code: nothing moves when either comes. */
 export function PostsLoading({ frame, view }: Readonly<{ frame: PostFrame; view?: "list" | "grid" }>) {
   const grid = frame === "desktop" && view === "grid";
-  return <PostsFrame frame={frame} grid={grid}><PostPlaceholders count={4} grid={grid} label="Loading theses" /></PostsFrame>;
+  return <PostsFrame frame={frame} grid={grid}><PostPlaceholders count={4} grid={grid} label="Loading activity" /></PostsFrame>;
 }

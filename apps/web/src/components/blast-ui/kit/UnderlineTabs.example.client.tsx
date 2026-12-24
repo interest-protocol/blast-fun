@@ -4,7 +4,7 @@ import { useState } from "react";
 import { UnderlineTabs } from "./UnderlineTabs.tsx";
 
 const tabs = ["launches", "trending", "posts"] as const;
-const names = { launches: "Launches", trending: "Trending", posts: "Theses" };
+const names = { launches: "Launches", trending: "Trending", posts: "Activity" };
 
 const orders = ["market", "limit", "dca"] as const;
 const orderNames = { market: "Market", limit: "Limit", dca: "DCA" };

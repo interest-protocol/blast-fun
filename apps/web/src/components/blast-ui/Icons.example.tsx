@@ -16,7 +16,7 @@ const examples: KitExample[] = [
   { id: "history-icon", title: "Browsing history", frame: "both", render: () => <HistoryIcon /> },
   { id: "airdrop-icon", title: "Parachute with a crate", frame: "both", render: () => <AirdropIcon /> },
   { id: "account-icons", title: "Account and settings", frame: "both", render: () => <div><BellIcon /> Signals <SlidersIcon /> Settings <InvitesIcon /> Invites <KeyboardIcon /> Shortcuts <SoundIcon /> Sound <SoundOffIcon /> Sound off <LogOutIcon /> Log out</div> },
-  { id: "list-icons", title: "Lists and filters", frame: "both", render: () => <div><PlusIcon /> Launches <ChevronDownIcon /> More <CoinCaretIcon /> Pick a coin <TrendIcon /> Trending <ReplyIcon /> Theses <SortIcon /> Sort <ClockIcon /> Time <PinIcon /> Pin <PinIcon filled /> Pinned</div> },
+  { id: "list-icons", title: "Lists and filters", frame: "both", render: () => <div><PlusIcon /> Launches <ChevronDownIcon /> More <CoinCaretIcon /> Pick a coin <TrendIcon /> Trending <ReplyIcon /> Activity <SortIcon /> Sort <ClockIcon /> Time <PinIcon /> Pin <PinIcon filled /> Pinned</div> },
   { id: "post-icons", title: "A post, a trade and a file", frame: "both", render: () => <div><RocketIcon /> Rocket <ShareIcon /> Share <CardIcon /> Card <UploadIcon /> Upload <DownloadIcon /> Download <ImageIcon /> Picture</div> },
   { id: "chart-window-icons", title: "The chart's size, and reading again", frame: "both", render: () => <div><ExpandIcon expanded={false} /> Expand <ExpandIcon expanded /> Shrink <RefreshIcon /> Refresh</div> },
   { id: "follow-icons", title: "Follow, and following", frame: "both", render: () => <div><FollowIcon /> Follow <FollowingIcon /> Following</div> },

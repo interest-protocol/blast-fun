@@ -262,7 +262,7 @@ function FeedEnd({ profile, status, loaded, more, count, loadMore, sentinel, err
   if (profile && status === "idle" && !more) return null;
   return (
       <div className={styles.more}>
-        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
+        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton label={null} /><PostSkeleton label={null} /></SkeletonRegion> : null}
         {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
         {status === "error" && <FeedFailure profile={profile} hasRows={count > 0} error={error} retry={loadMore} />}
         {status === "idle" && more ? (

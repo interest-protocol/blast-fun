@@ -107,7 +107,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, balances, trading,
-    // Trending and Theses can plan a sale from their own row with the same screen clock.
+    // Trending and Activity can plan a sale from their own row with the same screen clock.
     board: { board: board?.board ?? null, figuresOf: board?.figuresOf ?? liveFigures, nowMs },
     rowTrades: trading,
     filterPositions: switches.onlyHeld,

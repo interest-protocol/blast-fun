@@ -238,7 +238,7 @@ export type SellPlan =
   | Readonly<{ route: "swap" }>
   | Readonly<{ route: "none"; why: string }>;
 
-/** Prefer the live board. Trending and Theses can also list coins outside it. */
+/** Prefer the live board. Trending and Activity can also list coins outside it. */
 export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null, source?: AppHomeCoin): AppHomeCoin | null {
   if (!board && !source) return null;
   const wanted = key(coinType);

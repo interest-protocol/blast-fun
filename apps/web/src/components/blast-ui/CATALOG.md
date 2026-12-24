@@ -2631,44 +2631,44 @@ The one-tap buy of the coin a thesis is about, after its Sell for a holder.
 
 [blocks/home/posts/PostsFrame.tsx](blocks/home/posts/PostsFrame.tsx) · examples [blocks/home/posts/PostsFrame.example.tsx](blocks/home/posts/PostsFrame.example.tsx) · `/dev/ui#blocks/home/posts/PostsFrame`
 
-Where the Theses tab puts its parts.
+Where the Activity tab puts its parts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
-| `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
-| `posts-frame-phone` | The Theses tab before its code (phone) | phone |
+| `posts-frame-desktop` | The Activity tab before its code: rows | desktop |
+| `posts-frame-desktop-grid` | The Activity tab before its code: cards | desktop |
+| `posts-frame-phone` | The Activity tab before its code (phone) | phone |
 | `posts-frame-more` | Loading more alone in the tab's frame | desktop |
 
 ### PostsPanel
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more.
+The Activity tab's panel, newest first: the new-updates pill, the list, and loading more.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-panel-desktop` | Theses tab (board) | desktop |
-| `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
-| `posts-panel-desktop-grid` | Theses as cards of one height | desktop |
+| `posts-panel-desktop` | Activity tab (board) | desktop |
+| `posts-panel-desktop-feed` | Activity feed: trades, a call, missing figures | desktop |
+| `posts-panel-desktop-grid` | Activity as cards of one height | desktop |
 | `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
-| `posts-panel-desktop-new` | Two new theses waiting (the pill shows them) | desktop |
+| `posts-panel-desktop-new` | Two new updates waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
-| `posts-panel-desktop-empty` | No theses, no most traded | desktop |
+| `posts-panel-desktop-empty` | No activity, no most traded | desktop |
 | `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
-| `posts-panel-phone` | Theses tab (board) | phone |
-| `posts-panel-phone-feed` | Theses feed: trades, a call, missing figures | phone |
-| `posts-panel-phone-new` | Three new theses waiting | phone |
+| `posts-panel-phone` | Activity tab (board) | phone |
+| `posts-panel-phone-feed` | Activity feed: trades, a call, missing figures | phone |
+| `posts-panel-phone-new` | Three new updates waiting | phone |
 | `posts-panel-phone-open` | A thesis open with its replies | phone |
 | `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Theses did not load | phone |
+| `posts-panel-phone-empty` | Activity did not load | phone |
 | `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
 
 ### PostsRail
 
 [blocks/home/posts/PostsRail.tsx](blocks/home/posts/PostsRail.tsx) · examples [blocks/home/posts/PostsRail.example.tsx](blocks/home/posts/PostsRail.example.tsx) · `/dev/ui#blocks/home/posts/PostsRail`
 
-The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded", the coins on Launches with the most trades in the window, with their live figures.
+The desktop Activity tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded", the coins on Launches with the most trades in the window, with their live figures.
 
 | Example | Title | Frame |
 | --- | --- | --- |

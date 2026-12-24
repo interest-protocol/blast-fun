@@ -21,10 +21,10 @@ export type PostsPanelProps = Readonly<{
   view?: "list" | "grid";
   posts: readonly PostView[];
   handlers: PostHandlers;
-  /** The new-theses pill's words ("4 new theses"); null hides it. */
+  /** The new-updates pill's words ("4 new updates"); null hides it. */
   newPosts: string | null;
   onShowNew: () => void;
-  /** Older theses exist: the "loading more" row shows under the list, and `moreRef` gets it to watch. */
+  /** Older activity exists: the "loading more" row shows under the list, and `moreRef` gets it to watch. */
   more: boolean;
   moreRef?: Ref<HTMLDivElement>;
   onLoadOlder?: (() => void) | null;
@@ -32,14 +32,14 @@ export type PostsPanelProps = Readonly<{
   now: number;
   /** The first page is on its way. */
   loading?: boolean;
-  /** Said in place of the list when it has no theses ("No theses yet", "Theses did not load"). */
+  /** Said in place of the list when it is empty ("No activity yet", "Activity did not load"). */
   empty?: string | null;
   onRetry?: (() => void) | null;
   /** Desktop rail: the most traded coins on Launches. */
   traded?: readonly RailCoin[];
 }>;
 
-/** The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more. */
+/** The Activity tab's panel, newest first: the new-updates pill, the list, and loading more. */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, newPosts, onShowNew, posts, handlers, now } = props;
   // The run that was pressed, with every trade that joined it since; it keeps its rows while its window closes.
@@ -54,8 +54,8 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     </BoardAction>
   ) : null;
   const more = props.more ? (
-    props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
-      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
+    props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older activity</KitButton>
+      : <PostPlaceholders grid={grid} count={2} label="Loading more activity" ref={moreRef} />
   ) : null;
 
   return <>
@@ -76,11 +76,11 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
     return (
       <div className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
         {posts.map((post) => <Post handlers={handlers} key={post.id} onTrades={onTrades} post={post} />)}
-        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry theses</KitButton> : null}
+        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry activity</KitButton> : null}
       </div>
     );
   }
-  if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading theses" />;
+  if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading activity" />;
   if (!empty) return null;
   if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
   return <HomeEmpty title={empty} />;

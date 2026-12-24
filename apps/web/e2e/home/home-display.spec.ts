@@ -171,7 +171,7 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   await page.getByRole("navigation", { name: "Top 10 trending coins" }).getByRole("link").first().waitFor();
   assert.deepEqual(await tab.boundingBox(), position);
-  for (const name of ["Trending", "Theses", "Launches"]) {
+  for (const name of ["Trending", "Activity", "Launches"]) {
     await page.getByRole("tab", { name: new RegExp(name) }).click();
     assert.equal((await tab.boundingBox())?.y, position?.y);
   }

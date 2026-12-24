@@ -65,8 +65,8 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   if (options.waitForLive !== false) await home.live();
   if (frame === "desktop") await waitForDesktopToolbar(home.page);
   // On the local page server the first press on any tab takes up to 14 s while a signed-in page is still loading.
-  await home.page.getByRole("tab", { name: "Theses", exact: true }).click({ timeout: 40_000 });
-  const panel = home.page.getByRole("tabpanel", { name: "Theses" });
+  await home.page.getByRole("tab", { name: "Activity", exact: true }).click({ timeout: 40_000 });
+  const panel = home.page.getByRole("tabpanel", { name: "Activity" });
   const first = home.page.locator("article[data-pid]").first();
   const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
   if (!shown) {
@@ -89,12 +89,12 @@ async function point(post: Locator) {
 }
 
 for (const frame of FRAMES) {
-  test(`${frame}: the Theses tab shows the stub's theses, newest first, and no board signals`, async (t) => {
+  test(`${frame}: the Activity tab shows the stub's posts, newest first, and no board signals`, async (t) => {
     const posts = await openPosts(t, frame);
     if (!posts) return;
-    await eventually(async () => (await posts.ids()).length === 3, "three theses");
+    await eventually(async () => (await posts.ids()).length === 3, "three posts");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
-    // Theses are the one object: no bonding-curve signal cards between them.
+    // Posts are the one object: no bonding-curve signal cards between them.
     assert.equal(await posts.panel.getByRole("article", { name: /bonding curve/ }).count(), 0);
     // Both frames draw the headline, then the post's words.
     assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
@@ -134,7 +134,7 @@ for (const frame of FRAMES) {
     await posts.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const pill = posts.page.locator(".np");
     await pill.waitFor({ timeout: 15_000 });
-    assert.match(await pill.innerText(), /2 new theses/);
+    assert.match(await pill.innerText(), /2 new updates/);
     await pill.click();
     await eventually(async () => (await posts.ids()).length === 5, "the new posts");
     assert.deepEqual((await posts.ids()).slice(0, 2), ["a:2000:1:0:0", "a:1999:1:0:0"]);
@@ -241,7 +241,7 @@ test("desktop: Shift-click on a post opens the amount picker without signing", a
 });
 
 for (const frame of FRAMES) {
-  test(`${frame}: Theses scrolls through five pages of the same coin to the next post`, async t => {
+  test(`${frame}: Activity scrolls through five pages of the same coin to the next post`, async t => {
     const cursors: string[] = [];
     const newest = Date.now();
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
@@ -257,7 +257,7 @@ for (const frame of FRAMES) {
     assert.ok(posts);
     await posts.post(AUG_POST).waitFor();
     assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older activity" }).count(), 0);
     assert.equal(await posts.page.getByRole("button", { name: /40 trades$/ }).count(), 2);
     assert.equal((await posts.ids()).length, 5);
   });
@@ -273,7 +273,7 @@ for (const frame of FRAMES) {
     });
     assert.ok(posts);
     await eventually(async () => (await posts.ids()).length === 3, "auto-page past the run");
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older activity" }).count(), 0);
     const cards = [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"];
     const tops = () => posts.panel.locator(".hp").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
     const before = await tops();
@@ -305,7 +305,7 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: Theses skips an empty first page with a next cursor", async t => {
+test("phone: Activity skips an empty first page with a next cursor", async t => {
   const cursors: string[] = [];
   const posts = await openPosts(t, "phone", { waitForLive: false }, (page, cursor) => {
     if (!cursor) return { ...page, items: [], next_cursor: "older" };

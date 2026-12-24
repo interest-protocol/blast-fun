@@ -10,5 +10,5 @@ export type PostRead = Readonly<{ status: "ok"; post: SocialItemResponse }> | Re
 export function postMetadata(postId: string, read: PostRead | null): Metadata {
   if (read === null || read.status === "not_found") return { title: "Nothing here", robots: null };
   const index = read.status === "ok" && Boolean(read.post.item.why?.text.trim());
-  return { title: "Thesis", robots: { index, follow: true }, ...index && { alternates: { canonical: `/p/${postId}` } } };
+  return { title: "Activity", robots: { index, follow: true }, ...index && { alternates: { canonical: `/p/${postId}` } } };
 }

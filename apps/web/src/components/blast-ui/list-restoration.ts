@@ -80,7 +80,7 @@ export function rememberListOrigin(href: string): void {
 function homeTab(tab: unknown) {
   if (tab === "launches") return "Launches";
   if (tab === "trending") return "Trending";
-  if (tab === "posts") return "Theses";
+  if (tab === "posts") return "Activity";
   return undefined;
 }
 

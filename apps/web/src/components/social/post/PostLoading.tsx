@@ -6,7 +6,7 @@ export function PostLoading() {
   return (
     <div className={postPage.page} data-route-loading="post">
       <PostHeader />
-      <PostSkeleton />
+      <PostSkeleton label="Loading activity" />
     </div>
   );
 }

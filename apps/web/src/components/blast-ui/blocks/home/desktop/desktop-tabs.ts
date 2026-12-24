@@ -4,7 +4,7 @@ export type DesktopHomeTab = "launches" | "trending" | "posts";
 export const DESKTOP_TAB_NAME: Readonly<Record<DesktopHomeTab, string>> = {
   launches: "Launches",
   trending: "Trending",
-  posts: "Theses",
+  posts: "Activity",
 };
 
 /** The board's starting order and shortcuts. */

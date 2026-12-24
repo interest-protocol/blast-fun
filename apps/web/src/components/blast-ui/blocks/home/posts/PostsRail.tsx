@@ -9,7 +9,7 @@ import { PostArt } from "./PostArt.tsx";
 import standout from "../Standout.module.css";
 
 /**
- * The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded",
+ * The desktop Activity tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded",
  * the coins on Launches with the most trades in the window, with their live figures. With none,
  * the rail keeps its track and stays quiet, so the feed beside it never re-measures.
  */

@@ -8,13 +8,13 @@ import { PostsLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFr
 import styles from "./HomePosts.module.css";
 import type { HomePostsProps } from "./PostsFeed.tsx";
 
-// A saved Theses tab still renders on the server. Other tabs skip the feed's code until Theses is opened.
+// A saved Activity tab still renders on the server. Other tabs skip the feed's code until Activity is opened.
 const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => module.PostsFeed));
 
 /**
- * Home's Theses tab. It renders the tab's whole panel (its own `role="tabpanel"`; on the phone also the list's hidden
+ * Home's Activity tab. It renders the tab's whole panel (its own `role="tabpanel"`; on the phone also the list's hidden
  * heading) inside the kit's resets, so a screen drops it in where the tab's content goes. While its code loads, the tab
- * already stands as it does while its theses load.
+ * already stands as it does while its rows load.
  */
 export function HomePosts(props: HomePostsProps) {
   return (

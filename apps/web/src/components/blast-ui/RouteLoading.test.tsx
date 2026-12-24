@@ -104,11 +104,11 @@ test("the watchlist uses its row skeleton while loading and shows its empty stat
   assert.match(at("ready"), /No followed presales/);
 });
 
-test("thesis loading has the real back header and one thesis, with no fabricated balances", () => {
+test("a trade's page loading has the real back header and one row, with no fabricated balances", () => {
   const html = renderToStaticMarkup(<PostLoading />);
   assert.match(html, /aria-label="Back to Home"/);
-  assert.equal([...html.matchAll(/aria-label="Loading thesis"/g)].length, 1);
-  assert.doesNotMatch(html, /\$0|Nothing here|No theses/);
+  assert.equal([...html.matchAll(/aria-label="Loading activity"/g)].length, 1);
+  assert.doesNotMatch(html, /\$0|Nothing here|No activity/);
 });
 
 test("thesis loading draws the thesis row itself: presale news in the feed, a trade on a thesis page", () => {
