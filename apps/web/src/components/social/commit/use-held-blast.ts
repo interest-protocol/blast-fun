@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { FEEL_HOLD_AMOUNTS_USD, holdAriaLabel, holdLabel, useFeelHold, type FeelHoldProps, type HoldTimers } from "#web/components/blast-feel/index.ts";
 import { showTrade, type ShownTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
@@ -13,10 +13,11 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 
 import type { WalletCoinView } from "../coins/coin-model";
 import { firstRoute, nothingCoversText, spendableAtoms, type PayNeed, type RouteAllowance, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
-import { commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, holdOverCapText, type HeldPayPlan, type HeldQuote } from "./commit-input";
+import { CHECKING_LAST_BUY, commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, holdOverCapText, type HeldPayPlan, type HeldQuote } from "./commit-input";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import { commitFactsAt, commitQuoteUsd, sourceThroughName } from "./commit-view";
+import type { CommitPhase } from "./commit-flow";
 import type { CommitFacts, CommitKit, CommitSendResult } from "./commit-kit";
 import type { CommitBlastInput } from "./CommitPanel";
 import { prepareCommitPayment, prepareLandingPayment, saleQuoteCoin } from "./commit-payment";
@@ -90,7 +91,7 @@ export type HeldBlast = Readonly<{
   charging: boolean;
   /** True from the release until the write has answered. */
   blasting: boolean;
-  /** The button's label: the charge or the amount on its way, else the button's own. */
+  /** The button's label: the charge, the amount on its way or a lost answer being looked for, else the button's own. */
   label: (own: string) => string;
   /** The accessible name while it charges or sends, else undefined (the button keeps its own). */
   ariaLabel: string | undefined;
@@ -301,12 +302,9 @@ export function sendHeldBlast(
   kit: Pick<CommitKit, "send">,
   judged: HeldJudgement,
   source: Readonly<{ entryId: string | null; through: string | null }> | null,
+  onPhase?: (phase: CommitPhase) => void,
 ): Promise<CommitSendResult> {
-  return kit.send(
-    judged.facts,
-    judged.order,
-    source ? { source } : undefined,
-  );
+  return kit.send(judged.facts, judged.order, { ...(source && { source }), ...(onPhase && { onPhase }) });
 }
 
 /** A post's Blast: its sale, and the post as the source. */
@@ -347,6 +345,8 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
   const kit = options.kit === undefined ? shellKit : options.kit;
   const toast = useToast();
   const enabled = kit !== null && kit.signedIn && target !== null && target.open && options.blocked !== true;
+  // Its answer got lost, and Sui itself is asked.
+  const [checking, setChecking] = useState(false);
   // The quote the release judged, handed to the write that follows it.
   const judged = useRef<HeldJudgement | null>(null);
   // The release's refusal was "no single coin covers it".
@@ -396,10 +396,10 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       judged.current = null;
       if (!now || !sale || !held || held.facts.sale?.presaleId !== sale.presaleId) throw new Error("nothing judged");
       const show = showTrade(heldTrade(sale, held));
-      const result = await sendHeldBlast(now, held, sale.source?.() ?? null).catch((error: unknown) => {
+      const result = await sendHeldBlast(now, held, sale.source?.() ?? null, (phase) => setChecking(phase === "checking")).catch((error: unknown) => {
         show("failed");
         throw error;
-      });
+      }).finally(() => setChecking(false));
       show(SHOW_END[result.status]);
       // The host played the outcome's sound and toasted a success; a refusal's sentence is ours to show.
       if (result.status === "pending") return;
@@ -416,12 +416,15 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       holdProps: enabled ? charge.holdProps : {},
       charging: charge.charging,
       blasting: charge.blasting,
-      label: (own) => (shownUsd === null ? own : holdLabel(shownUsd, usd)),
-      ariaLabel: shownUsd === null ? undefined : holdAriaLabel(shownUsd, name, usd),
+      label: (own) => {
+        if (checking) return CHECKING_LAST_BUY;
+        return shownUsd === null ? own : holdLabel(shownUsd, usd);
+      },
+      ariaLabel: checking || shownUsd === null ? undefined : holdAriaLabel(shownUsd, name, usd),
       className: charge.chargeClassName,
       style: charge.chargeStyle,
       chargeLevel: charge.charging ? charge.level : undefined,
     }),
-    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.level, charge.holdProps, enabled, name, shownUsd],
+    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.level, charge.holdProps, checking, enabled, name, shownUsd],
   );
 }
