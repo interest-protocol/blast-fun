@@ -97,7 +97,7 @@ jobs:
           # The V2 release alone (#1606; Jose, 2026-12-24) is compared with the `dev` it was made from, which passed this check.
           # Its files are put on that commit, because the queue squashes. Remove with the first change after `dev` restarts from `main`.
           if [[ "$V2_RELEASE" == true ]]; then
-            base=RELEASE_DEV_COMMIT
+            base=5ab30681d6baea9ca908334a9878ebad869b97c6
             git checkout --quiet --detach "$(git -c user.name=ci -c user.email=ci@example.invalid commit-tree 'HEAD^{tree}' -p "$base" -m "V2 release on dev")"
           fi
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$base" \
