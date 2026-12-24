@@ -1,3 +1,4 @@
+import "./lib/listed-coins-from-code.ts";
 import { commitPageView, restorePageView, startPageTransition } from "./lib/live-stream/page-timing-browser";
 
 if (typeof window !== "undefined") {

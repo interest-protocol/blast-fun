@@ -15,7 +15,8 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import type { SocialTransfer, SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { SOCIAL_WALLET_SESSION_COOKIE } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../../../../core/test/fixtures/modules/social/feed/feed-story.ts";
@@ -209,7 +210,7 @@ test("UI-14: the Blast wallet: its address, the sponsor pays, USDC and SUI alway
       ["SUI", "2500000000", "3.42", "8.55"],
       ["MIGR", "4000000000000", "0.21", "840.00"],
       ["SPAM", "1", null, null],
-      ["USDsui", "0", null, "0.00"],
+      ["BUCK", "0", null, "0.00"],
     ]);
     const migr = kai.coins?.[2];
     assert.equal(migr?.coin_type, MIGR);
@@ -386,7 +387,7 @@ test("Swap wallet listing hides TSUI, its presales, and its curves before search
     const regular = await read(`?page=1&key=${encodeURIComponent(curve)}`);
     const swap = await read(`?page=1&hide_test_markets=true&key=${encodeURIComponent(curve)}`);
     assert.equal(regular.coins?.filter(coin => [MIGR, curve, CREATE_TEST_SUI_QUOTE_TYPE].includes(coin.coin_type)).length, 0);
-    assert.deepEqual(swap.coins?.map(coin => coin.coin_type).sort(), [SUI, USDC, SPAM, CREATE_USDSUI_QUOTE_TYPE].sort());
+    assert.deepEqual(swap.coins?.map(coin => coin.coin_type).sort(), [SUI, USDC, SPAM, listedType("BUCK")].sort());
     assert.equal(swap.listing?.total, 4);
     assert.equal(swap.listing?.extra_coins.some(coin => coin.coin_type === curve), false);
     const exact = await read(`?page=1&hide_test_markets=true&q=${encodeURIComponent(MIGR)}`);
@@ -401,7 +402,7 @@ test("an empty wallet still offers all three preferred coins with exact zero bal
   await withFixture(async ({ wallet, fullnode }) => {
     fullnode.balances[W.kai] = [];
     const result = await answer<SocialWallet>(await wallet({ authorization: KAI }), 200, "wallet-coins-response");
-    assert.deepEqual(result.coins?.map(coin => coin.symbol).sort(), ["SUI", "USDC", "USDsui"].sort());
+    assert.deepEqual(result.coins?.map(coin => coin.symbol).sort(), ["BUCK", "SUI", "USDC"]);
     for (const coin of result.coins ?? []) {
       assert.equal(coin.atoms, "0");
       assert.equal(coin.value_usd, "0.00");

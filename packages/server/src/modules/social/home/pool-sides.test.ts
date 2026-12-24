@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { createPoolNetHold, poolNetsUsd, poolNetsWithin, readPoolNets, type PoolSidesRow } from "./pool-sides.ts";
 
@@ -63,12 +63,12 @@ test("the read cuts the window at its first whole minute, asks for each coin's t
   const db = { read: async (_text: string, values: unknown[]) => { calls.push(values); return { rows: [] }; } } as unknown as ReadableDatabase;
   assert.deepEqual(await readPoolNets(db, [], "1h", 0), new Map());
   assert.equal(calls.length, 0);
-  const tracked = INDEXED_POOL_COINS[0]!;
+  const tracked = trackedPoolCoins()[0]!;
   const toMs = 1_800_000_030_000;
   await readPoolNets(db, ["0x1::joey::JOEY", tracked.coinType, "0x1::joey::JOEY"], "1h", toMs);
   const [coins, trackedCoins, trackedKeys, trackedQuotes, fromMs, to] = calls[0]!;
   assert.deepEqual(coins, ["0x1::joey::JOEY", tracked.coinType]);
-  assert.ok((trackedKeys as string[]).includes(tracked.poolKey));
+  assert.deepEqual(trackedKeys, tracked.poolKeys, "the chart pool and the second one");
   assert.ok((trackedCoins as string[]).every((coinType) => coinType === tracked.coinType));
   assert.ok((trackedQuotes as string[]).every((quote) => quote === tracked.quote.coinType));
   // 1h before 30 s past a minute: the first minute that starts at or after it.
@@ -152,7 +152,7 @@ test("a late sides read keeps the process slot across different windows and coin
 });
 
 test("a quote the indexer has no metadata for takes its curated decimals", () => {
-  const tracked = INDEXED_POOL_COINS[0]!;
+  const tracked = trackedPoolCoins()[0]!;
   const atoms = (10n ** BigInt(tracked.quote.decimals)).toString();
   const nets = poolNetsUsd([pool({ quote_type: tracked.quote.coinType, quote_decimals: null, quote_usd: "1", buy_quote: atoms })]);
   assert.equal(nets.get("0x1::joey::JOEY"), "1.00");

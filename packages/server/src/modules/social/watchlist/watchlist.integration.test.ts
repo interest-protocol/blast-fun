@@ -17,9 +17,9 @@ import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { SOCIAL_WATCHLIST_LIMIT, type SocialWatchlistIds, type SocialWatchlistKeys, type SocialWatchlistPage } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
-import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { PRESALE_STORY_ACCOUNTS, seedPresaleStory, type PresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
-import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialWatchlistRoutes } from "@blast/server/modules/social/watchlist/route.ts";
 
@@ -168,13 +168,13 @@ test("The watchlist keeps a starred sale but hides its multiple past 30 seconds 
 test("Only a configured exact pool is watchable ahead of catalog publication", { skip }, () =>
   withFixture(async ({ story, send }) => {
     const { MRDN, CBLT } = story.presaleIds;
-    const coin = exactPool?.coinType ?? `0x${"b4".repeat(32)}::future::FUTURE`;
+    const coin = exactPool()?.coinType ?? `0x${"b4".repeat(32)}::future::FUTURE`;
     const path = item(encodeURIComponent(coin));
     const saved = () => send("GET", "/api/social/me/watchlist/keys", KAI)
       .then((response) => ok<SocialWatchlistKeys>(response, "watchlist-keys-response"));
     const other = coin.replace(/^[^:]+/, `0x${coin.startsWith("0xb5") ? "b6".repeat(32) : "b5".repeat(32)}`);
     await refused(await send("PUT", item(encodeURIComponent(other)), KAI), 404, "not_found");
-    if (exactPool) {
+    if (exactPool()) {
       assert.equal((await send("PUT", path, KAI)).status, 204);
       assert.equal((await send("PUT", path, KAI)).status, 204);
       assert.deepEqual((await saved()).keys, [coin, CBLT, MRDN]);
@@ -188,7 +188,7 @@ test("Only a configured exact pool is watchable ahead of catalog publication", {
 test("A curve coin and a tracked pool coin are saved by type and stay off the sales page", { skip }, () =>
   withFixture(async ({ admin, story, send }) => {
     const curve = `0x${"c7".repeat(32)}::curve::CURVE`;
-    const tracked = BLAST_V1_COINS[0].coinType;
+    const tracked = listedType("OLDIE");
     await admin.query(`INSERT INTO blast_infra_fixture.vaults
       (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
       VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`, [`0x${"c8".repeat(32)}`, curve, `0x${"f".repeat(64)}::cetus::Venue`, `0x${"2".padStart(64, "0")}::sui::SUI`]);
@@ -233,7 +233,7 @@ test("A curve coin is saved from its opening round and Home lists it once it tra
     assert.equal((await send("PUT", item(encodeURIComponent(curve)), KAI)).status, 204);
     await refused(await send("PUT", item(encodeURIComponent(onTestSui)), KAI), 404, "not_found");
     // A curated coin with no market here is saved while the indexer keeps a price for it, whichever coin it is.
-    const gold = ECOSYSTEM_LIST_COINS.find((coin) => coin.symbol === "XAUM")!.coinType;
+    const gold = listedType("HARBOR");
     await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = ANY($1)", [[sui, gold]]);
     for (const coin of [sui, gold]) {
       await refused(await send("PUT", item(encodeURIComponent(coin)), LUCA), 404, "not_found");
@@ -247,7 +247,7 @@ test("A curve coin is saved from its opening round and Home lists it once it tra
     // Home keeps an opening round's price private, so the saved coin joins its list when trading starts.
     await admin.query("UPDATE pools SET lifecycle = 'live' WHERE coin_type = $1", [curve]);
     assert.equal((await send("PUT", item(encodeURIComponent(curve)), LUCA)).status, 204);
-    const listed = await admin.query(`SELECT c.source_id FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = $1`, [curve]);
+    const listed = await admin.query(`SELECT c.source_id FROM ${homeListCoinSources()} c WHERE c.source_id = $1`, [curve]);
     assert.deepEqual(listed.rows, [{ source_id: curve }]);
   }));
 

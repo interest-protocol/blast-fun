@@ -23,7 +23,7 @@ import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
-import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
 import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_FEE_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, LAUNCH_RECOVERY_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
@@ -223,7 +223,7 @@ function rpcError(code: string, message: string): Error & { code: string } {
 
 test("catalog quotes save and reopen on Bluefin at launch scale", { skip }, () =>
   withDatabase(async ({ routes: make, png }) => {
-    const quotes = CREATE_QUOTES.filter(({ symbol }) => ["LOFI", "BLUB", "MANIFEST", "ONE"].includes(symbol));
+    const quotes = createQuotes().filter(({ symbol }) => ["LEAF", "CENT", "OLDIE", "SOLO"].includes(symbol));
     assert.equal(quotes.length, 4);
     const routes = make({ rules: async () => ({ ...RULES, quotes: [CREATE_SUI_QUOTE_TYPE, ...quotes.map((coin) => coin.quote_type)] }) });
     const query = `&${LAUNCH_CATALOG_QUOTES_CAPABILITY}=1`;
@@ -231,7 +231,7 @@ test("catalog quotes save and reopen on Bluefin at launch scale", { skip }, () =
     assert.deepEqual(legacy.rules.quotes, [CREATE_SUI_QUOTE_TYPE]);
     for (const [index, quote] of quotes.entries()) {
       const id = uuid(0x501 + index);
-      const target = quote.symbol === "BLUB" ? 1_100_000_000_000 : 10_000_000;
+      const target = quote.symbol === "CENT" ? 1_100_000_000_000 : 10_000_000;
       const draft = named({ quote_type: quote.quote_type, venue: "bluefin", virtual_quote: target / 4, graduation_target: target });
       const saved = launchDraftResponseSchema.parse(await finishedDraft(routes, png, id, draft, query));
       assert.deepEqual(saved.issues, [], quote.symbol);

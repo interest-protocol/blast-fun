@@ -4,7 +4,7 @@ import type { QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinThesisStampSchema, type CoinThesisSharedStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
-import { COIN_SQL } from "@blast/server/modules/social/home/holders.ts";
+import { coinSql } from "@blast/server/modules/social/home/holders.ts";
 import { STAMP_SQL, TRADED_SQL, checkEligibility, readListedCoin, walletsDigest, type ListedCoin, type ThesisEligibility } from "./stamp.ts";
 
 const NOW = 1_800_000_000_000;
@@ -98,7 +98,7 @@ test("dust is a holding: one atom stamps as held", async () => {
 test("the coin's price is stamped only while fresh, and a missing supply stays null", async () => {
   const coin = (row: Partial<Record<string, unknown>>) => ({
     read: async (sql: string) => {
-      assert.equal(sql, COIN_SQL);
+      assert.equal(sql, coinSql());
       return result([{ presale_id: null, coin_type: COIN, sale_decimals: 6, pool_id: "0x1", lifecycle: "migrated", price_usd: "1.5", price_as_of_ms: String(NOW - 60_000), supply: "900", launch_id: null, tracked_pool_only: true, ...row }]);
     },
   }) as unknown as ReadableDatabase;

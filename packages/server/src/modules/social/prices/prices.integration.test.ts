@@ -14,7 +14,8 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/modules/social/contracts/prices.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { v1Prices } from "@blast/server/modules/partner-api/v1/presales.ts";
@@ -326,7 +327,8 @@ test("opening prices of a graduated sale: each period it is old enough for", { s
 }));
 
 test("opening prices of a listed coin are its pool's last whole minute, and its hours where the pool has none", { skip }, async () => {
-  const listed = INDEXED_POOL_COINS[0]!;
+  // Six decimals, paid in SUI (nine) at $2.50: a close of 0.004 is 0.004 / 1000 * 2.5 dollars.
+  const listed = indexedPoolCoin(listedType("BROOK"))!;
   const week = CLOCK - 7 * DAY;
   const starts = [week, CLOCK - DAY, CLOCK - 6 * HOUR, CLOCK - HOUR];
   await withFixture(async ({ admin, get }) => {
@@ -335,9 +337,8 @@ test("opening prices of a listed coin are its pool's last whole minute, and its 
     await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES ($1,$2,0.004), ($1,$3,0.009)",
       [listed.poolKey, week - 2 * MINUTE, week - MINUTE + 1]);
     const opens = await opensOf(await get(`coin=${encodeURIComponent(listed.coinType)}&opens=1`));
-    const dollars = (close: number) => String(close * 10 ** (listed.decimals - listed.quote.decimals) * 2.5);
     // The month predates the pool's minutes: the price a day before it still stands.
-    assert.deepEqual(opens, { "1h": dollars(0.009), "6h": dollars(0.009), "24h": dollars(0.009), "7d": dollars(0.004), "30d": "0.011" });
+    assert.deepEqual(opens, { "1h": "0.0000225", "6h": "0.0000225", "24h": "0.0000225", "7d": "0.00001", "30d": "0.011" });
     // Priced by its oracle now, its past is the oracle's as well: a pool's price beside it would show a move that never was.
     await admin.query("UPDATE blast_infra_fixture.prices SET source = 'pyth' WHERE coin_type = $1", [listed.coinType]);
     assert.deepEqual(await opensOf(await get(`coin=${encodeURIComponent(listed.coinType)}&opens=1`)), { "1h": "0.019", "6h": "0.012", "24h": "0.012", "7d": "0.012", "30d": "0.011" });

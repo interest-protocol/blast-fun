@@ -4,7 +4,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { LAUNCH_CATALOG_QUOTES_CAPABILITY } from "@blast/core/modules/social/contracts/launch.ts";
-import { TEST_SUI_COIN_TYPES, CREATE_QUOTES, PRESALE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, createQuotes, presaleQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -67,7 +67,7 @@ export async function readLaunchRules(sources: LaunchRulesSources): Promise<Laun
     protocol_fee_share_bps: Number(runtime.protocolFeeShareBps),
     pool_fee_meme_bps: Number(config.protocolLpFees.memeBps),
     pool_fee_quote_bps: Number(config.protocolLpFees.quoteBps),
-    quotes: CREATE_QUOTES.map((quote) => quote.quote_type).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote) && admitted.has(normalizeStructTag(quote))),
+    quotes: createQuotes().map((quote) => quote.quote_type).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote) && admitted.has(normalizeStructTag(quote))),
     cetus_tiers: cetusTiers,
     bluefin_options: bluefinOptions,
   };
@@ -76,5 +76,5 @@ export async function readLaunchRules(sources: LaunchRulesSources): Promise<Laun
 // Older tabs cannot label catalog quotes or read large BLUB amounts. Never mutate the shared rules cache.
 export function launchRulesForClient(rules: LaunchRules, params: URLSearchParams): LaunchRules {
   if (params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1") return rules;
-  return { ...rules, quotes: rules.quotes.filter((type) => PRESALE_QUOTES.some((quote) => quote.quote_type === type)) };
+  return { ...rules, quotes: rules.quotes.filter((type) => presaleQuotes().some((quote) => quote.quote_type === type)) };
 }

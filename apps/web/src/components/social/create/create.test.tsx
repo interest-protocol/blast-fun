@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_MENU_PRESALE_LINE } from "#web/components/blast-ui/CreateMenu.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { createMenuPlacement } from "#web/components/blast-ui/create-menu-model.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 
@@ -28,6 +28,7 @@ import { CreateLoading } from "./CreateLoading";
 
 import { COVER_GUIDE, coverHint, walletLabel, fieldText, parseField, parseStartField, saleDayOptions, startFieldText } from "./create-field-model";
 import { filledSample } from "../../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 const WALLET = "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21";
 const NOW = Date.UTC(2026, 9, 3, 18, 0, 0);
@@ -116,7 +117,7 @@ test("the presale raise field requires at least 1,000 USDC for a new publish", (
 test("the presale raise minimum uses the selected coin’s price and the form’s precision", () => {
   const state = ready({
     draft: { ...filledSample(), quote_type: CREATE_SUI_QUOTE_TYPE, target: 292.39 },
-    quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
+    quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, raiseType("hashiBTC")],
     publish: { available: true },
     raiseQuotePrice: { quoteType: CREATE_SUI_QUOTE_TYPE, usd: "3.42" },
     tried: true,
@@ -125,9 +126,9 @@ test("the presale raise minimum uses the selected coin’s price and the form’
   assert.match(view(state), /Set a target of at least 292\.4\sSUI/);
   assert.deepEqual(issuesOf({ ...state, draft: { ...state.draft, target: 292.4 } }), []);
 
-  const hashi = { ...state, draft: { ...state.draft, quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, target: 0.01 } };
+  const hashi = { ...state, draft: { ...state.draft, quote_type: raiseType("hashiBTC"), target: 0.01 } };
   assert.match(view(hashi), /Wait for a price or choose another raise coin/);
-  const priced = { ...hashi, raiseQuotePrice: { quoteType: CREATE_HASHI_BTC_QUOTE_TYPE, usd: "96000" } };
+  const priced = { ...hashi, raiseQuotePrice: { quoteType: raiseType("hashiBTC"), usd: "96000" } };
   assert.match(view(priced), /Set a target of at least 0\.0105\shashiBTC/i);
   const funded = { ...priced, draft: { ...priced.draft, target: 0.0105 } };
   assert.equal(issuesOf(funded).some((issue) => issue.path === "target"), false);
@@ -870,8 +871,8 @@ test("the short description is a bounded catalog line with its character count",
 
 
 test("USDsui is the third quote with its own mark and explicit unchanged-amount notice", () => {
-  const offered = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE];
-  const draft = { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE };
+  const offered = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui")];
+  const draft = { ...filledSample(), quote_type: raiseType("USDsui") };
   const quotes = pickerQuotes(offered, draft);
   assert.deepEqual(quotes.map(quote => quote.symbol), ["SUI", "USDC", "USDsui"]);
   const html = renderToStaticMarkup(<QuotePicker state={ready({ draft, quotes: offered, quoteOpen: true })} />);
@@ -888,12 +889,12 @@ test("USDsui is the third quote with its own mark and explicit unchanged-amount 
 test("Cetus selection and pool fees follow the selected quote's live reservation tiers", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  let state = ready({ draft: { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], step: "raise" });
+  let state = ready({ draft: { ...filledSample(), quote_type: raiseType("USDsui") }, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], step: "raise" });
   const group = view(state).match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
   assert.match(group, /<button[^>]*disabled=""[^>]*>.*?Cetus/);
   createStore.edit((draft) => ({ ...draft, venue: "cetus" }));
   assert.equal(createStore.get().draft.venue, "bluefin");
-  assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
+  assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
 
   state = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 3_000 }, tried: true, step: "raise" });
   assert.ok(issuesOf(state).some((issue) => issue.path === "pool_fee" && /Cetus/.test(issue.message)));
@@ -911,15 +912,15 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
 test("coin changes keep the creator's DEX when it pairs with the coin; unavailable changes preserve terms", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const initial = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
-  createStore.edit((draft) => ({ ...draft, quote_type: CREATE_USDSUI_QUOTE_TYPE }));
-  assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
+  const initial = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
+  createStore.edit((draft) => ({ ...draft, quote_type: raiseType("USDsui") }));
+  assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
   assert.equal(createStore.get().draft.target, initial.draft.target);
   createStore.edit((draft) => ({ ...draft, venue: "bluefin" }));
   assert.equal(createStore.get().draft.venue, "bluefin");
   assert.equal(createStore.get().draft.pool_fee, 500);
-  createStore.edit((draft) => ({ ...draft, quote_type: CREATE_USDSUI_QUOTE_TYPE }));
-  assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
+  createStore.edit((draft) => ({ ...draft, quote_type: raiseType("USDsui") }));
+  assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
   assert.equal(issuesOf(createStore.get()).length, 0);
   createStore.edit((draft) => ({ ...draft, quote_type: CREATE_QUOTE_TYPE }));
   assert.equal(createStore.get().draft.venue, "bluefin", "a coin change never swaps the creator's DEX for Cetus");
@@ -968,8 +969,8 @@ test("lift capacity retains cents when one open slot contributes less than a dol
 
 
 test("WAL has its own picker mark, coin amounts, and unchanged-amount notice", () => {
-  const offered = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE];
-  const draft = { ...filledSample(), venue: "cetus" as const, quote_type: CREATE_WAL_QUOTE_TYPE };
+  const offered = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL")];
+  const draft = { ...filledSample(), venue: "cetus" as const, quote_type: raiseType("WAL") };
   const quotes = pickerQuotes(offered, draft);
   const tiers = Object.fromEntries(offered.map((type) => [type, [[200, 10_000]] as const]));
   const state = ready({ draft, quotes: offered, quoteOpen: true, cetusTiers: tiers, step: "raise" });
@@ -991,13 +992,13 @@ test("WAL has its own picker mark, coin amounts, and unchanged-amount notice", (
 test("fresh drafts fall back to Bluefin while saved DEX choices survive configuration loads", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const config = { phase: "ready" as const, quotes: [CREATE_USDSUI_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -10, max_tick: 10 } };
+  const config = { phase: "ready" as const, quotes: [raiseType("USDsui")], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -10, max_tick: 10 } };
   createStore.reset(config);
-  assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
+  assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
   assert.equal(createStore.get().draft.venue, "bluefin");
   assert.equal(createStore.get().draft.pool_fee, 500);
   assert.equal(createStore.get().dirty, false);
-  const saved = { ...blankDraft(CREATE_USDSUI_QUOTE_TYPE), venue: "cetus" as const };
+  const saved = { ...blankDraft(raiseType("USDsui")), venue: "cetus" as const };
   createStore.reset({ ...config, draft: saved });
   assert.deepEqual(createStore.get().draft, saved);
 });

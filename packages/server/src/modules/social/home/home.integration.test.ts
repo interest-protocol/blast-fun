@@ -42,7 +42,8 @@ import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/ho
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, ecosystemListCoins, indexedPoolCoin, listedCoins, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
@@ -435,7 +436,7 @@ async function ok<T>(response: Response, schema: Parameters<typeof validator.val
 const symbols = (coins: readonly HomeCoin[]) => coins.map((coin) => coin.symbol);
 const keysOf = (rows: readonly { key: string }[]) => rows.map((row) => row.key);
 // The tracked pools have no launch date. Their fallback order is by coin type.
-const TRACKED = [...INDEXED_POOL_COINS].sort((a, b) => a.coinType.localeCompare(b.coinType));
+const TRACKED = [...trackedPoolCoins()].sort((a, b) => a.coinType.localeCompare(b.coinType));
 const TRACKED_SYMBOLS: readonly string[] = TRACKED.map((coin) => coin.symbol);
 // The fixture's own coins, in the default order, ahead of the idle tracked pools.
 const FIXTURE_SYMBOLS = ["CROWD", "ORBIT", "EMAN", "AFTR", "QUIET"];
@@ -1191,22 +1192,22 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.equal(followed.mode, "coins");
     assert.equal(followed.coins.find((coin) => coin.symbol === "ORBIT")?.dex_volume?.usd, "0.011");
 
-    const one = INDEXED_POOL_COINS.find((coin) => coin.symbol === "ONE")!;
-    const wheels = INDEXED_POOL_COINS.find((coin) => coin.symbol === "Wheels")!;
+    const solo = indexedPoolCoin(listedType("SOLO"))!;
+    const visor = indexedPoolCoin(listedType("Visor"))!;
     await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_tracked_coverage
       (checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
     CREATE VIEW chain_read_v1.dex_swap_volume_tracked_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_tracked_coverage;
     GRANT SELECT ON chain_read_v1.dex_swap_volume_tracked_coverage TO blast_replica, blast_web`);
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_tracked_coverage VALUES ($1, $2)", [marketCheckpoint, now - 2 * HOUR]);
     await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
-      ($1,'cetus',$2,$3,'2.75'), ($1,'bluefin',$2,$3,'0.25'), ($1,'bluefin',$2,$3,NULL)`, [one.coinType, now, marketCheckpoint]);
+      ($1,'cetus',$2,$3,'2.75'), ($1,'bluefin',$2,$3,'0.25'), ($1,'bluefin',$2,$3,NULL)`, [solo.coinType, now, marketCheckpoint]);
     const partial = await ok<HomeCoinsPage>(await discover(`${dailyTrending}&dex_swaps=1`), "home-coins-page");
-    assert.equal(partial.coins[0]?.coin_type, one.coinType);
+    assert.equal(partial.coins[0]?.coin_type, solo.coinType);
     assert.deepEqual(partial.coins[0]?.dex_swaps, expectedCount(null), "a tracked coin's partial coverage has no count");
     assert.deepEqual(partial.coins[0]?.dex_volume, { usd: "3", usd_complete: false, venues: {
       cetus: { usd: "2.75", usd_complete: false }, bluefin: { usd: "0.25", usd_complete: false },
     } });
-    const trackedIds = `?presale=${encodeURIComponent(one.coinType)}&presale=${encodeURIComponent(wheels.coinType)}&dex_volume=1`;
+    const trackedIds = `?presale=${encodeURIComponent(solo.coinType)}&presale=${encodeURIComponent(visor.coinType)}&dex_volume=1`;
     const uncovered = await ok<HomeCoinsByIds>(await coins(trackedIds), "home-coins-page");
     assert.deepEqual([uncovered.coins[1]?.dex_volume?.usd, uncovered.coins[1]?.dex_volume?.usd_complete], [null, false]);
     const covered = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&window=1h`), "home-coins-page");
@@ -1215,35 +1216,35 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
-    const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
-    const hashiVolume = async (window = "24h") => {
-      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(hashi.coinType)}&window=${window}`), "home-coins-page");
-      return byId.coins.find((coin) => coin.coin_type === hashi.coinType)?.dex_volume;
+    const bitcoin = indexedPoolCoin(listedType("vaultBTC"))!;
+    const bitcoinVolume = async (window = "24h") => {
+      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(bitcoin.coinType)}&window=${window}`), "home-coins-page");
+      return byId.coins.find((coin) => coin.coin_type === bitcoin.coinType)?.dex_volume;
     };
-    assert.equal(await hashiVolume(), undefined, "older shared coverage does not count for Hashi");
+    assert.equal(await bitcoinVolume(), undefined, "older shared coverage does not count for a coin with its own start");
     await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coin_coverage
       (coin_type text PRIMARY KEY, checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
     CREATE VIEW chain_read_v1.dex_swap_volume_coin_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coin_coverage;
     GRANT SELECT ON chain_read_v1.dex_swap_volume_coin_coverage TO blast_replica, blast_web`);
-    assert.equal(await hashiVolume(), undefined, "the current writer has yet to reach the coin");
-    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [hashi.coinType, marketCheckpoint, now - 2 * HOUR]);
-    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'bluefin',$2,$3,'31')`, [hashi.coinType, now, marketCheckpoint]);
-    assert.deepEqual(await hashiVolume(), { usd: "31", usd_complete: false, venues: {
+    assert.equal(await bitcoinVolume(), undefined, "the current writer has yet to reach the coin");
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [bitcoin.coinType, marketCheckpoint, now - 2 * HOUR]);
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'bluefin',$2,$3,'31')`, [bitcoin.coinType, now, marketCheckpoint]);
+    assert.deepEqual(await bitcoinVolume(), { usd: "31", usd_complete: false, venues: {
       cetus: { usd: null, usd_complete: false }, bluefin: { usd: "31", usd_complete: false },
     } });
-    assert.deepEqual(await hashiVolume("1h"), { usd: "31", usd_complete: true, venues: {
+    assert.deepEqual(await bitcoinVolume("1h"), { usd: "31", usd_complete: true, venues: {
       cetus: { usd: "0", usd_complete: true }, bluefin: { usd: "31", usd_complete: true },
     } });
-    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [hashi.coinType]);
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [bitcoin.coinType]);
     await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_coin_coverage");
 
     // The rank counts the last 24 hours, so its tracked swaps are covered once coverage starts a day back.
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - DAY]);
-    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END WHERE coin_type = $1", [one.coinType]);
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END WHERE coin_type = $1", [solo.coinType]);
     const coveredRank = await shadow();
     const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
     assert.deepEqual([dexOrbit?.volume_source, dexOrbit?.volume_usd], ["dex_volume", "0.011"]);
-    const physical = coveredRank.rows.find(row => row.coin_type === one.coinType);
+    const physical = coveredRank.rows.find(row => row.coin_type === solo.coinType);
     assert.deepEqual([physical?.trade_scope, physical?.trades, physical?.traders, physical?.volume_usd, physical?.volume_complete],
       ["cetus_bluefin", 3, null, "3", false], "unpriced physical swaps count without inventing their traders");
     assert.deepEqual(physical?.trade_sides, { buys: 1, sells: 2 }, "an unpriced swap with a known direction counts in the split");
@@ -1261,12 +1262,12 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const legacy = await readDay("&limit=50");
     assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
     const community = await readDay("&limit=50&community_only=1");
-    assert.ok(legacy.coins.some(coin => coin.coin_type === hashi.coinType));
-    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy").map(c => c.coinType));
+    assert.ok(legacy.coins.some(coin => coin.coin_type === bitcoin.coinType));
+    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy" && !c.verifiedCommunity).map(c => c.coinType));
     const expected = legacy.coins.filter(coin => !excluded.has(coin.coin_type));
     assert.deepEqual(community.coins, expected);
     assert.ok(community.total < legacy.total && community.total === expected.length);
-    assert.ok(community.coins.some(coin => coin.coin_type === one.coinType));
+    assert.ok(community.coins.some(coin => coin.coin_type === solo.coinType));
     const size = 3;
     let cursor = "";
     for (let offset = 0; offset < expected.length; offset += size) {
@@ -1283,7 +1284,7 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const filtered = await readDay("&limit=50&hide_zero_trades=1");
     assert.ok(filtered.total < legacy.total);
     assert.ok(filtered.coins.every(coin => coin.dex_swaps?.count !== 0));
-    assert.equal(filtered.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, 3);
+    assert.equal(filtered.coins.find(coin => coin.coin_type === solo.coinType)?.dex_swaps?.count, 3);
     const first = await readDay("&limit=2&hide_zero_trades=1");
     assert.equal(first.pages, Math.ceil(filtered.total / 2));
     assert.equal(first.ranked, filtered.ranked);
@@ -1306,20 +1307,20 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       assert.deepEqual(await readDay(list), organic, "its own cache entries");
       const eligible = (coinKey: string) => withTransaction(replicaPool, (tx) => promotionEligibility(tx.forModule("social"), coinKey, now));
       assert.equal(await eligible(idle.presale_id ?? idle.coin_type), null);
-      assert.equal(await eligible(hashi.coinType), "coin_not_eligible");
+      assert.equal(await eligible(bitcoin.coinType), "coin_not_eligible");
       assert.equal(await eligible(hex("dead")), "unknown_coin");
     } finally {
       delete process.env.BLAST_PROMOTED_SPOTS_READ;
     }
     await admin.query("DELETE FROM mission_control_promoted_coin");
     // Fails if the swap count reads the last hour: a swap two hours back is inside Home's 24 hours.
-    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [one.coinType, now - 2 * HOUR, marketCheckpoint]);
-    assert.equal((await shadow()).rows.find(row => row.coin_type === one.coinType)?.trades, 4);
-    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1 AND timestamp_ms=$2", [one.coinType, now - 2 * HOUR]);
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'cetus',$2,$3,NULL)", [solo.coinType, now - 2 * HOUR, marketCheckpoint]);
+    assert.equal((await shadow()).rows.find(row => row.coin_type === solo.coinType)?.trades, 4);
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1 AND timestamp_ms=$2", [solo.coinType, now - 2 * HOUR]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
     const shortRead = await ok<HomeCoinsPage>(await discover(dailyQuery + "&limit=50&hide_zero_trades=1"), "home-coins-page");
-    assert.equal(shortRead.coins.find(coin => coin.coin_type === one.coinType)?.dex_swaps?.count, null, "incomplete coverage stays unknown");
-    const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
+    assert.equal(shortRead.coins.find(coin => coin.coin_type === solo.coinType)?.dex_swaps?.count, null, "incomplete coverage stays unknown");
+    const incomplete = (await shadow()).rows.find(row => row.coin_type === solo.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
     assert.equal(incomplete?.trade_sides, undefined);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - 2 * HOUR]);
@@ -1346,27 +1347,27 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual([marketLag.coins[0]?.dex_volume?.usd, marketLag.coins[0]?.activity.to_ms], ["99999", now]);
 
     // A catalog coin with a native pool keeps its proven native volume through the rollout.
-    const manifest = INDEXED_POOL_COINS.find((coin) => coin.symbol === "MANIFEST")!;
+    const oldie = indexedPoolCoin(listedType("OLDIE"))!;
     await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
-      VALUES ($1,'Manifest','MANIFEST',9)`, [manifest.coinType]);
+      VALUES ($1,'Oldie','OLDIE',9)`, [oldie.coinType]);
     await admin.query(`INSERT INTO blast_infra_fixture.vaults
       (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
       VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`,
-    [hex("c002"), manifest.coinType, `${hex("c")}::cetus::Venue`, SUI]);
+    [hex("c002"), oldie.coinType, `${hex("c")}::cetus::Venue`, SUI]);
     await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
-      ($1,'cetus',$2,$3,'1.25')`, [manifest.coinType, now - MINUTE, marketCheckpoint]);
-    const manifestVolume = async () => {
-      const page = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(manifest.coinType)}&dex_volume=1`), "home-coins-page");
+      ($1,'cetus',$2,$3,'1.25')`, [oldie.coinType, now - MINUTE, marketCheckpoint]);
+    const oldieVolume = async () => {
+      const page = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(oldie.coinType)}&dex_volume=1`), "home-coins-page");
       return page.coins[0]?.dex_volume;
     };
     const nativeVolume = { usd: "1.25", usd_complete: true, venues: {
       cetus: { usd: "1.25", usd_complete: true }, bluefin: { usd: "0", usd_complete: true },
     } };
-    assert.deepEqual(await manifestVolume(), nativeVolume);
+    assert.deepEqual(await oldieVolume(), nativeVolume);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET checkpoint = $1", [marketCheckpoint]);
-    assert.deepEqual(await manifestVolume(), nativeVolume);
+    assert.deepEqual(await oldieVolume(), nativeVolume);
     await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_tracked_coverage");
-    assert.deepEqual(await manifestVolume(), nativeVolume);
+    assert.deepEqual(await oldieVolume(), nativeVolume);
 
     // A curve still filling trades on its curve, not a DEX: no DEX figure. Discover leaves it out (it lists only on Graduating); a saved read finds it.
     const filling = coinOf(hex("cf1"), "FILLING");
@@ -1716,9 +1717,10 @@ test("by_coin opts into independent clocks without changing legacy, hidden or ot
     const cached = await ok<HomeCoinsByIds>(await coins(path + "&by_coin=1"), "home-coins-page");
     assert.deepEqual(cached.coins, base.coins);
     assert.deepEqual(cached.row_clocks?.[P.orbit]?.as_of, cached.as_of);
-    if (exactPool) {
-      const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${encodeURIComponent(exactPool.coinType)}`), "home-coins-page");
-      assert.deepEqual(mixed.missing, [exactPool.coinType]);
+    const exact = exactPool();
+    if (exact) {
+      const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${encodeURIComponent(exact.coinType)}`), "home-coins-page");
+      assert.deepEqual(mixed.missing, [exact.coinType]);
     }
     elapsed = 4000;
     const mixed = await ok<HomeCoinsByIds>(await coins(path + `&by_coin=1&presale=${P.halo}`), "home-coins-page", "public, s-maxage=6, stale-while-revalidate=20");
@@ -2816,12 +2818,11 @@ test("Following covers every Blast coin: a followed account's launch vault coin 
   }));
 
 test("Discover and saved coins fill missing price and supply from tracked pools independently", { skip }, () => {
-  const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
-  const manifest = bySymbol.get("MANIFEST")!;
-  const wheels = bySymbol.get("Wheels")!;
-  const blast = bySymbol.get("BLAST")!;
-  const helmet = bySymbol.get("HELMET")!;
-  const one = bySymbol.get("ONE")!;
+  const oldie = indexedPoolCoin(listedType("OLDIE"))!;
+  const visor = indexedPoolCoin(listedType("Visor"))!;
+  const cent = coreCoin(listedType("CENT"))!;
+  const leaf = coreCoin(listedType("LEAF"))!;
+  const solo = indexedPoolCoin(listedType("SOLO"))!;
   let snapshots = 0;
   let poolPricesAvailable = true;
   return withFixture(async ({ admin, coins, discover, market, now }) => {
@@ -2831,82 +2832,82 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
     await ok<HomeCoinsPage>(await discover("?page=1&limit=5"), "home-coins-page");
     assert.equal(snapshots, 2);
     const page = await ok<HomeCoinsPage>(await discover("?page=2&limit=5&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1"), "home-coins-page");
-    // ONE's snapshot FDV ($12.50) lifts it to page 1, above the idle coins with no value.
-    const idle = TRACKED.filter((coin) => coin !== one);
+    // SOLO's snapshot FDV ($12.50) lifts it to page 1, above the idle coins with no value.
+    const idle = TRACKED.filter((coin) => coin.coinType !== solo.coinType);
     const total = FIXTURE_SYMBOLS.length + TRACKED.length;
     assert.deepEqual([page.page, page.pages, page.total, symbols(page.coins)], [2, Math.ceil(total / 5), total, ["QUIET", ...idle.slice(0, 4).map((coin) => coin.symbol)]]);
     // Each tracked row names its pool's venue, its decimals and its badge.
     const identity = (coin: (typeof TRACKED)[number]) => [coin.coinType, coin.poolKey.split(":")[0], coin.decimals, "verifiedTeam" in coin ? coin.verifiedTeam : undefined];
     assert.deepEqual(page.coins.slice(1).map((coin) => [coin.coin_type, coin.venue, coin.decimals, coin.verified_team]), idle.slice(0, 4).map(identity));
     const first = await ok<HomeCoinsPage>(await discover("?page=1&limit=5&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1"), "home-coins-page");
-    const oneRow = first.coins.find((coin) => coin.coin_type === one.coinType);
-    assert.deepEqual([oneRow?.coin_type, oneRow?.venue, oneRow?.decimals, oneRow?.verified_team], [one.coinType, "cetus", 6, undefined]);
+    const soloRow = first.coins.find((coin) => coin.coin_type === solo.coinType);
+    assert.deepEqual([soloRow?.coin_type, soloRow?.venue, soloRow?.decimals, soloRow?.verified_team], [solo.coinType, "cetus", 6, undefined]);
     assert.equal(snapshots, 4);
     const every = await ok<HomeCoinsPage>(await discover("?limit=50&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1"), "home-coins-page");
     assert.deepEqual(every.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => [coin.coin_type, coin.venue, coin.decimals, coin.verified_team]),
-      [one, ...idle].map(identity));
-    const wheelsRow = every.coins.find((coin) => coin.coin_type === wheels.coinType);
-    const manifestRow = every.coins.find((coin) => coin.coin_type === manifest.coinType);
-    assert.ok(wheelsRow && oneRow && manifestRow);
-    assert.deepEqual([wheelsRow.price_usd, wheelsRow.fdv_usd, wheelsRow.mobile_market?.market_cap_usd], ["0.01", null, null]);
-    assert.deepEqual([oneRow.price_usd, oneRow.price_as_of_ms, oneRow.fdv_usd], ["0.000625", now - MINUTE, "12.50"]);
-    assert.deepEqual(oneRow.mobile_market, { market_cap_usd: "9.38", change_1h_bps: null });
-    assert.deepEqual([oneRow.live_inputs?.total_supply, oneRow.live_inputs?.circulating_supply], ["20000000000", "15000000000"]);
-    assert.equal(oneRow.change_24h_bps, null);
-    assert.equal(oneRow.live_inputs?.price_checkpoint, undefined);
-    assert.deepEqual([manifestRow.presale_id, manifestRow.sale, manifestRow.launch_id, manifestRow.launched_ms], [null, null, null, null]);
-    assert.deepEqual([manifestRow.price_usd, manifestRow.holders, manifestRow.fdv_usd, manifestRow.spark], [null, null, null, []]);
-    assert.equal(manifestRow.dex_volume, undefined);
-    assert.equal(manifestRow.rank.why, "No indexed activity in the last 24h");
-    const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}`), "home-coins-page");
-    assert.deepEqual([symbols(saved.coins), saved.missing, saved.pool_volumes?.[one.coinType]], [["ONE"], [], null]);
+      [solo, ...idle].map(identity));
+    const visorRow = every.coins.find((coin) => coin.coin_type === visor.coinType);
+    const oldieRow = every.coins.find((coin) => coin.coin_type === oldie.coinType);
+    assert.ok(visorRow && soloRow && oldieRow);
+    assert.deepEqual([visorRow.price_usd, visorRow.fdv_usd, visorRow.mobile_market?.market_cap_usd], ["0.01", null, null]);
+    assert.deepEqual([soloRow.price_usd, soloRow.price_as_of_ms, soloRow.fdv_usd], ["0.000625", now - MINUTE, "12.50"]);
+    assert.deepEqual(soloRow.mobile_market, { market_cap_usd: "9.38", change_1h_bps: null });
+    assert.deepEqual([soloRow.live_inputs?.total_supply, soloRow.live_inputs?.circulating_supply], ["20000000000", "15000000000"]);
+    assert.equal(soloRow.change_24h_bps, null);
+    assert.equal(soloRow.live_inputs?.price_checkpoint, undefined);
+    assert.deepEqual([oldieRow.presale_id, oldieRow.sale, oldieRow.launch_id, oldieRow.launched_ms], [null, null, null, null]);
+    assert.deepEqual([oldieRow.price_usd, oldieRow.holders, oldieRow.fdv_usd, oldieRow.spark], [null, null, null, []]);
+    assert.equal(oldieRow.dex_volume, undefined);
+    assert.equal(oldieRow.rank.why, "No indexed activity in the last 24h");
+    const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(solo.coinType)}`), "home-coins-page");
+    assert.deepEqual([symbols(saved.coins), saved.missing, saved.pool_volumes?.[solo.coinType]], [["SOLO"], [], null]);
     assert.deepEqual([saved.coins[0]?.price_usd, saved.coins[0]?.fdv_usd], ["0.000625", "12.50"]);
-    assert.equal((await market(`?coin=${encodeURIComponent(one.coinType)}`)).status, 404);
+    assert.equal((await market(`?coin=${encodeURIComponent(solo.coinType)}`)).status, 404);
 
     const shownPresaleId = hex("c001");
     await seedChainRead(admin, {
       presales: [
-        presale(shownPresaleId, "Wheels", "migrated", { sale_token: wheels.coinType, venue: "cetus" }),
-        presale(hex("c002"), "HELMET", "migrated", {
-          sale_token: helmet.coinType, quote_type: CREATE_TEST_SUI_QUOTE_TYPE, quote_symbol: "TEST_SUI", quote_decimals: 9,
+        presale(shownPresaleId, "Visor", "migrated", { sale_token: visor.coinType, venue: "cetus" }),
+        presale(hex("c002"), "LEAF", "migrated", {
+          sale_token: leaf.coinType, quote_type: CREATE_TEST_SUI_QUOTE_TYPE, quote_symbol: "TEST_SUI", quote_decimals: 9,
         }),
-        presale(hex("c004"), "BLAST", "migrated", {
-          sale_token: blast.coinType, sale_symbol: null, sale_name: null, sale_icon_url: null, sale_decimals: null,
+        presale(hex("c004"), "CENT", "migrated", {
+          sale_token: cent.coinType, sale_symbol: null, sale_name: null, sale_icon_url: null, sale_decimals: null,
         }),
       ],
-      prices: [{ coin_type: one.coinType, usd_price: "0.002", as_of_ms: now, source: "pool" }],
+      prices: [{ coin_type: solo.coinType, usd_price: "0.002", as_of_ms: now, source: "pool" }],
     });
     await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
-      VALUES ($1,'MANIFEST','MANIFEST',9), ($2,'Usd Coin','USDC',6)`, [manifest.coinType, QUOTE]);
+      VALUES ($1,'Oldie','OLDIE',9), ($2,'Usd Coin','USDC',6)`, [oldie.coinType, QUOTE]);
     await admin.query(`INSERT INTO blast_infra_fixture.vaults
       (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
       VALUES ($1,'launch',$1,$2,$3,'bluefin',$1,$4,40000,0)`,
-    [hex("c003"), manifest.coinType, `${hex("f")}::bluefin::Venue`, QUOTE]);
+    [hex("c003"), oldie.coinType, `${hex("f")}::bluefin::Venue`, QUOTE]);
     const overlaps = await ok<HomeCoinsPage>(await discover("?mobile_market=1&limit=50"), "home-coins-page");
-    // HELMET's and BLAST's presales take their pools off the list; Wheels and MANIFEST each keep one row.
+    // LEAF's and CENT's presales take their pools off the list; Visor and OLDIE each keep one row.
     assert.equal(overlaps.total, FIXTURE_SYMBOLS.length + TRACKED.length - 2);
-    assert.deepEqual(overlaps.coins.filter((coin) => coin.coin_type === manifest.coinType)
+    assert.deepEqual(overlaps.coins.filter((coin) => coin.coin_type === oldie.coinType)
       .map((coin) => [coin.venue, coin.quote.symbol, coin.verified_team]), [["bluefin", "USDC", true]]);
-    assert.deepEqual(overlaps.coins.filter((coin) => coin.coin_type === wheels.coinType).map((coin) => [coin.presale_id, coin.price_usd]), [[shownPresaleId, null]]);
-    assert.ok(!overlaps.coins.some((coin) => coin.coin_type === helmet.coinType || coin.coin_type === blast.coinType));
+    assert.deepEqual(overlaps.coins.filter((coin) => coin.coin_type === visor.coinType).map((coin) => [coin.presale_id, coin.price_usd]), [[shownPresaleId, null]]);
+    assert.ok(!overlaps.coins.some((coin) => coin.coin_type === leaf.coinType || coin.coin_type === cent.coinType));
     // Known deployer only keeps exactly the coins the badge marks, Blast v1 coins included, in the same order.
     const everyCoin = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
     const known = await ok<HomeCoinsPage>(await discover("?known_deployer=1&limit=50"), "home-coins-page");
     assert.deepEqual(symbols(known.coins), symbols(everyCoin.coins.filter((coin) => coin.verified_team === true)));
     assert.equal(known.total, known.coins.length);
-    assert.ok(known.coins.some((coin) => coin.coin_type === manifest.coinType));
-    assert.ok(!known.coins.some((coin) => coin.coin_type === one.coinType));
-    const indexedOne = overlaps.coins.find((coin) => coin.coin_type === one.coinType);
-    assert.deepEqual([indexedOne?.price_usd, indexedOne?.price_as_of_ms, indexedOne?.fdv_usd, indexedOne?.mobile_market?.market_cap_usd], ["0.002", now, "40.00", "30.00"]);
+    assert.ok(known.coins.some((coin) => coin.coin_type === oldie.coinType));
+    assert.ok(!known.coins.some((coin) => coin.coin_type === solo.coinType));
+    const indexedSolo = overlaps.coins.find((coin) => coin.coin_type === solo.coinType);
+    assert.deepEqual([indexedSolo?.price_usd, indexedSolo?.price_as_of_ms, indexedSolo?.fdv_usd, indexedSolo?.mobile_market?.market_cap_usd], ["0.002", now, "40.00", "30.00"]);
     poolPricesAvailable = false;
-    const oneQuery = `?presale=${encodeURIComponent(one.coinType)}&mobile_market=1`;
-    const supplyOnly = await ok<HomeCoinsByIds>(await coins(oneQuery), "home-coins-page");
+    const soloQuery = `?presale=${encodeURIComponent(solo.coinType)}&mobile_market=1`;
+    const supplyOnly = await ok<HomeCoinsByIds>(await coins(soloQuery), "home-coins-page");
     assert.deepEqual([supplyOnly.coins[0]?.price_usd, supplyOnly.coins[0]?.fdv_usd, supplyOnly.coins[0]?.mobile_market?.market_cap_usd], ["0.002", "40.00", "30.00"]);
 
     await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
-      VALUES ($1,6,$2,40000,$3,30000000000,5000000000)`, [one.coinType, W.anon, now]);
+      VALUES ($1,6,$2,40000,$3,30000000000,5000000000)`, [solo.coinType, W.anon, now]);
     const readsBeforeIndexedSupply = snapshots;
-    const indexedSupply = await ok<HomeCoinsByIds>(await coins(oneQuery), "home-coins-page");
+    const indexedSupply = await ok<HomeCoinsByIds>(await coins(soloQuery), "home-coins-page");
     assert.deepEqual([indexedSupply.coins[0]?.fdv_usd, indexedSupply.coins[0]?.mobile_market?.market_cap_usd], ["60.00", "50.00"]);
     assert.equal(snapshots, readsBeforeIndexedSupply);
   }, {
@@ -2914,12 +2915,12 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
       snapshots += 1;
       const asOfMs = now - MINUTE;
       return {
-        [one.coinType]: {
+        [solo.coinType]: {
           ...(poolPricesAvailable && { price: { priceUsd: "0.000625", asOfMs } }),
           totalSupplyAtoms: "20000000000",
           circulatingSupplyAtoms: "15000000000",
         },
-        [wheels.coinType]: { price: { priceUsd: "0.01", asOfMs } },
+        [visor.coinType]: { price: { priceUsd: "0.01", asOfMs } },
       };
     },
   });
@@ -2959,14 +2960,14 @@ test("A saved coin with a kept price and no market here has its price, day chang
     // By itself, and never in a list.
     assert.deepEqual(symbols((await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(SUI)}`), "home-coins-page")).coins), ["SUI"]);
     // The kept price decides, not the coin: another curated coin with no pool joins with its first price.
-    const [gold, silver] = ["XAUM", "XAGM"].map((symbol) => ECOSYSTEM_LIST_COINS.find((coin) => coin.symbol === symbol)!.coinType) as [string, string];
+    const [gold, silver] = [listedType("HARBOR"), listedType("suiTETHER")];
     const metals = `?presale=${encodeURIComponent(gold)}&presale=${encodeURIComponent(silver)}`;
     assert.deepEqual((await ok<HomeCoinsByIds>(await coins(metals), "home-coins-page")).missing, [gold, silver]);
     await seedChainRead(admin, { prices: [{ coin_type: gold, usd_price: "4100", as_of_ms: now, source: "pyth" }] });
     const priced = await ok<HomeCoinsByIds>(await coins(`${metals}&window=1h`), "home-coins-page");
-    assert.deepEqual([priced.coins.map((coin) => [coin.symbol, coin.price_usd, coin.venue, coin.tradable]), priced.missing], [[["XAUM", "4100", "", false]], [silver]]);
+    assert.deepEqual([priced.coins.map((coin) => [coin.symbol, coin.price_usd, coin.venue, coin.tradable]), priced.missing], [[["HARBOR", "4100", "", false]], [silver]]);
     // Beside a tracked pool coin, whose read brings every pool's figures, it still takes none.
-    const beside = await ok<HomeCoinsByIds>(await coins(`${metals}&presale=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}&mobile_market=1`), "home-coins-page");
+    const beside = await ok<HomeCoinsByIds>(await coins(`${metals}&presale=${encodeURIComponent(trackedPoolCoins()[0]!.coinType)}&mobile_market=1`), "home-coins-page");
     assert.equal(marketReads, 1);
     assert.deepEqual([beside.coins[0]!.price_usd, beside.coins[0]!.fdv_usd, beside.coins[0]!.mobile_market?.market_cap_usd], ["4100", null, null]);
     // Once anything here lists the coin itself, that market answers for it, never a second row beside it.
@@ -2988,27 +2989,27 @@ test("A saved coin with a kept price and no market here has its price, day chang
   }, {
     trackedPoolMarket: async () => {
       marketReads += 1;
-      return Object.fromEntries(ECOSYSTEM_LIST_COINS.map((coin) => [coin.coinType, { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" }]));
+      return Object.fromEntries(ecosystemListCoins().map((coin) => [coin.coinType, { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" }]));
     },
     trackedPoolLaunches: async () => { launchReads += 1; return new Map(); },
     cached: true,
   });
 });
 
-test("Hashi BTC uses its USDC pool identity and starts its Home history at registration", { skip }, () => {
-  const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
-  const start = hashi.trackingStartedAtMs;
+test("A coin paid in USDC uses its pool's identity and starts its Home history at registration", { skip }, () => {
+  const bitcoin = indexedPoolCoin(listedType("vaultBTC"))!;
+  const start = bitcoin.trackingStartedAtMs!;
   const firstPrice = start + 5 * MINUTE;
   const clock = start + 15 * MINUTE;
   const step = 5 * MINUTE;
   return withFixture(async ({ admin, coins }) => {
     const history = (points: readonly (readonly [number, string])[]) => points.map(([at, price]) => ({
-      coin_type: hashi.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
+      coin_type: bitcoin.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
       usd_price: price, as_of_ms: at, source: "pyth" as const,
     }));
-    const byId = `?presale=${encodeURIComponent(hashi.coinType)}&mobile_market=1`;
+    const byId = `?presale=${encodeURIComponent(bitcoin.coinType)}&mobile_market=1`;
     await seedChainRead(admin, {
-      prices: [{ coin_type: hashi.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
+      prices: [{ coin_type: bitcoin.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
       price_history: history([[clock - DAY - MINUTE, "30000"], [start - MINUTE, "35000"]]),
     });
     for (const suffix of ["", "&rolling_change=1"]) {
@@ -3016,13 +3017,13 @@ test("Hashi BTC uses its USDC pool identity and starts its Home history at regis
       assert.deepEqual([before.coins[0]?.price_usd, before.coins[0]?.price_as_of_ms, before.coins[0]?.spark], [null, null, []]);
     }
 
-    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [hashi.coinType, clock]);
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [bitcoin.coinType, clock]);
     await seedChainRead(admin, { price_history: history([[firstPrice, "40000"], [clock, "44000"]]) });
     const page = await ok<HomeCoinsByIds>(await coins(byId + "&rolling_change=1"), "home-coins-page");
     const coin = page.coins[0];
     assert.ok(coin);
     assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
-      [hashi.coinType, "bluefin", 8, "USDC", 6]);
+      [bitcoin.coinType, "bluefin", 8, "USDC", 6]);
     assert.deepEqual([coin.change_24h_bps, coin.change_24h_from_ms, coin.mobile_market?.change_1h_bps], [1000, firstPrice, null]);
     assert.deepEqual(coin.spark, [[firstPrice, "40000"], [clock, "44000"]]);
   }, { nowMs: clock });
@@ -3032,67 +3033,66 @@ const BLAST_TREASURY = "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef81
 const BURN_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {
-  const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
-  const one = bySymbol.get("ONE")!;
-  const helmet = bySymbol.get("HELMET")!;
-  const published = new Map<string, number>([[one.coinType, 1_700_000_000_000], [helmet.coinType, 1_690_000_000_000]]);
+  const solo = indexedPoolCoin(listedType("SOLO"))!;
+  const leaf = coreCoin(listedType("LEAF"))!;
+  const published = new Map<string, number>([[solo.coinType, 1_700_000_000_000], [leaf.coinType, 1_690_000_000_000]]);
   const asked: string[] = [];
   return withFixture(async ({ admin, coins, discover, holders, now }) => {
     await seedChainRead(admin, {
       coin_balances: [
-        { coin_type: one.coinType, owner: W.anon, balance: "3000000000", updated_checkpoint: 45_000 },
-        { coin_type: one.coinType, owner: W.solo, balance: "1500000000", updated_checkpoint: 45_000 },
+        { coin_type: solo.coinType, owner: W.anon, balance: "3000000000", updated_checkpoint: 45_000 },
+        { coin_type: solo.coinType, owner: W.solo, balance: "1500000000", updated_checkpoint: 45_000 },
         // Its tracked pool's own balance is never a holder.
-        { coin_type: one.coinType, owner: one.poolKey.slice(one.poolKey.indexOf(":") + 1), balance: "9000000000", updated_checkpoint: 45_000 },
+        { coin_type: solo.coinType, owner: solo.poolKey.slice(solo.poolKey.indexOf(":") + 1), balance: "9000000000", updated_checkpoint: 45_000 },
         // Nor is a wallet blast-infra lists as a service: Blast's treasury (the largest wallet here) and a burn address.
-        { coin_type: one.coinType, owner: BLAST_TREASURY, balance: "4500000000", updated_checkpoint: 45_000 },
-        { coin_type: one.coinType, owner: BURN_ADDRESS, balance: "1000000000", updated_checkpoint: 45_000 },
+        { coin_type: solo.coinType, owner: BLAST_TREASURY, balance: "4500000000", updated_checkpoint: 45_000 },
+        { coin_type: solo.coinType, owner: BURN_ADDRESS, balance: "1000000000", updated_checkpoint: 45_000 },
       ],
       wallet_services: [
         { owner: BLAST_TREASURY, kind: "blast", name: "Blast treasury" },
         { owner: BURN_ADDRESS, kind: "service", name: "Burn address" },
       ],
     });
-    const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(one.coinType)}&presale=${encodeURIComponent(helmet.coinType)}`), "home-coins-page");
-    assert.deepEqual(saved.coins.map((coin) => [coin.symbol, coin.launched_ms]), [["ONE", 1_700_000_000_000], ["HELMET", 1_690_000_000_000]]);
+    const saved = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(solo.coinType)}&presale=${encodeURIComponent(leaf.coinType)}`), "home-coins-page");
+    assert.deepEqual(saved.coins.map((coin) => [coin.symbol, coin.launched_ms]), [["SOLO", 1_700_000_000_000], ["LEAF", 1_690_000_000_000]]);
     // The lists keep every holder: 4.5, 3, 1.5 and 1 of the node's 15 circulating. The treasury and the burn
     // address are tagged as listed services; only the Top 10 figure leaves them out.
-    const [oneRow] = saved.coins;
-    assert.deepEqual(oneRow?.top_holders.holders.map((holder) => [holder.share_bps, holder.service?.kind ?? null]), [[3_000, "blast"], [2_000, null], [1_000, null], [666, "service"]]);
-    assert.equal(oneRow?.top_holders.share_bps, 6_666);
-    const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    const [soloRow] = saved.coins;
+    assert.deepEqual(soloRow?.top_holders.holders.map((holder) => [holder.share_bps, holder.service?.kind ?? null]), [[3_000, "blast"], [2_000, null], [1_000, null], [666, "service"]]);
+    assert.equal(soloRow?.top_holders.share_bps, 6_666);
+    const soloStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === solo.coinType)?.trader_stats;
     // Top 10 without them: 3 and 1.5 of 15, 30 %; it says so.
-    assert.deepEqual([oneStats?.top10_bps, oneStats?.top10_excludes_services, oneStats?.dev], [3_000, true, null], "an ecosystem coin: Top 10 of the node supply, no dev");
+    assert.deepEqual([soloStats?.top10_bps, soloStats?.top10_excludes_services, soloStats?.dev], [3_000, true, null], "an ecosystem coin: Top 10 of the node supply, no dev");
     // Its holders list (the coin page's Holders panel) has the same holders, tags and shares, not a 404.
-    const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
-    assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps, holder.service?.name ?? null]), [["4500000000", 3_000, "Blast treasury"], ["3000000000", 2_000, null], ["1500000000", 1_000, null], ["1000000000", 666, "Burn address"]]);
+    const soloHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(solo.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(soloHolders.holders.map((holder) => [holder.balance, holder.share_bps, holder.service?.name ?? null]), [["4500000000", 3_000, "Blast treasury"], ["3000000000", 2_000, null], ["1500000000", 1_000, null], ["1000000000", 666, "Burn address"]]);
     // Until the reader may read the services view (today in production), everything is as before: no tags, and
     // the treasury and burn address count in Top 10 (10 of 15), with no claim that they are left out.
     await admin.query("REVOKE SELECT ON chain_read_v1.wallet_services FROM blast_web, blast_watcher, blast_social, blast_replica");
-    const unlistedStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    const unlistedStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === solo.coinType)?.trader_stats;
     assert.deepEqual([unlistedStats?.top10_bps, unlistedStats?.top10_excludes_services], [6_666, undefined]);
-    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    const unlisted = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(solo.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(unlisted.holders.map((holder) => holder.service ?? null), [null, null, null, null]);
     await admin.query("GRANT SELECT ON chain_read_v1.wallet_services TO blast_web, blast_watcher, blast_social, blast_replica");
 
     const page = await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page");
     const launchedOf = (coinType: string) => page.coins.find((coin) => coin.coin_type === coinType)?.launched_ms;
-    assert.deepEqual([launchedOf(one.coinType), launchedOf(helmet.coinType)], [1_700_000_000_000, 1_690_000_000_000]);
+    assert.deepEqual([launchedOf(solo.coinType), launchedOf(leaf.coinType)], [1_700_000_000_000, 1_690_000_000_000]);
     // A tracked coin with no publish time read stays undated; a Blast launch keeps its own launch.
-    assert.equal(launchedOf(bySymbol.get("MANIFEST")!.coinType), null);
+    assert.equal(launchedOf(coreCoin(listedType("OLDIE"))!.coinType), null);
     assert.equal(page.coins.find((coin) => coin.symbol === "ORBIT")?.launched_ms, now - 2 * DAY);
     // A tracked coin's own pool gives its liquidity; another pool's never does.
     const priced = await ok<HomeCoinsPage>(await discover("?limit=50&mobile_market=1&live_metrics=1"), "home-coins-page");
     const liquidityOf = (coinType: string) => priced.coins.find((coin) => coin.coin_type === coinType)?.pool_liquidity;
-    assert.deepEqual(liquidityOf(one.coinType), { chain: "sui", pool_key: one.poolKey, usd: "25.00", reserves_as_of_ms: 7 });
-    assert.equal(liquidityOf(helmet.coinType), undefined);
+    assert.deepEqual(liquidityOf(solo.coinType), { chain: "sui", pool_key: solo.poolKey, usd: "25.00", reserves_as_of_ms: 7 });
+    assert.equal(liquidityOf(leaf.coinType), undefined);
     // Only tracked pool coins are ever asked for.
-    const tracked = new Set<string>(INDEXED_POOL_COINS.map((coin) => coin.coinType));
+    const tracked = new Set<string>(trackedPoolCoins().map((coin) => coin.coinType));
     assert.ok(asked.length > 0 && asked.every((coinType) => tracked.has(coinType)));
   }, {
     trackedPoolMarket: async () => ({
-      [one.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000", liquidity: { poolKey: one.poolKey, usd: "25.00", asOfMs: 7 } },
-      [helmet.coinType]: { liquidity: { poolKey: one.poolKey, usd: "25.00", asOfMs: 7 } },
+      [solo.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000", liquidity: { poolKey: solo.poolKey, usd: "25.00", asOfMs: 7 } },
+      [leaf.coinType]: { liquidity: { poolKey: solo.poolKey, usd: "25.00", asOfMs: 7 } },
     }),
     trackedPoolLaunches: async (coinTypes) => {
       asked.push(...coinTypes);
@@ -3279,7 +3279,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Graduating");
     assert.ok(all.coins.every((coin) => !("curve" in coin)), "the curve fields are opt-in");
     // A coin on the tracked pool list that also launched on Blast is a real graduate: its launch vault wins over the tracked row.
-    const ecosystemGraduate = TRACKED.find((coin) => !BLAST_V1_COINS.some((v1coin) => v1coin.coinType === coin.coinType))!;
+    const ecosystemGraduate = TRACKED.find((coin) => coin.kind !== "blast_v1")!;
     await insert(hex("ec1"), ecosystemGraduate.coinType, "cetus", ecosystemGraduate.symbol);
     const graduated = await ok<HomeCoinsPage>(await discover("?stage=graduated&sort=market_cap&curve=1&limit=50"), "home-coins-page");
     assert.ok(graduated.coins.every((coin) => coin.lifecycle === "migrated" && coin.curve?.lifecycle !== "live"), "no sale and no curve still filling");
@@ -3287,7 +3287,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(graduated.coins.find((coin) => coin.coin_type === native)?.graduated_ms, now - 2 * DAY);
     assert.equal(graduated.coins.find((coin) => coin.symbol === "BLUE")?.curve, null, "a coin that never had a curve");
     // Graduated is Blast's own: migrated curves, migrated sales and V1 coins, never an ecosystem coin, which Trending still lists.
-    const v1: readonly string[] = BLAST_V1_COINS.map((coin) => coin.symbol);
+    const v1: readonly string[] = listedCoins().filter((coin) => coin.kind === "blast_v1").map((coin) => coin.symbol);
     const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
     assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
@@ -4353,10 +4353,11 @@ test("App Home: HOT marks the coins with attention in the last five minutes, not
   }));
 
 test("exact pool reads isolate a configured prerelease pair from discovery and list reads", { skip }, () => {
-  const type = exactPool?.coinType ?? (hex("ee51") + "::sample::SAMPLE");
+  const exact = exactPool();
+  const type = exact?.coinType ?? (hex("ee51") + "::sample::SAMPLE");
   const encoded = encodeURIComponent(type);
-  const known = INDEXED_POOL_COINS[0]!.coinType;
-  const atoms = (value: number) => String(BigInt(value) * 10n ** BigInt(exactPool?.decimals ?? 9));
+  const known = trackedPoolCoins()[0]!.coinType;
+  const atoms = (value: number) => String(BigInt(value) * 10n ** BigInt(exact?.decimals ?? 9));
   let supplyAvailable = true;
   let primaryActive = true;
   return withFixture(async ({ admin, coins, discover, holders, now }) => {
@@ -4368,14 +4369,14 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     const read = () => coins(`?presale=${encoded}&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&dex_swaps=1&dex_sides=1&dex_hour=1&live_metrics=1&trader_stats=1&top25=1`);
     const owners = () => holders(`?coin=${encoded}&limit=10`);
     const single = await ok<HomeCoinsByIds>(await read(), "home-coins-page");
-    if (!exactPool) {
+    if (!exact) {
       assert.deepEqual(single.coins, []);
       assert.equal((await owners()).status, 404);
       return;
     }
     const [row] = single.coins;
     assert.equal(row?.coin_type, type);
-    assert.equal(row.symbol, exactPool.symbol);
+    assert.equal(row.symbol, exact.symbol);
     assert.equal(row.venue, "cetus");
     assert.equal(row.holders, null);
     assert.equal(row.price_usd, "0.001");
@@ -4386,7 +4387,7 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
     await seedChainRead(admin, {
       coin_balances: [
         { coin_type: type, owner: W.anon, balance: atoms(3), updated_checkpoint: 45_000 },
-        { coin_type: type, owner: exactPool.poolKey.split(":")[1]!, balance: atoms(9), updated_checkpoint: 45_000 },
+        { coin_type: type, owner: exact.poolKey.split(":")[1]!, balance: atoms(9), updated_checkpoint: 45_000 },
       ],
     });
     const data = await ok<HomeHoldersPage>(await owners(), "home-holders-page", "public, s-maxage=10");
@@ -4413,7 +4414,7 @@ test("exact pool reads isolate a configured prerelease pair from discovery and l
 });
 
 test("preview markets use the cached primary mark against historical USD only on exact reads", { skip }, () => {
-  const previews = marketPools.filter(coin => "preview" in coin && "symbol" in coin);
+  const previews = marketPools().filter(coin => "preview" in coin && "symbol" in coin);
   const types = previews.length ? previews.map(coin => coin.coinType) : [hex("ee52") + "::preview::PREVIEW"];
   return withFixture(async ({ admin, coins, discover, now }) => {
     const at = now - DAY - MINUTE;

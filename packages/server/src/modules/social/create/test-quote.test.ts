@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { offeredQuotes } from "@blast/server/modules/social/create/route.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+
 test("the picker ignores a test quote even when listed on chain", () => {
   assert.deepEqual(offeredQuotes(null, [CREATE_TEST_SUI_QUOTE_TYPE]), []);
   assert.deepEqual(offeredQuotes(null, [CREATE_QUOTE_TYPE]), [CREATE_QUOTE_TYPE]);
@@ -17,17 +20,28 @@ test("the picker excludes USDC when the deployed policy allows only SUI and TEST
 });
 
 
-test("USDsui is offered without a SUI price only when the deployed policy admits it", () => {
-  const allowed = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE];
-  assert.deepEqual(offeredQuotes(null, allowed), [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE]);
+test("a second dollar coin is offered without a SUI price only when the deployed policy admits it", () => {
+  const allowed = [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, listedType("BUCK")];
+  assert.deepEqual(offeredQuotes(null, allowed), [CREATE_QUOTE_TYPE, listedType("BUCK")]);
   assert.deepEqual(offeredQuotes({ usd_price: "2", as_of_ms: 1 }, allowed), allowed);
   assert.deepEqual(offeredQuotes(null, [CREATE_QUOTE_TYPE]), [CREATE_QUOTE_TYPE]);
-  assert.deepEqual(offeredQuotes(null, [CREATE_USDSUI_QUOTE_TYPE]), [CREATE_USDSUI_QUOTE_TYPE]);
+  assert.deepEqual(offeredQuotes(null, [listedType("BUCK")]), [listedType("BUCK")]);
 });
 
 
-test("WAL is offered without a SUI price only when the deployed policy admits it", () => {
-  assert.deepEqual(offeredQuotes(null, [CREATE_WAL_QUOTE_TYPE]), [CREATE_WAL_QUOTE_TYPE]);
+test("an ecosystem coin is offered without a SUI price only when the deployed policy admits it", () => {
+  assert.deepEqual(offeredQuotes(null, [listedType("BROOK")]), [listedType("BROOK")]);
   assert.deepEqual(offeredQuotes(null, [CREATE_QUOTE_TYPE]), [CREATE_QUOTE_TYPE]);
   assert.deepEqual(offeredQuotes(null, null), []);
+});
+
+test("a raise in SUI needs its price, whatever name the list gives SUI", (t) => {
+  clearCoinCatalog();
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === CREATE_SUI_QUOTE_TYPE ? { ...row, symbol: "Sui" } : row)));
+  t.after(() => {
+    clearCoinCatalog();
+    installCoinCatalog(LISTED_COIN_ROWS);
+  });
+  assert.deepEqual(offeredQuotes(null, [CREATE_SUI_QUOTE_TYPE]), []);
+  assert.deepEqual(offeredQuotes({ usd_price: "2", as_of_ms: 1 }, [CREATE_SUI_QUOTE_TYPE]), [CREATE_SUI_QUOTE_TYPE]);
 });

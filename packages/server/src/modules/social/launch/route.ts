@@ -20,8 +20,7 @@ import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { shortOfOwnCoin } from "@blast/core/lib/sui/errors.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
-import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
+import { catalogQuoteTypes, CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
   INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
@@ -215,13 +214,12 @@ const TICKET_READ_MS = 2_000;
 const LAUNCH_PATHS = [SOCIAL_LAUNCH_PATH, SOCIAL_LAUNCH_LOGO_PATH, SOCIAL_LAUNCH_COVER_PATH, SOCIAL_LAUNCH_PUBLISHED_PATH, SOCIAL_LAUNCH_PUBLISH_PATH] as const;
 
 const testQuotes = TEST_SUI_COIN_TYPES.map((type) => type.toLowerCase());
-const catalogQuotes = CATALOG_QUOTE_COINS.map((coin) => coin.coinType.toLowerCase());
 
 function draftClient(request: Request): LaunchDraftClient {
   const params = new URL(request.url).searchParams;
   return {
     recipient: params.get(LAUNCH_RECIPIENT_CAPABILITY) === "1",
-    hiddenQuotes: params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1" ? testQuotes : [...catalogQuotes, ...testQuotes],
+    hiddenQuotes: params.get(LAUNCH_CATALOG_QUOTES_CAPABILITY) === "1" ? testQuotes : [...catalogQuoteTypes().map((type) => type.toLowerCase()), ...testQuotes],
   };
 }
 

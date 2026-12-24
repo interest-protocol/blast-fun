@@ -23,20 +23,17 @@ import { presaleIdentityFixture } from "../../../../../../packages/core/test/fix
 import { parsePresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/service.ts";
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import {
-  CREATE_WAL_QUOTE_TYPE,
-  CREATE_DEEP_QUOTE_TYPE,
-  CREATE_HASHI_BTC_QUOTE_TYPE,
-  CREATE_USDSUI_QUOTE_TYPE,
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
   CREATE_TEST_SUI_QUOTE_TYPE,
+  catalogQuoteTypes,
+  createQuotes,
   type CreateAllowlistSummary,
   type CreateDraft,
   type CreateDraftPage,
   type CreateDraftResponse,
   type CreatePublishPlan,
 } from "@blast/core/modules/social/contracts/create.ts";
-import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
@@ -49,6 +46,7 @@ import type { SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts
 import type { SocialSaleMetadataResponse } from "@blast/core/modules/social/contracts/sales.ts";
 import { createStore } from "#web/components/social/create/create-store.ts";
 import { uuid } from "../../../../../../packages/core/test/kit.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 /**
  * Social-feed UI-20: the Create draft routes over migration 0068 as the web
@@ -305,7 +303,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
           } } as unknown as ClientWithCoreApi;
           return prepareWalletCoinPublication(client, transaction, signal);
         },
-        cetusTiers: async () => ({ [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_USDSUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_WAL_QUOTE_TYPE]: [[200, 10_000]] }),
+        cetusTiers: async () => ({ [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [raiseType("USDsui")]: [[200, 10_000]], [raiseType("WAL")]: [[200, 10_000]] }),
         bluefinOptions: async () => ({ status: "ready", min_tick: -443_636, max_tick: 443_636 }),
         template: null,
         wallets: async (accountId) => (await accounts.wallets(accountId)).map((row) => row.address),
@@ -859,19 +857,19 @@ test("R3-42-AC-1/5: the draft answer lists the coins a sale can raise: normal qu
     const id = uuid(0xe1);
     // No price source at all: non-SUI quotes, nothing to convert at.
     const plain = await ok<CreateDraftResponse>(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft: named("Meridian") } }), testClient()), 201, "create-draft-response");
-    assert.deepEqual([plain.quotes, plain.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([plain.quotes, plain.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
     const priced = routesWith({ quotePrice: suiPrice });
     // A source but no SUI row: still non-SUI quotes.
     const none = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([none.quotes, none.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([none.quotes, none.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
     await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, 3.42, $2, 'pyth')", [CREATE_SUI_QUOTE_TYPE, SUI_AS_OF]);
     const read = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual(read.quotes, [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE]);
+    assert.deepEqual(read.quotes, [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")]);
     assert.deepEqual(read.sui_price, { usd_price: "3.42", as_of_ms: SUI_AS_OF });
     // A read that fails answers non-SUI quotes, never a guessed rate.
     const failing = routesWith({ quotePrice: () => readSuiQuotePrice({ read: async () => { throw new Error("replica down"); } }) });
     const down = await ok<CreateDraftResponse>(await failing.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([down.quotes, down.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([down.quotes, down.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
   }));
 
 test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figures, never converted again", { skip }, () =>
@@ -896,9 +894,9 @@ test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figu
 
 for (const { quoteType, symbol, decimals } of [
   { quoteType: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
-  { quoteType: CREATE_USDSUI_QUOTE_TYPE, symbol: "USDsui", decimals: 6 },
-  { quoteType: CREATE_WAL_QUOTE_TYPE, symbol: "WAL", decimals: 9 },
-  ...CATALOG_QUOTE_COINS.map(({ coinType, symbol, decimals }) => ({ quoteType: coinType, symbol, decimals })),
+  { quoteType: raiseType("USDsui"), symbol: "USDsui", decimals: 6 },
+  { quoteType: raiseType("WAL"), symbol: "WAL", decimals: 9 },
+  ...createQuotes().filter(({ quote_type }) => catalogQuoteTypes().includes(quote_type)).map(({ quote_type, symbol, decimals }) => ({ quoteType: quote_type, symbol, decimals })),
 ]) {
 test(`publishing a ${symbol} draft requires policy approval and uses its quote and decimals`, { skip }, () =>
   withDatabase(async ({ routesWith }) => {

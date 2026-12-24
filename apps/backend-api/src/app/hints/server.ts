@@ -1,5 +1,6 @@
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import { HomeLaneFeed } from "@blast/server/modules/launchpad-market/home-lanes.ts";
 import { committedDisplayPrices } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
@@ -13,7 +14,11 @@ import type { hintsConfig } from "./config.ts";
 
 const LIVE_SOCKET_LOG_MS = 60_000;
 
-export const HINTS_READINESS_DEPENDENCIES = Object.freeze(["quota-redis", "private-replay-redis"]);
+export const HINTS_READINESS_DEPENDENCIES = Object.freeze([
+  "quota-redis",
+  "private-replay-redis",
+  "coin-list",
+]);
 
 type OwnedRedis = RedisCommands & Readonly<{ close(): void }>;
 
@@ -38,7 +43,7 @@ export function createHintsServer(
     async ready() {
       // This probe says nothing about SQL or the reader's live hint handshake.
       await Promise.all([redis.execute(["PING"]), privateReplayRedis.execute(["PING"])]);
-      return true;
+      return installedCoinCatalog() !== null;
     },
   };
   // The direct browser socket exists only on a configured live host.

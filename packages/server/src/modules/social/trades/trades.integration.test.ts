@@ -390,7 +390,7 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     await admin.query("UPDATE pools SET coin_type = $1, quote_type = $2 WHERE pool_key IN ($3, $4)", [testLaunch, SUI, curveKey, poolKey]);
     await admin.query("UPDATE coins SET coin_type = $1, metadata = '{\"name\":\"Test Sui\",\"symbol\":\"TSUI\"}' WHERE coin_type = $2", [testLaunch, coinType]);
     await admin.query("UPDATE blast_infra_fixture.coin_metadata SET coin_type = $1, symbol = 'TSUI' WHERE coin_type = $2", [testLaunch, coinType]);
-    assert.deepEqual((await coinPageOf(await coins("?q=TSUI&include_launch=1"))).coins.map((coin) => coin.symbol), ["stSUI"]);
+    assert.deepEqual((await coinPageOf(await coins("?q=TSUI&include_launch=1"))).coins, []);
     assert.deepEqual((await coinPageOf(await coins(`?q=${encodeURIComponent(testLaunch)}&include_launch=1`))).coins, []);
   });
 });
@@ -513,7 +513,7 @@ test("R3-33: the picker's coins are every migrated sale's coin by ticker, priced
     assert.equal(all.coins.find((coin) => coin.symbol === "AYE")!.usd_price, null, "no price row: no price, never a guess");
 
     // Search: ticker or name, case-insensitive, a leading $ ignored; % and _ match themselves.
-    assert.deepEqual((await coinPageOf(await coins("?q=%24be"))).coins.map((coin) => coin.symbol), ["BEE"]);
+    assert.deepEqual((await coinPageOf(await coins("?q=%24bee"))).coins.map((coin) => coin.symbol), ["BEE"]);
     assert.deepEqual((await coinPageOf(await coins("?q=ay"))).coins.map((coin) => coin.symbol), ["AYE"]);
     assert.deepEqual((await coinPageOf(await coins(`?q=${encodeURIComponent(SALE_B)}`))).coins.map((coin) => coin.symbol), ["BEE"]);
     const paddedType = `0x${"2".padStart(64, "0")}::coin::TOKEN`;

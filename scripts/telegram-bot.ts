@@ -18,7 +18,9 @@ import { startSettlement } from "@blast/server/modules/social/telegram/trades/se
 import { createReceipts } from "@blast/server/modules/social/telegram/trades/receipts.ts";
 import { withScanner } from "@blast/server/modules/social/telegram/scanner/index.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
+import { createListedCoins, startListedCoins } from "@blast/core/modules/social/coins/listed-coins.ts";
 import { createTelegramBalanceReader } from "@blast/server/modules/social/telegram/balance.ts";
 import {
   createTelegramHandler,
@@ -53,6 +55,12 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
   const bot = telegramTransport(token, signal);
   await bot.check(config);
   const pool = primaryPool();
+  // Private messages do not wait for the list; a quote answers once it is here.
+  const coins = startListedCoins(
+    createListedCoins({
+      database: () => autocommitReader(pool, "social", { label: "telegram.listed_coins" }),
+    }),
+  );
   try {
     const store = createTelegramStore(pool, config.clientId, agent);
     const balance = createTelegramBalanceReader(baseUrl);
@@ -156,6 +164,7 @@ export async function runTelegram(signal: AbortSignal, agent = createAgentClient
       await Promise.all([stopSignals(), revocations, stopSettlement?.()]);
     }
   } finally {
+    coins.stop();
     await pool.end();
   }
 }
