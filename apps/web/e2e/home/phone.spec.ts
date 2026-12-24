@@ -31,6 +31,16 @@ async function laneBecomes(page: Page, name: string) {
   await lanePill(page).locator(`[role="radio"][aria-checked="true"][aria-label="${name}"]`).waitFor({ timeout: 5_000 });
 }
 
+/** A short lane's pager ends just above the lane pill, and gives the page nothing to scroll. */
+async function assertFillsScreen(page: Page, what: string) {
+  const [gap, scroll] = await page.evaluate(() => [
+    document.querySelector("[data-phone-home] .m-sub")!.getBoundingClientRect().top - document.querySelector(".ln-pg")!.getBoundingClientRect().bottom,
+    document.documentElement.scrollHeight - window.innerHeight,
+  ]);
+  assert.ok(gap! >= 0 && gap! <= 48, `${what}: the pager ends ${gap}px above the pill`);
+  assert.ok(scroll! <= 0, `${what}: the page scrolls ${scroll}px`);
+}
+
 /** The Home read's window: the read leaves out its default, 24 hours. */
 const windowOf = (query: URLSearchParams | undefined) => query && (query.get("window") ?? "24h");
 
@@ -282,10 +292,42 @@ test("phone: only the selected launch stage sets the scroll height in list and g
     await row("FJORD").waitFor();
     const short = await pager.getByRole("tabpanel", { name: "Graduated" }).evaluate((el) => el.clientHeight);
     assert.ok(short > 0 && short < tall, `${view} has a shorter Graduated stage`);
-    assert.equal(await pager.evaluate((el) => el.clientHeight), short, `${view} ends at Graduated's last row`);
+    await assertFillsScreen(page, `${view} with one coin`);
     await lane(page, "New").tap();
     await laneBecomes(page, "New");
     assert.equal(await pager.evaluate((el) => el.clientHeight), tall, `${view} restores the full New stage`);
+  }
+});
+
+test("phone: a swipe in the empty space under a short lane changes the lane; a drag down there does not", async (t) => {
+  const prefs = { phone: { graduated: { rows: { mcMin: "150000" } }, graduating: { rows: { mcMin: "999000000" } } } };
+  const { page, row } = await openHome(t, { frame: "phone", cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify(prefs)) } });
+  await row("MOON").waitFor();
+  /** The middle of what is left of the pager under its last row. */
+  const empty = async () => {
+    const pager = (await page.locator(".ln-pg").boundingBox())!;
+    const last = await page.locator(".ln-pg > :not([inert]) :is([data-list-row], [data-empty-state])").last().boundingBox();
+    const top = last!.y + last!.height;
+    assert.ok(pager.y + pager.height - top > 100, "there is room under the lane to swipe in");
+    return { x: pager.x + pager.width / 2, y: (top + pager.y + pager.height) / 2 };
+  };
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await lane(page, "Graduated").tap();
+    await laneBecomes(page, "Graduated");
+    await row("FJORD").waitFor();
+    await assertFillsScreen(page, `one coin at ${width}px`);
+    const one = await empty();
+    await swipe(page, one.x, one.y, 0, -80);
+    await page.waitForTimeout(400);
+    assert.equal(await checkedLane(page), "Graduated", "a drag up or down keeps the lane");
+    await swipe(page, one.x, one.y, width * 0.7, 0);
+    await laneBecomes(page, "Bonding");
+    await page.getByText("No coins fit these filters").waitFor();
+    await assertFillsScreen(page, `no coin at ${width}px`);
+    const none = await empty();
+    await swipe(page, none.x, none.y, width * 0.7, 0);
+    await laneBecomes(page, "New");
   }
 });
 
