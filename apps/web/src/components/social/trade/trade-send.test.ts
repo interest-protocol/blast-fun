@@ -292,9 +292,11 @@ test("a trade whose person signed out or changed wallet while it waited is neith
   const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
   let here = true;
   const said: string[] = [];
+  const told = Promise.withResolvers<void>();
+  const onTurn = (now: string) => { said.push(now); told.resolve(); };
   const quote = { ...buyQuote("blast"), expires_at_ms: Date.now() + 500 };
-  const waiting = sendTrade(h.deps, { quote, requote: async () => assert.fail("nor priced"), canSubmit: () => here, onTurn: (now) => said.push(now), coins: COINS_BUY });
-  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  const waiting = sendTrade(h.deps, { quote, requote: async () => assert.fail("nor priced"), canSubmit: () => here, onTurn, coins: COINS_BUY });
+  await told.promise;
   here = false;
   landed.resolve();
   await before;

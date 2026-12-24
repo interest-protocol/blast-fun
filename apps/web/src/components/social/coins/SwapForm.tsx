@@ -126,9 +126,10 @@ function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: Wa
   return swapQuoteRequest(inCoin, outCoin, atoms);
 }
 
-/** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet, a calm status. */
 /** Ends of a trade after which the same amount may be pressed again: not enough coin, a wallet that declined or could not sign, or a wait in line that was given up. */
 const NOTHING_SENT: ReadonlySet<string | null> = new Set(["insufficient_balance", "rejected", "sign_failed", "not_sent"]);
+
+/** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet, a calm status. */
 type Failure = Readonly<{ key: string | null; message: string; retry?: boolean; cancelled?: boolean }>;
 function useSheetSwapFunding({ trading, inCoin, outCoin, atoms, enabled, locked, waiting, surface }: Readonly<{
   trading: CoinSheetTrading;
