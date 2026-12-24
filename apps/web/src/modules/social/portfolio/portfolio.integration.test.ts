@@ -1070,7 +1070,8 @@ test("selecting a linked wallet isolates its closed trade from the account total
     await seedChainRead(admin, { activity: [...roundTrip(W.kai, "145"), ...roundTrip(KAI_SECOND_WALLET, "90")] });
     await seedTradeReceipts(admin);
     for (const [wallet, expected] of [[W.kai, "45.00"], [KAI_SECOND_WALLET, "-10.00"], [undefined, "35.00"]] as const) {
-      const result = await getPnl({ authorization: KAI }, wallet ? "?wallet=" + wallet : "");
+      const only = wallet ? "&wallet=" + wallet : "";
+      const result = await getPnl({ authorization: KAI }, only.replace("&", "?"));
       assert.equal(result.status, 200);
       const body = await result.json();
       assert.equal(body.wallet, wallet);
@@ -1078,7 +1079,7 @@ test("selecting a linked wallet isolates its closed trade from the account total
       assert.equal(body.totals.total_usd, expected);
       assert.equal(body.assets[0].tracked_balance, "0");
       // The card's replay counts the same wallets.
-      const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + (wallet ? "&wallet=" + wallet : "");
+      const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + only;
       const owners = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
       const { points, trades } = owners;
       if (!wallet) assert.deepEqual(await (await publicPnl("kai", "?" + replay)).json(), owners, "a visitor's card plays what the owner's does");
