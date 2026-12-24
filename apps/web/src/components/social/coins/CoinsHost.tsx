@@ -36,7 +36,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
+import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -49,10 +49,6 @@ export const DEPOSIT_POLL_MS = 5_000;
 export const DEPOSIT_POLL_LIMIT_MS = 10 * 60_000;
 
 const mainnet = () => new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-
-function newRequestId(): string {
-  return crypto.randomUUID();
-}
 
 /** The words for a wallet the sheet cannot sign with (OA-13). */
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
@@ -202,7 +198,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const walletDraftSurface = useCoinActionHandoff(initial, viewer, open, show);
   const read = walletReadFor(walletRead, accountId);
   /** The withdrawal in flight per request: its id and digest survive a retry of the same ask. */
-  const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
+  const attempt = useRef<WithdrawAttempt | null>(null);
   const getAccessToken = viewer.getAccessToken;
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
 
@@ -318,11 +314,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return false;
     }
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
-    if (attempt.current?.key !== key) {
-      const receipt = readWithdrawReceipt(key);
-      attempt.current = { key, requestId: receipt?.requestId ?? newRequestId(), digest: receipt?.digest ?? null };
-    }
-    const current = attempt.current;
+    const current = withdrawAttempt(key, attempt.current);
+    attempt.current = current;
     const rememberDigest = (digest: string) => {
       current.digest = digest;
       saveWithdrawReceipt(key, { requestId: current.requestId, digest });
