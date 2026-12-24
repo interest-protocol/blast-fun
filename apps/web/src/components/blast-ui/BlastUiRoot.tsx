@@ -9,8 +9,12 @@ import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 
 import "./blast-ui.css";
+import "./kit/kit.css";
+import "./cursor-images.gen.css";
 import "./cursors.css";
-import { CursorMount } from "./CursorMount";
+import "./coin-motion.css";
+import { CursorGlow } from "./CursorGlow.tsx";
+import { defaultTheme } from "./default-theme.ts";
 import { bricolage, geist, geistMono } from "./fonts";
 import { ShellPrefsBoot } from "./ShellPrefsBoot";
 
@@ -31,25 +35,14 @@ export function BlastUiRoot({
     <div
       className={clsx(geist.variable, geistMono.variable, bricolage.variable)}
       data-blast-ui=""
+      {...defaultTheme}
       suppressHydrationWarning
     >
       <ShellPrefsBoot nonce={nonce} />
-      <CursorMount />
-      <link
-        as="image"
-        href="/blast-ui/cursors/arrow.svg"
-        media="(hover: hover) and (pointer: fine) and (forced-colors: none)"
-        rel="preload"
-      />
-      <link
-        as="image"
-        href="/blast-ui/cursors/arrow-dark.svg"
-        media="(hover: hover) and (pointer: fine) and (forced-colors: none)"
-        rel="preload"
-      />
       <LibraryProviders nonce={nonce}>
         <QueryProvider>{children}</QueryProvider>
       </LibraryProviders>
+      <CursorGlow />
     </div>
   );
 }

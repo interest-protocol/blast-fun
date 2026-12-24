@@ -1,10 +1,40 @@
-.control {
+[data-blast-ui] .control.control {
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow-wrap: anywhere;
-  text-align: start;
+  /* The address is a detail of the line it sits in; that line may say otherwise. */
+  color: var(--address-ink, var(--muted));
 }
+
+.preview { display: var(--address-preview, inline); }
+.addressStart { display: var(--address-start-display, inline); }
 
 .value {
   font: inherit;
+}
+
+/*
+ * `inline`: an address that reads as part of a sentence or a field's sub-line: the text around it sets
+ * its face, and its fill shows on hover only. The row it sits in may set how far that fill reaches past
+ * the text (`--address-inset`) and past the slot (`--address-outset`).
+ */
+[data-blast-ui] .control.inline {
+  --px: var(--address-inset, var(--row-inset));
+  gap: 0.25rem;
+  font: inherit;
+  margin-inline: var(--address-outset, -.25rem);
+  /* The negative margins widen the box past its slot, so the cap grows by them too: capped at 100% the box
+     came out .5rem short of its own content and every name lost its last letters ("@s…" for "@suix"). */
+  max-inline-size: calc(100% + .5rem);
+}
+
+[data-blast-ui] .control.inline.title { color: var(--ink); }
+/* A title is the short form already: it never trades its last digits for an ellipsis. */
+.control.inline.title > span:last-of-type > span { overflow: visible; }
+.control.inline > span:last-of-type { min-inline-size: 0; }
+.control.inline > span:last-of-type > span { overflow: hidden; text-overflow: ellipsis; }
+/* Inside the line, so a clipped row never cuts the ring. */
+[data-blast-ui] .control.inline:focus-visible { outline-offset: -.125rem; }
+@media (pointer: coarse), (max-width: 760px) {
+  /* A finger gets a real 44px box: a hit area out of flow would cover the buttons above and below the line. */
+  [data-blast-ui] .control.control.inline { --h: 2.75rem; }
 }

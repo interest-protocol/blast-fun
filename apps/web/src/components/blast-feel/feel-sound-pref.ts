@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 
@@ -10,7 +10,7 @@ import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
  * Kept under the gate's own key, `blast.sound`, as JSON, so a device that used
  * the prototype carries its choice over. Every surface reads this flag.
  *
- *  - with no choice stored, phones start muted and desktops start with sound;
+ *  - with no choice stored, every device starts muted;
  *  - an explicit choice made in the shared header is stored here at once.
  *    The default never replaces a stored `true` or `false`;
  *  - a signed-in account keeps the choice on the server
@@ -40,7 +40,7 @@ export const FEEL_SOUND_KEY = "blast.sound";
  */
 export const FEEL_SOUND_PENDING_KEY = "blast.soundPending";
 
-export const FEEL_SOUND_DEFAULT = true;
+export const FEEL_SOUND_DEFAULT = false;
 const TOUCH_AUDIO_QUERY = "(pointer: coarse)";
 
 /** Follow the primary input so rotating a phone doesn't change its sound policy. */
@@ -78,7 +78,7 @@ export function readSoundChoice(storage: FeelPrefStorage | null): boolean | null
 
 /** The stored choice, or the default when there is none. */
 export function readSoundEnabled(storage: FeelPrefStorage | null): boolean {
-  return readSoundChoice(storage) ?? !touchAudioDevice();
+  return readSoundChoice(storage) ?? FEEL_SOUND_DEFAULT;
 }
 
 /** Remembers the choice. False when storage refused it; the page keeps it in memory. */
@@ -96,8 +96,10 @@ export function writeSoundEnabled(storage: FeelPrefStorage | null, enabled: bool
 const choice = deviceStore<boolean | null>(() => readSoundChoice(storage()));
 /** The pending mark, for a page whose storage refuses it. */
 let pendingInMemory = false;
-/** Counts the reader's own changes on this device, so a late account read never undoes one. */
+/** Counts the reader's own changes on this device and every account save that answered, so a late account read never undoes one. */
 let localChanges = 0;
+/** Account sound saves queued or in flight: until they answer, an account read may hold the old value. */
+let savesInFlight = 0;
 
 function storage(): Storage | null {
   try {
@@ -112,7 +114,7 @@ function choiceNow(): boolean | null {
 }
 
 function snapshot(): boolean {
-  return choiceNow() ?? !touchAudioDevice();
+  return choiceNow() ?? FEEL_SOUND_DEFAULT;
 }
 
 function pendingNow(): boolean {
@@ -138,11 +140,9 @@ export function subscribeSoundEnabled(listener: () => void): () => void {
     choice.set(readSoundChoice(storage()));
   };
   const target = typeof window === "undefined" ? null : window;
-  const stopLayout = subscribeTouchAudio(listener);
   target?.addEventListener("storage", onStorage);
   return () => {
     off();
-    stopLayout();
     target?.removeEventListener("storage", onStorage);
   };
 }
@@ -188,8 +188,9 @@ export function soundChangeMark(): number {
  * A signed-in account's answer (`sound` from `GET /api/social/me/settings`),
  * read since `mark`:
  *
- *  - the reader changed the flag here since `mark`: nothing (their newer
- *    choice wins, and is on its way to the account);
+ *  - the reader changed the flag here since `mark`, or a sound save is still
+ *    on its way to the account or answered since: nothing (the newer choice
+ *    wins);
  *  - the account has a choice: it becomes this device's, and nothing is
  *    pending any more;
  *  - the account has none (null): this device keeps its own choice or the default.
@@ -199,7 +200,7 @@ export function soundChangeMark(): number {
  * or null when there is nothing to save.
  */
 export function adoptAccountSound(account: boolean | null, mark: number): boolean | null {
-  if (localChanges !== mark) return null;
+  if (localChanges !== mark || savesInFlight > 0) return null;
   if (account !== null) {
     apply(account);
     setPending(false);
@@ -209,6 +210,11 @@ export function adoptAccountSound(account: boolean | null, mark: number): boolea
   return own !== null && pendingNow() ? own : null;
 }
 
+/** This device has a sound choice no account has saved yet. */
+export function soundSavePending(): boolean {
+  return choiceNow() !== null && pendingNow();
+}
+
 /**
  * An account now keeps `enabled` (a save answered). Clears the pending mark
  * when that is still this device's choice, so it is never handed to another
@@ -216,6 +222,23 @@ export function adoptAccountSound(account: boolean | null, mark: number): boolea
  */
 export function markSoundSaved(enabled: boolean): void {
   if (choiceNow() === enabled) setPending(false);
+}
+
+/**
+ * A sound save is on its way to the account. Call the returned function once
+ * it answers, kept or not: until then no account read is adopted, and an
+ * account read started before it answered may hold the old value, so it
+ * never replaces this device's choice.
+ */
+export function startSoundSave(): () => void {
+  savesInFlight += 1;
+  let open = true;
+  return () => {
+    if (!open) return;
+    open = false;
+    savesInFlight -= 1;
+    localChanges += 1;
+  };
 }
 
 /** Test seam: forgets the cached value so the next read goes back to storage. */
@@ -229,15 +252,5 @@ export function soundEnabledNow(): boolean {
   return snapshot();
 }
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-/**
- * Whether the layer may animate at all, read at the moment of the gesture.
- * Under reduced motion the answer is no, and the layer then adds **no
- * animation**: no ball is created, no keyframes run, the charge glow gets no
- * transition. Not a shorter animation — none (FEEL-LAYER.md §6.2).
- */
-export function motionAllowed(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return !window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
+/** Turns trades and alerts on or off. The signed-in shell replaces it with one that keeps the choice on the account. */
+export const SoundChoice = createContext<(enabled: boolean) => void>(setSoundEnabled);

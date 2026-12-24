@@ -1,5 +1,6 @@
-import Image from "next/image";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import Link from "next/link";
+import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { ReactNode } from "react";
 
@@ -30,108 +31,37 @@ export function LegalPage({
   children,
 }: LegalPageProps) {
   return (
-    <div className={styles.page}>
-      <a className={styles.skipLink} href="#legal-document">
-        Skip to document
-      </a>
-
-      <div className={styles.monitor}>
-        <div className={styles.screen}>
-          <div className={styles.scanlines} aria-hidden="true" />
-          <div className={styles.screenContent}>
-            <header className={styles.header}>
-              <div className={styles.transmissionBar} aria-hidden="true">
-                <span>ARCHIVE NODE 02</span>
-                <span>OPEN CHANNEL // PUBLIC RECORD</span>
-              </div>
-
-              <div className={styles.headerInner}>
-                <div
-                  className={styles.brand}
-                  role="group" aria-label="BLAST.FUN legal archive"
-                >
-                  <Image
-                    src="/blast-helmet.svg"
-                    alt=""
-                    width={44}
-                    height={30}
-                    priority
-                  />
-                  <span>
-                    BLAST.FUN <b>{"// LEGAL ARCHIVE"}</b>
-                  </span>
-                </div>
-                <nav aria-label="Legal archive">
-                  <Link
-                    href="/terms"
-                    aria-current={current === "terms" ? "page" : undefined}
-                  >
-                    Terms
-                  </Link>
-                  <Link
-                    href="/privacy"
-                    aria-current={current === "privacy" ? "page" : undefined}
-                  >
-                    Privacy
-                  </Link>
-                </nav>
-              </div>
-            </header>
-
-            <main className={styles.layout} id="legal-document" tabIndex={-1}>
-              <header className={styles.hero}>
-                <div className={styles.classification}>
-                  <span>PUBLIC CLEARANCE</span>
-                  <span aria-hidden="true">■</span>
-                </div>
-                <p className={styles.fileNumber}>
-                  FILE // {current === "terms" ? "TOU-001" : "PRV-001"}
-                </p>
-                <h1>{title}</h1>
-                <p className={styles.lede}>{description}</p>
-                <p className={styles.effective}>
-                  <span>LAST UPDATED</span>
-                  <DateStamp at={effectiveDate} plain />
-                </p>
-              </header>
-
-              <aside className={styles.toc} aria-label="Document index">
-                <details open>
-                  <summary>INDEX // {sections.length} SECTIONS</summary>
-                  <ol>
-                    {sections.map((section) => (
-                      <li key={section.id}>
-                        <a href={`#${section.id}`}>{section.label}</a>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              </aside>
-
-              <article className={styles.document} aria-label={title}>
-                {notice ? (
-                  <div className={styles.notice} role="note">
-                    {notice}
-                  </div>
-                ) : null}
-                {children}
-              </article>
-            </main>
-
-            <footer className={styles.footer}>
-              <p>
-                <span aria-hidden="true">●</span> END OF PUBLIC TRANSMISSION
-              </p>
-              <nav aria-label="Legal archive footer">
-                <a href="mailto:hello@blast.fun">Contact us</a>
-                <Link href="/software-notices.txt" prefetch={false}>
-                  Software notices
-                </Link>
-              </nav>
-            </footer>
-          </div>
+    <>
+      <a className={styles.skipLink} href="#legal-document">Skip to document</a>
+      <main className={styles.layout} id="legal-document" tabIndex={-1}>
+        <PageHeader
+          title={title}
+          sub={<>Updated <DateStamp at={effectiveDate} plain /></>}
+          actions={<nav className={styles.nav} aria-label="Legal documents">
+            <Link href="/terms" aria-current={current === "terms" ? "page" : undefined}>Terms</Link>
+            <Link href="/privacy" aria-current={current === "privacy" ? "page" : undefined}>Privacy</Link>
+          </nav>}
+        />
+        <p className={styles.lede}>{description}</p>
+        <div className={styles.columns}>
+          <aside className={styles.toc} aria-label="Document index">
+            <details>
+              <DisclosureSummary className={styles.tocToggle}>Contents</DisclosureSummary>
+              <ol>
+                {sections.map(({ id, label }) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}
+              </ol>
+            </details>
+          </aside>
+          <article className={styles.document} aria-label={title}>
+            {notice && <div className={styles.notice} role="note">{notice}</div>}
+            {children}
+          </article>
         </div>
-      </div>
-    </div>
+      </main>
+      <footer className={styles.footer}>
+        <a href="mailto:hello@blast.fun">Contact us</a>
+        <Link href="/software-notices.txt" prefetch={false}>Software notices</Link>
+      </footer>
+    </>
   );
 }

@@ -4,9 +4,9 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, intervalOffReason, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
 
-import { ContextRetry } from "./chart-context-read.ts";
+import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
@@ -107,6 +107,16 @@ const VENUE_PAGE = migrated([candle(T0 + 240_000, "5", "6")], VENUE_KEY);
 const answered = (data: PoolCandlePage) => ({ state: "available" as const, data, provenance: PROVENANCE });
 const down = (reason: string) => ({ state: "unavailable" as const, reason, provenance: { ...PROVENANCE, reason } });
 
+test("an expired close still fits the launch and venue together without triggering a finer read", () => {
+  const curve = answered(CURVE_PAGE);
+  const venue = answered(VENUE_PAGE);
+  const history = openingHistory([curve, venue]);
+  assert.ok(history?.fresh && history.times.length === 3);
+  assert.deepEqual(openingHistory([curve, { ...venue, state: "stale", reason: "expired-snapshot" }]),
+    { times: history.times, fresh: false });
+  assert.equal(openingHistory([curve, down("missing")]), null);
+});
+
 test("an outage keeps each source's last answer Stale with its own provenance, and never another range's", () => {
   const first: MigratedChart = { curve: answered(CURVE_PAGE), venue: answered(VENUE_PAGE), migration: MIGRATION };
   const shown = afterChartRead(initialChart("1m|all"), "1m|all", first, MIGRATION);
@@ -157,14 +167,18 @@ test("the marker is the committed migration; a page about another migration is n
   assert.equal(learned.venue, null);
 });
 
-test("default history keeps recent structure on old, unknown and young coins", () => {
-  const hour = 3_600_000;
+test("the initial read covers the launch without paging through a busy coin", () => {
+  const day = 86_400_000;
   assert.equal(allChartInterval(undefined, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 90 * 24 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour + 1, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour + 1, NOW), "1m");
+  assert.equal(allChartInterval(NOW - 90 * day, NOW), "4h");
+  assert.equal(allChartInterval(NOW - 22 * day, NOW), "1h");
+  assert.equal(allChartInterval(NOW - 8 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 60), "1m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 61), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW, 0), "15m");
+  assert.equal(allChartInterval(NOW - 10 * day, NOW, 38), "1h");
+  assert.equal(allChartInterval(NOW - day, NOW), "5m");
   assert.equal(allChartInterval(NOW + 1000, NOW), "1m");
 });
 
@@ -174,6 +188,12 @@ test("each range offers only intervals that draw at least 12 candles and fit one
   assert.deepEqual(rangeIntervals("7d"), ["15m", "1h", "4h"]);
   assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "1d"]);
   assert.deepEqual(rangeIntervals("live"), ["1s"]);
+  // A greyed interval says which way the range must go for it.
+  assert.equal(intervalOffReason("6h", "1h"), "needs a longer range");
+  assert.equal(intervalOffReason("7d", "1m"), "needs a shorter range");
+  assert.equal(intervalOffReason("1h", "1s"), null);
+  assert.equal(intervalOffReason("6h", "5m"), null);
+  assert.equal(intervalOffReason("all", "1w"), null);
   // A one-day candle on a one-hour range is a single bar: the link snaps to the range's own interval.
   assert.deepEqual(fitControls({ range: "1h", interval: "1d" }), { range: "1h", interval: "1m" });
   assert.deepEqual(parseChartControls({ range: "24h", interval: "1w" }).range, "24h");
@@ -261,4 +281,24 @@ test("missing and unavailable sources do not masquerade as retryable cache lag",
   const shown = checkpointSnapshot(100).pools[0]![1].section;
   assert.equal(retry.defer(checkpointSnapshot(99).pools, new Map(), NOW), false);
   assert.equal(retry.defer([[CURVE_KEY, { section: down("offline"), page: null }]], new Map([[CURVE_KEY, shown]]), NOW), false);
+});
+
+test("the first venue swaps retain the curve through a disconnect and release it after recovery", () => {
+  const key = "1m|1h";
+  const first = { curve: answered(CURVE_PAGE), venue: answered(VENUE_PAGE), migration: MIGRATION };
+  const swapped = afterChartRead(initialChart(key, true, MIGRATION), key, first, MIGRATION);
+  assert.equal(sparseVenue(swapped.venue), true);
+  const offline = afterChartRead(swapped, key, { ...first, venue: down("not_ready") }, MIGRATION);
+  assert.equal(sparseVenue(offline.venue), true);
+  const recovered = afterChartRead(offline, key, { ...first, venue: answered({
+    ...VENUE_PAGE, candles: [...VENUE_PAGE.candles, candle(T0 + 300_000, "6", "7"), candle(T0 + 360_000, "7", "8")],
+  }) }, MIGRATION);
+  assert.equal(sparseVenue(recovered.venue), false);
+});
+
+test("a full-history pool opens on All even after another chart used 1D, but honors direct links", () => {
+  const initial = { interval: "4h", range: "all" } as const;
+  const saved = "interval=15m&range=24h";
+  assert.deepEqual(preferredChartControls(saved, "", initial, false), initial);
+  assert.deepEqual(preferredChartControls(saved, "?interval=15m&range=24h", initial, false), { interval: "15m", range: "24h" });
 });

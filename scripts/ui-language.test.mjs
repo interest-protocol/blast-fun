@@ -12,11 +12,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // What the ledger holds today, and why each kind is allowed to stay:
 //   - the privacy and terms pages, which name third-party indexers as infrastructure;
-//   - thrown invariants in the chart and stream models, which a trader never sees;
-//   - vesting checkpoints, which are a product concept and the user's own word.
+//   - thrown invariants in the chart and stream models, which a trader never sees.
 // It only shrinks, and CEILING is what makes that true rather than merely stated: without
 // a cap, an entry silenced a new violation exactly as easily as it recorded an old one.
-const CEILING = 14;
+const CEILING = 11;
 
 /** The rule as `npm run lint` runs it, on one snippet or file. */
 function lint(code, filename = 'apps/web/src/components/Probe.tsx', options = []) {

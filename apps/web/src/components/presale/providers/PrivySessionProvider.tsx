@@ -6,11 +6,12 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { browserPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import {
   PrivySessionContext,
+  PrivySourceWalletsContext,
   privySessionValue,
   type PrivyLoginListener,
 } from "#web/components/auth/privy-session.ts";
 import type { PrivySessionRuntimeProps } from "./PrivySessionRuntime.tsx";
-import { PrivyStart } from "./privy-start.ts";
+import { PrivySourceWalletsStore, PrivyStart } from "./privy-start.ts";
 
 /** Marks the start failed: the SDK's code did not load, so the page stays signed out. */
 function RuntimeUnavailable({ start }: Pick<PrivySessionRuntimeProps, "start">) {
@@ -26,7 +27,7 @@ type RuntimeComponent = ComponentType<PrivySessionRuntimeProps>;
 let latestRuntime: RuntimeComponent = runtimeLoader();
 function runtimeLoader(): RuntimeComponent {
   const runtime = dynamic<PrivySessionRuntimeProps>(
-    () => import("./PrivySessionRuntime.tsx").catch(() => {
+    () => import("#web/components/presale/providers/PrivySessionRuntime.tsx").catch(() => {
       if (latestRuntime === runtime) latestRuntime = runtimeLoader();
       return RuntimeUnavailable;
     }),
@@ -59,7 +60,9 @@ export function usePrivySessionMounted(): boolean {
  * Privy's hooks need its provider above them, and `next/dynamic` cannot keep
  * the page mounted while that provider loads above it; swapping it in would
  * remount the whole shell. So the provider renders beside the page and
- * publishes its session through `PrivySessionContext` (`usePrivySession`).
+ * publishes its session through `PrivySessionContext` (`usePrivySession`)
+ * and the connected source wallets through `PrivySourceWalletsContext`
+ * (`usePrivySourceWallets`). Page code never calls Privy's hooks.
  * Delete this wrapper when Privy's provider can mount late without
  * remounting its children (or Privy ships a hook-free session client): mount
  * `PrivyProvider` lazily around the shell, sign in from a signed-out page and
@@ -67,10 +70,11 @@ export function usePrivySessionMounted(): boolean {
  */
 export function PrivySessionProvider({
   appId,
+  bridgeEnabled = false,
   nonce,
   sessionCookie = false,
   children,
-}: Readonly<{ appId: string; nonce: string | null; sessionCookie?: boolean; children: ReactNode }>) {
+}: Readonly<{ appId: string; bridgeEnabled?: boolean; nonce: string | null; sessionCookie?: boolean; children: ReactNode }>) {
   // Privy's own storage is read once the page is the browser's; until then a session may exist.
   const hydrated = useHydrated();
   const stored = useMemo(() => hydrated && browserPrivySession(), [hydrated]);
@@ -79,6 +83,7 @@ export function PrivySessionProvider({
   const [Runtime, setRuntimeComponent] = useState<{ component: RuntimeComponent }>(() => ({ component: latestRuntime }));
   const [listeners] = useState(() => new Set<PrivyLoginListener>());
   const [start] = useState(() => new PrivyStart());
+  const [wallets] = useState(() => new PrivySourceWalletsStore());
   const { runtime, failed, attempt } = useSyncExternalStore(start.subscribe, start.state, start.state);
   // A layout effect, so a Strict Mode remount reopens the start before any child's effect calls `load`.
   useLayoutEffect(() => start.mount(), [start]);
@@ -103,14 +108,16 @@ export function PrivySessionProvider({
   // Each retry mounts a fresh SDK (`attempt`), never the one that failed.
   const sdk = useMemo(
     () => active
-      ? <Runtime.component key={attempt} appId={appId} emit={emit} nonce={nonce} start={start} />
+      ? <Runtime.component key={attempt} appId={appId} bridgeEnabled={bridgeEnabled} emit={emit} nonce={nonce} start={start} wallets={wallets} />
       : null,
-    [Runtime, active, appId, attempt, emit, nonce, start],
+    [Runtime, active, appId, attempt, bridgeEnabled, emit, nonce, start, wallets],
   );
   return (
     <PrivySessionContext value={value}>
-      {children}
-      {sdk}
+      <PrivySourceWalletsContext value={wallets}>
+        {children}
+        {sdk}
+      </PrivySourceWalletsContext>
     </PrivySessionContext>
   );
 }

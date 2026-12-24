@@ -3,17 +3,17 @@ import { useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CreateForm } from "#web/components/social/create/CreateForm.tsx";
-import { QuotePicker } from "#web/components/social/create/QuotePicker.tsx";
+import { QuotePicker } from "#web/components/social/create/QuoteSheet.tsx";
 import { AllowlistReview } from "#web/components/social/create/AllowlistReview.tsx";
 import { useAllowlistUpload } from "#web/components/social/create/use-allowlist-upload.ts";
 import { createStore, issuesOf, useCreateState } from "#web/components/social/create/create-store.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { ShellActionsProvider } from "#web/components/blast-ui/shell-actions.tsx";
 import { filledSample } from "../../../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts";
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { AllowlistEntriesResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import "#web/components/blast-ui/blast-ui.css";
 import "./fixture.css";
-import { raiseType } from "../../../../raise-type.ts";
 
 // Browser-only fixtures. The actual route and database are verified by integration tests.
 const manifests = new Map<string, AllowlistEntriesResponse>();
@@ -45,8 +45,8 @@ const request: typeof fetch = async (input, init) => {
 };
 
 function reset() {
-  createStore.reset({ phase: "ready", ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
-    quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui")], suiPrice: { usd_price: "3.42", as_of_ms: Date.now() },
+  createStore.reset({ phase: "ready", presaleFeeMist: 10_000_000_000n, ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
+    quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, listedType("BUCK")], suiPrice: { usd_price: "3.42", as_of_ms: Date.now() },
     cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10000]] }, bluefinOptions: { status: "ready", min_tick: -443636, max_tick: 443636 } });
 }
 reset();

@@ -1,0 +1,35 @@
+.count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .25rem;
+  /* The icon and "9,999", the widest count before the short form. */
+  inline-size: 3rem;
+  min-block-size: 1rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* :where keeps this below the shared emphasis weight. */
+.count > :where(span[aria-hidden="true"]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.count:has(.change) {
+  inline-size: max-content;
+}
+
+.change {
+  flex: none;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change[data-direction="up"] { color: var(--up); }
+.change[data-direction="down"] { color: var(--down); }

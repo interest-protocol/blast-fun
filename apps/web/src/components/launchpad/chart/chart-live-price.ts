@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
+import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { deploymentMismatch, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
-import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
@@ -41,6 +41,22 @@ function subscribeOwnTrades(changed: () => void): () => void {
   return () => ownTradeListeners.delete(changed);
 }
 
+/** Calls `settled` after each of the viewer's own trades on `launchId`, wherever on the page it was made. Returns the unsubscribe. */
+export function onOwnTrade(launchId: string, settled: () => void): () => void {
+  let last = ownTrades.get(launchId);
+  return subscribeOwnTrades(() => {
+    const now = ownTrades.get(launchId);
+    if (now === last) return;
+    last = now;
+    settled();
+  });
+}
+
+/** The checkpoint of the viewer's latest trade on `launchId` in this tab. */
+export function useOwnTradeCheckpoint(launchId: string | null): number | null {
+  return useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
+}
+
 /** The launch whose pool `poolKey` prices, for `useChartPrice` calls below the one that names it. */
 export const ChartPriceLaunch = createContext<Readonly<{ poolKey: string | null; launchId: string }> | null>(null);
 
@@ -50,8 +66,8 @@ export const ChartPriceLaunch = createContext<Readonly<{ poolKey: string | null;
  * once its checkpoint includes that trade. A trade frame from that checkpoint may precede the
  * viewer's own transaction, but the stream delivers the rest of the checkpoint with it.
  */
-export function useChartPrice(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string, opening?: ChartPriceUpdate): ChartPriceUpdate | null {
-  const read = useChartPriceRead(poolKey, checkpoint, ownLaunch, opening);
+export function useChartPrice(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceUpdate | null {
+  const read = useChartPriceRead(poolKey, checkpoint, ownLaunch);
   return read?.price != null ? read : null;
 }
 
@@ -69,7 +85,7 @@ export function openingCurvePrice(page: CoinPage, tradedSince = false): ChartPri
 export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string, opening?: ChartPriceUpdate): ChartPriceRead | null {
   const launch = useContext(ChartPriceLaunch);
   const launchId = ownLaunch ?? (launch && launch.poolKey === poolKey ? launch.launchId : null);
-  const ownTrade = useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
+  const ownTrade = useOwnTradeCheckpoint(launchId);
   const subscribe = useCallback((changed: () => void) => poolKey
     ? subscribeChartPrice(poolKey, null, changed)
     : () => {}, [poolKey]);
@@ -87,13 +103,6 @@ function emptyRead(read: ChartPriceRead & Readonly<{ price: null }>, checkpoint:
   if ((read.provenance.checkpoint ?? -1) < (checkpoint ?? -1)) return null;
   if (ownTrade !== null || !opening) return read;
   return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}) };
-}
-
-/** Source progress expires independently of transport liveness or the age of the last swap. */
-export function chartPriceRemaining(provenance: Provenance, maxLagMs: number, now: number): number {
-  const { checkpoint, timestampMs, lagMs } = provenance;
-  if (checkpoint === null || timestampMs === null || lagMs === null) return 0;
-  return maxLagMs - Math.max(lagMs, now - timestampMs);
 }
 
 /** Shares the chart's accepted prices with the coin header, without another connection. */

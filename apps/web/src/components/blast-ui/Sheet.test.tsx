@@ -98,7 +98,11 @@ async function mount(t: TestContext, device: Readonly<{ phone?: boolean; reduce?
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector) as TestElement;
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]') as TestElement | null;
-const scrim = () => sheet()!.parentElement!;
+const layer = () => sheet()!.parentElement!;
+/** What dims the page: beside the sheet, never around it, so its fade leaves the glass a page to blur. */
+const scrim = () => layer().querySelector(".backdrop") as TestElement;
+/** The phone test page is 844px high and lays nothing out, so a sheet rests at its top. */
+const OFF_SCREEN = "translateY(884px)";
 const started = (element: TestElement) => motion.all.filter((animation) => animation.target === element);
 const latest = (element: TestElement) => started(element).at(-1)!;
 const timing = (animation: TestAnimation) => [animation.timing.duration, animation.timing.easing];
@@ -161,7 +165,7 @@ test("OA-28 M2: before hydration a sheet open on arrival is the dialog's static 
       <h2 id="t">Join Blast</h2>
     </Sheet>,
   );
-  assert.equal(html, '<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="t" aria-modal="true" class="sheet hasCta" open="" tabindex="-1"><h2 id="t">Join Blast</h2></dialog></div>');
+  assert.equal(html, '<div class="scrim" data-sheet-scrim=""><div class="k-scrim backdrop"></div><dialog aria-labelledby="t" aria-modal="true" class="k-glass-thick sheet hasCta" open="" tabindex="-1"><h2 id="t">Join Blast</h2></dialog></div>');
   assert.doesNotMatch(html, / style="/);
   assert.equal(
     renderToStaticMarkup(
@@ -179,15 +183,15 @@ test("OA-28 M2: in the browser it is base-ui's dialog, portalled into the Blast 
   const dialog = sheet()!;
   assert.equal(dialog.getAttribute("aria-labelledby"), "deposit-title");
   assert.equal(dialog.getAttribute("aria-modal"), "true");
-  assert.equal(scrim().getAttribute("data-sheet-scrim"), "");
-  assert.ok(scrim().parentElement!.hasAttribute("data-base-ui-portal"), "base-ui's portal");
+  assert.equal(layer().getAttribute("data-sheet-scrim"), "");
+  assert.ok(layer().parentElement!.hasAttribute("data-base-ui-portal"), "base-ui's portal");
   assert.ok($("[data-blast-ui]").contains(dialog), "inside the root, so the tokens and the theme apply");
   assert.equal($("main[data-page]").getAttribute("aria-hidden"), "true", "the page behind is hidden from assistive tech");
   assert.ok(document.activeElement === dialog, "focus moves in (no first action named: the sheet itself)");
   assert.equal(document.body.style.overflow, "hidden");
   await act(async () => $('[aria-label="Close"]').click());
   assert.equal(dialog.getAttribute("aria-modal"), null, "closing, it is no longer modal");
-  assert.equal(scrim().getAttribute("data-closing"), "");
+  assert.equal(layer().getAttribute("data-closing"), "");
   await settle();
   assert.equal(sheet(), null);
   assert.equal($("main[data-page]").getAttribute("aria-hidden"), null);
@@ -218,16 +222,29 @@ test("OA-31: on a phone it rises 200 ms from the bottom edge, and leaves from wh
   await mount(t, { phone: true });
   await open();
   const rise = latest(sheet()!);
-  assert.deepEqual(rise.keyframes, [{ transform: "translateY(100%)" }, { transform: "none" }]);
+  assert.deepEqual(rise.keyframes, [{ transform: OFF_SCREEN }, { transform: "none" }]);
   assert.deepEqual(timing(rise), [200, "cubic-bezier(.32,.72,0,1)"]);
   await settle();
   const dialog = sheet()!;
   dialog.style.transform = "translateY(37px)";
+  dialog.getBoundingClientRect = () => ({ top: 37 }) as DOMRect;
   scrim().style.opacity = "0.6";
   await act(async () => $('[aria-label="Close"]').click());
-  assert.deepEqual(latest(dialog).keyframes, [{ transform: "translateY(37px)" }, { transform: "translateY(100%)" }]);
+  assert.deepEqual(latest(dialog).keyframes, [{ transform: "translateY(37px)" }, { transform: OFF_SCREEN }]);
   assert.deepEqual(timing(latest(dialog)), [160, "cubic-bezier(.23,1,.32,1)"]);
   assert.deepEqual(latest(scrim()).keyframes, [{ opacity: 0.6 }, { opacity: 0 }], "the scrim fades from where it was");
+  await settle();
+});
+
+test("on a phone a sheet that rests in the middle, as Home's search does, leaves the screen too", async (t) => {
+  await mount(t, { phone: true });
+  await open();
+  await settle();
+  const dialog = sheet()!;
+  dialog.style.transform = "translateY(37px)";
+  dialog.getBoundingClientRect = () => ({ top: 237 }) as DOMRect;
+  await act(async () => $('[aria-label="Close"]').click());
+  assert.deepEqual(latest(dialog).keyframes.at(-1), { transform: "translateY(684px)" }, "844 less its resting top of 200, and its shadow");
   await settle();
 });
 
@@ -288,11 +305,12 @@ test("OA-31: pulled down past half on a phone, it asks to close and leaves from 
   await open();
   await settle();
   const dialog = sheet()!;
+  dialog.getBoundingClientRect = () => ({ top: 320 }) as DOMRect;
   // 40 px every 16 ms (2,500 px/s), to 320 px, lifted at once.
   await pull([20, ...Array.from({ length: 8 }, (_, index) => 60 + 40 * index)]);
   assert.equal(calls.requests.length, 1);
   const out = latest(dialog);
-  assert.deepEqual(out.keyframes, [{ transform: "translateY(320px)" }, { transform: "translateY(100%)" }]);
+  assert.deepEqual(out.keyframes, [{ transform: "translateY(320px)" }, { transform: OFF_SCREEN }]);
   // 3 × (844 − 320) / 2,500 px/s = 628.8 ms, capped at 360; the fling's ease.
   assert.deepEqual(timing(out), [360, "cubic-bezier(.25,.75,.5,1)"]);
   assert.equal(timing(latest(scrim()))[0], 360);
@@ -378,6 +396,43 @@ test("OA-28 M2: Escape is heard on the document: with focus fallen to <body> it 
   await settle();
 });
 
+
+test("Escape belongs to the portaled wallet picker before the sheet underneath", async (t) => {
+  const calls = await mount(t);
+  await open();
+  await settle();
+  const picker = document.createElement("div");
+  picker.id = "privy-dialog";
+  picker.setAttribute("aria-modal", "true");
+  document.body.appendChild(picker);
+  t.after(() => picker.remove());
+  const escape = testEvent("keydown", { key: "Escape" });
+  await act(async () => void picker.dispatchEvent(escape));
+  assert.equal(escape.defaultPrevented, false, "Privy's key handler remains able to dismiss the wallet picker");
+  assert.equal(calls.requests.length, 0, "closing the picker leaves the sheet open");
+
+  picker.remove();
+  await act(async () => void document.body.dispatchEvent(testEvent("keydown", { key: "Escape" })));
+  assert.equal(calls.requests.length, 1);
+  await settle();
+});
+
+test("Tab stays with a message that stands over the sheet, and comes back to the sheet from the page", async (t) => {
+  await mount(t);
+  await open();
+  await settle();
+  const message = document.createElement("div");
+  message.setAttribute("data-sonner-toast", "");
+  message.append(document.createElement("input"));
+  document.body.append(message);
+  t.after(() => message.remove());
+  const inMessage = testEvent("keydown", { key: "Tab" });
+  await act(async () => void message.firstElementChild!.dispatchEvent(inMessage));
+  assert.equal(inMessage.defaultPrevented, false, "the words and their button are one press apart");
+  const onPage = testEvent("keydown", { key: "Tab" });
+  await act(async () => void document.body.dispatchEvent(onPage));
+  assert.equal(onPage.defaultPrevented, true);
+});
 
 test("a closing phone sheet can be caught and pulled back; it stays modal after settling", async (t) => {
   const calls = await mount(t, { phone: true });

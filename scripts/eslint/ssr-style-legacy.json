@@ -1,0 +1,46 @@
+{
+  "apps/web/src/components/blast-ui/BlastMenu.tsx": {
+    "style": 1,
+    "why": "The popup is portaled and created in the browser, so React sets --menu-ox through the CSSOM (checked on dev.blast.fun under the real CSP). Base-ui's --transform-origin takes precedence anyway."
+  },
+  "apps/web/src/components/charts/PoolCandleChart.tsx": {
+    "dyn": 4,
+    "why": "Chart overlay labels placed from measured chart geometry, which only exists after mount."
+  },
+  "apps/web/src/components/charts/WalletChartMarkers.tsx": {
+    "dyn": 1,
+    "why": "Markers come from client chart state after mount."
+  },
+  "apps/web/src/components/charts/kline/KLineCoinChart.tsx": {
+    "dyn": 2,
+    "why": "ChartView loads it with dynamic(..., { ssr: false }) (ChartView.tsx), so it is never in server HTML."
+  },
+  "apps/web/src/components/charts/kline/PeopleBubbles.tsx": {
+    "dyn": 2,
+    "why": "Bubbles placed from measured chart geometry, after mount."
+  },
+  "apps/web/src/components/presale-pages/RaiseChartPlot.tsx": {
+    "dyn": 3,
+    "why": "Rendered inside ClientOnly (RaiseChart.tsx), never in server HTML."
+  },
+  "apps/web/src/components/presale-pages/SaleView.tsx": {
+    "dyn": 3,
+    "why": "Three dyn spreads sit under the sale page's mounted CspStyles."
+  },
+  "apps/web/src/components/presale-pages/bits.tsx": {
+    "dyn": 1,
+    "why": "Used only under CspStyles on the presale pages (SalePage, SaleAside)."
+  },
+  "apps/web/src/components/social/FeedList.tsx": {
+    "style": 2,
+    "why": "Virtuoso rows render only after hydration; the server writes a plain list."
+  },
+  "apps/web/src/components/social/post/PostCard.tsx": {
+    "style": 1,
+    "why": "held.style is set only while the user holds the button (use-feel-hold.ts)."
+  },
+  "apps/web/src/components/vesting/SchedulePlot.tsx": {
+    "dyn": 1,
+    "why": "The overlay starts empty and fills from onProject after mount; DetailChart also wraps it in ClientOnly, VestingChart does not."
+  }
+}

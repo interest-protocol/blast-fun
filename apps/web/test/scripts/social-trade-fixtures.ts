@@ -94,7 +94,7 @@ for (const listed of CASES) {
 fs.writeFileSync(
   OUT,
   `${JSON.stringify({
-    source: "Cetus aggregator API (api-sui.cetus.zone/router_v3), Sui mainnet, through @cetusprotocol/aggregator-sdk 1.7.3 findRouters",
+    source: "Cetus aggregator API (api-sui.cetus.zone/router_v3), Sui mainnet, through @cetusprotocol/aggregator-sdk 1.8.3 findRouters",
     recorded_at: new Date().toISOString(),
     recordings,
   }, null, 2)}\n`,

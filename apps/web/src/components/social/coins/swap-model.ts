@@ -1,20 +1,24 @@
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
+import { balanceFigure } from "#web/lib/market-format.ts";
 import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
-import { CORE_COINS, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { amtExact, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { listedCoins, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, preferredCoins, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
+import { dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { venueName } from "@blast/core/lib/format.ts";
+import { routeCoins } from "@blast/core/modules/social/trades/amounts.ts";
 import { atomsUsd, type RouteQuoteCoin } from "@blast/core/modules/social/trades/route-quote.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
-import { normalizeTradeCoinQuery, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
+import { normalizeTradeCoinQuery, type SocialTradeCoin, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
 import { impactText, impactTone, unavailableText } from "../trades/trade-quote-view";
-import { amountWith, coinQuantity, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { typeSymbol } from "./coin-display.ts";
+import { amountWith, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
 
 /**
  * The coins sheet's universal swap (social feed R3-33; FEATURE-MAP-R3 §14.1):
@@ -44,7 +48,7 @@ export function fullName(coin: Pick<WalletCoinView, "key" | "name">): string {
 export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
   const listed = blastV1Coin(coin.coin_type) ?? coinDisplayAlias(coin.coin_type);
   return {
-    key: coin.presale_id ?? coin.coin_type,
+    key: coin.presale_id ?? walletCoinKey(coin.coin_type),
     coinType: coin.coin_type,
     symbol: listed?.symbol ?? coin.symbol,
     name: listed?.name ?? coin.name,
@@ -61,14 +65,12 @@ export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
 }
 
 /** The curated Sui ecosystem coins as picker rows: each routes through the aggregator, so each can be quoted. */
-export const ECOSYSTEM_COIN_VIEWS: readonly WalletCoinView[] = CORE_COINS.map((coin) =>
+export const ecosystemCoinViews = fromCatalog((): readonly WalletCoinView[] => listedCoins().map((coin) =>
   tradableCoinView({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.logoUrl, usd_price: null, presale_id: null }),
-);
+));
 
-/** Known decimals allow a router quote; sale coins retain their trading gate. */
-export function canTrade(coin: Pick<WalletCoinView, "presale" | "metadataAvailable">): boolean {
-  return coin.metadataAvailable !== false && (coin.presale === null || coin.presale.trading);
-}
+/** Known decimals allow a router quote; sale coins retain their trading gate (`pay-route.ts`). */
+export { canTrade } from "./pay-route";
 
 // ---------- exact ratios as text ----------
 
@@ -153,12 +155,13 @@ export type SwapPanels = Readonly<{
   out: Readonly<{ text: string; muted: boolean; pending: boolean }>;
   /** `≈ $342.00` under what you get; null when you get a dollar coin, whose amount already is its dollar value. */
   outUsd: string | null;
-  inBalance: string;
-  outBalance: string;
+  /** Null while the balance is unknown: the line shows a skeleton while it is read, else nothing. */
+  inBalance: string | null;
+  outBalance: string | null;
 }>;
 
 function balanceText(coin: WalletCoinView, hidden: boolean): string {
-  return `Balance ${hidden ? HIDDEN_AMOUNT : amountWith(coinQuantity(atomsValue(coin.atoms, coin.decimals) ?? 0), coin.symbol)}`;
+  return `Balance ${hidden ? HIDDEN_AMOUNT : amountWith(balanceFigure(coin.atoms, coin.decimals), coin.symbol)}`;
 }
 
 /** A dollar stablecoin (USDC, USDsui, suiUSDT…): the curated list's `Stablecoin` category. */
@@ -169,13 +172,13 @@ export function dollarCoin(coinType: string): boolean {
 /** `≈ $342.00`, or the bare `—` when the dollar value is unknown. */
 const approx = (usd: string) => (usd === NO_VALUE ? NO_VALUE : `≈ ${usd}`);
 
-/** A panel's balance line; `Balance —` until the wallet read answers. */
-const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? `Balance ${NO_VALUE}` : balanceText(coin, hidden));
+/** A panel's balance line; null until the wallet read answers. */
+const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? null : balanceText(coin, hidden));
 
 /**
  * The two panels: the quote's own amounts and dollar values. While the
  * current amount is being asked, the last answer stays, faint; with no
- * answer what you get reads `—`, as does any unknown figure. `hidden` masks the balances,
+ * answer what you get reads `—`, as does any unknown figure (the form blanks an unknown dollar line). `hidden` masks the balances,
  * which are holdings; a quote is not.
  */
 export function swapPanels(input: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean; balanceKnown?: boolean; outBalanceKnown?: boolean }>): SwapPanels {
@@ -217,7 +220,23 @@ export function quoteWithUsd(quote: SocialTradeQuote | null, inSide: PricedSide,
 // ---------- the transaction detail ----------
 
 /** The collapsed row: the price line and the fee chip (`Free` only when Blast pays, OA-17). */
-export type TxSummary = Readonly<{ price: string; gas: string }>;
+/** `price` is null when no quote or price answers the rate: the line then shows no rate rather than a dash. */
+
+/**
+ * Who pays the network fee, as the wallet read says: `reading` while that read is out, null with no
+ * wallet to read (a visitor, a failed read). Before the read, who pays is never promised.
+ */
+export type SwapWalletFee = SocialTransferFee | "reading" | null;
+
+/** The wallet read's payer when it has landed, else `reading` while the read is out, else null. */
+export function swapWalletFeeOf(fee: SocialTransferFee | null, reading: boolean): SwapWalletFee {
+  return fee ?? (reading ? "reading" : null);
+}
+
+/** A coin sheet wallet's fee payer: a placeholder while it is read or made, nothing without a wallet. */
+export function sheetWalletFee(wallet: Readonly<{ status: string; fee?: SocialTransferFee }>): SwapWalletFee {
+  return swapWalletFeeOf(wallet.status === "ready" ? wallet.fee ?? null : null, wallet.status === "loading" || wallet.status === "creating");
+}
 
 /** SUI from MIST, as the gate writes an amount: `0.00257`. */
 export function suiText(mist: string): string {
@@ -225,48 +244,32 @@ export function suiText(mist: string): string {
 }
 
 /**
- * The collapsed row (owner, 2026-10-06: the gate's line, replacing R3-33-AC-1's
- * `1 MRDN = $0.10`): `1 <coin you sell> = <rate> <coin you get>` — `1 USDC =
- * 0.292 SUI`, `1 USDC = 476.04 KSTL` — or, when you get USDC, the rate in
- * dollars as the gate's `px` writes it (`1 SUI = $3.42`). The rate is the
- * quote's own: its exact `amount_out ÷ amount_in` in whole coins, divided
- * exactly and rounded as the gate rounds, never a price from elsewhere.
- * Before any answer for the pair the line has no rate (`1 USDC = — SUI`),
- * except that a coin sold for USDC shows its USD price from the wallet read
- * (the gate's `1 SUI = $3.42` before an amount). The chip says who pays the
- * network fee: `Free` only when Blast does; a wallet that pays reads the dry
- * run's estimate in SUI, or `Paid from your SUI`.
+ * `1 <coin you sell> = <rate> <coin you get>`, or the rate in dollars when you get USDC (`1 SUI = $3.42`). It is the
+ * quote's own: its exact `amount_out ÷ amount_in` in whole coins, never a price from elsewhere.
  */
-export function txSummary(input: Readonly<{
-  inCoin: WalletCoinView;
-  outCoin: WalletCoinView;
-  quote: SocialTradeQuote | null;
-  /** The last answer for any amount, whose rate the line keeps while a new amount is asked. */
-  shown?: SocialTradeQuote | null;
-  walletFee: SocialTransferFee;
-}>): TxSummary {
-  const { inCoin, outCoin, quote } = input;
-  const usdc = outCoin.key === "usdc";
-  const rated = [quote, input.shown ?? null].find(
-    (candidate): candidate is SocialTradeQuote =>
-      candidate != null && candidate.unavailable_reason === null && candidate.in_coin === inCoin.coinType &&
-      candidate.out_coin === outCoin.coinType && candidate.amount_in !== null && candidate.amount_out !== null && BigInt(candidate.amount_in) > 0n,
-  );
-  let rate: string;
-  if (rated) {
-    const num = BigInt(rated.amount_out!) * 10n ** BigInt(inCoin.decimals);
-    const den = BigInt(rated.amount_in!) * 10n ** BigInt(outCoin.decimals);
-    rate = usdc ? pxRatio(num, den) : amountWith(ratioText(num, den), outCoin.symbol);
-  } else {
-    rate = usdc ? (inCoin.price === null ? NO_VALUE : priceText(inCoin.price)) : amountWith(NO_VALUE, outCoin.symbol);
-  }
-  const payer = quote?.network_fee?.payer ?? (input.walletFee === "sponsored" ? "blast" : "wallet");
-  const estimate = quote?.network_fee?.estimate_mist ?? null;
-  const gas = payer === "blast" ? "Free" : estimate !== null ? `≈ ${amountWith(suiText(estimate), "SUI")}` : "Paid from your SUI";
-  return { price: `${amountWith("1", inCoin.symbol)} = ${rate}`, gas };
+function quoteRate(quote: SocialTradeQuote, inCoin: WalletCoinView, outCoin: WalletCoinView): string | null {
+  if (quote.amount_in === null || quote.amount_out === null || BigInt(quote.amount_in) <= 0n) return null;
+  const num = BigInt(quote.amount_out) * 10n ** BigInt(inCoin.decimals);
+  const den = BigInt(quote.amount_in) * 10n ** BigInt(outCoin.decimals);
+  const rate = outCoin.key === "usdc" ? pxRatio(num, den) : amountWith(ratioText(num, den), outCoin.symbol);
+  return `${amountWith("1", inCoin.symbol)} = ${rate}`;
 }
 
-export type TxRow = Readonly<{ label: string; value: string; tone: "warn" | "down" | null; numeric: boolean }>;
+/** Who pays the network fee before a quote prices it, as the wallet read says; null while that is unknown. */
+function feePayer(walletFee: SwapWalletFee): string | null {
+  if (walletFee === null || walletFee === "reading") return null;
+  return walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI";
+}
+
+/** The network fee, or what it needs and what the wallet holds when that is not enough SUI for it. */
+function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): Readonly<{ network: string | null; networkHeld?: string }> {
+  const sui = (mist: string) => amountWith(suiText(mist), "SUI");
+  const short = quote?.offer_refused === "insufficient_balance" && quote.balance_failure?.reason === "gas" ? quote.balance_failure : null;
+  if (short) return { network: `Needs ${sui(short.required_atoms)}`, networkHeld: amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI") };
+  const fee = quote?.network_fee;
+  if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: `≈ ${sui(fee.estimate_mist)}` };
+  return { network: fee?.label ?? feePayer(walletFee) };
+}
 
 /** Why a quote shows no price impact (OA-29), in the screen's words; nothing stands in for the figure. */
 export function impactUnavailableText(reason: SocialTradeQuote["price_impact_unavailable"]): string {
@@ -280,6 +283,12 @@ export function impactUnavailableText(reason: SocialTradeQuote["price_impact_una
   }
 }
 
+/** The second look a trade asks for, in the button's own words: "Price changed. Confirm buy". `sealed`: the quote is signed for, so nothing on it can still be set. */
+export type Review = Readonly<{ verb: string; priceChanged: boolean; sealed?: boolean }>;
+
+export const HIGH_IMPACT = "High price impact";
+
+/** What the trader loses on this quote, when it is much. */
 export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null {
   if (quote?.amount_out == null || quote.unavailable_reason !== null) return null;
 
@@ -291,63 +300,75 @@ export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null
     const received = unitsAt(payoutValue, scale, "floor");
     if (sold > received) {
       const lossPercent = ((sold - received) * 100n) / sold;
-      if (lossPercent >= 10n) return `Low payout. About ${lossPercent}% below the displayed sell value.`;
+      if (lossPercent >= 10n) return `≈ ${lossPercent}% less than paid`;
     }
   }
 
   return quote.price_impact_bps !== null && impactTone(quote.price_impact_bps) === "down"
-    ? "High price impact. Check how much you’ll receive."
+    ? HIGH_IMPACT
     : null;
 }
 
-/**
- * The expanded detail's four rows (§14.1): `Price impact` (the quote's, its
- * tone above 3% and 10%, or why there is none), `Max slippage` /
- * `Auto · 0.5%`, `Network fee` (the quote's words, or before a quote the
- * wallet's: `Paid by Blast` when the wallet read says Blast pays) and `Route` (the
- * quote's string, or the gate's helper copy before one). The minimum
- * received and the Blast fee are in `costSentence`, beside the button.
- */
-export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialTradeQuote | null; walletFee: SocialTransferFee }>): readonly TxRow[] {
-  const quote = input.quote !== null && input.quote.unavailable_reason === null && input.quote.out_coin === input.outCoin.coinType ? input.quote : null;
-  const impact: TxRow = quote?.price_impact_bps != null
-    ? { label: "Price impact", value: impactText(quote.price_impact_bps), tone: ((tone) => (tone === "plain" ? null : tone))(impactTone(quote.price_impact_bps)), numeric: true }
-    : { label: "Price impact", value: quote ? impactUnavailableText(quote.price_impact_unavailable) : NO_VALUE, tone: null, numeric: true };
-  return [
-    impact,
-    { label: "Max slippage", value: `Auto · ${bpsPercent(quote?.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)}`, tone: null, numeric: false },
-    { label: "Network fee", value: quote?.network_fee?.label ?? (input.walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI"), tone: null, numeric: false },
-    { label: "Route", value: quote?.route_label ?? NO_VALUE, tone: null, numeric: false },
-  ];
+/** A low payout as a row. A high price impact already has its own. */
+export const payoutRows = (warning: string | null) =>
+  warning === null || warning === HIGH_IMPACT ? [] : [{ label: "Low payout", value: warning, tone: "down" as const }];
+
+/** The quote's price impact, with its tone above 3% and 10%, or why there is none. */
+function quoteImpact(quote: SocialTradeQuote | null): Readonly<{ value: string; tone: "warn" | "down" | null }> | null {
+  if (quote === null) return null;
+  if (quote.price_impact_bps === null) {
+    const reason = impactUnavailableText(quote.price_impact_unavailable);
+    return reason === NO_VALUE ? null : { value: reason, tone: null };
+  }
+  const tone = impactTone(quote.price_impact_bps);
+  return { value: impactText(quote.price_impact_bps), tone: tone === "plain" ? null : tone };
 }
 
-/**
- * The trade in one sentence beside the button, from the live quote:
- * `Sell 1 USDC for at least 1.24 SUI. Blast fee 0.3%.` (`Pay` when the
- * trade buys the coin it was opened for). `min_out` is already net of the
- * Blast fee. When the wallet is short of the coin it sells, the field
- * already shows the balance and the button says `Not enough SUI`, so there
- * is no line; when it is short of SUI for the network fee, the line says
- * what the fee needs and what the wallet holds, which nothing else shows.
- * When the wallet pays the network fee and the dry run priced it, the line
- * ends with it (`Network fee ≈ 0.00257 SUI.`): the whole sentence stays
- * within 20 words. Null until a quote answers this pair with an amount.
- */
-export function costSentence(input: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView; quote: SocialTradeQuote | null; focus: string | null; atoms: bigint | null }>): string | null {
+/** What a form shows of this pair's current quote, never of another one.
+ * Keep the compact minimum at or below the signed floor, with all digits on tap. */
+export function coinQuoteFacts(input: Readonly<{
+  inCoin: WalletCoinView; outCoin: WalletCoinView; quote: SocialTradeQuote | null;
+  walletFee: SwapWalletFee; slippageBps?: number;
+}>) {
   const { inCoin, outCoin, quote } = input;
-  // A short wallet: the button is off and the line says `Not enough SUI for this amount.` (the button's reason) instead.
-  if (input.atoms !== null && input.atoms > inCoin.atoms) return null;
-  if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
-  const short = quote.offer_refused === "insufficient_balance" ? quote.balance_failure : null;
-  // Only the network fee's need is said here: no other place on the screen shows it.
-  if (short?.reason === "gas") return `The network fee needs ${amountWith(amountText(BigInt(short.required_atoms), 9), "SUI")}. You have ${amountWith(amountText(BigInt(short.available_atoms), 9), "SUI")}.`;
-  if (short) return null;
-  if (quote.amount_in === null || quote.min_out === null) return null;
-  const verb = tradeAction(inCoin, outCoin, input.focus) === "buy" ? "Pay" : "Sell";
-  const fee = quote.blast_fee_bps === null ? "" : ` Blast fee ${bpsPercent(quote.blast_fee_bps)}.`;
-  const estimate = quote.network_fee?.payer === "wallet" ? quote.network_fee.estimate_mist : null;
-  const gas = estimate === null ? "" : ` Network fee ≈ ${amountWith(suiText(estimate), "SUI")}.`;
-  return `${verb} ${amountWith(amountText(BigInt(quote.amount_in), inCoin.decimals), inCoin.symbol)} for at least ${amountWith(amountText(BigInt(quote.min_out), outCoin.decimals), outCoin.symbol)}.${fee}${gas}`;
+  const live = quote?.unavailable_reason === null && quote.in_coin === inCoin.coinType && quote.out_coin === outCoin.coinType ? quote : null;
+  const minimum = live?.min_out == null ? null : { n: BigInt(live.min_out), scale: outCoin.decimals };
+  const slippage = live?.slippage_bps ?? input.slippageBps;
+  return {
+    minimum: minimum && {
+      text: amountWith(amtExact(minimum, "floor"), outCoin.symbol),
+      exact: amountWith(groupDigits(exactText(minimum)), outCoin.symbol),
+    },
+    blastFee: live?.blast_fee_bps == null ? null : bpsPercent(live.blast_fee_bps),
+    ...networkFee(live, input.walletFee),
+    rate: live && quoteRate(live, inCoin, outCoin),
+    impact: quoteImpact(live),
+    slippage: slippage == null ? null : bpsPercent(slippage),
+    route: live && quoteRoute(live, inCoin, outCoin),
+  };
+}
+
+/** The coins the trade passes through, and each step with where it trades. A split step lists its venues once. */
+function quoteRoute(quote: SocialTradeQuote, inCoin: WalletCoinView, outCoin: WalletCoinView) {
+  const legs = quote.route.map((hop) => ({ from: hop.in_coin, target: hop.out_coin, amountIn: BigInt(hop.amount_in), venue: venueName(hop.venue) }));
+  const path = routeCoins(legs, inCoin.coinType, outCoin.coinType);
+  // Legs that do not join up still have their name.
+  if (!path || !quote.route_label) return quote.route_label;
+  const coinOf = (coinType: string) => {
+    const known = [inCoin, outCoin].find((coin) => coin.coinType === coinType);
+    return { coinType, symbol: known?.symbol ?? typeSymbol(coinType), iconUrl: known?.iconUrl ?? null };
+  };
+  const steps = new Map<string, { from: string; target: string; venues: Set<string> }>();
+  for (const { from, target, venue } of legs) {
+    const key = `${from}>${target}`;
+    const step = steps.get(key) ?? { from, target, venues: new Set<string>() };
+    steps.set(key, { ...step, venues: step.venues.add(venue) });
+  }
+  return {
+    label: quote.route_label,
+    coins: path.map(coinOf),
+    steps: [...steps.values()].map((step) => ({ from: coinOf(step.from), to: coinOf(step.target), venue: [...step.venues].join(", ") })),
+  };
 }
 
 // ---------- the button ----------
@@ -393,21 +414,15 @@ export function tradeLabel(quote: SocialTradeQuote, inCoin: WalletCoinView, outC
   }
 }
 
-/** While the first answer for an amount is asked: the indicator's accessible name, never the button's visible words. */
-export const FINDING_PRICE = "Finding the best price";
-
 /**
- * The button (§14.1), a short verb (KA-6): `Sign in` for a visitor (the line
- * above says `Sign in to swap.`); in every
- * off state the action's name (`Swap`, `Buy …`, `Sell …`), off, with why on
- * the line above as its `reason` (DS rule 18): `Enter an amount.`, `Not enough
- * ${symbol} for this amount.`, no route, a wallet that did not load or is not
- * ready. After a failure the button is the verb, off, for a moment while the
- * line above says what failed, with its code. `Swapping` (`Buying`,
- * `Selling`) while the trade runs, and the verb on only for a quote that was
- * offered (dry-run from this wallet) and has not expired. When the wallet pays
- * the network fee, the button still says `Swap` and the money sentence names
- * the fee. While a quote is in flight or stale the button is off (R3-33-AC-6).
+ * The button (§14.1), a short verb (KA-6): `Sign in` for a visitor; `Buying…`
+ * while the trade runs; the verb on only for a quote that was offered (dry-run
+ * from this wallet) and has not expired. In every other state it is off, and
+ * its `block` is what the button then says (DS rule 18): `Enter an amount`,
+ * `Not enough SUI`, no route, a wallet that did not load or is not ready.
+ * With no `block` a price or the session is being read, and the verb stays
+ * (R3-33-AC-6). After a failure the line above keeps what failed, with its
+ * code. When the wallet pays the network fee, the money sentence names it.
  */
 export function swapCta(input: Readonly<{
   signedIn: boolean;
@@ -433,11 +448,12 @@ export function swapCta(input: Readonly<{
     label: title,
     quotedLabel: snapshot.quote === null ? title : tradeLabel(snapshot.quote, inCoin, outCoin, input.focus ?? null),
     busyLabel: progressVerb(title),
-    signIn: { label: "Sign in", reason: "Sign in to swap." },
-    emptyReason: "Enter an amount.",
-    walletReason: "Your Blast wallet isn’t ready yet.",
-    insufficient: (gas) => gas ? {} : { reason: `Not enough ${inCoin.symbol} for this amount.` },
-    unavailable: (reason) => reason === "no_pool" ? "No market for this trade yet. Choose a different token." : `${unavailableText(reason)}.`,
+    insufficient: (gas) => gas
+      ? { reason: "Not enough SUI for the network fee", tone: "wrong" }
+      : { reason: `Not enough ${inCoin.symbol}`, tone: "wrong", field: "pay", short: true },
+    unavailable: (reason) => reason === "no_pool"
+      ? { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" }
+      : { reason: unavailableText(reason), tone: "wrong" },
   });
 }
 
@@ -501,8 +517,8 @@ export function pickerGroups(input: Readonly<{
   // Unsearched, Blast's own coins follow the preferred coins and the rest of the curated catalog trails them; a search leads with curated matches, as the server does.
   const rank = (coin: WalletCoinView) => {
     const priority = coinPriority(coin.coinType);
-    if (query || priority < PREFERRED_COINS.length) return priority;
-    return coreCoin(coin.coinType) ? PREFERRED_COINS.length + 1 : PREFERRED_COINS.length;
+    if (query || priority < preferredCoins().length) return priority;
+    return coreCoin(coin.coinType) ? preferredCoins().length + 1 : preferredCoins().length;
   };
   // The gate's wording: `More coins` under your coins, `Coins` when none of yours is listed (none held, or none matching).
   if (rest.length) groups.push({ label: held.length ? "More coins" : "Coins", coins: rest.sort((a, b) => rank(a) - rank(b)) });
@@ -515,17 +531,28 @@ export function noMatchText(text: string): string {
 }
 
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
-export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string; amount: string | null }> {
+export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string | null; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : balanceFigure(coin.atoms, coin.decimals) };
   }
-  return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? "—" : priceText(coin.price), amount: null };
+  return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? null : priceText(coin.price), amount: null };
 }
 
 // ---------- the shell action ----------
 
 /** `openTrade`'s argument (a sale page's Buy and Sell, R3-34): the side and the sale's coin as its own read names it. */
-export type TradeAction = Readonly<{ side: "buy" | "sell"; coin: SocialTradeCoin }>;
+export type TradeAction = Readonly<{
+  side: "buy" | "sell";
+  coin: SocialTradeCoin;
+  /** Home's Quick Buy amount in the selected wallet currency. */
+  amount?: string;
+  /** Home's Quick Buy currency (`sui` or `usdc`), defaulting to USDC. */
+  pay?: "sui" | "usdc";
+  /** Home's quick buy: the saved max slippage, in basis points. */
+  slippageBps?: number;
+  /** The wallet coin a Buy pays with (its wallet key), when the ⚡'s own coin is short and only this one covers. */
+  payKey?: string;
+}>;
 
 export function encodeTradeAction(action: TradeAction): string {
   return JSON.stringify(action);
@@ -547,7 +574,18 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
     (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
     optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
     optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
-  return ok ? { side: value.side, coin: coin as unknown as SocialTradeCoin } : null;
+  if (!ok) return null;
+  if (value.side === "sell") return { side: "sell", coin: coin as unknown as SocialTradeCoin };
+  return { side: "buy", coin: coin as unknown as SocialTradeCoin, ...quickBuyOf(value) };
+}
+
+/** Home's quick-buy extras on a Buy: each kept only when valid. */
+function quickBuyOf(value: Record<string, unknown>): Pick<TradeAction, "amount" | "pay" | "slippageBps" | "payKey"> {
+  const amount = typeof value.amount === "string" && /^\d{1,12}(\.\d{1,9})?$/.test(value.amount) ? value.amount : undefined;
+  const pay = value.pay === "sui" || value.pay === "usdc" ? value.pay : undefined;
+  const slippage = Number.isSafeInteger(value.slippageBps) ? value.slippageBps as number : 0;
+  const payKey = typeof value.payKey === "string" && value.payKey.length > 0 && value.payKey.length <= 512 ? value.payKey : undefined;
+  return { ...(amount ? { amount } : {}), ...(pay ? { pay } : {}), ...(slippage > 0 && slippage <= 5_000 ? { slippageBps: slippage } : {}), ...(payKey ? { payKey } : {}) };
 }
 
 function optional(value: unknown, type: "string" | "boolean"): boolean {
@@ -555,15 +593,16 @@ function optional(value: unknown, type: "string" | "boolean"): boolean {
 }
 
 /** A Home row's Buy on a coin still on its curve (it names the launch): the curve's own buy sheet, not the swap. */
-export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin }> | null {
+export function curveBuyOf(action: TradeAction | null): Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number; payKey?: string }> | null {
   const launchId = action?.side === "buy" ? action.coin.launch_id : undefined;
-  return action && launchId ? { launchId, coin: action.coin } : null;
+  return action && launchId ? { launchId, coin: action.coin, ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}), ...(action.payKey ? { payKey: action.payKey } : {}) } : null;
 }
 
-/** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). */
+/** The pair a coin page's Buy or Sell opens (a sale, or SUI against USDC): Buy spends USDC on the coin, Sell turns the coin into USDC (the gate's `openSaleTrade`). USDC itself trades against SUI. */
 export function salePair(action: TradeAction): SwapPair {
   const key = saleKey(action);
-  return action.side === "sell" ? { in: key, out: "usdc" } : { in: "usdc", out: key };
+  const cash = key === "usdc" ? "sui" : "usdc";
+  return action.side === "sell" ? { in: key, out: cash } : { in: action.payKey ?? action.pay ?? cash, out: key };
 }
 
 /**
@@ -573,9 +612,9 @@ export function salePair(action: TradeAction): SwapPair {
  */
 export const PLAIN_SWAP_PAIR: SwapPair = Object.freeze({ in: "usdc", out: "sui" });
 
-/** The sale coin's wallet key; SUI's is "sui", like its balance row, so the SUI page swaps against USDC. */
-function saleKey(action: TradeAction): string {
-  return action.coin.presale_id ?? (action.coin.coin_type === SUI_COIN_TYPE ? "sui" : action.coin.coin_type);
+/** The sale coin's wallet key; SUI's is "sui" and USDC's "usdc", like their balance rows, so each swaps against the other. */
+function saleKey({ coin }: TradeAction): string {
+  return coin.presale_id ?? walletCoinKey(coin.coin_type);
 }
 
 /**
@@ -590,7 +629,8 @@ export function tradeOpening(argument: string | undefined): Readonly<{ pair: Swa
   const action = decodeTradeAction(argument);
   if (action === null) return null;
   const pair = salePair(action);
-  return { pair, action, screen: { kind: "trade", key: pair.in, out: pair.out, focus: saleKey(action) } };
+  const quick = action.side === "buy" ? { ...(action.amount ? { amount: action.amount } : {}), ...(action.slippageBps ? { slippageBps: action.slippageBps } : {}) } : {};
+  return { pair, action, screen: { kind: "trade", key: pair.in, out: pair.out, focus: saleKey(action), ...quick } };
 }
 
 const PRICES_UNAVAILABLE = "Couldn’t get a price. Try again.";

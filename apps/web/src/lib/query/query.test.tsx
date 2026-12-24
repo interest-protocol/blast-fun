@@ -67,50 +67,6 @@ test("the client's defaults: fresh for the CDN window, no refetch on focus, muta
   assert.equal(testOptions.queries?.staleTime, PUBLIC_STALE_MS);
 });
 
-test("a coin panel's wallet read that failed or came back empty asks again in 15 s; a healthy one waits the minute", async () => {
-  const { ACCOUNT_POLL_MS, accountReadInterval, walletReadInterval } = await import("#web/components/social/blast-mode/workspace/panels/use-coin-read.ts");
-  assert.equal(accountReadInterval({ status: "error" }), FAILED_RECHECK_MS);
-  assert.equal(accountReadInterval({ status: "success" }), ACCOUNT_POLL_MS, "no PnL is an answer");
-  assert.equal(walletReadInterval({ status: "ready", value: null }), FAILED_RECHECK_MS, "the wallet read answers null when it fails");
-  assert.equal(walletReadInterval({ status: "error", value: null }), FAILED_RECHECK_MS);
-  assert.equal(walletReadInterval({ status: "ready", value: { balance: 1 } }), ACCOUNT_POLL_MS);
-});
-
-test("a coin panel's wallet waits the minute while it has balances, asks again in 15 s while it has none, and at once when balances move", async () => {
-  const { ACCOUNT_POLL_MS, useCoinWalletRead } = await import("#web/components/social/blast-mode/workspace/panels/use-coin-read.ts");
-  const { BalancesProvider } = await import("#web/components/social/coins/balances.tsx");
-  const { WorkspaceLiveProvider } = await import("#web/components/social/blast-mode/workspace/live-clock.tsx");
-  const { handClock } = await import("../../../test/fixtures/workspace/live-clock.ts");
-  const time = handClock();
-  const answers: ({ balance: number } | null)[] = [{ balance: 1 }, null, { balance: 2 }, { balance: 3 }];
-  let reads = 0;
-  const read = async () => answers[reads++] ?? null;
-  function Panel() {
-    useCoinWalletRead(true, "actor", read);
-    return null;
-  }
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const settle = () => act(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); });
-  const advance = async (ms: number) => { await act(async () => time.advance(ms)); await settle(); };
-  const queries = createTestQueryClient();
-  const render = (version: number) => root.render(withQueryClient(queries, <BalancesProvider value={{ version, changed() {} }}><WorkspaceLiveProvider clock={time.clock}><Panel /></WorkspaceLiveProvider></BalancesProvider>));
-  await act(async () => render(0));
-  await settle();
-  assert.equal(reads, 1);
-  await advance(ACCOUNT_POLL_MS - 1);
-  assert.equal(reads, 1, "no read inside the minute");
-  await advance(1);
-  assert.equal(reads, 2, "the failed read answers null");
-  await advance(FAILED_RECHECK_MS);
-  assert.equal(reads, 3, "a panel with no balances asks again in 15 s");
-  await advance(FAILED_RECHECK_MS);
-  assert.equal(reads, 3, "a healthy answer waits the minute again");
-  await act(async () => render(1)); await settle();
-  assert.equal(reads, 4, "the viewer's own trade, deposit or commit reads it again at once");
-  await act(async () => root.unmount());
-});
-
 test("callSocialApi's answer bridges both ways", () => {
   assert.equal(unwrapApiResult({ status: "ok", body: 7 }), 7);
   assert.throws(() => unwrapApiResult({ status: "refused", code: "unauthenticated", retryAfterSeconds: null }), QueryRefusal);

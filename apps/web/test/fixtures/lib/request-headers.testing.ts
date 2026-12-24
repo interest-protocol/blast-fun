@@ -13,7 +13,8 @@ let installed = false;
 export function installRequestHeaders(): void {
   if (installed) return;
   installed = true;
-  const source = `export async function headers() { return new Headers(globalThis[Symbol.for(${JSON.stringify(KEY)})] ?? {}); }`;
+  const source = `export async function headers() { return new Headers(globalThis[Symbol.for(${JSON.stringify(KEY)})] ?? {}); }
+export async function cookies() { throw new Error("This test sets no cookies"); }`;
   registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };

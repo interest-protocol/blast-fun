@@ -1,159 +1,174 @@
 /**
- * The Feel layer's page-wide listeners, and the only place they are installed
- * (FEEL-LAYER.md §1).
- *
- * The press cue is a property of the whole page, not of a component: on Home
- * alone it answers 134 elements — every link, button, row, tab and card. Asking
- * each of them to opt in would be both impossible to finish and impossible to
- * keep finished, so this is one delegated listener per event, in the capture
- * phase, exactly as the gate does it. The shared listeners replace 134 opt-ins.
- *
- * Every one of them goes through the caller's `FeelScope`, so `FeelProvider`'s
- * effect cleanup is a single `scope.stop()` and `feelActive()` can prove there
- * is nothing left. Nothing here reads or writes the DOM beyond asking the event
- * target what it is, so none of it runs on the server.
+ * The page's whole sound path. Every listener goes through the caller's `FeelScope`, so `FeelProvider`'s
+ * effect cleanup is a single `scope.stop()` and `feelActive()` can prove there is nothing left.
  */
 
-import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
-import { FeelGate, gatedPlay, isCurveTrade, type FeelPlayOptions } from "./feel-gate.ts";
+import { SIGNAL_CLIPS, type FeelSignal } from "./feel-cues.ts";
+import { backgroundMusicTime } from "./background-music.ts";
+import { documentVisible, FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
-import { followSoundEnabled, touchAudioDevice } from "./feel-sound-pref.ts";
-import { FeelSynth, type FeelAudioContextFactory } from "./feel-synth.ts";
+import { followSoundEnabled, soundEnabledNow } from "./feel-sound-pref.ts";
+import { mountNavigationSounds, type NavigationSound } from "./navigation-sound.ts";
+import { DROP_GAIN } from "./sound-clips.ts";
+import { followLevels, pageSoundsNow, soundLevels } from "./sound-levels.ts";
+import { browserAudioContext, fetchSound, SoundPlayer, type Playing, type SoundPlayerDependencies } from "./sound-player.ts";
+import { SOUND_OFF, soundStatus } from "./sound-status.ts";
+import { followCoin, type CoinSoundSource } from "./coin-sounds.ts";
+import { TradeSounds } from "./trade-sound.ts";
 
 /** The slice of a pointer event the press rule needs. */
-export type FeelPointerish = Readonly<{ button: number; pointerType?: string; target: unknown }>;
-/** The slice of a keyboard event the press rule needs. */
-export type FeelKeyish = Readonly<{ key: string; repeat: boolean; target: unknown }>;
-/** The slice of a click event the own-cue rule needs. */
-export type FeelClickish = Readonly<{ target: unknown }>;
+export type FeelPointerish = Readonly<{ button: number; pointerType?: string }>;
 
-/** Whether an event target can answer the press rule's questions. */
-export function isFeelNode(value: unknown): value is FeelNode {
-  if (typeof value !== "object" || value === null) return false;
-  const node = value as Partial<FeelNode>;
-  return typeof node.tagName === "string" && typeof node.matches === "function" && typeof node.closest === "function" && typeof node.getAttribute === "function";
-}
-
-export type FeelMountHost = Readonly<{
-  /** Where the delegated listeners go: `document` in the app. */
-  target: FeelEventTarget;
-  scope: FeelScope;
-  play: (signal: FeelSignal) => void;
-  /**
-   * A real gesture happened (a press or a key), reported before the cue it
-   * may produce, so the first press of a session can already be heard. The
-   * layer refuses every cue until the first one (`feel-gate.ts`).
-   */
-  gesture?: () => void;
-}>;
-
-/**
- * Installs the delegated cue listeners. Returns nothing to undo: the
- * caller's `scope.stop()` is the undo, so there is exactly one teardown path.
- */
-export function mountFeelCues(host: FeelMountHost): void {
-  const { scope, play } = host;
-
-  // A mouse press answers on the way down.
-  scope.on<FeelPointerish>(host.target, "pointerdown", (event) => {
-    if (event.pointerType && event.pointerType !== "mouse") return;
-    if (event.button !== 0) return;
-    host.gesture?.();
-    if (!isFeelNode(event.target)) return;
-    const signal = pointerPressSignal(event.button, event.target);
-    if (signal) play(signal);
+/** Tells `press` about every press and key on the page. They only listen: nothing is prevented or stopped. */
+export function mountPresses(target: FeelEventTarget, scope: FeelScope, press: () => void): void {
+  const mouse = ({ pointerType }: FeelPointerish) => !pointerType || pointerType === "mouse";
+  scope.on<FeelPointerish>(target, "pointerdown", (event) => {
+    if (event.button === 0 && mouse(event)) press();
   });
-
   // Touch and pen activate the document on release. A scroll cancels the pointer.
-  scope.on<FeelPointerish>(host.target, "pointerup", (event) => {
-    if (!event.pointerType || event.pointerType === "mouse" || event.button !== 0) return;
-    host.gesture?.();
-    if (!isFeelNode(event.target)) return;
-    const signal = pointerPressSignal(event.button, event.target);
-    if (signal) play(signal);
+  scope.on<FeelPointerish>(target, "pointerup", (event) => {
+    if (event.button === 0 && !mouse(event)) press();
   });
-
-  // The keyboard reaches the same things. Nothing is prevented and nothing is
-  // stopped, so no key is ever swallowed: this only listens.
-  scope.on<FeelKeyish>(host.target, "keydown", (event) => {
-    host.gesture?.();
-    if (!isFeelNode(event.target)) return;
-    const signal = keyPressSignal(event.key, event.repeat, event.target);
-    if (signal) play(signal);
-  });
-
-  // Switches and anything that opens or closes have a cue of their own, read
-  // before the page flips the attribute.
-  scope.on<FeelClickish>(host.target, "click", (event) => {
-    if (!isFeelNode(event.target)) return;
-    const signal = ownSignal(event.target);
-    if (signal) play(signal);
-  });
+  scope.on(target, "keydown", press);
 }
 
 export type FeelAudioHost = Readonly<{
-  /** Where the delegated listeners go: `document` in the app. */
+  /** Where the page's presses are heard: `document` in the app. */
   target: FeelEventTarget;
+  /** Where open panels, tabs and the address are read. */
+  document: Document;
   scope: FeelScope;
-  /** Makes the one audio context, only ever called from a cue that may sound. */
-  audioContext: FeelAudioContextFactory;
+  player: SoundPlayerDependencies;
   now: () => number;
   visible: () => boolean;
+  /** The reader has already pressed something on this page. */
+  pressed?: boolean;
+  /** How far into the track the background music is, or null while it does not play. */
+  music: () => number | null;
 }>;
 
 export type FeelAudio = Readonly<{
-  /** One cue through the gate: silent while sound is off, before a gesture, while hidden, or over a cap. */
+  /** One cue through the gate: silent while sound is off, before a gesture, while hidden, or when it repeats. */
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
-  preview: () => void;
-  /** Stops following the flag and closes the audio context. The listeners go with the host's scope. */
+  /** Plays the open coin's trades until the returned function runs. */
+  follow: (source: CoinSoundSource) => () => void;
+  /** Another page has arrived. */
+  page: () => void;
+  /** Answers a press on the Sound controls, at the volume now set: a buy, or a panel opening. */
+  preview: (what: SoundPreview) => void;
+  /** Stops following the switches and closes the audio context. The listeners go with the host's scope. */
   dispose: () => void;
 }>;
 
+/** Two in a row are not always the same recording. */
+const TABS = ["tab0", "tab1", "tab2"] as const;
+
+export type SoundPreview = "trades" | "pages";
+
+const PREVIEW_LIMIT_MS = 1_500;
+/** The first drop after a reload waits this long for its file; later it is no answer to the press. */
+const DROP_LIMIT_MS = 300;
+
 /**
- * The provider's whole audio path, mounted once: one synth, which follows the
- * sound flag synchronously (`followSoundEnabled`), one gate in front of it,
- * and the delegated cue listeners. Every cue on the page — the listeners',
- * and every `play` a surface makes through the provider — goes through
- * `gatedPlay`, which drops it while the synth is off; the synth builds or
- * resumes an audio context only from a cue it plays. So while the flag is off
- * nothing sounds and no audio context is created or resumed.
+ * The provider's whole audio path, mounted once: one player, one gate in front
+ * of it, the open coin's trades, and the listeners that wake it. It follows both
+ * switches synchronously. While both are off no audio context is created or
+ * resumed and no sound file is downloaded.
  */
 export function startFeelAudio(host: FeelAudioHost): FeelAudio {
-  const synth = new FeelSynth(host.audioContext);
-  const unfollow = followSoundEnabled((enabled) => synth.setEnabled(enabled));
+  let on: Readonly<Record<SoundPreview, boolean>> = { trades: false, pages: false };
+  const wanted = () => on.trades || on.pages;
+  const report = () => {
+    if (!player.running) trades.silence();
+    soundStatus.setState(wanted() ? { state: player.running ? "ready" : "waiting", loaded: player.loaded, failed: player.failed } : SOUND_OFF, true);
+  };
+  const player = new SoundPlayer({ ...host.player, onState: () => report() });
   const gate = new FeelGate(host.now, host.visible);
-  mountFeelCues({
-    target: host.target,
-    scope: host.scope,
-    gesture: () => {
-      gate.gesture();
-      if (host.visible()) synth.wake();
-    },
-    play: (signal) => {
-      if (synth.running && !touchAudioDevice()) gatedPlay(synth, gate, signal);
-    },
-  });
+  const trades = new TradeSounds({
+    get now() { return player.now; },
+    play: (clip, options) => player.play(clip, options),
+  }, host.music);
+  let asks = 0;
+  let drop: Playing | null = null;
+  const turn = () => {
+    player.setVolume(soundLevels.get().volume);
+    const before = on;
+    on = { trades: soundEnabledNow(), pages: pageSoundsNow() };
+    if (on.trades === before.trades && on.pages === before.pages) return;
+    if (!on.trades) player.stop();
+    if (!on.pages) drop?.stop();
+    if (!wanted()) player.rest();
+    report();
+  };
+  const unfollow = [followSoundEnabled(turn), followLevels(turn)];
+  /** Says it as soon as sound can come out, unless that takes too long or a newer one has asked. */
+  const soon = (what: SoundPreview, limitMs: number, say: () => void) => {
+    const ask = ++asks;
+    const asked = host.now();
+    void player.wake().then(() => {
+      if (ask === asks && host.now() - asked < limitMs && on[what] && host.visible()) say();
+    });
+  };
+  const navigate = (sound: NavigationSound) => {
+    if (!on.pages || !gate.open) return;
+    if (!player.running || !player.loaded) return soon("pages", DROP_LIMIT_MS, () => drip(sound));
+    drip(sound);
+  };
+  const drip = (sound: NavigationSound) => {
+    // The last thing that moved is the one heard.
+    drop?.stop();
+    drop = player.play(sound === "tab" ? TABS[Math.floor(Math.random() * TABS.length)]! : sound, { gain: DROP_GAIN });
+  };
+  const press = () => {
+    gate.gesture();
+    if (wanted() && host.visible()) void player.wake();
+  };
+  mountPresses(host.target, host.scope, press);
+  const navigation = mountNavigationSounds({ target: host.target, document: host.document, scope: host.scope, now: host.now, on: () => on.pages, play: navigate });
+  // The reader pressed something before this chunk arrived: the browser already lets the page play.
+  if (host.pressed) press();
   return {
     play: (signal, options) => {
-      // Ignore a result delivered while the wallet or OS has interrupted audio.
-      // Scheduling on the suspended clock would replay it on the next gesture.
-      if (!synth.running) return;
-      const touch = touchAudioDevice();
-      if (touch && (signal.kind === "buy" || signal.kind === "sell")) {
-        gatedPlay(synth, gate, { kind: signal.kind === "buy" ? "curve-buy" : "curve-sell" }, { ...options, personal: true });
-        return;
+      // A cue that finds no running sound is dropped: a wallet's answer never plays late.
+      if (!on.trades || !player.running || gate.refusal(signal, options) !== null) return;
+      if (options?.id !== undefined) {
+        trades.giveWay(options.id);
+        if (trades.played(options.id)) return;
       }
-      if (!touch || isCurveTrade(signal)) gatedPlay(synth, gate, signal, options);
+      gate.admit(signal, options);
+      player.play(SIGNAL_CLIPS[signal.kind]);
     },
-    preview: () => {
+    follow: (source) => followCoin(source, {
+      hear: (trade) => {
+        // The reader's own trade sounds once, whichever comes first: its toast, or the market when a keeper filled an order.
+        if (on.trades && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
+      },
+      silence: () => trades.silence(),
+      moved: () => trades.moved(),
+    }),
+    page: navigation.page,
+    preview: (what) => {
       gate.gesture();
-      if (!host.visible()) return;
-      synth.wake();
-      gatedPlay(synth, gate, { kind: touchAudioDevice() ? "curve-buy" : "tap" }, { personal: true });
+      if (!on[what]) return;
+      soon(what, PREVIEW_LIMIT_MS, () => {
+        if (what === "pages") drip("open");
+        else player.play("buy");
+      });
     },
     dispose: () => {
-      unfollow();
-      synth.dispose();
+      for (const stop of unfollow) stop();
+      navigation.dispose();
+      player.dispose();
+      soundStatus.setState(SOUND_OFF, true);
     },
   };
+}
+
+/** Loaded once sound is on, or when the reader opens the Sound controls. */
+export function mountPageAudio(scope: FeelScope): FeelAudio {
+  return startFeelAudio({
+    target: document, document, scope, now: () => performance.now(), visible: documentVisible, music: backgroundMusicTime,
+    pressed: navigator.userActivation?.hasBeenActive === true,
+    player: { context: browserAudioContext, load: fetchSound },
+  });
 }

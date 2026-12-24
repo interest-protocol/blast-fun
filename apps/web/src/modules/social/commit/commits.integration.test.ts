@@ -19,6 +19,9 @@ import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import { judgeHeldBlast, sendHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { createCommitQuotes } from "#web/components/social/commit/commit-quote.ts";
 import type { CommitKit } from "#web/components/social/commit/commit-kit.ts";
+import { walletCoinViews } from "#web/components/social/coins/coin-model.ts";
+import { exactOutAsk } from "#web/components/social/coins/pay-route.ts";
+import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
 import { tideFacts } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
 import { FIXTURE_SUI, fixtureTradeQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 
@@ -46,7 +49,7 @@ import { balanceKey, offlineTradeChain, replayRouter, TEST_BLAST_FEE } from "../
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 /**
  * The server-built commit over the real route: `POST /api/social/me/commits`
@@ -490,7 +493,7 @@ test("end to end through the real route: the browser asks the server for the com
 const usesGasCoin = (base64: string) =>
   readKind(base64).kind.ProgrammableTransaction!.commands.some((command) => JSON.stringify(command).includes("GasCoin"));
 
-test("held Blast: a wallet with no USDC pays with the SUI chosen in Settings, swapping it and buying a USDC presale with one signature and one logged commitment", { skip }, async () => {
+test("held Blast: a wallet with no USDC pays with its SUI, swapping it and buying a USDC presale with one signature and one logged commitment", { skip }, async () => {
   await withFixture(async ({ story, core, swapQuote, fetch, calls, sponsored, executed, admin }) => {
     holdCoins(core, KAI_WALLET, USDC, []);
     const quote = await swapQuote();
@@ -504,12 +507,14 @@ test("held Blast: a wallet with no USDC pays with the SUI chosen in Settings, sw
       ...tideFacts({ sale, viewer: { usdc: 0, sui: 40, suiUsd: 1.2 } }),
       wallet: { ...wallet, coins: wallet.coins!.map((coin) => coin.coin_type === FIXTURE_SUI ? { ...coin, atoms: "40000000000", usd_price: "1.2" } : coin) },
     };
-    const kit: Pick<CommitKit, "quotes" | "quotePayment" | "send" | "holdCoin"> = {
+    // No USDC: the hold routes from SUI.
+    const kit: Pick<CommitKit, "quotes" | "quotePayment" | "send" | "walletCoins"> = {
       quotes: createCommitQuotes({ client: createTestQueryClient(), read: async () => facts }),
-      holdCoin: { peek: () => FIXTURE_SUI, read: async () => FIXTURE_SUI },
+      walletCoins: { peek: () => walletCoinViews(facts.wallet), read: async () => walletCoinViews(facts.wallet) },
       quotePayment: async (request) => {
-        assert.equal(request.amount_in, "1000000000");
-        const body = { ...fixtureTradeQuote(request, { signedIn: true, nowMs: NOW, wallet: fixtureWallet() }), quote_id: quote.id, amount_out: (quote.minimum * 10000n / 9950n + 1n).toString(), min_out: quote.minimum.toString() };
+        // The hold asks exact-out for the USDC it must land; the recorded route answers with its 1 SUI.
+        assert.deepEqual([request.amount_out, request.amount_in], [exactOutAsk(quote.minimum, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS).toString(), undefined]);
+        const body = { ...fixtureTradeQuote(request, { signedIn: true, nowMs: NOW, wallet: fixtureWallet() }), quote_id: quote.id, amount_in: "1000000000", amount_out: (quote.minimum * 10000n / 9950n + 1n).toString(), min_out: quote.minimum.toString() };
         return { status: "ok", httpStatus: 200, body };
       },
       send: async (_facts, input) => {
@@ -523,7 +528,8 @@ test("held Blast: a wallet with no USDC pays with the SUI chosen in Settings, sw
       },
     };
     try {
-      const judged = await judgeHeldBlast(kit, sale.presaleId, 1.2, NOW);
+      // The hold asks for exactly the recorded route's guaranteed USDC, so its min_out covers the need.
+      const judged = await judgeHeldBlast(kit, sale.presaleId, Number(quote.minimum) / 1e6, NOW);
       assert.ok(!("refusal" in judged), JSON.stringify(judged));
       await sendHeldBlast(kit, judged, null);
     } finally { kit.quotes.dispose(); }
@@ -604,10 +610,10 @@ test("commit refuses test quotes even if the chain accepts them", { skip }, asyn
   });
 });
 
-test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
+test("QUOTE pays a LEAF presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
   await withFixture(async ({ build, story, core, swapQuote, fetch, executed, admin }) => {
     const id = story.presaleIds.MRDN!;
-    const quote = raiseType("WAL");
+    const quote = listedType("LEAF");
     core.presales.set(id, { ...core.presales.get(id)!, quote });
     holdCoins(core, KAI_WALLET, quote, [stubCoin(11, 50_000_000_001n)]);
     const body = { presale_id: id, pay_with: "QUOTE", amount: "25000000001" };
@@ -629,8 +635,8 @@ test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct an
       const sent = await runCommitFor({
         api: { getAccessToken: async () => KAI_TOKEN, fetch },
         signer: sponsoredSigner(KAI_WALLET, { signed }), blockers: [],
-        sale: { ...MERIDIAN_SALE(id), quoteCoin: "WAL", quoteType: quote, quoteDecimals: 9 },
-        input: { payWith: "WAL", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
+        sale: { ...MERIDIAN_SALE(id), quoteCoin: "LEAF", quoteType: quote, quoteDecimals: 9 },
+        input: { payWith: "LEAF", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
           ...(swap ? { swapQuoteId: routed.id, paymentSymbol: "SUI" } : {}), why: "" },
         sourceEntryId: null, allowlist: null,
       });

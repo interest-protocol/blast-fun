@@ -112,12 +112,12 @@ async function typeInto(field: TestElement | null, value: string) {
 
 const amount = (h: Awaited<ReturnType<typeof mount>>) => h.$("[data-coin-focus]");
 
-test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with focus on the amount; the button says the buy", async (t) => {
+test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with focus on the amount; the button asks for one, then says the buy", async (t) => {
   const h = await mount(t, tradeOpening(KSTL_ACTION("buy"))!.screen);
   assert.equal(h.title(), "Buy $KSTL");
   assert.equal(h.name(), "Buy $KSTL", "the dialog's accessible name is the title");
   assert.ok(document.activeElement === amount(h), "focus is on the amount field");
-  assert.equal(h.cta(), "Buy KSTL", "no amount: the button keeps the buy, off, and the line above asks for one");
+  assert.equal(h.cta(), "Enter an amount");
   await typeInto(amount(h), "100");
   await settle(400);
   assert.equal(h.asked.length, 1);
@@ -132,15 +132,20 @@ test("OA-48: a sale's Sell opens `Sell KSTL`; the button reads Sell {in} KSTL fo
   await settle(400);
   assert.match(h.cta()!, /^Sell 1,000\u00a0KSTL$/);
   await typeInto(amount(h), "700000");
-  assert.equal(h.cta(), "Sell KSTL", "over the balance: the verb stays, off; the line above says why");
+  assert.equal(h.cta(), "Not enough KSTL");
 });
 
 test("OA-48: the flip turns Buy into Sell and back at once, title and button", async (t) => {
   const h = await mount(t, tradeOpening(KSTL_ACTION("buy"))!.screen);
   await typeInto(amount(h), "100");
   await settle(400);
+  // Buying KSTL, the flip offers the sell, and says so in print and to a screen reader alike.
+  assert.equal(h.$("[data-flip]")!.textContent, "Sell");
+  assert.equal(h.$("[data-flip]")!.getAttribute("aria-label"), "Flip to sell KSTL");
   await click(h.$("[data-flip]"));
   assert.equal(h.title(), "Sell $KSTL", "renamed in the same press, before any answer");
+  assert.equal(h.$("[data-flip]")!.textContent, "Buy", "flipped, it offers the buy");
+  assert.equal(h.$("[data-flip]")!.getAttribute("aria-label"), "Flip to buy KSTL");
   assert.equal(h.name(), "Sell $KSTL");
   assert.equal([...h.$('[role="dialog"]')!.querySelectorAll<HTMLElement>("[data-trade]")].length, 1, "the same screen, flipped in place (no step swap)");
   assert.ok(document.activeElement === amount(h), "focus stays on the amount");
@@ -148,7 +153,11 @@ test("OA-48: the flip turns Buy into Sell and back at once, title and button", a
   assert.match(h.cta()!, /^Sell [\d,.]+\u00a0KSTL$/);
   await click(h.$("[data-flip]"));
   assert.equal(h.title(), "Buy $KSTL");
-  assert.equal(h.$("[data-flip]")!.style.transform, "rotate(360deg)", "the button turns on from where it is: two flips, one full turn");
+  // The icon turns on from where it is -- two flips, one full turn -- and the button does not turn
+  // at all. A turned button draws the word inside it upside down, which is what it did when the
+  // transform lived here.
+  assert.equal(h.$("[data-flip-icon]")!.style.transform, "rotate(360deg)");
+  assert.equal(h.$("[data-flip]")!.style.transform, "", "the button holds still, so its word stays upright");
   await settle(400);
   assert.match(h.cta()!, /^Buy [\d,.]+\u00a0KSTL$/);
 });

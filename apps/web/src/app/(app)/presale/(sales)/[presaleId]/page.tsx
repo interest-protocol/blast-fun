@@ -31,11 +31,7 @@ export default async function PresalePage({ params }: Readonly<{ params: Params 
   if (!isPresaleId(presaleId)) notFound();
   const flags = await requestLaunchFlags();
   if (!flags.social) {
-    return (
-      <main>
-        <PageHeader title="Presale" />
-      </main>
-    );
+    return <PageHeader title="Presale" />;
   }
   const { SaleDetailPage } = await loadPresaleComponents();
   return <LiveScreen enabled={flags.liveScreen}><SaleDetailPage presaleId={presaleId} /></LiveScreen>;

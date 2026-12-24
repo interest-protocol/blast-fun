@@ -30,12 +30,12 @@
 .row:active { background: var(--raised); }
 .row:focus-visible { box-shadow: var(--focus); }
 .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.t b { font-size: 0.9375rem; font-weight: 600; letter-spacing: -.01em; }
+.t b { font-size: 1rem; font-weight: 700; color: var(--ink); }
 .t > span { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The gate's `.pf2-row .t span` reaches the round inside the name too: 13 px. */
 .t b .rd { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.v b { font-size: 0.9375rem; font-weight: 600; }
+.v b { font-size: 1rem; font-weight: 600; }
 .v span { font-size: 0.8125rem; font-weight: 600; }
 .v .muted { font-weight: 500; color: var(--muted); }
 .row > svg:last-child { width: 1.125rem; height: 1.125rem; color: var(--faint); }
@@ -49,7 +49,6 @@
 .lh a { font-weight: 600; color: var(--pink-text); border-radius: var(--r-inner); }
 @media (hover: hover) { .lh a:hover { text-decoration: underline; text-underline-offset: 0.1875rem; } }
 .lh a:focus-visible { box-shadow: var(--focus); }
-.tab { padding-bottom: 0.25rem; }
 
 /* ---------- the page: the two figures, then the coins ---------- */
 .sum { margin-bottom: 0.8125rem; overflow: hidden; }
@@ -57,7 +56,7 @@
 .fig { display: flex; flex-direction: column; gap: 0.1875rem; min-width: 0; padding: 1.125rem 1.5rem 1.25rem; }
 .fig + .fig { border-left: 1px solid var(--hair); }
 .fig span { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.fig b { font-size: 1.1875rem; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.fig b { font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .fig em { font-size: 0.75rem; font-style: normal; color: var(--muted); }
 .coins { padding: 1.3125rem 1.3125rem 0.5rem; }
 
@@ -75,24 +74,21 @@
 .wait .t b { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
 .wait .t b :global(.num) { font-weight: 500; color: var(--muted); }
 .wait .t > span { font-size: 0.75rem; white-space: normal; overflow: visible; }
-.more { width: 100%; margin-top: 0.5rem; }
-.panel .more { width: calc(100% - 0.6875rem); margin: 0.375rem 0 0 0.6875rem; }
 .panelNote { margin: 0.375rem 0.6875rem 0.125rem; font-size: 0.75rem; color: var(--muted); }
 
 /* Loading placeholders use the same grid and type metrics as loaded rows. */
-.skeletonMark { width: 2.5rem; height: 2.5rem; border-radius: var(--r-button); background: var(--chip); }
 .skeletonLink { width: 1rem; }
 
 /* ---------- right column: Portfolio's summary card, the Rewards page's "How rewards work" ---------- */
 /*
  * Portfolio's side card (Portfolio board): padded 18px, 12px apart, washed
  * pink from the top; the 15/650 title, the 30/650 figure and its line, then
- * the last payout and Open rewards, each above a hairline.
+ * the last payout and Open Claims, each above a hairline.
  */
 .side { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
 :global([data-blast-ui]) .side:global(.card) { background: linear-gradient(180deg, color-mix(in srgb, var(--pink) 7%, transparent), transparent 60%), var(--card); }
 .sideH { margin: 0; font-size: 0.9375rem; font-weight: 650; color: var(--ink); }
-.sideFig { font-family: var(--display); font-size: 1.875rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sideFig { font-family: var(--display); font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .sideSub { margin-top: -0.5rem; font-size: 0.8125rem; color: var(--muted); }
 .sideLast { display: grid; grid-template-columns: 2.125rem minmax(0, 1fr); align-items: center; gap: 0.625rem; padding-top: 0.875rem; box-shadow: 0 -1px 0 var(--hair); color: var(--ink); }
 .sideLast > :first-child { border-radius: 0.625rem; }
@@ -132,7 +128,7 @@
   box-shadow: var(--sh-1);
 }
 .section .fig span { line-height: 1.125rem; }
-.section .fig b { font-size: 1.3125rem; line-height: 1.75rem; }
+.section .fig b { font-size: 1.25rem; line-height: 1.75rem; }
 .section .fig em { line-height: 1.125rem; overflow-wrap: anywhere; }
 .section .coins { padding: 0.9375rem 1rem 0.5rem; }
 .section .lh { padding: 0.1875rem 0.5rem 0.625rem; }
@@ -156,8 +152,8 @@
 .section .panel .row { grid-template-columns: minmax(0, 1fr) auto 1rem; min-height: max(44px, 2.75rem); padding: 0.25rem 0; }
 .section .panel .row > svg:last-child { width: 0.875rem; height: 0.875rem; }
 .section .panelNote { margin: 0; }
-.section .panel .wait { margin: 0 0 0.375rem; }
-.section .panel .more { width: 100%; margin: 0.375rem 0 0; }
+/* Matte: what is waiting is a line in the panel, not a second box inside the card. */
+.section .panel .wait { margin: 0 0 0.375rem; padding: 0.375rem 0; background: transparent; }
 @media (prefers-contrast: more) {
   .section .fig { outline: 1px solid var(--hair-2); outline-offset: -1px; }
 }
@@ -183,12 +179,15 @@
 .section .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .section .v { max-width: 15rem; text-align: right; font-variant-numeric: tabular-nums; }
 .section .panel { margin-left: 3.25rem; padding: 0.5rem 0.75rem; }
-.section .panel :global(.btn) { min-height: max(44px, 2.75rem); }
 @media (max-width: 760px) {
   .section .figs { gap: 0.75rem; }
   .section .fig { padding: 0.5rem 0 0.75rem; }
   .section .fig b { font-size: 1.125rem; }
-  .section .head { grid-template-columns: 2.125rem minmax(0, 1fr) minmax(0, 42%) 1rem; gap: 0.5rem; padding-inline: 0; }
+  .section .head { grid-template-columns: 2.125rem minmax(0, 1fr) fit-content(42%) 1rem; gap: 0.5rem; padding-inline: 0; }
+  /* One quiet line under the coin's name, so each coin row keeps one height. */
+  .section .head .t > span { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The last payout repeats the first coin row: on a phone it is left out. */
+  .section .fig[data-secondary] { display: none; }
   .section .head > :global([data-ui-label]) > :first-child { width: 2.125rem !important; height: 2.125rem !important; }
   .section .panel { margin-inline: 0; }
   .section .panel .row { grid-template-columns: minmax(0, 1fr) minmax(0, 47%) 1rem; gap: 0.5rem; }
@@ -196,3 +195,45 @@
   .section .t > span { font-size: 0.75rem; }
 }
 
+
+/*
+ * Jose 2026-12-17 ("the expanded rewards list looks bad, mismatched grays"): the coin is the
+ * first read, so its head is ink, not the ghost button's muted gray; its rounds are the second
+ * read, one quiet line each on the section's own surface (no second gray box or rule), indented
+ * under the coin's name. A round's hover fill bleeds past its text instead of touching it.
+ */
+.section .head { color: var(--ink); }
+.section .head .t b { font-weight: 650; }
+.section .head .v b { color: var(--ink); }
+.section .panel { margin: 0 0 0.5rem 3.25rem; padding: 0; overflow: visible; background: transparent; border-radius: 0; }
+/*
+ * Jose 2026-12-18 ("the rounds list scrolls sideways, I can't tap the transaction icon"): a round's
+ * hover fill bleeds on the left only, into the panel's indent; the explorer icon ends flush with the
+ * list. The list grows with the page (no scroll box of its own), so nothing pans sideways.
+ */
+.section .panel .row.c {
+  grid-template-columns: minmax(0, 1fr) auto 1.125rem;
+  min-height: 2.75rem;
+  margin-left: -0.5rem;
+  padding: 0.375rem 0 0.375rem 0.5rem;
+}
+.section .panel .row.c .t { flex-direction: row; align-items: baseline; gap: 0.5rem; }
+.section .panel .row.c .t b { font-size: 0.875rem; font-weight: 550; color: var(--ink-2); }
+.section .panel .row.c .t > span { font-size: 0.8125rem; }
+.section .panel .row.c .v { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 0.5rem; }
+.section .panel .row.c .v b { font-size: 0.875rem; font-weight: 600; color: var(--ink-2); }
+.section .panel .row.c .v .muted { font-size: 0.75rem; }
+.section .panel .more { display: flex; width: fit-content; margin: 0.25rem auto 0; }
+@media (max-width: 760px) {
+  .section .panel { margin-left: 2.625rem; }
+  .section .panel .row.c { grid-template-columns: minmax(0, 1fr) auto 1rem; }
+  .section .panel .row.c .t { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+/* The coin head's hover fill bleeds outward on every width, so the mark and figures keep their own edges. */
+.section .head { width: calc(100% + 1rem); max-width: none; margin-inline: -0.5rem; padding-inline: 0.5rem; }
+.section .panel .row.c > svg:last-child { justify-self: center; }
+
+/* An amount's number then its coin's logo, in place of the ticker. */
+.parts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.375rem; }
+.part { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+.dot { color: var(--muted); font-weight: 500; }

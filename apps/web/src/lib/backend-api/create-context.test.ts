@@ -18,7 +18,7 @@ test("create SSR forwards the existing session and reads context exactly once", 
     origin: "https://frontend.test", headers: async () => new Headers({ cookie: "synthetic-session=retained", "x-request-id": "synthetic-id" }),
     relay: async (request) => {
       calls++;
-      assert.equal(request.method, "GET"); assert.equal(request.url, "https://frontend.test/api/social/create-context?catalog_quotes=1");
+      assert.equal(request.method, "GET"); assert.equal(request.url, "https://frontend.test/api/social/create-context?catalog_quotes=1&presale_fee=1");
       assert.equal(request.headers.get("cookie"), "synthetic-session=retained");
       assert.equal(request.headers.get("x-request-id"), "synthetic-id");
       return new Response(encodeCreateContext(context));
@@ -31,6 +31,15 @@ test("create SSR offers no Cetus tier while Cetus is paused, whatever the backen
   const offered = { ...context, cetusTiers: { "0x2::sui::SUI": [[200, 10_000]] } } as CreatePageContext;
   const read = createBackendPageContext({ origin: "https://frontend.test", headers: async () => new Headers(), relay: async () => new Response(encodeCreateContext(offered)) });
   assert.deepEqual((await read()).cetusTiers, {});
+});
+
+test("create SSR offers no publish while the presale fee is unknown", async () => {
+  const publishAt = async (fee: Pick<CreatePageContext, "presaleFeeMist">) => {
+    const reply = { ...context, publish: { available: true }, ...fee } as const;
+    const read = createBackendPageContext({ origin: "https://frontend.test", headers: async () => new Headers(), relay: async () => new Response(encodeCreateContext(reply)) });
+    return (await read()).publish.available;
+  };
+  assert.deepEqual([await publishAt({ presaleFeeMist: "10000000000" }), await publishAt({ presaleFeeMist: null }), await publishAt({})], [true, false, false]);
 });
 
 test("create SSR cancels unavailable and oversized bodies before returning an error", async () => {

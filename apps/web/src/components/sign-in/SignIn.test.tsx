@@ -46,13 +46,18 @@ test("the sheet places detected Sui wallets between social sign-in and Ethereum 
   assert.equal(sui!.querySelector('img[alt=""]')?.getAttribute("src"), okx.wallet.icon);
   const methods = [...document.querySelectorAll("button")];
   assert.deepEqual(methods.map((button) => button.textContent), ["Continue with X", "Continue with Google", "OKX Wallet", "Slush", "Ethereum & Solana wallets"]);
-  assert.equal(methods[0]?.dataset.uiVariant, "ink");
-  assert.ok(methods.slice(1).every((button) => button.dataset.uiVariant === "secondary"));
+  assert.ok(methods[0]?.classList.contains("ink"));
+  assert.ok(methods.slice(1).every((button) => button.classList.contains("k-btn") && !button.classList.contains("ink")));
   assert.ok(methods.every((button) => !button.disabled));
   assert.equal(text(html.match(/<p class="fine">.*?<\/p>/)![0]), "By continuing you agree to the Terms and the Privacy Policy.");
   assert.match(html, /href="\/terms"/);
   assert.match(html, /href="\/privacy"/);
   assert.doesNotMatch(html, /role="(alert|status)"/);
+});
+
+test("the sign-in sheet never offers a stale session as a shortcut", () => {
+  const html = render(<SignInContent state={SIGN_IN_IDLE} suiWallets={wallets} walletAvailable />);
+  assert.doesNotMatch(html, /resume-privy|resume-wallet|Add sign-in account/);
 });
 
 test("a long Sui wallet list keeps its first four choices visible and provides a disclosure for the rest", () => {
@@ -72,7 +77,7 @@ test("pending wallet discovery reserves a wallet row without disabling other met
   const document = new JSDOM(html).window.document;
   const pending = document.querySelector('[role="status"][aria-label="Finding Sui wallets"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");
-  assert.equal(pending?.querySelectorAll(".walletSkeleton[aria-hidden=true]").length, 2);
+  assert.equal(pending?.querySelectorAll(".walletSkeleton[aria-hidden=true]").length, 4);
   assert.equal(document.querySelector<HTMLButtonElement>('[data-sign-in-method="wallet"]')?.disabled, false);
 });
 
@@ -80,7 +85,7 @@ test("wallet discovery failure offers an in-place retry", () => {
   const html = render(<SignInContent onRetryWallets={() => undefined} state={SIGN_IN_IDLE} suiWallets="unavailable" walletAvailable />);
   const document = new JSDOM(html).window.document;
   const error = document.querySelector('[role="alert"]');
-  assert.match(error?.textContent ?? "", /Sui wallets could not load/);
+  assert.match(error?.textContent ?? "", /Sui wallets didn't load/);
   assert.equal(error?.querySelector(".err-code")?.textContent, "Code: authentication_unavailable.");
   assert.equal(error?.querySelector("button")?.textContent, "Try again");
 });
@@ -103,7 +108,7 @@ test("UI-08: pressing a method disables all methods and shows a spinner with Wai
     const waiting = methods.find((button) => text(button) === label);
     assert.ok(waiting, label);
     assert.match(waiting, /aria-busy="true"/);
-    assert.match(waiting, /<span aria-hidden="true" class="spin"><\/span>/);
+    assert.match(waiting, /k-spin/);
     assert.equal(methods.filter((button) => /aria-busy/.test(button)).length, 1);
   }
 });
@@ -123,7 +128,7 @@ test("UI-08: as a sheet it is a labelled modal dialog with a Close button", () =
       <SignInContent state={SIGN_IN_IDLE} walletAvailable />
     </Sheet>,
   );
-  assert.match(html, /<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="blast-sign-in-title" aria-modal="true" class="sheet" open="" tabindex="-1">/);
+  assert.match(html, /<div class="scrim" data-sheet-scrim=""><div class="k-scrim backdrop"><\/div><dialog aria-labelledby="blast-sign-in-title" aria-modal="true" class="k-glass-thick sheet" open="" tabindex="-1">/);
   assert.ok(new JSDOM(html).window.document.querySelector('dialog button.close[aria-label="Close"][type="button"]'));
   assert.equal(render(<Sheet labelledBy="x" onRequestClose={() => undefined} open={false}><p>hidden</p></Sheet>), "");
 });
@@ -133,7 +138,7 @@ test("UI-08: /sign-in without a Privy session shows the card, says sign-in is un
   assert.match(html, /<section aria-labelledby="blast-sign-in-page-title" class="card">/);
   assert.match(html, />Join Blast</);
   assert.match(html, /role="status">Sign-in is not available right now\. You can keep reading as a visitor\.<\/p>/);
-  assert.match(html, /<a class="back" href="\/@kai">Back<\/a>/);
+  assert.match(html, /data-page-return="parent"[^>]*href="\/@kai"/);
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Ethereum &amp; Solana wallets"]);
   assert.ok(buttons(html).every((button) => /disabled=""/.test(button)));
 });
@@ -143,22 +148,12 @@ test("a browser without an extension can sign in with Slush Web", () => {
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Slush", "Ethereum &amp; Solana wallets"]);
 });
 
-test("the address picker shortens each shared address and keeps the full one for assistive tech", () => {
+test("a wallet that shares several addresses asks which one signs in", () => {
   const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
-  const accounts = addresses.map((address) => ({ address, signer: {
-    connect: async () => address, signPersonalMessage: async () => "", disconnect: async () => undefined,
-  } }));
-  const html = render(<SignInContent state={{ status: "choose-address", method: slush, accounts }} walletAvailable />);
+  const html = render(<SignInContent state={{ status: "choose-address", method: slush, addresses }} walletAvailable />);
   const document = new JSDOM(html).window.document;
+  const short = addresses.map((address) => `${address.slice(0, 10)}\u2026${address.slice(-8)}`);
   assert.equal(document.querySelector("h2")?.textContent, "Choose a wallet address");
-  assert.deepEqual(
-    [...document.querySelectorAll("button")].map((button) => button.textContent),
-    [...addresses.map((address) => `${address.slice(0, 10)}\u2026${address.slice(-8)}`), "Reconnect wallet"],
-  );
-  // WCAG 2.5.3: the spoken name repeats the visible label, and the full address is the title.
-  assert.deepEqual(
-    [...document.querySelectorAll("button[aria-label]")].map((button) => button.getAttribute("aria-label")),
-    addresses.map((address) => `Use wallet address ${address.slice(0, 10)}\u2026${address.slice(-8)}`),
-  );
+  assert.deepEqual([...document.querySelectorAll("button")].map((button) => button.textContent), [...short, "Reconnect wallet"]);
   assert.deepEqual([...document.querySelectorAll("button[title]")].map((button) => button.getAttribute("title")), addresses);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useEffect } from "react";
 
 import { commitPageView } from "#web/lib/live-stream/page-timing-browser.ts";

@@ -1,0 +1,319 @@
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * The coin grid card (boards 2026-12-09 Main and Graduating). The kit's `gc-*` rules are the base;
+ * the doubled classes here beat them without touching the generated kit.css. The boards' 10, 14, 6
+ * and 3 px values are snapped to the 4/8 px scale (spacing-scale.test.ts).
+ *
+ * Grid: as many columns of at least 240 px as fit, 16 px apart. On a phone width the kit's two
+ * columns stay.
+ */
+@media not all and (max-width: 760px) {
+  [data-blast-ui] .grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: 1rem;
+  }
+}
+
+/* Matte content (Jose, 2026-12-11): the card's hairline and hover ring come from the kit's `.gc`
+   recipe, with no drop shadow. Only the corner differs: 16px, concentric with the 8px picture
+   sitting 8px inside it. */
+[data-blast-ui] .card.card { border-radius: var(--rd-f, 1rem); }
+
+[data-blast-ui] .body.body {
+  block-size: 100%;
+  gap: .75rem;
+  padding: .5rem;
+}
+
+/* Controls above the stretched coin link take the pointer back (the kit's body passes it through). */
+.body :is(button, a) { pointer-events: auto; }
+
+/*
+ * The picture: square, the whole logo (never cropped), a dark fade over its bottom 45 % with the
+ * price line 6 px above the edge. The picture stays dark in both themes, as the HOT pill does.
+ */
+[data-blast-ui] .art.art {
+  aspect-ratio: 1 / 1;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--rd-m, 0.5rem);
+  font-size: 2.25rem;
+  --pop-r: .5rem;
+}
+[data-blast-ui] .art:has(> .logo[data-ready]) { background: var(--art-ground); }
+
+.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
+[data-blast-ui] .art.art > :global(.gc-sp) {
+  inset: auto 0 .5rem;
+  block-size: 3.5rem;
+}
+[data-blast-ui] .art.art > :global(.gc-sp) :global(.ar) { display: none; }
+[data-blast-ui] .art.art > :global(.gc-sp) :global(.ln) { stroke-width: 1.75; }
+
+[data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
+
+/* HOT moves to the top left; the quick buy owns the top right. As the hover tip's link it keeps its
+   corner (the trigger rule's `position: relative` would drop it into the picture's flow) and its
+   pink, which the kit's link hover would turn to ink, and its round ends under keyboard focus. */
+[data-blast-ui] .art.art > :global(.gc-hot) { position: absolute; z-index: 2; inset: .5rem auto auto .5rem; color: var(--art-pink); border-radius: 62.4375rem; }
+
+/* The Boosted mark stands on the picture's edge under HOT, clear of the trade buttons and the price line. */
+[data-blast-ui] .art.art > .paid { inset: 2.5rem auto auto .5rem; }
+[data-blast-ui] .art.art > .paid > svg { inline-size: 1.5rem; block-size: 1.5rem; padding: .25rem; }
+@media (pointer: coarse) {
+  /* The trade buttons stand lower here, and a finger reaches 8px past them. */
+  [data-blast-ui] .art.art > .paid { inset-block-start: 3.5rem; }
+  [data-blast-ui] .art.art > .paid::after { content: ""; position: absolute; inset: -.25rem -.5rem -1rem; }
+}
+
+/* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */
+.info {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: .5rem;
+  min-inline-size: 0;
+  padding: 0 .25rem .25rem;
+}
+/* A card beside a taller one (a creator line) keeps its figures on the shared foot line, so the
+   row's stats line up and no card ends in an empty strip. */
+.info > .bonding,
+.info > .stats:not(.bonding + .stats) { margin-block-start: auto; }
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  min-inline-size: 0;
+}
+
+.title {
+  --coin-post-quantum-link-size: 1rem;
+  --coin-post-quantum-glyph-size: 0.75rem;
+  --coin-post-quantum-hit-block: -0.25rem;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title > :global(svg) { flex: none; }
+.age {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: .5rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 400;
+}
+
+/* A long ticker is never cut: it takes the line, and the copy button and links wrap under it. */
+.tickerLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .5rem;
+  min-inline-size: 0;
+  min-block-size: 1.375rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+.symbol { min-inline-size: 0; letter-spacing: .02em; text-wrap: balance; word-break: break-all; }
+.copy { flex: none; margin-inline-start: -.25rem; }
+
+/* The card's glyphs sit at the kit's 16 px (a 26 px hit area); a coarse pointer needs 44 px targets. */
+@media (pointer: coarse) {
+  .social:global(.gc-so), .copy:global(.lr2-cp), .title :global(.coinPostQuantumLink) { min-inline-size: 44px; min-block-size: 44px; }
+  [data-blast-ui] .social:global(.gc-so)::after, [data-blast-ui] :global(.gc-b) .copy:global(.lr2-cp)::after { content: none; }
+}
+
+/* The creator line truncates itself; this row never clips its copy button or focus ring. */
+.creator {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+  min-block-size: 1.375rem;
+  white-space: nowrap;
+}
+.creator > * { min-inline-size: 0; }
+.launches {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: .75rem;
+  text-overflow: ellipsis;
+}
+
+/* The market cap leads at 20 px in ink; the change sits beside it in a tinted pill. */
+[data-blast-ui] .cap.cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-inline-size: 0;
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
+}
+[data-blast-ui] .cap.cap .capValue {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+}
+[data-blast-ui] .cap.cap button.capValue { overflow: visible; color: var(--muted); }
+
+[data-blast-ui] .cap.cap .pill {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: .25rem;
+  padding: .125rem .5rem;
+  border-radius: var(--rd-s, 0.375rem);
+  color: var(--muted);
+  background: var(--chip);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+[data-blast-ui] .cap.cap .pill[data-dir="up"] { background: var(--up-tint-12); }
+[data-blast-ui] .cap.cap .pill[data-dir="down"] { background: var(--down-tint-12); }
+[data-blast-ui] .cap.cap .pill :global(.k-delta) { font-weight: 500; }
+/* Top of its Home list (`laneStandouts`): bold, as on the rows. */
+[data-blast-ui] .cap.cap .capValue[data-standout],
+[data-blast-ui] .cap.cap .pill[data-standout] :global(.k-delta) { font-weight: var(--market-emphasis); }
+/* On touch, the reason button reaches 44 px. */
+@media (hover: none) {
+  [data-blast-ui] .cap.cap .pill::after,
+  [data-blast-ui] .cap.cap button.capValue::after { inset: -.75rem -.5rem; }
+}
+
+/* Stats under a hairline: a 10 px uppercase word over a 13 px figure. Every card draws every cell. */
+.stats {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: .5rem;
+  row-gap: .5rem;
+  padding-block-start: .5rem;
+  border-block-start: 1px solid var(--hair);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  min-inline-size: 0;
+}
+
+.label {
+  min-block-size: 1rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+  letter-spacing: .01em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  block-size: 1rem;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.value[data-tone="up"] { color: var(--up); }
+.value[data-tone="down"],
+.value[data-tone="sold"] { color: var(--down); }
+.cell[data-old] .value { color: var(--muted); }
+[data-blast-ui] .value[data-standout] { font-weight: var(--market-emphasis); }
+/* Keep the same two lines when the change is live. The icon labels the total
+   and the whole second line is available for “+1 in 5m”. Expiry restores the label. */
+.holders > svg { display: none; }
+.cell:has([data-holder-change]) > .label { display: none; }
+.value:has([data-holder-change]) { block-size: auto; }
+.holders:has([data-holder-change]) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .125rem .25rem;
+  align-items: center;
+}
+.holders:has([data-holder-change]) > svg { display: block; color: var(--muted); }
+.holders > [data-holder-change] { grid-column: 1 / -1; }
+
+/* The First buy press keeps its 44 px hit area, so the cell does not clip it; at 12 px it fits the
+   narrowest (66 px) cell. */
+.value:has(.firstBuy) { overflow: visible; }
+[data-blast-ui] .value > .firstBuy.firstBuy { gap: .125rem; font-size: .75rem; }
+
+/* A stalled feed: the held figures go muted and the block says "old" once, on the hairline. */
+.old {
+  position: absolute;
+  inset-block-start: -.5rem;
+  inset-inline-end: 0;
+  padding-inline-start: .25rem;
+  background: var(--card-ground);
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+  letter-spacing: .01em;
+  text-transform: uppercase;
+}
+
+/* Graduating: "Bonding curve" and its percent over a 6 px bar. */
+.bonding {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "word percent" "track track";
+  row-gap: .5rem;
+  font-size: .75rem;
+  line-height: .75rem;
+}
+.bondingWord { grid-area: word; color: var(--muted); }
+.bondingPercent { grid-area: percent; color: var(--market-value); font-weight: 600; }
+.track {
+  grid-area: track;
+  display: block;
+  inline-size: 100%;
+  block-size: .375rem;
+  border: 0;
+  border-radius: 62.4375rem;
+  overflow: hidden;
+  appearance: none;
+  background: var(--board-progress-track);
+}
+.track::-webkit-progress-bar { background: var(--board-progress-track); }
+.track::-webkit-progress-value { background: var(--pink-accent); transition: inline-size var(--t3) var(--ease-std); }
+.track::-moz-progress-bar { background: var(--pink-accent); }
+/* From 90% the curve turns gold, as the graduation ring does (Jose's ruling for the last stretch). */
+.bonding[data-gold] > .bondingPercent { color: var(--warn); }
+.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, var(--bonding-gold), var(--bonding-highlight)); }
+.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, var(--bonding-gold), var(--bonding-highlight)); }
+:global(html[data-blast-motion="Off"]) .track::-webkit-progress-value { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .track::-webkit-progress-value { transition: none; }
+}

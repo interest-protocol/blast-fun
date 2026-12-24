@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { COIN_SWAP_TAPE_LIMIT, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
-import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { blastUiRoot } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
@@ -80,8 +77,6 @@ export function latestCoinTapeCue(tape: SharedCoinTape, history: SolidCue | null
 export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled: boolean): SharedCoinTape {
   const [tape, setTape] = useState<Tape | null>(null);
   const [readyCoin, setReadyCoin] = useState<string | null>(null);
-  const sounded = useRef<{ coin: string; cursor: string } | null>(null);
-  const { play } = useFeelSound();
   useEffect(() => {
     const hub = enabled && indexedPoolCoin(coin) ? tabMarketStream() : null;
     if (!hub) return;
@@ -126,23 +121,5 @@ export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled
 
   const live = enabled && readyCoin === coin;
   const current = tape?.coin === coin && tape.chartPool === chartPool ? tape : null;
-  const cue = current?.cue ?? null;
-  useEffect(() => {
-    if (!live || !cue?.fresh || document.hidden) return;
-    if (sounded.current?.coin === coin && compareEventCursors(sounded.current.cursor, cue.cursor) >= 0) return;
-    // A render can coalesce a burst into one pill update. Play only the presented cue.
-    sounded.current = { coin, cursor: cue.cursor };
-    const frame = requestAnimationFrame(() => {
-      const large = cue.large && touchAudioDevice() && blastUiRoot()?.dataset.amounts !== "hidden";
-      const kind = cue.kind === "sell" ? "curve-sell" : large ? "curve-big-buy" : "curve-buy";
-      play({ kind });
-    });
-    const cancel = () => cancelAnimationFrame(frame);
-    document.addEventListener("visibilitychange", cancel, { once: true });
-    return () => {
-      cancel();
-      document.removeEventListener("visibilitychange", cancel);
-    };
-  }, [coin, cue, live, play]);
   return current ? { data: current, live } : { data: null, live: false };
 }

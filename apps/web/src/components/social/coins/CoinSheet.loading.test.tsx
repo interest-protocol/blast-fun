@@ -53,6 +53,9 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   await act(async () => send.click());
   assert.equal(attempts, 2);
   assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.equal(send.textContent, "Sending", "the phase stays in words");
+  assert.ok(send.querySelector(".k-spin"));
+  assert.equal(send.querySelector('[role="status"]'), null, "not the label the ring hides");
   assert.equal(send.hasAttribute("disabled"), true, "a completed send stays blocked until the host closes");
 });
 
@@ -147,7 +150,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     to.blur();
   });
   const withdrawButton = () => [...container.querySelectorAll("button")].find((button) => /Withdraw 10/.test(button.textContent ?? ""));
-  assert.ok(container.querySelector('[aria-label="Looking up SuiNS name…"]'));
+  assert.ok(container.querySelector('[aria-label="Looking up SuiNS name"]'));
   assert.equal(withdrawButton(), undefined, "an unresolved name cannot be submitted");
 
   await act(async () => {
@@ -157,11 +160,19 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
   });
   assert.equal(to.value, typedAddress);
 
+  // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
+  // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,
+  // and the withdraw form takes that focus back: its mount effect calls `focusAfterDelay` on the
+  // amount field with a 60 ms delay, which is a plain `setTimeout`, and `act` does not hold real
+  // timers back. When that timer landed between the previous step and this one, `to.blur()` fired no
+  // event, no lookup began, and the wait below sat on an idle sheet for its full 30 s while the DOM
+  // read "Press Enter or leave the field to look up the name."
   await act(async () => {
+    to.focus();
     edit(to, "KOTARO.SUI");
     to.blur();
   });
-  assert.equal(to.value, recipient);
+  await waitFor(() => to.value === recipient, "SuiNS resolves the edited destination");
   assert.equal(container.querySelector('.sr-only[role="status"]')?.textContent, `SuiNS name resolved to ${recipient}.`);
   const send = await waitFor(() => {
     const button = withdrawButton();
@@ -289,7 +300,7 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(amount, "10.000000001");
     amount.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri')!.click());
   assert.equal(dismissed, 0, "confirmed Buy stays open");
   await act(async () => root.render(render({ status: "error" })));
   assert.match(container.textContent!, /You’re in!.*10.000000001 TSUI.*ALON.*confirmed/s);

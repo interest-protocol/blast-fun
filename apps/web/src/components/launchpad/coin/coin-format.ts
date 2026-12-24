@@ -2,8 +2,8 @@
 // arithmetic only; values are truncated toward zero, never rounded up.
 
 import { significantPrice } from "../format.ts";
-import { groupDigits } from "@blast/core/web/exact-amount.ts";
-import { NO_VALUE, atomsText } from "@blast/core/web/format.ts";
+import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 
 /** A non-negative canonical decimal string times 10^places, exactly. */
 export function shiftDecimal(value: string, places: number): string {
@@ -25,16 +25,7 @@ export function formatPricePerToken(price: string, memeDecimals: number, quoteDe
   return significantPrice(shiftDecimal(price, memeDecimals - quoteDecimals), digits);
 }
 
-/** Atomic `value` in whole units: two fractional digits, or four significant ones below 1. */
-export function formatAmountShort(value: bigint, decimals: number): string {
-  const [whole, fraction = ""] = atomsText(value, decimals).split(".");
-  if (whole !== "0" || !fraction) {
-    const kept = fraction.slice(0, 2).replace(/0+$/, "");
-    return kept ? `${groupDigits(whole!)}.${kept}` : groupDigits(whole!);
-  }
-  const leading = fraction.match(/^0*/)?.[0]?.length ?? 0;
-  return `0.${fraction.slice(0, leading + 4).replace(/0+$/, "")}`;
-}
+export { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 
 /** Unix ms as absolute UTC, the same on the server and in the browser. */
 export function formatTime(ms: number | bigint): string {

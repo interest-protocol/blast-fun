@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { exactDecimal, numShortExact } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
@@ -176,13 +176,16 @@ export function draftQuote(draft: Pick<CreateDraft, "quote_type">): CreateQuote 
 
 /**
  * A draft amount compact in its coin (the gate's `qs`): `$400K` for a USDC
- * draft, `100K SUI` for a SUI one — exact from the amount's two decimals.
+ * draft, `100K SUI` for a SUI one — exact from the amount's two decimals. A small amount of a dear coin keeps its
+ * decimals (`2.47 hashiBTC`, `0.2742 hashiBTC`): rounded whole it would read 2 or 0.
  */
 export function draftShort(draft: Pick<CreateDraft, "quote_type">, amount: number): string {
   const quote = draftQuote(draft);
   if (quote.symbol === "USDC") return short(amount);
-  const value = exactDecimal(Math.max(0, amount).toFixed(2));
-  return `${value === null ? "0" : numShortExact(value)} ${quote.symbol}`;
+  const digits = amount < 1 ? 4 : 2;
+  const value = exactDecimal(Math.max(0, amount).toFixed(digits));
+  if (value === null) return `0 ${quote.symbol}`;
+  return `${amount < 100 ? groupedExact(value, digits) : numShortExact(value)} ${quote.symbol}`;
 }
 
 /** An exact non-negative rational `n / d`. */
@@ -193,6 +196,12 @@ function ratioOf(text: string): Ratio | null {
   if (!match) return null;
   const fraction = match[2] ?? "";
   return { n: BigInt(match[1] + fraction), d: 10n ** BigInt(fraction.length) };
+}
+
+/** Whether `wallets` at `each` reach `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. */
+function reaches(each: number, wallets: number, target: number): boolean {
+  const [cap, goal] = [ratioOf(String(each)), ratioOf(String(target))];
+  return cap !== null && goal !== null && cap.n * BigInt(Math.trunc(wallets)) * goal.d >= goal.n * cap.d;
 }
 
 /** `ratio` rounded half up to a whole number. */
@@ -319,6 +328,17 @@ export type IssueContext = Readonly<{
 }>;
 
 /**
+ * A list that cannot reach the target, when nobody else can join later: it can only end in refunds. Create asks this
+ * before the first signature, so a coin that is already published can always finish. The servers cut a cap to the cent,
+ * so one more cent is counted for each wallet.
+ */
+export function allowlistReachIssue(draft: CreateDraft, allowlist: CreateAllowlistSummary | null): CreateIssue | null {
+  if (draft.eligibility !== "allowlist" || draft.lift || !(draft.target > 0) || !allowlist || !allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) return null;
+  if (reaches(Number((allowlist.max_cap + 0.01).toFixed(2)), allowlist.leaf_count, draft.target)) return null;
+  return { section: "join", path: "allowlist", message: `At the most, ${count(allowlist.leaf_count)} wallets raise only ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}` };
+}
+
+/**
  * The design's `crIssues`, in its order and words, plus the contract's own
  * limits the design leaves to the chain: a supply whose atoms fit in a u64,
  * a dollar bound, no zero address, a vesting bound, and a pool tier the venue
@@ -372,8 +392,8 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     if (!(draft.target > 0)) add("raise", "target", "Set a target");
     else if (draft.target > presaleMaxTarget(draft.quote_type)) {
       const quote = draftQuote(draft);
-      const maximum = quote.decimals === 2 ? `10T ${quote.symbol}` : quote.symbol === "SUI" ? "10B SUI" : "$10B";
-      add("raise", "target", `Use at most ${maximum}`);
+      const maximum = quote.decimals === 2 ? "10T" : "10B";
+      add("raise", "target", quote.symbol === "USDC" ? "Use at most $10B" : `Use at most ${maximum} ${quote.symbol}`);
     }
 
   }
@@ -391,7 +411,7 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       if (!(draft.min_commitment > 0)) add("join", "min_commitment", "Set a minimum");
       else if (draft.min_commitment > draft.wallet_cap) add("join", "min_commitment", "The minimum is above the limit per wallet");
       if (!(draft.max_wallets >= 1 && draft.max_wallets <= CREATE_MAX_WALLETS)) add("join", "max_wallets", `Allow 1 to ${count(CREATE_MAX_WALLETS)} wallets`);
-      else if (draft.min_commitment > 0 && draft.target > 0 && draft.min_commitment * draft.max_wallets < draft.target) {
+      else if (draft.min_commitment > 0 && draft.target > 0 && !reaches(draft.min_commitment, draft.max_wallets, draft.target)) {
         add("join", "reach", `At the minimum, ${count(draft.max_wallets)} wallets raise only ${draftShort(draft, draft.min_commitment * draft.max_wallets)}`);
       }
     } else if (!draft.allowlist_id || !allowlist) add("join", "allowlist", "Upload the allowlist");
@@ -405,9 +425,9 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       const { bound, slots } = liftSlots(draft, allowlist);
       const least = Math.max(1, bound);
       if (!(draft.lift_max_wallets >= least && draft.lift_max_wallets <= CREATE_MAX_WALLETS)) {
-        add("join", "lift_max_wallets", `Allow at least ${count(least)} wallets, as many as before`);
+        add("join", "lift_max_wallets", draft.lift_max_wallets > CREATE_MAX_WALLETS ? `Allow at most ${count(CREATE_MAX_WALLETS)} wallets` : `Allow at least ${count(least)} wallets, as many as before`);
       } else if (!(draft.lift_min > 0)) add("join", "lift_min", "Set a minimum");
-      else if (draft.target > 0 && draft.lift_min * slots < draft.target) {
+      else if (draft.target > 0 && !reaches(draft.lift_min, slots, draft.target)) {
         add("join", "lift_reach", `At the minimum, the open slots raise only ${draftShort(draft, draft.lift_min * slots)}`);
       }
     }
@@ -633,4 +653,3 @@ export function parseDraft(value: unknown): CreateDraft {
 export function sameDraft(a: CreateDraft, b: CreateDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
-

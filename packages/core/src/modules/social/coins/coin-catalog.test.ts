@@ -20,6 +20,7 @@ import {
   installCoinCatalog,
   isStandalonePool,
   trackedPoolCoins,
+  withoutWrongCoins,
   type ListedCoinRow,
 } from "./coin-catalog.ts";
 
@@ -90,7 +91,7 @@ test("names and marks belong to the exact coin", () => {
   assert.deepEqual(curatedIdentity(listedType("vaultBTC"), "vBTC", "BTC"), { symbol: "vaultBTC", name: "Vault BTC" });
   assert.deepEqual(curatedIdentity(listedType("LEAF"), "LEAF", "Leaf on chain"), { symbol: "LEAF", name: "Leaf on chain" });
   assert.deepEqual(curatedIdentity(listedType("OLDIE"), "OLDIE", "old name"), { symbol: "OLDIE", name: "Oldie" });
-  assert.deepEqual(communityMarks(listedType("MEOW")), { verifiedCommunity: true, postQuantum: "MeowProof111" });
+  assert.deepEqual(communityMarks(listedType("MEOW")), { verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
   assert.deepEqual(communityMarks(listedType("BELL")), { verifiedCommunity: true });
   assert.equal(communityMarks(listedType("LEAF")), undefined);
   assert.equal(blastV1Coin(listedType("OLDIE"))?.dev, `0x${"f1".padStart(64, "0")}`);
@@ -101,7 +102,10 @@ for (const [reason, why, rows] of [
   ["an empty list", /too_small/, []],
   ["a coin that is there twice", /coin_type is there twice/, [...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS[3]!, position: 99, raise_order: null, pools: [] }]],
   ["two coins under one raise number", /raise_order is there twice/, withRow("LEAF", { raise_order: 8 })],
+  ["a raise number a Home lane cannot carry", /raise_order too_big/, withRow("LEAF", { raise_order: 256 })],
+  ["two raise coins under one ticker", /two raise coins are called USDC/, withRow("LEAF", { symbol: "usdc" })],
   ["two coins in one wallet place", /wallet_order is there twice/, withRow("LEAF", { wallet_order: 0 })],
+  ["SUI with the metadata id of USDC", /metadata_id is there twice/, withRow("SUI", { metadata_id: LISTED_COIN_ROWS[1]!.metadata_id })],
   ["two coins in one place", /position is there twice/, withRow("LEAF", { position: 0 })],
   ["a raise coin whose atoms are bigger than a cent", /cannot be raised in with 1 decimals/, withRow("CENT", { decimals: 1 })],
   ["a raise coin too fine for a 64-bit amount", /cannot be raised in with 10 decimals/, withRow("CENT", { decimals: 10 })],
@@ -110,6 +114,7 @@ for (const [reason, why, rows] of [
   ["two chart pools", /one chart pool/, withRow("LEAF", { pools: [pool("a8", SUI_COIN_TYPE, "chart"), pool("a9", SUI_COIN_TYPE, "chart")] })],
   ["pools in two pay coins", /one quote for all/, withRow("BROOK", { pools: [pool("a3", SUI_COIN_TYPE, "chart"), pool("a4", USDC_COIN_TYPE, "tape")] })],
   ["a pool in a coin the list does not have", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", `0x${"99".padStart(64, "0")}::x::X`, "chart")] })],
+  ["a pool in play money", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", listedType("TEST_SUI"), "chart")] })],
   ["a coin priced in itself", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", listedType("LEAF"), "chart")] })],
   ["decimals that are text", /decimals invalid_type/, withRow("CENT", { decimals: "2" })],
   ["missing decimals", /decimals invalid_type/, withRow("CENT", { decimals: undefined })],
@@ -117,6 +122,7 @@ for (const [reason, why, rows] of [
   ["a short coin type", /coin_type invalid_format/, withRow("LEAF", { coin_type: "0xc4::leaf::LEAF" })],
   ["a list without SUI", /SUI is missing/, LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI")],
   ["a list that does not raise in USDC", /USDC is missing/, withRow("USDC", { raise_order: null })],
+  ["USDC under SUI's name", /SUI has another ticker/, withRow("SUI", { symbol: "USDC" }).map((row) => (row.coin_type === USDC_COIN_TYPE ? { ...row, symbol: "SUI" } : row))],
   ["SUI with six decimals", /SUI has other decimals/, withRow("SUI", { decimals: 6 })],
 ] as const) {
   test(`${reason} is refused, with or without a good list`, () => {
@@ -126,6 +132,37 @@ for (const [reason, why, rows] of [
     assert.equal(coinCatalog(), good);
   });
 }
+
+/** CENT changed, and moved to the top of the list. */
+const centFirst = (change: Partial<ListedCoinRow>) => LISTED_COIN_ROWS.map((row) => (row.symbol === "CENT" ? { ...row, ...change, position: 0 } : { ...row, position: row.position + 1 }));
+
+for (const [what, rows, out, wrong] of [
+  ["the newer raise coin, when it wears USDC's ticker and stands before USDC", centFirst({ symbol: "usdc" }), ["CENT"], /^two raise coins are called USDC$/],
+  ["the other coin, when it has USDC's raise number and stands before USDC", centFirst({ raise_order: 1 }), ["CENT"], /^raise_order is there twice$/],
+  ["the newer of two raise coins under one ticker", withRow("BROOK", { symbol: "Cent" }), ["CENT"], /^two raise coins are called CENT$/],
+  ["the other coin, when it claims SUI's pool and stands before SUI", centFirst({ pools: LISTED_COIN_ROWS[0]!.pools }), ["CENT"], /^CENT shares a pool$/],
+  ["a coin with broken decimals", withRow("LEAF", { decimals: "9" }), ["LEAF"], /decimals invalid_type$/],
+  ["a coin without a category", withRow("LEAF", { category: null }), ["LEAF"], /^LEAF has no category$/],
+  ["a raise coin that cannot be paid", withRow("CENT", { decimals: 1 }), ["CENT"], /^CENT cannot be raised in/],
+  ["a coin with two chart pools", withRow("LEAF", { pools: [pool("a8", SUI_COIN_TYPE, "chart"), pool("a9", SUI_COIN_TYPE, "chart")] }), ["LEAF"], /^LEAF needs one chart pool/],
+  ["a coin priced in a coin that is not listed", withRow("LEAF", { pools: [pool("a9", listedType("TEST_SUI"), "chart")] }), ["LEAF"], /^LEAF has a pool in an unlisted coin$/],
+  ["the second coin of one pool", withRow("LEAF", { pools: LISTED_COIN_ROWS[3]!.pools }), ["LEAF"], /^LEAF shares a pool$/],
+  ["nothing but the copy of a coin that is there twice", [...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS[1]!, position: 99 }], [], /^coin_type is there twice$/],
+] as const) {
+  test(`without its wrong coins a refused list leaves out ${what}`, () => {
+    clearCoinCatalog();
+    const left = withoutWrongCoins(rows);
+    const kept = new Set(installCoinCatalog(left.rows).rows.map((row) => row.coin_type));
+    assert.deepEqual(symbols(LISTED_COIN_ROWS.filter((row) => !kept.has(row.coin_type))), out);
+    assert.equal(left.wrong.length, 1);
+    assert.match(left.wrong[0]!, wrong);
+  });
+}
+
+test("a list without SUI stays refused, also without its wrong coins", () => {
+  assert.throws(() => withoutWrongCoins(LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI")), /SUI is missing/);
+  assert.throws(() => withoutWrongCoins(null), /SUI is missing/);
+});
 
 test("a known coin keeps its decimals and its raise number while a process runs", () => {
   const good = coinCatalog();

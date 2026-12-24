@@ -9,8 +9,5 @@
   "apps/web/src/components/launchpad/chart/chart-live-model.ts:must be closed at this checkpoint",
   "apps/web/src/components/launchpad/chart/chart-live-model.ts:must belong to the frame's checkpoint",
   "apps/web/src/components/launchpad/chart/chart-live-model.ts:must match its committed checkpoint",
-  "apps/web/src/components/launchpad/market-stream-hub.ts:Invalid tape checkpoint",
-  "apps/web/src/components/vesting/CreateVesting.tsx:Checkpoint release allocation",
-  "apps/web/src/components/vesting/creation-model.ts:Choose 1\u2013256 checkpoints.",
-  "apps/web/src/components/vesting/schedule-display.ts:Checkpoint vesting"
+  "apps/web/src/components/launchpad/market-stream-hub.ts:Invalid tape checkpoint"
 ]

@@ -1,5 +1,4 @@
 "use client";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
@@ -7,23 +6,23 @@ import { quoteDisplaySymbol } from "./quote-coins";
 import type { BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 
+import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { CREATE_LOGO_MAX_BYTES, CREATE_QUOTE_TYPE, type CreateFeePolicy, type CreatePublishAvailability, type CreateQuotePrice } from "@blast/core/web/contracts/create.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { SignInLink, useSocialViewer, type SocialViewer } from "../SignInGate";
 import { useQuoteUsd } from "../prices/use-quote-usd";
+import { useActiveWallet } from "../use-active-wallet";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import { AllowlistReview } from "./AllowlistReview";
 import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
-import { PublishingWalletStatus } from "../PublishingWalletStatus";
-import { useActiveWallet } from "../use-active-wallet";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAllowlistUpload } from "./use-allowlist-upload";
@@ -37,7 +36,7 @@ const RETRY_MS = [2_000, 5_000, 10_000, 30_000] as const;
 type AdoptedGuest = Readonly<{ ownerId: string; draftId: string; source: string }>;
 
 const LOGO_REFUSALS: Readonly<Record<string, string>> = {
-  invalid_logo: "Use a PNG, JPEG or WebP image, at least 64 pixels on each side",
+  invalid_logo: SOCIAL_ERROR_MESSAGES.invalid_logo,
   logo_upload_unavailable: "Logo uploads aren’t available right now. Try again later",
 };
 
@@ -45,8 +44,8 @@ const LOGO_REFUSALS: Readonly<Record<string, string>> = {
 const COVER_REFUSALS: Readonly<Record<string, string>> = {
   invalid_cover: "Use a still PNG, JPEG or WebP image, at least 128 pixels on each side",
   body_too_large: "Use an image under 4 MB",
-  cover_upload_unavailable: "Cover uploads aren’t available right now. Try again later",
-  draft_published: "This draft is published: change the cover on the sale’s page",
+  cover_upload_unavailable: "Banner uploads aren’t available right now. Try again later",
+  draft_published: "This draft is published: change the banner on the sale’s page",
 };
 
 /** The form and Review rail share the price for the selected raise coin. */
@@ -71,10 +70,9 @@ function useRaiseQuotePrice({ draft, phase, publish, publishLocked, quotes, rais
  * account's most recent draft, or a blank one; every edit saved after a
  * short pause, one save at a time, over the version it edited (a save from
  * another tab in between refreshes the saved version while retaining local edits); the logo and
- * the allowlist reviewed before it uploads. The preview in the right
- * column reads the same store.
+ * the allowlist reviewed before it uploads.
  */
-export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
+export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, suiPrice, cetusTiers = null, bluefinOptions = { status: "unavailable" } }: Readonly<{ fees: CreateFeePolicy; publish: CreatePublishAvailability; presaleFeeMist?: string | null; quotes: readonly string[]; suiPrice: CreateQuotePrice | null; cetusTiers?: CreateCetusTiers | null; bluefinOptions?: BluefinCreateOptions }>) {
   const viewer = useSocialViewer();
   const { status, account: liveAccount, refresh: refreshAccount } = useSocialAccount();
   const account = viewer.signedIn ? liveAccount : null;
@@ -82,9 +80,6 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   const state = useCreateState();
   useRaiseQuotePrice(state);
   const accountReady = hasVerifiedAccount(status, accountId, viewer.sessionPending);
-  const publishingAvailable = accountReady && publish.available;
-  const identity = useActiveWallet(publishingAvailable);
-  const selfAddress = identity.wallet?.address ?? null;
   const unknownAccount = isAccountIdentityUnknown(viewer, status, accountId);
   const recoveryOwnerId = unknownAccount ? createStore.guestRecovery().choice.ownerId : accountId;
   const viewState = accountViewState(state, status, unknownAccount);
@@ -183,7 +178,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     }
     if (current.ownerId && current.ownerId !== accountId) {
       adoptedIdentity.current = null;
-      createStore.reset({ fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
+      createStore.reset({ fees, publish, presaleFeeMist: current.presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
     }
     guestDispositionRef.current = createStore.bindGuestOwner(accountId).choice.disposition;
     if (!viewer.signedIn || status === "signed_out") {
@@ -222,9 +217,16 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
 
+  // Apart from the effect above, so an account change never brings back a price the server has replaced.
   useLayoutEffect(() => {
-    createStore.set({ selfAddress, networkFees: selfAddress === null ? null : "blast" });
-  }, [selfAddress, accountId, generation, status, viewer.signedIn, viewer.sessionPending]);
+    createStore.set({ presaleFeeMist: presaleFeeMist === null ? null : BigInt(presaleFeeMist) });
+  }, [presaleFeeMist]);
+
+  // The wallet that publishes is the one signed in, as in the account menu, never another one the account links.
+  const selfAddress = useActiveWallet().wallet?.address ?? null;
+  useLayoutEffect(() => {
+    createStore.set({ selfAddress });
+  }, [selfAddress, viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
 
   useEffect(() => () => {
     if (createStore.get().publishedPresaleId !== null) createStore.startNewDraft();
@@ -258,7 +260,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
 
   const { onList, acceptList, closeList, listReview, actions: allowlistActions } = useAllowlistUpload({ state: viewState, api, session });
 
-  const { onPublish, differentWallet } = useCreatePublish({ state, api, save, saving, session, privy: privySigner });
+  const onPublish = useCreatePublish({ state, api, save, saving, session, privy: privySigner });
 
   const checkGuestStorage = () => {
     adoptedIdentity.current = null;
@@ -321,7 +323,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   return (
     <>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
-      <CreateWalletNotices identity={identity} available={publishingAvailable} step={state.step} differentWallet={differentWallet} venueMoved={state.venueMoved} />
+      <VenueMovedNotice moved={state.venueMoved} />
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
       {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
@@ -344,7 +346,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
           else setGeneration((value) => value + 1);
         }}
         onPublish={onPublish}
-        signIn={<SignInLink className="btn btn-primary btn-sm" />}
+        signIn={<SignInLink />}
         state={viewState}
       />}
       {listReview ? (
@@ -352,20 +354,6 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
       ) : null}
     </>
   );
-}
-
-function CreateWalletNotices({ identity, available, step, differentWallet, venueMoved }: Readonly<{
-  identity: ReturnType<typeof useActiveWallet>;
-  available: boolean;
-  step: CreateState["step"];
-  differentWallet: boolean;
-  venueMoved: boolean;
-}>) {
-  return <>
-    {venueMoved && <p role="status">{CETUS_MOVED_NOTE}</p>}
-    {available && step === "review" && <PublishingWalletStatus identity={identity} />}
-    {identity.wallet?.address && differentWallet && <p role="status">Switch to the wallet that started publishing to resume this draft.</p>}
-  </>;
 }
 
 function SeparateDraftNotice({ disposition, error, accountId, activeOperation, onReview }: Readonly<{
@@ -381,7 +369,7 @@ function SeparateDraftNotice({ disposition, error, accountId, activeOperation, o
     : "This draft saves to your account. Retained browser backups are kept separate and unchanged.";
   return <p role="status">
     {error ?? copy}
-    {" "}<Button variant="secondary" size="sm" className={actionClasses.smallQuiet} disabled={activeOperation} onClick={onReview} type="button">Review browser draft</Button>
+    {" "}<KitButton size="xs" disabled={activeOperation} onClick={onReview}>Review browser draft</KitButton>
   </p>;
 }
 
@@ -568,13 +556,13 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
       if (!(await ensureSaved())) {
         finish();
         if (controller.signal.aborted) return;
-        toast("Your cover couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
+        toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
         return;
       }
       const result = await uploadCover(api(controller.signal), createStore.get().draftId!, file);
       if (controller.signal.aborted) { finish(); return; }
       if (result.status === "ok") createStore.adopt(result.body, true);
-      else toast("Your cover couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
+      else toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
       finish();
     },
     [api, ensureSaved, toast, session],
@@ -587,7 +575,7 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
     const result = await removeCover(api(controller.signal), current.draftId);
     if (controller.signal.aborted) return;
     if (result.status === "ok") createStore.adopt(result.body, true);
-    else toast("The cover is still there", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
+    else toast("The banner is still there", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
   }, [api, toast, session]);
 
   return { onLogo, onCover, onCoverRemove };
@@ -687,10 +675,14 @@ function restoreLocalDraft(patch: Pick<CreateState, "fees" | "publish" | "quotes
   if (disposition === "separate" || disposition === "keep_current") return disposition;
   if (disposition === "adopted") return ownsGuestSnapshot(guest) ? "adopted" : "review";
   if (current.ownerId !== null || current.draftId !== null || current.dirty) return "review";
-  createStore.reset(patch);
+  createStore.reset({ ...patch, presaleFeeMist: current.presaleFeeMist });
   if (guest.status === "canonical" && guest.recoveredFrom === null) {
     createStore.set({ draft: guest.draft, dirty: true });
     return "adopted";
   }
   return "review";
+}
+
+function VenueMovedNotice({ moved }: Readonly<{ moved: boolean }>) {
+  return moved ? <p role="status">{CETUS_MOVED_NOTE}</p> : null;
 }

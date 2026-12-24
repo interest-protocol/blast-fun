@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live market probe: holds direct market sockets open and logs, per frame, receipt time minus the
 // frame's chain timestamp. Stdout is JSONL samples; a summary goes to stderr every minute.
-//   node apps/web/scripts/live-probe/run.mjs [--site URL] [--pool KEY]... [--price-coin TYPE]... [--minutes N]
+//   node apps/web/scripts/live-probe/run.mjs [--site URL] [--pool KEY]... [--price-coin TYPE]... [--trade-cues] [--minutes N]
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { frameLag, parseSseBlock, summarize } from "./lag.mjs";
@@ -10,6 +10,7 @@ const { values } = parseArgs({ options: {
   site: { type: "string", default: "https://www.blast.fun" },
   pool: { type: "string", multiple: true, default: [] },
   "price-coin": { type: "string", multiple: true, default: ["0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"] },
+  "trade-cues": { type: "boolean", default: false },
   pools: { type: "string", default: "4" },
   minutes: { type: "string", default: "1440" },
   host: { type: "string", default: process.env.HOSTNAME ?? "probe" },
@@ -91,6 +92,8 @@ async function openSocket(pools, stream, run) {
   const query = streamQuery(pools, stream);
   // The socket admits only the site's own origin, as a browser would send it.
   const socket = new WebSocket(`${url}?${query}`, { protocols: ["blast-live.v1", `blast-ticket.${token}`], headers: { Origin: site } });
+  const requestCues = stream === 0 && values["trade-cues"];
+  let cueSetSent = false;
   socket.binaryType = "arraybuffer";
   const decoder = new TextDecoder();
   await new Promise((resolve, reject) => {
@@ -100,7 +103,25 @@ async function openSocket(pools, stream, run) {
       const now = Date.now();
       const text = typeof data === "string" ? data : decoder.decode(data);
       const event = parseSseBlock(text.replace(/\n+$/, ""));
-      if (event) record(event, now, stream, run);
+      if (!event) return;
+      if (requestCues && !cueSetSent && event.event === "hint") {
+        let hint;
+        try {
+          hint = JSON.parse(event.data);
+        } catch {
+          console.error(`[${stream}] malformed hint while waiting for Home trade-cue support`);
+        }
+        if (hint?.type === "hello") {
+          cueSetSent = true;
+          if (hint.set === true && hint.trade_cues === true) {
+            socket.send(JSON.stringify({ op: "set", seq: 1, pools, price_coins: values["price-coin"], presale: null, trade_cues: true }));
+          } else {
+            console.error(`[${stream}] this gateway did not advertise Home trade cues`);
+          }
+        }
+      }
+      if (requestCues && event.event === "set") console.error(`[${stream}] Home trade-cue subscription ${event.data}`);
+      record(event, now, stream, run);
     };
     socket.onclose = ({ code }) => {
       clearInterval(ping);

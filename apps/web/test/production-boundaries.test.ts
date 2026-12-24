@@ -26,7 +26,10 @@ function importSpecifier(node: ts.Node): string | undefined {
 const runtimeFiles = sourceRoots.flatMap(filesIn).filter((path) => /\.[jt]sx?$/.test(path) && !/\.test\.|\.integration\.|\.d\.ts$/.test(path));
 
 test("application and worker sources contain no developer routes or test fixtures", () => {
-  assert.equal(existsSync(join(webRoot, "src/app/dev")), false);
+  // The one developer route is the component catalog (Jose 2026-12-03). Its pages are `page.dev.tsx`,
+  // which next.config.ts compiles only for `next dev` and non-production Vercel builds.
+  const devRoutes = existsSync(join(webRoot, "src/app/dev")) ? filesIn(join(webRoot, "src/app/dev")).map((path) => relative(webRoot, path)) : [];
+  assert.deepEqual(devRoutes.filter((path) => !path.startsWith("src/app/dev/ui/") || /\.(?:[jt]sx?)$/.test(path) && !path.endsWith(".dev.tsx")), []);
   assert.equal(existsSync(join(webRoot, "src/app/(launchpad)/dev")), false);
   const leaks: string[] = [];
   for (const path of runtimeFiles) {

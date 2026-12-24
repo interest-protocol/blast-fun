@@ -6,6 +6,7 @@ import {
   LIVE_OFF_MS,
   LIVE_PROTOCOL,
   fetchLiveTicket,
+  prepareLiveTicket,
   liveMarketSource,
   liveSourceState,
   type LiveGrant,
@@ -120,24 +121,25 @@ test("the tab gets refused, with the wait, while the socket is off, refused, or 
   const afterFailures = failing.open();
   await settle();
   assert.equal(failing.sockets.length, 3);
-  assert.deepEqual(refusedWith(afterFailures.events), [BACKOFF], "three sockets closed before a frame");
-  failing.advance(BACKOFF);
+  assert.deepEqual(refusedWith(afterFailures.events), [8_000], "three silent sockets get an early probe");
+  failing.advance(8_000);
   failing.open();
   await settle();
   assert.equal(failing.sockets.length, 4, "the socket is tried again after the backoff");
 
   // A named refusal is no first frame: three framed 4401s still back off, and the frame never reaches listeners.
   const named = harness(async () => GRANT);
-  for (let i = 0; i < 3; i++) {
+  for (const told of [["error", undefined], ["error", undefined], ["refused", String(BACKOFF)]]) {
     const { events } = named.open();
     await settle();
     named.sockets.at(-1)!.onmessage!({ data: 'event: close\ndata: {"code":4401}\n\n' });
     named.sockets.at(-1)!.onclose!({ code: 1005 });
-    assert.deepEqual(events, [["error", undefined]]);
+    assert.deepEqual(events, [told]);
   }
-  named.open();
+  const denied = named.open();
   await settle();
   assert.equal(named.sockets.length, 3, "three named refusals before a frame");
+  assert.deepEqual(refusedWith(denied.events), [BACKOFF]);
 
   // A hung network: the hub's hello deadline closes sockets that never spoke.
   const hung = harness(async () => GRANT);
@@ -290,14 +292,11 @@ test("a ticket that does not answer in time is a failure toward the backoff", as
   await assert.rejects(fetchLiveTicket(5), { name: "TimeoutError" });
   // A timeout is a throw, which the source counts.
   const throwing = harness(async () => { throw new DOMException("timed out", "TimeoutError"); });
-  for (let i = 0; i < 3; i++) {
+  for (const told of ["error", "error", "refused"]) {
     const { events } = throwing.open();
     await settle();
-    assert.deepEqual(events, [["error", undefined]]);
+    assert.deepEqual(events.map(([type]) => type), [told], "three timeouts back off");
   }
-  const { events } = throwing.open();
-  await settle();
-  assert.deepEqual(events.map(([type]) => type), ["refused"], "three timeouts back off");
 });
 
 // This fails if the caller's hello deadline, firing while the ticket request still hangs, is not counted.
@@ -319,3 +318,168 @@ test("a caller's deadline during a hung ticket request is a failure toward the b
   }
   assert.equal(changed.state.failures, 0);
 });
+
+test("transient failures allow a single earlier retry, slow down on continued failure and reset on data", async (t) => {
+  // The site answers the ticket but the gateway does not: 10,000 tabs ask 400 times a second at the slowest wait.
+  for (const [jitter, waits] of [[0, [4, 8, 20, 20, 20]], [1, [12, 16, 30, 30, 30]]] as const) {
+    let calls = 0;
+    let broken = true;
+    const response = () => new Response(null, { status: 502 });
+    t.mock.method(globalThis, "fetch", async () => response());
+    const tab = harness(async () => {
+      calls++;
+      return broken ? fetchLiveTicket() : GRANT;
+    }, false, () => jitter);
+    tab.open();
+    await settle();
+    tab.open();
+    await settle();
+    for (const [index, seconds] of waits.entries()) {
+      tab.open();
+      await settle();
+      const during = tab.open();
+      await settle();
+      assert.deepEqual(during.events, [["refused", String(seconds * 1_000)]]);
+      tab.advance(seconds * 1_000 - 1);
+      const last = tab.open();
+      await settle();
+      assert.deepEqual(last.events, [["refused", "1"]]);
+      assert.equal(calls, index + 3, "resubscription cannot spend another ticket during the wait");
+      tab.advance(1);
+    }
+    broken = false;
+    tab.open();
+    await settle();
+    const socket = tab.sockets.at(-1)!;
+    socket.onmessage!({ data: 'event: status\ndata: {"state":"connecting"}\n\n' });
+    assert.ok(tab.state.failures >= 3, "connecting is not recovery");
+    socket.onmessage!({ data: 'event: prices\ndata: {"p":2}\n\n' });
+    assert.equal(tab.state.failures, 0);
+    socket.onclose!({ code: 1006 });
+    tab.open();
+    await settle();
+    assert.equal(tab.sockets.length, 2, "a later ordinary drop starts fresh");
+  }
+});
+
+// This fails if a tab whose own network was down for a minute waits longer than 3 s to try again, or a dead edge gets that pace for ever.
+test("while nothing answers the ticket, the tab tries every 1 to 3 s, after 30 tries every 3 to 7 s, and the first answer opens the socket", async (t) => {
+  for (const [jitter, seconds, later] of [[0, 1, 3], [1, 3, 7]] as const) {
+    let down = true;
+    t.mock.method(globalThis, "fetch", async () => {
+      if (down) throw new TypeError("Failed to fetch");
+      return Response.json({ ...GRANT, ticket: `t.${"a".repeat(43)}` });
+    });
+    const tab = harness(() => fetchLiveTicket(), false, () => jitter);
+    for (let i = 0; i < 2; i++) {
+      tab.open();
+      await settle();
+    }
+    for (let i = 0; i < 32; i++) {
+      const { events } = tab.open();
+      await settle();
+      const wait = (i < 30 ? seconds : later) * 1_000;
+      assert.deepEqual(events, [["refused", String(wait)]]);
+      tab.advance(wait);
+    }
+    down = false;
+    const back = tab.open();
+    await settle();
+    assert.deepEqual([back.events, tab.sockets.length], [[], 1]);
+  }
+});
+
+test("ticket refusals and server retry deadlines stay outside the fast retry schedule", async (t) => {
+  const now = Date.UTC(2026, 11, 13);
+  t.mock.method(Date, "now", () => now);
+  let response: Response;
+  t.mock.method(globalThis, "fetch", async () => response);
+  for (const [status, after, wait] of [
+    [401, "", 60], [403, "", 60], [429, "", 60], [429, "120", 120],
+    [503, new Date(now + 180_000).toUTCString(), 180],
+  ] as const) {
+    response = new Response(null, { status, headers: { "Retry-After": after } });
+    const tab = harness(() => fetchLiveTicket(), false, () => 0);
+    const attempt = tab.open();
+    await settle();
+    assert.deepEqual(attempt.events, [["refused", String(wait * 1_000)]]);
+    tab.advance(wait * 1_000 - 1);
+    const next = tab.open();
+    await settle();
+    assert.deepEqual(next.events, [["refused", "1"]]);
+  }
+  response = new Response(null, { status: 502 });
+  const tab = harness(() => fetchLiveTicket(), false, () => 0.5);
+  for (let i = 0; i < 3; i++) {
+    tab.open();
+    await settle();
+  }
+  const probe = tab.open();
+  await settle();
+  assert.deepEqual(probe.events, [["refused", "8000"]]);
+});
+
+test("three policy refusals keep the long wait even before a socket speaks", async () => {
+  const tab = harness(async () => GRANT, false, () => 0);
+  for (let i = 0; i < 3; i++) {
+    tab.open();
+    await settle();
+    tab.sockets.at(-1)!.onclose!({ code: 1008 });
+  }
+  const next = tab.open();
+  await settle();
+  assert.deepEqual(next.events, [["refused", String(LIVE_BACKOFF_MS)]]);
+});
+
+test("a late Retry-After still applies to the tab without notifying the closed source", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "Retry-After": "120" } }));
+  const tab = harness(() => fetchLiveTicket(), false, () => 0);
+  const old = tab.open();
+  old.source.close();
+  await settle();
+  assert.deepEqual(old.events, []);
+  tab.advance(1_000);
+  const next = tab.open();
+  await settle();
+  assert.deepEqual(next.events, [["refused", "119000"]]);
+});
+
+test("a late first source cannot reuse a grant across suspension", async t => {
+  let now = 1_000;
+  t.mock.method(Date, "now", () => now);
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ url: GRANT.url, ticket: `t${++requests}.${"a".repeat(43)}` }));
+  const take = prepareLiveTicket(liveSourceState());
+  await settle();
+  now += 90_000;
+  assert.equal((await take())?.ticket, `t2.${"a".repeat(43)}`);
+  assert.equal(requests, 2);
+});
+
+for (const [status, delay] of [[204, LIVE_OFF_MS], [429, 120_000]] as const) {
+  test(`unclaimed ${status} waits only until the original cooldown expires`, async t => {
+    let now = 1_000;
+    t.mock.method(Date, "now", () => now);
+    t.mock.method(Math, "random", () => 0);
+    let requests = 0;
+    t.mock.method(globalThis, "fetch", async () => ++requests === 1
+      ? new Response(null, { status, headers: { "Retry-After": "120" } })
+      : Response.json({ url: GRANT.url, ticket: `t.${"a".repeat(43)}` }));
+    const tab = harness(() => take(), false, () => 0);
+    const take = prepareLiveTicket(tab.state);
+    await settle();
+    assert.equal(tab.state.offUntil, now + delay);
+    tab.advance(delay - 250);
+    now += delay - 250;
+    const early = tab.open();
+    await settle();
+    assert.deepEqual(early.events, [["refused", "250"]]);
+    assert.equal(requests, 1);
+    tab.advance(251);
+    now += 251;
+    tab.open();
+    await settle();
+    assert.equal(requests, 2);
+    assert.equal(tab.sockets.length, 1);
+  });
+}

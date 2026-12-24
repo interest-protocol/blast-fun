@@ -1,6 +1,6 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { useState } from "react";
@@ -36,6 +36,9 @@ test("closing a card finishes the sheet exit and restores the opener, including 
   await act(async () => opener.click());
   assert.match(container.textContent!, /Card could not render/);
   assert.ok(document.querySelector('[role="dialog"]'));
+  // Every profile is public now, so the note says only what Share on X does.
+  assert.match(document.body.textContent!, /Share on X creates a public card link\./);
+  assert.doesNotMatch(document.body.textContent!, /portfolio settings/);
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   assert.ok(document.querySelector('[role="dialog"]'), "sheet stays mounted for its exit");
   await act(async () => motion.finishAll());
@@ -45,7 +48,8 @@ test("closing a card finishes the sheet exit and restores the opener, including 
 });
 
 
-test("sharing, cancellation and style edits always use the current card", async (t) => {
+function recordExports(t: TestContext) {
+  const sizes: number[][] = [];
   const canvas = Object.getPrototypeOf(document.createElement("canvas"));
   const getContext = Object.getOwnPropertyDescriptor(canvas, "getContext")!;
   const toBlob = Object.getOwnPropertyDescriptor(canvas, "toBlob")!;
@@ -53,8 +57,52 @@ test("sharing, cancellation and style edits always use the current card", async 
   const decoded: string[] = [];
   Object.defineProperty(globalThis, "Image", { configurable: true, value: class { src = ""; naturalWidth = 640; naturalHeight = 480; async decode() { decoded.push(this.src); } } });
   Object.defineProperty(canvas, "getContext", { configurable: true, value: () => ({ drawImage() {} }) });
-  Object.defineProperty(canvas, "toBlob", { configurable: true, value: (done: BlobCallback) => done(new Blob(["png"], { type: "image/png" })) });
+  Object.defineProperty(canvas, "toBlob", { configurable: true, value: function(this: HTMLCanvasElement, done: BlobCallback) {
+    sizes.push([this.width, this.height]);
+    done(new Blob(["png"], { type: "image/png" }));
+  } });
   Object.defineProperty(canvas, "toDataURL", { configurable: true, value: () => "data:image/png;base64,aGVsbG8=" });
+  t.after(() => {
+    Object.defineProperty(canvas, "getContext", getContext);
+    Object.defineProperty(canvas, "toBlob", toBlob);
+    Object.defineProperty(canvas, "toDataURL", toDataURL);
+    Reflect.deleteProperty(globalThis, "Image");
+  });
+  return { decoded, sizes };
+}
+
+test("card photos prefer the original X image and fall back to the stored thumbnail only when needed", async t => {
+  const { prepareCardAvatar } = await import("#web/components/blast-ui/social-card-icon.ts");
+  const { decoded } = recordExports(t);
+  const base = "https://pbs.twimg.com/profile_images/123/photo";
+  const stored = base + "_normal.jpg";
+  assert.ok(await prepareCardAvatar(stored, 432));
+  assert.deepEqual(decoded, [base + ".jpg"]);
+  decoded.length = 0;
+  t.mock.method(Image.prototype, "decode", async function(this: HTMLImageElement) {
+    decoded.push(this.src);
+    if (this.src !== stored) throw new Error("Missing photo");
+  });
+  assert.ok(await prepareCardAvatar(stored, 432));
+  assert.deepEqual(decoded, [base + ".jpg", base + "_400x400.jpg", stored]);
+});
+
+test("replay PNG rasterizes the full portrait at download resolution without resizing the preview", async t => {
+  const { replayPng } = await import("#web/components/blast-ui/blocks/profile/replay-export.ts");
+  const { decoded, sizes } = recordExports(t);
+  const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  art.setAttribute("width", "360");
+  art.setAttribute("height", "456");
+  art.setAttribute("viewBox", "0 0 360 456");
+  await replayPng(art);
+  assert.deepEqual(sizes, [[2160, 2736]]);
+  assert.match(decodeURIComponent(decoded[0]!), /width="2160" height="2736" viewBox="0 0 360 456"/);
+  assert.equal(art.getAttribute("width"), "360");
+  assert.equal(art.getAttribute("height"), "456");
+});
+
+test("sharing and cancellation always use the current card", async (t) => {
+  const { decoded, sizes } = recordExports(t);
   Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
   let complete = () => {};
   let cancel = () => {};
@@ -69,10 +117,6 @@ test("sharing, cancellation and style edits always use the current card", async 
     });
   } });
   t.after(() => {
-    Object.defineProperty(canvas, "getContext", getContext);
-    Object.defineProperty(canvas, "toBlob", toBlob);
-    Object.defineProperty(canvas, "toDataURL", toDataURL);
-    Reflect.deleteProperty(globalThis, "Image");
     Reflect.deleteProperty(navigator, "canShare");
     Reflect.deleteProperty(navigator, "share");
   });
@@ -82,8 +126,7 @@ test("sharing, cancellation and style edits always use the current card", async 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
   await act(async () => root.render(<PnlCardSheet card={card} onClose={() => {}} />));
-  assert.equal(decoded[0], "/social/pnl-loss-meme.webp", "loss cards prepare the supplied crying sticker");
-  const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share card")!;
+  const share = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share")!;
   const status = container.querySelector('[role="status"]')!;
   await act(async () => share.click());
   assert.equal(share.disabled, true);
@@ -99,57 +142,13 @@ test("sharing, cancellation and style edits always use the current card", async 
   await act(async () => complete());
   assert.equal(calls, 3);
   assert.equal(status.textContent, "Card shared.");
-  const download = container.querySelector<HTMLAnchorElement>("a[download]")!;
-  const original = download.href;
-  const caption = container.querySelector<HTMLSelectElement>("select")!;
-  await act(async () => { caption.value = "diamond"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, original);
-  assert.equal(status.textContent, "", "editing must clear a previous share result");
-  const beforeDeath = container.querySelector<HTMLAnchorElement>("a[download]")!.href;
-  await act(async () => { caption.value = "last"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, beforeDeath);
-  assert.equal(decoded.at(-2), "/social/pnl-death-meme.webp");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("sayin it since $MELANIA"));
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="radio"][value="this-is-fine"]')!.click());
-  await act(async () => { caption.value = "diamond"; caption.dispatchEvent(new window.Event("change", { bubbles: true })); });
-  assert.equal(container.querySelector('input[type="file"]'), null, "Custom image uploads are unavailable");
-  assert.doesNotMatch(container.textContent!, /Upload image|Change image|Remove image|10 MB|edges may crop/);
-  for (const name of ["Flight report", "Afterburner", "Full blast", "Launch pad", "Helmet grid", "Soft landing"]) {
-    assert.ok([...container.querySelectorAll("label")].some((label) => label.textContent?.includes(name)), name);
-  }
-  const flight = container.querySelector<HTMLInputElement>('input[type="radio"][value="flight-report"]')!;
-  const beforeStyle = container.querySelector<HTMLAnchorElement>("a[download]")!.href;
-  await act(async () => flight.click());
-  assert.equal(flight.checked, true);
-  assert.notEqual(container.querySelector<HTMLAnchorElement>("a[download]")!.href, beforeStyle);
-  assert.equal(decoded.at(-2), "/social/pnl-flight-report.svg");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes('fill="#FF8DA6">−$170.00'));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 8);
-  assert.equal(container.querySelector('input[value="money-printer"]'), null);
-  const death = container.querySelector<HTMLInputElement>('input[value="death"]')!;
-  await act(async () => death.click());
-  assert.equal(decoded.at(-2), "/social/pnl-death-meme.webp");
-  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("−$170.00"));
-
   const gain = { ...card, figures: { realized_usd: "1000.00", unrealized_usd: "284.00", total_usd: "1284.00" } };
   await act(async () => root.render(<PnlCardSheet card={gain} onClose={() => {}} />));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 7);
-  assert.equal(container.querySelector('input[value="death"]'), null);
-  assert.equal(container.querySelector('input[value="this-is-fine"]'), null);
-  assert.equal(container.querySelector<HTMLInputElement>('input[value="money-printer"]')!.checked, true, "an ineligible selection falls back to a gain design");
-  assert.equal(decoded.at(-2), "/social/pnl-gain-meme.webp");
   assert.ok(decodeURIComponent(decoded.at(-1)!).includes("+$1,284.00"));
-
-  for (const option of container.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
-    await act(async () => option.click());
-    const svg = decodeURIComponent(decoded.at(-1)!);
-    assert.ok(svg.includes("+$1,284.00"));
-    assert.ok(svg.includes("@nova"));
-    assert.ok(container.querySelector<HTMLAnchorElement>('a[download]')!.href);
-  }
+  assert.ok(decodeURIComponent(decoded.at(-1)!).includes("@nova"));
+  assert.ok(container.querySelector<HTMLAnchorElement>("a[download]")!.href);
   const zero = { ...card, figures: { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" } };
   await act(async () => root.render(<PnlCardSheet card={zero} onClose={() => {}} />));
-  assert.equal(container.querySelectorAll('input[type="radio"]').length, 6);
   assert.ok(decodeURIComponent(decoded.at(-1)!).includes("$0.00"));
 
   const openWindow = Object.getOwnPropertyDescriptor(window, "open")!;
@@ -172,6 +171,7 @@ test("sharing, cancellation and style edits always use the current card", async 
   const shareOnX = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Share on X")!;
   await act(async () => shareOnX.click());
   assert.deepEqual(events, ["open", "upload"], "open within the click to avoid popup blockers");
+  assert.deepEqual(sizes.at(-1), [1200, 675], "X accepts only the wide preview");
   assert.equal(popup.opener, null);
   const intent = new URL(popup.location.href);
   assert.equal(intent.origin + intent.pathname, "https://x.com/intent/post");
@@ -184,4 +184,17 @@ test("sharing, cancellation and style edits always use the current card", async 
   assert.equal(popup.closed, true);
   assert.match(status.textContent!, /Card link could not be prepared/);
   assert.ok(container.querySelector("a[download]"), "a failed upload preserves the card download");
+
+  const requests: string[] = [];
+  globalThis.fetch = async path => { requests.push(String(path)); return new Response(null, { status: 404 }); };
+  await act(async () => root.render(<PnlCardSheet publicOnly avatar="/profile.jpg" card={{ ...gain, callsign: "mira" }} onClose={() => {}} />));
+  assert.equal(container.querySelector("a[download]")?.getAttribute("download"), "blast-pnl-mira.png");
+  assert.doesNotMatch(container.textContent!, /Share|Your PnL/);
+  const svg = decodeURIComponent(decoded.at(-1)!);
+  assert.deepEqual(sizes.at(-1), [3600, 2025]);
+  assert.match(svg, /width="3600" height="2025"/);
+  assert.match(svg, /@mira/);
+  assert.match(svg, /data:image\/png;base64,aGVsbG8=/);
+  assert.doesNotMatch(svg, /@nova/);
+  assert.ok(requests.every(path => !path.includes("/api/social/me/")), "a guest card never requests the viewer's replay");
 });
