@@ -78,7 +78,7 @@ export type SocialViewerStateResponse = FeedReadonly<
 export const socialViewerStateResponseSchema = z
   .strictObject({
     reactions: z.record(
-      z.string().regex(/^[alm]:[!-~]{1,250}$/),
+      z.string().regex(SOCIAL_ENTRY_ID_PATTERN),
       z
         .array(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/))
         .refine((values) => new Set(values).size === values.length)
