@@ -20,6 +20,8 @@ import { DEFAULT_SOCIAL_EXPLORER, isSocialExplorer, type SocialExplorer } from "
  * - `buyAlerts`: Settings → Appearance → "Show trader names"
  *   (every public Blast account on the live tape shows its callsign and face, not a short
  *   wallet address), on by default.
+ * - `cursorGlow`: Settings → Appearance → "Cursor glow" (a light that trails
+ *   the mouse), off by default (Jose, 2026-12-24).
  *
  * Stored in `localStorage` under the prototype's `blast.<name>` keys as JSON.
  * Storage may be missing or refuse writes (private windows): reads fall back
@@ -27,18 +29,19 @@ import { DEFAULT_SOCIAL_EXPLORER, isSocialExplorer, type SocialExplorer } from "
  * snapshot is the defaults, so hydration matches and the stored values
  * arrive in the next render. The page's copy is a zustand store (OA-28 M6).
  */
-export type DevicePrefs = Readonly<{ celebrate: boolean; explorer: SocialExplorer; buyAlerts: boolean }>;
+export type DevicePrefs = Readonly<{ celebrate: boolean; explorer: SocialExplorer; buyAlerts: boolean; cursorGlow: boolean }>;
 export type DevicePrefName = keyof DevicePrefs;
 
 export const DEVICE_PREF_KEYS: Readonly<Record<DevicePrefName, string>> = {
   celebrate: "blast.celebrate",
   explorer: "blast.explorer",
   buyAlerts: "blast.buyAlerts",
+  cursorGlow: "blast.cursorGlow",
 };
 
 const DEVICE_PREF_NAMES = Object.keys(DEVICE_PREF_KEYS) as DevicePrefName[];
 
-export const DEFAULT_DEVICE_PREFS: DevicePrefs = Object.freeze({ celebrate: true, explorer: DEFAULT_SOCIAL_EXPLORER, buyAlerts: true });
+export const DEFAULT_DEVICE_PREFS: DevicePrefs = Object.freeze({ celebrate: true, explorer: DEFAULT_SOCIAL_EXPLORER, buyAlerts: true, cursorGlow: false });
 
 type PrefStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -56,10 +59,12 @@ export function readDevicePrefs(storage: PrefStorage | null): DevicePrefs {
   const celebrate = parsed(storage, DEVICE_PREF_KEYS.celebrate);
   const explorer = parsed(storage, DEVICE_PREF_KEYS.explorer);
   const buyAlerts = parsed(storage, DEVICE_PREF_KEYS.buyAlerts);
+  const cursorGlow = parsed(storage, DEVICE_PREF_KEYS.cursorGlow);
   return {
     celebrate: typeof celebrate === "boolean" ? celebrate : DEFAULT_DEVICE_PREFS.celebrate,
     explorer: isSocialExplorer(explorer) ? explorer : DEFAULT_DEVICE_PREFS.explorer,
     buyAlerts: typeof buyAlerts === "boolean" ? buyAlerts : DEFAULT_DEVICE_PREFS.buyAlerts,
+    cursorGlow: typeof cursorGlow === "boolean" ? cursorGlow : DEFAULT_DEVICE_PREFS.cursorGlow,
   };
 }
 

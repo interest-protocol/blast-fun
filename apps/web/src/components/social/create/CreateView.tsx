@@ -14,7 +14,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 
 import { useBoundaryClock } from "../use-boundary-clock";
 import { createStore, issuesOf, type CreateState } from "./create-store";
-import { DoneIcon } from "./create-icons";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CreateForm } from "./CreateForm";
 import { CreatePublish } from "./CreatePublish";
 import { CreateReview } from "./CreateReview";
@@ -42,7 +42,7 @@ function StepBar({ step, issues }: Readonly<{ step: CreateStep; issues: ReturnTy
         fit
         items={CREATE_STEPS.map((item) => ({
           href: stepHash(item),
-          label: stepDone(CREATE_STEPS, item, step, open) ? <><DoneIcon />{STEP_LABEL[item]}</> : STEP_LABEL[item],
+          label: stepDone(CREATE_STEPS, item, step, open) ? <><CheckIcon strokeWidth={2.2} />{STEP_LABEL[item]}</> : STEP_LABEL[item],
           current: item === step,
           onNavigate: (event) => {
             event.preventDefault();

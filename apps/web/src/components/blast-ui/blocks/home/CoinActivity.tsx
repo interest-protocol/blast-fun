@@ -2,7 +2,7 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import type { MouseEvent, ReactNode } from "react";
 
-import { BOLT_PATH } from "../../kit/icons-coin.tsx";
+import { BoltIcon } from "../../Icons.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
@@ -54,7 +54,7 @@ export type FirstBuyPress = Readonly<{
 export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPress; className?: string }>) {
   if (!press) return <span className={clsx(styles.firstBuy, className)}>First buy</span>;
   return <BoardAction surface="firstBuy" data-cursor={press.signs ? "buy" : undefined} aria-busy={press.busy || undefined} aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>
-    <svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d={BOLT_PATH} /></svg>First buy
+    <BoltIcon size={10} />First buy
   </BoardAction>;
 }
 

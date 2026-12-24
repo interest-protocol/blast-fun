@@ -7,7 +7,7 @@ import { useIdlePreparation } from "../../../RouteFeedback.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
-import { LaunchPlus, TabGlyph } from "./phone-icons.tsx";
+import { HomeIcon, PlusIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import styles from "./PhoneTabBar.module.css";
 
 export type PhoneTabBarProps = Readonly<{
@@ -31,21 +31,21 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
   return (
     <nav data-shell-tabbar="" aria-label="Main" className={styles.bar}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
-        <TabGlyph current={current === "home"} kind="home" />
+        <HomeIcon size={24} />
       </Link>
       <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>
-        <TabGlyph kind="swap" />
+        <SwapIcon size={24} />
       </BoardAction>
       <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch a coin" className={kitSlots.launchTab} data-header-launch="" href={launchHref} prefetch={prefetchLaunch}>
-        <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
+        <span aria-hidden="true" className="tab-ln-c"><PlusIcon size={26} strokeWidth={2.4} /></span>
       </Link>
       {onSearch ? (
         <BoardAction surface="tab" aria-haspopup="dialog" aria-label="Search" className={styles.tab} onClick={onSearch}>
-          <TabGlyph kind="search" />
+          <SearchIcon size={24} />
         </BoardAction>
       ) : (
         <Link aria-current={current === "search" ? "page" : undefined} aria-label="Search" className={clsx(kitSlots.tab, styles.tab)} href={searchHref}>
-          <TabGlyph kind="search" />
+          <SearchIcon size={24} />
         </Link>
       )}
       {profile}

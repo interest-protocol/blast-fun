@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
 
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { VerifiedMark } from "../../kit/Tag.tsx";
-import { RocketIcon } from "../home/posts/post-icons.tsx";
+import { RocketIcon } from "../../Icons.tsx";
 import { PositionWell, type ThesisPosition } from "./PositionWell.tsx";
 import fadeCard from "../../FadeCard.module.css";
 import styles from "./ThesisPost.module.css";

@@ -4,7 +4,7 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
-import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
+import { CheckIcon, ReplyIcon, RocketIcon, ShareIcon } from "../../../Icons.tsx";
 import { rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import { postLead } from "./post-lead.tsx";
@@ -51,7 +51,7 @@ function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: Po
         {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
       </BoardAction>
       <BoardAction surface="postShare" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
-        {post.shared ? <SharedIcon className="i ok-in" /> : <ShareIcon className="i" form="desktop" />}
+        {post.shared ? <CheckIcon className="i ok-in" /> : <ShareIcon className="i" />}
       </BoardAction>
     </>
   );

@@ -6,7 +6,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import { useState } from "react";
 
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
-import { RocketIcon } from "../feed-ui/FeedIcons";
+import { RocketIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { reactionErrorMessage } from "../viewer-state-client";
 import { useViewerReactions, useViewerReactionsAtRead, useViewerStateStore } from "../ViewerState";

@@ -42,9 +42,9 @@ const PAID_PLACE = "Someone paid for this place. First place is always earned.";
  * paid for without opening the coin. It comes and goes while people read and tap, so each host sets it on the edge
  * of the coin's picture: nothing moves, no figure gives up its room, and the middle of the picture still opens the coin.
  */
-export function PaidMark({ className }: Readonly<{ className?: string }>) {
+export function PaidMark({ coin, className }: Readonly<{ coin: string; className?: string }>) {
   return <KitPopover>
-    <KitPopoverTrigger openOnHover aria-label="Boosted" aria-description={PAID_PLACE} className={clsx(styles.mark, className)}>
+    <KitPopoverTrigger openOnHover aria-label={`Boosted, ${coin}`} aria-description={PAID_PLACE} className={clsx(styles.mark, className)}>
       <BoostedIcon />
     </KitPopoverTrigger>
     <KitPopoverNote align="start" label={`Boosted. ${PAID_PLACE}`}><b className={styles.title}>Boosted</b>{PAID_PLACE}</KitPopoverNote>

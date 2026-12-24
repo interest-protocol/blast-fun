@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef } from "react";
+import { COIN_ADDRESS } from "#web/lib/coin-link.ts";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
 import type { ActionBlock } from "../../kit/MainAction.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
@@ -57,7 +58,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   const editName = () => field.current?.focus();
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => event.preventDefault()}>
     <FieldGroup variant="amount" className={styles.name}>
-      <label htmlFor={input} className={styles.prefix}>blast.fun/coin/</label>
+      <label htmlFor={input} className={styles.prefix}>{COIN_ADDRESS}</label>
       <span className={styles.line}>
         <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
         <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || checking || bought !== null} autoCapitalize="none" autoComplete="off" spellCheck={false}

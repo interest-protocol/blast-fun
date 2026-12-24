@@ -2,10 +2,9 @@
 
 import { DesktopNotifications, HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
 import { useShellAction } from "../../../shell-actions.tsx";
-import { KeyboardIcon } from "./desktop-icons.tsx";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
-import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
+import { BoltIcon, BookIcon, EyeIcon, KeyboardIcon, LogOutIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -15,7 +14,6 @@ import { createContext, useContext, useId, useLayoutEffect, useRef, useState, ty
 
 import { preventMenuTypeahead } from "../../../menu-keys.ts";
 import { BlastMenuItem } from "../../../BlastMenu.tsx";
-import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
@@ -31,8 +29,6 @@ import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
-import { BoltIcon } from "../../../Icons.tsx";
-import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -206,7 +202,7 @@ function DesktopAccountFace() {
   return (
     <span className={styles.face}>
       {account ? (
-        <AccountFace card={account.avatarCard} size={26} src={account.avatar}><ProfileIcon /></AccountFace>
+        <AccountFace card={account.avatarCard} size={26} src={account.avatar}><UserIcon /></AccountFace>
       ) : <HeaderPendingProfile />}
     </span>
   );
@@ -331,7 +327,7 @@ export function WalletDisclosure({ count, label, mark, children, collapsed, defa
   return <>
     {!short && <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
-      render={<DisclosureButton leadingIcon={<WalletIcon className={collapsed ? styles.sheetMark : undefined} />} size="chip" variant="ghost">
+      render={<DisclosureButton leadingIcon={<WalletIcon size={14} strokeWidth={2} className={collapsed ? styles.sheetMark : undefined} />} size="chip" variant="ghost">
         <span>{count > 1 ? "Switch wallet" : "Your wallet"}</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
       </DisclosureButton>} />}

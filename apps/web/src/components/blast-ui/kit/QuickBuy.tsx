@@ -9,7 +9,8 @@ import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { buyAmountText } from "./buy-amount-text.ts";
-import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
+import { BoltIcon } from "../Icons.tsx";
+import { PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
@@ -117,8 +118,8 @@ function QuickBuyContent({ amount, coin, routed, form }: Pick<QuickBuyProps, "am
 
   return (
     <span className={styles.in} data-form={desktop ? "desktop" : "phone"}>
-      {amount === undefined ? <>{desktop ? <Bolt /> : <PostBolt />}Buy</> : <>
-        {desktop ? <Bolt /> : null}
+      {amount === undefined ? <><BoltIcon className={styles.glyph} size={desktop ? 14 : 16} />Buy</> : <>
+        {desktop ? <BoltIcon className={styles.glyph} size={14} /> : null}
         <BuyWords amount={amount} coin={coin} routed={routed} />
       </>}
     </span>
@@ -137,24 +138,6 @@ function BuyWords({ amount, coin, routed }: Pick<QuickBuyProps, "amount" | "coin
       {/* eslint-disable-next-line @next/next/no-img-element -- a local static coin mark at a fixed size */}
       {pay ? <img alt="" className={styles.mark} height={14} src={PAY_COIN_ICON[pay]} width={14} /> : null}
     </span>
-  );
-}
-
-function Bolt() {
-  return (
-    <svg aria-hidden="true" className={styles.glyph} fill="currentColor" height="14" viewBox="0 0 24 24" width="14">
-      <path d={BOLT_PATH} />
-    </svg>
-  );
-}
-
-/** The phone Posts tab's outlined bolt before "Buy". */
-function PostBolt() {
-  return (
-    <svg aria-hidden="true" className={styles.glyph} fill="none" height="16" stroke="currentColor" strokeLinecap="round"
-      strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
-      <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
-    </svg>
   );
 }
 

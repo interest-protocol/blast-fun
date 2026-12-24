@@ -135,7 +135,7 @@ A {@link DataRow} about a coin.
 
 [CursorGlow.tsx](CursorGlow.tsx) · examples [CursorGlow.example.tsx](CursorGlow.example.tsx) · `/dev/ui#CursorGlow`
 
-The mouse in the theme's colour: its pictures, and a soft light that trails it (Jose, 2026-12-23).
+The mouse in the theme's colour: its pictures for everyone, and a soft light that trails it for who turned that on in Settings.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -248,6 +248,17 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Video controls | both |
+| `schedule-symbols` | Schedule states and amounts | both |
+| `vesting-lock-icon` | Closed padlock and checked shield | both |
+| `leaderboard-icon` | Crowned podium | both |
+| `history-icon` | Browsing history | both |
+| `airdrop-icon` | Parachute with a crate | both |
+| `account-icons` | Account and settings | both |
+| `list-icons` | Lists and filters | both |
+| `post-icons` | A post, a trade and a file | both |
+| `chart-window-icons` | The chart's size, and reading again | both |
+| `follow-icons` | Follow, and following | both |
+| `money-icons` | Money | both |
 | `profile-site-icons` | Profile links | both |
 
 ### LinkWalletMenuItem
@@ -1076,20 +1087,6 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | Example | Title | Frame |
 | --- | --- | --- |
 | `smooth-height` | A line comes and goes | both |
-
-### icons
-
-[kit/icons.tsx](kit/icons.tsx) · examples [kit/icons.example.tsx](kit/icons.example.tsx) · `/dev/ui#kit/icons`
-
-The design board's line icons, path for path, so a kit piece draws what the board draws.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `schedule-symbols` | Schedule states and amounts | both |
-| `vesting-lock-icon` | Closed padlock | both |
-| `leaderboard-icon` | Crowned podium | both |
-| `history-icon` | Browsing history | both |
-| `airdrop-icon` | Parachute with a crate | both |
 
 ## Layer 3: blocks
 
@@ -3178,17 +3175,6 @@ Every trade, newest first.
 | `trade-list-routed` | Routed swaps | both |
 | `trade-list-empty` | No trades yet | both |
 | `trade-list-loading` | Loading | both |
-
-### identity-actions
-
-[blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `profile-icon-edit` | Edit action | both |
-| `profile-icon-share` | Share action | both |
-| `profile-icon-settings` | Settings action | both |
-| `profile-icon-invites` | Invites action | both |
 
 ### tool-frames
 

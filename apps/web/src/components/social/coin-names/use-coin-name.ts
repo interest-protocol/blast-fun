@@ -12,12 +12,13 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
-import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { COIN_ADDRESS, coinNameUrl } from "#web/lib/coin-link.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
 import { promotionPrice } from "../promotions/promotion-flow.ts";
+import { promotionKeys, type PromotedCoin } from "../promotions/promoted-coin.ts";
 import { blockedBy, failedButton, failureText, purchaseFailure, readAgain } from "../purchase-failure.ts";
 import { NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
 import { buyCoinName, checkCoinName, type CoinNameFailure, type CoinNameOutcome } from "./coin-name-flow.ts";
@@ -30,26 +31,30 @@ export function useCoinNameRead(coinKey: string | null) {
     queryKey: ["coin-name", coinKey],
     queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
     staleTime: NAME_STALE_MS,
-    // Another of the coin's names may take over when this one ends.
-    refetchInterval: ({ state }) => state.status === "success" && untilNextName(state.data),
+    // Another of the coin's names may take over when this one ends. A failed read keeps the name it had, and the next is due as before.
+    refetchInterval: ({ state }) => untilNextName(state.data),
   }, useAppQueryClient());
   const name = read.data?.name ?? null;
   const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);
   return { live: name && name.ends_at_ms > now ? name : null, offer: read.data?.sale ?? null, pending: coinKey !== null && read.isPending };
 }
 
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
-/** How long until the read after the live name ends, for a page open when it does; false beyond a day. A shared answer can hold the ended name a few seconds more. */
+/**
+ * How long an open page keeps a live name before it reads again: until the name ends, and an hour at most, because an
+ * operator can take a name back. A shared answer can hold the ended name a few seconds more.
+ */
 function untilNextName(read: CoinNameRead | undefined): number | false {
   if (!read?.name) return false;
   const left = read.name.ends_at_ms - Date.now();
-  if (left > DAY_MS) return false;
-  return left > 0 ? left + 1_000 : 15_000;
+  return left > 0 ? Math.min(left + 1_000, HOUR_MS) : 15_000;
 }
 
-/** The full link a bought name copies. */
-export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
+/** The name a coin's link goes by (`coinLink`): the one its header shows, from the same shared read. Null without one, and until that read answers. */
+export function useBoughtName(coin: PromotedCoin | null): string | null {
+  return useCoinNameRead(coin && promotionKeys(coin).name).live?.name ?? null;
+}
 
 /**
  * `paying`: what the payment under way, or one without an answer, was asked for. The form shows it until that ends,
@@ -166,6 +171,8 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       const live = (shown: CoinNameRead | undefined): CoinNameRead =>
         // The sale may have closed since this order: what is on sale stays as last read.
         ({ sale: shown ? shown.sale : offer, offer: null, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } });
+      // A read still under way began before this purchase and would take the name away again.
+      for (const read of [bought, coin_key]) void queries.cancelQueries({ queryKey: ["coin-name", read], exact: true });
       queries.setQueryData<CoinNameRead>(["coin-name", bought], live);
       // The shortest live name stands for a coin with many, as the server answers (`readLiveCoinName`).
       queries.setQueryData<CoinNameRead>(["coin-name", coin_key], (shown) =>
@@ -185,7 +192,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     }
     if ("error" in outcome) return setPhase({ ...READY, failure: outcome, paying: outcome.unanswered ? terms : undefined });
     const { bought } = outcome;
-    toast(`You own ${bought.name}`, { sub: `blast.fun/coin/${bought.name}`, transaction: { digest: bought.digest, status: "confirmed" } });
+    toast(`You own ${bought.name}`, { sub: COIN_ADDRESS + bought.name, transaction: { digest: bought.digest, status: "confirmed" } });
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
 
@@ -221,7 +228,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
         until: phase.bought.until,
         digest: record.digest,
         onCopy: () => void navigator.clipboard.writeText(coinNameUrl(shown))
-          .then(() => toast("Copied coin link", { sub: `blast.fun/coin/${shown}` }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
+          .then(() => toast("Copied coin link", { sub: COIN_ADDRESS + shown }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
       } : null,
     },
   };

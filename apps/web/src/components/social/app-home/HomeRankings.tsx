@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
-import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shorterPeriod } from "#web/lib/home-window.ts";
@@ -169,7 +169,7 @@ function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; r
         </span>
       </span>
     </IntentLink>
-    {paid && <PaidMark className={styles.rankPaid} />}
+    {paid && <PaidMark coin={coin.name} className={styles.rankPaid} />}
     {children}
   </span>;
 }
