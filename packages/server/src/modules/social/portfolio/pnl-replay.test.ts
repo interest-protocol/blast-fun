@@ -78,6 +78,16 @@ test("a position that coins came back to starts on their return, at what they co
   assert.deepEqual(ends(open), { span: [NOW - 2 * DAY, NOW], trades: [], made: 100 });
 });
 
+test("a coin that came only as holder rewards replays from the first of them", async () => {
+  const reward = row("reward_paid", "100", "0", NOW - 3 * DAY);
+  const read = (rows: CostBasisRow[], trade: "all" | "open") => coinReplay(db, { rows, truncated: false }, assets, NOW, COIN, trade);
+  const held = { span: [NOW - 3 * DAY, NOW], trades: [], made: 200 };
+  assert.deepEqual(ends(await read([reward], "all")), held);
+  assert.deepEqual(ends(await read([reward], "open")), held);
+  const sold = [reward, row("trade_sell", "100", "150", NOW - DAY)];
+  assert.deepEqual(ends(await read(sold, "all")), { span: [NOW - 3 * DAY, NOW - DAY], trades: [["sell", 150]], made: 150 });
+});
+
 test("a coin without market prices has a point at each trade's own price and at the price now, and nothing between", async () => {
   const unpriced = { read: async (sql: string, params: unknown[]) => sql.includes("presale_coin_supply") ? db.read(sql, params) : { rows: [] } } as unknown as ReadableDatabase;
   const known = async (rows: CostBasisRow[], trade: "open" | "closed", price?: number) =>

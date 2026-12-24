@@ -36,6 +36,8 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   const trades: Trade[] = [];
   const open = new Map<string, Position>();
   const closed = new Map<string, Position>();
+  /** When each coin was first held, bought or not. */
+  const since = new Map<string, number>();
   let realized = 0n;
   let now = 0;
   let budget = MAX_MARKS;
@@ -62,6 +64,7 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
     return usd === null || atoms === 0n || decimals === undefined ? undefined : Number(usd) / USD_UNIT / (Number(atoms) / 10 ** decimals);
   };
   const holds = (id: string) => {
+    if (!since.has(id)) since.set(id, now);
     if (!open.has(id)) open.set(id, { start: now, end: now, firstTrade: trades.length, trades: 0, realizedBefore: realized });
   };
   const book = costBasisBook(ledger, {
@@ -93,7 +96,7 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
     },
   });
   while (cuts.length < times.length) cut(book.coins);
-  return { book, cuts, trades, open, closed };
+  return { book, cuts, trades, open, closed, since };
 }
 
 export async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string; at: number }[]) {
@@ -153,12 +156,15 @@ export type CoinTrade = typeof PNL_REPLAY_TRADES[number];
 type CoinSpan = Readonly<{ start: number; stop: number; trades: readonly Trade[]; realizedBefore: bigint }>;
 
 function coinSpan(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], ids: readonly string[], coin: string, end: number, trade: CoinTrade): CoinSpan | null {
-  const { book, trades, open, closed } = walk(ledger, assets, [], coin);
+  const { book, trades, open, closed, since } = walk(ledger, assets, [], coin);
   if (trade === "all") {
-    if (!trades.length) return null;
+    // Holder rewards are no trade, so a coin that came as rewards starts with the first of them.
+    const received = trades[0]?.side === "buy" ? undefined : ids.map(id => since.get(id)).find(at => at !== undefined);
+    const start = received ?? trades[0]?.at;
+    if (start === undefined) return null;
     // A closed position replays to its last sale: the trade ends there.
     const held = ids.some(id => (book.coins.get(id)?.tracked ?? 0n) > 0n);
-    return { start: trades[0]!.at, stop: held ? end : trades.at(-1)!.at, trades, realizedBefore: 0n };
+    return { start, stop: held ? end : trades.at(-1)?.at ?? end, trades, realizedBefore: 0n };
   }
   const position = ids.map(id => (trade === "open" ? open : closed).get(id)).find(found => found !== undefined);
   if (!position) return null;
