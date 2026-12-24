@@ -22,6 +22,9 @@ const { act, useContext, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const noop = () => {};
 
+/** Withdraw from an empty form to one ready to send. */
+const WITHDRAW = { "Withdraw empty": "form", "Withdraw cut address": "address", "Withdraw lookup": "lookup", "Withdraw name": "name", Withdraw: "ready" } as const;
+
 /**
  * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
  * a step that draws its own head, and the coin page's trade sheet, which is the older `Sheet`.
@@ -69,7 +72,7 @@ async function loadSheets() {
       <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />
     </flow.PhoneWalletFlowSheet>,
     Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
-    Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
+    ...Object.fromEntries(Object.entries(WITHDRAW).map(([name, state]) => [name, <wallet.PhoneWalletFlowExample key={name} tab="withdraw" withdraw={state} />])),
   };
 }
 
@@ -77,7 +80,7 @@ async function loadSheets() {
 const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   "Quick buy": ["Back", "Close"], Theme: ["Back", "Close"], Sound: ["Back", "Close"], Status: ["Back", "Close"],
   Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"], Trade: ["Close"],
-  "Bridge coins": ["Back"], Withdraw: ["Back"],
+  "Bridge coins": ["Back"], ...Object.fromEntries(Object.keys(WITHDRAW).map(name => [name, ["Back"]])),
 };
 
 /** The sheet's markup once open. `keyboard` is the height a software keyboard leaves of the screen. */
@@ -105,6 +108,7 @@ test("every phone sheet has its handle, title and buttons in one place, and With
     const typing = await draw(sheets.Withdraw, keyboard);
     await page.setViewportSize({ width, height });
     for (const css of cssOrders(styles)) {
+      const sends = new Map<string, Awaited<ReturnType<typeof readSend>>>();
       for (const [name, html] of drawn) {
         await showMarkup(page, html, css);
         // The middles, from the sheet's top: the handle at 8 px, then 24 px to a 36 px row.
@@ -112,6 +116,12 @@ test("every phone sheet has its handle, title and buttons in one place, and With
           handle: 11, title: 42,
           buttons: BUTTONS[name]!.map(button => ({ button, y: 42, side: button === "Back" ? 12 : 16, answers: true })),
         }, `${name} at ${width} px`);
+        if (name in WITHDRAW) sends.set(name, await readSend(page));
+      }
+      const ready = sends.get("Withdraw")!;
+      assert.deepEqual([ready.address, ready.lines, ready.cut], [66, 2, false], `the whole address stands above Withdraw at ${width} px`);
+      for (const [name, { sheet, button }] of sends) {
+        assert.deepEqual({ sheet, button }, { sheet: ready.sheet, button: ready.button }, `${name}: nothing moves on the way to a ready Withdraw at ${width} px`);
       }
       await showMarkup(page, typing, css);
       const { field, dock, button } = await readWithdraw(page);
@@ -137,6 +147,20 @@ test("Deposit opens at its title while the address is still being read", async (
   await act(async () => root.unmount());
   mount.remove();
 });
+
+/** Where the sheet and Withdraw's button start, and the address above it: its characters, its lines, and whether it runs out of the sheet. */
+function readSend(page: Page) {
+  return page.evaluate(() => {
+    const address = document.querySelector<HTMLElement>("[data-ws-dock] > p > span");
+    return {
+      sheet: document.querySelector('[role="dialog"]')!.getBoundingClientRect().top,
+      button: document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().top,
+      address: address?.textContent.length ?? 0,
+      lines: address ? address.offsetHeight / 20 : 0,
+      cut: address ? address.scrollWidth > address.clientWidth : false,
+    };
+  });
+}
 
 /** With the address scrolled into view: where it ends, where Withdraw's part starts, and where its button ends. */
 function readWithdraw(page: Page) {

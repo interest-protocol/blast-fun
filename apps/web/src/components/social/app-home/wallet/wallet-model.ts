@@ -120,6 +120,14 @@ export type NameLookup = Readonly<{ name: string; status: "pending" | "resolved"
 
 export type WithdrawFailure = Readonly<{ message: string; cancelled: boolean }>;
 
+/** What stands above the button: what Withdraw sends, or why the last send failed. */
+export type WithdrawLine = Readonly<{
+  text: string;
+  /** Where it goes, whole: the trader checks it here before the money leaves. */
+  address: string | null;
+  err: boolean;
+}>;
+
 export type WithdrawInput = Readonly<{
   coin: WalletCoinView;
   fee: SocialTransferFee;
@@ -143,9 +151,7 @@ export type WithdrawFormView = Readonly<{
   /** The one field the button speaks about is marked, never both. */
   amountBad: boolean;
   toBad: boolean;
-  /** "name.sui → 0x5c3e…9e1a" under the To field. */
-  resolved: string | null;
-  line: Readonly<{ text: string; err: boolean }>;
+  line: WithdrawLine;
   /** "Withdraw 2 SUI". */
   verb: string;
   /** Why the form cannot be sent yet, in the button's words. */
@@ -210,17 +216,11 @@ function withdrawBlock({ symbol, atoms, over, tooSmall, typed }: AmountRead, toB
   return typed ? null : { reason: "Enter an address", goTo: () => focus("to") };
 }
 
-/** The line above the button: a failed send, else what Withdraw sends. Empty while busy. A cancel is no error. */
-function formLine(failure: WithdrawFailure | null, busy: boolean, send: string): Readonly<{ text: string; err: boolean }> {
-  if (busy) return { text: "", err: false };
-  if (failure !== null) return { text: failure.message, err: !failure.cancelled };
-  return { text: send, err: false };
-}
+const NO_LINE: WithdrawLine = { text: "", address: null, err: false };
 
-/** "name.sui → 0x…" under the To field, "…" until the lookup answers; nothing once it has no address to give. */
-function resolvedLine(to: Recipient): string | null {
-  if (to.mine || (to.lookup !== "pending" && to.lookup !== "resolved")) return null;
-  return `${to.toText} → ${to.recipient === null ? "…" : shortAddress(to.recipient)}`;
+/** The line above the button: a failed send, else what Withdraw sends, there until it is sent. A cancel is no error. */
+function formLine(failure: WithdrawFailure | null, send: WithdrawLine): WithdrawLine {
+  return failure === null ? send : { text: failure.message, address: null, err: !failure.cancelled };
 }
 
 function workingWords({ count, sending }: WithdrawInput): string | null {
@@ -243,15 +243,15 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   const block = withdrawBlock({ symbol: coin.symbol, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
   const recipient = block === null ? to.recipient : null;
   const working = workingWords(input);
-  const send = recipient === null ? "" : `Send ${amountText}${usdText === null ? "" : ` (${usdText})`} to ${to.toText}. Transfers can’t be reversed.`;
+  const name = to.lookup === null ? "" : ` ${to.toText}`;
+  const send = recipient === null ? NO_LINE : { text: `Send ${amountText}${usdText === null ? "" : ` (${usdText})`} to${name}`, address: recipient, err: false };
 
   return {
     available: `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
     usd: usdText === null ? "" : `≈ ${usdText}`,
     amountBad: over || (tooSmall && toBlock === null),
     toBad: toBlock !== null && !over,
-    resolved: resolvedLine(to),
-    line: formLine(failure, working !== null, send),
+    line: formLine(failure, send),
     verb: `Withdraw ${amountText}`,
     block,
     waiting: block === null && recipient === null && `Looking up ${to.toText}`,

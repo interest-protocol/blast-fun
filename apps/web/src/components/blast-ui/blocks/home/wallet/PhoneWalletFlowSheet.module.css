@@ -15,10 +15,9 @@
 
 /*
  * With the keyboard open, Withdraw stays in reach while the form scrolls behind it. A field in use stops above
- * it, higher still when a reason of four lines stands there. Three names, to outrank the kit's own scroll room.
+ * it and the four lines over it. Three names, to outrank the kit's own scroll room.
  */
-.withdraw.withdraw.withdraw { scroll-padding-block-end: 8.5rem; }
-.withdraw:has([data-ws-dock] [data-err="true"]) { scroll-padding-block-end: 11rem; }
+.withdraw.withdraw.withdraw { scroll-padding-block-end: 11rem; }
 .withdraw [data-ws-dock] {
   position: sticky;
   z-index: 1;
@@ -26,4 +25,12 @@
   margin: 0 -1rem -1rem;
   padding: .5rem 1rem 1rem;
   background: var(--card);
+}
+
+/*
+ * Over the keyboard of the smallest phones four empty lines would cost half the form, so they come with the address.
+ * The button stands on the sheet's foot and the field is already above them: neither moves.
+ */
+@container (height < 18rem) {
+  .withdraw [data-ws-dock] > p { min-block-size: 0; }
 }

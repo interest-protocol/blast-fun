@@ -70,7 +70,7 @@ test("the button asks for an amount, then an address, then names the send", () =
   assert.deepEqual(reason({ amount: "2" }), ["Enter an address", "to"]);
   const ready = form({ amount: "2", to: FRIEND });
   assert.deepEqual([ready.verb, ready.block, ready.waiting], ["Withdraw 2 SUI", null, false]);
-  assert.deepEqual(ready.line, { text: "Send 2 SUI ($6.40) to 0xbbbb…bbbb. Transfers can’t be reversed.", err: false });
+  assert.deepEqual(ready.line, { text: "Send 2 SUI ($6.40) to", address: FRIEND, err: false }, "the whole address, never its two ends");
   assert.equal(ready.ready?.atoms, 2_000_000_000n);
   assert.equal(ready.ready?.recipient, FRIEND);
 });
@@ -89,17 +89,17 @@ test("the button names each mistake, before what is still missing, and none can 
     [{ amount: "1", to: "pal.sui", lookup: lookup("error") }, ["That name didn’t load. Try again", "name"]],
   ] satisfies [Partial<WithdrawInput>, string[]][]) {
     assert.deepEqual(reason(over), expected);
-    const { ready, line, amountBad, toBad, resolved } = form(over);
-    assert.deepEqual([ready, line.text, resolved], [null, "", null]);
+    const { ready, line, amountBad, toBad } = form(over);
+    assert.deepEqual([ready, line], [null, { text: "", address: null, err: false }]);
     assert.deepEqual([amountBad, toBad], expected.at(-1) === "amount" ? [true, false] : [false, true], "only the field the button names is marked");
   }
 });
 
 test("a name.sui sends only once it resolves", () => {
   const pending = form({ amount: "1", to: "Pal.sui", lookup: { name: "pal.sui", status: "pending", address: null } });
-  assert.deepEqual([pending.resolved, pending.ready, pending.block, pending.waiting], ["pal.sui → …", null, null, "Looking up pal.sui"]);
+  assert.deepEqual([pending.line.address, pending.ready, pending.block, pending.waiting], [null, null, null, "Looking up pal.sui"]);
   const found = form({ amount: "1", to: "pal.sui", lookup: { name: "pal.sui", status: "resolved", address: FRIEND } });
-  assert.equal(found.resolved, "pal.sui → 0xbbbb…bbbb");
+  assert.deepEqual(found.line, { text: "Send 1 SUI ($3.20) to pal.sui", address: FRIEND, err: false }, "the name, and the whole address it leads to");
   assert.equal(found.ready?.recipient, FRIEND);
   const old = form({ amount: "1", to: "pal.sui", lookup: { name: "old.sui", status: "resolved", address: FRIEND } });
   assert.deepEqual([old.ready, old.waiting], [null, "Looking up pal.sui"], "another name's address is never used");
@@ -107,11 +107,12 @@ test("a name.sui sends only once it resolves", () => {
 
 test("counting and sending show on the button, and a failure stays until the form changes", () => {
   const counting = form({ amount: "2", to: FRIEND, count: 3 });
-  assert.deepEqual([counting.working, counting.line.text, counting.announce], ["Sending in 3", "", "Sending 2 SUI in 3 seconds. Undo to cancel."]);
+  assert.deepEqual([counting.working, counting.announce], ["Sending in 3", "Sending 2 SUI in 3 seconds. Undo to cancel."]);
+  assert.equal(counting.line.address, FRIEND, "the address stays while Undo can still stop it");
   assert.equal(form({ amount: "2", to: FRIEND, count: 1 }).announce, counting.announce, "read out once, not every second");
   assert.equal(form({ amount: "2", to: FRIEND, sending: true }).working, "Sending…");
-  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", err: true });
-  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", err: false }, "a cancel is no error");
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", address: null, err: true });
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", address: null, err: false }, "a cancel is no error");
 });
 
 test("the QR leaves the coin mark's middle clear", () => {
