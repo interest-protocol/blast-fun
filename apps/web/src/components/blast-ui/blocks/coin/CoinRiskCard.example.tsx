@@ -7,6 +7,7 @@ import type { KitExample } from "../../kit/catalog/example.ts";
 
 const coinType = sampleCoin(0x6e1f, "NOVA");
 const url = "https://blast.fun/coin/" + coinType;
+const quarkType = sampleCoin(0x4c1e, "QUARK");
 
 const low: CoinRiskModel = {
   coinType, iconUrl: null, symbol: "NOVA", name: "Nova Rocket", quote: null, url, curveIncluded: true,
@@ -27,7 +28,7 @@ const high: CoinRiskModel = {
 
 const medium: CoinRiskModel = {
   ...low,
-  symbol: "QUARK", name: "Quark Star", quote: "PIP",
+  coinType: quarkType, url: "https://blast.fun/coin/" + quarkType, symbol: "QUARK", name: "Quark Star", quote: "PIP",
   state: "watch",
   top10: { bps: 3_100, text: "31%", state: "watch" },
   checks: [{ label: "Dev", value: "6.5%", state: "watch" }],

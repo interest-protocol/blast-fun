@@ -95,10 +95,10 @@ const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
   over: NO_LINE,
   counting: NO_LINE,
   sending: NO_LINE,
-  checking: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  retry: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  checking: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
+  retry: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
   failed: { text: "Your wallet said no. Nothing was sent.", err: true },
-  ready: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  ready: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
   name: { text: SEND_LINE("pal.sui"), err: false },
 };
 /** What stands in the button's way in each state; the others are ready to send. */
@@ -113,7 +113,7 @@ const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>
   sending: { working: "Sending…" },
 };
 const FORM_TO: Readonly<Partial<Record<FormDemo, string>>> = { form: "", address: "0x12", lookup: "pal.sui", name: "pal.sui" };
-const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…9e1a" };
+const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…5c3e" };
 
 function formView(demo: FormDemo): WalletWithdrawView {
   const empty = demo === "form";

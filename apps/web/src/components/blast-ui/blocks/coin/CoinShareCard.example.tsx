@@ -3,8 +3,9 @@ import { CoinShare, CoinShareCard } from "./CoinShareCard.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
-/** As long as a real coin's: the card's QR code holds it. */
+/** As long as real coins': the card's QR code holds them. */
 const coinType = sampleCoin(0x6e1f, "NOVA");
+const quarkType = sampleCoin(0x4c1e, "QUARK");
 
 const bonding: CoinShareModel = {
   coinType,
@@ -24,7 +25,8 @@ const bonding: CoinShareModel = {
 
 const quoted: CoinShareModel = {
   ...bonding,
-  coinType: sampleCoin(0x4c1e, "QUARK"),
+  coinType: quarkType,
+  url: "https://blast.fun/coin/" + quarkType,
   symbol: "QUARK",
   name: "Quark Star",
   quote: "PIP",

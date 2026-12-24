@@ -1427,7 +1427,7 @@ A coin page's Promote card: everything money buys for a coin, open to anyone.
 | `coin-promotions-name-only` | Boosts closed | both |
 | `coin-promotions-boost-open` | Boost, open | both |
 | `coin-promotions-name-open` | Get a name, open | both |
-| `coin-name-demo-nogas` | NOGAS: try the whole name purchase (nothing is paid) | both |
+| `coin-name-demo-nogas` | NOVA: try the whole name purchase (nothing is paid) | both |
 
 ### CoinReturnStrip
 
