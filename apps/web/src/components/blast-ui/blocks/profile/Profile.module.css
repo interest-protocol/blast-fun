@@ -23,7 +23,6 @@
 /* The replay and its controls fit one screen: the card narrows on short viewports, never below 18rem. 19rem is the
    sheet's top gap, title, replay controls and Share bar (measured at 375 x 667). 0.789 is the card's 360 / 456. */
 .pnlReplayFit { width: 100%; max-width: clamp(18rem, calc((100dvh - 19rem) * 0.789), 22.5rem); margin-inline: auto; }
-.pnlReplaySlot { display: grid; width: 100%; max-width: 22.5rem; margin-inline: auto; aspect-ratio: 360 / 456; }
 /* The replay's last frame renders here for the PNG: laid out (so text measures) but never seen. */
 .pnlReplayStage { position: fixed; top: 0; left: -200vw; width: 22.5rem; pointer-events: none; }
 

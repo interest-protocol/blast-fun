@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { pnlPaint } from "#web/components/blast-ui/artwork-colors.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { RangeSlider } from "#web/components/blast-ui/kit/RangeSlider.tsx";
 import { PauseIcon, PlayIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { cardAvatarSources } from "../../avatar-source.ts";
 import { useAvatarImage } from "../../use-avatar-image.ts";
 import { fontCss } from "../../social-card-fonts.ts";
@@ -283,6 +284,32 @@ function useReducedMotion() {
     return () => query.removeEventListener("change", update);
   }, []);
   return reduced;
+}
+
+/** Where the card's parts sit on its face: x, y, width and height. */
+const PARTS = {
+  coin: [22, 22, 34, 34], name: [65, 31, 84, 18], status: [262, 32, 76, 14], result: [22, 92, 196, 46], detail: [22, 156, 148, 16],
+  line: [22, 231, 316, 115], owner: [22, 396, 48, 48], handle: [80, 412, 104, 16], brand: [250, 404, 88, 32],
+} as const;
+
+const across = (x: number) => x / REPLAY_W * 100 + "%";
+const down = (y: number) => y / REPLAY_H * 100 + "%";
+
+function Shapes({ label }: Readonly<{ label: string }>) {
+  return <SkeletonRegion label={label}>
+    {Object.entries(PARTS).map(([part, [x, y, w, h]]) =>
+      <span key={part} className={styles.shape} style={{ left: across(x), top: down(y), width: across(w), height: down(h) }}>
+        <SkeletonBox round={part === "coin" || part === "owner"} />
+      </span>)}
+  </SkeletonRegion>;
+}
+
+/** The card's own place, at its final size, before there is a card: its shapes while its read is out, or a failure's words. */
+export function PnlReplayFrame({ loading, children }: Readonly<{ loading?: string; children?: ReactNode }>) {
+  return <div className={styles.replay}>
+    <div className={styles.frame}>{loading ? <Shapes label={loading} /> : children}</div>
+    <div className={styles.controls} />
+  </div>;
 }
 
 /**

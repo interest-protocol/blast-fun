@@ -1,4 +1,9 @@
 .replay { display: grid; gap: 0.5rem; width: 100%; max-width: 22.5rem; margin-inline: auto; }
 .art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
-.controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
+/* The card's place before there is a card, on the page's own surface: a failure's words sit in it too. */
+.frame { position: relative; display: grid; place-items: center; aspect-ratio: 360 / 456; border-radius: var(--rd-f); background: var(--track); }
+.shape { position: absolute; }
+.shape > * { width: 100%; height: 100%; }
+/* As high as its buttons, so the row holds its place while it is empty. */
+.controls { min-height: 2.75rem; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
 .speed { font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
