@@ -88,6 +88,12 @@ export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
  */
 export const SPONSOR_CREATE_GAS_CAP = 2_000_000_000n;
 /**
+ * The most one transaction of many trades may budget, whatever the general cap allows: the gas pool's own
+ * default for `GAS_POOL_MAX_SUI_PER_REQUEST_MIST`, 0.3 SUI. That limit protects Blast's SUI and this server
+ * cannot read it, so more trades mean another transaction, never a bigger one.
+ */
+export const SPONSOR_BATCH_GAS_CAP = 300_000_000n;
+/**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
  * skip it (`capsNetStorage`). The sponsor pre-pays every object a kind creates
@@ -463,6 +469,8 @@ export type PresaleSponsorService = Readonly<{
    * the public route has no way to ask for it.
    */
   sponsorServerCommit(request: Extract<SponsorKindRequest, { intent: "commit" }>): Promise<SponsorResponse>;
+  /** `sponsor` for many trades in one transaction (`trades/trade-batch.ts`): a trade that never budgets over `SPONSOR_BATCH_GAS_CAP`. In-process only. */
+  sponsorBatch(request: Extract<SponsorKindRequest, { intent: "trade" }>): Promise<SponsorResponse>;
 }>;
 
 /** Step 9b's budgets, in order; the first full one refuses and the later ones are not counted. */
@@ -548,6 +556,8 @@ export function createSponsorService(
       sponsor(request, { ipCounted: false }),
     sponsorServerCommit: (request: Extract<SponsorKindRequest, { intent: "commit" }>) =>
       sponsor(request, { ipCounted: false, serverBuilt: true }),
+    sponsorBatch: (request: Extract<SponsorKindRequest, { intent: "trade" }>) =>
+      sponsor(request, { ipCounted: false, maximumCap: SPONSOR_BATCH_GAS_CAP }),
   });
 }
 
@@ -830,7 +840,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
   const clock = dependencies.clock ?? (() => new Date());
   return async function sponsor(
     request: SponsorKindRequest,
-    options: Readonly<{ ipCounted: boolean; serverBuilt?: true }>,
+    options: Readonly<{ ipCounted: boolean; serverBuilt?: true; maximumCap?: bigint }>,
   ): Promise<SponsorResponse> {
     const did = sponsorAccountKey(request.caller);
     const { signal } = request;
@@ -861,7 +871,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = sponsorGasCap(body.intent, config.maxGasMist);
+    const cap = sponsorGasCap(body.intent, config.maxGasMist, options.maximumCap);
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,
@@ -941,10 +951,11 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
   };
 }
 
-/** The intent's gas cap: the Mayan bridge's own, a creation step's, else the configured one. */
-function sponsorGasCap(intent: SponsorIntent, configured: bigint): bigint {
+/** The intent's gas cap: the Mayan bridge's own, a creation step's, else the configured one, or less when the caller allows no more. */
+function sponsorGasCap(intent: SponsorIntent, configured: bigint, maximum = configured): bigint {
   if (intent === "bridge_out") return MAYAN_BRIDGE_OUT_GAS_CAP;
-  return intent === "create" ? SPONSOR_CREATE_GAS_CAP : configured;
+  if (intent === "create") return SPONSOR_CREATE_GAS_CAP;
+  return maximum < configured ? maximum : configured;
 }
 
 /**
