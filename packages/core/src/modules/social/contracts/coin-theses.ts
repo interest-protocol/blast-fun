@@ -14,8 +14,9 @@ import { socialUuidSchema } from "./primitives.ts";
  *
  * - `GET /api/social/home/theses?feed=new|top&coin=&author=&before=`: no authentication, bucket `social_read`,
  *   cached 10 s at origin and edge. `new`: newest first, 20 a page, `before` as below. `top`: one page of at most
- *   `THESES_TOP_SIZE`, by likes plus how many times the coin's price has multiplied since the post (5 likes and 3x
- *   make 8; the price counts up to `THESES_TOP_MAX_MULTIPLE`), over the newest `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
+ *   `THESES_TOP_SIZE`, by likes (never the author's own) plus how many times the coin's price has multiplied since the
+ *   post, at most `THESES_TOP_MAX_MULTIPLE` (5 likes and 3x make 8): each author's best one, over the newest
+ *   `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
  * - `GET /api/social/me/home/theses?before=`: account required, bucket `social_read`, private: `new` from the
  *   accounts the caller follows.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never
@@ -163,8 +164,8 @@ export const THESIS_FEEDS = ["top", "new"] as const;
 export type ThesisFeedOrder = (typeof THESIS_FEEDS)[number];
 export const THESES_TOP_SIZE = 50;
 export const THESES_TOP_POOL = 500;
-/** A result counts for at most this many times the posting price in Top, so one tiny coin can't hold the first place. */
-export const THESES_TOP_MAX_MULTIPLE = 100;
+/** A result counts for at most this many times the posting price in Top: little money can push a tiny coin much further. */
+export const THESES_TOP_MAX_MULTIPLE = 10;
 
 /**
  * What the author did with the coin since the post, in the wallets the post was written from. Null, and so no word,

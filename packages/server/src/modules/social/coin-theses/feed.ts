@@ -31,8 +31,9 @@ const oldPriceOf = (thesis: string) => `LEFT JOIN LATERAL (
  * the author's index): the page and one more for `new`, the last 30 days' `THESES_TOP_POOL` for `top`. A thesis
  * from before posting prices were kept takes the coin's price at that time from the index.
  *
- * Top's score is the likes plus how many times the coin's price has multiplied since the post, at most
- * `THESES_TOP_MAX_MULTIPLE`; a price that isn't known counts as 1x.
+ * Top's score is the likes, without the author's own, plus how many times the coin's price has multiplied since the
+ * post, at most `THESES_TOP_MAX_MULTIPLE`; a price that isn't known counts as 1x. Each author stands there once, with
+ * their best.
  */
 export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
   const top = query.order === "top";
@@ -48,19 +49,24 @@ export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
   const multiple = `least(coalesce(now_price.usd_price / nullif(p.posted_usd, 0), 1), ${THESES_TOP_MAX_MULTIPLE})`;
   return throughViews(`SELECT ${THESIS_COLUMNS}, t.coin_type, trim_scale(p.posted_usd)::text AS posted_usd, trim_scale(t.posted_market_cap_usd)::text AS posted_market_cap_usd, p.likes
   FROM (WITH picked AS MATERIALIZED (
-    SELECT t.thesis_id, t.coin_type, t.created_at, t.posted_price_usd,
-      (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = 't:' || t.thesis_id::text AND r.reaction = 'rocket') AS likes
+    SELECT t.thesis_id, t.author_account_id, t.coin_type, t.created_at, t.posted_price_usd
     FROM social_coin_theses t
     JOIN social_accounts a ON a.account_id = t.author_account_id AND a.deleted_at IS NULL
     WHERE ${where.join(" AND ")}
     ORDER BY t.created_at DESC, t.thesis_id LIMIT ${top ? THESES_TOP_POOL : COIN_THESES_PAGE_SIZE + 1}
   ), posted AS MATERIALIZED (
-    SELECT p.*, coalesce(p.posted_price_usd, old.usd_price) AS posted_usd
+    SELECT p.*, coalesce(p.posted_price_usd, old.usd_price) AS posted_usd, liked.likes, liked.by_others
     FROM picked p ${oldPriceOf("p")}
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS likes, count(*) FILTER (WHERE r.account_id <> p.author_account_id)::int AS by_others
+      FROM social_reactions r WHERE r.entry_id = 't:' || p.thesis_id::text AND r.reaction = 'rocket'
+    ) liked
   )
-    ${top ? `SELECT p.*, p.likes + ${multiple} AS score
-    FROM posted p LEFT JOIN ${displayPricesIn("ARRAY(SELECT DISTINCT listed.coin_type FROM posted listed)")} now_price ON now_price.coin_type = p.coin_type
-    ORDER BY score DESC, p.created_at DESC, p.thesis_id LIMIT ${THESES_TOP_SIZE}` : "SELECT p.*, 0 AS score FROM posted p"}
+    ${top ? `SELECT * FROM (
+      SELECT DISTINCT ON (p.author_account_id) p.*, p.by_others + ${multiple} AS score
+      FROM posted p LEFT JOIN ${displayPricesIn("ARRAY(SELECT DISTINCT listed.coin_type FROM posted listed)")} now_price ON now_price.coin_type = p.coin_type
+      ORDER BY p.author_account_id, score DESC, p.created_at DESC, p.thesis_id
+    ) best ORDER BY score DESC, created_at DESC, thesis_id LIMIT ${THESES_TOP_SIZE}` : "SELECT p.*, 0 AS score FROM posted p"}
   ) p JOIN social_coin_theses t ON t.thesis_id = p.thesis_id
   ${AUTHOR_JOIN}
   ORDER BY p.score DESC, p.created_at DESC, p.thesis_id`);

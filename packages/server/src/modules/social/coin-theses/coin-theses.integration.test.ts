@@ -634,7 +634,7 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.deepEqual([(await positions()).maya, (await positions()).kai], [null, null], "private from now on, and unlinked for a while");
   }));
 
-test("Top is the likes plus how many times the price multiplied; one like per account; following and the record", { skip }, () =>
+test("Top is the others' likes plus how many times the price multiplied, ten at most, each author once; one like per account; following and the record", { skip }, () =>
   withFixture(async ({ admin, feed, following, like, thesis, remove, account }) => {
     await priceAt(admin, "3");
     const ids = { three: uuid(0xf1), liked: uuid(0xf2), both: uuid(0xf3), old: uuid(0xf4) };
@@ -655,6 +655,16 @@ test("Top is the likes plus how many times the price multiplied; one like per ac
     assert.deepEqual(await scores(), [[ids.both, 4], [ids.liked, 4], [ids.three, 0]]);
     for (const fan of fans.slice(1)) assert.equal(await like("DELETE", fan, ids.liked), 204);
     assert.deepEqual(await scores(), [[ids.both, 4], [ids.three, 0], [ids.liked, 1]]);
+    const pumped = uuid(0xf5);
+    await thesis(pumped, A.maya, NOW - 5_000);
+    await admin.query("UPDATE social_coin_theses SET posted_price_usd = 0.001 WHERE thesis_id = $1", [pumped]);
+    for (const own of [ids.three, pumped]) assert.equal(await like("PUT", "maya", own), 204);
+    for (const fan of fans) assert.equal(await like("PUT", fan, ids.liked), 204);
+    await admin.query("UPDATE social_coin_theses SET posted_price_usd = 0.4 WHERE thesis_id = $1", [ids.both]);
+    // 4 likes and 7.5x make 11.5; Maya's own like is no point, 3000x counts ten, and her other thesis stays out.
+    assert.deepEqual(await scores(), [[ids.both, 4], [pumped, 1], [ids.liked, 4]]);
+    await admin.query("DELETE FROM social_coin_theses WHERE thesis_id = $1", [pumped]);
+
     assert.deepEqual((await feed({ coin: COIN })).theses.map((row) => row.thesis_id), [ids.three, ids.liked, ids.both, ids.old], "newest first");
 
     assert.deepEqual((await following("leo")).theses, []);
