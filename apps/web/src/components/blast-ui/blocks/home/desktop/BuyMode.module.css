@@ -10,13 +10,13 @@
   z-index: 4;
   inset: 0;
   container-type: size;
-  border-radius: var(--rd-edge);
+  border-radius: var(--rd-s);
   pointer-events: none;
   user-select: none;
 }
-:global(.gc) > .face { --rd-edge: var(--rd-l); }
-:global([data-rank]) > .face { --rd-edge: var(--rd-toolbar); }
-.face > * { position: absolute; inset: 0; border-radius: var(--rd-edge); }
+:global(.gc) > .face, :global(.gc) > .face > * { --rd-edge: var(--rd-l); border-radius: var(--rd-l); }
+:global([data-rank]) > .face, :global([data-rank]) > .face > * { --rd-edge: var(--rd-toolbar); border-radius: var(--rd-toolbar); }
+.face > * { position: absolute; inset: 0; border-radius: var(--rd-s); }
 .face[data-side="sell"] { --strength: calc(var(--trade-fill) * .7); }
 .face[data-is="note"] { --tone: var(--muted); --tone-hi: var(--ink-2); }
 .face[data-is="failed"] { --tone: var(--down); --tone-hi: var(--down); }
@@ -66,10 +66,9 @@
 .face[data-is="failed"] .fill::before { transition: transform .4s var(--ease-std); }
 
 /* The light that keeps running for as long as the wait lasts: one a coin, so nothing else on it turns, sweeps or
-   breathes. Its lines start at one point and end in turn, which makes the tail. */
+   breathes. The edge counts as a hundred parts. Its lines end at one point and begin in turn, which makes the tail. */
 .light { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; fill: none; stroke: var(--tone-hi); stroke-width: .125rem; }
 .light rect {
-  --long: 42px;
   x: .0625rem;
   y: .0625rem;
   width: calc(100% - .125rem);
@@ -77,15 +76,15 @@
   rx: calc(var(--rd-edge) - .0625rem);
   /* Safari before 17.4 takes a missing one for square corners. */
   ry: calc(var(--rd-edge) - .0625rem);
-  stroke-dasharray: var(--long) calc(100px - var(--long));
+  stroke-dasharray: 0 58 42 0;
   stroke-opacity: .35;
   animation: round 1.5s linear infinite;
 }
 .light rect:nth-child(1) { stroke: var(--tone); stroke-dasharray: none; animation: none; }
-.light rect:nth-child(3) { --long: 28px; stroke-opacity: .6; }
-.light rect:nth-child(4) { --long: 14px; stroke: var(--ink); stroke-opacity: .7; }
+.light rect:nth-child(3) { stroke-dasharray: 0 72 28 0; stroke-opacity: .6; }
+.light rect:nth-child(4) { stroke-dasharray: 0 86 14 0; stroke: var(--ink); stroke-opacity: .7; }
 [data-side="sell"] > .light { transform: scaleX(-1); }
-@keyframes round { from { stroke-dashoffset: var(--long); } to { stroke-dashoffset: calc(var(--long) - 100px); } }
+@keyframes round { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 .face[data-is="wait"] .ring { visibility: hidden; }
 .face[data-is="done"] .halo { animation: calm 1.1s var(--ease-std) both; }
 .face[data-is="done"] .ring { animation: calm 2.4s ease both; }

@@ -45,8 +45,6 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(h|s|k-s|ic|btn|back-size|blast-control-height|control-(?:coarse-)?height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
   [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
-  // How much of the edge a line of the trade light covers, of the hundred parts the edge is counted in: no real length.
-  [/^--long$/, "ignore"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.
   [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge(-hover)?|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];
