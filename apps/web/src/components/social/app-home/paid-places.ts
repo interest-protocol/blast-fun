@@ -22,21 +22,26 @@ function paidRows(lanes: Lanes, paid: readonly PaidCoin[]) {
   return paid.map((each) => shown.get(statKey(each.coin.coin_type)) ?? { ...each, joins: true });
 }
 
-/** The board with every paid coin its columns leave out, so those stream their figures and trades as any other. */
+/**
+ * The rows to stream: the board with its paid coins at the head of their columns, also those a column leaves out.
+ * A stream that takes only a column's first coins still takes these, which stand near the top on screen.
+ */
 export function withPaidCoins(board: Board, paid: readonly PaidCoin[]): Board {
+  if (paid.length === 0) return board;
   const rows = paidRows(board, paid);
-  const join = (column: AppHomeColumn) => {
-    const joining = rows.filter((row) => row.column === column && row.joins);
-    return joining.length > 0 ? [...board[column], ...joining.map(({ coin }) => coin)] : board[column];
+  const lead = (column: AppHomeColumn) => {
+    const here = rows.filter((row) => row.column === column).map(({ coin }) => coin);
+    return here.length > 0 ? [...new Set([...here, ...board[column]])] : board[column];
   };
-  return paid.length > 0 ? { new: join("new"), graduating: join("graduating"), graduated: join("graduated") } : board;
+  return { new: lead("new"), graduating: lead("graduating"), graduated: lead("graduated") };
 }
 
 /**
- * The lanes with their paid places taken, and the keys of the coins that hold one. Trending's rule, `promotedOrder`,
- * seats them, and only in a column the trader has not filtered (`open`). A column's first coin always earned it.
+ * The lanes with their paid places taken, and the keys of their paid coins. Trending's rule, `promotedOrder`, seats
+ * them, and only in a column the trader has not filtered (`open`).
  */
 export function seatPaidCoins(lanes: HomeLanes, paid: readonly PaidCoin[], open: (column: AppHomeColumn) => boolean): Readonly<{ lanes: HomeLanes; seated: readonly string[] }> {
+  if (paid.length === 0) return { lanes, seated: [] };
   const rows = paidRows(lanes, paid);
   const seated: string[] = [];
   const seat = (column: AppHomeColumn) => {
@@ -44,8 +49,15 @@ export function seatPaidCoins(lanes: HomeLanes, paid: readonly PaidCoin[], open:
     const here = rows.filter((row) => row.column === column);
     if (!own?.length || here.length === 0 || !open(column)) return own;
     const keys = here.map(({ coin }) => homeCoinKey(coin));
-    seated.push(...keys.filter((key) => key !== homeCoinKey(own[0]!)));
+    seated.push(...keys);
     return promotedOrder([...own, ...here.filter(({ joins }) => joins).map(({ coin }) => coin)], keys, homeCoinKey);
   };
   return { lanes: { new: seat("new"), graduating: seat("graduating"), graduated: seat("graduated") }, seated };
+}
+
+/** The seated coins to mark, by the rows on screen (a row under the mouse holds its place): never a column's first coin, which earned it. */
+export function markedCoins(seated: readonly string[], shown: HomeLanes): readonly string[] {
+  if (seated.length === 0) return seated;
+  const firsts = APP_HOME_COLUMNS.flatMap((column) => (shown[column] ?? []).slice(0, 1).map(homeCoinKey));
+  return seated.filter((key) => !firsts.includes(key));
 }

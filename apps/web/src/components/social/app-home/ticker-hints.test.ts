@@ -152,12 +152,13 @@ test("an expired hint does not outrank a fresh one for its coin", () => {
   assert.deepEqual(offerHints(waiting, [hint("e", "volume", later)], later).queue.map((each) => each.id), ["e:volume"]);
 });
 
-test("a coin with no place in the lane is news only as a launch, so a paid one is never announced unmarked", () => {
+test("a coin with no place in the lane is no news, so a paid one is never announced unmarked", () => {
   const unplaced = (...coins: HomeLaneCoin[]) => ({ ...view(...coins), order: view().order });
   const watch = tickerHintWatch();
   const quiet = unplaced(coin({}));
   watch("new", undefined, quiet, NOW - 1_000, NOW);
-  assert.deepEqual(watch("new", quiet, unplaced(coin({ k: 2, m: "26000.00" })), NOW - 1_000, NOW), []);
   const launch = coin({ w: { "5m": ["240.00", 0] } }, { i: 1, coin: `0x${"4".padStart(64, "0")}::c::C`, born: NOW - 5_000 });
-  assert.deepEqual(watch("new", quiet, unplaced(coin({}), launch), NOW - 1_000, NOW).map((hint) => hint.kind), ["launch"]);
+  const moved = [coin({ k: 2, m: "26000.00" }), launch] as const;
+  assert.deepEqual(watch("new", quiet, unplaced(...moved), NOW - 1_000, NOW), []);
+  assert.deepEqual(watch("new", unplaced(...moved), view(...moved), NOW - 1_000, NOW).map((hint) => hint.kind), ["launch"], "a launch is news once it earns its place");
 });

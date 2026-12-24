@@ -33,7 +33,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useOpenSignIn } from "../SignInGate";
-import { usePaidLanes } from "./use-paid-lanes";
+import { usePaidLanes, usePaidMarks } from "./use-paid-lanes";
 import { usePersonalLanes } from "./use-personal-lanes";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
@@ -303,9 +303,10 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
   const { personal, lanes: earned, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
-  const { lanes, paidKeys } = usePaidLanes(earned, paid, selection, filtered.status);
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
+  const paidKeys = usePaidMarks(seated, shown);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
   // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower

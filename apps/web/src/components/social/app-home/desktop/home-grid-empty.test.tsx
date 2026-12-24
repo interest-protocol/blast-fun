@@ -164,15 +164,22 @@ test("in Buy mode a held coin that left the lane keeps the mode's face and trade
   }
 });
 
-test("a boosted coin holds second place with its mark in the list and the grid, and goes back the moment its time ends", () => {
+test("a boosted coin holds second place with its mark in the list and the grid, and goes back the moment its time ends", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000 });
   const coins = ["CAT", "DOG", "OWL"].map((symbol, at) => ({ ...CAT, symbol, coin_type: `0x${at + 1}::c::C`, launch_id: `0x${at + 1}`, progress_bps: 4_000 - at }));
-  const order = (view: "grid" | "list", nowMs: number) => {
-    const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-      <DesktopGrid coins={coins} nowMs={nowMs} paid={[coins[2]!]} paidUntil={2_000} view={view} /></PresetPrefsProvider>);
-    return [...new Set(html.match(/\b(?:CAT|DOG|OWL|Boosted)\b/g))];
-  };
-  for (const view of ["list", "grid"] as const) {
-    assert.deepEqual(order(view, 1_000), ["CAT", "OWL", "Boosted", "DOG"], view);
-    assert.deepEqual(order(view, 2_000), ["CAT", "DOG", "OWL"], `${view}: its time is over`);
+  const order = () => [...new Set(page.innerHTML.match(/\b(?:CAT|DOG|OWL|Boosted)\b/g))];
+  for (const [view, now] of [["list", 1_000], ["grid", 2_000]] as const) {
+    await act(async () => root.render(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+      <DesktopGrid coins={coins} key={view} nowMs={now} paid={[coins[2]!]} paidUntil={now + 1_000} view={view} /></PresetPrefsProvider>));
+    assert.deepEqual(order(), ["CAT", "OWL", "Boosted", "DOG"], view);
+    await act(async () => t.mock.timers.tick(1_000));
+    assert.deepEqual(order(), ["CAT", "DOG", "OWL"], `${view}: its time is over`);
   }
 });

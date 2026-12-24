@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { statKey, type LiveStat } from "./app-home-live.ts";
-import { paidCoins, seatPaidCoins, withPaidCoins } from "./paid-places.ts";
-import { usePaidLanes } from "./use-paid-lanes.ts";
+import { markedCoins, paidCoins, seatPaidCoins, withPaidCoins } from "./paid-places.ts";
+import { usePaidLanes, usePaidMarks } from "./use-paid-lanes.ts";
 
 const NOW = 1_800_000_000_000;
 const type = (n: number) => `0x${n}::coin::COIN`;
@@ -24,8 +24,8 @@ const every = () => true;
 function seat(promoted: readonly AppHomeCoin[], { stats = new Map(), open = every, lanes = LANES }: {
   stats?: ReadonlyMap<string, LiveStat>; open?: (column: AppHomeColumn) => boolean; lanes?: Parameters<typeof seatPaidCoins>[0];
 } = {}) {
-  const { lanes: seated, seated: marked } = seatPaidCoins(lanes, paidCoins(promoted, stats, NOW), open);
-  return [numbers(seated.new), numbers(seated.graduating), numbers(seated.graduated), marked.map((key) => idOf(key))];
+  const { lanes: shown, seated } = seatPaidCoins(lanes, paidCoins(promoted, stats, NOW), open);
+  return [numbers(shown.new), numbers(shown.graduating), numbers(shown.graduated), markedCoins(seated, shown).map((key) => idOf(key))];
 }
 
 test("a paid coin takes the best place from 2 to 5 in its own column, the earliest payer first, also one the column left out", () => {
@@ -36,6 +36,8 @@ test("a paid coin takes the best place from 2 to 5 in its own column, the earlie
 test("first place is always earned: its coin keeps it unmarked, and an empty or loading column sells none", () => {
   assert.deepEqual(seat([curve(1, 3_999), curve(3, 3_997)]), [[1, 3, 2, 4, 5, 6], [7, 8], [9], [3]]);
   assert.deepEqual(seat([curve(20, 100), curve(21, 9_900)], { lanes: { new: [], graduating: null, graduated: [] } }), [[], undefined, [], []]);
+  const held = { ...LANES, new: [curve(5, 3_995), curve(1, 3_999)] };
+  assert.deepEqual(markedCoins([type(5), type(8)], held).map(idOf), [8], "a row the mouse holds first is not marked either");
 });
 
 test("a paid coin moves with its newest progress, and stays with the column that already shows it", () => {
@@ -50,9 +52,9 @@ test("a column the trader filtered keeps its own order, and brings its paid coin
   assert.equal(seatPaidCoins(LANES, paidCoins([curve(5, 3_995)], new Map(), NOW), () => false).lanes.new, LANES.new);
 });
 
-test("the board streams each paid coin once, and is the same board without one", () => {
+test("the stream takes each paid coin once and first, and is the same board without one", () => {
   const board = withPaidCoins(LANES, paidCoins([curve(5, 3_995), curve(20, 100), graduate(22)], new Map(), NOW));
-  assert.deepEqual([numbers(board.new), numbers(board.graduated)], [[1, 2, 3, 4, 5, 6, 20], [9, 22]]);
+  assert.deepEqual([numbers(board.new), numbers(board.graduated)], [[5, 20, 1, 2, 3, 4, 6], [22, 9]]);
   assert.equal(withPaidCoins(LANES, []), LANES);
 });
 
@@ -61,7 +63,8 @@ test("no place is sold in a column the trader filtered, in Positions or in Follo
   const marked = (members: ReadonlySet<string> | null, filtered: readonly AppHomeColumn[]) => {
     let keys: readonly string[] = [];
     const Lanes = () => {
-      keys = [...usePaidLanes(LANES, paid, { members }, (column) => ({ active: filtered.includes(column) }) as never).paidKeys];
+      const { lanes, seated } = usePaidLanes(LANES, paid, { members }, (column) => ({ active: filtered.includes(column) }) as never);
+      keys = [...usePaidMarks(seated, lanes)];
       return null;
     };
     renderToStaticMarkup(createElement(Lanes));

@@ -357,11 +357,14 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     assert.deepEqual(await order(), ["RAD", "QUILL", "HALO"]);
 
     await stub.boost("HALO");
-    await page.reload({ waitUntil: "domcontentloaded" });
+    const [html] = await Promise.all([page.waitForResponse((response) => response.request().isNavigationRequest()).then((response) => response.text()),
+      page.reload({ waitUntil: "domcontentloaded" })]);
+    assert.deepEqual([...new Set(html.slice(html.indexOf("<main")).match(/>(?:RAD|QUILL|HALO)</g))], [">RAD<", ">HALO<", ">QUILL<"], "the first answer already has the place");
     await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
-    await stub.tick({ symbol: "HALO", capPct: 5 });
+    await stub.tick({ symbol: "HALO", cap: 99_000 });
+    await row("HALO").getByRole("link", { name: /market cap \$99K/i }).first().waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
   });

@@ -202,8 +202,8 @@ export function tickerHintWatch() {
   return (lane: AppHomeColumn, before: HomeLaneView | undefined, after: HomeLaneView, since: number | null, now: number): TickerHint[] => {
     const live = before !== undefined && since !== null;
     const placed = new Set(Object.values(after.order).flat());
-    // A coin with no place in the lane is news only as a launch: a paid one stands there for its live figures.
-    return [...after.coins].flatMap(([i, coin]) => step(lane, coin, live, since ?? 0, now).filter(({ kind }) => placed.has(i) || kind === "launch"));
+    // A coin with no place in the lane is no news: a paid one stands there for its live figures.
+    return [...after.coins].flatMap(([i, coin]) => placed.has(i) ? step(lane, coin, live, since ?? 0, now) : []);
   };
 }
 
