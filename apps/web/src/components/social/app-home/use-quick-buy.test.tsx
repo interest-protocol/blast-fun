@@ -129,7 +129,7 @@ test("a press on the page's first render waits for the session, and never asks a
   const quickBuys = createQuickBuys();
   let firstTap: QuickBuyTap | undefined;
   function Board() {
-    const { tap, runner } = useQuickBuy(quickBuys);
+    const { tap, runner } = useQuickBuy(quickBuys, "page");
     useLayoutEffect(() => { firstTap ??= tap; });
     return runner;
   }
