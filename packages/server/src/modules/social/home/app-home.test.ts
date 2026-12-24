@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { appHomeBaseReads, appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
@@ -14,6 +14,7 @@ import { parseFollowingRequest } from "@blast/server/modules/social/home/followi
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { parseTradersQuery } from "@blast/server/modules/social/home/traders.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 
 const bounds = { clockMs: 10_000_000, marketCheckpoint: 1 };
 const active = { breadth: 1, activity: 1, recency: 1, volume: 1 };
@@ -44,13 +45,12 @@ test("the route and the Dev publisher read the whole list with the presales rais
 });
 
 test("Trending excludes majors before counting and assigning paid seats", () => {
-  const asset = (symbol: string) => CORE_COINS.find(c => c.symbol === symbol)!.coinType;
-  const order = [asset("hashiBTC"), asset("DEEP"), asset("ONE"), asset("FAITH"), "third", "fourth", "fifth", "paid"];
+  const order = [listedType("vaultBTC"), listedType("BROOK"), listedType("SOLO"), listedType("BELL"), "third", "fourth", "fifth", "paid"];
   const candidates = order.map((key, index) => ({ ...traded(key, 1), inputs: { ...active, volume: 100 - index } }));
   const source = { candidates, bounds: { ...bounds, presaleCheckpoint: 1 }, promoted: [{ coinKey: "paid", startedAtMs: 1, endsAtMs: 20_000_000 }] };
   const query = parseHomeQuery(new URLSearchParams("community_only=1&sort=trending&limit=5"));
   const first = selectHomeDiscoverPage(source, query, null);
-  assert.deepEqual(names(first.page), [asset("ONE"), "paid", asset("FAITH"), "third", "fourth"]);
+  assert.deepEqual(names(first.page), [listedType("SOLO"), "paid", listedType("BELL"), "third", "fourth"]);
   assert.deepEqual([first.total, first.pages], [6, 2]);
   assert.deepEqual(names(selectHomeDiscoverPage(source, { ...query, page: 2 }, null).page), ["fifth"]);
   const all = parseHomeQuery(new URLSearchParams("sort=trending&limit=5"));
@@ -263,11 +263,9 @@ test("a row streams from its curve until it migrates, then from its DEX pool", (
   assert.deepEqual(tradedPoolKeys(graduated), [`cetus:${id("b")}`, `blast_curve:${id("a")}`]);
   assert.deepEqual(tradedPoolKeys({ ...graduated, curve_lifecycle: "live" }), [`blast_curve:${id("a")}`]);
   assert.deepEqual(tradedPoolKeys({ ...graduated, launch_id: null, pool_id: null }), []);
-  const wal = {
-    coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", curve_lifecycle: null, launch_id: null,
-    venue: "cetus", pool_id: "0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17",
-  };
-  assert.deepEqual(tradedPoolKeys(wal), [`cetus:${wal.pool_id}`, "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"], "a tracked coin's second pool");
+  const [chart, tape] = indexedPoolCoin(listedType("BROOK"))!.poolKeys;
+  const listed = { coin_type: listedType("BROOK"), curve_lifecycle: null, launch_id: null, venue: "cetus", pool_id: chart.slice("cetus:".length) };
+  assert.deepEqual(tradedPoolKeys(listed), [chart, tape], "a tracked coin's second pool");
 });
 
 test("Launches filters select from the candidate base before the 20-row response limit", () => {

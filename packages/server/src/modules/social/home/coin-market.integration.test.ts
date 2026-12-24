@@ -14,7 +14,7 @@ import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presa
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
 import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
@@ -290,7 +290,7 @@ test("a public curve keeps its market windows and public and private chart trade
     await graduateCurve(admin);
     await seedChainRead(admin, { activity: [offCurve(now - 15_000, "buy", W.mayaA, 1_200, 57_002)] });
     await check(true);
-    const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
+    const tracked = `?coin=${encodeURIComponent(trackedPoolCoins()[0]!.coinType)}`;
     assert.equal((await market(tracked)).status, 404);
     assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
   }));
@@ -619,7 +619,7 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
 
 test("a tracked pool's coin, launched on no curve, claims no entry or exits from its partial trades", { skip }, () =>
   withFixture(async ({ admin, now, holders }) => {
-    const { coinType } = INDEXED_POOL_COINS[0]!;
+    const { coinType } = trackedPoolCoins()[0]!;
     await seedChainRead(admin, {
       activity: [{ ...trade("buy", W.mayaA, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.mayaA, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
       coin_balances: [{ coin_type: coinType, owner: W.mayaA, balance: "150000000000", updated_checkpoint: 50_000 }],
@@ -734,7 +734,7 @@ test("creator=1: a curve coin answers its launcher's trades, filling or graduate
     assert.deepEqual(await sides(CURVE), [["buy", "9.00"]], "fee cap transfer changes the Dev markers");
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',NULL) WHERE coin_type=$1", [CURVE]);
     assert.deepEqual(await sides(CURVE), [], "no address owner means no Dev");
-    assert.deepEqual(await sides(INDEXED_POOL_COINS[0]!.coinType), []);
+    assert.deepEqual(await sides(trackedPoolCoins()[0]!.coinType), []);
     assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
   }));
 

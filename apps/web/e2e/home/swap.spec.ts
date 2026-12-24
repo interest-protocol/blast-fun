@@ -108,7 +108,7 @@ test("desktop: each side can browse and search for coins", async (t) => {
   assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
   await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
   await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
-  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Walrus, WAL/ }).waitFor();
+  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Brook, BROOK/ }).waitFor();
   await dialog.getByRole("region", { name: "Memes" }).getByRole("button").first().waitFor();
   const pickerHeight = (await dialog.boundingBox())?.height;
   await scopes.getByRole("radio", { name: "Trending", exact: true }).click();

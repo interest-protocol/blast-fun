@@ -24,7 +24,7 @@ import {
 } from "@blast/core/modules/social/presales/sql.ts";
 import { readSummaries, statusFilterSql, summaryOf } from "@blast/server/modules/social/presales/summary.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 
 const MAX_FOLLOWED_PER_SALE = 100;
 const MAX_COMMITS = 20;
@@ -131,7 +131,7 @@ type SaleQuoteRow = SaleQuote & Readonly<{ presale_id: string }>;
 
 /** The quote of every shown sale (or of `only`), each priced once. */
 function saleQuotesSql(params: Params, only?: readonly string[]): string {
-  const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
+  const parQuotes = params.add(parQuoteTypes());
   return `SELECT p.presale_id, p.quote_decimals::int AS quote_decimals, ${quoteAtParSql(parQuotes)} AS stable,
       ${quoteUsdSql(parQuotes)}::text AS quote_usd
     FROM ${SHOWN_PRESALES} p
@@ -194,7 +194,7 @@ async function readFollowed(database: ReadableDatabase, viewerAccountId: string,
 
 /** The caller's own positions in `presales` over `addresses` (text[] placeholders). */
 function mineSql(params: Params, addresses: string, presales: string, claimWallet: string | null): string {
-  const parQuotes = params.add(PRESALE_PAR_QUOTE_TYPES);
+  const parQuotes = params.add(parQuoteTypes());
   const wallet = params.add(claimWallet);
   return `SELECT pp.presale_id,
       ${usdSql("sum(pp.commitment)", parQuotes)} AS commitment_usd,

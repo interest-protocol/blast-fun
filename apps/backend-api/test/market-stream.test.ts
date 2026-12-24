@@ -6,7 +6,10 @@ import {
   marketStreamPools,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import {
+  trackedPoolCoins,
+  type ListedPoolCoin,
+} from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import {
@@ -190,8 +193,8 @@ test("oversized Discover pages replace the cached page and let clients recover o
 test("Discover streams only live swaps over one dollar to tabs showing the tracked coin", () => {
   const socket = new Socket();
   const relay = new MarketStreamRelay(() => socket, expected);
-  const deep = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!;
-  const wheels = INDEXED_POOL_COINS.find((coin) => coin.symbol === "Wheels")!;
+  const brook = trackedPoolCoins().find((coin) => coin.symbol === "BROOK")!;
+  const visor = trackedPoolCoins().find((coin) => coin.symbol === "Visor")!;
   const target = new Request(`https://frontend.test${MARKET_STREAM_PATH}?activity=true`);
   const attach = () => {
     const messages: string[] = [];
@@ -219,12 +222,7 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       market: () => messages.filter((message) => message.startsWith("event: market\n")),
     };
   };
-  const swap = (
-    coin: typeof deep | typeof wheels,
-    cp: number,
-    usd: string | null,
-    side = "buy",
-  ) => {
+  const swap = (coin: ListedPoolCoin, cp: number, usd: string | null, side = "buy") => {
     const value = trade(cp, coin.poolKey);
     return {
       ...value,
@@ -239,32 +237,32 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       },
     };
   };
-  const deepTab = attach();
-  const secondDeepTab = attach();
-  const wheelsTab = attach();
+  const brookTab = attach();
+  const secondBrookTab = attach();
+  const visorTab = attach();
   const pricesOnly = attach();
   try {
-    pricesOnly.set({ pools: [], priceCoins: [deep.coinType], presale: null });
-    deepTab.view(deep.coinType);
-    secondDeepTab.view(deep.coinType);
-    wheelsTab.view(wheels.coinType);
+    pricesOnly.set({ pools: [], priceCoins: [brook.coinType], presale: null });
+    brookTab.view(brook.coinType);
+    secondBrookTab.view(brook.coinType);
+    visorTab.view(visor.coinType);
     socket.hello();
     assert.deepEqual(socket.sent[0], {
       op: "subscribe",
-      // DEEP's price and cues come from both its tracked pools.
+      // BROOK's price and cues come from both its tracked pools.
       topics: [
         "activity",
-        `pool:${deep.poolKey}`,
-        `pool:${deep.additionalTapePool}`,
-        `pool:${wheels.poolKey}`,
+        `pool:${brook.poolKey}`,
+        `pool:${brook.poolKeys[1]}`,
+        `pool:${visor.poolKey}`,
       ],
     });
-    socket.receive({ ...snapshot(deep.poolKey), trades: [swap(deep, 10, "8").trade] });
-    socket.receive(snapshot(wheels.poolKey));
-    socket.receive(swap(deep, 11, null));
-    socket.receive(swap(deep, 12, "0.99"));
-    socket.receive(swap(deep, 13, "1"));
-    const replayed = swap(deep, 13, "8");
+    socket.receive({ ...snapshot(brook.poolKey), trades: [swap(brook, 10, "8").trade] });
+    socket.receive(snapshot(visor.poolKey));
+    socket.receive(swap(brook, 11, null));
+    socket.receive(swap(brook, 12, "0.99"));
+    socket.receive(swap(brook, 13, "1"));
+    const replayed = swap(brook, 13, "8");
     const replayedCursor = "13:1:2:0";
     socket.receive({
       ...replayed,
@@ -272,56 +270,56 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       replayed: true,
       trade: { ...replayed.trade, cursor: replayedCursor },
     });
-    const buy = swap(deep, 14, "1.000000000000000001");
+    const buy = swap(brook, 14, "1.000000000000000001");
     const trader = `0x${"a".repeat(64)}`;
     const fill = { ...buy, trade: { ...buy.trade, trader } };
     socket.receive(fill);
     socket.receive(fill);
     const expectedBuy = {
-      coin_type: deep.coinType,
+      coin_type: brook.coinType,
       cursor: buy.trade.cursor,
       side: "buy",
       timestamp_ms: buy.trade.timestamp_ms,
-      pool_key: deep.poolKey,
+      pool_key: brook.poolKey,
       quote_type: SUI_COIN_TYPE,
       quote_atoms: buy.trade.quote_amount,
       actor: trader,
       usd: buy.trade.volume_usd,
     };
-    assert.deepEqual(deepTab.cues(), [expectedBuy]);
-    assert.deepEqual(secondDeepTab.cues(), [expectedBuy]);
-    assert.deepEqual(wheelsTab.cues(), []);
+    assert.deepEqual(brookTab.cues(), [expectedBuy]);
+    assert.deepEqual(secondBrookTab.cues(), [expectedBuy]);
+    assert.deepEqual(visorTab.cues(), []);
     assert.deepEqual(pricesOnly.cues(), []);
-    assert.deepEqual(deepTab.market(), []);
+    assert.deepEqual(brookTab.market(), []);
 
-    deepTab.view(wheels.coinType);
+    brookTab.view(visor.coinType);
     const sentBefore = socket.sent.length;
-    secondDeepTab.stop();
-    // The last DEEP tab leaving releases both of DEEP's pools.
+    secondBrookTab.stop();
+    // The last BROOK tab leaving releases both of BROOK's pools.
     const released = socket.sent
       .slice(sentBefore)
       .flatMap((message) => (message.op === "unsubscribe" ? message.topics : []));
     assert.deepEqual(
       new Set(released),
-      new Set([`pool:${deep.poolKey}`, `pool:${deep.additionalTapePool}`]),
+      new Set([`pool:${brook.poolKey}`, `pool:${brook.poolKeys[1]}`]),
     );
-    socket.receive(swap(deep, 15, "23", "sell"));
-    const sell = swap(wheels, 16, "42.5", "sell");
+    socket.receive(swap(brook, 15, "23", "sell"));
+    const sell = swap(visor, 16, "42.5", "sell");
     socket.receive(sell);
     const expectedSell = {
-      coin_type: wheels.coinType,
+      coin_type: visor.coinType,
       cursor: sell.trade.cursor,
       side: "sell",
       timestamp_ms: sell.trade.timestamp_ms,
-      pool_key: wheels.poolKey,
+      pool_key: visor.poolKey,
       quote_type: SUI_COIN_TYPE,
       quote_atoms: sell.trade.quote_amount,
       usd: sell.trade.volume_usd,
     };
-    assert.deepEqual(deepTab.cues(), [expectedBuy, expectedSell]);
-    assert.deepEqual(wheelsTab.cues(), [expectedSell]);
+    assert.deepEqual(brookTab.cues(), [expectedBuy, expectedSell]);
+    assert.deepEqual(visorTab.cues(), [expectedSell]);
   } finally {
-    for (const tab of [deepTab, secondDeepTab, wheelsTab, pricesOnly]) {
+    for (const tab of [brookTab, secondBrookTab, visorTab, pricesOnly]) {
       tab.stop();
     }
   }

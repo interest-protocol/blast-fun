@@ -16,7 +16,7 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coreCoin, indexedPoolCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
@@ -69,12 +69,12 @@ type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url"
 
 
 /** The indexed markets Home listens to for its ticker alone, wherever the tab is. */
-const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin) && indexedPoolCoin(coin.coinType))
+const marketCoins = fromCatalog((): readonly TickerCoin[] => listedCoins().filter((coin) => homeTickerCoin(coin) && indexedPoolCoin(coin.coinType))
   .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
   .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
     coin_type: coinType, symbol, name, decimals, icon_url: logoUrl, presale_id: null, launch_id: null,
-  }));
-const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
+  })));
+const marketTypes = fromCatalog(() => marketCoins().map((coin) => coinKey(coin.coin_type)!));
 
 /** The latest real trade the ticker may show: on the board, in a Home list, or in a ticker market. */
 export type HomeTickerTrade = Readonly<{
@@ -404,12 +404,12 @@ function tradeQuote(type: string | undefined, swap: boolean) {
  * visible list, but give it its own seen set so it never consumes the list's flash. */
 export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean) {
   const [seen] = useState((): HomeTradeSeen => new Map());
-  const { onTrade } = useHomeTrades(MARKET_COINS, enabled, { ...history, seen }, true);
+  const { onTrade } = useHomeTrades(marketCoins(), enabled, { ...history, seen }, true);
   const receive = useEffectEvent(onTrade);
   useEffect(() => {
     if (!enabled) return;
     const subscription = tabMarketStream()?.subscribe({
-      pools: [], priceCoins: MARKET_TYPES, expected: null,
+      pools: [], priceCoins: marketTypes(), expected: null,
       listener: { state: () => {}, tradeCue: (cue) => receive(cue) },
     });
     return () => subscription?.stop();

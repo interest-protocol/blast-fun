@@ -1,4 +1,4 @@
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
@@ -50,8 +50,8 @@ import { recentPriceAtSql, rollingPriceAtSql } from "@blast/server/modules/socia
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-export const TRACKING_STARTS: ReadonlyMap<string, number> = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
-  "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
+export const trackingStarts = fromCatalog(({ tracked }): ReadonlyMap<string, number> => new Map(tracked.flatMap((coin) =>
+  coin.trackingStartedAtMs === undefined ? [] : [[coin.coinType, coin.trackingStartedAtMs] as const])));
 
 /** Per coin, the price now, the 24h baseline at `$2` and the UTC day open at `$3`. */
 function priceFiguresSql(native: boolean): string {
@@ -133,7 +133,7 @@ export function windowPlan(window: PriceWindow, key: PriceKey, clockMs: number, 
   // Fixed ranges select observations after their starting instant.
   if (window !== "launch") {
     const from = clockMs - PRICE_WINDOW_MS[window];
-    const start = TRACKING_STARTS.get(key.coinType);
+    const start = trackingStarts().get(key.coinType);
     if (start === undefined) return plan(from, from);
     if (start > clockMs) return null;
     return plan(Math.max(from, start), Math.max(from, start - 1));
@@ -202,7 +202,7 @@ export async function readPriceHistories(
 
   const usdHistories: SocialPriceHistory[] = keys.flatMap((key, index) => {
     const figure = figures.get(key.coinType);
-    const start = TRACKING_STARTS.get(key.coinType);
+    const start = trackingStarts().get(key.coinType);
     const now = start === undefined || Number(figure?.price_as_of_ms) >= start ? figure?.price_usd ?? null : null;
     const dayAgo = start === undefined || Number(figure?.at_24h_as_of_ms) >= start ? priceAt(figure?.at_24h ?? null) : null;
     const dayOpen = start === undefined || Number(figure?.day_open_as_of_ms) >= start ? priceAt(figure?.at_day_open ?? null) : null;

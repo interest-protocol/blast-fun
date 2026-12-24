@@ -1,4 +1,4 @@
-import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, suiPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { amtExact, exactAtoms, exactDecimal, exactText, fixedExact, groupDigits, numShortExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { signPct } from "@blast/core/web/format.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
@@ -44,8 +44,8 @@ export function fillRow(fill: Fill, wallet: string, icon: string | null = null, 
 /** SUI spent is a buy, SUI received is a sale. A route whose output cannot be placed is neither. */
 function routedSide({ recipient, input, output }: RoutedReceipt): TradeRow["side"] {
   if (recipient === null) return "Routed";
-  if (input.coin_type === SUI_POOL_QUOTE.coinType) return "Bought";
-  return output.coin_type === SUI_POOL_QUOTE.coinType ? "Sold" : "Swapped";
+  if (input.coin_type === suiPoolQuote().coinType) return "Bought";
+  return output.coin_type === suiPoolQuote().coinType ? "Sold" : "Swapped";
 }
 
 export function assetSymbol(asset: RoutedAsset) {

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { amountsOpen, amountsUnpriced, canResetToFreshLaunchDraft, dismissLaunchRefund, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchRecoveredLaunch, launchRecoveryNotices, launchRefundNotice, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft, answeredByReadBack } from "./use-launch-draft";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+
+const VAULT = listedType("vaultBTC");
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -18,8 +21,8 @@ const RULES: LaunchRules = {
   protocol_fee_share_bps: 6_500,
   pool_fee_meme_bps: 5_000,
   pool_fee_quote_bps: 1_500,
-  quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
-  cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
+  quotes: [CREATE_SUI_QUOTE_TYPE, VAULT],
+  cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [VAULT]: [[200, 10_000]] },
   bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
 };
 
@@ -71,12 +74,12 @@ test("a coin with no usable price says so, and the line goes once a price fills 
 
 test("the unpriced line belongs to its own coin, and a coin switch forgets the last one's verdict", () => {
   launchStore.reset(fresh());
-  launchStore.set({ amountsFor: null, unpricedQuote: CREATE_HASHI_BTC_QUOTE_TYPE });
+  launchStore.set({ amountsFor: null, unpricedQuote: VAULT });
   assert.equal(amountsUnpriced(launchStore.get()), false, "another coin's verdict is not this draft's");
 
-  switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
+  switchLaunchQuote(VAULT, RULES);
   assert.equal(launchStore.get().unpricedQuote, null, "the switch starts the new coin's read clean");
-  assert.equal(launchStore.get().amountsFor, CREATE_HASHI_BTC_QUOTE_TYPE);
+  assert.equal(launchStore.get().amountsFor, VAULT);
 });
 
 test("a price with no usable amounts for the coin reads as unpriced too, not as a silent empty form", () => {
@@ -124,15 +127,15 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   launchStore.edit((draft) => ({ ...draft, virtual_quote: 1_691, graduation_target: 4_790, first_buy: 50 }));
   launchStore.set({ dirty: false });
 
-  switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
+  switchLaunchQuote(VAULT, RULES);
   const switched = launchStore.get();
-  assert.equal(switched.draft.quote_type, CREATE_HASHI_BTC_QUOTE_TYPE);
+  assert.equal(switched.draft.quote_type, VAULT);
   assert.deepEqual([...amounts(), switched.draft.first_buy], [0, 0, 0]);
   assert.deepEqual([...switched.touched], ["name"]);
   // The switch itself saves; its acknowledgement clears the mark, so the check below is the price fill's own.
   launchStore.set({ dirty: false });
 
-  fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
+  fillLaunchAmounts(VAULT, "56600");
   assert.deepEqual(amounts(), [0.0188, 0.0533]);
   assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
 });
@@ -222,7 +225,7 @@ test("amount errors stay hidden while their defaults are on the way", () => {
   launchStore.reset(fresh({ reviewed: true }));
   const issues = issuesOf(launchStore.get());
   assert.equal(shownIssue(launchStore.get(), issues, "graduation_target"), "");
-  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [CREATE_HASHI_BTC_QUOTE_TYPE] } };
+  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [VAULT] } };
   assert.notEqual(shownIssue(delisted, issues, "graduation_target"), "", "a delisted coin gets no defaults, so its errors show");
   launchStore.set({ amountsFor: null });
   assert.notEqual(shownIssue(launchStore.get(), issues, "graduation_target"), "");

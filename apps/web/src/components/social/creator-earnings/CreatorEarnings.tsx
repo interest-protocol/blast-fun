@@ -22,7 +22,7 @@ import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
-import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "./earning-claims";
+import { allocationTarget, creatorTarget, quoteTypeOf } from "./earning-claims";
 import styles from "./CreatorEarnings.module.css";
 import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 
@@ -49,7 +49,7 @@ function Amounts({
         <span className={styles.quantity}>
           {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
         </span>
-        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
+        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: quoteTypeOf(row.quote_symbol) }} />
       </span>
     </span>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";

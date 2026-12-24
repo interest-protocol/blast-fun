@@ -9,9 +9,10 @@ import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
-const WAL = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
+const BROOK = listedType("BROOK");
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
   quote_fee_bps: 100,
@@ -22,7 +23,7 @@ const RULES: LaunchRules = {
   protocol_fee_share_bps: 6_500,
   pool_fee_meme_bps: 5_000,
   pool_fee_quote_bps: 1_500,
-  quotes: [CREATE_SUI_QUOTE_TYPE, USDC, WAL],
+  quotes: [CREATE_SUI_QUOTE_TYPE, USDC, BROOK],
   cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]] },
   bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
 };
@@ -176,9 +177,9 @@ test("one trading pair selector names the current coin", () => {
   assert.match(html, /aria-haspopup="dialog"/);
   assert.match(html, /aria-label="Trading pair, SUI"/);
   assert.doesNotMatch(html, /placeholder="Search coins"/);
-  const wal = card(ready({ draft: { ...ready().draft, quote_type: WAL } }));
-  assert.match(wal, /aria-label="Trading pair, WAL"/);
-  assert.match(wal, /Your first buy in WAL/);
+  const paired = card(ready({ draft: { ...ready().draft, quote_type: BROOK } }));
+  assert.match(paired, /aria-label="Trading pair, BROOK"/);
+  assert.match(paired, /Your first buy in BROOK/);
 });
 
 test("with the raise coin's rate, market caps read in dollars and keep the coin amount on hover", () => {
@@ -338,7 +339,7 @@ test("an unfinished draft names its invalid fields on the button, also while the
  */
 test("a raise coin with no price does not stop the launch", () => {
   const base = ready();
-  const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
+  const priceless = card({ ...base, draft: { ...base.draft, quote_type: BROOK }, raiseMinimum: null });
   assert.doesNotMatch(text(priceless), /price is needed|Wait(ing)? for (a )?price|choose another coin|another pair/i);
   // `tagAt` slices from the mark, so it returns something misleading when the mark is absent: prove the
   // button is there before reading it, or "not disabled" would pass on a card with no Launch at all.

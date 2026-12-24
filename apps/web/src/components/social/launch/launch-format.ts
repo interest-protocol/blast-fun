@@ -1,7 +1,7 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PoolPrice } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, pct, type LaunchDraft, type LaunchFigures } from "@blast/core/modules/social/launch/model.ts";
 import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";

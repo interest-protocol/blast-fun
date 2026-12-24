@@ -1,7 +1,8 @@
 import { addExact, exactDecimal, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import { z } from "zod";
 
-import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import { assertChainReadThroughViews, throughViews } from "@blast/core/modules/database/modules.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
@@ -28,7 +29,7 @@ import { socialParameter, socialSingle } from "@blast/server/modules/social/rout
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, readTopHolders, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
-import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
@@ -137,24 +138,23 @@ export function parseHoldersLimit(params: URLSearchParams): number {
 
 /**
  * $1 coin type: the coin's identity and price. Every coin Home lists by id has holders here: a shown sale, a
- * launch vault coin, a curve still filling or a tracked pool (`HOME_LIST_COIN_SOURCES`). A coin of a hidden sale
+ * launch vault coin, a curve still filling or a tracked pool (`homeListCoinSources`). A coin of a hidden sale
  * stays unknown. The lookup is by the source's id (its shown sale's id, else the coin type), as Home's saved coins
  * read it: Postgres pushes that filter into every branch, a filter on `sale_token` it applies only after reading
  * every vault and curve. `sale_token = $1` stays beside it so the price, curve and supply joins read one coin.
  * A coin without a sale takes its live supply, else its total, else (a tracked pool coin) the node's circulating
  * supply, as Home's top 10 does.
  */
-export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
+export const coinSql = fromCatalog(() => throughViews(`SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
-  FROM ${HOME_LIST_COIN_SOURCES} c
+  FROM ${homeListCoinSources()} c
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON c.presale_id IS NULL AND lp.coin_type = c.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE p.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
-  LIMIT 1`;
-assertChainReadThroughViews(COIN_SQL);
+  LIMIT 1`));
 
 export type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
@@ -201,7 +201,7 @@ assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
  * of this sale in chain order (the portfolio's ledger, kept to one sale
  * inside the scan), bounded by the watermark as every Home read is, so the
  * basis never counts a trade the balances do not reflect yet. The sale is
- * one `COIN_SQL` found in the shown coin sources, so no row of a hidden sale
+ * one `coinSql` found in the shown coin sources, so no row of a hidden sale
  * is read and the scan carries no per-row shown-sale check. Every row is of
  * that one sale, so the sale is the book's key here (`asset_id`) and a commit
  * with no coin on it still pairs with the claim it paid for.
@@ -435,9 +435,9 @@ function continuation(count: number, limit: number, afterRank?: number) {
   return { next_rank: count > limit ? afterRank + limit : null };
 }
 
-/** The coin's holders with their figures, or `not_found` when Home lists no such coin (`COIN_SQL`). */
+/** The coin's holders with their figures, or `not_found` when Home lists no such coin (`coinSql`). */
 export async function readHomeHolders(db: ReadableDatabase, coinType: string, limit: number, context: HoldersReadContext): Promise<HomeHoldersPage> {
-  const [bounds, asOf, coins] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<CoinRow>(COIN_SQL, [coinType])]);
+  const [bounds, asOf, coins] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<CoinRow>(coinSql(), [coinType])]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const coin = coins.rows[0];
   if (!coin) throw new SocialRouteError("not_found");

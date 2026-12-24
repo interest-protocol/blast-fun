@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";

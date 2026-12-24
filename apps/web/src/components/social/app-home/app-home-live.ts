@@ -10,12 +10,13 @@ import {
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { coinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { frameHolders, frameTradedSince } from "#web/components/launchpad/coin/frame-evidence.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 
 /** A row's live price line gains a point at most this often: each redraw restyles the page. */
 export const TRAIL_STEP_MS = 10_000;
@@ -640,10 +641,10 @@ function missedTarget({ lifecycle, sale }: AppHomeCoin, nowMs: number): boolean 
  * Null for a coin Home does not list (`hasSlur`), as the read leaves it out.
  */
 export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
-  const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;
+  const known = typeof coin.q === "number" ? coinCatalog().raise.find((listed) => listed.raiseOrder === coin.q) : null;
   const quote = typeof coin.q !== "number" ? { type: coin.q.t, symbol: coin.q.s, decimals: coin.q.d }
-    : known ? { type: known.quote_type, symbol: known.symbol, decimals: known.decimals } : null;
-  // A quote index this build does not know: the row would name no quote, so it waits for the read.
+    : known ? { type: known.coinType, symbol: known.symbol, decimals: known.decimals } : null;
+  // A raise coin this page's list does not have yet: the row would name no quote, so it waits for the read.
   if (!quote || hasSlur({ name: coin.name, symbol: coin.sym })) return null;
   const s = coin.s;
   const at = s.k ? null : s.t;
