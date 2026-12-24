@@ -12,7 +12,7 @@ const CLOCK = 100_000_000_000;
 const MINUTE = 60_000;
 type Row = Readonly<{ cap?: number | null; volume?: number; progress?: number | null; launched?: number | null; verified?: boolean; facts?: Record<string, unknown> }>;
 const row = (coinType: string, { cap = null, volume = 0, progress = null, launched = null, verified = false, facts = {} }: Row) => ({
-  coinType, score: 0, latestMs: null, launchedMs: launched, progressBps: progress, marketCapUsd: cap,
+  coinType, score: 0, latestMs: null, launchedMs: launched, progressBps: progress, marketCapUsd: cap, fdvUsd: cap,
   inputs: { breadth: 1, activity: 1, recency: 1, volume },
   facts: { presale_id: null, tracked_pool_only: false, verified_team: verified, venue: "cetus", pool_id: "0x1", coin_type: coinType, quote_price_usd: null, graduation_target: null, ...facts },
 }) as unknown as Candidate;
