@@ -316,9 +316,9 @@ async function readCandidates(db: ReadableDatabase, query: Query, args: readonly
   return rows[0];
 }
 
-/** The wallet and coin of a sale the cards show: the same shown coins and complete positions as their lists. */
+/** The wallet and coin of a sale of a shown coin. Its replay draws trades and prices, so the position may miss a part that a score needs. */
 export async function readShownSale(db: ReadableDatabase, sale: string): Promise<Readonly<{ wallet: string; coin: string; decimals: number }>> {
   const { trades: [trade] } = await readCandidates(db, { mode: "tags", positions: [sale] }, [[sale]]);
-  if (!trade || trade.side !== "sell" || trade.profitUsd === null) throw new SocialRouteError("not_found");
+  if (trade?.side !== "sell") throw new SocialRouteError("not_found");
   return { wallet: trade.wallet, coin: trade.coin, decimals: trade.decimals };
 }

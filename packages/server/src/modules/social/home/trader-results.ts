@@ -1,3 +1,4 @@
+import { coinTypeSchema } from "@blast/core/modules/presale/contracts/primitives.ts";
 import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
 import {
@@ -87,11 +88,14 @@ export function namedResults({ wins, losses, holding, ...figure }: StoredTraderR
   return { ...figure, wins: named(wins), losses: named(losses), holding: named(holding) };
 }
 
-/** `?results=<callsign>` alone asks for one listed account's lists; null is the board. */
-export function parseTraderResults(params: URLSearchParams): string | null {
+/** `?results=<callsign>` asks for one listed account's lists, with `coin=<type>` for one coin's sales; null is the board. */
+export function parseTraderResults(params: URLSearchParams): Readonly<{ callsign: string; coin: string | null }> | null {
   const callsign = params.get("results");
-  if (callsign !== null && (params.size !== 1 || !isSocialCallsign(callsign))) {
+  if (callsign === null) return null;
+  const coin = params.get("coin");
+  if (!isSocialCallsign(callsign) || params.size !== (coin === null ? 1 : 2)) {
     throw new SocialRouteError("invalid_parameter", { extra: { parameter: "results" } });
   }
-  return callsign;
+  if (coin !== null && !coinTypeSchema.safeParse(coin).success) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "coin" } });
+  return { callsign, coin };
 }

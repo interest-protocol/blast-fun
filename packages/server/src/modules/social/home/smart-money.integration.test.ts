@@ -245,6 +245,11 @@ test(
       assert.deepEqual([story.points[0]!.atMs, story.points.at(-1)!.atMs], [now - 199_697, now - 199_694]);
       assert.ok(!JSON.stringify(story).includes(activityWallets.public));
       assert.equal((await request("sale=304:0:0:0")).status, 404);
+      // The profit record lists sales of positions that Smart Money does not know in full. Their cards play too.
+      const known = (yes: boolean) => admin.query("UPDATE social_smart_positions SET reconciled=$2 WHERE actor=$1", [activityWallets.public, yes]);
+      await known(false);
+      assert.deepEqual(await read("sale=306:0:0:0"), story);
+      await known(true);
       // A wallet with more trades or commitments than the read takes answers nothing, before its ledger is sorted.
       for (const checkpoint of [304, 302]) {
         await admin.query(

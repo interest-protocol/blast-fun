@@ -532,17 +532,19 @@ function storedPage(live: boolean): PageStatements {
 }
 
 /** `$1` a callsign: the lists of an account the live board shows right now, written with the figure it shows. Older lists would add up to an older figure. */
-const RESULTS_SQL = `SELECT t.live_results AS results
+const RESULTS_SQL = `SELECT t.account_id::text AS account_id, t.live_results AS results
   FROM social_account_identities i
   JOIN social_accounts a ON a.account_id = i.account_id
   JOIN social_trader_pnl t ON t.account_id = i.account_id
   WHERE i.callsign = $1 AND a.portfolio_public AND t.live_markets->>'pnl_usd' IS NOT NULL
     AND t.live_results->>'as_of_ms' = t.live_markets->>'computed_ms' AND ${LISTABLE_ACCOUNT_SQL}`;
 
-/** What one listed account's figure is the sum of, or null. The primary says who is listed; the coins' names come from the replica. */
-export async function readTraderResults(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<HomeTraderResults | null> {
-  const results = (await primary.read<{ results: StoredTraderResults | null }>(RESULTS_SQL, [callsign])).rows[0]?.results;
-  return results ? namedResults(results, await readPnlAssets(replica, resultCoins(results))) : null;
+export type ListedTrader = Readonly<{ account_id: string; results: HomeTraderResults }>;
+
+/** One listed account and what its figure is the sum of, or null. The primary says who is listed; the coins' names come from the replica. */
+export async function readListedTrader(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<ListedTrader | null> {
+  const row = (await primary.read<{ account_id: string; results: StoredTraderResults | null }>(RESULTS_SQL, [callsign])).rows[0];
+  return row?.results ? { account_id: row.account_id, results: namedResults(row.results, await readPnlAssets(replica, resultCoins(row.results))) } : null;
 }
 
 const ORIGINAL_PAGE = storedPage(false);
