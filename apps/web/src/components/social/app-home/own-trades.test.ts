@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { claimOwnTrade, dropOwnTrade, forgetOwnTrades, takeOwnTrade } from "./own-trades.ts";
+import { claimOwnTrade, dropOwnTrade, forgetOwnTrades, mayBeOwnCommitment, sendOwnCommitment, takeOwnTrade } from "./own-trades.ts";
 
 const CAT = "0x2a::cat::CAT";
 const TX = "43:1";
@@ -75,4 +75,16 @@ test("a trade that failed on Sui leaves the next trader's on the tape", () => {
   claimOwnTrade("trade:a", CAT, "buy", 0);
   dropOwnTrade("trade:a");
   assert.equal(takeOwnTrade(CAT, "buy", TX, 1), false);
+});
+
+test("a commitment on a sale may be the viewer's while theirs is sent and for half a minute after, even a failed one", async () => {
+  forgetOwnTrades();
+  assert.equal(mayBeOwnCommitment("sale"), false);
+  await assert.rejects(sendOwnCommitment("sale", async () => {
+    assert.equal(mayBeOwnCommitment("sale", Date.now() + 600_000), true, "however long the wallet takes");
+    assert.equal(mayBeOwnCommitment("another sale"), false);
+    throw new Error("The answer was lost");
+  }), /lost/);
+  assert.equal(mayBeOwnCommitment("sale"), true, "it may still have landed");
+  assert.equal(mayBeOwnCommitment("sale", Date.now() + 31_000), false);
 });

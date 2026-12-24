@@ -127,7 +127,7 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
   if (page.confirmed && coinType) {
-    const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
+    const supply = (sectionData(page.coin) ?? sectionData(page.curve)?.launch.economics)?.supply?.toString() ?? null;
     const { dev, launcher } = sectionData(page.coin) ?? {};
     return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
       launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,

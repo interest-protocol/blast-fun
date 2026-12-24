@@ -65,8 +65,8 @@ test("the phone header draws Sign in and Retry 32px tall and keeps their 44px ta
   const header = rules(read("./blocks/home/phone/PhoneHeader.module.css"));
   const button = "[data-blast-ui] .bar.bar .account > :global(.mp):not(:global(.num))";
   // The portfolio button clips its figures; clipping here would cut the tap target back to the drawn button.
-  has(find(header, button), "block-size: 32px; min-block-size: 0; overflow: visible;");
-  has(find(header, `${button}::after`), "inset: calc((32px - var(--header-action-height)) / 2) 0;");
+  has(find(header, button), "position: relative; block-size: 32px; min-block-size: 0; overflow: visible;");
+  has(find(header, `${button}::after`), "position: absolute; inset: calc((32px - var(--header-action-height)) / 2) 0;");
   has(find(header, ".account"), "--header-action-height: 44px;");
 });
 

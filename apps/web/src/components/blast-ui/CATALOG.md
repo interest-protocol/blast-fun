@@ -1757,6 +1757,8 @@ The price grid and axes, with no line that could read as a trade.
 
 [blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
 
+`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-pool-traders` | Volume by trader | both |
@@ -1954,7 +1956,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers-pending` | New to Blast on its way | both |
@@ -2970,8 +2972,9 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades-loading` | Loading trade history | both |
-| `leaderboard-trades` | Wallet with no realized sales | both |
-| `leaderboard-trades-account` | Account’s closed trades | both |
+| `leaderboard-trades-holding` | Nothing sold yet | both |
+| `leaderboard-trades-account` | Wins, losses and coins still held | both |
+| `leaderboard-trades-long` | More wins than an open row shows at first | both |
 
 ### ClaimsLoadError
 
@@ -3055,8 +3058,10 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `replay-loading` | Its place while the trades load | both |
 | `replay-trade-gain` | Trade video, open in profit | both |
 | `replay-trade-loss` | Trade video, closed at a loss | both |
+| `replay-trade-amounts` | Trade video, no prices to draw | both |
 | `replay-portfolio-approx` | Portfolio video, approximate total | both |
 | `replay-portfolio-skips` | Portfolio video, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
@@ -3176,6 +3181,7 @@ How much money this person made, first and largest, for one wallet or all of the
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-long` | Long figures and names | both |
 | `profile-pnl-wallet` | One wallet’s record, on its page | both |
+| `profile-pnl-unlinked` | A wallet not linked to your account | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
 | `profile-claim-only` | Known claim without trading results | both |
