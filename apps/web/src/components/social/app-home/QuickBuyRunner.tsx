@@ -29,7 +29,11 @@ import type { RowBuy } from "./phone-home-model";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 
 /** One ⚡ tap: the row's coin and what it buys. */
-export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow }>;
+export type QuickBuyJob = Readonly<{
+  id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
+}>;
 
 /**
  * How a tap ended. `ok`: filled or sent. `fallback`: one tap cannot finish it
