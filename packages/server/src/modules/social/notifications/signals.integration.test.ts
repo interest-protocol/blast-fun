@@ -13,8 +13,10 @@ import { CHAIN_READ_ROWS, FIXTURE_PRESALE_ID, FIXTURE_SALE_COIN_TYPE, seedChainR
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
+import { planNodes, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
 import { createSocialNotificationRoutes } from "./route.ts";
+import { readSignals } from "./signals.ts";
 import { decodeNotificationCursor, encodeNotificationCursor } from "./store.ts";
 
 const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
@@ -289,6 +291,23 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
     const caught = await trade({ who: MIRA, usd: "5", side: "sell", ago: 2 * DAY });
     assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: caught });
+  }));
+
+test("a page looks once for what is older, not again for each of its rows", { skip }, () =>
+  withFixture(async ({ sql }) => {
+    await sql(`INSERT INTO social_notifications (account_id, kind, source_key, occurred_at_ms)
+      SELECT $1, 'referral_paid', 'referral_paid:' || i, $2 FROM generate_series(1, 20) i`, [KAI, NOW - DAY]);
+    const statements: { text: string; values: readonly unknown[] }[] = [];
+    const answer = await readSignals({ read: (text, values = []) => {
+      statements.push({ text, values });
+      return sql(text, values) as Promise<never>;
+    } }, KAI, null, NOW, true, "payout");
+    assert.equal(answer.payouts.length, 20);
+    const [page] = statements;
+    const { rows } = await sql(`EXPLAIN (ANALYZE, FORMAT JSON) ${page!.text}`, page!.values) as { rows: { "QUERY PLAN": [{ Plan: PlanNode }] }[] };
+    const looks = planNodes(rows[0]!["QUERY PLAN"][0].Plan).filter((node) => node["Relation Name"] === "social_notifications").map((node) => node["Actual Loops"]);
+    assert.ok(looks.length >= 3, "the page's start, its rows and what is older each read the notifications");
+    assert.equal(Math.max(...looks), 1);
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>

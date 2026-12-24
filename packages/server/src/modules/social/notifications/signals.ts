@@ -148,7 +148,7 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${NEWEST}, ${signalRows(`
       AND n.occurred_at_ms > CASE WHEN top.occurred_at_ms > $5::bigint - ${WINDOW_MS} THEN $5::bigint ELSE top.occurred_at_ms END - ${WINDOW_MS}
     ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
     LIMIT ${SCAN}`)},
-  facts AS (
+  facts AS MATERIALIZED ( -- Once: for each row of the page, "older" would read the account's notifications again.
     SELECT o.occurred_at_ms AS from_ms, o.notification_id AS from_id, (SELECT max(v.notification_id) FROM visible v) AS read_through,
       EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS} AND ${OPENS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
