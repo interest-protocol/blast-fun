@@ -58,7 +58,8 @@ doc names must exist (`scripts/docs-paths.test.mjs`).
   [public dashboard](analytics/private-dashboard.md),
   [timing dashboard](analytics/timing-dashboard.md)
 - [Product decisions](product/grill-me-and-explainable-discovery.md),
-  [feature gap plan](product/popular-gap-plan.md)
+  [feature gap plan](product/popular-gap-plan.md),
+  [account referrals](../packages/core/src/modules/social/referrals/README.md)
 - Web design: [the Home board](design-system/boards/2026-12-02-home-v2/README.md),
   [Home browser specs](../apps/web/e2e/README.md), hosted [coin marks](../apps/web/public/blast-ui/coins/README.md)
   and [chain marks](../apps/web/public/blast-ui/chains/README.md)
