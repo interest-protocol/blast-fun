@@ -191,6 +191,8 @@ type Connection = {
   held: Topics; heldPriceCoins: ReadonlySet<string>; sent: (Topics & { seq: number }) | null; settable: boolean; wideSets?: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
 type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string; expected: ExpectedDeployment | null };
+/** What a refused `set` holds up: trade cues, every new pool, or everything. */
+type SetWait = "cancelCueRetry" | "cancelJoinRetry" | "cancelRetry";
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
 type Socket = "connecting" | "open" | "reconnecting" | "paused" | "refused";
 
@@ -210,6 +212,10 @@ export const SET_ANSWER_MS = 10_000;
 const PRICE_CHECK_MS = 5_000;
 /** A refusal that names no wait is retried after this long. */
 const SET_RETRY_MS = 5_000;
+/** The relay takes this many `set`s a minute from one socket (`LIVE_SOCKET.setsPerMinute`): it refuses the next one, then closes. */
+export const SETS_PER_MINUTE = 10;
+/** The relay's minute, and a second for messages that take longer on the way than the ones after them. */
+export const SET_WINDOW_MS = 61_000;
 /** A socket open this long resets the reconnect backoff. */
 export const STABLE_MS = 20_000;
 /** The reconnect backoff starts here and doubles up to `RECONNECT_MAX_MS`, with up to half again of jitter (capped). */
@@ -293,6 +299,22 @@ function sameTopics(left: Topics, right: Topics): boolean {
     return a.length === b.length && a.every((item) => other.has(item));
   };
   return !!left.homeRank === !!right.homeRank && same(left.homeLanes ?? [], right.homeLanes ?? []) && !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && left.swapCoin === right.swapCoin && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
+}
+
+/**
+ * The part of `wanted` that costs the relay no new pool: the pools it already streams, and trade cues only
+ * while no coin joins them (a coin's cues cost its pools and its swap tape). Lanes, ranking, prices and
+ * everything the page left are free.
+ */
+function withoutJoins(wanted: Topics, held: Topics): Topics {
+  const pools = new Set(held.pools);
+  const coins = new Set(held.priceCoins);
+  return {
+    ...wanted,
+    pools: wanted.pools.filter((pool) => pools.has(pool)),
+    tradeCues: !!wanted.tradeCues && !!held.tradeCues && !wanted.priceCoins.some((coin) => !coins.has(coin) && indexedPoolCoin(coin)),
+    swapCoin: wanted.swapCoin === held.swapCoin ? wanted.swapCoin : undefined,
+  };
 }
 
 /** The `held` of a `set` answer, or null when it is not one. */
@@ -578,9 +600,13 @@ export class MarketStreamHub {
   private stopConnectivity: (() => void) | null = null;
   /** The deadline of the `set` in flight (`SET_ANSWER_MS`). */
   private cancelAnswer: (() => void) | null = null;
-  /** The wait a refused `set` named before the next one. */
+  /** The wait a refused `set` named: before one that adds trade cues, before one that adds a pool, or before the next one. */
   private cancelCueRetry: (() => void) | null = null;
+  private cancelJoinRetry: (() => void) | null = null;
   private cancelRetry: (() => void) | null = null;
+  /** When this socket's `set`s of the last minute went out, and the wait for a free place among them. */
+  private setTimes: number[] = [];
+  private cancelSetSlot: (() => void) | null = null;
   /** The close once nothing is wanted (`LINGER_MS`). */
   private cancelLinger: (() => void) | null = null;
   /** When a socket of this tab last gave a sign of life. */
@@ -973,18 +999,20 @@ export class MarketStreamHub {
   /**
    * Sends what the tab wants when the socket holds something else: one `set` in flight, none before a
    * hello that takes `set`, none while a refusal's wait lasts. No answer by `SET_ANSWER_MS` reconnects.
+   * While the relay takes no new pools, what costs none still goes out, so a tab that changes boards
+   * keeps live lanes and prices. The pools held back poll, and join once the wait ends.
    */
   private sync(): void {
     const connection = this.connection;
     const source = connection?.source;
-    if (!connection || !source || !connection.settable || connection.sent || this.cancelRetry) return;
+    if (!connection || !source || !connection.settable || connection.sent || this.cancelRetry || this.cancelSetSlot) return;
     // A set's additions are all-or-nothing. Join Home first so an optional
     // trade-cue subscription cannot hold the lanes behind a pool churn limit.
-    const wanted = topics(connection);
+    const wanted = this.cancelJoinRetry ? this.holdJoins(connection, topics(connection)) : topics(connection);
     // A stale publisher needs the same budget for visible fallback rows.
     // Keep already admitted cues since dropping and rejoining costs more.
     const next = this.deferCues(connection, wanted) ? { ...wanted, tradeCues: false } : wanted;
-    if (sameTopics(next, connection.held)) return;
+    if (sameTopics(next, connection.held) || !this.takeSetSlot(connection)) return;
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
       op: "set", seq, pools: next.pools, price_coins: next.priceCoins, presale: next.presale,
@@ -1002,14 +1030,33 @@ export class MarketStreamHub {
     }, SET_ANSWER_MS);
   }
 
+  /** Leaves the new pools out until the relay takes them again. Their screens poll until then. */
+  private holdJoins(connection: Connection, wanted: Topics): Topics {
+    for (const pool of connection.pools.values()) if (pool.awaiting) pool.relay = "unavailable";
+    return withoutJoins(wanted, connection.held);
+  }
+
+  /** Counts a `set` against the relay's minute. With no place left, the tab's latest wish goes out when the oldest one expires. */
+  private takeSetSlot(connection: Connection): boolean {
+    const now = this.now();
+    this.setTimes = this.setTimes.filter((at) => at <= now && now - at < SET_WINDOW_MS);
+    if (this.setTimes.length < SETS_PER_MINUTE) {
+      this.setTimes.push(now);
+      return true;
+    }
+    this.cancelSetSlot = this.deps.schedule(() => {
+      this.cancelSetSlot = null;
+      if (this.connection === connection) this.sync();
+    }, this.setTimes[0]! + SET_WINDOW_MS - now);
+    return false;
+  }
+
   private deferCues(connection: Connection, wanted: Topics): boolean {
     if (!wanted.tradeCues || connection.held.tradeCues) return false;
     return !!this.cancelCueRetry || (!!wanted.homeLanes?.length && homeLanesState(connection, wanted.homeLanes) !== "live");
   }
 
-  private retrySet(connection: Connection, retryMs: number, cuesOnly: boolean) {
-    // A refused optional cue must not hold up a switch to another shared lane.
-    const key = cuesOnly ? "cancelCueRetry" : "cancelRetry";
+  private retrySet(connection: Connection, retryMs: number, key: SetWait) {
     this[key] = this.deps.schedule(() => {
       this[key] = null;
       if (this.connection === connection) this.sync();
@@ -1038,11 +1085,19 @@ export class MarketStreamHub {
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
     if (retryMs !== null) {
-      const cuesOnly = reason === "churn" && !!sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held);
-      this.retrySet(connection, retryMs, cuesOnly);
+      this.retrySet(connection, retryMs, this.refusedPart(sent, held, reason));
     }
     this.sync();
     this.publish();
+  }
+
+  /**
+   * What waits after a refusal. Too many new pools (`churn`) holds up only what adds one: the trade cues
+   * alone, or every new pool. Any other reason stops all, and so does one for a `set` that added none.
+   */
+  private refusedPart(sent: Topics, held: Topics, reason: unknown): SetWait {
+    if (reason !== "churn" || this.cancelJoinRetry) return "cancelRetry";
+    return sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held) ? "cancelCueRetry" : "cancelJoinRetry";
   }
 
   /** After an answer: added pools wait for their fence, refused ones wait for the next `set`, dropped leaving ones go. */
@@ -1387,8 +1442,13 @@ export class MarketStreamHub {
     this.cancelAnswer = null;
     this.cancelCueRetry?.();
     this.cancelCueRetry = null;
+    this.cancelJoinRetry?.();
+    this.cancelJoinRetry = null;
     this.cancelRetry?.();
     this.cancelRetry = null;
+    this.cancelSetSlot?.();
+    this.cancelSetSlot = null;
+    this.setTimes = [];
     this.cancelHello?.();
     this.cancelHello = null;
     this.cancelHeartbeat?.();
