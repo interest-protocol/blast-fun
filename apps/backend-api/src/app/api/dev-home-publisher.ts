@@ -83,9 +83,9 @@ export function withDevHomeSnapshot(
 }
 
 /**
- * Whether a read gets the published board rather than this API's own read. Server renders get both
- * boards. The web relay also sends the browser's Launches reads here first (`relay.ts`), so a refresh
- * shows the board the first frame and the live lanes show; a miss falls back in the relay.
+ * Whether a read gets the published board rather than this API's own read: both boards for a server
+ * render, and Launches for a browser too. dev.blast.fun reads the shared API since 2026-12-24, so this
+ * only answers a site whose relay still names this server.
  */
 export function servesDevHomeSnapshot(
   board: "launches" | "trending",
