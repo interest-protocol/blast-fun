@@ -1,6 +1,6 @@
 # How the new website joins the live servers
 
-`scripts/release-v2/release.sh <dev sha> [main sha]` does everything in about half a minute: it joins both sides,
+`scripts/release-v2/release.sh <dev sha> [main sha]` does everything in about 11 seconds: it joins both sides,
 rewrites the generated files and commits. It needs an unchanged folder and pushes nothing.
 
 `node scripts/release-v2/merge.mjs --dev <sha>` is its first half: it rebuilds this branch from two commits: `main` (what the live
