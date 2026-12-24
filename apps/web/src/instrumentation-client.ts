@@ -1,3 +1,4 @@
+import "./lib/zod-without-eval";
 import { finishHomeStart, startHomeMarket } from "./lib/live-stream/home-start";
 import { showProgress } from "./lib/first-tap-progress";
 import { watchFirstTap } from "./lib/first-tap";
