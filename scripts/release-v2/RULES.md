@@ -56,6 +56,9 @@ Fixed here so that `main`'s code rules hold without an exception:
 The branch may be built from a commit on top of `dev`. After switching, write the new blob hashes in `rules.json`.
 POP stays listed (Jose, 24 December).
 
+Three contract addresses are on the coin rule's list, `identityDeclarations` in `scripts/eslint/asset-identity-legacy.json`:
+`LIMIT_ORDER_PACKAGE`, `DCA_ORDER_PACKAGE` and `RETARDIO_VAULT_PACKAGE`. None is a coin. The list has 54 entries, its limit stays 55.
+
 The lock file starts from `main`'s, so nothing moves that no package file asks for. npm added the website's packages, then
 two picks that neither branch had used went back (`ws` to 8.23.1, one `@noble/hashes` to 2.4.0). Every version in it is one
 that `main` or `dev` already ran. When a package file changes, make it again the same way.
