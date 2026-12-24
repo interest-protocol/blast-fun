@@ -30,7 +30,7 @@ function List({ coins, wallet, held, side }: Readonly<{ coins: readonly string[]
   const { rows, inactive, controls } = useRankHold(coins, (key) => key, "list");
   return <ol {...controls}>{rows.map((key) => <li data-list-row={key} inert={inactive.has(key)} key={key}>
     <button data-copy={key} type="button">Copy</button>
-    <BuyModeFace coin={{ key, coinType: key, symbol: key.toUpperCase(), held, readAt: 1, href: `/coin/${key}`, wallet, terms: "", setting: "", buy: side, sell: { ...side, steps: ["Sell 25%"], blocked: "You hold no CAT" } }} />
+    <BuyModeFace coin={{ key, coinType: key, symbol: key.toUpperCase(), held, readAt: 1, href: `/coin/${key}`, wallet, terms: "", setting: { buy: side.steps[0]!, sell: "" }, buy: side, sell: { ...side, steps: ["Sell 25%"], blocked: "You hold no CAT" } }} />
   </li>)}</ol>;
 }
 
@@ -142,13 +142,14 @@ test("the bar holds the Quick Buy setting itself: a click spends what it shows, 
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { bar, bought, mouse, notes, page, quiet, row, toggle } = await open(t);
+  const { bar, bought, mouse, notes, page, quiet, row, seen, toggle } = await open(t);
   await toggle();
   now += SETTLE_MS;
   const field = () => bar()!.querySelector("input")!;
   const type = (text: string) => act(async () => { setInputValue(field(), text); field().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event); });
   const press = (name: string) => act(async () => bar()!.querySelector<HTMLElement>(`[aria-label^="${name}"]`)!.click());
   const click = async () => {
+    await seen();
     await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
     now += SENT_MS;
     await quiet();
@@ -180,11 +181,41 @@ test("the bar holds the Quick Buy setting itself: a click spends what it shows, 
   assert.equal(bought.at(-1), "Buy 1 SUI");
 });
 
+test("a click before the new amount was painted buys neither amount", async (t) => {
+  t.mock.method(document, "hasFocus", () => true);
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const { bar, bought, mouse, notes, quiet, row, seen, toggle } = await open(t);
+  await toggle();
+  now += SETTLE_MS;
+  await seen();
+  const click = () => act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
+  // The frames of this page wait until they are let go.
+  const frames: (() => void)[] = [];
+  const { requestAnimationFrame } = globalThis;
+  globalThis.requestAnimationFrame = (run) => frames.push(() => run(now));
+  t.after(() => { globalThis.requestAnimationFrame = requestAnimationFrame; });
+  const paint = () => act(async () => { for (const run of frames.splice(0)) run(); });
+  const field = bar()!.querySelector("input")!;
+  await act(async () => { setInputValue(field, "0.75"); field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event); });
+  await click();
+  await paint();
+  await click();
+  assert.deepEqual([bought, notes.at(-1)], [[], "Click again · CAT"]);
+  globalThis.requestAnimationFrame = requestAnimationFrame;
+  await paint();
+  await seen();
+  now += SENT_MS;
+  await quiet();
+  await click();
+  assert.deepEqual(bought, ["Buy 0.75 SUI"]);
+});
+
 test("the amount field keeps its keys until a coin is traded, and Escape leaves the field before the mode", async (t) => {
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { bar, bought, mouse, on, quiet, row, toggle } = await open(t);
+  const { bar, bought, mouse, on, quiet, row, seen, toggle } = await open(t);
   await toggle();
   now += SETTLE_MS;
   const field = () => bar()!.querySelector("input")!;
@@ -194,6 +225,7 @@ test("the amount field keeps its keys until a coin is traded, and Escape leaves 
       setInputValue(field(), text);
       field().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
     });
+    await seen();
     await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
     now += SENT_MS;
     await quiet();
@@ -211,7 +243,7 @@ test("the amount field keeps its keys until a coin is traded, and Escape leaves 
 });
 
 test("an empty amount goes with the bar: the mode starts again on the setting itself", async (t) => {
-  const { bar, bought, mouse, quiet, row, toggle } = await open(t);
+  const { bar, bought, mouse, quiet, row, seen, toggle } = await open(t);
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
@@ -226,6 +258,7 @@ test("an empty amount goes with the bar: the mode starts again on the setting it
   await toggle();
   assert.notEqual(field().value, "");
   now += SETTLE_MS;
+  await seen();
   await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
   await quiet();
   assert.deepEqual(bought, [`Buy ${field().value} SUI`]);
@@ -254,6 +287,10 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   assert.match(bar()!.textContent, /\+2/);
   await act(async () => { ends[0]!("confirmed"); ends[3]!("failed", "Price moved"); });
   assert.deepEqual(shown(), ["F wait", "O failed"]);
+  const moved = () => [...bar()!.querySelectorAll("[data-balance][data-turn]")].map((balance) => `${balance.getAttribute("data-balance")} ${balance.getAttribute("data-turn")}`);
+  assert.deepEqual(moved(), ["SUI buy"], "the balance that paid says so");
+  await act(async () => ends[1]!("confirmed", undefined, "12.4\u00a0USDC"));
+  assert.deepEqual(moved(), ["USDC buy"], "the coin that really paid");
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {

@@ -43,7 +43,7 @@ function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered:
   };
 
   const sent: string[] = [];
-  const state = { busy: 0, taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme", setting: "SUI", setAt: 0, buyBlocked: undefined as string | undefined, held: true as boolean | null, aim: null as boolean | null, ...change };
+  const state = { busy: 0, taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme", setting: { buy: "2 SUI", sell: "SUI" }, setAt: 0, buyBlocked: undefined as string | undefined, held: true as boolean | null, aim: null as boolean | null, ...change };
   const news: { now: BuyModeNews } = { now: null };
   const faces = new Map<Element, BuyModeFaceHandle>();
   const page = document.createElement("main");
@@ -221,7 +221,7 @@ const CALLED_OFF: Readonly<Record<string, readonly [(page: Page) => void, string
   "another coin in its place": [({ cat }) => { cat.name.key = "frog"; }, CHANGED],
   "a new preset": [({ state }) => { state.amount = 50; }, CHANGED],
   "another wallet": [({ state }) => { state.terms = "0xother"; }, CHANGED],
-  "another pay coin or payout": [({ state }) => { state.setting = "USDC"; }, CHANGED],
+  "another pay coin": [({ state }) => { state.setting = { ...state.setting, buy: "2 USDC" }; }, CHANGED],
   "a trade already on its way": [({ state }) => { state.buyBlocked = "Trade on its way"; }, "Trade on its way"],
   "a balance that shrank": [({ state }) => { state.covered = 0; }, NOT_ENOUGH],
 };
@@ -317,18 +317,28 @@ test("a click the page hears late is judged by when it was made: a coin just mov
 
 test("an amount or a pay coin the trader just set counts at once: one click buys it", () => {
   const { cat, click, sent, state, wait } = home();
-  Object.assign(state, { amount: 5, setting: "5,SUI" });
+  Object.assign(state, { amount: 5, setting: { buy: "5 SUI", sell: "SUI" } });
   click(cat.element, LEFT);
   wait(SENT_MS + GONE_MS);
-  Object.assign(state, { amount: 9, setting: "9,USDC" });
+  Object.assign(state, { amount: 9, setting: { buy: "9 USDC", sell: "USDC" } });
   wait(1);
   click(cat.element, LEFT);
   assert.deepEqual(sent, ["cat buy 5", "cat buy 9"]);
 });
 
+test("a sale goes by what it pays out, never by the amount of a buy: leaving the amount field with the press stops no sale", () => {
+  for (const [setting, trades] of [[{ buy: "0.5 SUI", sell: "SUI" }, ["cat sell 25%"]], [{ buy: "2 SUI", sell: "USDC" }, []]] as const) {
+    const { cat, down, sent, state, up } = home();
+    down(cat.element, RIGHT);
+    state.setting = setting;
+    up(cat.element, RIGHT);
+    assert.deepEqual([sent, cat.says()], [trades, trades.length ? null : CHANGED]);
+  }
+});
+
 test("a click made before a new amount was on screen buys neither amount, however late the page hears it", () => {
   const { cat, click, sent, state, wait } = home();
-  Object.assign(state, { amount: 50, setting: "50,SUI", setAt: SETTLE_MS + 100 });
+  Object.assign(state, { amount: 50, setting: { buy: "50 SUI", sell: "SUI" }, setAt: SETTLE_MS + 100 });
   wait(200);
   click(cat.element, LEFT, { timeStamp: SETTLE_MS + 40 });
   assert.deepEqual([sent, cat.says()], [[], CLICK_AGAIN]);

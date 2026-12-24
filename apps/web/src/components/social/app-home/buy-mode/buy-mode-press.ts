@@ -106,7 +106,8 @@ function tradesOf(face: BuyModeFaceHandle): string {
 
 /** What the words on a coin were said about. */
 function wordsOf(face: BuyModeFaceHandle): string {
-  return `${tradesOf(face)},${face.coin().setting}`;
+  const { buy, sell } = face.coin().setting;
+  return `${tradesOf(face)},${buy},${sell}`;
 }
 
 /** Nothing but the pressed button is down. A Mac browser may call Control and a click either button. */
@@ -280,7 +281,7 @@ export class BuyModePress {
     const coin = face.coin();
     const root = (event.target as Element).closest(`[${BUY_MODE_COIN}]`)!;
     const press: Press = {
-      face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms, setting: coin.setting,
+      face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms, setting: coin.setting[side],
       held: event.buttons, control: event.ctrlKey,
     };
     const gesture = new FeelHoldGesture({
@@ -394,9 +395,9 @@ export class BuyModePress {
   }
 
   /** The place holds another coin now, or what a trade there stands on is no longer the same. */
-  #changed({ face, key, terms, setting }: Press): boolean {
+  #changed({ face, side, key, terms, setting }: Press): boolean {
     const coin = face.coin();
-    return coin.key !== key || coin.terms !== terms || coin.setting !== setting;
+    return coin.key !== key || coin.terms !== terms || coin.setting[side] !== setting;
   }
 
   #view({ face, side, steps }: Press, step: number): Extract<BuyModeView, { side: Side }> {

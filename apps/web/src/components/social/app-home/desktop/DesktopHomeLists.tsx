@@ -74,7 +74,7 @@ export type DesktopListContext = Readonly<{
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
   tap: HomeBuyPress;
-  quickSell: (row: AppHomeCoin) => QuickSellControl;
+  quickSell: (source: string | AppHomeCoin) => QuickSellControl;
   /** The wallet that trades while Buy mode is on; null while it is off. */
   buyMode: string | null;
   /** The bar's amount is being typed and is no amount yet: Buy mode buys nothing, never the amount before it. */
@@ -132,8 +132,8 @@ type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "
 function buyModeOf({ buyMode, blank, home, nowMs, trading, balances, quickSell }: Omit<DesktopListContext, "tap">, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
   if (buyMode === null) return undefined;
   const quick = blank ? { ...home.quick, amount: "" } : home.quick;
-  // What the wallet holds is asked for every coin, one that cannot be sold yet too: it is gray like the others.
-  return buyModeCoin({ ...coin, row: inactive ? null : row, sell: row ? quickSell(row) : undefined, wallet: buyMode, quick, nowMs, trading, balances });
+  // What the wallet holds is asked for every coin, one that cannot be traded yet too: it is gray like the others.
+  return buyModeCoin({ ...coin, row: inactive ? null : row, sell: quickSell(row ?? coin.coinType), wallet: buyMode, quick, nowMs, trading, balances });
 }
 
 /** A coin the list can show but not trade: in Buy mode it says so instead of opening. */

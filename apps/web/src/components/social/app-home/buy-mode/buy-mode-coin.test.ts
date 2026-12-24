@@ -47,14 +47,23 @@ test("the wallet decides how far a buy climbs, and a short one never turns to an
   assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Type an amount first");
 });
 
+test("a coin the list can only show trades nothing, and is gray like every other coin the wallet does not hold", () => {
+  for (const [sell, held] of [[{ held: false, readAt: 5, onSell: () => {} }, false], [{ held: true, readAt: 5, onSell: () => {} }, true], [{ held: false, onSell: () => {} }, null]] as const) {
+    const shown = coin({ row: null, sell });
+    assert.equal(shown.held, held);
+    for (const side of [shown.buy, shown.sell]) assert.deepEqual([side.steps, side.blocked], [[], "Can’t trade this coin here"]);
+  }
+});
+
 test("a press holds only for the wallet, the coins and the slippage it was made with", () => {
-  const goesBy = (over?: Partial<Input>) => { const { terms, setting } = coin(over); return `${terms} ${setting}`; };
+  const goesBy = (over?: Partial<Input>) => { const { terms, setting } = coin(over); return `${terms} ${setting.buy} ${setting.sell}`; };
   assert.equal(goesBy({ tap: () => {} }), goesBy());
   for (const over of [
     { wallet: "0xother" }, { quick: { ...QUICK, amount: "9" } }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
     { sell: { ...HELD, out: "USDC" } }, { sell: { ...HELD, slippagePct: 5 } },
   ] satisfies readonly Partial<Input>[]) assert.notEqual(goesBy(over), goesBy(), JSON.stringify(over));
   assert.equal(coin().sell.into, "SUI");
+  assert.equal(coin({ quick: { ...QUICK, amount: "9" } }).setting.sell, coin().setting.sell, "a sale does not go by the amount of a buy");
 });
 
 test("a coin with a trade on its way, one not held and one that cannot trade here say so", () => {

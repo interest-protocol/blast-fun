@@ -3,9 +3,11 @@
  * asks for. The runner (`QuickBuyRunner.tsx`) drives the shared trade paths with these.
  */
 import { SOCIAL_TRADE_BASE_COINS, SOCIAL_TRADE_MAX_SLIPPAGE_BPS, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
+import type { CompletedTrade } from "#web/components/launchpad/trade/completed-trade.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
+import { amountWithSymbol } from "../coins/pay-route.ts";
 import { payAtoms, type RowBuy } from "./phone-home-model.ts";
 
 /** The words when a buy stops for a reason the trade path did not name. */
@@ -37,6 +39,15 @@ export function curveStep(state: ActionState<unknown>): CurveStep {
     case "editing": return { kind: "failed", message: state.notice ? shortMessage(state.notice.message) : NOT_SENT };
     default: return { kind: "wait" };
   }
+}
+
+/**
+ * What a buy that filled the curve really paid, by its own event: the curve keeps what it still needed and gives
+ * the rest back. Undefined when it kept all of it, or was paid through another coin.
+ */
+export function curveKept(read: CompletedTrade | "unavailable", quote: Readonly<{ decimals: number; symbol: string }> | undefined): string | undefined {
+  if (read === "unavailable" || read.kind !== "Bought" || read.paid || read.quoteRefund === 0n) return undefined;
+  return quote && amountWithSymbol(read.quoteIn, quote.decimals, quote.symbol);
 }
 
 /** A trade path's message without its diagnostic code. */

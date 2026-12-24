@@ -7,7 +7,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
+const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " "));
@@ -31,6 +31,18 @@ test("a buy says Buying from the press on, and lets the button go only when the 
   assert.ok(onPage[0]!.some((each) => each.includes("Bought NOVA for 2 SUI")), "the result was on the page at that moment");
   await waitFor(() => !says("Buying NOVA"), "Buying is gone");
   assert.equal(letGo(), 1, "once");
+});
+
+test("a buy the curve gave change for says what it paid, also when a late check shows the receipt again", async () => {
+  const buy = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as Parameters<typeof correctPaid>[0];
+  const digest = "c".repeat(44);
+  const receipt = { id: "quick-buy:change", coin: NOVA, side: "buy", digest, paid: "2 SUI" } as const;
+  showTradeReceipt({ ...receipt, status: "pending" });
+  await waitFor(() => says("Buying NOVA for 2 SUI"), "the sent buy");
+  correctPaid(buy, digest, "1.25 SUI");
+  await waitFor(() => says("Bought NOVA for 1.25 SUI"), "what was paid");
+  showTradeReceipt({ ...receipt, status: "confirmed" });
+  await waitFor(() => says("Bought NOVA for 1.25 SUI") && !says("2 SUI"), "still what was paid");
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {

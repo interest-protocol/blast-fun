@@ -74,8 +74,12 @@ export function latestNews(trades: readonly OwnTrade[]): OwnTrade | undefined {
 const bought = createStore<ReadonlyMap<string, number>>()(() => new Map());
 
 /** When the last buy of the coin here was confirmed, 0 for none since its last sale. */
+export function boughtAt(wallet: string, coin: string, coins: ReadonlyMap<string, number> = bought.getState()): number {
+  return coins.get(keyOf(wallet, coin)) ?? 0;
+}
+
 export function useBoughtAt(wallet: string, coin: string): number {
-  return useStore(bought, (coins) => coins.get(keyOf(wallet, coin)) ?? 0);
+  return useStore(bought, (coins) => boughtAt(wallet, coin, coins));
 }
 
 function rememberTraded({ side, wallet, coin }: ShownTrade): void {
@@ -114,14 +118,18 @@ export function showTrade(shown: ShownTrade): TradeShow {
   ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false }), true);
 
   let over = false;
+  let traded = false;
   const end: TradeShow = (how, why, money) => {
+    // It counts however late it comes: also long after the coin stopped showing it.
+    if (how === "confirmed" && !traded) {
+      traded = true;
+      rememberTraded(shown);
+    }
     if (over) return money ? change({ money }) : undefined;
     over = true;
     for (const timer of timers) clearTimeout(timer);
-    if (how === "confirmed") {
-      rememberTraded(shown);
-      change({ end: how, money, late: false, at: ++news });
-    } else change(why ? { end: how, why, late: false, at: ++news } : null);
+    if (how === "confirmed") change({ end: how, money, late: false, at: ++news });
+    else change(why ? { end: how, why, late: false, at: ++news } : null);
     setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
   };
   const timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
