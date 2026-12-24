@@ -76,8 +76,9 @@ const symbols = (coins: readonly RoundCoin[]) => coins.map(({ symbol }) => symbo
 function roundLine(round: Round): string {
   const { end, words } = roundFace(round);
   // When none was traded, the words say it of all.
-  const left = end === "failed" ? [] : inState(round.coins, "not_bought");
-  const line = `${words} · ${symbols(round.coins.filter((coin) => !left.includes(coin)))}`;
+  const isLeft = ({ state }: RoundCoin) => end !== "failed" && state === "not_bought";
+  const left = round.coins.filter(isLeft);
+  const line = `${words} · ${symbols(round.coins.filter((coin) => !isLeft(coin)))}`;
   return left.length === 0 ? line : `${line}. ${namesOf(left).none}: ${symbols(left)}`;
 }
 
