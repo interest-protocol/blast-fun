@@ -123,9 +123,14 @@ export function choosePair(pair: SwapPair, side: SwapSide, coin: WalletCoinView)
   return { pair: { pay, get: coin }, clear: true };
 }
 
+/** The coin alone, without what a wallet held of it: another wallet can be here when it is used again. */
+export function unheldCoin(coin: WalletCoinView): WalletCoinView {
+  return { ...coin, atoms: 0n, amount: 0, value: null };
+}
+
 /** The recent picks, newest first, at most four kept. */
 export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinView): readonly WalletCoinView[] {
-  return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
+  return [unheldCoin(coin), ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
 }
 
 export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {

@@ -138,6 +138,8 @@ export type CurveControlsInput = Readonly<{
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
+  /** The session, its wallet or that balance is still being read: a press would be for a wallet nobody knows yet. */
+  walletPending: boolean;
   curve: Readonly<{ status: "reading" | "unavailable" | "mismatch" }> | Readonly<{ status: "ok"; live: boolean }>;
   estimate: CurveEstimate | null;
   /** The curve, read and settled, gives no price for this amount. */
@@ -153,18 +155,15 @@ const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "pre
 
 /** The curve controller's state as the dialog's `actionView` reads the swap controller's. */
 export function curveControls(input: CurveControlsInput): ControlsState & Readonly<{ locked: boolean; out: Readonly<{ text: string; muted: boolean }> }> {
-  const { pair, state, estimate } = input;
+  const { state, estimate } = input;
   const successful = state.phase === "succeeded";
   const pending = state.phase === "ambiguous";
   const busy = BUSY.has(state.phase);
-  const pay = pair.pay;
-  const get = pair.get;
-  const block = curveBlock(input);
-  const label = input.direction === "buy" ? `Buy ${get?.symbol ?? ""}` : `Sell ${pay.symbol}`;
-  const enabled = !busy && !successful && !pending && block === undefined && input.curve.status === "ok" && estimate !== null;
-  const priceChanged = input.moved && enabled;
+  const locked = busy || successful || pending;
+  const cta = { ...curveButton(input, !locked), busy };
+  const priceChanged = input.moved && cta.enabled;
   return {
-    cta: { label, enabled, busy, action: input.signedIn || block === NOT_TRADING ? "trade" : "sign-in", ...(block ? { block } : {}) },
+    cta,
     successful,
     pending,
     waiting: false,
@@ -174,15 +173,28 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
     cancelled: state.phase === "rejected",
     rows: { ...input.rows, priceChanged },
     reading: input.curve.status === "reading",
-    locked: busy || successful || pending,
+    locked,
     out: estimate === null ? { text: "", muted: true } : { text: estimate.outText, muted: false },
   };
 }
 
+function curveButton(input: CurveControlsInput, idle: boolean): Omit<ControlsState["cta"], "busy"> {
+  const { pair, walletPending, curve, estimate } = input;
+  const block = curveBlock(input);
+  const trades = input.signedIn || walletPending || block === NOT_TRADING;
+  return {
+    label: input.direction === "buy" ? `Buy ${pair.get?.symbol ?? ""}` : `Sell ${pair.pay.symbol}`,
+    enabled: idle && !walletPending && block === undefined && curve.status === "ok" && estimate !== null,
+    action: trades ? "trade" : "sign-in",
+    ...(block ? { block } : {}),
+  };
+}
+
 /** Why the button is off before anything is sent: a closed curve, the amount, the balance, or no price. */
-function curveBlock({ refusal, amountAtoms, balance, pair, curve, unpriced }: CurveControlsInput): TradeBlock | undefined {
+function curveBlock({ refusal, amountAtoms, balance, walletPending, pair, curve, unpriced }: CurveControlsInput): TradeBlock | undefined {
   // Signing in or another amount does not open a closed curve.
   if (curve.status === "ok" && !curve.live) return NOT_TRADING;
+  if (walletPending) return undefined;
   if (refusal !== null) return amountBlock(refusal);
   if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay", short: true };
   return unpriced ? NO_PRICE : undefined;

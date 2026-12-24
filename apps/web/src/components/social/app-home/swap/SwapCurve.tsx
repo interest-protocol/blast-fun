@@ -15,7 +15,7 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { minimumOut } from "@blast/core/lib/bps.ts";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
-import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
@@ -83,6 +83,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const signers = useLaunchpadSigners();
+  const wallet = useCoinTradeWallet();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
@@ -114,6 +115,13 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     controller.edit({ ...current.input, direction, amount, slippageBps: bps });
   }, [controller, direction, amount, bps, matches]);
 
+  // What the last wallet's press ended on says nothing to the next one.
+  const startOver = useEffectEvent(() => {
+    const current = controller.getState();
+    if (current.phase !== "editing" && EDITABLE_PHASES.has(current.phase)) controller.edit(current.input);
+  });
+  useEffect(() => startOver(), [wallet?.identity]);
+
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
   const clearAmount = useEffectEvent(onReset);
@@ -131,11 +139,12 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const settled = matches && !refreshing;
   const estimate = settled ? curveEstimate(curve, direction, amountAtoms, bps) : null;
   const balance = payBalance(session.balances, read, direction, pair);
+  const walletPending = balance === null && (wallet?.pending === true || session.balancesPending === true);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const base = curveControls({
     pair, direction, signedIn: viewer.signedIn,
-    refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
+    refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance, walletPending,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved: moved || updated,
     rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, pays: curvePays(field, amount, direction, pair.pay.symbol) }),
@@ -149,7 +158,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     curveQuote: quote === null ? undefined : { side: direction === "buy" ? "pay" : "get", coinType: quote.coinType },
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
-    inBalancePending: balance === null && session.balancesPending === true,
+    inBalancePending: walletPending,
     usesExactBalance: balance !== null,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: (acceptedMinimumOut) => {

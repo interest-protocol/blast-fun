@@ -115,7 +115,7 @@ test("dollars: the quote amount at its rate, the dash without one", () => {
 
 const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0, notice: null };
 const input: CurveControlsInput = {
-  pair: { pay: suiCoin(), get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
+  pair: { pay: suiCoin(), get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n, walletPending: false,
   curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290" }, unpriced: false, state: editing, moved: false,
   rows: { facts: { minimum: { text: "648,737 MOON", exact: "648,737 MOON" }, blastFee: "1%", network: "Paid by Blast", rate: null, slippage: "0.5%", route: "Blast curve" }, feeLabel: "Curve fee" },
 };
@@ -126,6 +126,12 @@ test("ready: the get line, the rows and Buy", () => {
   assert.deepEqual(controls.out, { text: "655,290", muted: false });
   assert.deepEqual(actionView(pair, controls), { action: { verb: "Buy MOON", buys: true }, error: null, notice: null });
   assert.equal(controls.rows.facts, input.rows.facts);
+});
+
+test("while the wallet is read the button waits, and a closed curve still says so", () => {
+  const waiting = { ...input, walletPending: true, balance: null };
+  for (const signedIn of [true, false]) assert.deepEqual(actionView(pair, curveControls({ ...waiting, signedIn })).action, { verb: "Buy MOON", waiting: true });
+  assert.equal(actionView(pair, curveControls({ ...waiting, curve: { status: "ok", live: false } })).action.block?.reason, "This coin isn’t trading right now");
 });
 
 test("off: no amount, not enough, no price, reading, closed curve", () => {

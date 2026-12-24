@@ -92,6 +92,17 @@ export function createCurveTradeControllers({
   return { buy: create("buy"), sell: create("sell") };
 }
 
+/** Who was asked for the open signature. One that comes back after they left is never sent. */
+export function signatureOwner() {
+  let here = () => true;
+  return {
+    asked(stillHere: () => boolean) {
+      here = stillHere;
+    },
+    isHere: () => here(),
+  };
+}
+
 /**
  * Looks for a trade Sui did not show in time until it settles, also after its form closed; the controller then says how
  * it ended. It stops when the controller knows, or when `wanted` says the trader is no longer here.

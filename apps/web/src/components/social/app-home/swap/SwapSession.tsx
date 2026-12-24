@@ -37,13 +37,13 @@ import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { appHomeQuery } from "../app-home-client.ts";
 import { LAUNCHES_WINDOW, liveFigures } from "../app-home-model.ts";
 import { boardCoins } from "../desktop/desktop-home-model.ts";
-import { useHomeTradingPortfolio } from "../use-trading-portfolio.ts";
+import { useHomeTradingWallet } from "../use-trading-portfolio.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure,
+  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
@@ -121,10 +121,15 @@ type ViewState = SwapSessionProps & Readonly<{
  */
 export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
-  const portfolio = useHomeTradingPortfolio(active);
+  const { address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
+  if (useWalletLeft(address, active)) {
+    // The coins and a typed amount stay. What the last wallet held, and a Max of it, say nothing about the next one.
+    setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
+    if (field.mode !== "typed") setField(typedAmount("", pair.pay.decimals));
+  }
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
@@ -175,6 +180,14 @@ export function SwapSession(props: SwapSessionProps) {
       </AggregatorSwap>
     </Suspense>
   );
+}
+
+/** Whether the wallet that was here is gone: signed out, or another in its place. */
+function useWalletLeft(address: string | undefined, active: boolean): boolean {
+  const [owner, setOwner] = useState(address);
+  if (!active || owner === address) return false;
+  setOwner(address);
+  return owner !== undefined;
 }
 
 /** Home passes its live lanes directly. Other pages need the same rows only while picking. */

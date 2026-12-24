@@ -234,7 +234,9 @@ function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippa
 }>) {
   const asked = activeQuoteRequest(active, inCoin, outCoin, atoms);
   const request = asked && slippageBps !== undefined ? { ...asked, slippage_bps: slippageBps } : asked;
-  const key = tradeRequestKey(request);
+  const question = tradeRequestKey(request);
+  // A press, a fee said yes to and a failure belong to the wallet they came from, not to the next one.
+  const key = question === null ? null : `${trading.walletAddress}:${question}`;
   const [pressed, setPressed] = useState<Seal | null>(null);
   const serverQuote = tradeQuoteReader(trading.requestQuote);
   const estimate = useTradeQuoteQuery({

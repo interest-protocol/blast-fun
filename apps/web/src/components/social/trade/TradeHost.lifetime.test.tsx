@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test from "node:test";
+
+import { bcs } from "@mysten/sui/bcs";
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureTradeQuote, fixtureWallet, fixtureCoinType, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { TradeKit } from "./trade-kit";
+
+// The wallet itself is faked: it signs when the test says so.
+const wallet = { sign: async (bytes: Uint8Array) => ({ bytes: toBase64(bytes), signature: "c2lnbmF0dXJl" }) };
+Object.assign(globalThis, { tradeHostWallet: wallet });
+registerHooks({ resolve(specifier, context, next) {
+  const answer = next(specifier, context);
+  if (!answer.url.endsWith("/commit/commit-signers.ts") || context.parentURL?.startsWith("data:")) return answer;
+  return { ...answer, shortCircuit: true, format: "module", url: `data:text/javascript,${encodeURIComponent(`export * from ${JSON.stringify(answer.url)}; export const walletCommitSigner = (address) => ({ fee: "wallet", address, signTransaction: (bytes) => globalThis.tradeHostWallet.sign(bytes) });`)}` };
+} });
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -104,4 +119,43 @@ test("the shell looks for a trade that is still on its way after its panel is do
   settled = true;
   assert.equal(sent.status === "pending" && await sent.recheck!(), "confirmed");
   assert.equal(moved, 1);
+});
+
+test("a trade signed after another account came in is not sent", async (t) => {
+  const address = normalizeSuiAddress(fixtureWallet("wallet").address!);
+  const quote = fixtureTradeQuote({ side: "buy", in_coin: FIXTURE_USDC, out_coin: fixtureCoinType("KSTL"), amount_in: "100000000" }, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet("wallet") });
+  const bytes = bcs.TransactionData.serialize({ V1: {
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: address,
+    gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: 2_000_000n }, expiration: { None: true },
+  } }).toBytes();
+  const posts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    const asked = String(url instanceof Request ? url.url : url);
+    if (init?.method === "POST") posts.push(asked);
+    if (asked === "/api/social/me/wallet?identity=1") return Response.json({ ...fixtureWallet("wallet"), signer: "wallet", coins: null });
+    if (asked === "/api/social/trades") return Response.json({
+      trade_id: "00000000-0000-4000-8000-000000000017", status: "built", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out,
+      amount_out_filled: null, route_label: quote.route_label, network_fee: { payer: "blast", label: "Paid by Blast" }, reservation_id: "00000000-0000-4000-8000-0000000000aa", transaction_bytes: toBase64(bytes),
+      digest: TransactionDataBuilder.getDigestFromBytes(bytes), expires_at_ms: Date.now() + 60_000, failure_code: null, created_at_ms: Date.now(), settled_at_ms: null,
+    }, { status: 201 });
+    return Response.json({});
+  });
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  t.mock.method(wallet, "sign", async (tx: Uint8Array) => { asked.resolve(); await answer.promise; return { bytes: toBase64(tx), signature: "c2lnbmF0dXJl" }; });
+  const client = createTestQueryClient();
+  let kit: TradeKit;
+  function Host() { kit = useTradeHost({ balances: { version: 0, changed() {} } }).tradeKit; return null; }
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  const render = (callsign: string) => act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign={callsign}><Host /></SocialViewerProvider></AppRouterContext>)));
+  await render("kai");
+  const sending = kit!.send({ quote, walletAddress: fixtureWallet("wallet").address!, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
+  await asked.promise;
+  await render("mia");
+  answer.resolve();
+  const result = await sending;
+  assert.equal(result.status === "refused" && result.code, "wallet_changed");
+  assert.deepEqual(posts, ["/api/social/trades"], "the signed trade never left the page");
 });

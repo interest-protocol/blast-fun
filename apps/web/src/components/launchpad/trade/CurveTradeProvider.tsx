@@ -35,7 +35,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -165,10 +165,13 @@ export function CurveTradeProvider({
     generation: 0,
     launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
   });
+  const [signature] = useState(signatureOwner);
   const [controllers] = useState(() => announceTrades(queries, launchId, provided ?? createCurveTradeControllers({
-    canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
+    canSubmit: () => {
+      if (!signature.isHere() || canSubmit?.() === false) return false;
+      if (expectedWalletAddress === undefined) return true;
       const address = signers.current()?.address;
-      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
+      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress));
     },
     chain,
     signers,
@@ -179,6 +182,13 @@ export function CurveTradeProvider({
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
+      signature.asked(() => {
+        // Only an open signature has an owner: the next press may be another wallet's.
+        if (controller.getState().phase !== "signing") return true;
+        // A wallet that drops out for a moment is still the same one: only another one, or the viewer leaving, ends it.
+        const address = signers.current()?.address ?? signer.address;
+        return show.sameViewer() && address === signer.address;
+      });
       let followed = false;
       return ({ digest, explorerUrl, status }) => {
         if (status === "failed") {
