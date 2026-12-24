@@ -1,10 +1,8 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import {
-  APP_HOME_COLUMN_ROWS,
   APP_HOME_DEFAULT_WINDOW,
   APP_HOME_COLUMNS,
-  APP_HOME_PROGRESS_CUT_BPS,
   type AppHome,
   type AppHomeColumn,
   type AppHomeCoin,
@@ -12,7 +10,7 @@ import {
   httpsUrlSchema,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { appHomeFilterParams, parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
@@ -25,21 +23,18 @@ import {
   isFillingCurve,
   tradedPoolKeys,
   curveOf,
-  isGraduated,
   isKnownDeployer,
-  selectHomeDiscoverPage,
   type Candidate,
   type HomeDiscoverBase,
   type HomeReadContext,
 } from "./coins.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
-import { pageOf } from "./rank.ts";
 import { visibleKinds } from "./sql.ts";
-import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
+import { creatorLineOf, readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
 import { pastLineOf, readPastLines } from "./past-lines.ts";
-import { readFilteredHomeBoards, type HomeBoardColumns } from "./app-home-filtered.ts";
+import { appHomeColumns, readFilteredHomeBoards, type AppHomeBases, type HomeBoardColumns } from "./app-home-filtered.ts";
 
 export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; filters?: AppHomeFilters }>;
 
@@ -74,79 +69,6 @@ function laneFiltersOf(params: URLSearchParams): AppHomeFilters {
     if (!(error instanceof RangeError)) throw error;
     throw new SocialRouteError("invalid_parameter", { extra: { parameter: error.message } });
   }
-}
-
-/**
- * The base each column reads: Discover's New (the newest `HOME_NEW_LIMIT`
- * launches of the last `HOME_NEW_SPAN_MS`), the app Home's own Graduating
- * base (`APP_GRADUATING_BASE`), and Discover's whole list. A filtered board
- * reads New and Graduating from one base of every filling curve (`FILLING_CURVES_BASE`).
- */
-export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase; sales?: HomeDiscoverBase }>;
-type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
-
-/**
- * A presale raising now, as a lane row (Jose, 2026-12-17: a presale is a
- * normal row that moves New → Graduating → Graduated like a curve): open and
- * started, or funded and waiting for the keeper to launch its pool. Its
- * progress is its fill (raised over target, capped at 10,000), its age its
- * opening. Upcoming, pending and cancelled sales are not on the lanes; a
- * migrated one is a coin in Graduated.
- */
-export function liveSaleRows(base: ColumnBase | undefined): readonly Candidate[] {
-  if (!base) return [];
-  const clock = base.bounds.clockMs;
-  return base.candidates.flatMap((candidate) => {
-    const { facts } = candidate;
-    if (facts.presale_id === null) return [];
-    const start = Number(facts.start_ms);
-    const live = (facts.lifecycle === "open" && start <= clock) || facts.lifecycle === "funded";
-    if (!live) return [];
-    const target = BigInt(facts.raise_target);
-    if (target === 0n) return [];
-    const fill = BigInt(facts.raised) * 10_000n / target;
-    return [{ ...candidate, progressBps: Number(fill > 10_000n ? 10_000n : fill), launchedMs: start }];
-  });
-}
-
-/**
- * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
- * New and Graduating split the live curves at `APP_HOME_PROGRESS_CUT_BPS`;
- * Graduated is Discover's Graduated stage by Trending. A curve whose target is
- * unknown has no progress and is in neither. The bases are cached apart, so a
- * coin can cross the line between two of them: it stays only in its furthest
- * column (Graduated, then Graduating, then New), and the nearer column fills
- * from the coins after it.
- */
-export function appHomeColumns(
-  bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase; sales?: ColumnBase }>,
-  window: HomeWindow,
-): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
-  // The curve bases are cached apart from the whole list, so for a moment a graduated coin can still read as a
-  // filling curve; it is never a curve to fill, wherever Graduated ranks it and whatever key its row carries.
-  const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
-  const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
-  const sales = liveSaleRows(bases.sales);
-  const freshSales = sales.filter((candidate) => candidate.progressBps! < APP_HOME_PROGRESS_CUT_BPS);
-  const fresh = [...bases.new.candidates.filter((candidate) =>
-    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS
-      && filling(candidate)), ...freshSales];
-  // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
-  const graduating = [...bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS && filling(candidate)),
-  ...sales.filter((candidate) => candidate.progressBps! >= APP_HOME_PROGRESS_CUT_BPS)];
-  const graduated = selectHomeDiscoverPage(bases.all, {
-    ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
-  }, null).page;
-  const shown = new Set(graduated.map(keyOf));
-  const graduatingPage = pageOf(graduating.filter((candidate) => !shown.has(keyOf(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page;
-  // Every coin past the cut leaves New, also one ranked below Graduating's 20 rows.
-  for (const candidate of graduating) shown.add(keyOf(candidate));
-  return {
-    new: pageOf(fresh.filter((candidate) => !shown.has(keyOf(candidate))), "newest", null, APP_HOME_COLUMN_ROWS).page,
-    graduating: graduatingPage,
-    graduated,
-  };
 }
 
 const keyOf = (candidate: Candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type;
@@ -295,7 +217,7 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     volume_usd: usd(candidate.inputs.volume) ?? "0.00",
     // A trade the details read missed (newer than its checkpoint) is still the window's newest.
     last_trade_ms: Math.max(details?.lastTradeMs ?? 0, candidate.lastTradeMs ?? 0) || null,
-    // A sale's progress is its fill (`liveSaleRows`); a curve's its own.
+    // A sale's progress is its fill (`raisingSales`); a curve's its own.
     progress_bps: curveOf(candidate.facts)?.progress_bps ?? (candidate.facts.presale_id !== null ? candidate.progressBps ?? null : null),
     known_deployer: isKnownDeployer(candidate.facts),
     hot: isHot(heat),
@@ -338,7 +260,7 @@ export async function readAppHome(
 export async function readFilteredAppHomes(
   db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: readonly AppHomeFilters[], options: LiveOptions = {},
 ): Promise<readonly PromiseSettledResult<AppHome>[]> {
-  const read = await Promise.allSettled(readFilteredHomeBoards(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, filters));
+  const read = await Promise.allSettled(readFilteredHomeBoards(db.replica, window, context, bases, filters));
   const picked = read.flatMap((board) => (board.status === "fulfilled" ? [board.value] : []));
   const built = picked.length === 0 ? [] : await assembleBoards(db, window, context, bases, picked, options);
   return read.map((board) => (board.status === "fulfilled" ? { status: "fulfilled", value: built[picked.indexOf(board.value)]! } : board));
@@ -355,7 +277,7 @@ export async function readFilteredAppHomes(
 async function assembleBoards(
   db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, boards: readonly HomeBoardColumns[], options: LiveOptions,
 ): Promise<readonly AppHome[]> {
-  const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
+  const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.curves, graduating: bases.curves, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
   const visible = visibleKinds(context.hiddenKinds);
   const newest = APP_HOME_COLUMNS.map((column) => baseOf[column].bounds)
@@ -372,7 +294,7 @@ async function assembleBoards(
       read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
     }), { window });
   };
-  // Lanes of one base are assembled together, each coin once: a filtered New and Bonding share the filling curves, both
+  // Lanes of one base are assembled together, each coin once: New and Bonding share the filling curves, both
   // lanes the sales, and the boards of one build most of their coins. A row is the same on every board that shows it.
   const shown = boards.flatMap(({ columns }) => APP_HOME_COLUMNS.flatMap((column) =>
     columns[column].map((candidate) => ({ column, candidate, source: sourceOf(column, candidate) }))));
@@ -411,9 +333,7 @@ async function assembleBoards(
           ...metrics?.(row),
           ...(curveTrades && { curve_trades: curveTrades }),
           ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
-          ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
-          // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
-          ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
+          ...creatorLineOf(coin.coin_type, creators, madeFor),
           ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
           ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
         }];

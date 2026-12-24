@@ -71,7 +71,7 @@ test("Home terms failures return unavailable and observe safe labels for network
   assert.equal(JSON.stringify(records).includes("private"), false);
 });
 
-test("the lanes publisher's windows build one at a time, the day first, and a failed one lets the next start", async (t) => {
+test("the app Home's windows refresh one at a time, and a failed one lets the next start", async (t) => {
   // More database turns than all four windows ask for, so only their own line holds them back.
   installRuntimeConfig({ BLAST_REDIS_URL: undefined }, { homeBuildReads: 50 });
   const slots = ["social.home-routes", "social.home-read-caches", "database.replica-pool"];
@@ -92,27 +92,15 @@ test("the lanes publisher's windows build one at a time, the day first, and a fa
     await setTimeout(50);
     return asked;
   };
-  const { readPublicAppHome } = await import("./runtime.ts");
-  const reads: Promise<unknown>[] = [];
-  const windows: HomeWindow[] = [];
-  const publisher = createHomeLanesPublisher({
-    redis: { execute: async () => "0" }, namespace: "test", visible: () => true,
-    read: (window) => {
-      windows.push(window);
-      const read = readPublicAppHome(window);
-      reads.push(read);
-      return read;
-    },
-  });
-  const pass = publisher.tick().catch(() => "failed");
+  const { socialHomeRoutes } = await import("./runtime.ts");
+  const windows: readonly HomeWindow[] = ["24h", "6h", "1h", "5m"];
+  const reads = Promise.allSettled(windows.map((window) => socialHomeRoutes().readAppHome(window)));
   await setTimeout(50);
   const one = asked;
-  assert.deepEqual(windows, ["24h", "6h", "1h", "5m"]);
   assert.ok(one > 0);
   for (const window of ["6h", "1h", "5m"]) assert.equal(await next(), one, `${window} builds alone`);
   await next();
-  assert.equal(await pass, "failed");
-  assert.deepEqual((await Promise.allSettled(reads)).map((read) => read.status), Array(4).fill("rejected"));
+  assert.deepEqual((await reads).map((read) => read.status), Array(4).fill("rejected"));
 });
 
 test("a refresh nobody waits for leaves one of the builds' database turns free", async (t) => {
@@ -127,7 +115,7 @@ test("a refresh nobody waits for leaves one of the builds' database turns free",
   const connect = () => { asked += 1; return failing.promise; };
   processSingleton("database.replica-pool", () => ({ connect, query: connect, options: {}, on() {} }));
   const { readPublicAppHome } = await import("./runtime.ts");
-  const read = readPublicAppHome("24h");
+  const read = readPublicAppHome();
   await setTimeout(50);
   assert.equal(asked, 2);
   failing.reject(new Error("fixture replica failure"));

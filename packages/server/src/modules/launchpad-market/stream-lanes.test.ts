@@ -152,14 +152,14 @@ test("membership keeps ids, drops gone coins and keeps a launch the read predate
   lanes.flush();
   const added = body(sent.at(-1)!);
   assert.equal(added.add[0].sym, "SVN");
-  assert.deepEqual(added.order["1h"], [2, 0, 1]);
+  assert.deepEqual(added.order["1h"], [1, 0, 2]);
   assert.ok(pools.at(-1)!.includes(`blast_curve:${launchId}`));
   // The next read (older than the launch) lacks it and coin 1: the launch stays, coin 1 goes.
   lanes.apply(membership(2, [2]));
   lanes.flush();
   const next = body(sent.at(-1)!);
   assert.deepEqual(next.drop, [0]);
-  assert.deepEqual(next.order["1h"], [2, 1]);
+  assert.deepEqual(next.order["1h"], [1, 2]);
   lanes.stop();
 });
 
@@ -180,8 +180,9 @@ test("launches while the read is late keep New at 20 coins and drop the rest", (
   lanes.join("new", (bytes) => joined.push(new TextDecoder().decode(bytes)));
   const snapshot = JSON.parse(joined[0]!.slice(joined[0]!.indexOf("data: ") + 6));
   assert.deepEqual(snapshot.part, [0, 1], "one frame for a joiner");
-  // The 20 newest launches, plus the read's 2 coins until the next read leaves them out.
-  assert.equal(snapshot.add.length, 22);
+  // The fuller indexed rows stay above the 18 newest launches.
+  assert.equal(snapshot.add.length, 20);
+  assert.deepEqual(snapshot.order["1h"].slice(0, 3), [1, 0, 61]);
   assert.equal(snapshot.order["1h"].length, 20);
   lanes.stop();
 });
@@ -216,6 +217,89 @@ test("a newer publisher price gives connected and joining tabs the same daily mo
     assert.deepEqual(last().add[0].s, numbers);
     lanes.leave("new", joined);
   }
+});
+
+test("a displaced New coin can retake first place before the next read", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
+  lanes.apply(membership(1, Array.from({ length: 20 }, (_, i) => i + 1)));
+  lanes.flush();
+  lanes.launches([{
+    launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+    lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 300, partner: null,
+  }], 9_000);
+  lanes.flush();
+  assert.equal(order().length, 20);
+  assert.ok(!order().includes(0));
+  assert.ok(lanes.pools().includes(poolOf(1)), "the displaced row still receives trades");
+  lanes.stats({ ...stats(1, 30, "50.00"), progress_bps: 4_800 });
+  lanes.flush();
+  assert.equal(order()[0], 0);
+  assert.equal(order().length, 20);
+  lanes.stop();
+});
+
+test("a presale nobody has backed yet keeps its place when a launch joins a full New lane, until it misses its target", () => {
+  const newIds = (endMs: number) => {
+    const lanes = new HomeLanes(() => {});
+    const sent: string[] = [];
+    lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+    const read = membership(1, Array.from({ length: 20 }, (_, i) => i + 1));
+    const last = read.lanes.new.coins[19]!;
+    read.lanes.new.coins[19] = { ...last, pool: null, x: "open", cl: null, r: ["0", "100", 0, 1, endMs], s: { ...last.s, l: null, p: 0 } };
+    lanes.apply(read);
+    lanes.launches([{
+      launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+      lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 9_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+      progressBps: 300, partner: null,
+    }], 9_000);
+    lanes.flush();
+    lanes.stop();
+    return JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"] as number[];
+  };
+  const raising = newIds(Date.now() + 60_000);
+  assert.deepEqual([raising.length, raising[0], raising.at(-1)], [20, 20, 19]);
+  const missed = newIds(1);
+  assert.deepEqual([missed.length, missed.includes(19)], [20, false]);
+});
+
+test("New re-ranks by live progress and restores launch order on a tie", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
+  lanes.apply(membership(1, [1, 2]));
+  lanes.flush();
+  assert.deepEqual(order(), [1, 0]);
+  lanes.stats({ ...stats(1, 30, "50.00"), progress_bps: 4_800 });
+  lanes.flush();
+  assert.deepEqual(order(), [0, 1]);
+  lanes.stats({ ...stats(1, 31, "51.00"), progress_bps: 100 });
+  lanes.flush();
+  assert.deepEqual(order(), [1, 0]);
+  lanes.stop();
+});
+
+test("a streamed trade re-ranks Bonding by progress at the next flush", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  lanes.join("graduating", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const snapshot = membership(1, [1]);
+  // The read ranks 50 (2 %) above 51 (1 %).
+  const coins = [50, 51].map((n, i) => ({ ...laneCoin(n, i), s: { ...laneCoin(n, i).s, p: 200 - 100 * i } }));
+  lanes.apply({ ...snapshot, lanes: { ...snapshot.lanes, graduating: { coins, order: { "5m": [], "1h": [0, 1], "6h": [], "24h": [] } } } });
+  lanes.flush();
+  const before = body(sent.at(-1)!).order["1h"];
+  lanes.stats({ ...stats(51, 30, "50.00"), progress_bps: 4_000 });
+  lanes.flush();
+  const after = body(sent.at(-1)!);
+  lanes.stop();
+  assert.deepEqual(after.order["1h"], [...before].reverse(), "51 passes 50 at once, not at the next read");
+  assert.deepEqual(after.order["5m"], [], "a window the read left empty stays empty");
 });
 
 test("a launch before New loads, a launch at the same time and a newer read all reach New", () => {
@@ -494,7 +578,7 @@ test("lanes that want every pool take at most 96 of the 192 topics; coin pages k
   fifth.sub.set({ pools: fifthPools, priceCoins: [], presale: null });
   assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
   for (const pool of fifthPools) assert.ok(held().has(`pool:${pool}`), "the coin page got every pool");
-  assert.ok(held().has(`pool:${poolOf(1)}`), "the best ranked lane pool stays");
+  assert.ok(held().has(`pool:${poolOf(80)}`), "the best ranked lane pool stays: at one fill, the newest launch");
   // When it leaves, the lanes take the room back.
   fifth.sub.stop();
   assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);

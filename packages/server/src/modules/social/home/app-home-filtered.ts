@@ -31,8 +31,11 @@ import type { HomeBounds } from "./sql.ts";
 /** One board of a build: its lanes, and each Graduated coin's newest trade when the board is filtered by it. */
 export type HomeBoardColumns = Readonly<{ columns: Readonly<Record<AppHomeColumn, readonly Candidate[]>>; lastTrades?: ReadonlyMap<string, number> }>;
 
-/** What a filtered board picks from: every filling curve (`FILLING_CURVES_BASE`), Discover's whole list, and the presales raising now. */
-export type FilteredHomeBases<Base = HomeDiscoverBase> = Readonly<{ curves: Base; all: Base; sales?: Base }>;
+/**
+ * What a board picks from: the filling curves (the fullest of each lane, `LANE_CURVES_BASE`; for a filtered board all of
+ * them, `FILLING_CURVES_BASE`), Discover's whole list, and the presales raising now.
+ */
+export type AppHomeBases<Base = HomeDiscoverBase> = Readonly<{ curves: Base; all: Base; sales?: Base }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
 /** Facts the bases do not carry as the rows show them, read only for the filters that ask. */
@@ -45,7 +48,7 @@ type Observations = Readonly<{
 const keyOf = ({ facts }: Candidate) => facts.presale_id ?? facts.coin_type;
 
 /**
- * The presales raising now as rows of a filtered board: open and started, or past the end only when
+ * The presales raising now as rows of a board: open and started, or past the end only when
  * funded or at the target. Progress is the fill and age the opening. Commits are not trades, so the
  * volume is zero; with no price or holders yet, a sale never passes a market cap or holders filter.
  */
@@ -68,13 +71,13 @@ function raisingSales(base: ColumnBase | undefined): readonly Candidate[] {
 }
 
 /**
- * A filtered board's three columns (rules in `contracts/app-home.ts`). Each lane is settled first, then
+ * A board's three columns (rules in `contracts/app-home.ts`). Each lane is settled first, then
  * filtered, then cut to its rows, so a coin that matches is never lost behind twenty that do not.
  */
-export function filteredHomeColumns(
-  bases: FilteredHomeBases<ColumnBase>,
+export function appHomeColumns(
+  bases: AppHomeBases<ColumnBase>,
   window: HomeWindow,
-  filters: AppHomeFilters,
+  filters: AppHomeFilters = {},
   { holders, lastTrades, presaleCaps }: Observations = {},
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
   const matches = (column: AppHomeColumn, { bounds }: ColumnBase) => (candidate: Candidate) => matchesAppHomeLaneFilter(filters[column], {
@@ -188,7 +191,7 @@ async function readPresaleCaps(graduated: readonly Candidate[], { terms, nowMs, 
  * board is filtered by it. A fact several boards ask for is one read: it does not depend on the bound a board sets.
  */
 export function readFilteredHomeBoards(
-  db: ReadableDatabase, window: HomeWindow, context: HomeReadContext, bases: FilteredHomeBases, boards: readonly AppHomeFilters[],
+  db: ReadableDatabase, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, boards: readonly AppHomeFilters[],
 ): readonly Promise<HomeBoardColumns>[] {
   const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
   const countsCurves = (filters: AppHomeFilters) => filters.new?.min_holders !== undefined || filters.graduating?.min_holders !== undefined;
@@ -212,6 +215,6 @@ export function readFilteredHomeBoards(
       secondsOf(filters) === undefined ? undefined : lastTradesRead,
       byCap(filters) ? presaleCapsRead : undefined,
     ]);
-    return { columns: filteredHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
+    return { columns: appHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
   });
 }

@@ -17,6 +17,8 @@ export type CreatorRow = Readonly<{
   x_handle: string | null;
   avatar_url: string | null;
   account_id: string | null;
+  /** No wallet holds the coin's fee cap yet (`coins.creator` is null): its fees wait for an X or a Blast account. */
+  unclaimed: boolean;
 }>;
 
 /**
@@ -40,8 +42,9 @@ const ORIGINAL_CURVE_SQL = `JOIN LATERAL (
 /**
  * Each requested coin's dev now, the coins that wallet launched before this one (graduated = the curve
  * `migrated`), and the public member the wallet names. One round for the page:
- * - the dev is `launch_roles.dev`, the wallet every other Dev figure of the coin is about. A coin made for an X
- *   account nobody claimed yet (`coins.creator` is null) has none here: `readMadeForCounts` names that account;
+ * - the dev is `launch_roles.dev`, the wallet every other Dev figure of the coin is about. While no wallet holds the
+ *   fee cap (`unclaimed`) that is the launcher: right for fees kept on the launcher's own Blast account, wrong for a
+ *   coin made for an X account, which only `readMadeForCounts` can tell apart;
  * - a launch belongs to the wallet that sent it (`coins.launcher`), so receiving a fee cap adds none. Each distinct
  *   dev's launches are read once from the `coins_launcher` index, and one window pass counts them for every
  *   requested coin (no per-coin scan). They include every Blast launch, listed on Home or not;
@@ -50,9 +53,9 @@ const ORIGINAL_CURVE_SQL = `JOIN LATERAL (
  */
 const CREATORS_SQL = `SELECT creators.* FROM (
   WITH requested AS MATERIALIZED (
-    SELECT c.coin_type, r.dev AS creator, curve.created_at_ms
+    SELECT c.coin_type, r.dev AS creator, c.creator IS NULL AS unclaimed, curve.created_at_ms
     FROM chain_read_v1.coins c JOIN ${LAUNCH_ROLES} r ON r.coin_type = c.coin_type ${ORIGINAL_CURVE_SQL}
-    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL AND r.dev IS NOT NULL AND ${liveCoinSql("c.coin_type")}
+    WHERE c.coin_type = ANY($1::text[]) AND r.dev IS NOT NULL AND ${liveCoinSql("c.coin_type")}
   ),
   timeline AS (
     SELECT NULL AS coin_type, c.launcher AS wallet, curve.created_at_ms, 1 AS launch, (curve.lifecycle = 'migrated')::int AS graduated
@@ -69,7 +72,7 @@ const CREATORS_SQL = `SELECT creators.* FROM (
   named AS MATERIALIZED (
     ${coinDevsOfSql("ARRAY(SELECT DISTINCT r.creator FROM requested r)")}
   )
-  SELECT r.coin_type, r.creator,
+  SELECT r.coin_type, r.creator, r.unclaimed,
          coalesce(l.launches, 0)::int AS launches, coalesce(l.graduated, 0)::int AS graduated,
          n.account_id, i.callsign, i.x_handle, i.avatar_url
   FROM requested r
@@ -82,7 +85,7 @@ assertChainReadThroughViews(CREATORS_SQL);
 const SUI_ADDRESS = /^0x[0-9a-f]{64}$/;
 
 /** The row's creator as the response carries it; a field the schema would refuse is left out, not the row. */
-export function creatorOf(row: CreatorRow, followers: number | null): AppHomeCreator {
+export function creatorOf(row: Omit<CreatorRow, "unclaimed">, followers: number | null): AppHomeCreator {
   const handle = row.x_handle?.replace(/^@/, "") ?? null;
   return {
     address: row.creator,
@@ -96,8 +99,8 @@ export function creatorOf(row: CreatorRow, followers: number | null): AppHomeCre
 }
 
 /**
- * The page coins' creators by coin type (a creator the response schema
- * would refuse is left out, so it cannot fail the board's parse). Follower counts come from the
+ * The page coins' creators by coin type, and which of those coins no wallet has claimed (a creator the
+ * response schema would refuse is left out, so it cannot fail the board's parse). Follower counts come from the
  * process's daily X cache (`x-followers.ts`): never a call on this path, so a
  * slow or failed X read never holds the page. Without the primary, or if its
  * read fails, creators show without followers.
@@ -105,8 +108,8 @@ export function creatorOf(row: CreatorRow, followers: number | null): AppHomeCre
 export async function readAppHomeCreators(
   db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coinTypes: readonly string[],
-): Promise<ReadonlyMap<string, AppHomeCreator>> {
-  if (coinTypes.length === 0) return new Map();
+): Promise<Readonly<{ creators: ReadonlyMap<string, AppHomeCreator>; unclaimed: ReadonlySet<string> }>> {
+  if (coinTypes.length === 0) return { creators: new Map(), unclaimed: new Set() };
   const { rows } = await db.replica.read<CreatorRow>(CREATORS_SQL, [[...new Set(coinTypes)]]);
   const accounts = [...new Set(rows.flatMap((row) => (row.account_id ? [row.account_id] : [])))];
   const { primary } = db;
@@ -114,10 +117,11 @@ export async function readAppHomeCreators(
     async () => (await primary.read<{ account_id: string; x_subject: string | null }>(X_IDS_SQL, [accounts])).rows, []);
   const xIdOf = new Map(xIds.flatMap((row) => (row.x_subject ? [[row.account_id, row.x_subject] as const] : [])));
   const followers = xFollowersOf([...xIdOf.values()]);
-  return new Map(rows.filter((row) => SUI_ADDRESS.test(row.creator)).map((row) => {
+  const creators = new Map(rows.filter((row) => SUI_ADDRESS.test(row.creator)).map((row) => {
     const xId = row.account_id ? xIdOf.get(row.account_id) : undefined;
     return [row.coin_type, creatorOf(row, xId === undefined ? null : followers.get(xId) ?? null)];
   }));
+  return { creators, unclaimed: new Set(rows.flatMap((row) => (row.unclaimed ? [row.coin_type] : []))) };
 }
 
 /**
@@ -177,7 +181,7 @@ const MADE_FOR_COUNTS_SQL = `SELECT counted.* FROM (
 ) AS counted`;
 assertChainReadThroughViews(MADE_FOR_COUNTS_SQL);
 
-/** The primary's share of a read: past it, coins made for an X account show no creator line. */
+/** The primary's share of a read: past it, unclaimed coins show no creator line. */
 const MADE_FOR_BUDGET_MS = 1_000;
 
 /** A page coin launched for an X account and not yet claimed, with that account's earlier launches. */
@@ -187,18 +191,20 @@ export type MadeForCount = Readonly<{ coin_type: string; x_subject: string; laun
  * The page coins launched for an X account while no wallet has claimed them
  * (`coins.creator` is null), with the account's earlier launches. The drafts
  * read runs on the primary within the budget; past it, or without the
- * primary, no coin is returned.
+ * primary, the answer is null: no coin is known to be made for an account or not.
  */
 export async function readMadeForCounts(
   db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null }>[],
-): Promise<readonly MadeForCount[]> {
+): Promise<readonly MadeForCount[] | null> {
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const { primary } = db;
-  if (launchIds.length === 0 || !primary) return [];
+  if (launchIds.length === 0) return [];
+  if (!primary) return null;
   type MadeRow = { coin_type: string; x_subject: string };
   const made = await optionalWithinBudget("app_home_made_for", async () => (await primary.read<MadeRow>(MADE_FOR_SQL, [launchIds])).rows,
-    MADE_FOR_BUDGET_MS, [] as MadeRow[]);
+    MADE_FOR_BUDGET_MS, null);
+  if (!made) return null;
   const madeTypes = new Set(made.map((row) => row.coin_type));
   const requested = [...new Set(coins.map((coin) => coin.coin_type))].filter((coinType) => madeTypes.has(coinType));
   if (requested.length === 0) return [];
@@ -212,21 +218,38 @@ export async function readMadeForCounts(
  * wallet has claimed it (once claimed, the wallet creator shows instead).
  * The handle and followers come from the process's X cache
  * (`x-followers.ts`), never a call on this path: a coin whose handle is not
- * cached yet shows no line, never the raw X id.
+ * cached yet has no line (null), never the raw X id. Null instead of the map when nobody could tell
+ * which coins were made for an account (`readMadeForCounts`).
  */
 export async function readAppHomeMadeFor(
   db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null }>[],
-): Promise<ReadonlyMap<string, AppHomeMadeFor>> {
-  if (!xFollowersEnabled()) return new Map();
+): Promise<ReadonlyMap<string, AppHomeMadeFor | null> | null> {
   const rows = await readMadeForCounts(db, coins);
+  if (!rows) return null;
+  if (!xFollowersEnabled()) return new Map(rows.map((row) => [row.coin_type, null]));
   const subjects = [...new Set(rows.map((row) => row.x_subject))];
   const handles = xHandlesOf(subjects);
   const followers = xFollowersOf(subjects);
-  return new Map(rows.flatMap((row) => {
+  return new Map(rows.map((row) => {
     const handle = handles.get(row.x_subject);
-    return handle && X_HANDLE.test(handle)
-      ? [[row.coin_type, { x_handle: handle, x_followers: followers.get(row.x_subject) ?? null, launches: row.launches, graduated: row.graduated }] as const]
-      : [];
+    return [row.coin_type, handle && X_HANDLE.test(handle)
+      ? { x_handle: handle, x_followers: followers.get(row.x_subject) ?? null, launches: row.launches, graduated: row.graduated }
+      : null];
   }));
+}
+
+/**
+ * A row's `creator` and `made_for`. A coin made for an X account names that account until it claims the coin; any
+ * other coin names its dev. An unclaimed coin is one or the other, so while the account read is missing it says neither.
+ */
+export function creatorLineOf(
+  coinType: string,
+  devs: Awaited<ReturnType<typeof readAppHomeCreators>> | null,
+  madeFor: Awaited<ReturnType<typeof readAppHomeMadeFor>>,
+): Readonly<{ creator?: AppHomeCreator | null; made_for?: AppHomeMadeFor }> {
+  const account = madeFor?.get(coinType);
+  if (account !== undefined) return { ...(devs && { creator: null }), ...(account && { made_for: account }) };
+  if (!devs || (!madeFor && devs.unclaimed.has(coinType))) return {};
+  return { creator: devs.creators.get(coinType) ?? null };
 }
