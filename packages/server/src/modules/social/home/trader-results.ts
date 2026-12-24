@@ -46,8 +46,11 @@ export function traderResults({ livePnl, history }: PricedTraderAccount, held: r
   const holding = held.flatMap(({ launch_id, presale_id, balance, value_usd }) => {
     const id = launch_id ?? presale_id!;
     const asset = assets.get(id);
-    return asset ? [{ id, pnl_usd: asset.unrealized_usd!, balance, value_usd, bought: asset.tracked_balance, cost_usd: asset.basis_usd!,
-      held_since: utcDay(history.boughtMs.get(id)) }] : [];
+    if (!asset) return [];
+    const { tracked_balance: bought, basis_usd, unrealized_usd } = asset;
+    // Somebody sent all that is held: the day of an earlier buy, sold since, says nothing about it.
+    const held_since = bought === "0" ? null : utcDay(history.boughtMs.get(id));
+    return [{ id, pnl_usd: unrealized_usd!, balance, value_usd, bought, cost_usd: basis_usd!, held_since }];
   });
   const results = {
     pnl_usd: livePnl.totals.total_usd!,

@@ -121,6 +121,8 @@ type TickCounts = {
   pending: number;
   /** Accounts read alone with the long bound. */
   long_histories: number;
+  /** Live figures whose lists do not add up to them: those traders' rows open to nothing. */
+  unmatched_results: number;
   /** Accounts whose history was read this tick: the costly part. */
   history_reads: number;
   /** Accounts whose read failed (a statement timeout, the chain read unavailable): attempted, so the queue moves past them. */
@@ -162,11 +164,13 @@ function storedHoldings(account: PricedTraderAccount): readonly HomeTraderHoldin
   return (account.portfolio.holdings ?? []).slice(0, 10);
 }
 
+const NO_FIGURE = "{}";
+
 /** Update both scopes in the same write. An incomplete read keeps its own last figure.
  * An empty object clears a former ranking when no live launch remains. */
 function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
   if (!account || account.livePnl.totals.total_usd === null) return [null, null, null];
-  if (!account.livePnl.assets.length) return ["{}", "[]", null];
+  if (!account.livePnl.assets.length) return [NO_FIGURE, "[]", null];
   const { livePnl } = account;
   const types = new Set(livePnl.assets.map(asset => asset.coin_type));
   const wallet = { ...account.holdings, holdings: account.holdings.holdings.filter(item => types.has(item.coin_type)) };
@@ -297,9 +301,12 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
     const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
     if (priced && !complete) recordReason(run, priced);
+    const live = liveSnapshot(priced, nowMs);
+    const [figure, , results] = live;
+    if (figure !== null && figure !== NO_FIGURE && results === null) run.counts.unmatched_results += 1;
     const result = complete
-      ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...liveSnapshot(priced, nowMs)]))
-      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...liveSnapshot(priced, nowMs)]));
+      ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...live]))
+      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...live]));
     const state = result.rows[0]?.state;
     // No row back: a newer attempt already wrote this account (the guard), so this one counts as neither.
     if (state === undefined) return recordOutcome(run, "superseded");
@@ -449,7 +456,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
       for (const account of recent) histories.expire(account);
       const { priority, staleIds } = dueQueues(rows, recent, started, waits());
       const run: TickRun = { started, signal, recent, rows, overLimit: [], skipped: 0,
-        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, history_reads: 0, failed: 0,
+        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, unmatched_results: 0, history_reads: 0, failed: 0,
           unknown_sync: 0, unknown_history: 0, unknown_price: 0, unknown_opening: 0, unknown_claim: 0, unknown_movement: 0, unknown_trade: 0 } };
       const { reads, prices, waiting } = planned(run, [...priority, ...staleIds]);
       let reading = true;

@@ -28,7 +28,8 @@ test("a trader's wins, losses and holdings add up to the figure, each coin once 
     row("trade_buy", "KITE", "10", "50", 5), row("trade_sell", "KITE", "10", "20", 6),
     // Bought coins that leave and come back were still bought on the 7th. The rest somebody sent.
     row("trade_buy", "ORBIT", "10", "10", 7), row("pnl_transfer_out", "ORBIT", "10", null, 8), row("pnl_transfer_in", "ORBIT", "15", null, 9),
-    row("pnl_transfer_in", "GIFT", "5", null, 10),
+    // Bought and sold on days 1 and 2 at no gain; what is held now is a gift.
+    row("trade_buy", "GIFT", "3", "3", 1), row("trade_sell", "GIFT", "3", "3", 2), row("pnl_transfer_in", "GIFT", "5", null, 10),
   ] });
   const holdings: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW },
     holdings: [hold("HALO", "10", "1"), hold("ORBIT", "15", "4"), hold("GIFT", "5", "1")] };

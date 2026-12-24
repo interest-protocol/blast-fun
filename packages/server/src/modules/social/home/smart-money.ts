@@ -72,7 +72,7 @@ function parseCards(params: URLSearchParams, before: Query["before"]): Query {
   if (coin !== undefined && !coinTypeSchema.safeParse(coin).success) invalid();
   if (params.size !== 1 + Number(!!before) + Number(params.has("outcome")) + Number(coin !== undefined)) invalid();
   const wallet = params.get("wallet");
-  if (wallet && SUI_OBJECT_ID_PATTERN.test(wallet)) return { mode: "wallet", wallet, before, outcome };
+  if (wallet && !coin && SUI_OBJECT_ID_PATTERN.test(wallet)) return { mode: "wallet", wallet, before, outcome };
   const callsign = params.get("callsign");
   if (callsign && isSocialCallsign(callsign)) return { mode: "profile", callsign, before, outcome, coin };
   return invalid();
@@ -87,15 +87,22 @@ function candidateSql({ mode, outcome, coin }: Query, cards: boolean, limit: num
       ? "t.coin_type = $1 AND t.timestamp_ms > $2 AND t.timestamp_ms <= $3 AND EXISTS (SELECT 1 FROM assets WHERE coin_type=$1)"
       : mode === "tags"
         ? "t.activity_id = ANY($1::text[])"
-        : `${sale} ${coin ? "AND t.coin_type = $4" : ""} AND EXISTS (SELECT 1 FROM holdings h JOIN scores s USING(actor) WHERE h.actor=t.actor AND h.coin_type=t.coin_type AND h.complete)`;
+        : `${sale} AND EXISTS (SELECT 1 FROM holdings h JOIN scores s USING(actor) WHERE h.actor=t.actor AND h.coin_type=t.coin_type AND h.complete)`;
   const fields =
     mode === "tags"
       ? ""
       : "AND (t.timestamp_ms,t.chain_position) < " +
         (cards ? "($2::bigint,$3::bigint[])" : "($4::bigint,$5::bigint[])");
+  const latest = `ORDER BY t.timestamp_ms DESC,t.chain_position DESC LIMIT ${limit + 1}`;
+  // Each wallet's own sales of the coin. One read for all wallets would walk every trade of a busy coin to find a quiet trader's two.
+  const source = cards && coin
+    ? `(SELECT DISTINCT h.actor FROM holdings h JOIN scores s USING(actor) WHERE h.coin_type=$4 AND h.complete) own
+      CROSS JOIN LATERAL (SELECT * FROM social_smart_trades t
+        WHERE t.actor=own.actor AND t.coin_type=$4 AND ${sale} ${fields} ${latest}) t`
+    : `social_smart_trades t WHERE ${filter} ${fields}`;
   return `candidates AS MATERIALIZED (
-      SELECT t.* FROM social_smart_trades t WHERE ${filter} ${fields}
-      ORDER BY t.timestamp_ms DESC,t.chain_position DESC LIMIT ${limit + 1}
+      SELECT t.* FROM ${source}
+      ${latest}
     ),`;
 }
 

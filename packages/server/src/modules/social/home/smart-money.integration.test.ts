@@ -48,6 +48,7 @@ test(
         "callsign=maya&outcome=bad",
         "wallet=0x1",
         "callsign=maya&coin=x",
+        "wallet=" + activityWallets.public + "&coin=" + encodeURIComponent(activityAssets.coin),
         "callsign=maya&before=999",
         "positions=1:1:1:0&positions=2:2:2:2",
       ]) {
