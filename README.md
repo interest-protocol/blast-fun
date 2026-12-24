@@ -3,9 +3,7 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
-The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper trading,
-[signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
-The pilot is disabled by default.
+The [private Telegram pilot](agents/telegram/README.md) is disabled by default.
 
 ## Start locally
 
@@ -96,9 +94,9 @@ For changes to grants or ownership, also run the
 | --- | --- |
 | [`@blast/web`](apps/web/package.json) | Next.js UI and browser-facing HTTP adapters |
 | [`@blast/backend-api`](apps/backend-api/README.md) | Effect HTTP contracts, private and public API routing, and transport |
-| [`@blast/workers`](apps/workers/README.md) | Background jobs and process entry points |
+| [`@blast/workers`](apps/workers/package.json) | Background jobs and process entry points |
 | [`@blast/core`](packages/core/package.json) | Shared protocol, persistence and route contracts |
-| [`@blast/server`](packages/server/README.md) | Server workflows, provider integrations and persistence operations |
+| [`@blast/server`](packages/server/package.json) | Server workflows, provider integrations and persistence operations |
 
 Each workspace's `package.json` lists its commands. Runbooks, contracts and
 product rules are indexed in [docs](docs/README.md). See the

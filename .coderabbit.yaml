@@ -1,4 +1,4 @@
-# Manual reviews only. Follow the shared Blast policy in AGENTS.md.
+# Manual reviews only: see "PR reviews" in AGENTS.md.
 reviews:
   auto_review:
     enabled: false

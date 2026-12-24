@@ -1,78 +1,64 @@
-# Database foundation
+# Database
 
-Blast services use PostgreSQL. Run migrations from the repository root:
+One Render Postgres 18 server in Virginia holds everything: blast-infra's chain tables and
+the app's own tables in one database, and the reporting tables in a second database on the
+same server. There is no connection pooler and no separate read replica, so every process's
+pool counts directly against the server's connection limit. `DATABASE_REPLICA_URL` is the
+same server through a read-only login.
 
-```bash
-export DATABASE_URL='postgresql://user:password@host:5432/database'
-# On Neon, migrations use the primary's direct endpoint as the migration login:
-# export DATABASE_MIGRATION_URL='postgresql://migrator:password@<direct host>/database?sslmode=verify-full'
-npm run db:migrate
-```
+[topology.ts](../packages/core/src/modules/database/topology.ts) checks every address and
+refuses a wrong one. It expects Render only when these settings are present, so set them
+together on each service: `BLAST_RENDER_POSTGRES_HOST`, `BLAST_RENDER_APP_DATABASE`,
+`BLAST_RENDER_READER_LOGIN`, and for reporting `BLAST_RENDER_REPORTING_DATABASE`,
+`BLAST_RENDER_REPORTING_READER_LOGIN`, `BLAST_RENDER_REPORTING_WRITER_LOGIN` and
+`BLAST_RENDER_REPORTING_SOURCE_LOGIN`.
 
-`npm run db:reset -w @blast/web` clears Mission Control runtime data without reversing or
-reapplying schema migrations. It preserves the migration ledger, reserved
-callsigns, and the three configured sticky codes; resets those codes to usable;
-and recreates an empty `season-zero` starting at crew number 1. It is destructive
-and is intended only for a local or disposable development database.
+## Logins and roles
 
-## Disposable integration database
+Tables belong to roles that cannot log in. Each login holds one:
 
-Docker is the only prerequisite for the focused database proof:
+| Login | Setting | Holds | May |
+| --- | --- | --- | --- |
+| `blast_app` | `DATABASE_URL` | `blast_web` | read and write the app's tables |
+| `blast_reader` | `DATABASE_REPLICA_URL` | `blast_replica` | read chain views and public social rows |
+| `blast_watch` | `WATCHER_DATABASE_URL` | `blast_watcher` | the workers' own tables |
+| `blast_engine` | blast-infra | `blast_indexer` | own the chain tables |
+| the migration login | `DATABASE_MIGRATION_URL` | the owning roles, with `SET` | migrate |
 
-```bash
-npm run test:integration -w @blast/server -- src/modules/mission-control/maintenance/maintenance.integration.test.ts
-```
+- Both migration logins, ours and blast-infra's, need `SET` on `blast_indexer`. A database move dropped it and stopped the
+  indexer on 2026-12-08. Memberships are not part of a backup, so grant them again after a
+  restore.
+- A migration that adds a web table grants it to `blast_web`; a workers' table goes to
+  `blast_watcher` only. `runtime-roles.integration.test.ts` fails otherwise.
 
-The runner starts `postgres:18-alpine` on a Docker-assigned loopback port,
-waits until it is ready, runs the transactional integration test, and removes
-the container on success, failure, or interruption. It does not leave a
-database or background process running.
+## Reading chain data
 
-Every disposable-database suite (`scripts/with-disposable-postgres.sh` and
-`scripts/with-streaming-replica.sh`) takes its image from
-`scripts/postgres-image.sh`: Postgres 18, the major version production runs on
-Neon. Set `MISSION_CONTROL_TEST_POSTGRES_IMAGE` to run them against another
-image, for example `MISSION_CONTROL_TEST_POSTGRES_IMAGE=postgres:16-alpine npm
-run test:integration`.
+The app reads chain data only through blast-infra's `chain_read_v1` views, and prices and
+reserves only from its `/v1` API. A stale or missing answer is shown as stale or
+unavailable, never as zero and never recomputed in SQL.
 
-To use an already-running disposable database instead:
+blast-infra owns those views. Deploy its change first, then the app release that reads it;
+roll back in the opposite order. A breaking change ships as a new schema beside the old one.
 
-```bash
-export MISSION_CONTROL_TEST_DATABASE_URL='postgresql://user:password@host:5432/database'
-node --no-warnings --test --experimental-strip-types \
-  packages/server/src/modules/mission-control/maintenance/maintenance.integration.test.ts
-```
+## Migrate production
 
-The test resets its database. Never point
-`MISSION_CONTROL_TEST_DATABASE_URL` at shared or production data.
+The [rehearsal](../README.md#rehearse-database-migrations) comes first. Its superuser hides
+missing grants, so for a change of owner or grants also run
+`packages/core/src/modules/database/runtime-roles.integration.test.ts`.
 
-## Shared database roles
+1. Apply migrations before deploying code that needs them. The live app keeps running
+   meanwhile, so each migration must work with the code already serving.
+2. From the release commit, run `npm run db:migrate` with `DATABASE_MIGRATION_URL` set to
+   the migration login and `DATABASE_URL` to the app's login. It refuses two equal logins.
+3. Run it again. It must print `Mission Control database is already current.`
 
-The database is shared with blast-infra. Migration `0030_runtime_roles`
-creates the shared roles and grants every web table to the runtime role
-`blast_web` (read and write, nothing else); a new web table is granted the
-same way in its migration. The web roles read chain data only through
-blast-infra's versioned `chain_read_v1` views; `0034_chain_read_views`
-retires the web app's former `chain_v1` views. The operational worker's
-tables (`0035_operational_worker`) are the exception to the `blast_web` rule:
-they are granted to `blast_watcher` only
-([worker contract](deploy/workers.md)), and
-`npm run db:reset -w @blast/web` leaves them as they are. See
-[capacity.md](mission-control/capacity.md#shared-neon-runtime) for the endpoints, logins,
-read routing and cache policy.
+**Until `dev` starts again from `main`:** production recorded the Mayan bridge-out change as
+`0174_mayan_bridge_out`, and `dev` carries the same change as `0175`. Running 0175 there
+fails once a coin name or a boost has been sold. With Jose's sign-off, first record 0175 in
+production's `mission_control_schema_migrations` with the checksum from `dev`.
 
-The role and routing proof runs against a disposable server (roles are
-cluster-wide and must stay idempotent):
+Fix a bad migration with a new one. Going back means
+[restoring a backup](../apps/db-backup/README.md#restore) and losing every write since.
 
-```bash
-npm run test:integration -w @blast/core -- src/modules/database/runtime-roles.integration.test.ts
-npm run test:integration -w @blast/server -- src/modules/read-routing/read-routing.integration.test.ts
-# A real primary and streaming replica: a stopped WAL receiver degrades reads.
-npm run test:integration -w @blast/server -- src/modules/read-routing/replica-streaming.integration.test.ts
-```
-
-## Write ownership
-
-Module-scoped transactions write only their tables in `TABLE_OWNERSHIP`.
-Cross-module workflows coordinate the owning repositories within one transaction.
-Historical campaign tables and previously applied migrations stay in place.
+`npm run db:reset -w @blast/web` erases data. Use it, and `MISSION_CONTROL_TEST_DATABASE_URL`, only with a
+disposable local database.

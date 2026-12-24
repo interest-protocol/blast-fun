@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # One image for the web repository's long-running workers on Render
-# (docs/deploy/LAUNCH-DEPLOY.md, "Worker packaging"). Each worker is its own
+# (docs/deploy/workers.md). Each worker is its own
 # Render service built from this file; the Render service settings start it with
 # `/app/apps/workers/start.sh <worker>`, a name from apps/workers/src/processes.ts
 # (`start.sh --list` prints them).
