@@ -20,14 +20,14 @@
   justify-content: center;
   gap: .5rem;
   overflow: hidden;
-  border-radius: var(--rd-s);
   background: var(--glass-solid);
   box-shadow: inset 0 0 0 var(--ring) var(--tone, var(--pink-accent));
   pointer-events: auto;
   text-align: center;
 }
-:global(.gc) > .face, :global(.gc) .shown { border-radius: var(--rd-l); }
-:global([data-rank]) > .face, :global([data-rank]) .shown { border-radius: var(--rd-toolbar); }
+.shown, .light { border-radius: var(--rd-s); }
+:global(.gc) > .face, :global(.gc) :is(.shown, .light) { border-radius: var(--rd-l); }
+:global([data-rank]) > .face, :global([data-rank]) :is(.shown, .light) { border-radius: var(--rd-toolbar); }
 .shown[data-side="buy"] { --tone: var(--pink-accent); color: var(--pink-text); }
 .shown[data-side="sell"] { --tone: var(--down); color: var(--down); }
 
@@ -40,20 +40,84 @@
   line-height: 1;
   white-space: nowrap;
 }
-/* Let go: the trade is on its way to the wallet, and its toast says how it ends. */
-.shown[data-sent] > * { opacity: .6; }
-.note { padding-inline: .75rem; color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.25rem; text-wrap: balance; }
+.shown[data-is="underway"] { box-shadow: none; }
+.shown[data-is="done"] { --tone: var(--up); color: var(--up); }
+.shown[data-is="failed"] { --tone: var(--down); color: var(--down); }
+.note {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-inline: .75rem;
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A trade on its way: light runs round the coin's edge, towards the wallet for a sale. Where nothing may move, the edge is lit and the words breathe. */
+.light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: .25rem;
+  -webkit-mask: linear-gradient(currentcolor 0 0) content-box, linear-gradient(currentcolor 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.light::before { content: ""; position: absolute; inset: 0; background: var(--tone); opacity: .3; }
+.light[data-side="buy"] { --tone: var(--pink-accent); }
+.light[data-side="sell"] { --tone: var(--down); --way: reverse; }
+.light i {
+  position: absolute;
+  inset-block-start: -4rem;
+  inset-inline-start: -4rem;
+  inline-size: 8rem;
+  block-size: 8rem;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--tone) 40%, transparent);
+  opacity: 0;
+  animation: around 1.8s linear infinite var(--way, normal);
+}
+.light i + i { animation-delay: -.9s; }
+@keyframes around {
+  0%, 100% { opacity: 1; transform: none; }
+  25% { transform: translate(100cqi, 0); }
+  50% { opacity: 1; transform: translate(100cqi, 100cqb); }
+  75% { transform: translate(0, 100cqb); }
+}
+/* A row is far wider than it is tall: the short sides take their share of the time, so the light keeps its speed. */
+@container (aspect-ratio > 2.5) {
+  .light i { animation-name: along; }
+}
+@keyframes along {
+  0%, 100% { opacity: 1; transform: none; }
+  43% { transform: translate(100cqi, 0); }
+  50% { opacity: 1; transform: translate(100cqi, 100cqb); }
+  93% { transform: translate(0, 100cqb); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .light i { animation: none; }
+  .shown[data-is="underway"] .amount { animation: breathe 1.2s ease-in-out infinite alternate; }
+}
+@keyframes breathe { to { opacity: .55; } }
 
 .steps { display: flex; align-items: center; gap: .25rem; max-inline-size: 100%; padding-inline: .75rem; line-height: 1; }
 .steps b { overflow: hidden; margin-inline-end: .25rem; color: var(--ink); font-size: .8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .steps i { flex: none; inline-size: 1.25rem; block-size: .25rem; border-radius: var(--rd-xs); background: var(--ink-tint-16); }
 .steps i[data-on] { background: currentcolor; }
 
-.glow,
-.frame { position: fixed; inset: 0; pointer-events: none; }
-.glow { z-index: 26; box-shadow: inset 0 0 2.5rem var(--pink-soft-2); }
-/* Over the header and the menu, so the line runs all the way round; under everything that opens (48 and up). */
-.frame { z-index: 46; box-shadow: inset 0 0 0 .1875rem var(--pink-accent); }
+/* One closed line round the whole window, over the header, the menu and the dock and under everything that opens (48 and
+   up). Its corners are rounder than a Mac window's own, so those never cut it. */
+.frame {
+  position: fixed;
+  z-index: 46;
+  inset: .25rem;
+  border-radius: var(--rd-board);
+  box-shadow: inset 0 0 0 .1875rem var(--pink-accent), inset 0 0 2.5rem var(--pink-soft-2);
+  pointer-events: none;
+}
 /* The dock is 3.25rem tall, .75rem off the bottom edge. The bar stands in the middle; from 90rem it gives way to the
    message about the trader's own trade in the right corner (`Toasts.module.css`), below that the message stands higher. */
 .place {
@@ -83,10 +147,11 @@
 }
 .bar b { color: var(--ink); font-weight: 650; }
 .name { display: inline-flex; align-items: center; gap: .5rem; color: var(--pink-text); font-size: 1rem; font-weight: 700; }
+.name svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
 .says { display: grid; min-inline-size: 0; }
 .says > * { grid-area: 1 / 1; min-inline-size: 0; }
 .hints { display: flex; gap: 1rem; }
 .hints[data-covered] { visibility: hidden; }
 .news { overflow: hidden; color: var(--ink); font-weight: 650; text-overflow: ellipsis; }
 @media (width < 970px) { .more { display: none; } }
-@media (width <= 760px) { .glow, .frame, .place { display: none; } }
+@media (width <= 760px) { .frame, .place { display: none; } }

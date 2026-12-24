@@ -12,7 +12,7 @@ import { PurchaseStatus, type PurchaseStatusLine } from "./PurchaseStatus.tsx";
 import styles from "./purchase-form.module.css";
 
 /**
- * Paying for a coin's boost on Trending (`contracts/promotions.ts`). First what
+ * Paying for a coin's boost on Home (`contracts/promotions.ts`). First what
  * the buyer gets, large, beside the coin's logo: the places it holds, or, for
  * a coin already boosted, the new end. Then one line on how it shows, the
  * terms, and one full-width action that carries the price, says what is
@@ -23,7 +23,7 @@ export function BoostForm({ coin, price, hours, places, until, bought, digest, s
   coin: Readonly<{ key: string; symbol: string; iconUrl: string | null; coinType?: string }>;
   price: CoinPriceValue;
   hours: number;
-  /** Where Trending shows a boosted coin: "#2 to #5". */
+  /** Where Home's lists show a boosted coin: "#2 to #5". */
   places: string;
   /** For a coin already boosted: when its paid time ends once this is paid, or now while nothing can be bought. Null for a new boost. */
   until: string | null;
@@ -49,7 +49,7 @@ export function BoostForm({ coin, price, hours, places, until, bought, digest, s
   const end = bought ?? until;
   return <section className={styles.form} aria-label={`Boost $${coin.symbol}`}>
     <FieldGroup variant="amount" className={styles.name}>
-      <span className={styles.prefix}>{end ? "Boosted until" : "On Trending at"}</span>
+      <span className={styles.prefix}>{end ? "Boosted until" : "On Trending, Top 10 and Launches"}</span>
       <span className={styles.line}>
         <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
         <b className={styles.value}>{end ?? places}</b>
@@ -64,14 +64,14 @@ export function BoostForm({ coin, price, hours, places, until, bought, digest, s
     </div>
     <div className={styles.rules}>
       <Disclosure title="Rules" size="md">
-        <p>First place is always earned, never sold. Trending hides any coin under a $1,000 market cap, boosted or not, and the time keeps running. Blast can take down any boost.</p>
+        <p>One boost holds a place on Trending, in the Top 10 and in the coin’s own column in Launches. First place is always earned, never sold. Home hides any coin under a $1,000 market cap, boosted or not, and the time keeps running. Blast can take down any boost.</p>
       </Disclosure>
     </div>
   </section>;
 }
 
 function statusOf({ bought, note, error }: Readonly<{ bought: string | null; note: string; error: string }>): PurchaseStatusLine {
-  if (bought) return { tone: "up", text: "Paid. Trending shows it within a minute." };
+  if (bought) return { tone: "up", text: "Paid. Home shows it within a minute." };
   if (note) return { tone: "warn", text: note };
   if (error) return { tone: "down", text: error };
   return { tone: "ink", text: "Traders see a gold megaphone on the coin." };

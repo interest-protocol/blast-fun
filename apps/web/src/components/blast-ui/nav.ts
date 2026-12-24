@@ -17,6 +17,22 @@ export const HISTORY_PATH = "/history";
 export const AIRDROP_PATH = "/airdrop";
 
 export const ABANDONED_NAVIGATION_MS = 15_000;
+
+/**
+ * Whether this history entry only stands in for a coin's page that is on its way (`keepPageBehind`). Once that page is
+ * given up the entry is the trader's own again: they may have scrolled it since.
+ */
+export function standsInForCoin(): boolean {
+  const opening = window.history.state?.blastOpening;
+  return opening?.over === window.location.href && Date.now() - opening.at < ABANDONED_NAVIGATION_MS;
+}
+
+/** Back or Forward dropped the coin that was on its way: the entry they lead to stands for its own page. */
+export function dropCoinOnItsWay(): void {
+  const { history } = window;
+  if (history.state?.blastOpening) history.replaceState({ ...history.state, blastOpening: undefined }, "");
+}
+
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
 /** `/@<callsign>`: the canonical profile URL (OA-4). */

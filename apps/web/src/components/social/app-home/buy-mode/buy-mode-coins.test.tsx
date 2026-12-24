@@ -15,6 +15,7 @@ const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blo
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
 
+type BuyModeCoin = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeCoin;
 type Handle = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeFaceHandle;
 type Register = import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts").BuyModeRegister;
 type Router = import("next/dist/shared/lib/app-router-context.shared-runtime").AppRouterInstance;
@@ -23,7 +24,7 @@ const none = () => undefined;
 const router = { push: none, replace: none, prefetch: none } as unknown as Router;
 const href = "/coin/0xa::cat::CAT";
 const side = { steps: [], covered: 0, send: none };
-const buyMode = { key: "CAT", symbol: "CAT", href, terms: "", buy: side, sell: side };
+const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", href, wallet: "0xb", terms: "", buy: side, sell: side };
 const quickSell = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 const coin = { ...NEW_LANE[4]!, href, verified: true, links: { x: "https://x.com/cat", web: "https://cat.fun" } };
 const shared = { buyMode, coin, onQuickBuy: none, quickBuy: QUICK_BUY_2_SUI, quickSell };

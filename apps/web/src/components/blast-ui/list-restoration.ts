@@ -102,6 +102,14 @@ function stageListOrigin(href: string): void {
   } catch { /* Storage may be unavailable. */ }
 }
 
+/** The entry of the page being left is already one step back: the page on its way takes the current one. */
+export function originIsBehind(): void {
+  try {
+    const staged = JSON.parse(window.sessionStorage.getItem("blast:list-origin") ?? "null");
+    if (staged) window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ ...staged, fromLength: window.history.length - 1 }));
+  } catch { /* Storage may be unavailable. */ }
+}
+
 /** Preserve Next's private history fields; each entry owns its own list snapshots. */
 export function savedList<T>(identity: string): SavedList<T> | undefined {
   return typeof window === "undefined" ? undefined : window.history.state?.[STATE_KEY]?.[identity];

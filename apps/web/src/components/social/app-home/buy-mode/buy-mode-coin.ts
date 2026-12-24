@@ -1,6 +1,7 @@
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import type { BuyModeCoin, BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 
 import type { QuickBuy, QuickPay } from "../app-home-model";
@@ -11,6 +12,8 @@ const BUY_TIMES = ["1", "2", "3", "4"] as const;
 const SELL_STEPS: readonly PortfolioSellPct[] = [25, 50, 75, 100];
 
 const ON_ITS_WAY = "Trade on its way";
+/** The wallet or the live board is not here yet. The coin says so: a click meant to buy never opens a page. */
+const GETTING_READY = "Getting ready";
 const nothing = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => {} });
 
 function times(amount: string, by: string): string {
@@ -37,11 +40,12 @@ function whyNoSell(symbol: string, sell: QuickSellControl | undefined, busy: boo
  * One coin's two buttons in Buy mode, on the paths its own ⚡ and Sell use (`tap`, `sell.onSell`). `row` is null
  * for a coin the list can only show: it trades nothing and says so, rather than opening under a click meant to buy.
  */
-export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
+export function buyModeCoin({ key, coinType, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
   key: string;
+  coinType: string;
   symbol: string;
   href: string;
-  /** The wallet that signs. */
+  /** The wallet that signs, "" while it is not known. */
   wallet: string;
   row: AppHomeCoin | null;
   quick: QuickBuy;
@@ -54,8 +58,9 @@ export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trad
 }>): BuyModeCoin {
   const buyOf = (by: string) => row && rowBuy(row, by === "1" ? quick : { ...quick, amount: times(quick.amount, by) }, nowMs, trading, balances);
   const first = buyOf("1");
-  const coin = { key, symbol, href, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, href, wallet, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
+  if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
   const busy = buying || Boolean(sell?.busy);
   // A sale still raising opens its own sheet, where the amount is typed; there is nothing to climb.
   const join = first.route === "join";

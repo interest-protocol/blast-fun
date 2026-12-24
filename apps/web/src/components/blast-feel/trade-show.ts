@@ -49,6 +49,15 @@ export function newestTradeOf(trades: Trades, wallet: string): OwnTrade | undefi
   return [...trades.values()].findLast((trade) => trade.wallet === wallet);
 }
 
+/** Takes a trade off its coin, unless a newer one stands there. */
+export function forgetTrade({ wallet, coin, id }: OwnTrade): void {
+  const key = keyOf(wallet, coin);
+  const trades = new Map(ownTrades.getState());
+  if (trades.get(key)?.id !== id) return;
+  trades.delete(key);
+  ownTrades.setState(trades, true);
+}
+
 let last = 0;
 
 /** Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. */
