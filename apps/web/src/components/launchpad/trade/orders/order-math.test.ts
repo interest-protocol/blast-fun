@@ -263,11 +263,8 @@ test("a switched-on stop loss or DCA limit with no cap blocks the order instead 
 });
 
 test("only Aftermath's order calls may be signed", () => {
-  const call = (target: string) => {
-    const [pkg, module, fn] = target.split("::") as [string, string, string];
-    return { $kind: "MoveCall", MoveCall: { package: pkg, module, function: fn } };
-  };
-  const redeem = call("0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds");
+  const call = (move: (typeof ORDER_CALLS)["limit"][number]) => ({ $kind: "MoveCall", MoveCall: move });
+  const redeem = call({ package: `0x${"2".padStart(64, "0")}`, module: "coin", function: "redeem_funds" });
   assert.equal(unexpectedCommand("limit", [redeem, redeem, call(ORDER_CALLS.limit[1]!)]), null);
   assert.equal(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.dca[1]!)]), null);
   assert.match(unexpectedCommand("dca", [redeem, call(ORDER_CALLS.limit[1]!)])!, /create_order_with_integrator_fee/);

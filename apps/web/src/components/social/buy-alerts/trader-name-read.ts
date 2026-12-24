@@ -37,7 +37,7 @@ export async function loadTraderName(tradeId: string, signal: AbortSignal, reque
   let response = await request(tradeTraderPath(tradeId, withReturn), { signal });
   // An older API rejects unknown query parameters. Keep its trader name during a rolling release.
   if (withReturn && response.status === 400) response = await request(tradeTraderPath(tradeId), { signal });
-  if (response.status === 404) throw new TraderNameMissing(`Trade not indexed yet: ${tradeId}`);
+  if (response.status === 404) throw new TraderNameMissing(`Trade not known yet: ${tradeId}`);
   if (REFUSED.has(response.status)) throw new TraderNameRefused(`Trader name refused: ${response.status}`);
   if (!response.ok) throw new Error(`Trader name unavailable: ${response.status}`);
   const body: unknown = await response.json();

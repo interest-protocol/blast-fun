@@ -8,7 +8,7 @@ const examples: KitExample[] = [
   { id: "coin-sell-burn-icon", title: "Sell burn", frame: "both", render: () => <div><BurnIcon /> Sell burn</div> },
   { id: "thesis-action-icons", title: "Thesis actions", frame: "both", render: () => <div><LinkIcon /> Copy link <FlagIcon /> Report <TrashIcon /> Delete</div> },
   { id: "zoom-control-icons", title: "Zoom controls", frame: "both", render: () => <div><PlusIcon /> Zoom in <MinusIcon /> Zoom out</div> },
-  { id: "replay-control-icons", title: "Replay controls", frame: "both", render: () => <div><PlayIcon /> Play <PauseIcon /> Pause <ReplayIcon /> Replay</div> },
+  { id: "replay-control-icons", title: "Video controls", frame: "both", render: () => <div><PlayIcon /> Play <PauseIcon /> Pause <ReplayIcon /> Play again</div> },
   { id: "profile-site-icons", title: "Profile links", frame: "both", render: () => <div><TelegramIcon /> Telegram <YouTubeIcon /> YouTube <PumpFunIcon /> Pump.fun <FomoIcon /> Fomo</div> },
 ];
 
