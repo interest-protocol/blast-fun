@@ -1,5 +1,4 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
-import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import { coreCoin, installCoinCatalog, listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
