@@ -10,6 +10,7 @@ import { answerFeel } from "#web/components/blast-feel/feel-play.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
 import { DiagnosticText } from "./DiagnosticText.tsx";
+import { BoardAction } from "./kit/BoardAction.tsx";
 import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
 /**
@@ -122,7 +123,7 @@ test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dism
   const linked = markup(latest());
   assert.match(
     linked,
-    /<span class="text"><b>Committed \$250 to Meridian<\/b><span>From your Blast wallet<\/span><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/abc" rel="noopener noreferrer" target="_blank">View on Suiscan<svg aria-hidden="true"[^>]*>.*?<\/svg><\/a><\/span><button aria-label="Dismiss" class="close" type="button"><svg aria-hidden="true"/,
+    /<span class="text"><b>Committed \$250 to Meridian<\/b><span>From your Blast wallet<\/span><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/abc" rel="noopener noreferrer" target="_blank">View on Suiscan<svg aria-hidden="true"[^>]*>.*?<\/svg><\/a><\/span><button aria-label="Dismiss" class="plain close" type="button"><svg aria-hidden="true"/,
   );
   assert.doesNotMatch(linked, /countdown|--toast-life/);
 
@@ -196,7 +197,7 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
   assert.match(html, /class="tick errorIcon"/);
   assert.match(html, /d="M12 7.5v5"/);
   assert.match(html, /<b>Claim failed<\/b><span>Nothing was claimed\. Try again\.<\/span>/);
-  assert.match(html, /class="retry"[^>]*>Retry<\/button>/);
+  assert.match(html, /class="plain retry"[^>]*>Retry<\/button>/);
   assert.match(html, /aria-label="Dismiss"/);
   const frame = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = (callback) => { callback(0); return 1; };
@@ -213,7 +214,7 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
 function findButton(element: ReactElement): ReactElement<{ onClick: () => void }> {
   const body = element as ReactElement<Record<string, unknown>>;
   const tree = (body.type as (props: unknown) => ReactElement<{ children: ReactNode[] }>)(body.props);
-  const button = tree.props.children.find((child) => isValidElement(child) && child.type === "button");
+  const button = tree.props.children.find((child) => isValidElement(child) && child.type === BoardAction);
   assert.ok(isValidElement(button));
   return button as ReactElement<{ onClick: () => void }>;
 }

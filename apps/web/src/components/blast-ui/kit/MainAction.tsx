@@ -128,7 +128,6 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       const { key, repeat } = event;
       if (key !== "Enter" && key !== " ") return;
-      if (repeat && key === "Enter") event.preventDefault();
       // A repeat with no press of its own: the key was already down when the focus arrived.
       if (!repeat || !isDown(key)) begin(key, event, !repeat);
     },

@@ -8,7 +8,7 @@ import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "r
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
-import { preventMenuTypeahead } from "./menu-keys.ts";
+import { pressMenuOnce, preventMenuTypeahead } from "./menu-keys.ts";
 import menuStyles from "./BlastMenu.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { closeMenuMotion, menuMotionMode, openMenuMotion } from "./menu-motion";
@@ -172,6 +172,7 @@ export function BlastMenu({
             id={id}
             finalFocus={finalFocus}
             onKeyDown={preventMenuTypeahead}
+            onKeyDownCapture={pressMenuOnce}
             ref={setPopup}
             style={{ "--menu-ox": at.originX } as CSSProperties}
           >

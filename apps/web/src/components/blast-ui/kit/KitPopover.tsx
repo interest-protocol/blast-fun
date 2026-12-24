@@ -9,6 +9,7 @@ import { useId, useRef, useState, type ComponentProps, type HTMLAttributes, type
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { CloseIcon } from "../Icons.tsx";
+import { pressMenuOnce } from "../menu-keys.ts";
 import { PopoverSurface } from "../Popover.tsx";
 import styles from "./KitPopover.module.css";
 import { overlayAnchor } from "./overlay-anchor.ts";
@@ -178,6 +179,7 @@ export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivEl
       <Menu.Positioner {...overlayAnchor}>
         <Menu.Popup
           onKeyDown={props.onKeyDown}
+          onKeyDownCapture={pressMenuOnce}
           aria-describedby={props["aria-describedby"]}
           aria-label={label}
           aria-labelledby={labelledBy}
