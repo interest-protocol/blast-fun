@@ -38,7 +38,7 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     const job: SellJob = {
       owner, walletAddress: "signer", isCurrentViewer: () => true, id: drawer.nextId(), key: "coin",
       coin: { coin_type: "coin", symbol: "K", decimals: 0, icon_url: null }, amount: "20",
-      atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {},
+      atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {}, toast: "press",
     };
     await route("profile");
     assert.equal(queue!.busy.has(key), true);
@@ -86,7 +86,7 @@ test("a sold coin's button stays busy until the result is on the page, for every
   const job: SellJob = {
     owner, walletAddress: "signer", isCurrentViewer: () => true, id: 1, key: "coin",
     coin: { coin_type: "coin", symbol: "NOVA", decimals: 0, icon_url: null }, amount: "20",
-    atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {},
+    atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {}, toast: "press",
   };
   const ends = [
     [{ kind: "ok", sent: false, digest: "b".repeat(44) }, /Sold 20 NOVA/],

@@ -35,32 +35,29 @@ type Runner = typeof SellRunner;
 export const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
 const SALE_FAILED = "Sale failed on Sui. You can try again.";
 
-/** The one toast of a sale, from the press to its end. */
-export const sellToast = (key: string) => `sell:${key}`;
-
 /**
  * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
  * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
  */
 function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
   if (outcome.kind === "cancelled") {
-    showToast(outcome.message, { tone: "neutral", id: sellToast(job.key), onShown });
+    showToast(outcome.message, { tone: "neutral", id: job.toast, onShown });
     return true;
   }
   if (outcome.kind !== "failed") return false;
   replan(job.key);
-  showToast(outcome.message, { tone: "error", id: sellToast(job.key), onShown });
+  showToast(outcome.message, { tone: "error", id: job.toast, onShown });
   return true;
 }
 
 function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void) {
-  if (!unsentSell(job, outcome, replan, onShown)) showToast(UNAVAILABLE, { tone: "neutral", id: sellToast(job.key), onShown });
+  if (!unsentSell(job, outcome, replan, onShown)) showToast(UNAVAILABLE, { tone: "neutral", id: job.toast, onShown });
 }
 
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
   const { coin } = job;
   return {
-    id: sellToast(job.key),
+    id: job.toast,
     coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
     side: "sell",
     status,
@@ -104,10 +101,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (loading.current) return;
     loading.current = true;
     importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
-      for (const queued of waiting.current) {
-        const free = endPress(saleKey(queued.owner, queued.key));
-        showToast(NOT_SOLD, { tone: "error", id: sellToast(queued.key), onShown: () => { free(); queued.show("failed", NOT_SOLD); } });
-      }
+      for (const queued of waiting.current) onSettled(queued, { kind: "failed", message: NOT_SOLD });
       setJobs([]);
     }).finally(() => {
       loading.current = false;
@@ -126,7 +120,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
     refresh();
     if (status === "confirmed") showTradeReceipt({ ...saleReceipt(job, "confirmed", digest), onShown });
-    else showFailedTrade(sellToast(job.key), digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }), onShown);
+    else showFailedTrade(job.toast, digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }), onShown);
   }, [refresh]);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
@@ -138,7 +132,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
     };
     if (!currentViewer) {
-      dismissToast(sellToast(job.key));
+      dismissToast(job.toast);
       free();
     }
     if (outcome.kind !== "ok") {

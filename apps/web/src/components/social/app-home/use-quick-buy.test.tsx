@@ -5,10 +5,11 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import type { TradeKit } from "../trade/trade-kit";
 import type { UseSocialAccount } from "../use-social-account";
 import type { RowBuy } from "./phone-home-model";
+import type { QuickBuys } from "./use-home-controller";
 import type { QuickBuyTap } from "./use-quick-buy";
 
 const { document } = installTestDom();
-const { act } = await import("react");
+const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -37,10 +38,10 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   } as unknown as TradeKit;
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
-  let tap: QuickBuyTap = () => {};
-  function Board() {
-    const quick = useQuickBuy(quickBuys);
-    tap = quick.tap;
+  const taps: Record<string, QuickBuyTap> = {};
+  function Board({ name, store }: Readonly<{ name: string; store: QuickBuys }>) {
+    const quick = useQuickBuy(store);
+    useLayoutEffect(() => { taps[name] = quick.tap; });
     return quick.runner;
   }
   const client = createTestQueryClient();
@@ -49,19 +50,23 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
     await act(async () => root.unmount());
     client.clear();
   });
-  await act(async () => root.render(
+  const other = createQuickBuys();
+  const page = (home: boolean) => act(async () => root.render(
     <AppRouterContext value={{ push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
       {withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => null}>
-        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider><Board /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
+        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
       </SocialViewerProvider>)}
     </AppRouterContext>,
   ));
-  const press = () => tap(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" });
+  await page(true);
+  const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
+  const press = () => taps.home!(buy, at);
 
   press();
   assert.ok(busy(), "the button answers in the same tick, before any request");
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "the Buying message");
   press();
+  taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => quotes === 1, "one buy");
 
   // What is on the page at the moment the button lets go.
@@ -71,5 +76,11 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await waitFor(() => !busy(), "the button lets go");
   assert.match(atRelease!, /Couldn’t check the buy/, "the result was already on the page");
   await waitFor(() => !words().includes("Buying"), "Buying is gone");
-  assert.equal(quotes, 1, "the second press bought nothing");
+  assert.equal(quotes, 1, "a second press bought nothing, on this list or another");
+
+  // A curve buy runs with its page: leave before it ends.
+  taps.home!({ ...buy, route: "curve" } as RowBuy, at);
+  await page(false);
+  await waitFor(() => words().includes("Couldn’t follow the buy"), "leaving the page says so");
+  await waitFor(() => !words().includes("Buying") && !words().includes("Couldn’t check"), "neither Buying nor the last result stays");
 });

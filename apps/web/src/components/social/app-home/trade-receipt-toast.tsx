@@ -39,13 +39,25 @@ type Receipt = Readonly<{
   onShown?: () => void;
 }>;
 
+let presses = 0;
+/** The toast of the last press on each coin and side. */
+const lastPress = new Map<string, string>();
+
 /**
- * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. It has the tap's own id, so the
- * result takes its place; a trade that ends with no toast of its own closes it with `dismissToast(id)`.
+ * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
+ * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
+ * the end of an older trade never touches a newer one; a new press clears what the last one left.
  */
-export function showTradeStarted({ id, coin, side, paid, share }: Pick<Receipt, "id" | "coin" | "side" | "paid" | "share">) {
+export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">): string {
+  const key = `${side}:${coin.coinType}`;
+  const last = lastPress.get(key);
+  if (last) dismissToast(last);
+  presses += 1;
+  const id = `trade-press:${presses}`;
+  lastPress.set(key, id);
   const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
   showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
+  return id;
 }
 
 /** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */

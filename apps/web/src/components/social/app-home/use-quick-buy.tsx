@@ -21,7 +21,6 @@ import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignIn
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
-import { tradeToastId } from "./own-trades";
 import { followTrade, showTapEnd } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
 import { amountWithSymbol } from "../coins/pay-route";
@@ -58,7 +57,17 @@ export function quickBuyPill(buy: RowBuy | null) {
 
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
-type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
+type TapCoin = Readonly<{
+  key: string; href: string; symbol: string; walletAddress?: string;
+  /** The press's toast, when it is already on screen (`showTradeStarted`). */
+  toast?: string;
+}>;
+
+/** The buys on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made. */
+const buying = new Set<string>();
+const buyLock = (wallet: string, buy: RowBuy) => `${wallet} ${lockKey(buy)}`;
+
+const LEFT = "Couldn’t follow the buy. See your activity before trying again.";
 
 /** A Home buy button, including the desktop shortcut for choosing a different amount. */
 export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
@@ -97,14 +106,10 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
   }
 }
 
-/** The one toast of a tap, from the press to its end. */
-const buyToast = (key: string) => `quick-buy:${key}`;
-
-/** What that toast says was bought, and for how much. */
-function buyReceipt({ key, buy }: Pick<QuickBuyJob, "key" | "buy">) {
+/** What a tap's toast says is bought, and for how much. */
+export function buyReceipt(buy: RowBuy) {
   const { coin } = buy.action;
   return {
-    id: buyToast(key),
     coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
     side: "buy",
     paid: `${buy.amount} ${buy.pill.coin}`,
@@ -114,21 +119,19 @@ function buyReceipt({ key, buy }: Pick<QuickBuyJob, "key" | "buy">) {
 /** How a tap ended, in its toast; a buy that was only sent is followed until Sui settles it. */
 function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void) {
   if (outcome.kind === "failed" || outcome.kind === "cancelled") {
-    showToast(outcome.message, { tone: outcome.kind === "failed" ? "error" : "neutral", id: buyToast(job.key), onShown });
+    showToast(outcome.message, { tone: outcome.kind === "failed" ? "error" : "neutral", id: job.toast, onShown });
     return;
   }
-  const started = buyReceipt(job);
-  const receipt = { ...started, digest: outcome.digest, paid: outcome.paid ?? started.paid };
+  const started = buyReceipt(job.buy);
+  const receipt = { ...started, id: job.toast, digest: outcome.digest, paid: outcome.paid ?? started.paid };
   showTradeReceipt({ ...receipt, status: outcome.sent ? "pending" : "confirmed", onShown });
   if (!outcome.sent || !outcome.recheck) return;
   // Its runner is gone long before a slow buy settles, so the shell follows it.
   void followTrade(outcome.recheck, job.isCurrentViewer).then((now) => {
     if (now === "pending" || !job.isCurrentViewer()) return job.show("unknown");
     const settled = () => job.show(now, BUY_FAILED);
-    // By its digest: the tap's own id may by then belong to a newer buy of this coin.
-    const id = outcome.digest ? tradeToastId(outcome.digest) : receipt.id;
-    if (now === "confirmed") showTradeReceipt({ ...receipt, id, status: "confirmed", onShown: settled });
-    else showFailedTrade(id, outcome.digest, diagnosticMessage(BUY_FAILED, { code: "execution_failed" }), settled);
+    if (now === "confirmed") showTradeReceipt({ ...receipt, status: "confirmed", onShown: settled });
+    else showFailedTrade(job.toast, outcome.digest, diagnosticMessage(BUY_FAILED, { code: "execution_failed" }), settled);
   });
 }
 
@@ -163,30 +166,44 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   /** Taps made before the runner loaded. */
   const waiting = useRef<QuickBuyJob[]>([]);
   const next = useRef(0);
-  const active = useRef(new Set<string>());
+  /** Curve buys on their way: they run in `runner`, so they end with this page. */
+  const running = useRef(new Set<QuickBuyJob>());
+  useEffect(() => {
+    const jobs = running.current;
+    return () => {
+      for (const job of jobs) {
+        buying.delete(buyLock(job.walletAddress, job.buy));
+        job.show("unknown", LEFT);
+        if (job.isCurrentViewer()) quickBuyError(job.toast, LEFT, "quick_buy_left");
+        else dismissToast(job.toast);
+      }
+      jobs.clear();
+      setJobs([]);
+    };
+  }, []);
   const { buy: dispatch } = quickBuys;
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     const currentViewer = job.isCurrentViewer();
     // The lock against a second buy waits for no toast.
-    active.current.delete(lockKey(job.buy));
+    buying.delete(buyLock(job.walletAddress, job.buy));
+    running.current.delete(job);
     const free = () => {
-      // A newer buy of this coin keeps its button busy.
-      if (!active.current.has(lockKey(job.buy))) dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
+      dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
       showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
     };
     if (!currentViewer) {
-      dismissToast(buyToast(job.key));
+      dismissToast(job.toast);
       free();
       return;
     }
     if (outcome.kind === "fallback") {
-      quickBuyError(buyToast(job.key), UNAVAILABLE, "quick_buy_unavailable", free);
+      quickBuyError(job.toast, UNAVAILABLE, "quick_buy_unavailable", free);
       return;
     }
     if (outcome.kind === "review") {
       // Only a coin a tap cannot route on its own could pay: the trade sheet shows the route first.
-      showToast(outcome.message, { tone: "neutral", id: buyToast(job.key), onShown: free });
+      showToast(outcome.message, { tone: "neutral", id: job.toast, onShown: free });
       if (!run("openTrade", encodeTradeAction(outcome.action)) && job.href) router.push(job.href);
       return;
     }
@@ -254,12 +271,11 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   }, [viewer.signedIn, run]);
 
   const tap: QuickBuyTap = (buy, coin) => {
-    if (accountSwitchPending()) return;
-    const key = lockKey(buy);
     const walletAddress = coin.walletAddress ?? address;
-    const press = quickBuyPress({
+    const lock = buyLock(walletAddress ?? "", buy);
+    const press = accountSwitchPending() ? "wait" : quickBuyPress({
       signedIn: viewer.signedIn,
-      busy: quickBuys.read().busy.has(coin.key) || active.current.has(key),
+      busy: quickBuys.read().busy.has(coin.key) || buying.has(lock),
       enough: buy.pill.enough,
       routes: buy.pill.routes === true,
       join: buy.route === "join",
@@ -267,6 +283,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       wallet: Boolean(walletAddress),
       reconnected,
     });
+    if (press !== "buy" && coin.toast) dismissToast(coin.toast);
     switch (press) {
       case "signIn":
         openSignIn();
@@ -304,19 +321,20 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
         break;
     }
     if (!walletAddress) return;
-    active.current.add(key);
+    buying.add(lock);
     next.current += 1;
     const { pill } = buy;
     const job: QuickBuyJob = {
       id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer(), href: coin.href,
-      show: showTrade({ side: "buy", coin: key, symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}` }),
+      toast: coin.toast ?? showTradeStarted(buyReceipt(buy)),
+      show: showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}` }),
     };
     dispatch({ type: "start", key: coin.key });
-    showTradeStarted(buyReceipt(job));
     if (buy.route === "swap") {
       void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));
       return;
     }
+    running.current.add(job);
     setJobs((current) => [...current, job]);
     if (Runner) return;
     waiting.current.push(job);
@@ -324,7 +342,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     loading.current = true;
     loadRunner().then((module) => setRunner(() => module.QuickBuyRunner), () => {
       // Nothing was sent: every waiting tap stops.
-      for (const each of waiting.current) onSettled(each, { kind: "failed", message: NOT_SENT });
+      for (const each of waiting.current) if (running.current.has(each)) onSettled(each, { kind: "failed", message: NOT_SENT });
       setJobs([]);
     }).finally(() => {
       loading.current = false;

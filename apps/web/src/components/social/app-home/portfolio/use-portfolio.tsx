@@ -29,7 +29,7 @@ import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
 import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
-import { sellToast, UNAVAILABLE, usePortfolioSales } from "./use-portfolio-sales.tsx";
+import { UNAVAILABLE, usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -52,7 +52,7 @@ import type { RowBuy } from "../phone-home-model";
 import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
-import type { QuickBuyTap } from "../use-quick-buy";
+import { buyReceipt, type QuickBuyTap } from "../use-quick-buy";
 import { showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
@@ -246,15 +246,15 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
     const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
-    showTradeStarted({ id: sellToast(key), coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` });
+    const toast = showTradeStarted({ coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` });
     const stop = (why: string) => {
       const freeButton = endPress(scopedKey);
       const free = () => {
         freeButton();
         show("failed", why);
       };
-      if (isCurrentViewer()) return showToast(why, { tone: "neutral", id: sellToast(key), onShown: free });
-      dismissToast(sellToast(key));
+      if (isCurrentViewer()) return showToast(why, { tone: "neutral", id: toast, onShown: free });
+      dismissToast(toast);
       free();
     };
     // The button stands on the last finished read. The amount never does.
@@ -288,7 +288,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: quick.slippageBps,
-      from, readAt, show,
+      from, readAt, show, toast,
     };
     if (plan.route === "swap") {
       void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
@@ -301,19 +301,23 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = listed(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    const go = (buy: RowBuy | null, toast?: string) => {
+      if (buy) return tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, toast });
+      showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral", id: toast });
+    };
     if (!trading) return;
     const known = planNow(coin);
     if (known) return go(heldBuy(coin, known, quick, balances));
     if (quickBuys.read().busy.has(key)) return;
-    // How the coin trades is still being read: the button is busy from the press, and the tap takes over from there.
+    // How the coin trades is still being read: the press shows at once, and the tap takes over from there.
     quickBuys.buy({ type: "start", key });
+    const likely = heldBuy(coin, { route: "swap" }, quick, balances);
+    const toast = likely?.pill.enough ? showTradeStarted(buyReceipt(likely)) : undefined;
     const isCurrentViewer = captureViewer();
     void resolve(coin).then((plan) => {
       quickBuys.buy({ type: "failure", key });
-      if (!isCurrentViewer()) return;
-      const buy = heldBuy(coin, plan, quick, balances);
-      go(buy);
+      if (isCurrentViewer()) return go(heldBuy(coin, plan, quick, balances), toast);
+      if (toast) dismissToast(toast);
     });
   };
 
