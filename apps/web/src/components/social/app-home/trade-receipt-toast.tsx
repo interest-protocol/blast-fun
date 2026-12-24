@@ -1,5 +1,6 @@
 "use client";
 
+import { TRADE_VERBS } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
@@ -11,15 +12,13 @@ type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
-const VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
-
-/** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Sold 1,200 MOON`. */
-export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount }: Readonly<{ paid?: string; amount?: string }> = {}) {
-  const verb = VERBS[side][status];
+/** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
+export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
+  const verb = TRADE_VERBS[side][status];
   const what = amount
     ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;
-  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {what}{paid && <> for {paid}</>}</> };
+  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <> for {paid}</>}</> };
 }
 
 type Receipt = Readonly<{
@@ -33,22 +32,57 @@ type Receipt = Readonly<{
   paid?: string;
   /** How much of the coin a sale sold. */
   amount?: string;
+  /** The part of the holding a sale sells, such as `25%`, before its amount is known. */
+  share?: string;
+  /** The receipt is on the page: the button that was busy for this trade may let go. */
+  onShown?: () => void;
 }>;
 
+let presses = 0;
+/** The last press on each coin and side: its toast, and whether its viewer is still here. */
+const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => boolean }>>();
+
+/**
+ * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
+ * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
+ * the end of an older trade never touches a newer one; a new press clears what the last one left.
+ */
+export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">, isCurrentViewer: () => boolean): string {
+  const key = `${side}:${coin.coinType}`;
+  const last = lastPress.get(key);
+  if (last) dismissToast(last.id);
+  presses += 1;
+  const id = `trade-press:${presses}`;
+  lastPress.set(key, { id, isCurrentViewer });
+  const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
+  showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
+  return id;
+}
+
+/** After a sign-out or a change of account: closes the toasts of the presses the last viewer made. */
+export function dismissLeftTrades(): void {
+  for (const [key, press] of lastPress) {
+    if (press.isCurrentViewer()) continue;
+    dismissToast(press.id);
+    lastPress.delete(key);
+  }
+}
+
 /** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */
-export function showTradeReceipt({ id, coin, side, status, digest, paid, amount }: Receipt) {
+export function showTradeReceipt({ id, coin, side, status, digest, paid, amount, onShown }: Receipt) {
   // This receipt is the trader's own proof of the trade, so the live tape leaves it to the receipt even
   // if the feed reports the fill without naming a wallet (`own-trades.ts`).
   const receiptId = digest ? tradeToastId(digest) : id;
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side } });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */
-export function showFailedTrade(id: string, digest: string | null, message: string) {
+export function showFailedTrade(id: string, digest: string | null, message: string, onShown?: () => void) {
   const receiptId = digest ? tradeToastId(digest) : id;
   dropOwnTrade(receiptId);
-  showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" } });
+  if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
+  showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" }, onShown });
 }

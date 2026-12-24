@@ -8,8 +8,14 @@ import { createStore } from "zustand/vanilla";
 
 /** `unknown`: nobody could say how it ended. */
 export type TradeEnd = "confirmed" | "failed" | "unknown";
-/** Says how the shown trade ended, and for a failure why. Only the first word counts. */
-export type TradeShow = (end: TradeEnd, why?: string) => void;
+/**
+ * Says how the shown trade ended, and for a failure why. `money` is what a sale brought in, or what a buy paid when that
+ * was not its `amount`. Only the first word counts, but the money may still come after it.
+ */
+export type TradeShow = (end: TradeEnd, why?: string, money?: string) => void;
+
+/** What a trade is called on its way and done, wherever it is said. */
+export const TRADE_VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
 
 export type ShownTrade = Readonly<{
   side: "buy" | "sell";
@@ -25,8 +31,8 @@ export type ShownTrade = Readonly<{
   iconUrl?: string | null;
 }>;
 
-/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so. */
-export type OwnTrade = ShownTrade & Readonly<{ id: number; end: TradeEnd | null; why?: string; late: boolean }>;
+/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so; `at` counts up with every news of any trade. */
+export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; late: boolean }>;
 
 /** A trade slower than this says "Still buying". */
 export const LATE_MS = 5_000;
@@ -59,24 +65,24 @@ export function useOwnTrades(wallet: string): readonly OwnTrade[] {
   return [...trades.values()].filter((trade) => trade.wallet === wallet);
 }
 
-/** The wallet has been read again by then. */
-export const READ_AGAIN_MS = 60_000;
-
-/** What a trade just did to a coin: bought is held, sold to the last one is not. The wallet as it was read may not know yet. */
-const justTraded = createStore<ReadonlyMap<string, Readonly<{ id: number; held: boolean }>>>()(() => new Map());
-
-/** Whether the wallet holds the coin by its last confirmed trade, null when no trade of the last moments says so. */
-export function useJustTraded(wallet: string, coin: string): boolean | null {
-  return useStore(justTraded, (coins) => coins.get(keyOf(wallet, coin))?.held ?? null);
+/** The trade of these with the newest news, whichever began first. */
+export function latestNews(trades: readonly OwnTrade[]): OwnTrade | undefined {
+  return trades.reduce<OwnTrade | undefined>((latest, trade) => latest && latest.at > trade.at ? latest : trade, undefined);
 }
 
-function rememberTraded({ side, amount }: ShownTrade, key: string, id: number): void {
-  if (side === "sell" && amount !== "100%") return;
-  justTraded.setState(new Map(justTraded.getState()).set(key, { id, held: side === "buy" }), true);
-  setTimeout(() => {
-    const coins = new Map(justTraded.getState());
-    if (coins.get(key)?.id === id && coins.delete(key)) justTraded.setState(coins, true);
-  }, READ_AGAIN_MS);
+/** When each coin was last bought here, until it is sold here: the wallet as it was read may not show it yet. */
+const bought = createStore<ReadonlyMap<string, number>>()(() => new Map());
+
+/** When the last buy of the coin here was confirmed, 0 for none since its last sale. */
+export function useBoughtAt(wallet: string, coin: string): number {
+  return useStore(bought, (coins) => coins.get(keyOf(wallet, coin)) ?? 0);
+}
+
+function rememberTraded({ side, wallet, coin }: ShownTrade): void {
+  const coins = new Map(bought.getState());
+  if (side === "buy") coins.set(keyOf(wallet, coin), Date.now());
+  else coins.delete(keyOf(wallet, coin));
+  bought.setState(coins, true);
 }
 
 /** Takes a trade off its coin, unless a newer one stands there. */
@@ -89,6 +95,7 @@ export function forgetTrade({ wallet, coin, id }: OwnTrade): void {
 }
 
 let last = 0;
+let news = 0;
 
 /** Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. */
 export function showTrade(shown: ShownTrade): TradeShow {
@@ -104,19 +111,19 @@ export function showTrade(shown: ShownTrade): TradeShow {
   };
   const trades = new Map(ownTrades.getState());
   trades.delete(key);
-  ownTrades.setState(trades.set(key, { ...shown, id, end: null, late: false }), true);
+  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false }), true);
 
   let over = false;
-  const end: TradeShow = (how, why) => {
-    if (over) return;
+  const end: TradeShow = (how, why, money) => {
+    if (over) return money ? change({ money }) : undefined;
     over = true;
     for (const timer of timers) clearTimeout(timer);
     if (how === "confirmed") {
-      rememberTraded(shown, key, id);
-      change({ end: how, late: false });
-    } else change(why ? { end: how, why, late: false } : null);
+      rememberTraded(shown);
+      change({ end: how, money, late: false, at: ++news });
+    } else change(why ? { end: how, why, late: false, at: ++news } : null);
     setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
   };
-  const timers = [setTimeout(() => change({ late: true }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
+  const timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
   return end;
 }

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
-import { useOwnTrades, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { latestNews, useOwnTrades, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import dock from "#web/components/blast-ui/HomeDock.module.css";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoltIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from "../../../Icons.tsx";
@@ -55,7 +55,7 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
   const held = view && { side: view.side, step: view.step, ...tradeWords(view) };
-  const done = trades.findLast(({ end }) => end === "confirmed");
+  const done = latestNews(trades.filter(({ end }) => end === "confirmed"));
   return <>
     <div aria-hidden="true" className={styles.frame} data-side={held?.side} data-step={held?.step}>
       <i className={styles.edge} />
@@ -80,7 +80,7 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
         <Trades trades={trades} />
         <KitButton aria-keyshortcuts="Escape" className={styles.exit} hotkey="Esc" onClick={onExit} size="sm">Exit</KitButton>
       </span>
-      <Said news={pressed} trade={trades.at(-1)} />
+      <Said news={pressed} trade={latestNews(trades)} />
     </div>
   </>;
 }
@@ -142,8 +142,8 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
 
 /** The coin a buy pays with, and a sale pays out in. Both balances are there: a press on the other one changes it. */
 function PaySwitch({ pay, balances, done, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay"> & Readonly<{ done: OwnTrade | undefined }>) {
-  const words = done && ownTradeView(done);
-  const moved = words && !("note" in words) ? tradeWords(words).pay : undefined;
+  // A buy paid it, a sale brought it in.
+  const moved = done?.side === "sell" ? done.into : done && tradeWords({ text: done.money ?? done.amount }).pay;
   return <Seg aria-label="Buy with, sell to" className={styles.pays} fit onValueChange={onPay} size="sm" value={pay}
     items={PAY_COINS.map((coin) => ({
       value: coin,

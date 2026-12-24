@@ -31,6 +31,7 @@ const sale: SellJob = {
   from: "300000000000",
   slippageBps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
   show: () => undefined,
+  toast: "press",
 };
 
 function kitWith(quote: TradeKit["quote"], send: TradeKit["send"]): TradeKit {
@@ -47,9 +48,9 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
     assert.equal(input.coins.out.symbol, "USDC");
     assert.equal(input.coins.out.decimals, 6);
     assert.equal(input.trackPending, true);
-    return { status: "traded", title: "Sold KSTL", digest: "fixture" };
+    return { status: "traded", title: "Sold KSTL", digest: "fixture", filled: "1204999" };
   });
-  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture" });
+  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
 });
 
 test("a valid but mismatched quote and a switched wallet are stopped before send", async () => {

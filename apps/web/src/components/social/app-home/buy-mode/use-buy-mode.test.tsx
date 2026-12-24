@@ -30,7 +30,7 @@ function List({ coins, wallet, held, side }: Readonly<{ coins: readonly string[]
   const { rows, inactive, controls } = useRankHold(coins, (key) => key, "list");
   return <ol {...controls}>{rows.map((key) => <li data-list-row={key} inert={inactive.has(key)} key={key}>
     <button data-copy={key} type="button">Copy</button>
-    <BuyModeFace coin={{ key, coinType: key, symbol: key.toUpperCase(), held, href: `/coin/${key}`, wallet, terms: "", setting: "", buy: side, sell: { ...side, steps: ["Sell 25%"], blocked: "You hold no CAT" } }} />
+    <BuyModeFace coin={{ key, coinType: key, symbol: key.toUpperCase(), held, readAt: 1, href: `/coin/${key}`, wallet, terms: "", setting: "", buy: side, sell: { ...side, steps: ["Sell 25%"], blocked: "You hold no CAT" } }} />
   </li>)}</ol>;
 }
 

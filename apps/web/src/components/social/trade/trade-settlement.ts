@@ -45,13 +45,14 @@ export async function followTrade(check: () => Promise<TradeSettlement>, wanted:
 }
 
 /** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
-type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true }>;
+type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true; received?: string; paid?: string }>;
 
 /** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
-export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure }: TapOutcome, currentViewer: boolean, unavailable: string): void {
+export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
   if (!currentViewer) show("unknown");
   else if (unsure) show("unknown", message);
   else if (kind !== "ok") show("failed", message ?? unavailable);
-  else if (!sent) show("confirmed");
+  // A curve in another coin was paid through it, "12.4 USDC → 5 SUI": the wallet paid the first.
+  else if (!sent) show("confirmed", undefined, received ?? paid?.split(" → ")[0]);
   else if (!recheck) show("unknown");
 }

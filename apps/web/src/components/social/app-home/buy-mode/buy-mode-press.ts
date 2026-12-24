@@ -317,7 +317,8 @@ export class BuyModePress {
       this.#note(face, blocked);
       return true;
     }
-    if (!away && this.#madeAt(event) >= readyAt) return false;
+    // A click made before the amount in the bar was there was meant for the one before it.
+    if (!away && this.#madeAt(event) >= Math.max(readyAt, face.setAt())) return false;
     // Gone as soon as the next press counts.
     this.#show(face, { note: CLICK_AGAIN }, { ms: Math.max(readyAt - now(), SCROLL_MS), dismiss: false });
     return true;

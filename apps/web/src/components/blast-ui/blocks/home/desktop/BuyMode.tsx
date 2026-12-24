@@ -3,13 +3,13 @@
 import clsx from "clsx";
 import { use, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { ownTradeOf, ownTrades, useJustTraded, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { ownTradeOf, ownTrades, useBoughtAt, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { BUY_MODE_COIN, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
+import { boughtCoin, BUY_MODE_COIN, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -45,23 +45,27 @@ function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
   return { is: end ? "done" : "wait", side };
 }
 
-function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
+function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
   const element = useRef<HTMLSpanElement>(null);
   const [says, setSays] = useState<BuyModeView>(null);
-  const trade = useOwnTrade(coin.wallet, coin.coinType);
-  // The wallet as it was read does not know a trade of a moment ago.
-  const traded = useJustTraded(coin.wallet, coin.coinType);
-  const held = coin.held === null ? null : traded ?? coin.held;
+  const { wallet, coinType, setting } = read;
+  const trade = useOwnTrade(wallet, coinType);
+  const coin = boughtCoin(read, useBoughtAt(wallet, coinType));
+  const { held } = coin;
   const latest = useRef(coin);
+  const setAt = useRef(0);
   const look = lookOf(says, trade);
   useLayoutEffect(() => {
-    latest.current = { ...coin, held };
-  }, [coin, held]);
+    latest.current = coin;
+  });
+  useLayoutEffect(() => {
+    setAt.current = performance.now();
+  }, [setting]);
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
     if (!root) return;
     const now = () => pressedCoin(latest.current, ownTradeOf(ownTrades.getState(), latest.current.wallet, latest.current.coinType));
-    const remove = register(root, { coin: now, box: () => standsAt(root), show: setSays });
+    const remove = register(root, { coin: now, box: () => standsAt(root), setAt: () => setAt.current, show: setSays });
     return () => {
       remove();
       for (const name of [BUY_MODE_COIN, "data-held", "data-own-trade"]) root.removeAttribute(name);

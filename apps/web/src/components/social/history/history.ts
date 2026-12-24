@@ -3,6 +3,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
+import { exactNumber, exactText } from "@blast/core/web/exact-amount.ts";
 import { ago, signPct } from "@blast/core/web/format.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
 
@@ -35,6 +36,12 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
   // Quiet pools keep their last trade. Show its age even when the page itself just refreshed.
   const quiet = now - row.price_as_of_ms > PORTFOLIO_PRICE_MAX_AGE_MS ? ago(row.price_as_of_ms, now) : null;
   return { price: row.price_usd, cap, icon: row.icon_url, quiet };
+}
+
+/** A pool's price can run past a hundred digits, more than a saved visit takes. Keeps the 17 a number holds, written out, so a tiny price stays itself. */
+export function visitPrice(price: string): string | null {
+  const kept = exactNumber(Number(price));
+  return kept && exactText(kept);
 }
 
 const compactChange = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" });

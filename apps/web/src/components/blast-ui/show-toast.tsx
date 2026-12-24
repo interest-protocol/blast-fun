@@ -23,6 +23,21 @@ function toastClass({ tone, sub, href, action, transaction }: ToastOptions): str
   return sub || href || action || transaction ? styles.rich : undefined;
 }
 
+/** A toast that is never drawn still answers `onShown`, so no control waits on it for good. */
+const SHOWN_AT_LATEST_MS = 1_000;
+
+function reportOnce(onShown: () => void): () => void {
+  let reported = false;
+  const report = () => {
+    if (reported) return;
+    reported = true;
+    clearTimeout(latest);
+    onShown();
+  };
+  const latest = setTimeout(report, SHOWN_AT_LATEST_MS);
+  return report;
+}
+
 /** The viewer's own trade sounds with the toast that says how it ended, once for each transaction. */
 function soundResult({ tone, transaction }: ToastOptions): void {
   if (transaction?.status !== "confirmed" || tone === "neutral") return;
@@ -36,7 +51,11 @@ function soundResult({ tone, transaction }: ToastOptions): void {
  * swipe to dismiss; the dismiss button and the timer still close it.
  */
 export const showToast: ShowToast = (title, given = {}) => {
-  const options = given.transaction ? { ...given, href: given.href ?? currentTransactionUrl(given.transaction.digest) } : given;
+  const options = {
+    ...given,
+    href: given.href ?? currentTransactionUrl(given.transaction?.digest),
+    onShown: given.onShown && reportOnce(given.onShown),
+  };
   const returnFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   sonner.custom((id) => <ToastBody id={id} options={options} returnFocus={returnFocus} title={title} />, {
     className: toastClass(options),
