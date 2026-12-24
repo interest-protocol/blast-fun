@@ -41,7 +41,9 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
   const byKey = new Map(page?.coins.map(coin => [homeCoinKey(coin), coin]));
   const listed = rankedWithoutSlurs(snapshot.rows);
   const rows = filtered ? listed.filter(row => byKey.get(row.key)?.coin_type === row.coin_type) : listed;
-  const total = filtered && page ? page.total : snapshot.total - (snapshot.rows.length - listed.length);
+  // What the server can send, and what is left of it to show.
+  const available = filtered && page ? page.total : snapshot.total;
+  const total = filtered ? available : available - (snapshot.rows.length - listed.length);
   const coins: readonly HomeListCoin[] = rows.map(metrics => {
     const coin = byKey.get(metrics.key);
     if (coin && coin.coin_type === metrics.coin_type && coin.lifecycle === metrics.lifecycle && coin.venue === metrics.venue) return { ...coin, metrics };
@@ -54,7 +56,7 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
   return {
     coins: filtered && page ? filteredOrder(page, coins, mode === "daily") : coins,
     clockMs: snapshot.clock_ms, dexClockMs: snapshot.dex_clock_ms, marketCheckpoint: snapshot.market_checkpoint,
-    total, pages: filtered && page ? page.pages : Math.max(1, Math.ceil(total / 10)),
+    available, total, pages: filtered && page ? page.pages : Math.max(1, Math.ceil(total / 10)),
   };
 }
 

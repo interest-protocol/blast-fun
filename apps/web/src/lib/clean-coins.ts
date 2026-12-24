@@ -25,15 +25,14 @@ export function rankedWithoutSlurs<Row extends Named & Readonly<{ promoted_until
   return [clean[earned]!, ...clean.filter((_, index) => index !== earned)];
 }
 
-/** A Trending page as Home lists it: no test coins, no slurs. `total` drops by the coins removed from this page. */
-export function listedCoins(page: HomeCoinsPage): HomeCoinsPage {
+/** A Trending page as Home lists it: no test coins, no slurs. `total` still counts what the server can send, so "Show more" reaches the last coin. */
+export function cleanTrending(page: HomeCoinsPage): HomeCoinsPage {
   const listed = withoutTestCoins(page);
-  const coins = rankedWithoutSlurs(listed.coins);
-  return coins === listed.coins ? listed : { ...listed, coins, total: Math.max(0, listed.total - (listed.coins.length - coins.length)) };
+  return { ...listed, coins: rankedWithoutSlurs(listed.coins) };
 }
 
 /** Launches' columns and paid coins as Home lists them. */
-export function listedLaunches(home: AppHome): AppHome {
+export function cleanLaunches(home: AppHome): AppHome {
   const { new: fresh, graduating, graduated } = home.columns;
   return {
     ...home,

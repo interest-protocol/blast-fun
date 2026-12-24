@@ -33,10 +33,10 @@ test("the highlight hides a sexual word split by a separator, and keeps real wor
 
 test("the form refuses a slur in a name or ticker and lists leave the same coin out, and a word that only holds the letters stays", () => {
   const refused = (name: string, symbol: string) => coinTextIssues({ name, symbol, tagline: "" }).length > 0;
-  const slurs = [["Mysten Fags", "COIN"], ["Coin", "F4GS"], ["F.a.g", "COIN"], ["Faggots", "COIN"], ["Chink", "COIN"], ["Tranny", "COIN"],
+  const slurs = [["Mysten Fags", "COIN"], ["Coin", "F4GS"], ["F.a.g", "COIN"], ["Faggots", "COIN"], ["Chink", "COIN"], ["Tranny", "COIN"], ["Trannies", "COIN"],
     ["Niggaonsui", "COIN"], ["Chicken", "NIGGGGA"]] as const;
   for (const [name, symbol] of slurs) assert.deepEqual([hasSlur({ name, symbol }), refused(name, symbol)], [true, true], `${name} ${symbol}`);
-  const clean = [["Fagus Tree", "COIN"], ["Chinkapin", "COIN"], ["Snigger", "COIN"], ["Enig-Gate", "COIN"], ["Spice", "SPICY"], ["Fa Ga", "AAAA"]] as const;
+  const clean = [["Fagus Tree", "COIN"], ["Chinkapin", "COIN"], ["Snigger", "COIN"], ["Enig-Gate", "COIN"], ["Spice", "SPICY"], ["Spices", "COIN"], ["Fa Ga", "AAAA"]] as const;
   for (const [name, symbol] of clean) assert.deepEqual([hasSlur({ name, symbol }), refused(name, symbol)], [false, false], `${name} ${symbol}`);
   assert.equal(hasSlur({ name: null, symbol: null }), false);
 });

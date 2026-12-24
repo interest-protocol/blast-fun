@@ -138,7 +138,7 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   // Its rank and disclosure must still refer to the same unfiltered order.
   const sourceRanks = useMemo(() => rankSort === "trending"
     ? new Map(entries.map((coin, i) => [homeCoinKey(coin), i + 1] as const)) : undefined, [entries, rankSort]);
-  const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
+  const more = rank && data ? limit < HOME_PAGE_MAX && rank.available > limit : page.more;
   return { ...page, loading: page.loading && shownRank === null, more: live && more,
     rows, entries, compact, shownRank, promoted, sourceRanks, promotionClock, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
 }

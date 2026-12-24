@@ -135,7 +135,8 @@ function hasBlockedWord(text: string, checkFragments: boolean): boolean {
   return words.some((word) => {
     // A letter typed many times is still that letter ("NIGGGGA").
     const plain = word.replace(/(.)\1{2,}/gu, "$1$1");
-    return BLOCKED_COIN_TERMS.has(plain.replace(/s$/u, ""))
+    // Not `pluralForms`: it would read "Spices" as a slur with "es" on it.
+    return BLOCKED_COIN_TERMS.has(plain.replace(/s$/u, "")) || BLOCKED_COIN_TERMS.has(plain.replace(/ies$/u, "y"))
       || (checkFragments && BLOCKED_COIN_FRAGMENTS.some((fragment) => plain.includes(fragment)));
   });
 }
