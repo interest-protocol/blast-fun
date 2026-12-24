@@ -33,29 +33,33 @@ type TradedAsset = Readonly<{ symbol: string; decimals: number; coinType?: strin
  * asks for the other side shows once the wallet has answered.
  */
 export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void) {
-  const coinType = asset?.coinType ?? known?.coinType ?? null;
-  const figures = useTicketMarket(coinType);
   const [mode, setMode] = useState<TicketMode>(() => takeTradeModeRequest()?.mode ?? "market");
-  const [held, setHeld] = useState<Readonly<{ market: OrderMarket; side: OrderSide }> | null>(null);
-  const placed = held !== null;
+  const orders = useHeldOrder(asset, asset?.coinType ?? known?.coinType ?? null, direction);
+  const { market, locked: placed } = orders;
   useEffect(() => onTradeModeRequest((request) => {
     takeTradeModeRequest();
     if (placed) return;
     setMode(request.mode);
     setDirection(request.side);
   }), [placed, setDirection]);
+  const tabs = market && <OrderModeTabs mode={mode} locked={placed} onMode={setMode} />;
+  return { ...orders, mode: market ? mode : "market", tabs } as const;
+}
+
+/** An order's market and side: the live ones, or, from the press until the wallet has answered, the ones it was pressed at. */
+export function useHeldOrder(asset: TradedAsset | null, coinType: string | null, direction: OrderSide) {
+  const figures = useTicketMarket(coinType);
+  const [held, setHeld] = useState<Readonly<{ market: OrderMarket; side: OrderSide }> | null>(null);
   const signers = usePublishedSigner(asset !== null);
   // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
   const live: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
     ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd, late: figures.late }
     : null;
-  const market = held?.market ?? live;
   const side = held?.side ?? direction;
   // A coin whose live price is gone takes the ticket away once the wallet has answered.
   const watched = useWatched(side === direction && live !== null);
   const hold = (next: OrderMarket | null) => setHeld(next && { market: next, side });
-  const tabs = market && <OrderModeTabs mode={mode} locked={placed} onMode={setMode} />;
-  return { mode: market ? mode : "market", market, side, tabs, locked: placed, placing: { hold, watched } } as const;
+  return { market: held?.market ?? live, side, locked: held !== null, placing: { hold, watched } } as const;
 }
 
 /** Whether the ticket is still in front of the trader when the wallet answers: mounted, its sheet open, on the side they want. */
