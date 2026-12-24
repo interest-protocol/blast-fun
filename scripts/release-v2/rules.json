@@ -146,11 +146,11 @@
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": {
       "main": null,
-      "dev": "1b16482342dcf0958747789ac918b1821c756d0b"
+      "dev": "972d9a80e507bc88355202021f04b259a5ff8198"
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
       "main": null,
-      "dev": "b1a498899405905c04596c4546ee12ffd615e710"
+      "dev": "ec355c7d889fd0ea27e6f507226e94cf7fa3e0d2"
     },
     "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
       "main": null,
@@ -378,7 +378,7 @@
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
-      "dev": "b47c4d7c6ca4ca4cdb726c375f9a93e93f76ccaf"
+      "dev": "75edddd30cef2c8d52ca88fa439dcc82947447cd"
     },
     "apps/web/src/components/social/settings/WalletUnlinkHost.tsx": {
       "main": null,
@@ -390,7 +390,7 @@
     },
     "apps/web/src/components/social/settings/settings-model.ts": {
       "main": "76a42f6f8855129533d1959c5c47bcc5837192db",
-      "dev": "7ce55ecccc09efe9b947256c3b61f1c2e2ea85f2"
+      "dev": "09478e3e86b38264f818a470afb145a461840740"
     },
     "apps/web/src/components/telegram/offline-auto.ts": {
       "main": null,
