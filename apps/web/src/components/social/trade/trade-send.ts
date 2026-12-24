@@ -20,7 +20,7 @@ import { tradeBalanceMessage } from "./trade-balance";
 import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
-import { inTurn } from "./trade-turns.ts";
+import { inTurn, NotSent, PRICE_MOVED } from "./trade-turns.ts";
 
 /**
  * The trade kit's `send` (R3-55 over R3-31), apart from React so it is a
@@ -31,7 +31,7 @@ import { inTurn } from "./trade-turns.ts";
  * screen**: its `quote_id`, its `amount_in` (for a sell, the token amount, not
  * the dollars typed) and its `min_out`, so the fill is held to what the
  * person saw. A trade is built only once the wallet's earlier trades on the
- * same coin are over (`inTurn`). A fill toasts what filled, and the toast
+ * same coin are over (`inTurn`), and never at less than it was pressed for. A fill toasts what filled, and the toast
  * sounds. A refusal other than a cancelled signature plays `error`. Either way
  * the balances are read again.
  */
@@ -93,13 +93,20 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const spends = input.acceptFee ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
-  return inTurn(signer.address, spends, async () => sendInTurn(deps, { ...input, quote: await currentQuote(input) }, signer, refuse));
+  try {
+    return await inTurn(signer.address, spends, async () => sendInTurn(deps, { ...input, quote: await currentQuote(input) }, signer, refuse), input.onTurn);
+  } catch (error) {
+    if (error instanceof NotSent) return refuse("not_sent", error.message);
+    throw error;
+  }
 }
 
-/** The quote to send: a one-tap trade's is asked again when it ran out while the trade waited. */
-async function currentQuote({ quote, requote }: TradeSendInput): Promise<SocialTradeQuote> {
-  if (!requote || isOffered(quote, Date.now() + REQUOTE_MARGIN_MS)) return quote;
-  return await requote() ?? quote;
+/** The quote to send: a one-tap trade's is asked again when it ran out while the trade waited, and never counts for less than the first. */
+async function currentQuote({ quote, requote, canSubmit }: TradeSendInput): Promise<SocialTradeQuote> {
+  if (!requote || canSubmit?.() === false || isOffered(quote, Date.now() + REQUOTE_MARGIN_MS)) return quote;
+  const now = await requote() ?? quote;
+  if (BigInt(now.min_out ?? 0) < BigInt(quote.min_out ?? 0)) throw new NotSent(PRICE_MOVED);
+  return now;
 }
 
 async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, signer: SponsoredSigner, refuse: Refuse): Promise<TradeSendResult> {

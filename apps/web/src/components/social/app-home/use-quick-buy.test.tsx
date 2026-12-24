@@ -69,6 +69,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   press();
   taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => quotes === 1, "one buy");
+  await waitFor(() => words().includes("Already buying NOVA. One press is enough."), "a second press says why it buys nothing");
 
   // What is on the page at the moment the button lets go.
   let atRelease: string | undefined;

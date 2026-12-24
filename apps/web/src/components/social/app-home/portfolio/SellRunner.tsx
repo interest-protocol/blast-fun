@@ -87,7 +87,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive} onTurn={job.show}>
           <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>

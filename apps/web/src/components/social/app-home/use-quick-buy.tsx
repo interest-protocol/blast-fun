@@ -29,7 +29,7 @@ import type { TradeKit } from "../trade/trade-kit";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
-import { buyReceipt, dismissLeftTrades, notTraded, showTradeStarted } from "./trade-receipt-toast.tsx";
+import { alreadyTrading, buyReceipt, dismissLeftTrades, notTraded, showTradeStarted } from "./trade-receipt-toast.tsx";
 
 /** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
 const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
@@ -98,9 +98,9 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
     if ("failed" in wallet) return { kind: "failed", message: wallet.failed };
     const plan = await quickBaseRoute(kit, buy, wallet, (coin, atoms) => reviewAction(buy, coin, atoms));
     if (plan.kind === "failed" || plan.kind === "review") return plan;
-    if (plan.kind === "direct") return await quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress);
+    if (plan.kind === "direct") return await quickBuySwap(kit, job);
     const { coin, atoms } = plan;
-    const outcome = await quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms });
+    const outcome = await quickBuySwap(kit, job, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms });
     return outcome.kind === "ok" ? { ...outcome, paid: amountWithSymbol(atoms, coin.decimals, coin.symbol) } : outcome;
   } catch {
     return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again.", unsure: true };
@@ -109,7 +109,7 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
- * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
+ * buys nothing and says so; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
  * (the press explains and sends nothing). Otherwise the button goes busy in place, the coin itself or one toast says
  * what is being bought, and the shared trade path buys. The outcome is told in the same place, by a toast where the
  * coin cannot, and only then is the button free: from the press to the outcome there is always a sign.
@@ -250,9 +250,10 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const tap: QuickBuyTap = (buy, coin) => {
     const walletAddress = coin.walletAddress ?? address;
     const lock = buyLock(walletAddress ?? "", buy);
+    const busy = quickBuys.read().busy.has(coin.key) || buying.has(lock);
     const press = accountSwitchPending() ? "wait" : quickBuyPress({
       signedIn: viewer.signedIn,
-      busy: quickBuys.read().busy.has(coin.key) || buying.has(lock),
+      busy,
       enough: buy.pill.enough,
       routes: buy.pill.routes === true,
       join: buy.route === "join",
@@ -265,6 +266,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
         openSignIn();
         return;
       case "wait":
+        if (busy) alreadyTrading("buy", coin.symbol);
         return;
       case "short":
         shortPillError(buy);
@@ -312,7 +314,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const submit = (job: QuickBuyJob) => {
     const { buy } = job;
     if (buy.route === "swap") {
-      void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));
+      void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, job)).then((outcome) => onSettled(job, outcome));
       return;
     }
     // The page that would run it is gone: nothing was sent.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 
-import { inTurn, LONGEST_WAIT_MS } from "./trade-turns.ts";
+import { inTurn, NotSent } from "./trade-turns.ts";
 
 const SUI = "0x2::sui::SUI";
 const USDC = "0xdba::usdc::USDC";
@@ -76,7 +76,7 @@ test("a trade that cannot say what it spends goes alone", async () => {
   assert.deepEqual(begun, ["first", "unsaid", "last"]);
 });
 
-test("a wallet window left open holds the next trade for a while, not for good", async (t) => {
+test("two trades behind a wallet window left open end together after 45 seconds, never begun", async (t) => {
   const waits: Readonly<{ ms: number; limit: AbortController }>[] = [];
   t.mock.method(AbortSignal, "timeout", (ms: number) => {
     const limit = new AbortController();
@@ -84,19 +84,38 @@ test("a wallet window left open holds the next trade for a while, not for good",
     return limit.signal;
   });
   const { begun, trade } = trades();
-  const [open, next] = [trade("left open"), trade("next")];
-  const left = inTurn("0xe1", [SUI], open.run);
-  const result = inTurn("0xe1", [SUI], next.run);
+  const open = trade("left open");
+  const left = inTurn("0xe1", [SUI, USDC], open.run);
+  const waiting = [inTurn("0xe1", [SUI], trade("second").run), inTurn("0xe1", [USDC, SUI], trade("third").run)];
+  const ends = Promise.allSettled(waiting);
   await settle();
-  assert.deepEqual(begun, ["left open"]);
-  assert.ok(waits.every(({ ms }) => ms === LONGEST_WAIT_MS));
+  assert.deepEqual(waits.map(({ ms }) => ms), [45_000, 45_000, 45_000], "one limit for the whole wait of a trade, however many coins it spends");
   for (const { limit } of waits) limit.abort(new DOMException("Too long", "TimeoutError"));
-  await settle();
-  assert.deepEqual(begun, ["left open", "next"], "each began once: the end of the wait does not touch the one that is running");
-  next.over.resolve("next landed");
-  assert.equal(await result, "next landed");
+  for (const end of await ends) {
+    assert.ok(end.status === "rejected" && end.reason instanceof NotSent);
+    assert.equal(end.reason.message, "Another trade is still open in your wallet. Nothing was sent.");
+  }
+  assert.deepEqual(begun, ["left open"]);
   open.over.resolve("signed late");
-  assert.equal(await left, "signed late");
+  assert.equal(await left, "signed late", "the end of the wait does not touch the one that is running");
+  assert.equal(await inTurn("0xe1", [SUI], async () => "next press"), "next press", "and those that gave up hold no place");
+});
+
+test("a trade says that it waits, and that its turn has come; one that is alone says nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { trade } = trades();
+  const [first, second] = [trade("first"), trade("second")];
+  const said: string[] = [];
+  const results = [inTurn("0xf2", [SUI], first.run, (now) => said.push(`first ${now}`)), inTurn("0xf2", [SUI], second.run, (now) => said.push(`second ${now}`))];
+  await settle();
+  assert.deepEqual(said, [], "a moment's wait is not worth a word");
+  t.mock.timers.tick(100);
+  assert.deepEqual(said, ["second waiting"]);
+  first.over.resolve("");
+  await settle();
+  assert.deepEqual(said, ["second waiting", "second going"]);
+  second.over.resolve("");
+  await Promise.all(results);
 });
 
 test("a browser without locks trades as before", async (t) => {

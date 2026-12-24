@@ -48,9 +48,13 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
     assert.equal(input.coins.out.symbol, "USDC");
     assert.equal(input.coins.out.decimals, 6);
     assert.equal(input.trackPending, true);
+    input.onTurn?.("waiting");
     return { status: "traded", title: "Sold KSTL", digest: "fixture", filled: "1204999" };
   });
-  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
+  const said: string[] = [];
+  const outcome = await quickSellSwap(kit, { ...sale, show: (now) => said.push(now) });
+  assert.deepEqual(said, ["waiting"], "the coin hears that its sale waits");
+  assert.deepEqual(outcome, { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
 });
 
 test("a one-tap sale can be priced again for the same amount, and never takes a price for another trade", async () => {
@@ -67,6 +71,28 @@ test("a one-tap sale can be priced again for the same amount, and never takes a 
   });
   await quickSellSwap(kit, sale);
   assert.deepEqual(again, ["price-2", null]);
+});
+
+test("a sale priced again keeps the minimum of its press with what is left of its slippage, or says the lower price", async () => {
+  for (const [expected, slippages, minimum] of [
+    ["1000000", [100, 100], "990000"],
+    ["995000", [100, 100, 50], "990025"],
+    ["990000", [100, 100], "980100"],
+  ] as const) {
+    const asked: number[] = [];
+    const kit = kitWith(async (request) => {
+      asked.push(request.slippage_bps!);
+      const amount_out = asked.length === 1 ? "1000000" : expected;
+      const quote = fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() });
+      return { status: "ok", quote: { ...quote, amount_out, min_out: minimumOut(BigInt(amount_out), BigInt(request.slippage_bps!)).toString() } };
+    }, async ({ quote, requote }) => {
+      assert.equal(quote.min_out, "990000");
+      assert.equal((await requote!())?.min_out, minimum);
+      return { status: "traded", title: "Sold KSTL", digest: "fixture" };
+    });
+    await quickSellSwap(kit, { ...sale, slippageBps: 100 });
+    assert.deepEqual(asked, slippages);
+  }
 });
 
 test("a valid but mismatched quote and a switched wallet are stopped before send", async () => {
@@ -108,18 +134,21 @@ test("a cross-currency quick buy preserves the amount and one end-to-end slippag
   const read = await readCurve(fixture.client, defineBlastDeployment(NON_PRODUCTION_MANIFEST), TRADE_LAUNCH_ID, nowMs);
   assert.equal(read.status, "ok");
   const { launch } = read.curve;
+  let asked = 0;
   const kit = kitWith(async (request) => {
+    asked += 1;
     assert.equal(request.in_coin, USDC_COIN_TYPE);
     assert.equal(request.out_coin, SUI_COIN_TYPE);
     assert.equal(request.amount_in, "4000000");
     assert.equal(request.slippage_bps, 250);
     const quote = fixtureTradeQuote(request, { signedIn: true, nowMs, wallet: fixtureWallet() });
-    return { status: "ok", quote: { ...quote, amount_out: "1000000000", min_out: "975000000", slippage_bps: 250 } };
+    return { status: "ok", quote: { ...quote, quote_id: `price-${asked}`, amount_out: "1000000000", min_out: "975000000", slippage_bps: 250 } };
   }, async () => assert.fail("only the combined curve transaction can be submitted"));
 
   const routed = await quickCurvePayment(kit, buy, launch);
   assert.equal(routed.payment?.quoteAmount, "975000000");
   assert.equal(routed.payment?.coinType, USDC_COIN_TYPE);
   assert.equal(routed.minimumOut, minimumOut(previewBuy(launch, 1_000_000_000n).memeOutNet, 500n));
-  assert.ok(routed.minimumOut! > minimumOut(previewBuy(launch, 975_000_000n).memeOutNet, 500n));
+  assert.ok(routed.minimumOut > minimumOut(previewBuy(launch, 975_000_000n).memeOutNet, 500n));
+  assert.deepEqual([routed.payment.quoteId, (await routed.requote()).quoteId], ["price-1", "price-2"], "a price that ran out in line is asked again for the same amount");
 });

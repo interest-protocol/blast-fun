@@ -245,21 +245,62 @@ test("a trade that pays its own fee waits for the wallet's SUI, not only for the
   assert.equal((await paying).status, "traded");
 });
 
-test("a one-tap trade whose price ran out in line is priced again; a form's is held to the number the person saw", async () => {
-  const old: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "ran-out", expires_at_ms: Date.now() + 500 };
-  const fresh: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "fresh", min_out: "7" };
+test("a one-tap trade whose price ran out in line is priced again, for no less than its press; a form's is held to the number the person saw", async () => {
+  const old: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "ran-out", min_out: "1000", expires_at_ms: Date.now() + 500 };
+  const now = (min_out: string): SocialTradeQuote => ({ ...buyQuote("blast"), quote_id: "fresh", min_out });
   for (const [quote, requote, sent] of [
-    [old, async () => fresh, "fresh"],
-    [old, async () => null, "ran-out"],
-    [old, undefined, "ran-out"],
-    [buyQuote("blast"), async () => fresh, buyQuote("blast").quote_id],
+    [old, async () => now("1000"), ["fresh", "1000"]],
+    [old, async () => now("1001"), ["fresh", "1001"]],
+    [old, async () => now("999"), null],
+    [old, async () => null, ["ran-out", "1000"]],
+    [old, undefined, ["ran-out", "1000"]],
+    [{ ...buyQuote("blast"), quote_id: "still good", min_out: "1000" }, async () => now("1001"), ["still good", "1000"]],
   ] as const) {
     const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
-    await sendTrade(h.deps, { quote, requote, coins: COINS_BUY });
-    const { body } = h.calls.find((call) => call.url === SOCIAL_TRADES_PATH) as Readonly<{ body: { quote_id: string; min_out: string } }>;
-    assert.equal(body.quote_id, sent);
-    if (sent === "fresh") assert.equal(body.min_out, "7", "with the minimum of the price it was sent at");
+    const result = await sendTrade(h.deps, { quote, requote, coins: COINS_BUY });
+    const create = h.calls.find((call) => call.url === SOCIAL_TRADES_PATH) as Readonly<{ body: { quote_id: string; min_out: string } }> | undefined;
+    assert.deepEqual(create ? [create.body.quote_id, create.body.min_out] : null, sent);
+    if (sent === null) {
+      assert.deepEqual(result, { status: "refused", code: "not_sent", message: "The price moved. Nothing was sent. Try again." });
+      assert.deepEqual(h.signed, []);
+    }
   }
+});
+
+test("a trade behind a wallet window left open is not sent after 45 seconds, and says why", async (t) => {
+  const limits: AbortController[] = [];
+  t.mock.method(AbortSignal, "timeout", () => {
+    const limit = new AbortController();
+    limits.push(limit);
+    return limit.signal;
+  });
+  const open = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => open.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), requote: async () => assert.fail("nor priced"), coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "Another trade is still open in your wallet. Nothing was sent." });
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+  open.resolve();
+  await before;
+});
+
+test("a trade whose person signed out or changed wallet while it waited is neither priced nor built", async () => {
+  const landed = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  let here = true;
+  const said: string[] = [];
+  const quote = { ...buyQuote("blast"), expires_at_ms: Date.now() + 500 };
+  const waiting = sendTrade(h.deps, { quote, requote: async () => assert.fail("nor priced"), canSubmit: () => here, onTurn: (now) => said.push(now), coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  here = false;
+  landed.resolve();
+  await before;
+  assert.notEqual((await waiting).status, "traded");
+  assert.deepEqual(said, ["waiting", "going"]);
+  assert.deepEqual([h.calls, h.signed], [[], []]);
 });
 
 test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotency key; a fee prompt's second send keeps it", async () => {

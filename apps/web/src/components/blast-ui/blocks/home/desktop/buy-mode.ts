@@ -66,12 +66,13 @@ export function failedTradeView({ why = "" }: OwnTrade): NonNullable<BuyModeView
   return { note: splitDiagnostic(why).text, failed: true };
 }
 
-/** The trader's own trade, from the press to its answer: "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
+/** The trader's own trade, from the press to its answer: "Waiting" behind another of the wallet's, "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
 export function ownTradeView(trade: OwnTrade, amountsHidden: boolean): NonNullable<BuyModeView> {
-  const { side, amount, into, end, late } = trade;
+  const { side, amount, into, end, late, waiting } = trade;
   if (end && end !== "confirmed") return failedTradeView(trade);
   const shown = { side, step: 0, steps: 1 };
   if (end) return { ...shown, text: doneText(trade, amountsHidden), is: "done" };
+  if (waiting) return { ...shown, into, text: "Waiting", is: "underway" };
   const verb = TRADE_VERBS[side].pending;
   return { ...shown, into, text: `${late ? `Still ${verb.toLowerCase()}` : verb} ${amount}`, is: "underway" };
 }

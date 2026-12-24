@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { boughtAt, DONE_MS, LATE_MS, latestNews, LONGEST_MS, NOT_FINISHED, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
+import { ownTradeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 
 const WALLET = "0xme";
 const CAT = { side: "buy", coin: "cat", symbol: "CAT", wallet: WALLET, amount: "2 SUI" } as const;
@@ -24,6 +25,29 @@ test("a trade is on its coin from the press, lets the coin be read when it is sl
   assert.equal(now()?.why, "Not enough SUI");
   t.mock.timers.tick(REASON_MS);
   assert.equal(now(), undefined);
+});
+
+test("a trade in line says so on its coin, and is slow only from its turn on", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const says = () => {
+    const view = ownTradeView(now()!, false);
+    return "text" in view ? view.text : view.note;
+  };
+  const buy = showTrade(CAT);
+  buy("waiting");
+  t.mock.timers.tick(LATE_MS + 1);
+  assert.equal(says(), "Waiting");
+  buy("going");
+  assert.equal(now()?.late, false);
+  t.mock.timers.tick(LATE_MS - 1);
+  assert.equal(says(), "Buying 2 SUI");
+  t.mock.timers.tick(1);
+  assert.equal(says(), "Still buying 2 SUI");
+  buy("failed", "The price moved.");
+  buy("waiting");
+  assert.deepEqual([now()?.end, now()?.why], ["failed", "The price moved."], "its end stays its end");
+  t.mock.timers.tick(REASON_MS);
+  assert.equal(now(), undefined, "and leaves the coin on time");
 });
 
 test("only the newest trade of a coin speaks, and only its first end counts", async (t) => {

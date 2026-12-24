@@ -10,7 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { keepToast, lifeOfToast } = await import("#web/components/blast-ui/toast-actions.ts");
 const { tradeToastId } = await import("./own-trades.ts");
-const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
+const { alreadyTrading, correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 const { showBuyResult } = await import("./quick-buy-result.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
@@ -42,6 +42,29 @@ test("a buy says Buying from the press on, and lets the button go only when the 
   assert.ok(onPage[0]!.some((each) => each.includes("Bought NOVA for 2 SUI")), "the result was on the page at that moment");
   await waitFor(() => !says("Buying NOVA"), "Buying is gone");
   assert.equal(letGo(), 1, "once");
+});
+
+test("a trade in line says Waiting in the corner until its turn comes, and one a person closed stays closed", async () => {
+  const shown = { side: "sell", coin: coinKey(NOVA.coinType)!, symbol: "NOVA", wallet: "0xline", amount: "25%" } as const;
+  const sale = showTrade(shown);
+  const id = showTradeStarted({ coin: NOVA, side: "sell", share: "25%" }, () => true);
+  await waitFor(() => says("Selling 25% of NOVA"), "the press");
+  sale("waiting");
+  await waitFor(() => says("Waiting to sell 25% of NOVA") && !says("Selling 25%"), "the wait");
+  sale("going");
+  await waitFor(() => says("Selling 25% of NOVA") && !says("Waiting"), "its turn");
+  await act(async () => { toast.dismiss(id); });
+  await waitFor(() => !says("Selling 25%"), "closed");
+  sale("waiting");
+  assert.ok(!toast.getToasts().some((each) => each.id === id));
+  sale("unknown");
+});
+
+test("a second press on a coin on its way says why it does nothing", async () => {
+  alreadyTrading("buy", "NOVA");
+  await waitFor(() => says("Already buying NOVA. One press is enough."), "a second buy");
+  alreadyTrading("sell", "NOVA");
+  await waitFor(() => says("Already selling NOVA. One press is enough."), "a second sale");
 });
 
 test("a buy the curve gave change for says what it paid, also when a late check shows the receipt again", async () => {

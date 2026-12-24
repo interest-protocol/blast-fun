@@ -7,7 +7,7 @@ import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "re
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
-import { quickCurvePayment } from "./quick-swap";
+import { quickCurvePayment, type CurvePayment } from "./quick-swap";
 import { quickBaseRoute, quickCurveExactOut, readQuickWallet, reviewAction } from "./quick-pay-route";
 import type { TradeAction } from "../coins/swap-model";
 import { amountWithSymbol, sameCoinType } from "../coins/pay-route";
@@ -25,7 +25,6 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { TradeSettlement } from "../trade/trade-kit";
 import { readTradeSettlement } from "../trade/trade-settlement";
-import { inTurn } from "../trade/trade-turns.ts";
 import type { RowBuy } from "./phone-home-model";
 import { curveKept, curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 import { correctPaid } from "./trade-receipt-toast.tsx";
@@ -97,7 +96,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
+        <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive} onTurn={job.show}>
           <CurveRun client={chain.client} direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -143,7 +142,7 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
     const fail = (message: string) => stop({ kind: "failed", message });
     if (!isCurrentWallet()) return fail(NOT_SENT);
     preparing.current = true;
-    const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: Pick<CurveTradeInput, "payment" | "minimumOut">, spend?: Readonly<{ amount: string; paid: string }>) => {
+    const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: CurvePayment, spend?: Readonly<{ amount: string; paid: string }>) => {
       if (!live.current || settled.current) return;
       if (!isCurrentWallet()) return fail(NOT_SENT);
       paid.current = spend?.paid;
@@ -162,15 +161,13 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
     if (!sameCoinType(launch.memeType, job.buy.action.coin.coin_type)) return fail(NOT_SENT);
     const types = { quoteType: launch.quoteType, memeType: launch.memeType };
     const failed = (error: unknown) => fail(error instanceof Error ? shortMessage(error.message) : NOT_SENT);
-    // A route's price lives 20 s, so it is asked for only once the wallet's earlier buys with this coin are over.
-    const earlierBuysOver = () => inTurn(job.walletAddress, [pay], async () => undefined);
     if (job.buy.pill.routes) {
       if (!kit) return fail(NOT_SENT);
-      void earlierBuysOver().then(() => routeCurve(kit, launch, types)).catch(failed);
+      void routeCurve(kit, launch, types).catch(failed);
       return;
     }
     if (sameCoinType(launch.quoteType, pay)) submit(types);
-    else void earlierBuysOver().then(() => quickCurvePayment(kit, job.buy, launch)).then((payment) => submit(types, payment), failed);
+    else void quickCurvePayment(kit, job.buy, launch).then((payment) => submit(types, payment), failed);
     /** The Quick Buy coin was short when the pill was drawn: read the wallet now and pay from the coin the rules pick. */
     async function routeCurve(tradeKit: NonNullable<typeof kit>, curve: typeof launch, balanceTypes: typeof types) {
       const wallet = await readQuickWallet(tradeKit, job.buy);
@@ -194,7 +191,7 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
       // The other base coin is the curve's own quote coin: it pays the curve directly.
       if (sameCoinType(curve.quoteType, plan.coin.coinType)) return submit(balanceTypes, undefined, spend);
       const payment = await quickCurvePayment(tradeKit, job.buy, curve, { coinType: plan.coin.coinType, symbol: plan.coin.symbol, decimals: plan.coin.decimals, atoms: plan.atoms });
-      return submit(balanceTypes, payment, { ...spend, paid: `${spend.paid} → ${amountWithSymbol(BigInt(payment.payment!.quoteAmount), quoteCoin.decimals, quoteCoin.symbol)}` });
+      return submit(balanceTypes, payment, { ...spend, paid: `${spend.paid} → ${amountWithSymbol(BigInt(payment.payment.quoteAmount), quoteCoin.decimals, quoteCoin.symbol)}` });
     }
     function isCurrentWallet() {
       const address = signers.current()?.address;

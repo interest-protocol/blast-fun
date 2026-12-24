@@ -15,6 +15,7 @@ import { minimumOut } from "@blast/core/lib/bps.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE, tradeFixtureCurve, type TradeFixtureChain } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import { tradePresetAmount } from "./trade-display.ts";
+import { inTurn } from "#web/components/social/trade/trade-turns.ts";
 
 const IN_FLIGHT: ReadonlySet<ActionPhase> = new Set(["connecting", "preflighting", "signing", "reconciling"]);
 
@@ -380,4 +381,118 @@ test("a curve trade says which coin it takes from the wallet, and an outside wal
   assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, blast), [TRADE_MEME_TYPE]);
   assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, outside), [TRADE_MEME_TYPE, sui]);
   assert.equal(buy.spends?.({ ...input, balanceTypes: undefined }, blast), null, "not known before the curve is read");
+});
+
+const pause = async () => { for (let turn = 0; turn < 60; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** A trade behind an earlier one of the same wallet, pressed at the fixture's price. */
+async function behind(t: import("node:test").TestContext, h: Harness) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(fixtureWalletSigner().address, null, () => earlier.promise);
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("wallet");
+  await pause();
+  t.mock.timers.tick(100);
+  await pause();
+  assert.equal(h.controller.getState().phase, "preflighting");
+  assert.equal(h.fixture.calls.simulate, 0);
+  return async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); };
+}
+
+const PRESSED = {
+  buy: { amount: "10", minimum: () => minimumOut(previewBuy(tradeFixtureCurve(), 10_000_000_000n).memeOutNet, 100n), symbol: "TOAD" },
+  sell: { amount: "1000000", minimum: () => minimumOut(previewSell(tradeFixtureCurve(), 1_000_000_000_000_000n, 200n).quoteOutNet, 100n), symbol: "SUI" },
+} as const;
+for (const direction of ["buy", "sell"] as const) {
+  const { amount, minimum, symbol } = PRESSED[direction];
+  const holder = () => {
+    const fixture = createTradeFixtureChain();
+    fixture.state.meme[fixtureWalletSigner().address] = 5_000_000_000_000_000n;
+    return harness({ direction, amount }, { fixture });
+  };
+
+  test(`a quick ${direction} that waited while the price moved a little is sent with the minimum of its press`, async (t) => {
+    const h = holder();
+    const go = await behind(t, h);
+    h.fixture.competingBuy(1_000_000_000n);
+    const done = await go();
+    assert.ok(done.phase === "succeeded", done.phase === "blocked" ? done.block.message : done.phase);
+    assert.equal(done.review.facts.find((fact) => fact.key === "minimum-out")?.value, `${atomsGrouped(minimum(), 9)} ${symbol}`);
+    assert.equal(h.counts.signatures, 1);
+  });
+
+  test(`a quick ${direction} that waited is not sent below the minimum of its press`, async (t) => {
+    const h = holder();
+    const go = await behind(t, h);
+    h.fixture.state.curve = { ...h.fixture.state.curve, realQuoteReserve: { buy: 3_000_000_000_000n, sell: 500_000_000_000n }[direction] };
+    const done = await go();
+    assert.ok(done.phase === "blocked");
+    assert.match(done.block.message, /^The price moved\. Nothing was sent\. Try again\./);
+    assert.equal(h.counts.signatures, 0);
+  });
+}
+
+test("a quick buy that waited is not sent when the price of its press could not be read", async (t) => {
+  const h = harness();
+  const getObject = h.fixture.client.core.getObject.bind(h.fixture.client.core);
+  let down = true;
+  Object.assign(h.fixture.client.core, { getObject: async (input: Parameters<typeof getObject>[0]) => {
+    if (down && input.objectId === TRADE_LAUNCH_ID) throw new Error("offline");
+    return getObject(input);
+  } });
+  const go = await behind(t, h);
+  down = false;
+  const done = await go();
+  assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again.");
+  assert.equal(h.counts.signatures, 0);
+});
+
+test("a sale paid out in another coin keeps the payout of its press with the slippage it has left, and asks the sponsor only when it can go", async () => {
+  const fixture = createTradeFixtureChain();
+  fixture.state.meme[fixtureWalletSigner().address] = 5_000_000_000_000_000n;
+  const signer = fixturePrivySigner();
+  const deployment = defineBlastDeployment(NON_PRODUCTION_MANIFEST);
+  let expected = 1_000_000n;
+  const asked: (readonly [slippage: number, sponsor: boolean])[] = [];
+  const adapter = curveTradeAdapter("sell", undefined, undefined, async (_signer, body) => {
+    asked.push([body.slippage_bps, body.sponsor === true]);
+    return {
+      launch_id: body.launch_id, sender: signer.address, meme_type: body.meme_type, payout_type: SOCIAL_TRADE_BASE_COINS.usdc, amount: body.amount, slippage_bps: body.slippage_bps,
+      minimum_payout: minimumOut(expected, BigInt(body.slippage_bps)).toString(), expires_at_ms: Date.now() + 20_000, transaction_kind_bytes: "AA==",
+      ...(body.sponsor ? { sponsored: {} } : {}),
+    } as unknown as Awaited<ReturnType<NonNullable<Parameters<typeof curveTradeAdapter>[3]>>>;
+  });
+  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "sell", amount: "1", slippageBps: 100n, payout: "usdc" };
+  const context = { client: fixture.client, deployment, signer, input } as Parameters<typeof adapter.readFresh>[0];
+  fixture.state.meme[signer.address] = 5_000_000_000_000_000n;
+  const held = await adapter.hold!(context);
+  assert.deepEqual([held.minimumPayout, held.minimumOut, asked.splice(0)], [990_000n, undefined, [[100, false]]]);
+
+  for (const [now, eligible, asks] of [
+    [995_000n, true, [[100, false], [50, true]]],
+    [1_100_000n, true, [[100, false], [100, true]]],
+    [990_000n, false, [[100, false]]],
+    [900_000n, false, [[100, false]]],
+  ] as const) {
+    expected = now;
+    const { value } = await adapter.readFresh({ ...context, input: held });
+    assert.ok(value);
+    const answer = adapter.eligibility(value, { ...context, input: held });
+    assert.equal(answer.eligible, eligible, `${now}`);
+    if (eligible) assert.ok(BigInt(value.payout!.minimum_payout) >= 990_000n);
+    else assert.equal(!answer.eligible && answer.message, "The price moved. Nothing was sent. Try again.");
+    assert.deepEqual(asked.splice(0), asks);
+  }
+});
+
+test("a payment quote that ran out in line is asked again, and the coin's minimum stays the press's", async () => {
+  const payment = { coinType: SOCIAL_TRADE_BASE_COINS.usdc, symbol: "USDC", decimals: 6, quoteId: "press", quoteAmount: "5", expiresAtMs: Date.now() + 500 };
+  const { hold, renew } = curveTradeAdapter("buy");
+  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "1", slippageBps: 100n, minimumOut: 7n, payment, requote: async () => ({ ...payment, quoteId: "later" }) };
+  assert.equal(await hold!({ input } as Parameters<NonNullable<typeof hold>>[0]), input, "it has the price of its press already");
+  const later = await renew!(input);
+  assert.deepEqual([later.payment?.quoteId, later.minimumOut], ["later", 7n]);
+  const good = { ...input, payment: { ...payment, expiresAtMs: Date.now() + 20_000 } };
+  assert.equal(await renew!(good), good);
 });

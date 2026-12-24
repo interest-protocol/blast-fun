@@ -4,6 +4,7 @@ import type { SocialTradeQuote, SocialTradeQuoteRequest, TradeFeeRequired } from
 import type { TradePhase } from "../trades/trade-flow";
 import type { TradeRouteFinder } from "./trade-estimate";
 import type { TradeQuoteAnswer } from "./trade-quotes";
+import type { TurnNews } from "./trade-turns.ts";
 
 /**
  * The shell's one trade module (R3-31's execution, R3-30's quote), offered to
@@ -39,9 +40,11 @@ export type TradeSendInput = Readonly<{
   onPhase?: (phase: TradePhase) => void;
   /**
    * Asks the price again, for a quote that ran out while the trade waited for the wallet's trades before it. Only a one-tap
-   * trade, which shows no price: a form's trade is held to the number the person saw.
+   * trade, which shows no price. Either way the trade is held to the minimum of `quote`.
    */
   requote?: () => Promise<SocialTradeQuote | null>;
+  /** Hears that the trade waits for the wallet's trades before it, and that its turn has come. */
+  onTurn?: (now: TurnNews) => void;
   /** Whether the account that requested the trade still authorizes submission. */
   canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */

@@ -53,7 +53,7 @@ import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { notTraded, showTradeStarted } from "../trade-receipt-toast.tsx";
+import { alreadyTrading, notTraded, showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -248,7 +248,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
     const scopedKey = saleKey(owner, key);
     if (!held(key) && !pendingSale(scopedKey)) return;
-    if (!reserve(scopedKey)) return;
+    if (!reserve(scopedKey)) return alreadyTrading("sell", coin.symbol);
     const sameViewer = captureViewer();
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
