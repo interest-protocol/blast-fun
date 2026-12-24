@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import type { CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
 const { document } = installTestDom();
@@ -13,8 +13,8 @@ const { onlineManager } = await import("@tanstack/react-query");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { useCoinNameRead } = await import("./use-coin-name.ts");
-const { LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
+const { useBoughtName, useCoinNameRead } = await import("./use-coin-name.ts");
+const { CoinPromoteLink, LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 
 const key = `0x${"4".repeat(64)}::x69::X69`;
@@ -283,4 +283,37 @@ test("the second tap of a double tap on a refusal never pays, and a real press d
   assert.deepEqual(calls, ["buy"], "the press that brought Pay back does not pay too");
   await press("Pay 50 SUI");
   await waitFor(() => calls.length === 2 || null, "a real press");
+});
+
+test("the coin page copies the short link of a bought name, and a coin that was not launched on Blast has none to ask for", async (t) => {
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("/api/launchpad/coin-names/")) return Response.json({ ends_at_ms: null, offer: null });
+    asked.push(url);
+    return Response.json({ sale: offer, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + 86_400_000 } });
+  });
+  const writes = recordClipboardWrites(t);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); host.remove(); });
+  let link: string | null = null;
+  function Page({ listed }: Readonly<{ listed: boolean }>) {
+    const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed };
+    link = useBoughtName(coin);
+    return <CoinPromoteLink coin={coin} />;
+  }
+  const copy = () => host.querySelector<HTMLButtonElement>('button[aria-label="x69. Copy coin link"]');
+  const open = (listed: boolean) => act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page listed={listed} />)); });
+
+  await open(true);
+  assert.equal(link, null);
+  assert.ok(!copy());
+  assert.deepEqual(asked, [], "names are for coins launched on Blast");
+
+  await open(false);
+  const button = await waitFor(copy, "the bought name");
+  assert.equal(link, "x69");
+  await act(async () => button.click());
+  assert.match(writes[0] ?? "", /\/coin\/x69$/);
 });
