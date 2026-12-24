@@ -19,6 +19,7 @@ export const LISTED_COINS_PATH = "/api/social/coins/listed" satisfies RoutePath;
 
 const coinType = z.string().regex(COIN_TYPE);
 const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
+const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
 const listedPoolSchema = z.object({
@@ -43,7 +44,9 @@ export const listedCoinSchema = z.object({
   icon_url: iconUrl.nullable(),
   /** The website's own copy of the picture. */
   site_icon_url: iconUrl.nullable(),
-  dev: z.string().regex(/^0x[0-9a-f]{64}$/).nullable(),
+  /** The coin's older `CoinMetadata` object, where it has one. A bridge order must name this one. */
+  metadata_id: objectId.nullable(),
+  dev: objectId.nullable(),
   verified_team: z.boolean(),
   verified_community: z.boolean(),
   post_quantum: z.string().min(1).max(64).nullable(),
@@ -77,6 +80,8 @@ export type ListedCoin = Readonly<{
   logoUrl: string;
   /** The website's own copy of the picture, where it has one. */
   siteLogoUrl?: string;
+  /** Its `CoinMetadata` object on chain. */
+  metadataId?: string;
   /** The wallet that launched a Blast V1 coin. */
   dev?: string;
   verifiedTeam?: true;
@@ -196,6 +201,7 @@ function listedCoinOf(row: ListedCoinRow): ListedCoin {
     decimals: row.decimals,
     logoUrl: row.icon_url ?? "",
     ...(row.site_icon_url !== null && { siteLogoUrl: row.site_icon_url }),
+    ...(row.metadata_id !== null && { metadataId: row.metadata_id }),
     ...(row.dev !== null && { dev: row.dev }),
     ...(row.verified_team && { verifiedTeam: true as const }),
     ...(row.verified_community && { verifiedCommunity: true as const }),

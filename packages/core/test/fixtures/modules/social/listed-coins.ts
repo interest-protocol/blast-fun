@@ -14,7 +14,7 @@ const inUsdc = (key: string, role: "chart" | "tape" = "chart") => ({ key, quote_
 
 const PLAIN = {
   kind: "ecosystem", category: "Sui ecosystem", chain_name: null, decimals: 9, dev: null, verified_team: false, verified_community: false,
-  post_quantum: null, site_icon_url: null, raise_order: null, wallet_order: null, usd_stable: false, price_source: null, holders_tracked: true,
+  post_quantum: null, site_icon_url: null, metadata_id: null, raise_order: null, wallet_order: null, usd_stable: false, price_source: null, holders_tracked: true,
   tracking_started_at_ms: null, pools: [],
 } as const satisfies Partial<ListedCoinRow>;
 
@@ -22,7 +22,7 @@ type Entry = Partial<ListedCoinRow> & Pick<ListedCoinRow, "coin_type" | "symbol"
 
 const ENTRIES: readonly Entry[] = [
   { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", site_icon_url: "/blast-ui/coins/sui.svg", raise_order: 0, wallet_order: 0, price_source: "pyth", pools: [inUsdc(cetus("a1")), inUsdc(bluefin("a2"), "tape")] },
-  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
+  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", metadata_id: id("92"), raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
   /** A second dollar coin a creator may raise in. */
   { coin_type: `${id("d1")}::buck::BUCK`, symbol: "BUCK", name: "Buck", decimals: 6, category: "Stablecoin", raise_order: 2, wallet_order: 2, usd_stable: true, price_source: "pyth" },
   /** Six decimals, two pools, holders not counted. */
