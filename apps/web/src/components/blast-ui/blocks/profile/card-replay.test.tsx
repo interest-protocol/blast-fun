@@ -48,7 +48,13 @@ test("a range card replays the server line, and its daily marks when that line i
   const read = cardReplay(card, portfolioRead([[-7, 0], [0, -169.5]], [trade(NOW - DAY, "sell", 10)], "1w"), NOW)!;
   assert.equal(read.line.at(-1)!.pnl, -170);
   assert.deepEqual(read.facts.at(-1), ["Trades", "1"]);
+  const elsewhere = portfolioRead([[-7, 0], [0, 90]], [], "1w");
+  assert.deepEqual(cardReplay(card, elsewhere, NOW)!.line, fallback.line, "a line that ends on another figure is not drawn");
+  assert.equal(cardReplay({ ...card, values: undefined }, elsewhere, NOW), null);
   assert.equal(read.status, "7 days");
+  // The answer for anyone names no pictures. The profile has each coin's own.
+  const pictured = cardReplay({ ...card, coins: [{ ...asset, icon_url: "https://i.blast.test/coin.png" }] }, portfolioRead([[-7, 0], [0, -170]], [trade(NOW - DAY, "buy", 10)], "1w"), NOW)!;
+  assert.deepEqual([read.marks[0]!.icon, pictured.marks[0]!.icon], [null, "https://i.blast.test/coin.png"]);
   assert.equal(cardReplay({ callsign: "nova", figures: PROFILE_PNL.totals }, portfolioRead([]), NOW), null, "all time needs a line");
 });
 
@@ -144,6 +150,8 @@ test("a reopened coin plays the position on the card with that position's own mo
   assert.deepEqual(replayScope(closed), { coin: asset.coin_type, trade: "closed" });
   const before = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5, 6_000, 20]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 120)]), NOW)!;
   assert.deepEqual([before.status, before.facts[0], before.line.at(-1)!.at, replayFrame(before, 1).pnl], ["Closed position", ["Invested", "$100.00"], NOW - 5 * DAY, "+$20.00"]);
+  const other = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5, 6_000, 35]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 135)]), NOW)!;
+  assert.deepEqual([other.line, other.amounts, replayFrame(other, 1).pnl], [[], [100, 120], "+$20.00"], "a line that ends on another result is not drawn");
 });
 
 test("a second buy counts from its own day, and one whose older trades are missing keeps the exact start", () => {
@@ -161,6 +169,7 @@ test("a coin without the prices for a line plays its two amounts, and never says
     ["no price at all", coinRead([[-2, null, null], [0, null, null]], buy)],
     ["one price", coinRead([[-2, 10_000, 0], [0, null, null]], buy)],
     ["no price now", coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, null, null]], buy)],
+    ["a cost nobody knows at the end", coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, 12_000, null]], buy)],
   ];
   for (const [name, read] of unread) {
     const replay = cardReplay(card, read, NOW)!;

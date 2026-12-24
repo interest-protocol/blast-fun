@@ -38,19 +38,27 @@ function portfolioFacts(card: PnlCard, trades: number) {
   return facts;
 }
 
+/** Whether a line ends at the card's figure, but for the prices that moved since. One that ends elsewhere is another sum. */
+function endsAt(line: readonly ReplayPoint[], total: number): boolean {
+  const heights = [0, total, ...line.map(point => point.pnl)];
+  const last = line.at(-1);
+  return last !== undefined && Math.abs(last.pnl - total) <= (Math.max(...heights) - Math.min(...heights)) * .1;
+}
+
 function portfolioReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
   if (read.replay !== "portfolio") return null;
   const total = card.figures.total_usd!;
   let line: ReplayPoint[] = read.points.flatMap(p => p.value_usd === null ? [] : [{ at: p.at_ms, value: p.value_usd, pnl: p.value_usd, pct: null }]);
-  // A read without a line leaves the period's daily marks, when the record has them.
+  // Without a line of this figure the period's daily marks play, when the record has them.
   const { values = [] } = card;
-  if (line.length < 2) line = values.map((pnl, i) => ({ at: nowMs - (values.length - 1 - i) * DAY, value: pnl, pnl, pct: null }));
+  if (line.length < 2 || !endsAt(line, Number(total))) line = values.map((pnl, i) => ({ at: nowMs - (values.length - 1 - i) * DAY, value: pnl, pnl, pct: null }));
   if (line.length < 2) return null;
+  const icons = new Map(card.coins?.map(coin => [coin.coin_type, coin.icon_url]));
   return {
     kind: "portfolio", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)!.at,
     status: card.wallet ? "Wallet" : card.days ? card.days + " days" : "All time",
     line: settle(line, total, true),
-    marks: lastingMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side, icon: t.icon_url, symbol: t.symbol ?? undefined })), PORTFOLIO_MARKS),
+    marks: lastingMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side, icon: icons.get(t.coin_type ?? "") ?? null, symbol: t.symbol ?? undefined })), PORTFOLIO_MARKS),
     total, returnText: card.returnText ?? null,
     ...(card.note === undefined ? {} : { approximate: true, note: card.note }),
     facts: portfolioFacts(card, read.trades.length),
@@ -101,14 +109,16 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
   const position = { all: asset, open: asset.open_trade, closed: asset.last_closed_trade }[trade];
   const cost = position?.invested_usd === undefined ? null : Number(position.invested_usd);
   const known = tradePoints(read, cost ?? 0, returnText !== null);
-  // The head lands on the card's own figure, so the line needs the price that figure stands on.
-  const drawn = known.length > 1 && known.at(-1)!.at >= read.end_ms;
+  const closed = trade === "closed" || (trade === "all" && asset.tracked_balance === "0");
+  const last = known.at(-1);
+  // The head lands on the card's own figure, so the line needs the price that figure stands on. What a closed position
+  // made moves no more, so a line that ends elsewhere, by more than the rounding, is not this card's.
+  const drawn = last !== undefined && known.length > 1 && last.at >= read.end_ms && (!closed || Math.abs(last.pnl - Number(total)) < .02);
   const line = drawn ? settle(known, total, false) : [];
   const caps = new Map(line.map(point => [point.at, point.value]));
   const complete = read.trades.length < TRADES_READ;
   const buys = read.trades.filter(t => t.side === "buy");
   const entry = complete && buys.length > 1 ? averageEntry(buys, caps) : null;
-  const closed = trade === "closed" || (trade === "all" && asset.tracked_balance === "0");
   // Coins that left unsold count at their cost, so the second amount is the cost and its result, never "sold for".
   const worth = Math.max(0, (cost ?? 0) + Number(total));
   return {

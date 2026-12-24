@@ -60,7 +60,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordP
     const total = pnlFigure(figures?.total_usd ?? null, hidden);
     const realized = rowFigure(figures?.realized_usd ?? null, hidden);
     const unrealized = rowFigure(figures?.unrealized_change_usd ?? null, hidden);
-    return { slice, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
+    return { slice, coins: lifetime?.assets, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
       failed: readFailure(result), value: null, excluded: estimate?.excluded ?? [], approximate: estimate !== null,
       untotaled: slice !== null && slice.total_usd === null && estimate === null };
   }
@@ -74,7 +74,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordP
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
   const untotaled = value !== null && !syncing && totals?.total_usd === null;
-  return { value, figures: totals ?? null, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
+  return { value, coins: value?.assets, figures: totals ?? null, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
 }
 
 /** The share button's own shape, filled as a skeleton, so the range switch never slides while a range loads. */
@@ -100,11 +100,11 @@ function returnText({ value, slice, approximate, waiting }: ReturnType<typeof re
  * The card for the figure the record shows, never another number (owner rule, 2026-12-18): an approximate total
  * reads "≈" on the card too, with the badge's own words ("Skips BCAT, NPCS and 4 more") on it. No total, no card.
  */
-function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet?: string): PnlCard | null {
+function shownCard({ value, slice, coins, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet?: string): PnlCard | null {
   if (!figures || !canCreatePnlCard(figures)) return null;
   const note = approximate ? cardSkipNote(excluded) : undefined;
   if (slice) return {
-    callsign, figures, note, wallet,
+    callsign, figures, note, wallet, coins,
     days: slice.period === "1w" ? 7 : 30,
     // The daily marks add up to the exact total, so they draw only that one.
     values: !approximate && slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
@@ -112,7 +112,7 @@ function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<
   };
   // Whenever the headline shows the figure, syncing or not: the button never comes and goes beside the range switch.
   if (!value?.assets.length) return null;
-  return { callsign, figures, note, wallet, returnText: approximate ? null : portfolioReturn(value) };
+  return { callsign, figures, note, wallet, coins, returnText: approximate ? null : portfolioReturn(value) };
 }
 
 function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet?: string) {

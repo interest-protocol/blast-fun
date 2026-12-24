@@ -19,6 +19,8 @@ export type PnlCard = Readonly<{
   period?: "Open trade" | "Last closed trade" | "Since launch";
   returnText?: string | null;
   asset?: PnlAsset;
+  /** The account's coins, for the pictures on a portfolio's trades. */
+  coins?: readonly Pick<PnlAsset, "coin_type" | "icon_url">[];
   mark?: number;
   /**
    * What an approximate total leaves out, in the profile badge's words ("Skips BCAT, NPCS and 4 more"). The card
