@@ -992,7 +992,7 @@ test("a coin whose holders are being counted says so, until the count is in", as
   const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, average_entry_usd: null, why: null };
   let holders: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
-    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now() } })
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } })
     : Response.json({}, { status: 404 }));
   const timers: (() => void)[] = [];
   const setTimer = globalThis.setInterval;
