@@ -94,7 +94,8 @@
     "packages/server/src/modules/social/coins/listed-route.ts",
     "packages/core/src/modules/social/create/coin-text-policy.ts",
     "packages/core/src/modules/social/create/coin-text-policy.test.ts",
-    "packages/core/src/modules/social/create/minimum-raise.ts"
+    "packages/core/src/modules/social/create/minimum-raise.ts",
+    "packages/core/src/modules/social/create/model.test.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
