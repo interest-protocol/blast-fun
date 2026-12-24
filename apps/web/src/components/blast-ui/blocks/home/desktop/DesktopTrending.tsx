@@ -8,7 +8,7 @@ import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
@@ -24,6 +24,7 @@ import { launchStage } from "../RowProgress.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { useRankHold } from "../use-rank-hold.ts";
+import { sameCoin, writtenCoin } from "../same-coin.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -139,7 +140,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
         {shown.map((row) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
-            <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
+            <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? nothing : onQuickBuy}
               row={row} />
           </div>;
         })}
@@ -240,7 +241,10 @@ function priceNote({ coin, detailsPending }: DesktopTrendingRow): string {
   return coin.soloPrice === null ? missingMarketCap(coin).note : "No price for this coin yet";
 }
 
-function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<{
+/** A held place whose coin left: its ⚡ stays and does nothing. */
+const nothing = () => {};
+
+const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<{
   row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
 }>) {
   const pending = row.detailsPending ?? false;
@@ -269,7 +273,8 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <BuyModeFace coin={row.buyMode} />
     </div>
   );
-}
+}, ({ row: before, ...table }, { row: after, ...next }) =>
+  sameCoin({ ...before, coin: writtenCoin(before.coin) }, { ...after, coin: writtenCoin(after.coin) }) && sameCoin(table, next));
 
 function SparkCell({ row, usual }: Readonly<{ row: DesktopTrendingRow; usual: string }>) {
   const { spark, sparkPeriod, sparkSpan = sparkPeriod } = row.coin;

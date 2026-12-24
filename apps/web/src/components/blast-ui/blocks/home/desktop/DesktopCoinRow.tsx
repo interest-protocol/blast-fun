@@ -25,6 +25,7 @@ import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
+import { useBefore } from "../use-before.ts";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
@@ -68,9 +69,8 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
   const [preview, setPreview] = useState(false);
   // In Buy mode the card would hide the coin beside it, which still takes the press.
   const shown = preview && !buyMode;
-  const before = useBefore(coin, coin.tick ?? 0);
+  const before = useBefore(coin, Boolean(pop));
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
-  const tick = coin.tick ?? 0;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy && !buyMode
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
@@ -84,7 +84,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
+        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} />
         {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
         <BuyModeFace coin={buyMode} />
       </div>
@@ -104,9 +104,9 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   );
 }
 
-type Before = Readonly<{ marketCap?: string; change?: string }>;
+type Before = ReturnType<typeof useBefore>;
 
-type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arrived?: string; lane: DesktopLaneKey }>;
+type RowProps = Readonly<{ coin: DesktopCoin; before: Before; arrived?: string; lane: DesktopLaneKey }>;
 
 function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
   const { x, web, telegram } = coin.links;
@@ -143,7 +143,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
  * label and the coin page still say it. Graduated keeps its day chart and leaves out the age.
  */
-function CoinRow({ holderId, pop, buyMode, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
+function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   const paid = usePaidCoin(coin.key);
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
@@ -168,7 +168,7 @@ function CoinRow({ holderId, pop, buyMode, coin, before, tick, arrived, lane, fi
         <BuyModeWords coin={buyMode} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
-      <RowFigures before={before} coin={coin} pop={pop} tick={tick} />
+      <RowFigures before={before} coin={coin} />
     </div>
   );
 }
@@ -177,31 +177,16 @@ function CoinRow({ holderId, pop, buyMode, coin, before, tick, arrived, lane, fi
  * The row's end column: a presale with no market yet shows its raise against the target, any other
  * coin its live market cap and change.
  */
-function RowFigures({ coin, before, pop, tick }: Readonly<{ coin: DesktopCoin; before: Before; pop?: TradePop | null; tick: number }>) {
+function RowFigures({ coin, before }: Readonly<{ coin: DesktopCoin; before: Before }>) {
   if (coin.presale && !coin.marketCap) return <SaleRaiseFigures presale={coin.presale} />;
   const lead = leadFigure(coin);
   return (
     <span aria-hidden="true" className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={lead.text} tick={tick} /></span> : null}
-      {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={tick} /> : null}
+      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null}
+      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
     </span>
   );
-}
-
-/**
- * The market cap and change as they stood before the latest `tick`, so a live update rolls only
- * the digits that moved. React's "previous render" pattern: state updated during render.
- */
-function useBefore(coin: DesktopCoin, tick: number): Before {
-  const now = { marketCap: leadFigure(coin)?.text, change: coin.change?.text };
-  const [seen, setSeen] = useState<Readonly<{ tick: number; now: Before; before: Before }>>({ tick, now, before: {} });
-  if (seen.tick !== tick) {
-    const next = { tick, now, before: seen.now };
-    setSeen(next);
-    return next.before;
-  }
-  return seen.before;
 }
 
 function periodHeading(period: string) {
