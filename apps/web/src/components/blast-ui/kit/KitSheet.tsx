@@ -238,7 +238,7 @@ export function KitSheetHeader({ title, sub, icon, back = false, onBack, closeLa
     ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
     : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon size={18} strokeWidth={2.2} /></Dialog.Close>;
   return (
-    <div className={clsx("k-head rf-hd", sub !== undefined && styles.tall)}>
+    <div className={clsx("k-head rf-hd", end === undefined && styles.firstLine)}>
       {onBack ? <BackButton className={styles.back} onClick={onBack} /> : close}
       <div>
         <Dialog.Title className={clsx("k-title", icon !== undefined && ["qb-ttl", styles.title])}>

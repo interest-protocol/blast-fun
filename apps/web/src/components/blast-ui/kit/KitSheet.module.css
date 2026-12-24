@@ -17,6 +17,18 @@
   pointer-events: auto;
 }
 
+/*
+ * What follows the handle starts at one height in every sheet. The handle is out of the row, so
+ * the gap a screen picks between its own parts can't move the title and its buttons. Named three
+ * times to outrank a screen's own padding.
+ */
+.viewport > :global(.k-sheet.k-sheet.k-sheet) { padding-block-start: 1.8125rem; }
+.viewport > :global(.k-sheet) > :global(.k-grab) {
+  position: absolute;
+  inset: .5rem 0 auto;
+  margin-inline: auto;
+}
+
 /* A phone on its side with the keyboard open: the sheet takes the strip that is left. */
 @container (height < 24rem) {
   .viewport > :global(.k-sheet.k-sheet) { max-height: calc(100% - 1rem); }
@@ -28,9 +40,9 @@
 /* A step with its own way back keeps Close at the other end. */
 [data-blast-ui] :global(.k-head.rf-hd) > .endClose.endClose { justify-self: end; }
 
-/* With a line under the title, the buttons stay on the title's line. */
-[data-blast-ui] :global(.k-head.rf-hd).tall { align-items: start; }
-[data-blast-ui] .tall > div { padding-block-start: 0.5rem; }
+/* The round buttons stay on the title's first line, with a line under it or on a phone so narrow that it wraps. */
+[data-blast-ui] :global(.k-head.rf-hd).firstLine { align-items: start; }
+[data-blast-ui] .firstLine > div { padding-block-start: 0.375rem; }
 
 /* The board's inline `style="flex: 0 0 auto"` on a sheet title's glyph. */
 .title > svg {
