@@ -361,7 +361,7 @@ async function renderLaunchCoin(
   return (
     <>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={coinMarks(identity.coinType, verifiedTeam).verified} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
+        <BondingCoinScreen creator={creator} page={page} details={details ?? null} marks={coinMarks(identity.coinType, verifiedTeam)} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </>

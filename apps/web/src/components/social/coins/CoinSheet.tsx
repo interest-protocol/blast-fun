@@ -53,7 +53,7 @@ import {
 } from "./coin-model";
 import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
+import { CoinIdentity, WalletCoinCheck } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
 import { qrMatrix } from "#web/lib/qr.ts";
@@ -334,7 +334,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   return <ButtonBase className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
     <CoinMark coin={coin} />
     <span className={styles.t}>
-      <b>{coin.name}</b>
+      <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
       {/* A no-break space holds the line when there is no balance to show, so a recovered read does not grow the row. */}
       <span className="num">{balance ?? "\u00a0"}</span>
     </span>
@@ -656,7 +656,7 @@ export function AllCoins({
               <ButtonBase className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
-                  <b>{coin.name}</b>
+                  <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
                   {coreCoin(coin.coinType) ? <span>{coreCoin(coin.coinType)!.category}</span> : null}
                   <span className="num">{hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)}</span>
                 </span>

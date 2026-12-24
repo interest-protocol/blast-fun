@@ -22,8 +22,8 @@ import type { CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.t
 import { isRedirectError } from "next/dist/client/components/redirect-error.js";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect.js";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { installCoinCatalog, listedCoins, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COIN_FIXTURE } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FOREIGN_OBJECT_ID, startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
 import { BLAST_INFRA_KEY_HEADER } from "@blast/core/modules/read-routing/blast-infra.ts";
@@ -569,6 +569,15 @@ test("a coin with another name on chain has a Cetus chart and is marked as a ver
   assert.equal(heading?.querySelector('[aria-label="Verified"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
+});
+
+test("a launched coin that our list calls a verified community wears that check on its own page", async (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures([...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS.find((row) => row.symbol === "HARBOR")!, coin_type: COIN_FIXTURE.coinType, position: LISTED_COIN_ROWS.length, verified_community: true }]));
+  Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok" });
+  const heading = (await settledMarkup(await CoinPage(params(COIN_FIXTURE.launchId)))).querySelector("h1");
+  assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
+  assert.equal(heading?.querySelector('[aria-label="Verified"]'), null);
 });
 
 test("WP2: the browser's market slots are handed neither blast-infra’s origin nor its key", async () => {

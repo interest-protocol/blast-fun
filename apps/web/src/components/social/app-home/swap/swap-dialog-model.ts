@@ -14,6 +14,7 @@ import { balanceFigure } from "#web/lib/market-format.ts";
 import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
@@ -140,9 +141,9 @@ export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
 }
 
 /** What a picker row or card says for the check it draws. */
-function checkWords({ verified, verifiedCommunity }: Pick<SwapCoin, "verified" | "verifiedCommunity">): string {
-  if (verifiedCommunity) return ", Verified community";
-  return verified ? ", verified" : "";
+function checkWords(coin: Pick<SwapCoin, "verified" | "verifiedCommunity">): string {
+  const words = verifiedText(coin);
+  return words ? `, ${words}` : "";
 }
 
 /** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */

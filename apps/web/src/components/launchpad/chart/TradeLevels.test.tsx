@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { MarketStreamListener, MarketTrade } from "../market-stream-hub.ts";
+import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { levelTape, withLevelHistory, tradeLevels, type Trade } from "../../charts/kline/trade-levels.ts";
 
@@ -299,7 +301,10 @@ test("Smart Money and Whale share one tape read and switch independently", async
   }
 });
 
-test("a group with no labelled trade in the sample says so", async () => {
+test("a group with no labelled trade in the sample says so", async (t) => {
+  // With the server's sizes a curve and a pool have different lines, so a menu that forgot its place says the wrong one.
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000", top_trader_rank_cutoff: 10 } })));
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -314,7 +319,7 @@ test("a group with no labelled trade in the sample says so", async () => {
     assert.equal(row("Smart Money"), "Smart MoneyNone recent", "the row says it in two words, so its name keeps one line");
     assert.equal(description("Whale"), `${signalDetail("Whale")} · From the last 100 trades`);
     await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} place="pool" />));
-    assert.equal(description("Whale"), `${signalDetail("Whale", "pool")} · None of the last 4 trades`);
+    assert.equal(description("Whale"), "One trade of $1,000 or more. · None of the last 4 trades");
     assert.equal(row("Whale"), "WhaleNone recent");
     for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
       await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} place="pool" />));

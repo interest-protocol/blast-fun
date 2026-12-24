@@ -16,7 +16,7 @@ test("while the server has not said its numbers a tag states no figure, so no th
 
 test("a whale and the chart's Smart Money are told in the numbers the server runs with", (t) => {
   t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
-  const serverSays = (whale_curve_trade_usd: string, whale_pool_trade_usd: string, top_trader_rank_cutoff: number) =>
+  const serverSays = (whale_curve_trade_usd: string, whale_pool_trade_usd: string, top_trader_rank_cutoff?: number) =>
     installCoinCatalog(LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs: { whale_curve_trade_usd, whale_pool_trade_usd, top_trader_rank_cutoff } })));
 
   assert.equal(signalDetail("Smart Money"), "Top trader on Blast.");
@@ -30,6 +30,10 @@ test("a whale and the chart's Smart Money are told in the numbers the server run
   serverSays("250", "2500", 25);
   assert.equal(signalDetail("Whale", "pool"), "One trade of $2,500 or more.");
   assert.equal(signalDetail("Smart Money"), "Top 25 by realized profit on Blast, in profit only.");
+  serverSays("0.75", "1000.5");
+  assert.equal(signalDetail("Whale", "curve"), "One trade of $0.75 or more.");
+  assert.equal(signalDetail("Whale", "pool"), "One trade of $1,000.50 or more.", "rounded up, a trade of $1,000.60 would break its own rule");
+  assert.equal(signalDetail("Smart Money"), "Top trader on Blast.", "no rank, no figure");
 });
 
 test("with reasons, each fact gives the trade's figure and the cutoff the engine judged it against", () => {

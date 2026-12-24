@@ -22,7 +22,7 @@ import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
 import { ClockIcon, CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
@@ -149,18 +149,12 @@ function coinSearchDetails(coin: SearchCoin) {
 
 const searchMarks = (coin: SearchCoin) => coinMarks(coin.coinType ?? "", coin.verifiedTeam);
 
-function checkLabel(coin: SearchCoin): string | null {
-  const marks = searchMarks(coin);
-  if (marks.verifiedCommunity) return "Verified community";
-  return marks.verified ? VERIFIED_MARK_LABEL : null;
-}
-
 function postQuantumCoinOptionLabel(coin: SearchCoin) {
   return [
     coin.name,
     coinSearchDetails(coin),
     coin.marketCap ? `Market cap ${coin.marketCap}` : null,
-    checkLabel(coin),
+    verifiedText(searchMarks(coin)),
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
   ].filter(Boolean).join(", ");

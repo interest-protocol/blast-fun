@@ -25,7 +25,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
+import { CoinIdentity, WalletCoinCheck } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import type { CoinSheetTrading } from "./SwapForm";
@@ -587,6 +587,7 @@ function PickerCoin({
     >
       <span className={styles.pickerIdentity}>
         <CoinIdentity coin={coin}>
+          <WalletCoinCheck coin={coin} />
           {coin.presale?.inPresale ? (
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}

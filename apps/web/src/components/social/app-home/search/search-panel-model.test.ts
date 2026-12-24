@@ -276,6 +276,8 @@ test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and 
   assert.equal(cards[0]!.value, "$48.2K");
   // The move means nothing without the window it covers, which Home lets the trader change.
   assert.equal(cards[0]!.label, "AAA coin, AAA, market cap $48.2K, +12.4% over 24 hours");
+  const said = hotCoinCards([{ ...hotCoin("0xa", "AAA"), verified: true }, { ...hotCoin("0xb", "BBB"), verifiedCommunity: true }]);
+  assert.deepEqual(said.map(({ verified, label }) => [verified, label.split(", ")[2]]), [[true, "Verified"], [true, "Verified community"]], "a card says the check it draws");
 });
 
 test("the cards show on the coin topics alone, and never over a typed term", () => {

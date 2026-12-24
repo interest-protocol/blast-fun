@@ -9,6 +9,7 @@ import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/p
 
 import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
@@ -133,7 +134,7 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       label: [
         coin.name,
         coin.symbol,
-        coin.verifiedCommunity ? "Verified community" : null,
+        verifiedText(coin),
         coin.postQuantum ? "Post-quantum publishing" : null,
         coin.marketCap ? `market cap ${coin.marketCap}` : null,
         // The move is only meaningful with the window it covers, which Home lets the trader choose.

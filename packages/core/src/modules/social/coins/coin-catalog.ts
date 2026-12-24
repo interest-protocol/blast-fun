@@ -31,8 +31,8 @@ const labelCutoffsSchema = z.object({
   whale_curve_trade_usd: usdCutoff,
   /** The same in a pool: a graduated or a listed coin. */
   whale_pool_trade_usd: usdCutoff,
-  /** The last all-time rank by realized profit that is a top trader's. */
-  top_trader_rank_cutoff: z.number().int().positive().safe(),
+  /** The last all-time rank by realized profit that is a top trader's. Without one we can read, the two sizes still stand. */
+  top_trader_rank_cutoff: z.number().int().positive().safe().optional().catch(undefined),
 }).readonly();
 export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
 

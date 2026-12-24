@@ -19,7 +19,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { coinMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, countsHolders, suiPoolQuote, type CoinMarks, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -227,7 +227,7 @@ function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: 
   </span>;
 }
 
-function Identity({ page, view, details, verified, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; compact: boolean }>) {
+function Identity({ page, view, details, marks, compact }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; marks: CoinMarks; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
     coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || details?.iconUrl || null, round: false }}
@@ -235,7 +235,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     symbol={identity.symbol}
     status={compact ? "" : statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
-    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
+    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={details?.postQuantum ?? marks.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}<CoinSellBurnTag view={view} /></>}
     compact={compact}
     metadataInChart={compact}
     trailing={<LaunchPromoteLink page={page} view={view} details={details} />}
@@ -782,13 +782,13 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
   </div>;
 }
 
-function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compact }: Readonly<{
-  page: CoinPage; view: View; details: LaunchPageDetails | null; verified: boolean; marketCatchingUp: boolean; compact: boolean;
+function CoinPageHeader({ page, view, details, marks, marketCatchingUp, compact }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; marks: CoinMarks; marketCatchingUp: boolean; compact: boolean;
 }>) {
   return <>
     <PageBack header />
     {!compact && <>
-      <Identity page={page} view={view} details={details} verified={verified} compact={false} />
+      <Identity page={page} view={view} details={details} marks={marks} compact={false} />
       {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
@@ -1723,8 +1723,10 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
     />;
 }
 
-export function BondingCoinScreen({ page, details, creator = null, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
-  page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+const NO_MARKS: CoinMarks = { verified: false };
+
+export function BondingCoinScreen({ page, details, creator = null, marks = NO_MARKS, slots, expected = null, activityAnchored = false }: Readonly<{
+  page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: TerminalSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;
   /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
   activityAnchored?: boolean;
@@ -1742,7 +1744,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
       {showMarket && fees}
     </>} />;
   return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
-    <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
+    <CoinPageHeader page={page} view={view} details={details} marks={marks} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
@@ -1751,7 +1753,7 @@ export function BondingCoinScreen({ page, details, creator = null, verified = fa
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
           <CoinMarket key={marketKey} creator={creator} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
-            identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
+            identity={<Identity page={page} view={view} details={details} marks={marks} compact />}
             chart={charted ? slot("chart") : null}
             activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
           >{ticket}</CoinMarket>

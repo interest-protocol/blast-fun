@@ -1,4 +1,4 @@
-import { bpsShare, dollarsText } from "@blast/core/lib/format.ts";
+import { bpsShare, dollarsText, usd } from "@blast/core/lib/format.ts";
 import type { LabelReasons } from "@blast/core/modules/launchpad-contract/label-reasons.ts";
 import { labelCutoffs } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -39,6 +39,12 @@ function money(text: string): string {
   return dollarsText(Number(text));
 }
 
+/** A size a trade must reach: `$1,000`, and `$1,000.50` where it has cents, so no smaller trade meets it as printed. */
+function sizeText(text: string): string {
+  const dollars = Number(text);
+  return usd(dollars, Number.isInteger(dollars) ? 0 : 2);
+}
+
 /** Where a trade happens: on the coin's curve, or in a pool once it graduated or when we only list it. */
 export type TradePlace = "curve" | "pool";
 
@@ -49,7 +55,7 @@ const WHALE_BEFORE_SIZES = "A trade met Blast’s large-trade size, or the walle
 function whaleDetail(place?: TradePlace): string {
   const cutoffs = labelCutoffs();
   if (!cutoffs) return WHALE_BEFORE_SIZES;
-  const size = { curve: `${money(cutoffs.whale_curve_trade_usd)} or more`, pool: `${money(cutoffs.whale_pool_trade_usd)} or more` };
+  const size = { curve: `${sizeText(cutoffs.whale_curve_trade_usd)} or more`, pool: `${sizeText(cutoffs.whale_pool_trade_usd)} or more` };
   return place ? `One trade of ${size[place]}.` : `One trade of ${size.curve} on a curve, or ${size.pool} in a pool.`;
 }
 
@@ -68,7 +74,7 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
   if (tag === "whale") {
     for (const reason of reasons?.whale ?? []) {
       facts.push(reason.rule === "trade_usd"
-        ? `Trade of ${money(reason.value)} · whale size ${money(reason.cutoff)}`
+        ? `Trade of ${money(reason.value)} · whale size ${sizeText(reason.cutoff)}`
         : `Held ${bpsShare(Number(reason.value))} of supply after the trade · whale share ${bpsShare(Number(reason.cutoff))}`);
     }
   }
@@ -86,6 +92,6 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
  * so its Smart Money is the best by all-time realized profit, not the rule of a leaderboard read.
  */
 export function signalDetail(name: SignalName, place?: TradePlace): string {
-  const cutoffs = labelCutoffs();
-  return tagDetail(SIGNAL_CONCEPTS[name], cutoffs && { basis: "realized", cutoff: cutoffs.top_trader_rank_cutoff }, place);
+  const cutoff = labelCutoffs()?.top_trader_rank_cutoff;
+  return tagDetail(SIGNAL_CONCEPTS[name], cutoff === undefined ? undefined : { basis: "realized", cutoff }, place);
 }

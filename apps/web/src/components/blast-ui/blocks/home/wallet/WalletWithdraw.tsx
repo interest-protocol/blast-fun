@@ -17,6 +17,7 @@ import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
@@ -45,6 +46,9 @@ export type WalletWithdrawRow = Readonly<{
   key: string;
   mark: WalletCoinMark;
   name: string;
+  /** The check the coin wears; `aria` says it. */
+  verified?: boolean;
+  verifiedCommunity?: boolean;
   /** "$4,298.42", or "" without a price. */
   usd: string;
   /** "29.04M AUG". */
@@ -176,7 +180,7 @@ function WithdrawList({ view, onDeposit }: Readonly<{ view: Extract<WalletWithdr
               <li key={row.key}>
                 <BoardAction surface="walletChoice" aria-label={row.aria} onClick={() => view.onPick(row.key)}>
                   <Mark mark={row.mark} size={32} />
-                  <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
+                  <span className="ws-crn"><b>{row.mark.symbol}{row.verified || row.verifiedCommunity ? <> <VerifiedMark labelled={false} /></> : null}</b><span>{row.name}</span></span>
                   <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
                 </BoardAction>
               </li>
