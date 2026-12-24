@@ -1,16 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
-import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
 } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 
-// Four cached window reads fit well inside the lease; a pass that outlives it is not published.
+// One cached read fits well inside the lease; a pass that outlives it is not published.
 const LEASE_MS = 3 * HOME_LANES_PUBLISH_MS;
 const READ_BUDGET_MS = 2 * HOME_LANES_PUBLISH_MS;
-/** The windows build one at a time (`createRefreshTurns`), so the day, which Home opens on, asks first. */
-const READ_ORDER = HOME_WINDOWS.toReversed();
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -46,14 +43,15 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /**
  * The app Home's lanes for every hints process: one API process at a time (a Redis lease) reads the
- * app Home for the four windows (the route's own cached read) and stores the lanes under
+ * board Launches shows (the route's own cached read) and stores its lanes under
  * `homeLanesSnapshotKey`. Hints processes poll it (`HomeLaneFeed`).
  */
 export function createHomeLanesPublisher(options: Readonly<{
   redis: RedisCommands;
   namespace: string;
   visible: () => boolean;
-  read: (window: HomeWindow) => Promise<AppHome>;
+  /** The app Home for `APP_HOME_LAUNCHES_WINDOW`. */
+  read: () => Promise<AppHome>;
 }>) {
   const { redis, namespace, visible, read } = options;
   const key = homeLanesSnapshotKey(namespace);
@@ -77,11 +75,10 @@ export function createHomeLanesPublisher(options: Readonly<{
     // the route's cached one, shared in flight with visitors, so it takes no signal (aborting it would fail
     // their requests); each of its queries ends at the replica pool's statement timeout
     // (`DATABASE_STATEMENT_TIMEOUT_MS`, 8 s by default), well inside the budget.
-    const reads = await untilAborted(Promise.all(READ_ORDER.map((window) => read(window))), signal);
+    const board = await untilAborted(read(), signal);
     if (!visible()) return "disabled";
-    const byWindow = Object.fromEntries(READ_ORDER.map((window, index) => [window, reads[index]!])) as Record<HomeWindow, AppHome>;
-    const clockMs = Math.min(...reads.map((each) => each.clock_ms));
-    const lanes = homeLanesOf(byWindow, clockMs);
+    const clockMs = board.clock_ms;
+    const lanes = homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: board }, clockMs);
     // Validate what crosses to the hints processes: they refuse anything else.
     const snapshot = homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision, clock_ms: clockMs, lanes });
     const wire = JSON.stringify(snapshot);

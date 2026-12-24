@@ -31,7 +31,7 @@ function evidence(n = 5) {
 }
 
 test("the documented blast-infra distribution snapshot parses without lossy conversions", () => {
-  const example = JSON.parse(readFileSync(new URL("./distributions.fixture.json", import.meta.url), "utf8")) as { coin: string };
+  const example = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/fixtures/distributions.fixture.json", import.meta.url), "utf8")) as { coin: string };
   const read = parseCoinDistributions(example.coin, example);
   assert.equal(read.sources[0]!.transfers[0]!.recipients[0]!.amount, 2_000_000_000_000n);
   assert.equal(read.positions.length, 6);

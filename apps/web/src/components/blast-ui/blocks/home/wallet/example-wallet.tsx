@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { sampleWallet } from "../../../example-coins.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
@@ -11,9 +12,8 @@ import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
 import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView } from "./WalletWithdraw.tsx";
 
-/** The boards' demo wallet address (Main.dc.html `ADDR`). */
-const ADDRESS = "0x7a3f9c2e5b8d41f06a2c9e7b3d5f81a4c6e0b29d7f3a5c8e1b4d6f9a2c7e0b3d";
-const FRIEND = "0x5c3e" + "9a2c7e0b3d".repeat(5) + "7f3a5c" + "9e1a";
+const ADDRESS = sampleWallet(0x7a3f);
+const FRIEND = sampleWallet(0x5c3e);
 
 /**
  * The boards' stand-in QR (Main.dc.html `wsQr`), ported line for line so the catalog draws the same modules:
@@ -95,10 +95,10 @@ const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
   over: NO_LINE,
   counting: NO_LINE,
   sending: NO_LINE,
-  checking: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  retry: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  checking: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
+  retry: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
   failed: { text: "Your wallet said no. Nothing was sent.", err: true },
-  ready: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
+  ready: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
   name: { text: SEND_LINE("pal.sui"), err: false },
 };
 /** What stands in the button's way in each state; the others are ready to send. */
@@ -113,7 +113,7 @@ const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>
   sending: { working: "Sending…" },
 };
 const FORM_TO: Readonly<Partial<Record<FormDemo, string>>> = { form: "", address: "0x12", lookup: "pal.sui", name: "pal.sui" };
-const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…9e1a" };
+const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…5c3e" };
 
 function formView(demo: FormDemo): WalletWithdrawView {
   const empty = demo === "form";
@@ -205,7 +205,7 @@ const PHONE_WALLET: PortfolioWalletProps = {
 const PHONE_WALLET_FULL: PortfolioWalletProps = {
   total: null,
   today: null,
-  activeWallet: { label: "Main", address: "0x0169a7e4b36f1d2c8e5a4f9b1c7d3e8a5b2c6d4e9f0a1b2c3d4e5f60718665" },
+  activeWallet: { label: "Main", address: sampleWallet(0x0169) },
   balances: [
     { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },
     { key: "usdc", symbol: "USDC", pay: "USDC", amount: "3.37", usd: "$3.37" },

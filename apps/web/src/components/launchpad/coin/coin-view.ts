@@ -40,13 +40,14 @@ const REASONS: Readonly<Record<string, string>> = {
   unconfigured: "this app has no live data source configured",
   "coin type unknown": "the coin type is not known yet",
   "no venue pool recorded": "no venue pool is recorded for the migration",
-  "The launch object names a different coin than blast-infra.": "the chain and our live data name different coins for this launch",
   "route-mismatch": "live data named another migration than this launch's",
 };
 
 /** A reason code in words; a reason that is already a sentence stays, without its final period. */
 export function describeReason(reason: string): string {
   if (REASONS[reason]) return REASONS[reason];
+  // The live servers send this one as a sentence that names our own system.
+  if (reason.startsWith("The launch object names a different coin")) return "the chain and our live data name different coins for this launch";
   // A bare code is our plumbing, not the trader's business, so it never reaches the screen.
   return /\s/.test(reason) ? reason.replace(/\.$/, "") : "live data could not answer";
 }

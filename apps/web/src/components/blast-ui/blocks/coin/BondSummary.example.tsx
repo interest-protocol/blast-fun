@@ -1,9 +1,10 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { CoinMark } from "../../CoinMark.tsx";
+import { PIP_COIN } from "../../example-coins.ts";
 import { BondSummary } from "./BondSummary.tsx";
 import styles from "./bonding-coin.module.css";
 
-const coin = { key: "one", coinType: "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP", symbol: "ONE", iconUrl: null, round: true };
+const coin = { key: "pip", coinType: PIP_COIN, symbol: "PIP", iconUrl: null, round: true };
 const amount = (value: string) => <span className={styles.amount}>{value}<CoinMark coin={coin} size={18} /><span>{coin.symbol}</span></span>;
 
 function summary(percent: string, remaining: string | null, estimate: number | null = null) {

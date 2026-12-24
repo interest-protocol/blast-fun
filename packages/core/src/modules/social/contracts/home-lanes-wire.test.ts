@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { CREATE_QUOTES, PRESALE_QUOTES, createDraftSchema } from "./create.ts";
 import {
   homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
-  homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
+  homeLaneLaunchId, homeLanesOf, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes-wire.ts";
+import type { AppHome, AppHomeCoin } from "./app-home.ts";
 
 const decoder = new TextDecoder();
 const parse = (bytes: Uint8Array): HomeLaneFrame => {
@@ -151,4 +152,25 @@ test("catalog quotes keep full tags for older Home tabs and stay outside the leg
     assert.equal(PRESALE_QUOTES.some((legacy) => legacy.quote_type === quote.quote_type), false);
     assert.equal(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, true);
   }
+});
+
+test("one window's read fills its own order, carries a raising presale's sale, and one figure past the limit is blank", () => {
+  const opened = 1_764_000_000_000;
+  const presale = {
+    presale_id: `0x${hex(5)}`, coin_type: `0x${hex(6)}::kelp::KELP`, symbol: "KELP", name: "Kelp", icon_url: null, decimals: 9, lifecycle: "open", venue: "cetus",
+    tradable: false, launched_ms: null, launch_id: null, graduated_ms: null, curve: null, pool_key: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+    sale: { start_ms: opened, end_ms: opened + 86_400_000, raise_target: "100000000000", raised: "73100000000", participants: 41 },
+    price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: "10.00", last_trade_ms: null, progress_bps: 7_310,
+  } as unknown as AppHomeCoin;
+  // Its sale stays on the row after the pool opens; it raises no more.
+  const migrated = { ...presale, coin_type: `0x${hex(7)}::done::DONE`, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null,
+    market_cap_usd: `${"9".repeat(41)}.00`, change_24h_bps: 1_999_990_000, volume_usd: "1e+21" } as AppHomeCoin;
+  const board = { clock_ms: opened + 5, columns: { new: [], graduating: [presale], graduated: [migrated] } } as unknown as AppHome;
+  const { lanes } = homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision: 1, clock_ms: board.clock_ms, lanes: homeLanesOf({ "24h": board }, board.clock_ms) });
+  assert.deepEqual(lanes.graduating.order, { "5m": [], "1h": [], "6h": [], "24h": [0] });
+  const [raising] = lanes.graduating.coins;
+  assert.deepEqual(raising?.r, ["73100000000", "100000000000", 41, opened, opened + 86_400_000]);
+  assert.deepEqual([raising?.born, raising?.s.p, raising?.sale], [opened, 7_310, presale.presale_id]);
+  const [done] = lanes.graduated.coins;
+  assert.deepEqual([done?.r, done?.born, done?.s.m, done?.s.c, done?.s.w["24h"]], [undefined, opened + 90_000_000, null, null, [null, null]]);
 });

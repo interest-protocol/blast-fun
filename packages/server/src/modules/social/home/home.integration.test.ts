@@ -1,5 +1,6 @@
 import type { MarketSnapshot } from "./market-batch.ts";
 import { exactPool, marketPools } from "@blast/server/config/exact-pool.ts";
+import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -35,20 +36,20 @@ import {
   type HomeThreadPage,
   type HomeTradersPage,
   HOME_WINDOWS,
+  type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readFilteredAppHomes } from "@blast/server/modules/social/home/app-home.ts";
-import { FILLING_CURVES_BASE, HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
-import { X_IDS_SQL, readAppHomeCreators, readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
+import { X_IDS_SQL, creatorLineOf, readAppHomeCreators, readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
@@ -160,7 +161,9 @@ type Fixture = Readonly<{
   replica: ReadableDatabase;
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
-  appHome(query?: string): Promise<Response>;
+  appHome(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
+  /** The app Home as the lanes publisher reads it. */
+  publishedHome(window: HomeWindow): Promise<AppHome>;
   appHomeInstance(database: () => ReadableDatabase, buildReads?: number): (query: string) => Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
@@ -379,7 +382,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replica,
       replicaPool,
       discover: discoverWith(all, hidden),
-      appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
+      appHome: (query = "", options = {}) => (options.trades === false ? hidden : all).APP_HOME(get(`/api/app/home${query}`), testClient()),
+      publishedHome: (window) => all.readAppHome(window),
       appHomeInstance: (database, buildReads) => {
         const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1, buildReads });
         return (query) => routes.APP_HOME(get(`/api/app/home${query}`), testClient());
@@ -3610,7 +3614,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     const subject = "4400000001";
     const other = "4400000002";
     // The account's launches, oldest first: EARLY graduated, MID and LATE wait, CLAIMED has its wallet.
-    const launch = async (id: string, symbol: string, agoMs: number, xSubject: string, { lifecycle = "live", creator = null }: { lifecycle?: string; creator?: string | null } = {}) => {
+    const launch = async (id: string, symbol: string, agoMs: number, xSubject: string | null, { lifecycle = "live", creator = null, recorded = true }: { lifecycle?: string; creator?: string | null; recorded?: boolean } = {}) => {
       const coinType = coinOf(hex(id), symbol);
       const poolKey = `blast_curve:${hex(`${id}0`)}`;
       await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -3618,7 +3622,8 @@ test("App Home: a coin launched for an X account counts that account's earlier l
       await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
         VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [coinType, W.anon, creator, poolKey, now - agoMs]);
       await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, published_launch_id, published_at, creator_x_subject, creator_x_commitment)
-        VALUES (gen_random_uuid(), $1, 1, '{}', '{}', $2, $3, now(), $4, sha256(convert_to($3, 'UTF8')))`, [A.maya, coinType, hex(id), xSubject]);
+        VALUES (gen_random_uuid(), $1, 1, '{}', '{}', $2, $5, CASE WHEN $5::text IS NOT NULL THEN now() END, $4, CASE WHEN $4::text IS NOT NULL THEN sha256(convert_to($3, 'UTF8')) END)`,
+        [A.maya, coinType, hex(id), xSubject, recorded ? hex(id) : null]);
       return { coin_type: coinType, launch_id: hex(id) };
     };
     const early = await launch("f1", "EARLY", 5 * DAY, subject, { lifecycle: "migrated" });
@@ -3628,7 +3633,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     const alone = await launch("f5", "ALONE", DAY, other);
     const plain = { coin_type: coinOf(hex("f6"), "PLAIN"), launch_id: null };
     const page = [mid, late, claimed, alone, plain];
-    const rows = await readMadeForCounts({ replica, primary }, page);
+    const rows = await readMadeForCounts({ replica, primary }, page) ?? [];
     const byType = new Map(rows.map((row) => [row.coin_type, row]));
     assert.deepEqual(byType.get(mid.coin_type), { coin_type: mid.coin_type, x_subject: subject, launches: 1, graduated: 1 }, "only launches before MID count");
     assert.deepEqual(byType.get(late.coin_type), { coin_type: late.coin_type, x_subject: subject, launches: 2, graduated: 1 });
@@ -3651,22 +3656,35 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     // Two page coins past the cap: the later one counts the earlier as well, yet still stops at the cap.
     const newer = await launch("f7", "NEWER", 2 * MINUTE, busy);
     const newest = await launch("f8", "NEWEST", MINUTE, busy);
-    const busyRows = await readMadeForCounts({ replica, primary }, [newer, newest]);
+    const busyRows = await readMadeForCounts({ replica, primary }, [newer, newest]) ?? [];
     assert.deepEqual(new Map(busyRows.map((row) => [row.coin_type, row])), new Map([newer, newest].map(({ coin_type }) => [coin_type, { coin_type, x_subject: busy, launches: 200, graduated: 0 }])), "a coin past the cap is still named; its count stops at the cap");
-    assert.deepEqual(await readMadeForCounts({ replica }, page), [], "without the primary, no coin is named");
-    // X lookups are off in tests: the page shows these coins without a line rather than a raw id.
-    assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);
+    assert.equal(await readMadeForCounts({ replica }, page), null, "without the primary, nobody can tell");
+    // KEPT sends its fees to its launcher's own Blast account, not claimed yet: the launcher is its dev. MID's launcher is not MID's.
+    const kept = await launch("f9", "KEPT", HOUR, null);
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [W.mayaA, claimed.coin_type]);
+    // CUT was made for an account too, but its launch stopped before its draft was marked published: nobody is named.
+    const cut = await launch("fa", "CUT", HOUR, subject, { recorded: false });
+    const coins = [mid, claimed, kept, cut];
+    const devs = await readAppHomeCreators({ replica }, coins.map(({ coin_type }) => coin_type));
+    const madeFor = await readAppHomeMadeFor({ replica, primary }, coins);
+    const devOf = ({ coin_type }: { coin_type: string }, known: typeof madeFor) => {
+      const line = creatorLineOf(coin_type, devs, known);
+      return line.creator === undefined ? "unknown" : line.creator?.address ?? "none";
+    };
+    // X lookups are off in tests, so MID has no line at all rather than a raw id.
+    assert.deepEqual(coins.map((coin) => devOf(coin, madeFor)), ["none", W.mayaA, W.anon, "none"]);
+    assert.deepEqual(coins.map((coin) => devOf(coin, null)), ["unknown", W.mayaA, "unknown", "unknown"], "without the account read, an unclaimed coin says nothing");
   }));
 
-test("App Home: Graduating is every curve at 40 % or more by fill, however many low curves trade; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
-  withFixture(async ({ replica, admin, appHome, coins, now }) => {
+test("App Home: Bonding is every curve at 50 % or more by fill, however many low curves trade; New the fullest under it, of any age; rows carry links and the latest trade", { skip }, () =>
+  withFixture(async ({ admin, appHome, coins, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
-    const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
+    const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null, target = 8_000 }: { lifecycle?: string; description?: string | null; target?: number } = {}) => {
       const coinType = coinOf(hex(id), symbol);
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,description,decimals) VALUES ($1,$2,$2,$3,9)", [coinType, symbol, description]);
       await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
-        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$6,$7)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, lifecycle, now - agoMs, String(80_000_000 * percent), { graduation_target: "8000000000" }]);
+        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$6,$7)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, lifecycle, now - agoMs, String(target * 10_000 * percent), { graduation_target: String(target * 1_000_000) }]);
       return coinType;
     };
     const trade = (coin_type: string, at: number, checkpoint: number) =>
@@ -3680,6 +3698,11 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
       coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, (percent === 95 || percent === 70 ? 3 : 2) * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
     }
     await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
+    // More curves past the line than both lanes read together: they leave New its places. As many fuller ones with a target of a dollar: they take none.
+    await Promise.all(Array.from({ length: 40 }, (_, i) => [
+      curve(`c${i.toString(16).padStart(3, "0")}`, `MID${i}`, 55, 2 * DAY),
+      curve(`d${i.toString(16).padStart(3, "0")}`, `TINY${i}`, 97, 2 * DAY, { target: 1 }),
+    ]).flat());
     // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
       VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
@@ -3747,11 +3770,11 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const page = appHomeSchema.parse(await ok<AppHome>(response, "app-home"));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
-    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), "T45", "OLD44"]);
-    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500, 4_400]);
-    assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
+    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), ...Array.from({ length: 10 }, (_, i) => `MID${i}`)]);
+    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), ...Array(10).fill(5_500)]);
+    assert.deepEqual(symbolsOf("new"), ["T45", "OLD44", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 3 }, (_, i) => `LOW${i}`), "HALO"], "fullest first, then the newest launch; the presale at 0.17 % keeps its seat");
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
-    const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
+    const row = (symbol: string) => [...page.columns.new, ...page.columns.graduating].find((coin) => coin.symbol === symbol)!;
     assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });
     assert.deepEqual(row("D90").links, { x: "https://x.com/d90team", telegram: "https://t.me/d90chat", website: null });
     assert.deepEqual(row("D85").links, { x: null, telegram: null, website: null });
@@ -3765,7 +3788,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const xIds = async () => (await admin.query<{ account_id: string }>(X_IDS_SQL, [[A.maya]])).rowCount;
     assert.equal(await xIds(), 1);
     await admin.query("UPDATE social_accounts SET hide_x = true WHERE account_id = $1", [A.maya]);
-    const creators = await readAppHomeCreators({ replica: autocommitReader(admin, "social") }, [row("D99").coin_type]);
+    const { creators } = await readAppHomeCreators({ replica: autocommitReader(admin, "social") }, [row("D99").coin_type]);
     assert.deepEqual(creators.get(row("D99").coin_type), { ...row("D99").creator, x_handle: null }, "a creator who hides their X keeps the callsign and launches");
     assert.equal(await xIds(), 0, "and no follower count is looked up for it");
     await admin.query("UPDATE social_accounts SET hide_x = false WHERE account_id = $1", [A.maya]);
@@ -3773,7 +3796,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
     assert.equal(row("D90").last_trade_ms, null);
     assert.equal(row("T45").last_trade_ms, now - MINUTE);
-    assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
+    assert.equal(row("LOW0").last_trade_ms, now - 10 * MINUTE);
     // Where the day has no line to draw, the row brings its last trading minutes, in its quote coin.
     assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, to_ms: pastFrom + DAY, closes_bps: [5_000, 7_500, 10_000] });
     assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, to_ms: pastFrom + 48 * MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes with a price, dated by the newest of all");
@@ -3794,7 +3817,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined, claimed], "quiet, never traded, traded a minute ago, only claimed");
     // A coin on its curve brings its buys and sells to a page that asks for the split; a graduated one has `dex_swaps`.
     const split = appHomeSchema.parse(await ok<AppHome>(await appHome("?window=1h&dex_swaps=1&dex_sides=1"), "app-home"));
-    const splitOf = (symbol: string) => split.columns.graduating.find((coin) => coin.symbol === symbol)?.curve_trades;
+    const splitOf = (symbol: string) => [...split.columns.new, ...split.columns.graduating].find((coin) => coin.symbol === symbol)?.curve_trades;
     assert.deepEqual([splitOf("T45"), splitOf("D85")], [{ buys: 1, sells: 1 }, undefined]);
     assert.ok(split.columns.graduated.every((coin) => coin.curve_trades === undefined));
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.curve_trades === undefined), "nobody asked");
@@ -3815,37 +3838,15 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(counts("T45"), { ...at, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
     assert.equal(launchRows.find((coin) => coin.symbol === "T45")?.holders, 5, "a future checkpoint cannot override history");
     assert.deepEqual(counts("ORBIT"), { ...at, holders: 41, holders_at_start: 42, valid_until_ms: now + 4 * MINUTE });
-    assert.deepEqual(withHistory.columns.new[0]?.holder_observation, { ...at, holders: 1 });
-    assert.deepEqual(withHistory.columns.new[1]?.holder_observation, { ...at, holders: null });
+    const observed = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_observation;
+    assert.deepEqual(observed("LOW0"), { ...at, holders: 1 });
+    assert.deepEqual(observed("LOW1"), { ...at, holders: null });
     const combined = await read("&live_metrics=1&new_min_cap=1000");
     assert.deepEqual(combined.columns.new.map((coin) => coin.symbol), ["LOW104"]);
     assert.deepEqual(combined.columns.new[0]?.holder_observation, { ...at, holders: 250 });
-    assert.deepEqual(combined.columns.graduating.map((coin) => coin.symbol), ["READY", ...dormant.map((percent) => `D${percent}`)], "a filtered board splits at 50%");
     assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated);
-    // New and Bonding are filled from one base in one go. A copy of it as Bonding's own base fills them apart: the same rows, for more reads.
-    const context: HomeReadContext = {
-      nowMs: now, hiddenKinds: [], terms: null, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
-      includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true, includeDexSwaps: true, includeDexSides: true,
-    };
-    let reads = 0;
-    const counted: ReadableDatabase = { read: (...args) => { reads += 1; return replica.read(...args); } };
-    const [curves, everyCoin, sales] = await Promise.all([
-      readHomeDiscoverBase(replica, "1h", FILLING_CURVES_BASE, context), readHomeDiscoverBase(replica, "1h", "all", context),
-      readHomeDiscoverBase(replica, "1h", "all", { ...context, includePresales: true }),
-    ]);
-    for (const filters of [{ new: { min_holders: 5 } }, { graduating: { progress_bps: 9_000 } }, { graduated: { verified: 1 } }]) {
-      const fill = async (graduating: HomeDiscoverBase) => {
-        reads = 0;
-        const [board] = await readFilteredAppHomes({ replica: counted, primary: counted }, "1h", context, { new: curves, graduating, all: everyCoin, sales }, [filters], { liveMetrics: true });
-        assert.ok(board?.status === "fulfilled");
-        return { columns: board.value.columns, reads };
-      };
-      const together = await fill(curves);
-      const apart = await fill({ ...curves });
-      assert.ok(together.columns.new.length > 0 && together.columns.graduating.length > 0);
-      assert.deepEqual(together.columns, apart.columns);
-      assert.ok(together.reads < apart.reads, `${together.reads} reads together, ${apart.reads} apart`);
-    }
+    // A filter every coin passes takes the other path (all curves, not the fullest of each lane): the same board.
+    assert.deepEqual((await read("&live_metrics=1&graduating_progress_bps=0")).columns, withHistory.columns);
     // Every lane picks from all its coins: any age, any place in the ordinary lists, by the count the row shows.
     const lane = async (column: keyof AppHome["columns"], filter: string) =>
       (await read(`&live_metrics=1&${column}_${filter}`)).columns[column].map((coin) => coin.symbol);
@@ -4066,6 +4067,20 @@ test("App Home answers a new filter from the last curves while their refresh is 
   }, { cached: true, elapsedMs: () => elapsed });
 });
 
+test("the lanes publisher and the website read one build of the Launches board", { skip }, () =>
+  withFixture(async ({ admin, appHome, publishedHome, now }) => {
+    const orbit = coinOf(P.orbit, "ORBIT");
+    const held = (checkpoint: number, holders: number) =>
+      seedChainRead(admin, { coin_holder_history: [{ coin_type: orbit, checkpoint, timestamp_ms: now - MINUTE, holders }] });
+    const holdersIn = (page: AppHome) => page.columns.graduated.find((coin) => coin.coin_type === orbit)?.holders;
+    await held(49_502, 41);
+    assert.equal(holdersIn(await publishedHome("24h")), 41);
+    await held(49_503, 40);
+    // The publisher follows the site's trade switch, as the site's own route does.
+    const visit = await appHome("?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1", { trades: isTradingVisible() });
+    assert.equal(holdersIn(await ok<AppHome>(visit, "app-home")), 41, "a second build would read 40");
+  }, { cached: true }));
+
 test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
     const peakOf = async (buildReads?: number) => {
@@ -4081,7 +4096,6 @@ test("App Home builds of every window together send no more replica reads at onc
           }
         },
       }), buildReads);
-      // As the lanes publisher does.
       const pages = await Promise.all(HOME_WINDOWS.map((window) => read(`?window=${window}`)));
       assert.deepEqual(pages.map((page) => page.status), HOME_WINDOWS.map(() => 200));
       return seen.peak;

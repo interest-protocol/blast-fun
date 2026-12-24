@@ -8,10 +8,10 @@ import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/m
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
-import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import type { TradeTraderResult } from "./trader-profiles.ts";
-import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { readDiscoverRankSource } from "./discover-shadow.ts";
 import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
@@ -51,9 +51,9 @@ export function readPublicHomeRank(signal: AbortSignal) {
   }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_24h", signal });
 }
 
-/** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
-export function readPublicAppHome(window: HomeWindow) {
-  return socialHomeRoutes().readAppHome(window);
+/** The board Launches shows, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
+export function readPublicAppHome() {
+  return socialHomeRoutes().readAppHome(APP_HOME_LAUNCHES_WINDOW);
 }
 
 /**
@@ -120,7 +120,7 @@ function homeReadCaches() {
     // page is under 30 s old. Sized for Trending's five windows (1m, 5m, 1h, 6h, 24h): 2.5 times the two it held.
     discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 160, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
     // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
-    // a New set beside each (about 30). The app Home: four windows times its three bases (12, some New ones shared with Discover).
+    // a New set beside each (about 30). The app Home: four windows times its three bases (12, the one with presales shared with Discover).
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
     // A filtered app Home's own base, about a thousand curves: one window × two visibilities. A new filter takes the last
     // one at once while one read replaces it; nothing reads it when nobody filters.

@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Tag.example.module.css";
+import { sampleWallet } from "../example-coins.ts";
 import { CopyControl } from "./CopyControl.tsx";
 import { BlastTag, HotTag, Tag, TagButton, VerifiedMark } from "./Tag.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
@@ -47,7 +48,7 @@ const examples: KitExample[] = [
           <span className="k-row-main">
             <span className="lr2-l1">
               <b><span>RAD</span></b>
-              <CopyControl aria-label="Copy Radial address" value="Radial address" />
+              <CopyControl aria-label="Copy Radial address" value={sampleWallet(0x7a3f)} />
               <HotTag form="desktop" href="#rad" tip />
             </span>
             <SecondLine age="2h" digits="126" sub="₄" />
@@ -87,7 +88,7 @@ const examples: KitExample[] = [
           <span className="k-row-main">
             <span className="lr2-l1">
               <b><span>EMBER</span></b>
-              <CopyControl aria-label="Copy Ember address" value="Ember address" />
+              <CopyControl aria-label="Copy Ember address" value={sampleWallet(0x5c3e)} />
               <VerifiedMark size="s" />
             </span>
             <SecondLine age="5h" digits="91" sub="₅" />

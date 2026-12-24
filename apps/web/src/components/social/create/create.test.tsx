@@ -792,7 +792,7 @@ test("USDsui is the third quote with its own mark and explicit unchanged-amount 
   assert.deepEqual(quotes.map(quote => quote.symbol), ["SUI", "USDC", "USDsui"]);
   const html = renderToStaticMarkup(<QuotePicker state={ready({ draft, quotes: offered, quoteOpen: true })} />);
   assert.deepEqual([...html.matchAll(/data-q="([^"]+)"/g)].map(match => match[1]), ["SUI", "USDC", "USDsui"]);
-  assert.match(html, new RegExp(coreCoin(CREATE_USDSUI_QUOTE_TYPE)!.logoUrl.replaceAll(".", "\\.")));
+  assert.match(html, new RegExp(coreCoin(CREATE_USDSUI_QUOTE_TYPE)!.siteLogoUrl!.replaceAll(".", "\\.")));
   assert.match(html, /Target and prices in USDsui/);
   assert.equal(quoteRowHelp("USDsui"), "Buyers paying in SUI are swapped to USDsui for them.");
   assert.equal(quoteSwitchMessage(quotes[1]!, quotes[2]!), QUOTE_PICKER_COPY.unchanged);
