@@ -965,7 +965,7 @@
 /* The rank is the label. The row already paints the hover surface. */
 .holderGrid .rank button { inline-size: 2.75rem; font: inherit; color: var(--ink-2); }
 .holderGrid .rank button[data-ui-disclosure][data-ui-variant] {
-  --control-height: 2.75rem; --control-pad-start: 0; --control-pad-end: 0; --control-gap: 0;
+  --control-height: 2.75rem; --control-pad-start: .25rem; --control-pad-end: .25rem; --control-gap: 0;
   --control-chevron: .75rem; --control-hover: transparent;
 }
 .holderGrid .rank [data-ui-label] { justify-content: center; }
@@ -1046,6 +1046,7 @@
   .holderGrid:not([data-has-thesis]) .rank button,
   .holdersTape .holderGrid :is(.balance, .cShare, .cValue) { display: none; }
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
+  .holderGrid .rank button[data-ui-disclosure][data-ui-variant] { --control-pad-start: 0; --control-pad-end: 0; }
   .holderGrid .cWho {
     grid-area: 1 / 2;
     position: relative;

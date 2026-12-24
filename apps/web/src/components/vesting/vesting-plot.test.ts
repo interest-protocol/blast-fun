@@ -71,7 +71,7 @@ test("checkpoint graphs retain exact horizontal and vertical corners, with no di
   assert.deepEqual(points.at(-1), { time: 2000n, amount: 100n });
 });
 
-test("historical linear-module stepped schedules keep their original steps and label", () => {
+test("historical linear-module stepped schedules keep their original steps", () => {
   const terms = { ...continuous, period_ms: "250", periods: "4" };
   const points = vestingPlot({ terms, total: "100" })!;
   assert.ok(
