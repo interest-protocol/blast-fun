@@ -25,7 +25,8 @@ import { SocialAccountContext } from "#web/components/social/use-social-account.
 import { readLaunchTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useSmartMoney } from "./use-smart-money.ts";
-import { useWalletHolders, useWalletHolding, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
+import { useWalletReadFresh } from "./use-wallet-read-fresh.ts";
+import { useWalletHolders, useWalletHolding, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
 const BATCH = 50;
 type Page = number | "top";
@@ -181,19 +182,17 @@ async function classifiedTrades(source: WalletSource, firstRead: boolean) {
 
 function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
   const client = useAppQueryClient();
-  const scores = useSmartMoney(visible);
+  const { wallets, rule } = useSmartMoney(visible);
   const trades = useQuery({
     queryKey: [...queryKeys.public, "holder-trades", source?.launchId, source?.expected?.deployment],
     enabled: visible && !!source,
     queryFn: ({ queryKey }) => source ? classifiedTrades(source, !client.getQueryData(queryKey)) : null,
     retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
   }, client);
-  const freshScores = useWalletReadFresh(scores.data?.asOfMs);
   const freshTrades = useWalletReadFresh(trades.data?.asOfMs);
-  const wallets = freshScores && !scores.isError ? scores.data?.wallets : undefined;
   const rows = freshTrades && !trades.isError ? trades.data?.rows : undefined;
   const tags = useMemo(() => holderTags(wallets, rows), [wallets, rows]);
-  return { tags, smartRule: wallets ? scores.data?.smartRule : undefined };
+  return { tags, smartRule: rule };
 }
 
 function usePositions(

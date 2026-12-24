@@ -12,10 +12,11 @@ describe("smartMoneyRule", () => {
     assert.equal(smartMoneyRule({ basis: "net", cutoff: 25 }).short, "Top 25 by net realized profit on Blast");
   });
 
-  it("states no rule when the read sent none, and net profit above zero for an uncapped net rule", () => {
-    const neutral = { short: "Top trader on Blast", long: "Top trader on Blast." };
-    assert.deepEqual(smartMoneyRule(), neutral);
-    assert.deepEqual(smartMoneyRule(null), neutral);
+  it("states the site's own rule when the read sent none, and net profit above zero for an uncapped net rule", () => {
+    assert.deepEqual(smartMoneyRule(), {
+      short: "Top 50 by net realized profit on Blast",
+      long: "Top 50 by net realized profit on Blast, in profit only.",
+    });
     assert.deepEqual(smartMoneyRule({ basis: "net", cutoff: null }), {
       short: "Top trader by net realized profit on Blast",
       long: "Top trader by net realized profit on Blast, in profit only.",

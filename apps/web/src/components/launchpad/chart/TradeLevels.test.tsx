@@ -280,6 +280,8 @@ test("Smart Money and Whale share one tape read and switch independently", async
     assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true", "Smart Money starts on at desktop widths");
     assert.equal(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-checked"), "false");
     assert.equal(output(), "Smart Money buy,Smart Money sell");
+    assert.match(host.querySelector('[role="switch"][aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "",
+      /^Top 50 by net realized profit on Blast, in profit only\. · Avg buy .+ \(1 trade\) · Avg sell .+ \(1 trade\) · Last 6 trades$/, "the listed wallet's trades, never the one of the wallet that is not smart");
     await toggle("Whale");
     assert.equal(output(), "Whale buy,Whale sell,Smart Money buy,Smart Money sell", "the listed wallet's two whale trades count in both");
     assert.equal(paths.length, 1, "one tape read serves both groups");
@@ -314,7 +316,7 @@ test("Smart Money says it is unavailable when its list cannot be read, and Whale
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
     await act(async () => settleQueries(client));
     assert.equal(host.querySelector("output")?.textContent, "Whale buy,Whale sell");
-    assert.match(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "", /Averages unavailable/);
+    assert.match(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "", /^Top 50 by net realized profit on Blast, in profit only\. · Averages unavailable/, "the rule is said without the list");
     assert.match(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-description") ?? "", /Avg buy/);
   } finally {
     await act(async () => root.unmount());

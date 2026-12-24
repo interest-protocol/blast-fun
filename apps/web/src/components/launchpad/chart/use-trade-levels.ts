@@ -59,8 +59,8 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
   };
   const showMarks = marks.on;
   const { history, live, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
-  const list = useSmartMoney(!!pool && smart.on);
-  const smartWallets = useMemo(() => new Set(list.data?.wallets.flatMap(({ wallet }) => wallet ?? [])), [list.data]);
+  const { wallets, rule, list } = useSmartMoney(!!pool && smart.on);
+  const smartWallets = useMemo(() => new Set(wallets?.flatMap(({ wallet }) => wallet ?? [])), [wallets]);
   const shown = { Whale: whale.on, "Smart Money": smart.on };
   const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap, showMarks }, smartWallets) : null;
   const result = tape && { sample: tape.sample, levels: tape.levels.filter(level => level.group && shown[level.group]) };
@@ -71,9 +71,7 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
       action(enabled);
     };
   }
-  // A list read once stays while a later read fails, so no mark blinks.
-  const unread = list.isError ? "failed" as const : "loading" as const;
-  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle), list: list.data ? "ready" as const : unread, rule: list.data?.smartRule }, marks };
+  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle), list, rule }, marks };
   return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages } : null;
 }
 
