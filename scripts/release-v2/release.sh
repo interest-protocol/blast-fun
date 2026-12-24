@@ -7,6 +7,11 @@ node scripts/release-v2/merge.mjs --dev "$1" --main "${2:-origin/main}" --commit
 npm run --silent contracts:generate -w @blast/core
 npm run --silent generate:relay-routes -w @blast/web
 npm run --silent generate:site-theme-colors -w @blast/web
+# The list of unlinked documents, without those the joined tree removed or links. A stored copy would itself name each one.
+node -e '
+const fs = require("node:fs"), list = "scripts/eslint/docs-unreachable-ledger.json", linked = "apps/backend-api/real-reader-verification.md";
+const left = JSON.parse(fs.readFileSync(list, "utf8")).filter((file) => file !== linked && fs.existsSync(file));
+fs.writeFileSync(list, JSON.stringify(left, null, 2) + "\n");'
 git add -u
 git diff --cached --quiet && exit 0
 git diff --cached --stat
