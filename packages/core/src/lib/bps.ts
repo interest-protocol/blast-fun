@@ -18,6 +18,12 @@ export function minimumOut(expected: bigint, slippageBps: bigint): bigint {
   return expected - (expected * slippageBps) / ALL_BPS;
 }
 
+/** The slippage, at most `most`, that keeps a trade's minimum at or over `least` when it now expects `expected`; 0 when none does. */
+export function slippageAbove(expected: bigint, least: bigint, most: number): number {
+  if (expected <= least) return 0;
+  return Math.min(most, Number(((expected - least) * ALL_BPS) / expected));
+}
+
 /** Basis points as an exact percentage: `5` → `0.05%`, `250` → `2.5%`, `10000` → `100%`. */
 export function bpsPercent(bps: bigint | number): string {
   const value = BigInt(bps);

@@ -115,7 +115,8 @@
 .exit.exit { position: relative; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
 .trades { position: absolute; inset-inline-end: calc(100% + 1rem); display: flex; align-items: center; gap: .75rem; }
 .trade { --rd-edge: 1rem; position: relative; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; animation: enter .25s var(--ease-std); }
-.trade[data-end="failed"], .trade[data-end="unknown"] { --tone: var(--down); --tone-hi: var(--down); }
+.trade[data-end="failed"] { --tone: var(--down); --tone-hi: var(--down); }
+.trade[data-end="unknown"] { --tone: var(--muted); }
 .picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
 .trade > svg { inset: -.25rem; inline-size: calc(100% + .5rem); block-size: calc(100% + .5rem); }
 .closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 50%; }

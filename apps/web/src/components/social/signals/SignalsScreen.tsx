@@ -252,7 +252,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
   const quick = useQuickPreset();
   const balances = usePayBalances();
   const store = useQuickBuys();
-  const { tap, runner } = useQuickBuy(store);
+  const { tap, runner } = useQuickBuy(store, "page");
   const buyOf = (coinType: string) => {
     const coin = market(coinType);
     return coin ? rowBuy(coin as unknown as AppHomeCoin, quick, now, trading, balances) : null;
