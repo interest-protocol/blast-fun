@@ -50,7 +50,7 @@ test("a portfolio's failed read says so, and never leaves another picture in its
   // It has the week's daily marks, which must not stand in for the read quietly.
   const week = { ...card, days: 7 as const, values: [0, -50, -170] };
   await act(async () => root.render(<PnlCardSheet card={week} onClose={() => {}} />));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^Your trades could not load\.$/);
+  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^The trades could not load\.$/);
   assert.equal(container.querySelector('svg[role="img"], a[download]'), null);
   up = true;
   await retry(container);
@@ -69,7 +69,7 @@ test("a failed read says so with Retry, and the answer plays the position on the
   const { container, root } = mount(t);
   const position = { callsign: "nova", asset, figures: asset, period: "Open trade" as const, returnText: "+33.3%" };
   await act(async () => root.render(<PnlCardSheet card={position} onClose={() => {}} />));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^Your trades could not load\.$/);
+  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^The trades could not load\.$/);
   assert.equal(container.querySelector("a[download]"), null, "no other card stands in for the one that failed");
   assert.doesNotMatch(container.textContent!, /Creating PnL card/);
   up = true;
@@ -241,10 +241,15 @@ test("sharing and cancellation always use the current card", async (t) => {
   assert.match(status.textContent!, /Card link could not be prepared/);
   assert.ok(container.querySelector("a[download]"), "a failed upload preserves the card download");
 
-  const requests: string[] = [];
-  globalThis.fetch = async path => { requests.push(String(path)); return new Response(null, { status: 404 }); };
+  const requests: { path: string; headers: Headers }[] = [];
+  globalThis.fetch = async (input, init) => {
+    const path = String(input);
+    if (!path.startsWith("/api/")) return new Response(null, { status: 404 });
+    requests.push({ path, headers: new Headers(init?.headers) });
+    return noLine();
+  };
   await act(async () => root.render(<PnlCardSheet publicOnly avatar="/profile.jpg" card={{ ...gain, callsign: "mira" }} onClose={() => {}} />));
-  assert.equal(container.querySelector("a[download]")?.getAttribute("download"), "blast-pnl-mira.png");
+  assert.equal(container.querySelector("a[download]")?.getAttribute("download"), "blast-pnl-mira-since-launch.png");
   assert.doesNotMatch(container.textContent!, /Share|Your PnL/);
   const svg = decodeURIComponent(decoded.at(-1)!);
   assert.deepEqual(sizes.at(-1), [3600, 2025]);
@@ -252,5 +257,9 @@ test("sharing and cancellation always use the current card", async (t) => {
   assert.match(svg, /@mira/);
   assert.match(svg, /data:image\/png;base64,aGVsbG8=/);
   assert.doesNotMatch(svg, /@nova/);
-  assert.ok(requests.every(path => !path.includes("/api/social/me/")), "a guest card never requests the viewer's replay");
+  assert.deepEqual(requests.map(({ path }) => path), ["/api/social/profiles/mira/pnl?replay=all"], "a guest card reads that person's replay, never the viewer's");
+  assert.equal(requests[0]!.headers.get("authorization"), null);
+  const wallet = "0x" + "a".repeat(64);
+  await act(async () => root.render(<PnlCardSheet publicOnly card={{ ...gain, callsign: "mira", wallet }} onClose={() => {}} />));
+  assert.equal(requests.at(-1)!.path, `/api/social/wallets/${wallet}?replay=all`, "one chosen wallet is read by its address");
 });

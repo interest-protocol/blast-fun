@@ -3,7 +3,7 @@ import { amountsReplay, gainReplay, lossReplay, portfolioReplay, skippedReplay }
 import type { KitExample } from "../../kit/catalog/example.ts";
 
 const examples: KitExample[] = [
-  { id: "replay-loading", title: "Its place while the trades load", frame: "both", render: () => <PnlReplayFrame loading="Loading your trades" /> },
+  { id: "replay-loading", title: "Its place while the trades load", frame: "both", render: () => <PnlReplayFrame loading="Loading the trades" /> },
   { id: "replay-trade-gain", title: "Trade video, open in profit", frame: "both", render: () => <PnlReplayCard replay={gainReplay} /> },
   { id: "replay-trade-loss", title: "Trade video, closed at a loss", frame: "both", render: () => <PnlReplayCard replay={lossReplay} /> },
   { id: "replay-trade-amounts", title: "Trade video, no prices to draw", frame: "both", render: () => <PnlReplayCard replay={amountsReplay} /> },
