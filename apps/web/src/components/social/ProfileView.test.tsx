@@ -227,8 +227,8 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
 test("a thesis stands under the name; only its owner is asked for one", () => {
   const written = { ...KAI, bio: "Sui gaming <first>" };
   for (const own of [true, false]) assert.match(screen({ own }, written), /Sui gaming &lt;first&gt;/);
-  assert.match(text(screen({ own: true })), /Add your thesis/);
-  assert.doesNotMatch(text(screen({ own: false })), /Add your thesis/);
+  assert.match(text(screen({ own: true })), /Add a bio/);
+  assert.doesNotMatch(text(screen({ own: false })), /Add a bio/);
 });
 
 test("the claim row shows only when something is owed and amounts are shown", () => {

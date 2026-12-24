@@ -3103,7 +3103,7 @@ The shared Profile identity, account menu and active section.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `profile-board-owner` | Your page: many wallets, a thesis and positions | both |
+| `profile-board-owner` | Your page: many wallets, a bio and positions | both |
 | `profile-board-cover` | Your page with a cover and a claim | both |
 | `profile-board-new` | Your page before the first trade | both |
 | `profile-board-visitor` | Public visitor | both |

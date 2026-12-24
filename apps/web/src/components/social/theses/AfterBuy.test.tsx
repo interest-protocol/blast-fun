@@ -14,6 +14,7 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { showTradeReceipt } = await import("../app-home/trade-receipt-toast.tsx");
 const { AfterBuy } = await import("./AfterBuy.tsx");
+const { turnOffBlastMode, turnOnBlastMode } = await import("#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts");
 const { useWarmThesisTurn } = await import("./use-theses.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 
@@ -81,6 +82,16 @@ test("a confirmed buy asks why without taking the focus, and its message stays w
 
 test("within 6 hours of the last thesis a buy asks nothing", async (t) => {
   const { container } = await messages(t, ["three"], { nextAtMs: Date.now() + HOUR });
+  assert.equal(container.childElementCount, 0);
+});
+
+test("in Blast mode a buy asks nothing, also not once the mode is off again", async (t) => {
+  turnOnBlastMode();
+  t.after(turnOffBlastMode);
+  const { container, switchTo } = await messages(t, ["six"]);
+  assert.equal(container.childElementCount, 0);
+  turnOffBlastMode();
+  await switchTo("jose");
   assert.equal(container.childElementCount, 0);
 });
 

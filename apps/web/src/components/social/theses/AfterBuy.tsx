@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 
 import type { ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
+import { blastModeSwitch } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { pressEnterOnce } from "#web/components/blast-ui/kit/main-action-form.ts";
@@ -31,7 +32,7 @@ function mayAsk(toastId: string): boolean {
 /**
  * "Why did you buy?" inside the message that confirms a buy, while the viewer may post a thesis. It never takes the
  * focus and closes with the message; the turn is read while the buy is on its way, so the message has its size at once.
- * It asks only the viewer who bought.
+ * It asks only the viewer who bought. In Blast mode buys follow each other at every click, so nothing is asked there.
  */
 export function AfterBuy({ toastId, confirmed }: AfterBuyProps) {
   const turn = useThesisTurn();
@@ -42,7 +43,7 @@ export function AfterBuy({ toastId, confirmed }: AfterBuyProps) {
 
 function WhyBuy({ toastId, mayPost }: Readonly<{ toastId: string; mayPost: boolean }>) {
   const [coinType] = useState(() => {
-    const coin = mayPost ? ownTradeCoin(toastId) : null;
+    const coin = mayPost && !blastModeSwitch.getState().on ? ownTradeCoin(toastId) : null;
     return coin !== null && mayAsk(toastId) ? coin : null;
   });
   useEffect(() => {
