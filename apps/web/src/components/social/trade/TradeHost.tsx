@@ -119,7 +119,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
 
   const tradeKit = useMemo<TradeKit>(() => {
     /** The account that may send now, or why none may. */
-    const sender = () => {
+    const sender = (): Readonly<{ account: string }> | Readonly<{ code: string | null; message: string }> => {
       if (accountSwitchPending()) return { code: null, message: "Switching wallets." };
       if (readyViewer === null || readyViewer !== latest.current.readyViewer) return { code: "sign_in", message: "Sign in before trading." };
       return { account: readyViewer };

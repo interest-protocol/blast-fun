@@ -205,11 +205,12 @@ test("a sending nobody answers may have reached Sui, so Sui is asked after 30 se
   const world = worldOf();
   world.execute = never;
   const batch = await signed(world);
-  let end: Awaited<ReturnType<typeof sendBatch>> | undefined;
-  void sendBatch(world.deps, batch, WALLET, COINS).then((how) => { end = how; });
+  const ends: Awaited<ReturnType<typeof sendBatch>>[] = [];
+  void sendBatch(world.deps, batch, WALLET, COINS).then((how) => ends.push(how));
   await pass(t.mock.timers, 29_900);
-  assert.equal(end, undefined);
+  assert.equal(ends.length, 0);
   await pass(t.mock.timers, 200);
+  const end = ends[0];
   assert.ok(end?.status === "landed" && end.transaction.digest === batch.digest);
 });
 

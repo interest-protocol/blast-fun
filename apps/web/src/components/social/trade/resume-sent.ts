@@ -9,11 +9,12 @@ import { followTrade } from "./trade-settlement.ts";
 /** Trades sent before the page was loaded again: their coins show them, and say how they ended. */
 export async function resumeSentTrades(kit: Pick<TradeKit, "batch">): Promise<void> {
   const deps = await kit.batch();
-  const wallet = "refused" in deps ? null : await deps.wallet();
-  if ("refused" in deps || !wallet) return;
-  for (const sent of adoptSentTrades(wallet.address)) {
-    const tell = shownTrades(wallet.address, sent, deps.canSubmit);
-    const check = sentTradeCheck(deps.client(), wallet.address, sent, deps.moved);
+  if ("refused" in deps) return;
+  const address = (await deps.wallet())?.address;
+  if (!address) return;
+  for (const sent of adoptSentTrades(address)) {
+    const tell = shownTrades(address, sent, deps.canSubmit);
+    const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     // Most ended while the page was away.
     void check().then((now) => now === "pending" ? followTrade(check, deps.canSubmit) : now).then(tell);
   }

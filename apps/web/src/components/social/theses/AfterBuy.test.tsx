@@ -107,7 +107,7 @@ test("of the messages of trades only a buy that went through has the link, and t
   const digest = (letter: string) => letter.repeat(44);
   await act(async () => {
     showTradeReceipt({ id: "sell", coin, side: "sell", status: "confirmed", digest: digest("s"), amount: "5" });
-    showFailedTrade("failed", digest("f"), "Buy failed on Sui.");
+    showFailedTrade({ id: "failed", coin, digest: digest("f"), message: "Buy failed on Sui." });
     showToast("Bought", { transaction: { digest: digest("n"), status: "confirmed", side: "buy" } });
   });
   await waitFor(() => messages().length === 3, "the three messages");

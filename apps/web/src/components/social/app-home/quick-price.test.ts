@@ -52,7 +52,7 @@ function setup(t: TestContext, answer: Answer = () => ({}), state: Partial<Trade
   return { kit, asked, told };
 }
 
-const CHAIN: SigningChainConfig = { network: "testnet", baseUrl: "", manifest: NON_PRODUCTION_MANIFEST, mode: "production" };
+const CHAIN: SigningChainConfig = { network: "mainnet", baseUrl: "", manifest: NON_PRODUCTION_MANIFEST, mode: "production" };
 
 const sale = (coin_type: string, atoms: bigint, payout: "sui" | "usdc", launchId?: string): SellJob => ({
   key: coin_type, owner: "owner", isCurrentViewer: () => true, coin: { coin_type, symbol: "WAL", decimals: 9, icon_url: null },
@@ -211,7 +211,7 @@ test("a curve sale's least comes from the curve, and from the router when it is 
     trade: { kind: "sale", coin_type: TRADE_MEME_TYPE, amount: atoms.toString(), min_out: minOut.toString(), launch_id: TRADE_LAUNCH_ID, payout: "sui", slippage_bps: 100 },
     inCoin: TRADE_MEME_TYPE, amountIn: atoms, outCoin: SUI_COIN_TYPE, minOut,
   });
-  assert.deepEqual(asked, []);
+  assert.equal(asked.length, 0);
   // 5,000 SUI over 690M coins: a million of them bring about 5.6 SUI.
   assert.deepEqual(own.landed!(landed(soldEvent(ADDRESS, preview))), { received: "5.61 SUI" });
 
