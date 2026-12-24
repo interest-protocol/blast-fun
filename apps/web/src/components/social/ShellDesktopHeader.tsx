@@ -126,7 +126,7 @@ export function useShellMoney(trading: boolean, positions = false) {
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
   const presetTrigger = useKitPopoverTrigger();
-  const { tap, runner } = useQuickBuy(quickBuys);
+  const { tap, runner } = useQuickBuy(quickBuys, "shell");
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.

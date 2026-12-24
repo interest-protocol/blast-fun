@@ -18,7 +18,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 import type { TradeSettlement } from "../../trade/trade-kit";
 import { readTradeSettlement } from "../../trade/trade-settlement";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
-import { NOT_SOLD, receivedText } from "../quick-swap";
+import { receivedText } from "../quick-swap";
 import type { QuickPay } from "../app-home-model";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
@@ -87,7 +87,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive} onTurn={job.show}>
           <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -117,10 +117,10 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
       onDone(job);
     };
     const address = signers.current()?.address;
-    if (!address || normalizeSuiAddress(address) !== normalizeSuiAddress(job.walletAddress) || !job.isCurrentViewer()) return fail(NOT_SOLD);
+    if (!address || normalizeSuiAddress(address) !== normalizeSuiAddress(job.walletAddress) || !job.isCurrentViewer()) return fail(NOT_SENT);
     if (session.curve.status === "reading") return;
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
-    if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
+    if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SENT);
     started.current = true;
     const { quoteType, memeType } = session.curve.curve.launch;
     sell.edit({ ...sell.getState().input, balanceTypes: { quoteType, memeType }, direction: "sell", payout: job.payout, amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
@@ -151,11 +151,11 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
         break;
       case "choose":
         sell.cancel();
-        onSettled(job, { kind: "failed", message: NOT_SOLD });
+        onSettled(job, { kind: "failed", message: NOT_SENT });
         break;
       case "failed":
         if (step.review) sell.cancel();
-        onSettled(job, { kind: "failed", message: soldWords(step.message) });
+        onSettled(job, { kind: "failed", message: step.message });
         break;
     }
     onDone(job);
@@ -199,11 +199,6 @@ function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: bool
   return step.sent
     ? { kind: "ok", sent: true, digest: step.digest, recheck: () => readTradeSettlement(client, step.digest) }
     : { kind: "ok", sent: false, digest: step.digest };
-}
-
-/** The buy path's own words for "nothing was sent", said as a sale. */
-function soldWords(message: string): string {
-  return message === NOT_SENT ? NOT_SOLD : message;
 }
 
 function sameCoinType(a: string, b: string): boolean {

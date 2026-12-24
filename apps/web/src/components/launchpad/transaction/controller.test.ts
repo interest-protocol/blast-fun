@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { accountSwitchSignal, switchAccountSession } from "#web/components/social/account-selection.ts";
 import type { ActionPhase, SignerKind } from "./action-machine.ts";
+import { inTurn, NotSent } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type SignerSource } from "./controller.ts";
 import {
   createFixtureChain,
@@ -34,6 +35,8 @@ function harness(
     onSigned?: (signed: Readonly<{ digest: string; input: FixtureInput }>) => void;
     restart?: (input: FixtureInput) => FixtureInput;
     adapter?: typeof fixtureBuyAdapter;
+    canSubmit?: () => boolean;
+    onTurn?: (now: string) => void;
   }> = {},
 ) {
   const fixture = createFixtureChain(overrides);
@@ -68,6 +71,8 @@ function harness(
     newReviewId: () => `review-${(reviews += 1)}`,
     ...(options.onSigned ? { onSigned: options.onSigned } : {}),
     ...(options.restart ? { restart: options.restart } : {}),
+    canSubmit: options.canSubmit,
+    onTurn: options.onTurn,
   });
   controller.onInvalidate((keys, checkpoint) => { counts.invalidated.push(keys); counts.checkpoints.push(checkpoint); });
   return { fixture, counts, controller, wallet, disconnect: () => { connected = null; } };
@@ -124,6 +129,18 @@ test("both signer kinds complete with one signature, canonical evidence, and rea
   }
 });
 
+function switchAccount(t: import("node:test").TestContext) {
+  for (const [name, value] of Object.entries({ window: { location: { protocol: "https:" } }, document: { cookie: "" } })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+  assert.equal(switchAccountSession("wallet", () => {}), true);
+}
+
 test("switching while Privy is signing retires the approval before recording or submitting", async (t) => {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -136,15 +153,7 @@ test("switching while Privy is signing retires the approval before recording or 
   const pending = approve(h);
   await started.promise;
   const old = accountSwitchSignal;
-  for (const [name, value] of Object.entries({ window: { location: { protocol: "https:" } }, document: { cookie: "" } })) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, value });
-    t.after(() => {
-      if (previous) Object.defineProperty(globalThis, name, previous);
-      else Reflect.deleteProperty(globalThis, name);
-    });
-  }
-  assert.equal(switchAccountSession("wallet", () => {}), true);
+  switchAccount(t);
   assert.equal(old.aborted, true);
   assert.equal(accountSwitchSignal.aborted, false);
   release.resolve();
@@ -429,4 +438,185 @@ test("wallet-confirmed repeated clicks and an expired simulation never sign twic
   assert.equal((await settle(expired)).phase, "failed");
   assert.equal(expired.counts.signatures, 0);
   assert.equal(expired.fixture.calls.execute, 0);
+});
+
+const spendsSui: typeof fixtureBuyAdapter = { ...fixtureBuyAdapter, spends: () => ["0x2::sui::SUI"] };
+const pause = async () => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** An action that stands in line behind an earlier trade of the same wallet, or is `blocked` before its turn. */
+async function behind(t: import("node:test").TestContext, options: Parameters<typeof harness>[1], phase: "preflighting" | "blocked" = "preflighting") {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(fixturePrivySigner().address, ["0x2::sui::SUI"], () => earlier.promise);
+  const h = harness({}, options);
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("privy");
+  await pause();
+  t.mock.timers.tick(100);
+  await pause();
+  assert.equal(h.controller.getState().phase, phase);
+  return { h, go: async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); } };
+}
+
+test("an action that waited is held to the price of its press, renewed when its turn comes", async (t) => {
+  const said: string[] = [];
+  let price = "press";
+  const inputs: string[] = [];
+  const adapter: typeof fixtureBuyAdapter = {
+    ...spendsSui,
+    async hold({ input }) { inputs.push(`held at ${price}`); return { ...input, amount: "11" }; },
+    async renew(input) { inputs.push(`renewed ${input.amount}`); return { ...input, amount: "10" }; },
+    readFresh: (context) => { inputs.push(`built ${context.input.amount}`); return fixtureBuyAdapter.readFresh(context); },
+  };
+  const { h, go } = await behind(t, { adapter, onTurn: (now) => said.push(now) });
+  price = "later";
+  assert.deepEqual([inputs, said], [["held at press"], ["waiting"]]);
+  assert.equal((await go()).phase, "succeeded");
+  assert.deepEqual([inputs, said], [["held at press", "renewed 11", "built 10"], ["waiting", "going"]]);
+
+  inputs.length = 0;
+  const alone = harness({}, { adapter });
+  alone.controller.submit({ confirmInWallet: true });
+  alone.controller.chooseSigner("privy");
+  assert.equal((await settle(alone)).phase, "succeeded");
+  assert.deepEqual(inputs, ["renewed 12.5", "built 10"], "one that is alone reads no price twice");
+  assert.equal(h.counts.signatures, 1);
+});
+
+test("an action whose price at the press cannot be read is not sent, and says so before its turn", async (t) => {
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async () => { throw new NotSent("Could not read the price."); } } }, "blocked");
+  const state = await go();
+  assert.equal(state.phase === "blocked" && state.block.message, "Could not read the price. Code: ineligible.");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("an action whose price is answered more than two seconds after it was asked is not sent", async (t) => {
+  const clock = t.mock.method(Date, "now", Date.now);
+  for (const [took, meanwhile, phase] of [[2_000, "preflighting", "succeeded"], [2_001, "blocked", "blocked"]] as const) {
+    const asked = 1_800_000_000_000;
+    clock.mock.mockImplementation(() => asked);
+    const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { clock.mock.mockImplementation(() => asked + took); return input; } } }, meanwhile);
+    const state = await go();
+    assert.equal(state.phase, phase, `${took} ms`);
+    if (state.phase === "blocked") assert.equal(state.block.message, "The price took too long. Nothing was sent. Try again. Code: ineligible.");
+    assert.equal(h.counts.signatures, phase === "succeeded" ? 1 : 0);
+  }
+});
+
+test("an action whose price does not come says so after two seconds, not when its turn comes", async (t) => {
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: () => new Promise(() => {}) } });
+  t.mock.timers.tick(1_999);
+  await pause();
+  assert.equal(h.controller.getState().phase, "preflighting");
+  t.mock.timers.tick(1);
+  await pause();
+  const state = h.controller.getState();
+  assert.equal(state.phase === "blocked" && state.block.message, "The price took too long. Nothing was sent. Try again. Code: ineligible.");
+  assert.equal(await go(), state, "its turn changes nothing");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("an action whose page is left while its turn reads the price builds nothing", async (t) => {
+  let here = true;
+  const reading = Promise.withResolvers<void>();
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, renew: async (input) => { here = false; reading.resolve(); return input; } }, canSubmit: () => here });
+  const state = await go();
+  await reading.promise;
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("an action whose page was left while it waited builds nothing", async (t) => {
+  let here = true;
+  const { h, go } = await behind(t, { adapter: spendsSui, canSubmit: () => here });
+  here = false;
+  const state = await go();
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("an action whose account was switched while it waited builds nothing", async (t) => {
+  const { h, go } = await behind(t, { adapter: spendsSui });
+  switchAccount(t);
+  const state = await go();
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("two actions behind a wallet window left open are both not sent after 45 seconds, and say why", async (t) => {
+  const limits: AbortController[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    if (ms !== 45_000) return timeout(ms);
+    const limit = new AbortController();
+    limits.push(limit);
+    return limit.signal;
+  });
+  const open = Promise.withResolvers<void>();
+  const before = inTurn(fixturePrivySigner().address, ["0x2::sui::SUI"], () => open.promise);
+  const both = [harness({}, { adapter: spendsSui }), harness({}, { adapter: spendsSui })];
+  for (const h of both) { h.controller.submit({ confirmInWallet: true }); h.controller.chooseSigner("privy"); }
+  await pause();
+  for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
+  for (const h of both) {
+    const state = await settle(h);
+    assert.equal(state.phase === "blocked" && state.block.message, "Another trade is still open in your wallet. Nothing was sent. Code: ineligible.");
+    assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+  }
+  open.resolve();
+  await before;
+});
+
+test("a coin nobody can read ends the action instead of leaving it on its way for good", async () => {
+  const h = harness({}, { adapter: { ...fixtureBuyAdapter, spends: () => ["not a coin"] } });
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("privy");
+  const state = await settle(h);
+  assert.equal(state.phase === "blocked" && state.block.message, "Blast could not prepare this transaction. Nothing was sent. Try again. Code: ineligible.");
+  assert.equal(h.counts.signatures, 0);
+});
+
+test("an action waits for the wallet's trade before it, reads the chain only then, and holds the next until it is over", async (t) => {
+  const address = fixturePrivySigner().address;
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(address, ["0x2::sui::SUI"], () => earlier.promise);
+  const signature = Promise.withResolvers<void>();
+  const landing = Promise.withResolvers<void>();
+  const h = harness({}, { adapter: spendsSui, waitForSignature: () => signature.promise });
+  const wait = h.fixture.client.core.waitForTransaction.bind(h.fixture.client.core);
+  t.mock.method(h.fixture.client.core, "waitForTransaction", async (...args: Parameters<typeof wait>) => { await landing.promise; return wait(...args); });
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("privy");
+  await pause();
+  assert.equal(h.controller.getState().phase, "preflighting");
+  assert.equal(h.fixture.calls.simulate, 0, "nothing is built on coins the first trade is using up");
+
+  earlier.resolve();
+  await before;
+  await pause();
+  assert.equal(h.controller.getState().phase, "signing");
+  let next = false;
+  const after = inTurn(address, ["0x2::sui::SUI"], async () => { next = true; });
+  await pause();
+  assert.equal(next, false, "the next one waits while this one is in the wallet");
+  signature.resolve();
+  await pause();
+  assert.equal(h.controller.getState().phase, "reconciling");
+  assert.equal(next, false, "and until Sui shows it landed");
+  landing.resolve();
+  assert.equal((await settle(h)).phase, "succeeded");
+  await after;
+  assert.equal(next, true);
+});
+
+test("an action declined in the wallet lets the next trade go, and a review never waits for one", async () => {
+  const declined = harness({}, { decide: () => "reject" });
+  declined.controller.submit({ confirmInWallet: true });
+  declined.controller.chooseSigner("wallet");
+  assert.equal((await settle(declined)).phase, "rejected");
+  const over = Promise.withResolvers<string>();
+  const next = inTurn(fixtureWalletSigner().address, null, () => over.promise);
+  await reviewWith(harness(), "wallet");
+  over.resolve("landed");
+  assert.equal(await next, "landed");
 });

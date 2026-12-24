@@ -126,6 +126,9 @@ function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: Wa
   return swapQuoteRequest(inCoin, outCoin, atoms);
 }
 
+/** Ends of a trade after which the same amount may be pressed again: not enough coin, a wallet that declined or could not sign, or a wait in line that was given up. */
+const NOTHING_SENT: ReadonlySet<string | null> = new Set(["insufficient_balance", "rejected", "sign_failed", "not_sent"]);
+
 /** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet, a calm status. */
 type Failure = Readonly<{ key: string | null; message: string; retry?: boolean; cancelled?: boolean }>;
 function useSheetSwapFunding({ trading, inCoin, outCoin, atoms, enabled, locked, waiting, surface }: Readonly<{
@@ -595,8 +598,7 @@ export function useSwapFormControls({
       return;
     }
     if (outcome.status !== "failed") return;
-    // Not enough coin, or a wallet that declined or could not sign: nothing was sent, so the same amount may be pressed again.
-    const retry = outcome.code === "insufficient_balance" || outcome.code === "rejected" || outcome.code === "sign_failed";
+    const retry = NOTHING_SENT.has(outcome.code);
     setFailure({ key, message: outcome.message, retry, cancelled: outcome.code === "rejected" });
     // The quote moved or lapsed: the estimate is asked again, and the next press seals afresh.
     if (outcome.code === "price_moved" || outcome.code === "quote_expired") estimate.refresh({ cancel: true });
