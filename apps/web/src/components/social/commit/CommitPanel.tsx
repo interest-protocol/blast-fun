@@ -30,6 +30,7 @@ import { commitButton, type CommitButton } from "./commit-button.ts";
 import { CommitEstimate, CommitExtras, CommitLock, RouteDetails } from "./CommitFormParts.tsx";
 import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
+import { CHECKING_LAST_BUY } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { canTrade } from "../coins/swap-model";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
@@ -117,7 +118,7 @@ const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
   preparing: "Preparing commitment",
   signing: "Confirm in your wallet",
   executing: "Blasting",
-  checking: "Checking your last buy",
+  checking: CHECKING_LAST_BUY,
 };
 
 function whyValidationMessage(why: string): string | null {

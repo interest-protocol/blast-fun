@@ -601,8 +601,11 @@ test("a sale whose end has passed sends nothing, even when the screen still show
   assert.deepEqual(quiet.paths(), []);
 });
 
+/** The node does not answer: the look ends when the time it was given is over. */
+const HANGS = Symbol("hangs");
+
 /** One buy that Sui took and nobody answered. `look` is what the node then says about its digest, look by look; time runs by itself. */
-async function lostBuy(look: (count: number, digest: string) => unknown) {
+async function lostBuy(look: (count: number, digest: string) => unknown, signal?: AbortSignal) {
   const { kind, full } = await offlineCommit();
   const digest = TransactionDataBuilder.getDigestFromBytes(full);
   const { fetcher, paths } = transport({
@@ -614,19 +617,28 @@ async function lostBuy(look: (count: number, digest: string) => unknown) {
   const phases: CommitPhase[] = [];
   const waits: number[] = [];
   let looks = 0;
+  let elapsed = 0;
+  let given = Infinity;
   const onPhase = (phase: CommitPhase) => {
     phases.push(phase);
     if (phase !== "checking") return;
-    let now = Date.now();
-    mock.method(Date, "now", () => now);
-    fastTimeouts((wait) => { waits.push(wait); now += wait; });
+    const start = Date.now();
+    mock.method(Date, "now", () => start + elapsed);
+    mock.method(AbortSignal, "timeout", (ms: number) => { given = ms; return new AbortController().signal; });
+    fastTimeouts((wait) => { waits.push(wait); elapsed += wait; });
   };
-  const client = { core: { getTransaction: async (request: { digest: string }) => look(++looks, request.digest) } } as unknown as ClientWithCoreApi;
+  const getTransaction = async (request: { digest: string }) => {
+    const answer = look(++looks, request.digest);
+    if (answer !== HANGS) return answer;
+    elapsed += given;
+    throw new DOMException("The look took too long.", "TimeoutError");
+  };
+  const client = { core: { getTransaction } } as unknown as ClientWithCoreApi;
   const signer: SponsoredSigner = { fee: "sponsored", address: SENDER, signTransaction: async () => "signature" };
-  const result = await runCommit({ api: { getAccessToken: async () => null, fetch: fetcher }, signer, onPhase, client: () => client }, { presaleId: PRESALE, order: ORDER });
+  const result = await runCommit({ api: { getAccessToken: async () => null, fetch: fetcher, signal }, signer, onPhase, client: () => client }, { presaleId: PRESALE, order: ORDER });
   assert.equal(phases.at(-1), "checking", "the button says it is looking");
   assert.equal(paths().filter((path) => path.endsWith("/execute")).length, 1, "looking never sends");
-  return { result, digest, waits };
+  return { result, digest, waits, looks, elapsed };
 }
 
 const onSui = (digest: string, success: boolean) => ({ $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } });
@@ -647,6 +659,19 @@ test("a lost answer to a buy that failed on Sui says so, and the same amount may
 
 test("a buy nobody can find for half a minute stays unknown, never a failure", async () => {
   const { result, digest, waits } = await lostBuy(() => { throw new TypeError("Failed to fetch"); });
-  assert.deepEqual(result, { status: "pending", message: "We couldn’t confirm your last buy. Check your activity first. Code: execution_unconfirmed.", digest });
+  assert.deepEqual(result, { status: "pending", message: "Your last buy may still go through. Check your activity before you buy again. Code: execution_unconfirmed.", digest });
   assert.deepEqual(waits, [2_000, 4_000, 8_000, 16_000]);
+});
+
+test("a node that never answers frees the button within 40 seconds", async () => {
+  const { result, elapsed } = await lostBuy(() => HANGS);
+  assert.equal(result.status, "pending");
+  assert.equal(elapsed, 40_000, "30 seconds, and the last look's own 10");
+});
+
+test("an account changed during the look ends it, and never as a failure", async () => {
+  const account = new AbortController();
+  const { result, looks } = await lostBuy(() => { account.abort(); throw new Error("not found"); }, account.signal);
+  assert.equal(result.status, "pending");
+  assert.equal(looks, 1, "nobody looks for another account's buy");
 });
