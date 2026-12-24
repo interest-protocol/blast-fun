@@ -46,5 +46,5 @@ export function indexedHistoryCue(row: ActivityRow | null, quote: PoolQuote): Co
   if (!row || (row.kind !== "venue_buy" && row.kind !== "venue_sell") || row.amounts.quote === null) return null;
   const side = row.kind === "venue_buy" ? "buy" : "sell";
   return quotedCue({ cursor: row.position, timestampMs: row.timestampMs, side, quoteAmount: row.amounts.quote }, quote,
-    { receivedAt: null, venue: row.source?.split(":")[0], pool: row.source, tradeUsd: row.volumeUsd });
+    { receivedAt: null, venue: row.source?.split(":")[0], pool: row.source ?? undefined, tradeUsd: row.volumeUsd });
 }

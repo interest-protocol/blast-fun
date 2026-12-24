@@ -1054,7 +1054,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
       </section> : pressure;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal identity={identity} metadata={metadata} price={price} foot={foot}
-    recentCoins={<RecentCoins tabs coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
+    recentCoins={<RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1534,7 +1534,8 @@ function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phon
 
 /** Without a USD high: a listed coin's chart starts when we began to follow it, so its highest can be older. */
 function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tradeId: string | null }>) {
-  return <CoinHeaderFactRow facts={listedFacts(listed, false)} coinType={null} price={null} tradeId={tradeId} />;
+  const { launchPending, figurePending } = listed.homeMarket;
+  return <CoinHeaderFactRow facts={listedFacts(listed, false)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
 }
 
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
@@ -1634,7 +1635,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
-                recentCoins={<RecentCoins tabs coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
+                recentCoins={<RecentCoins coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status="" graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   facts: inHeader && <ListedHeaderFacts {...listed} tradeId={livePriceCursor(price)} />,

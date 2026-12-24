@@ -1561,6 +1561,7 @@ A coin header's market facts, beside the cap and the price: a short muted label 
 | `header-facts-graduated` | Every figure: volume, holders and the high | both |
 | `header-facts-bonding` | On the curve | both |
 | `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
+| `header-facts-missing` | No figure for the volume: its place and label stay | both |
 | `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore

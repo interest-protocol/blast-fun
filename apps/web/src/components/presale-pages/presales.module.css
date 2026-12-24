@@ -257,11 +257,17 @@
 :global([data-blast-ui]) .sale-holder-pagination { justify-content: space-between; }
 
 /* ---------- The Sale and Coin boards (2026-10-27): the presale page while live and once trading ---------- */
-/* The recent coins stand over the page and its right column, their place held while they load; the buy box starts beside the cover. */
-:global([data-blast-ui]) .sale-top { min-width: 0; min-height: 4rem; padding-block: 0.5rem; }
+/* The recent coins stand over the page and its right column, their place held while they load; the commit box starts beside the name.
+   The picture, the name and the content's edge stand where a coin page has them, so going from one to the other moves nothing. */
+@media not all and (max-width: 760px) { :global([data-blast-ui]) .sale-page { padding-inline: 1rem; } }
+:global([data-blast-ui]) .sale-top { min-width: 0; min-height: 2.875rem; padding-block: 0.125rem 0.5rem; }
+@media (min-width: 761px) and (pointer: coarse) { :global([data-blast-ui]) .sale-top { min-height: 3.625rem; } }
 :global([data-blast-ui]) .sale-main { min-width: 0; }
 :global([data-blast-ui]) .sale-head { margin-bottom: 1rem; }
-@media (min-width: 1220px) { :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
+@media (min-width: 1220px) {
+  :global([data-blast-ui]) .sale-page { padding-inline-end: 0; }
+  :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); }
+}
 :global([data-blast-ui]) .sale-body { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 
 /* Pills: the stage and trust labels (24px, 12/600); the coin page's are 7px tiles. */
@@ -323,6 +329,8 @@
 /* The terms in pairs, 16px apart; a card left without a pair takes the row; one column on phones. */
 :global([data-blast-ui]) .sale-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
 :global([data-blast-ui]) .sale-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* On a very wide screen the four cards share one row, so a label keeps its figure near. */
+@media (min-width: 2200px) { :global([data-blast-ui]) .sale-grid:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 :global([data-blast-ui]) .sale-about-cover { width: 100%; max-width: 36rem; aspect-ratio: 3 / 1; border-radius: var(--r-inner); }
 :global([data-blast-ui]) .sale-about-cover img { object-fit: contain; }
 /* About: the tagline and the creator's links as chips. */
@@ -401,7 +409,7 @@
 :global(#aside) .sale-card { padding: 1.125rem; }
 
 @media (max-width: 760px) {
-  :global([data-blast-ui]) .sale-top { min-height: 3.75rem; padding-block: 0.375rem; }
+  :global([data-blast-ui]) .sale-top { min-height: calc(44px + 0.4375rem); padding-block: 0.25rem 0.1875rem; }
   /* The server draws the wide order: until the browser folds the allocations below the rules, phones leave them out. */
   :global([data-blast-ui]) :is(.skeleton-folded, .sale-grid > [aria-labelledby^="tok-"], .sale-grid > [aria-labelledby^="money-"]) { display: none; }
   :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-head { min-height: 4.1875rem; }

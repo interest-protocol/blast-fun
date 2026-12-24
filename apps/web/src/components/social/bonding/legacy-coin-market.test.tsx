@@ -940,6 +940,30 @@ test("a listed coin's desktop header names its volume and holders once, and no h
   }
 });
 
+/** On 2026-12-24 the day's volume left a hole in the header of a coin whose reads had none, and "24h volume —" on the next coin. */
+test("a listed coin with no volume and no holder count names both with a dash", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
+  for (const [coin, legacy] of [[indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === "FAITH")!.coinType)!, false], [BLAST_V1_COINS[2]!, true]] as const) {
+    const client = createTestQueryClient();
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const header = () => container.querySelector("[data-header-facts]")?.textContent;
+    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
+    assert.equal(header(), "24h volume00.0KHolders00.0K", "both wait for the read");
+    await act(async () => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+      coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00" }],
+      missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+    }));
+    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figure", "both named with a dash");
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
 test("a graduated coin's desktop header keeps the holder count's place while it is read", async (t) => {
   const { document, window } = installTestDom();
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
@@ -1141,7 +1165,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  assert.doesNotMatch(container.textContent ?? "", /—/);
+  // Only the day's volume, which this read has not, stands as a dash in its place.
+  assert.equal(container.textContent?.replace("24h volume—", "").includes("—"), false);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });

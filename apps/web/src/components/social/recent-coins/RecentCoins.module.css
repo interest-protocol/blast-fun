@@ -1,12 +1,3 @@
-/* The slot belongs to the page, including its server and one-coin states. */
-.slot {
-  min-inline-size: 0;
-  block-size: 3rem;
-  padding-inline: var(--coin-chart-heading-inset, 0);
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr);
-}
 .row {
   display: flex;
   align-items: center;
@@ -45,8 +36,8 @@
   scroll-snap-align: start;
 }
 .chip[data-current] { background: var(--toolbar-selected); }
-.tabs { grid-area: history; min-inline-size: 0; }
-.tabs:empty { display: none; }
+.recent { grid-area: history; min-inline-size: 0; }
+.recent:empty { display: none; }
 .pending {
   display: flex;
   align-items: center;
@@ -55,15 +46,15 @@
   min-block-size: 3rem;
   font-size: .8125rem;
 }
-.tabs .chip { background: var(--board-tint-4); }
-.tabs .chip[data-current] { background: var(--toolbar-selected); }
+.recent .chip { background: var(--board-tint-4); }
+.recent .chip[data-current] { background: var(--toolbar-selected); }
 @media (min-width: 761px) and (pointer: fine) {
   .pending { min-block-size: 2.25rem; }
-  .tabs .row { gap: .5rem; }
-  .tabs .coins { gap: .75rem; }
-  .tabs .chip a { min-block-size: 2rem; padding-inline: .625rem .25rem; }
+  .recent .row { gap: .5rem; }
+  .recent .coins { gap: .75rem; }
+  .recent .chip a { min-block-size: 2rem; padding-inline: .625rem .25rem; }
 }
-.tabs .remove { color: var(--muted); }
+.recent .remove { color: var(--muted); }
 .chip a {
   display: flex;
   align-items: center;
@@ -140,18 +131,18 @@
   .chip a > span:last-child { align-self: start; text-align: start; }
 }
 @media (max-width: 760px) {
-  .tabs .row, .tabs .pending {
+  .recent .row, .recent .pending {
     min-block-size: 44px;
     background: var(--board-tint-4);
     border-radius: var(--rd-m);
   }
-  .tabs .coins { align-self: stretch; align-items: center; padding-block: 0; }
-  .tabs .row .manage {
+  .recent .coins { align-self: stretch; align-items: center; padding-block: 0; }
+  .recent .row .manage {
     --px: .25rem;
     color: var(--ink-2);
     font-size: .75rem;
   }
-  .tabs [data-browsing] .chip {
+  .recent [data-browsing] .chip {
     /* As wide as its ticker, so 8 letters are whole, and at most half the row, so two coins are complete.
        The change under the ticker has a fixed width, so nothing moves. */
     flex: none;
@@ -159,10 +150,10 @@
     max-inline-size: calc((100% - .25rem) / 2);
     background: transparent;
   }
-  .tabs [data-browsing] .chip a {
+  .recent [data-browsing] .chip a {
     flex: 1;
     grid-template-columns: 1.125rem minmax(0, 1fr);
     min-inline-size: 0;
   }
-  .tabs [data-browsing] .chip b { max-inline-size: 100%; }
+  .recent [data-browsing] .chip b { max-inline-size: 100%; }
 }

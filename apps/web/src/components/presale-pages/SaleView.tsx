@@ -1350,7 +1350,7 @@ function TradingSale(props: TradingProps) {
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ identity: <SaleIdentity {...identityOf(sale)} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
-              recentCoins: <RecentCoins tabs coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
+              recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
               {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}

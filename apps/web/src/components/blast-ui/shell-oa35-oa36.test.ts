@@ -99,11 +99,11 @@ test("the desktop track reserves the 64px rail and 12px inset beside the page", 
 test("a page is a centred reading page unless it is a board, and the rail stays put", () => {
   const desktop = find(shell, ".shell", "not all and (max-width: 760px)");
   has(desktop, "--lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2);");
-  // Only a coin's terminal, and the frame of one that is opening, takes Home's whole workspace. Home draws its own grid.
+  // Only a coin's terminal, the frame of one that is opening, and a presale, which becomes one, take Home's whole workspace. Home draws its own grid.
   const media = "not all and (max-width: 760px)";
   has(find(base, "[data-blast-ui] [data-app-shell]", media), "--page-max: calc(1080px + 2 * var(--page-gutter));");
   const wide = base.filter((rule) => /--page-max: var\(--home-measure\)/.test(rule.body)).map((rule) => rule.selector);
-  assert.deepEqual(wide, ['[data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin]']);
+  assert.deepEqual(wide, ['[data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""]), [data-blast-ui] [data-opening-coin]']);
   has(find(shell, ".rail"), "justify-self: start;");
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");

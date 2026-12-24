@@ -1390,7 +1390,7 @@
     --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--phone-history-height, 0px) + var(--coin-heading-height) + env(safe-area-inset-top, 0px));
     --coin-plot-estimate: calc(var(--coin-plot-top) + 3.25rem + var(--shell-phone-nav-height, 4.5rem));
   }
-  .marketChart:has(.terminalHeader > [data-recent-coins="tabs"]:not(:empty)) {
+  .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
     --phone-history-height: 44px;
     /* Reserve the same line above the dock through feed reconnects. */
     --phone-status-height: 1.25rem;
@@ -1899,7 +1899,7 @@
 .presaleHead { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; }
 .presaleTitle { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-inline-size: 0; }
 .presaleHead .identity { min-inline-size: 0; max-inline-size: 100%; padding: 0; gap: .75rem; align-items: center; }
-.presaleHead .identity h1 { margin: 0; font-size: 1.375rem; line-height: 1.75rem; }
+.presaleHead .identity h1 { margin: 0; font-size: 1.25rem; line-height: 1.5rem; }
 .presaleHead .identity .coinName { align-items: center; }
 .presaleHead .identity .byline:empty { display: none; }
 .presaleHead .identity .heroMark { padding: 0; }
@@ -1908,7 +1908,18 @@
 .presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
 .presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
 .presaleHead .headerMetadata .coinActions { gap: .25rem; }
+/* A wide column has the addresses and actions beside the name, as on a coin page; a narrower one, or a long name, under it.
+   The width decides, so the loading frame picks the same row. */
+@media not all and (max-width: 760px) {
+  .presaleHead { flex-flow: row wrap; align-items: center; gap: .25rem .75rem; container: presale-head / inline-size; }
+  .presaleHead .headerMetadata { flex: 1 1 100%; }
+  @container presale-head (width >= 52rem) {
+    .presaleHead .headerMetadata { flex-basis: 27rem; }
+  }
+}
 @media (max-width: 760px) {
+  .presaleHead .identity { column-gap: .5rem; }
+  .presaleHead .identity .heroMark > span { inline-size: 2.75rem; block-size: 2.75rem; }
   .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
   .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
@@ -2129,7 +2140,7 @@
 
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
 @media (max-width: 1024px) {
-  .page[data-coin-page] .terminalHeader > :is(.headerMetadata, [data-recent-coins=""]) { display: none; }
+  .page[data-coin-page] .terminalHeader > .headerMetadata { display: none; }
   @media (width > 760px) {
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }

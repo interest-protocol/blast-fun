@@ -137,3 +137,28 @@ test("the narrowest phone drops only the period a tile names too", () => {
   css.walkRules(/\.priceChange > span/, (rule) => rule.walkDecls("clip-path", () => { dropped.push(rule.selector.split(" ").at(-1)!); }));
   assert.deepEqual(dropped, ["span:not([data-short-period])"]);
 });
+
+/** On 2026-12-24 an open presale's name stood 75px further in and 18px lower than a coin's, and jumped when it became one. */
+test("a presale's picture and name stand where a coin's do", () => {
+  const sale = read("../../../presale-pages/presales.module.css");
+  const value = (sheet: postcss.Root, selector: string, prop: string, media: string) => {
+    const found: string[] = [];
+    sheet.walkRules((rule) => {
+      if (rule.selector !== selector || ((rule.parent as postcss.AtRule).params ?? "") !== media) return;
+      rule.walkDecls(prop, (decl) => { found.push(decl.value.replace(/\b0\./g, ".")); });
+    });
+    return found.join();
+  };
+  const header = ".page[data-coin-page] .terminalHeader";
+  const wide = "(min-width: 761px)";
+  // From the left: the chart's own inset, which is the presale's.
+  assert.match(value(css, ".page[data-coin-page] .marketChart", "padding", wide), /^0 1rem /);
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-page", "padding-inline", "not all and (max-width: 760px)"), "1rem");
+  // From the top: the same padding, one row of recent coins, the same gap under it.
+  assert.match(value(css, header, "padding", wide), /^\.125rem 0 /);
+  assert.equal(value(css, `${header} > [data-recent-coins]:not(:empty)`, "margin-block-end", wide), ".5rem");
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), ".125rem .5rem");
+  // One size of picture and name.
+  assert.equal(value(css, `${header} .heroMark > span`, "width", wide), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
+  assert.equal(value(css, `${header} .identity h1`, "font-size", wide), value(css, ".presaleHead .identity h1", "font-size", ""));
+});

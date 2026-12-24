@@ -86,7 +86,7 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
     quoteAmount: history.amounts.quote!,
     usd: recordedTradeUsd(history.volumeUsd),
     venue: history.kind === "venue_buy" || history.kind === "venue_sell" ? history.source?.split(":")[0] : undefined,
-    pool: history.source,
+    pool: history.source ?? undefined,
   };
 }
 

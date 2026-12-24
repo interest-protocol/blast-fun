@@ -249,7 +249,8 @@ where it stands now.
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
 - A page is one of two widths, and the shell sets both (`--page-max` in `blast-ui.css`).
-  - Home and a coin's terminal use the whole workspace, up to 160rem.
+  - Home, a coin's terminal and a presale use the whole workspace, up to 160rem. A presale's picture and name
+    stand exactly where a coin's do, so going from one to the other moves nothing.
   - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
     with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
   - The header and the dock keep the workspace's edges on every page.

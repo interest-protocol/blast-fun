@@ -8,7 +8,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtur
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
 import type { MarketExtras } from "./SalePriceChart.tsx";
 
-const { document } = installTestDom();
+const { document, window: testWindow } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -534,7 +534,7 @@ test("a graduated sale charts its verified pool on the shared market read, and s
 /** On 2026-12-23 a graduated presale named its last trade in the header while a launched coin had it on the chart. */
 test("a graduated sale with a chart puts its last trade on the chart, and only there", async (t) => {
   t.mock.method(Date, "now", () => FIXTURE_NOW);
-  installNoopCanvas({ window }, (text) => text.length * 8);
+  installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
   const { lastTrades } = await mountGraduatedSale(t, "bluefin", () => document.querySelector("[data-kline-plot]") !== null, (interval) => Response.json({
     provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 1, timestamp_ms: FIXTURE_NOW, observed_ms: FIXTURE_NOW, lag_ms: 0 },
     interval, migration: null,

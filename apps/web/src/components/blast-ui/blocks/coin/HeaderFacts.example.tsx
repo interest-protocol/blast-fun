@@ -21,6 +21,12 @@ const examples: KitExample[] = [
     ]} />,
   },
   {
+    id: "header-facts-missing", title: "No figure for the volume: its place and label stay", frame: "both",
+    render: () => <HeaderFacts facts={[
+      { label: "24h volume", value: undefined }, { label: "Holders", value: "3,234" }, { label: "USD high", value: "$212K" },
+    ]} />,
+  },
+  {
     id: "header-facts-waiting", title: "Figures still arriving", frame: "both",
     render: () => <HeaderFacts waiting facts={[
       { label: "24h volume", value: "$184K" }, { label: "Holders", value: undefined }, { label: "USD high", value: undefined },
