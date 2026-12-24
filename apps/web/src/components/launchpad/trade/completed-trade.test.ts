@@ -37,19 +37,23 @@ test("a buy that reaches the graduation target reports the SUI actually paid, ne
   assert.equal(read.status, "ok");
   if (read.status !== "ok" || read.trade.kind !== "Bought") return assert.fail("no Bought");
   assert.ok(read.trade.quoteRefund > 0n);
-  // `Bought.quote_in` is the SUI kept by the curve, already net of the refund: the review's "You pay".
+  // `Bought.quote_in` is the SUI kept by the curve, already net of the refund: the review's "You pay", which has every decimal.
   const message = describeCompletedTrade(read.trade, "TOAD", 9);
-  assert.match(message, new RegExp(`for ${facts["quote-in"]!.replace(/[.]/g, "\\.")}\\.$`));
-  assert.match(message, /^Bought [\d,.]+ TOAD for /);
+  assert.equal(facts["quote-in"], "11,111.111111112 SUI");
+  assert.match(message, /^Bought [\d,]+ TOAD for 11,111 SUI\.$/);
 });
 
 test("a sale reports the coin sold and the SUI received", () => {
-  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 1_000_000_000_000_000n, quoteOutNet: 5_616_370_951n }, "TOAD", 9), "Sold 1,000,000 TOAD for 5.616370951 SUI.");
+  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 1_000_000_000_000_000n, quoteOutNet: 5_616_370_951n }, "TOAD", 9), "Sold 1,000,000 TOAD for 5.61 SUI.");
+  // Under 1 the amount received still never reads as more than it was: 0.1239 is not 0.124.
+  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 1_500_000_000n, quoteOutNet: 123_900_000n }, "TOAD", 9), "Sold 1.5 TOAD for 0.123 SUI.");
+  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 2_000_000n, quoteOutNet: 123_900n }, "FROG", 6, { decimals: 6, symbol: "USDC" }), "Sold 2 FROG for 0.123 USDC.");
 });
 
 test("a completed curve trade's toast says what filled", () => {
   const curve = { symbol: "FROG", decimals: 6, quote: { decimals: 9, symbol: "SUI" } };
   assert.equal(curveTradeTitle({ kind: "Bought", quoteIn: 2_500_000_000n, quoteRefund: 0n, memeOutNet: 47_566_000_000n }, curve), "Bought 47,566 FROG for 2.5 SUI");
+  assert.equal(curveTradeTitle({ kind: "Bought", quoteIn: 123_900_000n, quoteRefund: 0n, memeOutNet: 987_654n }, curve), "Bought 0.987 FROG for 0.124 SUI");
 });
 
 test("a Buy paid from another coin says both sides of the payment; a direct Buy keeps its wording", () => {

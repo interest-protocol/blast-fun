@@ -21,7 +21,6 @@ const surfaces = {
   walletDetails: "ws-dt",
   walletRecent: "ws-rcr",
   swapPick: "sw-hpi",
-  swapRow: "k-row sw-row",
   searchShortcut: "sr-hk",
   navigation: "nav press",
   tab: "tab press",

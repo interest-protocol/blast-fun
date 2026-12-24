@@ -72,3 +72,17 @@ for (const location of ["coins", "extra_coins"]) {
     }
   });
 }
+
+test("a wallet read asks which coins wear a check, and a coin keeps the answer", async () => {
+  const marked = { ...emptyWallet, coins: emptyWallet.coins!.map(coin => coin.symbol === "SUI" ? { ...coin, verified_team: true } : coin) };
+  const asked: string[] = [];
+  const read = (listing?: Parameters<typeof fetchWallet>[1]) => fetchWallet({ getAccessToken, fetch: async input => {
+    asked.push(String(input));
+    return Response.json(marked);
+  } }, listing);
+  const result = await read();
+  await read({ page: 2 });
+  assert.deepEqual(asked.map(url => new URL(url, "https://blast.test").searchParams.get("marks")), ["1", "1"]);
+  if (result.status !== "ok") assert.fail("a wallet with a mark must load");
+  assert.deepEqual(walletCoinViews(result.body).map(coin => [coin.symbol, coin.verifiedTeam]), [["SUI", true], ["USDC", undefined], ["BUCK", undefined]]);
+});

@@ -1,7 +1,6 @@
 import {
   SMART_MONEY_PATH,
   type SmartMoneyFill,
-  type SmartMoneyPage,
   type SmartMoneySale,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 import {
@@ -30,9 +29,6 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal });
   if (!res.ok) throw Error("Read failed", { cause: res.status });
   return res.json();
-}
-export async function leaderboard(signal: AbortSignal) {
-  return read<SmartMoneyPage>(SMART_MONEY_PATH + "?leaderboard=1", signal);
 }
 /** The all-time account ranking. The window only scopes each row's coin details. */
 export async function traders(query: BoardQuery, signal: AbortSignal) {

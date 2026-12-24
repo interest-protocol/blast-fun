@@ -31,7 +31,6 @@ function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) 
   const [name, setName] = useState("nova");
   const [checked, setChecked] = useState<string | null>(null);
   const [step, setStep] = useState("");
-  const [bought, setBought] = useState(false);
   const issue = coinNameIssue(name, NOVA.symbol);
   useEffect(() => {
     if (issue) return;
@@ -42,9 +41,8 @@ function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) 
   const pay = () => {
     setStep("Approve in your wallet");
     setTimeout(() => setStep("Confirming"), 1500);
-    setTimeout(() => { setStep(""); setBought(true); }, 3000);
+    setTimeout(() => onBought(name), 3000);
   };
   return <CoinNameForm coin={NOVA} name={name} onName={setName} problem={issue && coinNameProblem(issue, name, tickerStem(NOVA.symbol))}
-    availability={availability} price={NAME_PRICE} days={365} signedIn step={step} press="pay" block={null} error="" onPay={pay}
-    bought={bought ? { until: "18 Dec 2027", digest: "9xQ1111111111111111111111111111111111111111", onCopy: () => onBought(name) } : null} />;
+    availability={availability} price={NAME_PRICE} days={365} signedIn step={step} press="pay" block={null} error="" onPay={pay} />;
 }

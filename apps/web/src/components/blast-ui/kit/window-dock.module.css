@@ -1,0 +1,19 @@
+/*
+ * A form's button, with what must be read before the press, stays in view at its window's foot while the form scrolls
+ * behind it, and rests in its own place once the form fits. Withdraw's and Swap's, in the phone's sheet, the desktop's
+ * window and the portfolio drawer. `--sheet-px` is the window's own padding, which the ground fills, short of its edge line.
+ */
+.dock {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: calc(1px - var(--sheet-px, 1rem));
+  margin: 0 calc(1px - var(--sheet-px, 1rem)) calc(1px - var(--sheet-px, 1rem));
+  padding: .5rem calc(var(--sheet-px, 1rem) - 1px) calc(var(--sheet-px, 1rem) - 1px);
+  border-end-start-radius: var(--rd-f);
+  border-end-end-radius: var(--rd-f);
+  background: linear-gradient(transparent, var(--glass-ground) .5rem);
+}
+/* The kit's glass turns solid here, to this fill. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .dock { background: var(--c-raised, var(--raised)); }
+}

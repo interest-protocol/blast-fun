@@ -5,6 +5,7 @@ import test from "node:test";
 import type { Page } from "playwright-core";
 import type { ReactNode } from "react";
 
+import type { WithdrawDemo } from "../src/components/blast-ui/blocks/home/wallet/example-wallet.tsx";
 import { installTestDom, waitFor } from "./fixtures/social/test-dom.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
 
@@ -21,14 +22,15 @@ registerHooks({ resolve: (specifier, context, next) => specifier === "next/image
 const { act, useContext, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const noop = () => {};
+const SENDER = `0x${"7a3f".repeat(16)}`;
 
 /**
  * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
  * a step that draws its own head, the coin page's trade sheet, which is the older `Sheet`, and Withdraw from an empty
- * form to one ready to send.
+ * form to one ready to send. On a desktop the same Withdraw stands in the portfolio drawer and in the wallet dialog.
  */
 async function loadSheets() {
-  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow] = await Promise.all([
+  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow, portfolio] = await Promise.all([
     import("../src/components/blast-ui/Appearance.tsx"),
     import("../src/components/blast-ui/AudioMenu.tsx"),
     import("../src/components/blast-ui/controls.ts"),
@@ -45,6 +47,7 @@ async function loadSheets() {
     import("../src/components/launchpad/trade/TradeSheet.tsx"),
     import("../src/components/blast-ui/blocks/home/wallet/example-wallet.tsx"),
     import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx"),
+    import("../src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx"),
   ]);
   const { HomeAppearanceMenu } = controls;
   const { KitWindow, KitWindowPopup } = kitWindow;
@@ -53,7 +56,17 @@ async function loadSheets() {
     useEffect(() => open?.("theme", noop), [open]);
     return null;
   }
-  return {
+  const drawer = (withdraw: WithdrawDemo) => (
+    <portfolio.DesktopBalance header={{ value: "$448", today: null }} onWallet={noop} tokens={{ SUI: "140", USDC: "0" }} portfolio={{
+      total: "$448.32", today: null, open: true, coins: [], page: "withdraw", onPage: noop, onSell: noop, onBuy: noop,
+      pageBody: () => <wallet.WalletPanelExample from={{ name: "Main", address: SENDER }} onBridge={noop} tab="withdraw" withdraw={withdraw} />,
+    }} />
+  );
+  const desktop = {
+    "portfolio drawer": drawer,
+    "wallet dialog": (withdraw: WithdrawDemo) => <wallet.WalletDialogExample tab="withdraw" withdraw={withdraw} />,
+  };
+  const phones = {
     "Quick buy": <quickBuy.PhoneQuickBuySheet amount="2" balances={{ SUI: "18.4", USDC: "250" }} coin="SUI" low={false} note={null} onAmount={noop} onCoin={noop} onOpenChange={noop} open presets={[]} receipt={{ each: "$7.12", left: "9" }} />,
     Display: <display.DisplayMenu settings={{ open: true, setOpen: noop, focus: false, setFocus: noop }} />,
     Theme: <appearance.HomeAppearance><OpenTheme /></appearance.HomeAppearance>,
@@ -76,7 +89,13 @@ async function loadSheets() {
     "Withdraw name": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="name" />,
     Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
+  return { phones, desktop };
 }
+
+const load = () => withStyles(loadSheets);
+let loaded: ReturnType<typeof load> | undefined;
+/** Both layout tests draw from one load: a module gives its sheet up once. */
+const styledSheets = () => (loaded ??= load());
 
 /** What each head offers: Close, one way back, or both on a step inside a window. */
 const BUTTONS: Readonly<Record<string, readonly string[]>> = {
@@ -103,7 +122,7 @@ async function draw(sheet: ReactNode, keyboard?: number) {
 test("every phone sheet has its handle, title and buttons in one place, and Withdraw stays above the keyboard", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
-  const { parts: sheets, styles } = await withStyles(loadSheets);
+  const { parts: { phones: sheets }, styles } = await styledSheets();
   const drawn = new Map<string, string>();
   for (const [name, sheet] of Object.entries(sheets)) drawn.set(name, await draw(sheet));
   const page = await browser.newPage({ hasTouch: true, isMobile: true });
@@ -134,6 +153,34 @@ test("every phone sheet has its handle, title and buttons in one place, and With
   }
 });
 
+/** On 2026-12-24 a 550 px high window left the drawer's Withdraw 30 px under its edge, with nothing to say so. */
+test("a short desktop window keeps Withdraw, its reason and the whole address in view", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { desktop }, styles } = await styledSheets();
+  const page = await browser.newPage();
+  for (const [panel, show] of Object.entries(desktop)) {
+    const [empty, wrong, ready] = [await draw(show("form")), await draw(show("address")), await draw(show("ready"))];
+    for (const height of [550, 580, 600, 640, 900]) {
+      const at = `the ${panel} in a ${height} px high window`;
+      await page.setViewportSize({ width: 1400, height });
+      for (const css of cssOrders(styles)) {
+        await showMarkup(page, empty, css);
+        const start = await readSend(page);
+        assert.ok(start.room >= 16, `Withdraw stands inside ${at}: ${start.room} px over its edge`);
+        assert.ok(start.field <= start.dock, `the address field is clear of Withdraw in ${at}: ${start.field} over ${start.dock}`);
+        await showMarkup(page, wrong, css);
+        assert.equal((await readSend(page)).button, start.button, `a wrong name moves nothing in ${at}`);
+        await showMarkup(page, ready, css);
+        const sent = await readSend(page);
+        assert.deepEqual([sent.button, sent.address, sent.cut], [start.button, 66, false], `the whole address stands above a still Withdraw in ${at}`);
+        const { field, dock } = await readWithdraw(page);
+        assert.ok(field <= dock, `the address field scrolls clear of Withdraw in ${at}: ${field} over ${dock}`);
+      }
+    }
+  }
+});
+
 test("Deposit opens at its title while the address is still being read", async () => {
   const { PhoneWalletFlowSheet } = await import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx");
   const { WalletDeposit } = await import("../src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx");
@@ -151,13 +198,21 @@ test("Deposit opens at its title while the address is still being read", async (
   mount.remove();
 });
 
-/** Where the sheet and Withdraw's button start, and the address above it: its characters, its lines, and whether it runs out of the sheet. */
+/**
+ * Before any scroll: where the sheet, the address field's end and Withdraw's part and button stand, the room under the
+ * button, and the address above it: its characters, its lines, and whether it runs out of the sheet.
+ */
 function readSend(page: Page) {
   return page.evaluate(() => {
     const address = document.querySelector<HTMLElement>("[data-ws-dock] > p > span");
+    const sheet = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    const button = document.querySelector("[data-ws-dock] button")!.getBoundingClientRect();
     return {
-      sheet: document.querySelector('[role="dialog"]')!.getBoundingClientRect().top,
-      button: document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().top,
+      sheet: sheet.top,
+      button: button.top,
+      room: sheet.bottom - button.bottom,
+      field: [...document.querySelectorAll('[role="dialog"] input')].at(-1)!.getBoundingClientRect().bottom,
+      dock: document.querySelector("[data-ws-dock]")!.getBoundingClientRect().top,
       address: address?.textContent.length ?? 0,
       lines: address ? address.offsetHeight / 20 : 0,
       cut: address ? address.scrollWidth > address.clientWidth : false,

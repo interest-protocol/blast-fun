@@ -71,11 +71,15 @@ temporary outage can say:
 
 In toasts, show only the actionable message and any recovery action. Keep
 diagnostic codes and references out of both the visible and spoken text.
+A failure's toast has `tone: "error"`: without a tone it wears the green check.
 
 On a trading screen (a coin page's trade panel), the trader reads only the
 sentence and its retry (trader-arcade TRUE-6: what happened and what to do, in
 at most two sentences). The code and reference stay on the alert element as
 `data-diagnostic`, where a support check or browser capture reads them.
+
+Everywhere, a code that only repeats its sentence is not shown (`splitDiagnostic`): a
+cancel, or a send that is not confirmed yet. With a server's reference the line stays.
 
 Messages for writes must describe the real outcome: whether a draft is saved,
 nothing was submitted, network fees were spent, or execution remains

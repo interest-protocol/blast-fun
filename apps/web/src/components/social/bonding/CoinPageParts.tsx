@@ -6,7 +6,7 @@ import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
-import { CurrentMap } from "./CurrentMap.tsx";
+import { CurrentMap, useCountingHolders } from "./CurrentMap.tsx";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
@@ -332,6 +332,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { if (arrival.view && arrival.link) top.current?.scrollIntoView({ block: "start" }); }, [arrival]);
@@ -339,7 +340,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     setChosen({ visit: arrival.id, view: next });
     show(next === "map" ? WHOLE_MAP : null);
   }
-  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
+  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} counting={counting} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;

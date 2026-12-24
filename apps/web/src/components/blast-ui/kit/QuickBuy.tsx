@@ -10,6 +10,7 @@ import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { buyAmountText } from "./buy-amount-text.ts";
 import { BoltIcon } from "../Icons.tsx";
+import { hearBuy } from "./early-quick-buy.ts";
 import { PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
@@ -74,6 +75,9 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
+      data-quick-buy=""
+      onClickCapture={hearBuy}
+      onOffClick={hearBuy}
       data-cursor={signs && wait === null && !busy && !disabled ? "buy" : undefined}
       data-wallet-pending={wait !== null || undefined}
       data-unavailable={wait !== null || disabled || undefined}

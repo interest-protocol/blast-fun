@@ -19,13 +19,13 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, coreCoin, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { communityMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
+import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { CurveSplitVisit } from "./CurveSplit.tsx";
@@ -300,8 +300,8 @@ const missingPrice = (pending: boolean) => pending ? undefined : NO_VALUE;
 
 /** The coin's supply in circulation (Home's curve supply), or null when the page has none. */
 function circulatingSupply(view: View): MarketCapSupply | null {
-  const atoms = liveSupplyAtoms(view.economics?.inputs);
-  return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
+  const atoms = view.economics?.supply;
+  return !atoms || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
 /**
@@ -1577,8 +1577,7 @@ function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ sho
 
 /** A listed coin can have tracked balances without Blast launch checks. */
 function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: boolean) {
-  const coin = coreCoin(props.coinType);
-  const tracked = !major && coin && "poolKey" in coin && !("holderCoverage" in coin && coin.holderCoverage === "untracked");
+  const tracked = !major && countsHolders(props.coinType);
   return {
     ...(graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {}),
     holderMap: graduated || tracked ? { coinType: props.coinType, expected: null, units: props.units, dev: null } : undefined,

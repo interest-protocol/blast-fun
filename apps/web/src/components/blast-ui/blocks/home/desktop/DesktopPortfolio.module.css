@@ -108,7 +108,8 @@
 .pageTabs { flex: 1; min-inline-size: 0; }
 /* The kit sizes an icon from the control that holds it; a segment holds a 16 px one, as the buttons do. */
 [data-blast-ui] .pageTabs.pageTabs > button > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
-.pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
+/* Its height is the window's, never its form's, so a form can ask it how much room there is. */
+.pageBody { container-type: size; flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
 /* A tall list scrolls; it never squeezes the field above it. */
 .pageBody.pageBody > *,
 .pageBody [data-ws-step] > * { flex: none; }

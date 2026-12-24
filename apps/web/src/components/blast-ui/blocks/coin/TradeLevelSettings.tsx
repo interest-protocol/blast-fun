@@ -12,6 +12,7 @@ import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose
 import { Switch } from "../../kit/Switch.tsx";
 import { BackButton } from "../../PageBack.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
@@ -21,7 +22,9 @@ type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; gr
 type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
-type Groups = Readonly<{ smart: Filter; marks: Toggle }>;
+/** Smart Money's own list of wallets: how its read went, and the rule it states. */
+type SmartList = Readonly<{ list?: "loading" | "ready" | "failed"; rule?: SmartMoneyRule }>;
+type Groups = Readonly<{ smart: Filter & SmartList; marks: Toggle }>;
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
@@ -59,39 +62,53 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
   return <TraderTag concepts={[SIGNAL_CONCEPTS[title]]} side={side} />;
 }
 
-type LevelStatus = { levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
+type AveragedGroup = Exclude<SignalName, "Dev">;
+type LevelStatus = { group: AveragedGroup; levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
 
-function levelMessage({ levels, loading, ready }: LevelStatus) {
+/** What a group that is on says when no trade in the sample has its label. */
+const NO_RECENT: Readonly<Record<AveragedGroup, string>> = {
+  "Smart Money": "No recent Smart Money",
+  Whale: "No recent whale trades",
+};
+
+/** Both groups average the same newest trades. */
+const FROM_SAMPLE = "From the last 100 trades";
+
+function levelMessage({ group, levels, loading, ready }: LevelStatus) {
   if (loading) return null;
   if (!ready) return "Averages unavailable";
-  return levels.length ? null : "No qualifying trades yet";
+  return levels.length ? null : NO_RECENT[group];
 }
 
 function tradeCount(count: number) {
   return count + (count === 1 ? " trade" : " trades");
 }
 
-function describeLevels(status: LevelStatus) {
-  const message = levelMessage(status);
-  const details = message ? [message] : status.levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
-  if (!status.loading && status.sample) details.push("Last " + tradeCount(status.sample));
+function noneOf(sample?: number) {
+  if (!sample) return "No trades yet";
+  return sample === 1 ? "Not in the last trade" : "None of the last " + tradeCount(sample);
+}
+
+function describeLevels({ levels, loading, ready, sample }: LevelStatus) {
+  if (loading) return FROM_SAMPLE;
+  if (!ready) return "Averages unavailable";
+  if (!levels.length) return noneOf(sample);
+  const details = levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
+  if (sample) details.push("Last " + tradeCount(sample));
   return details.join(" · ");
 }
 
-/** Why a group that is on draws nothing; null when it draws, or its trades are still loading. */
-function emptyNote({ levels, loading, ready, sample }: LevelStatus) {
+/** Why a group that is on draws nothing; null when it draws, or its trades are still loading. Short: it shares one line with the group's name and switch. */
+function emptyNote({ levels, loading, ready }: LevelStatus) {
   if (loading || levels.length) return null;
-  if (!ready) return "Unavailable";
-  return sample ? "No trades marked" : "None yet";
+  return ready ? "None recent" : "Unavailable";
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
-  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
-  const detail = [hint];
-  const levels = setting.on && status ? describeLevels(status) : "";
-  if (levels) detail.push(levels);
-  const description = detail.join(" · ");
+  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{status ? `${hint} ${FROM_SAMPLE}.` : hint}</span></div>;
+  const levels = status && (setting.on ? describeLevels(status) : FROM_SAMPLE);
+  const description = levels ? `${hint} · ${levels}` : hint;
   // The row draws its marks while it waits, so only the switch says that its averages are on their way.
   const spoken = setting.on && status?.loading ? `${description} · Loading averages` : description;
   const note = setting.on && status ? emptyNote(status) : null;
@@ -137,13 +154,15 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
-  // Both groups average the indexer's labels on the same latest 100 swaps.
-  const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const status = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const { list, rule } = groups?.smart ?? {};
+  const smart = status("Smart Money");
+  const smartStatus = { ...smart, loading: smart.loading || list === "loading", ready: smart.ready && list !== "failed" };
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
-    {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
-    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
+    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={describeTag("smart-money", undefined, rule).detail} />}
+    {info && groups?.smart.on && <SummaryRow {...smartStatus} />}
+    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={describeTag("whale").detail} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}
   </div>;
@@ -222,10 +241,12 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   function onOpenChange(open: boolean) {
     if (open) setInfo(false);
   }
-  const label = allVenues ? "Overlays, all venues" : "Overlays";
+  const hidden = visibility?.on === false;
+  const word = hidden ? "Overlays off" : "Overlays";
+  const label = allVenues ? `${word}, all venues` : word;
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
-  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label} data-overlays-off={hidden || undefined}>{word}</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} phone={phone} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
