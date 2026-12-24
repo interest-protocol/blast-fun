@@ -8,13 +8,11 @@ import { QrCode } from "../../QrCode.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { TextArea } from "../../kit/FormFields.tsx";
-import { ScheduleIcon } from "../../kit/icons.tsx";
-import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
-import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
+import { DownloadIcon, ShareIcon } from "../../Icons.tsx";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
-import { ShareIcon } from "../profile/identity-actions.tsx";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
 import { riskFileName, type CoinRiskModel } from "./coin-risk-card.ts";
 import { CoinRiskCard } from "./CoinRiskCard.tsx";
@@ -65,7 +63,8 @@ function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShar
     </text>
     {t.name && <text x="146" y="205" fontSize={t.nameSize} fill={ink.subtle}>{t.name}</text>}
     <text x="44" y="262" fontSize="30" fill={ink.subtle}>Market cap</text>
-    <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>
+    {model.capPending ? <rect x="44" y="296" width="400" height="88" rx="20" fill={ink.tile} />
+      : <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>}
     {t.progress && <Progress progress={t.progress} />}
     {t.lines.map((line, i) => <text key={line.id} x="44" y={600 + i * 40} fontSize="30" fill={ink.ink}
       textLength={line.squeeze ? NOTE_WIDTH : undefined} lengthAdjust={line.squeeze ? "spacingAndGlyphs" : undefined}>{line.text}</text>)}
@@ -168,7 +167,7 @@ function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; t
     <div className={styles.actions}>
       <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
         onClick={() => { if (target) void shareOrCopy(made, target).then(setFeedback); }}>{preparing || shares ? "Share" : "Copy link"}</KitButton>
-      <KitButton size="lg" icon={<ScheduleIcon name="ready" />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
+      <KitButton size="lg" icon={<DownloadIcon />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
         onClick={() => setFeedback(download(made, name))}>Download</KitButton>
     </div>
     <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
@@ -177,25 +176,54 @@ function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; t
 
 type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 
+/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are. */
+const CAP_WAIT_MS = 5_000;
+
+/** An open sheet's cards once the page has something newer they must state; null while they stand as they are. */
+function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: boolean): Shown | null {
+  if (page.coin.ownTrade !== shown.coin.ownTrade) return page;
+  if (shown.coin.capPending && (!page.coin.capPending || waitedOut)) return { ...page, coin: { ...page.coin, capPending: false } };
+  // The page had no checks when the cards were last taken: the chosen risk card returns with them.
+  if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: page.risk };
+  return null;
+}
+
 /**
  * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
  * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
- * previous open's picture.
+ * previous open's picture. While the headline waits for a price, as right after the viewer's own trade, the
+ * cards wait with it: they take the page's figures once more when it lands, and the PNG is drawn then. A trade
+ * of the viewer's that settles under an open card starts that wait too.
  */
 function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [opened, setOpened] = useState(0);
   const [kind, setKind] = useState<CardKind>("coin");
   const [note, setNote] = useState(model.note);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const waiting = shown?.coin.capPending === true;
+  const waitsFor = shown?.coin.ownTrade;
+  // Each of the viewer's trades has its own wait: one that lands as the last wait ends starts a new timer.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setWaitedOut(true), CAP_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, waitsFor]);
+  const retaken = shown && retakenCards(shown, { coin: model, risk }, kind, waitedOut);
+  if (retaken) {
+    setShown(retaken);
+    setWaitedOut(false);
+  }
   const card = shown?.coin ?? model;
   const riskCard = kind === "risk" ? shown?.risk ?? null : null;
   const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
   const ref = useRef<SVGSVGElement>(null);
   const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
-  const key = shown && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, card.ownTrade, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
   const made = useCardFile(ref, key, name);
   function open() {
     setOpened(opened + 1);
+    setWaitedOut(false);
     setShown({ coin: model, risk });
     setKind("coin");
     setNote(model.note);
@@ -213,8 +241,6 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
  */
 export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
   const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const sheet = useShareSheet(model, risk);
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
@@ -223,14 +249,13 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
         <ShareIcon />
       </IconButton>
     </HoverTip>
-    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
-      <Popup className={styles.popup}>
-        <Heading title={`Share $${card.symbol}`} />
+    <KitWindow open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
+      <KitWindowPopup title={`Share $${card.symbol}`}>
         {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
         {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
         {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
         <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
-      </Popup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   </>;
 }

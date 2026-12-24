@@ -4,9 +4,12 @@ import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
-import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
+import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import type { PromotedCoin } from "#web/components/social/promotions/promoted-coin.ts";
+import { useBoughtName } from "#web/components/social/coin-names/use-coin-name.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
@@ -16,7 +19,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -57,6 +60,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
+import { launchLink } from "#web/lib/coin-link.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
 import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -88,9 +92,10 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
-import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { ChartPriceLaunch, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { GraduationLevel, graduationPrice, type Graduation } from "#web/components/charts/kline/key-levels.ts";
 import { CoinHeaderFactRow } from "./coin-header-facts.tsx";
@@ -109,7 +114,7 @@ import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
-import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -130,7 +135,7 @@ import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, PressureBar, type MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure, CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, OwnTradeHistory, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -289,6 +294,9 @@ function PriceValue({ units, price: rawPrice, tradeId }: Readonly<{ units: Price
   return <CoinPriceFigure price={prices.price(rawPrice)} tradeId={tradeId} quoteSymbol={prices.usd ? undefined : quoteSymbol} quoteMark={quoteMark} />;
 }
 
+/** No price yet: still on its way (undefined, a skeleton), or a read that ended without one. */
+const missingPrice = (pending: boolean) => pending ? undefined : NO_VALUE;
+
 /** The coin's supply in circulation (Home's curve supply), or null when the page has none. */
 function circulatingSupply(view: View): MarketCapSupply | null {
   const atoms = liveSupplyAtoms(view.economics?.inputs);
@@ -305,22 +313,22 @@ function dayPriceChange(changeBps: number | null | undefined, period: string): P
 }
 
 /**
- * The market cap leads once the page has a supply and a rate, and as a dash while that rate is read; the
+ * The market cap leads once the page has a supply and a rate, and as a skeleton while that rate is read; the
  * price stays small under it in the chosen currency. Without either, the price leads, as on a coin with no supply.
  */
-function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
+function useCapFigure(units: PriceUnits | null, price: string | null | undefined, last: string | null, tradeId: string | null, pending: boolean): Readonly<{ cap: CapFigure | null | undefined; capUsd: string | null }> {
   const capRate = useMarketCapRate();
   const leads = useMarketCapLeads();
   const supply = useContext(ChartMarketCapSupply);
   if (!leads || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
-  if (capRate == null) return { cap: { figure: NO_VALUE, reserve: null }, capUsd: null };
+  if (capRate == null) return { cap: { figure: price == null ? missingPrice(pending) : undefined, reserve: null }, capUsd: null };
   const caps = poolPrices(units.memeDecimals, units.quoteDecimals, capRate);
   const circulating = supply && compactFigure(supply.atoms.toString(), supply.decimals);
   return {
     cap: {
       // Rivals often lead with FDV, so the same coin can read higher there; say which supply this figure counts.
       explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned and coins sent to 0x0. FDV prices every coin minted, so it can read higher.` : undefined,
-      figure: price == null ? NO_VALUE : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
+      figure: price == null ? missingPrice(pending) : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
       reserve: price == null && last != null ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
     },
     capUsd: price == null ? null : caps.price(price),
@@ -336,19 +344,28 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts }: Readonly<{
+/** The headline has no price it may show yet: the read is out, is older than the viewer's own trade, or waits for its units or its rate. */
+function pricePending(read: ChartPriceRead | null, units: PriceUnits | null, ratePending: boolean): boolean {
+  if (!read) return true;
+  return read.price !== null && (read.behindFence === true || !units || ratePending);
+}
+
+function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
+  /** False when the page knows no pool to read a price from, so none is on its way. */
+  priced?: boolean;
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; dayPeriod?: string; coinType?: string | null; quoteType?: string | null; facts?: ReactNode;
 }>) {
   const price = read?.price;
   const last = useLastPrice(price);
   const currency = useCoinPriceCurrency();
-  const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
-  useCoinTabTitle(units?.symbol, capUsd);
   const delayed = usePriceDelay(units?.coinType ?? null, read);
-  const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
+  const pending = pricePending(read, units, currency?.pending === true);
+  const waiting = pending && priced;
+  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, waiting);
+  useCoinTabTitle(units?.symbol, capUsd);
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
+  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(waiting)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
@@ -445,7 +462,7 @@ const NOTHING_LEFT = 0n;
  * on the list it came from and the page it opens.
  *
  * The board draws the bar by setting `--p` on the element. Production sends
- * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
+ * `style-src-attr 'unsafe-hashes'` with two fixed texts (`web-security/browser-policy.ts`),
  * so an inline custom property is dropped on the way out and the bar would be empty in the server's
  * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
  * true length in the first paint. The look is the board's.
@@ -769,7 +786,6 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }>) {
   return <>
     <PageBack header />
-    <CoinPageWallet />
     {!compact && <>
       <Identity page={page} view={view} details={details} verified={verified} compact={false} />
       {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
@@ -828,7 +844,11 @@ function celebrateMigration(coin: string) {
  */
 function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
-  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn, onMigration: celebrateMigration });
+  const { play } = useFeelSound();
+  const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn, onMigration: (graduated) => {
+    celebrateMigration(graduated);
+    play({ kind: "graduation" }, { id: "graduated:" + graduated });
+  } });
   useReportListening(live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
@@ -871,18 +891,19 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, live.joining);
-  const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt, !!chart);
-  const recent = context && !chart && <ChartLastTrade placement="headline" playSound={touchAudio} />;
+  const recent = context && !chart && <ChartLastTrade placement="headline" />;
   const currency = useCoinPriceCurrency();
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day: changeBps, stats,
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
-  const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
+  const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
+  const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
-  return <LiveCurveView value={view}>
+  return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -896,15 +917,16 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} sharePending={currency?.reading} risk={risk} />}
-        price={<MarketPrice units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
+        price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} view={view} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
+  <CoinSounds coinType={view.identity.coinType} poolKey={poolKey} quoteDecimals={view.quoteDecimals} />
   {children}
-  </LiveCurveView>;
+  </CoinLink></LiveCurveView>;
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
@@ -922,15 +944,26 @@ function useHeaderFactsShown(chart: ReactNode) {
   return !!chart && !narrow;
 }
 
+/**
+ * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does. With
+ * no headline price it is the curve's price as the page read it, never one from before the viewer's own trade.
+ */
+function useSharePrice(launchId: string, view: View, checkpoint: number | null, read: ChartPriceRead | null, priced: boolean) {
+  const ownTrade = useOwnTradeCheckpoint(launchId);
+  const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
+  const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
+  return { price: read?.price ?? curvePrice, capPending: priced && read === null, ownTrade };
+}
+
 /** The share card's facts, from the figures the page already shows. */
-function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: string | null | undefined, rate: string | null | undefined) {
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined, boughtName: string | null) {
   const { identity, curve } = view;
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
     lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
     terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
-    price: price ?? (view.lifecycle === "migrated" ? null : view.economics?.price), rate,
+    ...price, rate, boughtName,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });
 }
@@ -985,12 +1018,13 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
 }
 
 /** Promote waits for its offer here, so it goes last. The date and Promote wait for the dev's profile, and Promote for the date: what is shown stays where it is. */
-function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
-  coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
+function PoolMetadata({ coinType, graduated, promote, dev, follow, createdAt, pending }: Readonly<{
+  coinType: string; graduated: boolean; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   const naming = useDevProfile(dev) === undefined;
   const dateWaits = createdAt == null ? pending : naming;
   return <>
+    {graduated && <span className={styles.stage}>Graduated</span>}
     <span className={styles.addresses}>
       <CoinAddress coinType={coinType} />
       <CatalogDev dev={dev} />
@@ -1049,7 +1083,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
-    ...coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row"),
+    ...coinPageQuery({ coinType }),
     refetchInterval: traderStatsPoll(listening, openedAt),
   }, useAppQueryClient());
   const key = coinKey(coinType);
@@ -1090,17 +1124,17 @@ function legacyChartSupply(
  */
 function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, legacy?: LegacyMarketInput) {
   const source = useHomeCoin(coinType, streamed);
-  const { coin, stats, isLoading, pending: sourcePending, asOf } = source;
+  const { coin, stats, firstLoading, pending: sourcePending, asOf } = source;
   const discovery = legacy?.discovery;
-  const pending = <span className={styles.loadingWait}><SkeletonText>0000</SkeletonText></span>;
+  const pending = <WaitingFigure sample="00.0K" />;
   const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
-  const fdvPending = coinType !== null && fdvUsd == null && (isLoading || discovery?.isLoading) ? pending : undefined;
+  const fdvPending = coinType !== null && fdvUsd == null && (firstLoading || discovery?.firstLoading) ? pending : undefined;
   const volume = dayVolume(coin, stats);
   return {
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
     ...rowFigures(coin, stats),
-    volume: volume ? <VolumeText volume={volume} /> : isLoading ? pending : undefined,
+    volume: volume ? <VolumeText volume={volume} /> : firstLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
     hasVolumeSource: coin !== null || stats?.volumeUsd != null,
@@ -1115,7 +1149,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     hour: coin?.mobile_market?.change_1h_bps,
     launchedAt: useKeptLaunch(coinType, coin?.launched_ms),
     /** Home's first read of the coin is still on its way. */
-    launchPending: coinType !== null && coin === null && isLoading,
+    launchPending: coinType !== null && coin === null && firstLoading,
   };
 }
 
@@ -1351,7 +1385,7 @@ function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
     burns: burnFigures(fresh, view.economics?.inputs, inputs, false),
     quote: identity.quoteSymbol, quoteDecimals, quoteUsd,
     amount: n => quoteDecimals === null ? "—" : formatAmountShort(n, quoteDecimals),
-    launcher: launchWallet(page) ?? null,
+    dev: devWallet(page), launcher: launchWallet(page),
   });
 }
 
@@ -1454,7 +1488,7 @@ function LegacyMarketDetails({ market, decimals, symbol, name, promotions }: Rea
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
 function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean) {
-  const { data, isLoading, isRefetchError, isStale } = useQuery({
+  const { data, isLoading, isFetched, isRefetchError, isStale } = useQuery({
     ...legacyCoinMarketQuery(),
     enabled,
     refetchInterval: listening ? false : (query) => pollInterval(60_000, query),
@@ -1462,7 +1496,7 @@ function useLegacyMarket(coinType: string, enabled: boolean, listening: boolean)
   const market = data?.legacyMarket?.[coinType];
   const asOf = market?.fdvAsOfMs;
   const fdvTiming = { pending: isStale || asOf === undefined, asOf, maxAgeMs: PORTFOLIO_PRICE_MAX_AGE_MS };
-  return { isLoading, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
+  return { isLoading, firstLoading: isLoading && !isFetched, market, fdvTiming, fdvUsd: isRefetchError ? undefined : data?.legacyFdvUsd?.[coinType] };
 }
 
 function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys: readonly VenuePoolKey[], quote: PoolQuote, major: boolean) {
@@ -1556,7 +1590,7 @@ function listedPromotions(major: boolean, coin: PromotedCoin) {
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string; dev?: string | null;
 }>) {
@@ -1574,7 +1608,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
-  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
+  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
@@ -1582,23 +1616,23 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const listed = { untracked: !holderMap, homeMarket, major, venue };
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
-    <CoinPageWallet />
     <CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
+          <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
           <div className={styles.market}>
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins tabs coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
-                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status="" graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   facts: inHeader && <ListedHeaderFacts {...listed} tradeId={livePriceCursor(price)} />,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
-                  <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
+                  <OwnTradeHistory value={false}><ChartCoin value={coinType}>{chart}</ChartCoin></OwnTradeHistory>
                 </SectionBoundary>}
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
                 activity={<>

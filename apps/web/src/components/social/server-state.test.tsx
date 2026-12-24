@@ -19,14 +19,13 @@ installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
-const { QueryObserver } = await import("@tanstack/react-query");
+const { QueryObserver, useQuery } = await import("@tanstack/react-query");
 const { shouldRetry } = await import("#web/lib/query/client.ts");
 const { clearViewerQueries, invalidateAfter, HINTED_KEYS } = await import("#web/lib/query/invalidate.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("./SignInGate");
 const { useWalletCoins } = await import("./coins/use-wallet");
-const { useShellPortfolio } = await import("./use-shell-portfolio");
 const { useWarmProfile } = await import("./use-warm-profile");
 const { SocialAccountContext, useSocialAccountRead } = await import("./use-social-account");
 const { ShellPortfolioProvider } = await import("./shell-portfolio-context");
@@ -166,9 +165,10 @@ function Coins({ seen }: Readonly<{ seen: string[] }>) {
 }
 
 function Portfolio({ seen }: Readonly<{ seen: string[] }>) {
-  const read = useShellPortfolio({ enabled: true, accountId: "fixture", getAccessToken: token });
-  useEffect(() => void seen.push(read.state.status));
-  return <i>{read.state.status}</i>;
+  const { data } = useQuery(portfolioQuery(token));
+  const shown = data ? "ready" : "none";
+  useEffect(() => void seen.push(shown));
+  return <i>{shown}</i>;
 }
 
 test("wallet and portfolio keep their cached answers while refreshing and after a failed refresh", async () => {
@@ -224,7 +224,7 @@ test("Home uses the active trading wallet's ready indexed balance, never the lin
   await withFetch(net.fetch, async () => {
     const page = await mount(client, <SocialViewerProvider signedIn getAccessToken={token}>
       <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
-        <ShellPortfolioProvider value={{ state: { status: "loading" }, portfolio: full, refresh() {} }}>
+        <ShellPortfolioProvider value={{ refresh() {} }}>
           <TradeBalance />
         </ShellPortfolioProvider>
       </SocialAccountContext>
@@ -477,6 +477,22 @@ test("balances moving reads the wallet once, however many surfaces show it", asy
   assert.equal(reads.happening, 1);
   await page.unmount();
   stop();
+});
+
+test("a portfolio refresh that throws never reaches the send that moved the balances", async () => {
+  const client = createTestQueryClient();
+  let changed: () => void = () => undefined;
+  function Shell() {
+    const balances = useBalances(() => { throw new Error("refresh failed"); });
+    useEffect(() => {
+      changed = balances.changed;
+    });
+    return null;
+  }
+  const page = await mount(client, <Shell />);
+  await act(async () => assert.doesNotThrow(() => changed()));
+  await page.unmount();
+  client.clear();
 });
 
 test("a follow written through the viewer-state store makes the watchlist and the sale's viewer read stale", async () => {

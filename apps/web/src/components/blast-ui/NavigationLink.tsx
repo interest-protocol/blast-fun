@@ -2,8 +2,10 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
-import { isHomePath } from "./nav.ts";
-import type { OpeningCoin } from "./opening-coin.ts";
+import { openedOnSharedCopy } from "#web/lib/shared-copy.ts";
+import { isHomePath, standsInForCoin } from "./nav.ts";
+import { originIsBehind } from "./list-restoration.ts";
+import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
@@ -19,21 +21,50 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
   return pending ? <i data-pending="link" hidden /> : null;
 }
 
+type LinkProps = ComponentProps<typeof Link>;
+
+/** The link's own choice, except that a tab opened on a shared copy of Home never prefetches Home (`openedOnSharedCopy`). */
+function prefetchOf(href: LinkProps["href"], prefetch: LinkProps["prefetch"]): LinkProps["prefetch"] {
+  const toHome = typeof href === "string" && isHomePath(href.split(/[?#]/, 1)[0]!);
+  return toHome && openedOnSharedCopy() ? false : prefetch;
+}
+
+/**
+ * A coin's frame is on screen from the press, but Next adds the history entry only when the page answers. Back in between
+ * would leave the page under the frame, and Blast itself on the visit's first page. So the press adds an entry for the
+ * page under the frame, and the coin's page replaces that entry. It carries Next's own state, so Back in between returns
+ * through Next, which then drops the coin on its way.
+ */
+function keepPageBehind(href: string): void {
+  const { history, location } = window;
+  if (new URL(href, location.href).href === location.href) return;
+  const state = { ...history.state, blastOpening: { over: location.href, at: Date.now() } };
+  // A second press before the first page answers already has its entry.
+  if (standsInForCoin()) history.replaceState(state, "");
+  else history.pushState(state, "");
+  originIsBehind();
+}
+
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
   destinationCoin,
   onClick,
   onNavigate,
+  prefetch,
+  replace,
   ...props
-}: ComponentProps<typeof Link> & { destinationCoin?: OpeningCoin }) {
+}: LinkProps & { destinationCoin?: OpeningCoin }) {
   const begin = useRouteFeedback();
+  const framed = !replace && typeof href === "string" && opensMarket(href, destinationCoin);
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
   return (
     <Link
       {...props}
       href={href}
+      prefetch={prefetchOf(href, prefetch)}
+      replace={replace || framed}
       onClick={(event) => {
         pointerLink.current = event.detail > 0 ? event.currentTarget : null;
         onClick?.(event);
@@ -47,6 +78,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
+        if (framed) keepPageBehind(href);
         begin?.(href, destinationCoin);
       }}
     />
@@ -59,8 +91,9 @@ export function PrimaryLink({
   href,
   scroll,
   replace,
+  prefetch,
   ...props
-}: Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & {
+}: Omit<LinkProps, "href" | "onNavigate"> & {
   href: string;
 }) {
   const router = useRouter();
@@ -70,6 +103,7 @@ export function PrimaryLink({
     <Link
       {...props}
       href={href}
+      prefetch={prefetchOf(href, prefetch)}
       scroll={scroll}
       onNavigate={(event) => {
         event.preventDefault();
@@ -99,7 +133,7 @@ export function IntentLink({
   // Touch generates mouse/focus events too. Starting a route prefetch there races the
   // actual tap. Warm only shared chart code on real hover or keyboard focus.
   const warmCoinChart = useCoinIntent();
-  const coin = props.destinationCoin !== undefined && typeof props.href === "string" && props.href.startsWith("/coin/");
+  const coin = typeof props.href === "string" && opensMarket(props.href, props.destinationCoin);
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (

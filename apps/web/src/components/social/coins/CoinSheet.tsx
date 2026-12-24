@@ -4,17 +4,16 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -32,7 +31,7 @@ import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
-import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
@@ -45,18 +44,18 @@ import {
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
   numIn,
-  PUBLIC_PREFERRED_COINS,
+  publicPreferredCoins,
   withPreferredCoins,
   withdrawCheck,
   withdrawSwitchReason,
   type CoinScreen,
   type WalletCoinView,
 } from "./coin-model";
+import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
-import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
@@ -66,6 +65,7 @@ import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
 import { InlineCommit } from "../commit/InlineCommit";
+import { CommitFormLoading } from "../commit/CommitFormParts.tsx";
 import type { CommitDraft } from "../commit/CommitPanel";
 import commitStyles from "../commit/commit.module.css";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -73,7 +73,7 @@ import { CoinBrowser, type CoinBrowserState, type HoldingsLoader } from "./CoinB
 import { TokenPicker } from "./TokenPicker";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSignInDraft } from "../sign-in-draft";
-import { decodeTradeAction, ECOSYSTEM_COIN_VIEWS, encodeTradeAction, tradableCoinView } from "./swap-model";
+import { decodeTradeAction, ecosystemCoinViews, encodeTradeAction, tradableCoinView } from "./swap-model";
 import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
 import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -168,7 +168,7 @@ export type CoinSheetProps = Readonly<{
  * The coin screen is rebuilt around its header and one big balance (§14.2).
  *
  * R3-10 adds the All-coins screen: every coin in the Blast wallet with its
- * star, the favourites across the top, and `PIN_MAX = 5`. Favourites lead
+ * pin, the pinned coins across the top, and `PIN_MAX = 5`. Pinned coins lead
  * every coin list in the sheet.
  */
 export function CoinSheet(props: CoinSheetProps) {
@@ -361,13 +361,13 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   }, [trade.pair.out]);
   useSignInDraft(props.draftKey ?? "coins:trade", !props.trading.signedIn && screen.kind === "trade" ? {
     in: trade.pair.in, out: trade.pair.out, text: trade.field.typed, focus: trade.focus ?? "", detail: String(trade.detail),
-    coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !PUBLIC_PREFERRED_COINS.some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
+    coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !publicPreferredCoins().some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
   } : null, (saved) => {
     try {
       const extras: unknown = JSON.parse(saved.coins ?? "[]");
       if (!Array.isArray(extras) || extras.some((coin) => typeof coin !== "string" || decodeTradeAction(coin) === null)) return;
       const restored = extras.map((coin) => tradableCoinView(decodeTradeAction(coin)!.coin));
-      const keys = new Set([...PUBLIC_PREFERRED_COINS, ...restored].map((coin) => coin.key));
+      const keys = new Set([...publicPreferredCoins(), ...restored].map((coin) => coin.key));
       if (!saved.in || !saved.out || !keys.has(saved.in) || !keys.has(saved.out)) return;
       setPicked(restored);
       setTrade({ pair: { in: saved.in, out: saved.out }, field: { typed: saved.text ?? "", mode: "typed", unit: "token" }, detail: saved.detail === "true", focus: saved.focus || null });
@@ -384,7 +384,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const balancePending = walletPending(props.wallet.status);
   // Until the wallet read lands the fee is taken as sponsored, as Home's Swap does: most wallets are, so the
   // "Paid from your SUI" line never shows and then drops, moving the button, when the read says otherwise.
-  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: PUBLIC_PREFERRED_COINS };
+  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: publicPreferredCoins() };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
   const pins = storedPins;
@@ -402,7 +402,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   usePickerDock(dock, canBack, purchasePending);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
-    const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < PREFERRED_COINS.length);
+    const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);
     return (
       <>
         {head("Withdraw")}
@@ -422,7 +422,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
     return (
       <>
         {head("Your coins", balanceKnown ? `${coinCount(props.wallet.status === "ready" ? props.wallet.total ?? coins.length : coins.length)}${hidden ? ` · ${HIDDEN_AMOUNT}` : total === null ? "" : ` · ${dollarsText(total)}`}` : "Sign in to see your coins")}
-        {/* The list keeps the read's own order, as the reference does: a coin does not jump away when you star it. */}
+        {/* The list keeps the read's own order, as the reference does: a coin does not jump away when you pin it. */}
         <AllCoins coins={balanceKnown ? coins : []} hidden={hidden} load={props.listHoldings} browser={browser("all")} onOpen={(key, coin) => { if (coin) setPicked(current => [...current.filter(each => each.key !== key), coin]); go({ kind: "coin", key }); }} pins={pins} />
       </>
     );
@@ -436,9 +436,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <>
         <div className={styles.coinTop}>
           {canBack ? (
-            <IconButton aria-label="Back" className={styles.back} onClick={() => back()} size="sm">
-              <PreviousIcon />
-            </IconButton>
+            <BackButton className={styles.back} onClick={() => back()} />
           ) : null}
           <CoinMark coin={coin} size={44} />
           <div className={styles.t}>
@@ -532,7 +530,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
         purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
           draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
-        fallback={<PresaleLoading symbol={outCoin.symbol} quoteSymbol={outCoin.presale.quoteSymbol} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
+        fallback={<CommitFormLoading payCoin={purchaseDrafts[outCoin.key]?.paymentCoin ?? inCoin} presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
     </>;
     return (
       <>
@@ -572,7 +570,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         {head(side === "in" ? "Select payment coin" : "Select coin to receive")}
         <TokenPicker
           allowPresales={side === "out"}
-          catalogCoins={ECOSYSTEM_COIN_VIEWS}
+          catalogCoins={ecosystemCoinViews()}
           current={side === "in" ? inCoin : outCoin}
           featuredCoins={promotions.coins}
           hidden={hidden}
@@ -605,34 +603,13 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <WalletFailure wallet={props.wallet} onRetry={props.onRetry} /> : null}</div>;
 }
 
-function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: string; quoteSymbol?: string }>) {
-  return <div className={clsx(commitStyles.panel, commitStyles.purchase)}>
-    <div className={commitStyles.purchaseBody}>
-      <span className="sr-only" role="status">Loading presale terms…</span>
-      <div aria-hidden="true" className={commitStyles.amt}>
-        <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
-        <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
-        <div className={commitStyles.amtFoot}><span /><AmountPresets /></div>
-      </div>
-      <div aria-hidden="true" className={commitStyles.allocation}>
-        <div className={commitStyles.allocationHeading}><span>Estimated allocation</span><b className={commitStyles.estimate}><SkeletonText>≈ 90,000 {symbol}</SkeletonText></b><small><SkeletonText>If the presale closed now</SkeletonText></small></div>
-        <dl className={commitStyles.terms}>{["Payment used", "Your allocation share", "Token availability"].map((label) => <div key={label}><dt>{label}</dt><dd><SkeletonText>Pending terms</SkeletonText></dd></div>)}</dl>
-      </div>
-      <details aria-hidden="true" className={commitStyles.disclosure}><DisclosureSummary tabIndex={-1}><SkeletonText>How this presale works</SkeletonText></DisclosureSummary></details>
-      <span className={commitStyles.detailsLink} aria-hidden="true"><SkeletonText>Presale details →</SkeletonText></span>
-      <details aria-hidden="true" className={clsx(commitStyles.disclosure, commitStyles.optional)}><DisclosureSummary tabIndex={-1}><SkeletonText>Message for your followers · Optional</SkeletonText></DisclosureSummary></details>
-    </div>
-    <div className={commitStyles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><KitButton block disabled loading loadingLabel="Loading presale terms" size="xl" variant="primary">Buy allocation</KitButton></div>
-  </div>;
-}
-
 /**
  * The All-coins screen's body (R3-10, the design's `allCoinsList`): the
  * favourites as a row across the top — coin and value, nothing more, in pin
- * order — then every coin with its star, in the wallet read's own order.
- * The list is deliberately *not* reordered by the stars: starring re-renders
- * it in place, so the row stays where it was and focus stays on the star that
- * was pressed. Five favourites is the limit, so a sixth star is disabled and
+ * order — then every coin with its pin, in the wallet read's own order.
+ * The list is deliberately *not* reordered by the pins: pinning re-renders
+ * it in place, so the row stays where it was and focus stays on the pin that
+ * was pressed. Five pinned coins is the limit, so a sixth pin is disabled and
  * says why.
  */
 export function AllCoins({
@@ -652,7 +629,7 @@ export function AllCoins({
   return (
     <div>
       {favourites.length > 0 ? (
-        <div aria-label="Favourites" className={styles.coinFavs} role="group">
+        <div aria-label="Pinned coins" className={styles.coinFavs} role="group">
           {favourites.map((coin) => (
             <ButtonBase
               aria-label={`${coin.name}, ${value(coin)}`}
@@ -686,20 +663,20 @@ export function AllCoins({
                 <span className={styles.v}>
                   <b className="num">{value(coin)}</b>
                 </span>
-                {/* OA-24: no chevron here; the star is the row's trailing control, and a chevron before it read as a second action. */}
+                {/* OA-24: no chevron here; the pin is the row's trailing control, and a chevron before it read as a second action. */}
               </ButtonBase>
               <IconButton
                 aria-label={label}
                 aria-pressed={pinned}
                 className={styles.coinPin}
-                data-blast-star=""
+                data-coin-pin=""
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}
                 size="sm"
                 title={label}
                 tone="muted"
               >
-                <StarIcon />
+                <PinIcon />
               </IconButton>
             </div>
           );
@@ -723,12 +700,10 @@ function CoinHead({
   return (
     <div className={unseen ? "sr-only" : styles.head}>
       {canBack ? (
-        <IconButton aria-label="Back" className={styles.back} disabled={pending} onClick={onBack} size="sm">
-          <PreviousIcon />
-        </IconButton>
+        <BackButton className={styles.back} disabled={pending} onClick={onBack} />
       ) : null}
       <div className={styles.headText}>
-        <h2 id={id}>{title}</h2>
+        <h2 className="k-title" id={id}>{title}</h2>
         {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><em className={styles.presaleBadge}>Presale</em></DisclosureButton> : null}
         {lead ? <p className={styles.lead}>{lead}</p> : null}
       </div>
@@ -772,7 +747,7 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
       </div>
       <ul className={styles.know}>
         <li>
-          <KnowCheckIcon />
+          <CheckIcon strokeWidth={2.6} />
           <span>
             Send coins on the <b>Sui network</b> only.
           </span>

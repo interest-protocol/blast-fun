@@ -5,28 +5,30 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { ClockIcon, CoinCaretIcon, SearchIcon, TrendIcon, WalletIcon } from "../../../Icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
-import { MainAction, type ActionBlock } from "../../../kit/MainAction.tsx";
+import { KitWindow, KitWindowPopup } from "../../../kit/KitWindow.tsx";
+import type { ActionBlock } from "../../../kit/MainAction.tsx";
+import { TransactionForm } from "../../../kit/TransactionForm.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
-import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
+import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
+import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
@@ -59,6 +61,13 @@ export type SwapPickRow = Readonly<{
   /** The coin already on the side being picked. */
   current: boolean;
 }>;
+
+/** The marks of a picker's own groups; the rest are named after a stage or a kind of coin. */
+const GROUP_ICON: Readonly<Partial<Record<SwapPickGroup["id"], ReactNode>>> = {
+  recent: <ClockIcon />,
+  yours: <WalletIcon />,
+  trending: <TrendIcon />,
+};
 
 export type SwapPickGroup = Readonly<{
   id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "ecosystem" | "memes" | "results";
@@ -107,13 +116,24 @@ export type SwapDialogView = Readonly<{
   locked: boolean;
   /** The pick the amount equals, among the trader's own percents. */
   picked: (percents: QuickPercents) => AmountPick | null;
-  slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
-  /** The line above the button; `strong` when something needs reading before the press. */
-  line: Readonly<{ text: string; strong: boolean }> | null;
-  /** The main button (`MainAction`). `field` is where a press on a blocked one goes. */
+  /** The wallet holds none of what is paid, so no share of it can be picked. */
+  empty: boolean;
+  slippage: Readonly<{ value: string; invalid: boolean; readOnly: boolean }>;
+  /** Held by the caller, so Details stays open through a coin pick and a changed route. */
+  detailsOpen: boolean;
+  /** What the trade gives and costs. */
+  rows: QuoteRows;
+  /** The first quote for this amount is on its way. */
+  waiting?: boolean;
+  /** Why the last press failed. */
+  error: string | null;
+  /** What came of a press that did not fail. */
+  notice: string | null;
+  /** The main button (`MainAction`). `field` is where a press on a blocked one goes; `short` marks the balance as well as the amount. */
   action: Readonly<{
     verb: string;
-    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage" }>;
+    buys?: boolean;
+    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage"; short?: true }>;
     waiting?: boolean;
     working?: string;
     done?: string;
@@ -135,6 +155,7 @@ export type SwapDialogProps = Readonly<{
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
+  onDetailsOpen: (open: boolean) => void;
   onPick: (side: SwapSide) => void;
   onBack: () => void;
   onQuery: (query: string) => void;
@@ -154,28 +175,8 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
   const payId = useId();
-  const lineId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
-  const bindViewport = useCallback((step: HTMLDivElement | null) => {
-    const popup = step?.closest<HTMLElement>(".sw-dlg");
-    const viewport = window.visualViewport;
-    if (!popup || !viewport) return;
-    // On phones the software keyboard can resize the visual viewport alone.
-    const update = () => {
-      popup.style.setProperty("--swap-viewport-height", `${viewport.height}px`);
-      popup.style.setProperty("--swap-viewport-top", `${viewport.offsetTop}px`);
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-      popup.style.removeProperty("--swap-viewport-height");
-      popup.style.removeProperty("--swap-viewport-top");
-    };
-  }, []);
   useEffect(() => {
     // The board moves focus with the step: into the search on picking, back to the amount after.
     if (first.current) {
@@ -185,134 +186,115 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
     (picking ? queryRef : payRef).current?.focus();
   }, [picking]);
   return (
-    <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup
+    <KitWindow onOpenChange={onOpenChange} open={open}>
+      <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
         initialFocus={picking ? queryRef : (type) => {
           if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
           return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
         }}
+        onBack={picking ? on.onBack : undefined}
+        sub={picking ? undefined : (
+          <div className={clsx("num", styles.price)}>
+            {view.price ? (
+              <>
+                <span>{view.price.text}</span>
+                {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
+              </>
+            ) : null}
+          </div>
+        )}
+        title={view.title}
       >
-        <KitDialogHeader
-          back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
-          className={styles.head}
-          sub={picking ? undefined : (
-            <p className={clsx("num", styles.price)}>
-              {view.price ? (
-                <>
-                  <span>{view.price.text}</span>
-                  {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
-                </>
-              ) : null}
-            </p>
-          )}
-          title={view.title}
-        />
-        <div className={styles.step} ref={bindViewport}>
-          {view.picker ? (
-            <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
-          ) : (
-            <FormStep lineId={lineId} on={on} payId={payId} payRef={payRef} view={view} />
-          )}
-        </div>
-      </KitDialogPopup>
-    </KitDialog>
+        {view.picker ? (
+          <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+        ) : (
+          <FormStep on={on} payId={payId} payRef={payRef} view={view} />
+        )}
+      </KitWindowPopup>
+    </KitWindow>
   );
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage">;
+type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 
-function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
+function FormStep({ view, on, payId, payRef }: Readonly<{
   view: SwapDialogView;
   on: FormActions;
   payId: string;
-  lineId: string;
   payRef: React.RefObject<HTMLInputElement | null>;
 }>) {
-  const { pay, get, flip, action } = view;
-  const slippageId = useId();
+  const { pay, get, flip, action, slippage } = view;
   const slippageRef = useRef<HTMLInputElement>(null);
-  const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: () => slippageRef.current?.focus() };
-  const slippageError = view.slippage.error;
-  const message = slippageError ? diagnosticMessage(slippageError, { code: "invalid_swap_slippage" }) : view.line?.text;
-  return (
-    <div>
-      <AmountField
-        aria-describedby={lineId}
-        id={payId}
-        label={view.payLabel}
-        {...decimalFieldProps(on.onAmount, { locked: view.locked })}
-        readOnly={view.locked}
-        ref={payRef}
-        sub={<>
-          <Dollars usd={pay.usd} />
-          <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} onPick={on.onPreset} selected={view.picked} />
-        </>}
-        top={<PayBalance pay={pay} />}
-        trailing={(
-          <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
-        )}
-        value={pay.amount}
-      />
-      <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
-      <AmountOutput
-        className={clsx(kitSlots.swapReceive, styles.receive)}
-        fit
-        key={get.coin?.key ?? ""}
-        label="You get"
-        sub={<Dollars usd={get.usd} />}
-        top={get.coin === null && get.quickPicks.length ? (
-          <span aria-label="Quick picks" className="sw-hp" role="group">
-            {get.quickPicks.map((coin) => (
-              <BoardAction surface="swapPick" aria-label={`Pick ${coin.symbol}`} key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
-                <CoinFace coin={coin} />
-              </BoardAction>
-            ))}
-          </span>
-        ) : null}
-        trailing={get.coin ? (
-          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} />
-        ) : (
-          <KitButton aria-haspopup="dialog" className={kitSlots.coinSelect} onClick={() => on.onPick("get")} variant="primary">
-            <span>Select coin</span>
-            <CoinCaretIcon />
-          </KitButton>
-        )}
-        value={get.amount}
-        zero={get.coin === null || get.amount === "0"}
-      />
-      <div className={styles.foot}>
-        <div className={styles.slippage}>
-          <label htmlFor={slippageId}>Max slippage</label>
-          <FieldBox className={styles.slippageInput} element="div" num size="sm" surface="phone">
-            <FieldBoxInput
-              aria-describedby={slippageError ? lineId : undefined}
-              aria-invalid={Boolean(view.slippage.error)}
-              autoComplete="off"
-              id={slippageId}
-              inputMode="decimal"
-              maxLength={8}
-              {...decimalFieldProps(on.onSlippage)}
-              readOnly={view.slippage.readOnly}
-              ref={slippageRef}
-              value={view.slippage.value}
-            />
-            <span aria-hidden="true">%</span>
-          </FieldBox>
-        </div>
-        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role={slippageError ? undefined : "status"}>
-          {message ? <DiagnosticText message={message} /> : null}
-        </p>
-        <MainAction
-          {...action}
-          aria-describedby={lineId}
-          block={action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }}
-          data-trade=""
-          onPress={on.onPress}
-        />
-      </div>
-    </div>
-  );
+  const toSlippage = () => {
+    // A closed Details keeps the field out of reach.
+    flushSync(() => on.onDetailsOpen(true));
+    slippageRef.current?.focus();
+  };
+  const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: toSlippage };
+  const inputs = <>
+    <AmountField
+      id={payId}
+      label={view.payLabel}
+      aria-invalid={action.block?.tone === "wrong" && action.block.field === "pay"}
+      {...decimalFieldProps(on.onAmount, { locked: view.locked })}
+      readOnly={view.locked}
+      ref={payRef}
+      sub={<>
+        <Dollars usd={pay.usd} />
+        <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} off={() => view.empty} onPick={on.onPreset} selected={view.picked} />
+      </>}
+      top={<TradeBalance figure={pay.balance} pending={pay.balance === null && pay.balancePending} tone={action.block?.short ? "down" : null} unit={pay.coin.symbol} />}
+      trailing={(
+        <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
+      )}
+      value={pay.amount}
+    />
+    <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
+    <AmountOutput
+      className={clsx(kitSlots.swapReceive, styles.receive)}
+      fit
+      key={get.coin?.key ?? ""}
+      label="You get"
+      sub={<Dollars usd={get.usd} />}
+      top={get.coin === null && get.quickPicks.length ? (
+        <span aria-label="Quick picks" className="sw-hp" role="group">
+          {get.quickPicks.map((coin) => (
+            <BoardAction surface="swapPick" aria-label={`Pick ${coin.symbol}`} key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
+              <CoinFace coin={coin} />
+            </BoardAction>
+          ))}
+        </span>
+      ) : null}
+      trailing={get.coin ? (
+        <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} />
+      ) : (
+        <KitButton aria-haspopup="dialog" className={kitSlots.coinSelect} onClick={() => on.onPick("get")} variant="primary">
+          <span>Select coin</span>
+          <CoinCaretIcon />
+        </KitButton>
+      )}
+      value={get.amount}
+      zero={get.coin === null || get.amount === "0"}
+    />
+  </>;
+  return <div className={styles.form}>
+    <TransactionForm
+      aria-label={view.title}
+      inputs={inputs}
+      {...quoteRows(view.rows, <SlippageChoices bps={Math.round(Number(slippage.value) * 100)} disabled={slippage.readOnly} onChange={(bps) => on.onSlippage(String(bps / 100))}
+        typed={{ text: slippage.value, invalid: slippage.invalid, onText: on.onSlippage }} ref={slippageRef} />)}
+      detailsOpen={view.detailsOpen}
+      onDetailsOpen={on.onDetailsOpen}
+      waiting={view.waiting}
+      // With no coin to get yet, that choice stays open; every other control is off by itself.
+      locked={view.locked && get.coin !== null}
+      error={view.error}
+      notice={view.notice}
+      action={{ ...action, block: action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }, onPress: on.onPress }}
+      dock={(end) => <div className={styles.dock}>{end}</div>}
+    />
+  </div>;
 }
 
 const PICKER_SCOPES = [
@@ -399,7 +381,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {browsing && group.rows.length > 0 ? (
               <h3 className="sw-gh">
-                {group.id === "trending" || group.id === "recent" || group.id === "yours" ? <GroupIcon group={group.id} /> : null}
+                {GROUP_ICON[group.id]}
                 {group.title}
               </h3>
             ) : null}
@@ -501,24 +483,6 @@ function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; la
   );
 }
 
-/**
- * The pay coin's own mark beside its balance, at the board's 14px.
- *
- * It goes through `coinLogoUrl` and the shared failure store for the same reasons `CoinFace` does:
- * the logo is public coin metadata on any host, so it can be a scheme we do not serve, and it can
- * 404. Drawn raw it gave the browser's broken-image icon inside the balance line. A coin whose logo
- * will not load now reads exactly like a coin that has none — the balance alone — and the store
- * means one failure is remembered here, in the dialog's face and in every row at once.
- */
-function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
-  const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
-  if (!url) return null;
-  // Public metadata can use any HTTPS host; the place's rule sizes it.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img alt={coin.symbol} className="ps-coin" height={14} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={14} />;
-}
-
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
 function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) {
   const images = useCoinImages();
@@ -529,21 +493,6 @@ function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) 
     return <img alt="" className="sw-ci" height={28} loading={lazy ? "lazy" : undefined} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
-}
-
-/** The pay balance: the amount, a skeleton while it is read, else nothing; the line keeps its height either way. */
-function PayBalance({ pay }: Readonly<{ pay: SwapDialogView["pay"] }>) {
-  if (pay.balance === null && !pay.balancePending) {
-    return <span aria-hidden="true" className={clsx("bal", styles.hold)}><WalletIcon className={styles.wallet} /></span>;
-  }
-  return (
-    <span aria-busy={pay.balance === null || undefined} className="bal" title="Balance">
-      <WalletIcon className={styles.wallet} />
-      <span className="vh">Balance </span>
-      {pay.balance ?? <SkeletonText>0.00</SkeletonText>}
-      <BalanceMark coin={pay.coin} />
-    </span>
-  );
 }
 
 /** An amount's dollars, or nothing when there is no price: the line keeps its height, so nothing moves when one arrives. */

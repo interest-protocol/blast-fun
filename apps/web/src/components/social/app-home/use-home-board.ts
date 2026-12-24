@@ -16,11 +16,11 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coreCoin, indexedPoolCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
@@ -40,6 +40,7 @@ import { homeTickerCoin } from "./ticker-coin.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
 import { useHomeFreshness } from "./use-home-freshness.ts";
+import { paidCoins, withPaidCoins } from "./paid-places";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
@@ -69,12 +70,12 @@ type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url"
 
 
 /** The indexed markets Home listens to for its ticker alone, wherever the tab is. */
-const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin.coinType) && indexedPoolCoin(coin.coinType))
+const marketCoins = fromCatalog((): readonly TickerCoin[] => listedCoins().filter((coin) => homeTickerCoin(coin) && indexedPoolCoin(coin.coinType))
   .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
   .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
     coin_type: coinType, symbol, name, decimals, icon_url: logoUrl, presale_id: null, launch_id: null,
-  }));
-const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
+  })));
+const marketTypes = fromCatalog(() => marketCoins().map((coin) => coinKey(coin.coin_type)!));
 
 /** The latest real trade the ticker may show: on the board, in a Home list, or in a ticker market. */
 export type HomeTickerTrade = Readonly<{
@@ -142,7 +143,9 @@ function updateHomeTape(
   setTrade(observe);
 }
 
-type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
+/** A pop and its trader: null while nobody has said who, and for a trade a receipt on this tab claimed. */
+type HomeTradePop = TradePop & Readonly<{ actor: string | null }>;
+type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, HomeTradePop>; seq: number }>;
 const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
 
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
@@ -314,11 +317,16 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     const membership = showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns;
     return liveBoard(membership, laneless ? pools.launches : [], stats, nowMs);
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
-  useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
+  // The read answers for the coins with a paid place. One that its column leaves out streams like the rest.
+  const clockMs = Math.max(nowMs, data?.clock_ms ?? 0);
+  const paid = useMemo(() => paidCoins(data?.promoted, stats, clockMs), [data?.promoted, stats, clockMs]);
+  const until = useMemo(() => new Map((data?.promoted ?? []).map((coin) => [homeCoinKey(coin), coin.promoted_until_ms ?? 0] as const)), [data?.promoted]);
+  const followedBoard = useMemo(() => board && withPaidCoins(board, paid), [board, paid]);
+  useLayoutEffect(() => { boardRef.current = followedBoard; }, [followedBoard, boardRef]);
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView(usesPools);
-  const viewed = useMemo(() => board && usesPools && inView ? viewedPools(board, inView) : [], [board, usesPools, inView]);
+  const viewed = useMemo(() => followedBoard && usesPools && inView ? viewedPools(followedBoard, inView) : [], [followedBoard, usesPools, inView]);
   const poolKey = viewed.join(",");
   // The visible rows need coverage even before the subscription is applied.
   // Readiness for the previous viewport cannot clear an active warning.
@@ -335,17 +343,17 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   useEffect(() => setPools(viewed), [poolKey, setPools]);
 
   const hasBoard = board !== null;
-  const all = useMemo(() => board
-    ? [...new Map(APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row] as const))).values()]
-    : [], [board]);
-  const graduated = useMemo(() => board?.graduated ?? [], [board]);
+  const all = useMemo(() => followedBoard
+    ? [...new Map(APP_HOME_COLUMNS.flatMap((column) => followedBoard[column].map((row) => [statKey(row.coin_type), row] as const))).values()]
+    : [], [followedBoard]);
+  const graduated = useMemo(() => followedBoard?.graduated ?? [], [followedBoard]);
   const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], hasBoard);
   const trades = useHomeTrades(all, hasBoard && trackTrades, tradeHistory);
   const onPriceTrade = onTradeCue === undefined ? undefined : (trade: MarketTradeCue) => {
     onTradeCue(trade);
     trades.onTrade(trade);
   };
-  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard && trackTrades, onPriceTrade);
+  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard && trackTrades, onPriceTrade, undefined, data?.promoted?.map(({ coin_type }) => coin_type));
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
   const livePools = selected ? pools.livePools : null;
@@ -363,6 +371,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     /** Watches a row (by `data-stat`) so its pool streams while visible on a relay with limited lane data. */
     observe: usesPools ? observeRow : undefined,
     trades: trades.state,
+    paid: { coins: paid, until, clockMs },
     refetch: () => void read.refetch(),
   };
 }
@@ -398,12 +407,12 @@ function tradeQuote(type: string | undefined, swap: boolean) {
  * visible list, but give it its own seen set so it never consumes the list's flash. */
 export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean) {
   const [seen] = useState((): HomeTradeSeen => new Map());
-  const { onTrade } = useHomeTrades(MARKET_COINS, enabled, { ...history, seen }, true);
+  const { onTrade } = useHomeTrades(marketCoins(), enabled, { ...history, seen }, true);
   const receive = useEffectEvent(onTrade);
   useEffect(() => {
     if (!enabled) return;
     const subscription = tabMarketStream()?.subscribe({
-      pools: [], priceCoins: MARKET_TYPES, expected: null,
+      pools: [], priceCoins: marketTypes(), expected: null,
       listener: { state: () => {}, tradeCue: (cue) => receive(cue) },
     });
     return () => subscription?.stop();
@@ -418,18 +427,24 @@ export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean)
 export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, history?: HomeTradeHistory, tickerOnly = false) {
   const localHistory = useHomeTradeHistory();
   const tapeHistory = history ?? localHistory;
-  const { latestTrade, seen, groups } = tapeHistory;
+  const { latestTrade, mine, seen, groups } = tapeHistory;
+  const { amountsHidden } = useShellPrefs();
   const [state, setState] = useState(NO_POPS);
   const { returns } = useTapeNames();
   const shownPops = useMemo(() => {
-    if (!returns?.size || !state.pops.size) return state.pops;
-    const updated = new Map(state.pops);
-    for (const [key, pop] of updated) {
-      const sellReturn = pop.sellPosition && returns.get(pop.sellPosition);
+    if (!state.pops.size || (!returns?.size && !amountsHidden)) return state.pops;
+    const updated = new Map<string, TradePop>(state.pops);
+    for (const [key, pop] of state.pops) {
+      // While the viewer hides their money, a trade that is or may be theirs says only "Buy" or "Sell".
+      if (amountsHidden && (pop.actor === null || mine(pop))) {
+        updated.set(key, { id: pop.id, side: pop.side, usd: null, quote: null });
+        continue;
+      }
+      const sellReturn = pop.sellPosition && returns?.get(pop.sellPosition);
       if (sellReturn) updated.set(key, { ...pop, sellReturn });
     }
     return updated;
-  }, [returns, state.pops]);
+  }, [amountsHidden, mine, returns, state.pops]);
   const nextAccent = useRef(0);
   const nextExpiry = Math.min(...Array.from(state.pops.values(), (pop) => pop.expiresAt ?? Infinity));
   useEffect(() => {
@@ -480,7 +495,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (homeTickerCoin(row.coin_type) && (noted.own || tickerTrade || trader || tradeVenue)) {
+    if (homeTickerCoin({ coinType: row.coin_type, name: row.name, symbol: row.symbol }) && (noted.own || tickerTrade || trader || tradeVenue)) {
       updateHomeTape(tapeHistory, { id, side, coin: row }, tickerTrade, noted);
     }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
@@ -490,7 +505,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const now = Date.now();
     const huge = largeBuyAccent(side, usd, now, nextAccent.current);
     if (huge) nextAccent.current = now + 10_000;
-    const timing = popTiming(now, cursor, physical && side === "sell" && venue === "blast_curve", usd);
+    const kept = { side, actor: noted.own ? null : trader, ...popTiming(now, cursor, physical && side === "sell" && venue === "blast_curve", usd) };
     setState((previous) => {
       const seq = previous.seq + 1;
       const pops = new Map(previous.pops);
@@ -499,8 +514,8 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         if (first !== undefined) pops.delete(first);
       }
       pops.set(key, usd && value && value.n > 0n
-        ? { id: seq, side, usd, huge, ...timing }
-        : { id: seq, side, usd: null, quote: quoteText, ...timing });
+        ? { ...kept, id: seq, usd, huge }
+        : { ...kept, id: seq, usd: null, quote: quoteText });
       return { pops, seq };
     });
   };
@@ -556,12 +571,10 @@ export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: Ap
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
- * One sound per batch with any; rank churn and filtered-out coins never glow or sound.
+ * Rank churn and filtered-out coins never glow. Home stays silent: only the coin a trader has open sounds.
  */
 export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes) {
   const last = useRef(arrivals);
-  const { play } = useFeelSound();
-  const chime = useEffectEvent(() => play({ kind: "notification" }));
   useLayoutEffect(() => {
     if (last.current === arrivals) return;
     last.current = arrivals;
@@ -571,7 +584,6 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
     for (const row of document.querySelectorAll<HTMLElement>("[data-list-row][data-stat][data-list-lane]")) {
       rows.set(row.dataset.listLane + ":" + row.dataset.stat, row);
     }
-    let notify = false;
     // A snapshot-only legacy feed cannot prove a launch. Keep its data, skip the cue.
     for (const event of arrivals.items) {
       const { key, column, cue, threshold } = event;
@@ -579,8 +591,7 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
       if (!cue || !claimCue(key, cue, threshold) || !visible.get(column)?.has(key)) continue;
       const row = rows.get(column + ":" + key);
       if (!row) continue;
-      if (playCoinCue(row, cue, threshold) && (cue === "spawn" || cue === "graduation")) notify = true;
+      playCoinCue(row, cue, threshold);
     }
-    if (notify) chime();
   }, [arrivals, lanes]);
 }

@@ -11,7 +11,7 @@ import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/web/contracts/viewer-state.
 import type { PresalePhase, SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import type { CommitPayCoin, CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 
-import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -258,7 +258,7 @@ export function commitViewerOf(input: Readonly<{
 /** USD per whole quote coin for both direct and swap-funded commitments. */
 export function commitQuoteUsd(sale: CommitSale, viewer: Pick<CommitViewer, "quoteCoin" | "quoteUsd" | "suiUsd">): number | null {
   const quoteType = sale.quoteType ?? COMMIT_COIN_TYPES[sale.quoteCoin];
-  if (PRESALE_PAR_QUOTE_TYPES.includes(quoteType)) return 1;
+  if (parQuoteTypes().includes(quoteType)) return 1;
   const walletPrice = viewer.quoteCoin === sale.quoteCoin ? viewer.quoteUsd : null;
   return sale.quoteUsd ?? walletPrice ?? (quoteType === SUI_COIN_TYPE ? viewer.suiUsd : null);
 }
@@ -356,22 +356,5 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
     default:
       return `Closes in ${timeLeft(Math.max(0, sale.end_ms - nowMs))}.`;
   }
-}
-
-/**
- * The footer link of the sale dialog, and *only* of the sale dialog: a quiet
- * `sheet-link` with a chevron next to a primary action (a pending sale's
- * "Notify me"), and a full-width line button when it stands alone.
- *
- * **This is the reference's rule, and it is the opposite of what
- * `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both say.** Driven in the
- * gate: a pending sale renders `a.sheet-link` and every other state renders
- * a full-width line button. The reference's own comment says why
- * ("next to a primary action it is a quiet link, as in the Blast dialog;
- * alone it is the button"). Recorded in the ticket as a documentation defect,
- * not resolved here: the gate wins (OA-23).
- */
-export function saleFooterLinkStyle(phase: PresalePhase): "quiet" | "button" {
-  return phase === "pending" ? "quiet" : "button";
 }
 

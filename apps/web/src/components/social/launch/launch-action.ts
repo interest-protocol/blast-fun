@@ -59,6 +59,7 @@ function stuckBlock(state: LaunchState, { costs, failed }: LaunchPayment): Actio
 /** What Launch waits for once nothing blocks it, read out. */
 export function launchWait(state: LaunchState, payment: LaunchPayment, issues: readonly LaunchIssue[]): string {
   if (state.checkingWallet) return "Checking your wallet";
+  if (state.coverRemoving) return "Removing your banner";
   if (payment.restoring) return "Checking launch progress";
   if (payment.quoting) return "Getting swap quotes";
   if (payment.loading) return payment.costs?.separate ? "Checking balances" : "Checking SUI balance";

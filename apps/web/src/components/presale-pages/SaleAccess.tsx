@@ -8,7 +8,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { publicBuyActive } from "#web/components/social/commit/commit-view.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
@@ -16,13 +16,13 @@ import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { cx, presaleSlots } from "./cx";
-import { DashIcon, InfoIcon, LockIcon, PeopleIcon, TickIcon } from "./PresaleIcons";
+import { CheckIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 
 function Mark({ kind }: Readonly<{ kind: SaleAccess["kind"] }>) {
   if (kind === "checking") return <SkeletonBox className={cx(presaleSlots.accessMark)} round />;
-  const icon = { listed: <TickIcon />, not_listed: <DashIcon />, signed_out: <LockIcon />, open: <PeopleIcon />, unknown: <InfoIcon /> }[kind];
+  const icon = { listed: <CheckIcon strokeWidth={2.6} />, not_listed: <MinusIcon strokeWidth={2.6} />, signed_out: <LockIcon />, open: <PeopleIcon strokeWidth={2} />, unknown: <InfoIcon strokeWidth={2} /> }[kind];
   return <span aria-hidden="true" className={cx("access-mark")} data-kind={kind}>{icon}</span>;
 }
 
@@ -32,8 +32,8 @@ function Status({ access }: Readonly<{ access: SaleAccess }>) {
     <div className={cx("access-status")}>
       <Mark kind={access.kind} />
       <span className={cx("access-who")}>
-        <b>{title}</b>
-        {access.kind === "checking" ? <SkeletonBox className={cx(presaleSlots.accessSubSkeleton)} /> : sub ? <span>{sub}</span> : null}
+        <b>{access.kind === "checking" ? <SkeletonText>{title}</SkeletonText> : title}</b>
+        {access.kind === "checking" ? <span><SkeletonText>Wallet 0x0000…0000</SkeletonText></span> : sub ? <span>{sub}</span> : null}
       </span>
     </div>
   );
@@ -52,7 +52,8 @@ function statusText(access: SaleAccess): readonly [string, string | null] {
     case "open":
       return ["Open to everyone", "No allowlist"];
     case "checking":
-      return ["Checking the allowlist…", null];
+      // Never read: the answer's size, drawn as a skeleton.
+      return ["You’re on the allowlist", null];
     default:
       return ["Can’t check the allowlist", access.wallet === null ? null : `Wallet ${access.wallet}`];
   }
@@ -83,7 +84,7 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
       return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
       return (
-        <p className={cx("plain flush")}>
+        <p className={cx("plain flush", amount && "access-answer")}>
           {access.publicFrom === null ? (
             <>You can buy <Ticker symbol={sale.symbol} /> on <DexIdentity venue={sale.venue} /> once it trades.</>
           ) : (
@@ -100,9 +101,9 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
     case "checking":
       return amount && (
         <div aria-hidden="true" className={cx("access-figure")}>
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonLabel)} />
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonHero)} />
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonNote)} />
+          <span><SkeletonText>You can buy up to</SkeletonText></span>
+          <b className="num"><SkeletonText>$250</SkeletonText></b>
+          <span className="num"><SkeletonText>1.2M {sale.symbol}</SkeletonText></span>
         </div>
       );
     default:
@@ -154,7 +155,7 @@ export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
 
 /**
  * The viewer's access on a phone and tablet, right under the raise: before the sale opens, and while
- * a live sale still takes only its allowlist. The bottom bar keeps Notify me and Commit.
+ * a live sale still takes only its allowlist. The bottom bar keeps Commit.
  */
 export function SaleAccessCard({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
   const now = useBoundaryClock(detail.terms?.public_buy?.from_ms ?? null, nowMs);

@@ -2,7 +2,7 @@ import { checkSdkVersionSupport, generateFetchQuoteUrlAndBody, type Quote } from
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import {

@@ -5,14 +5,15 @@ import type { AddressInfo } from "node:net";
 import test, { after, beforeEach, type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
+import { PublicKey, Transaction } from "@solana/web3.js";
 import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
 
 import { guardQuote, type BridgeRequest } from "./bridge-guard.ts";
 import { previewBridgeOut } from "./bridge-out-client.ts";
-import { CHAINS, DESTINATIONS, type SourceToken } from "./bridge-model.ts";
+import { bridgeDestinations, CHAINS, type SourceToken } from "./bridge-model.ts";
 import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
 import { evmSubmission, readEvmSubmission, recordingProvider, withEvmSubmissionLock } from "./evm-submission.ts";
-import { mayanSdk } from "./mayan-sdk.ts";
+import { mayanSdk, solanaSigner } from "./mayan-sdk.ts";
 import { isSendRecordUnavailable } from "./send-record.ts";
 import { readSolanaSubmission, rememberSolanaSubmission } from "./solana-submission.ts";
 
@@ -25,7 +26,7 @@ const [FAST, MCTP] = live("base-usdc-sui");
 
 const BLAST = `0x${"ab".repeat(32)}`;
 const SOURCE = `0x${"11".repeat(20)}`;
-const REQUEST: BridgeRequest = { chain: "base", token: CHAINS.base.tokens[1], to: DESTINATIONS[0]!, amountIn64: "20000000", blastAddress: BLAST, sourceAddress: SOURCE };
+const REQUEST: BridgeRequest = { chain: "base", token: CHAINS.base.tokens[1], to: bridgeDestinations().SUI, amountIn64: "20000000", blastAddress: BLAST, sourceAddress: SOURCE };
 const SIGNED_OUT: QuoteInput = { chain: "base", token: REQUEST.token, to: REQUEST.to, amountIn64: REQUEST.amountIn64 };
 
 /** `deadline64` moved past the real clock, which the adapter reads. */
@@ -270,6 +271,45 @@ test("an inbound network change during gas estimation prevents signing and never
   await assert.rejects(sdk.send(quote, REQUEST, wallet, () => assert.fail("no signature"), new AbortController().signal));
   assert.deepEqual(sent, []);
   assert.equal(readEvmSubmission(SOURCE), null);
+});
+
+test("a press that ends on the last read before the wallet opens no prompt and holds nothing", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const base = recordingWallet(sent);
+  let ended = false;
+  let estimated = false;
+  const wallet: EvmWallet = {
+    ...base,
+    provider: async () => {
+      const provider = await base.provider();
+      return { request: async (args) => {
+        if (args.method === "eth_estimateGas") estimated = true;
+        if (args.method === "eth_chainId" && estimated) ended = true;
+        return provider.request(args);
+      } };
+    },
+  };
+  const press = { get aborted() { return ended; }, throwIfAborted() { if (ended) throw new Error("ended"); } };
+  await assert.rejects(sdk.send(quote, REQUEST, wallet, () => assert.fail("no signature"), press));
+  assert.equal(ended, true, "the press ended only after the gas estimate");
+  assert.deepEqual(sent, []);
+  assert.equal(readEvmSubmission(SOURCE), null);
+});
+
+test("Solana is asked only while the press still counts", async () => {
+  const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+  const transaction = new Transaction({ recentBlockhash: address, feePayer: new PublicKey(address) });
+  const press = new AbortController();
+  let asked = 0;
+  const sign = solanaSigner({ kind: "solana", address, signTransaction: async (bytes) => { asked += 1; return bytes; } }, press.signal, () => undefined, () => undefined, (work) => work());
+  await sign(transaction);
+  assert.equal(asked, 1);
+  press.abort();
+  await assert.rejects(sign(transaction), { name: "AbortError" });
+  assert.equal(asked, 1);
 });
 
 test("a quote expiring during wallet setup never opens a signing prompt or saves a send record", async (t) => {

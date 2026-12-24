@@ -44,8 +44,8 @@ const LOGO_REFUSALS: Readonly<Record<string, string>> = {
 const COVER_REFUSALS: Readonly<Record<string, string>> = {
   invalid_cover: "Use a still PNG, JPEG or WebP image, at least 128 pixels on each side",
   body_too_large: "Use an image under 4 MB",
-  cover_upload_unavailable: "Cover uploads aren’t available right now. Try again later",
-  draft_published: "This draft is published: change the cover on the sale’s page",
+  cover_upload_unavailable: "Banner uploads aren’t available right now. Try again later",
+  draft_published: "This draft is published: change the banner on the sale’s page",
 };
 
 /** The form and Review rail share the price for the selected raise coin. */
@@ -346,7 +346,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
           else setGeneration((value) => value + 1);
         }}
         onPublish={onPublish}
-        signIn={<SignInLink variant="primary" />}
+        signIn={<SignInLink />}
         state={viewState}
       />}
       {listReview ? (
@@ -556,13 +556,13 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
       if (!(await ensureSaved())) {
         finish();
         if (controller.signal.aborted) return;
-        toast("Your cover couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
+        toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
         return;
       }
       const result = await uploadCover(api(controller.signal), createStore.get().draftId!, file);
       if (controller.signal.aborted) { finish(); return; }
       if (result.status === "ok") createStore.adopt(result.body, true);
-      else toast("Your cover couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
+      else toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
       finish();
     },
     [api, ensureSaved, toast, session],
@@ -575,7 +575,7 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
     const result = await removeCover(api(controller.signal), current.draftId);
     if (controller.signal.aborted) return;
     if (result.status === "ok") createStore.adopt(result.body, true);
-    else toast("The cover is still there", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
+    else toast("The banner is still there", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
   }, [api, toast, session]);
 
   return { onLogo, onCover, onCoverRemove };

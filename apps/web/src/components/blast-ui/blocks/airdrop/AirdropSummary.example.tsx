@@ -11,7 +11,7 @@ const Card = ({ children }: Readonly<{ children: ReactNode }>) => <div className
 
 const examples: KitExample[] = [
   { id: "airdrop-summary-empty", title: "Summary before a coin or list", frame: "both",
-    render: () => <Card><AirdropSummary headline="Choose a coin" note="Sent straight to every wallet" tone="muted" wallets={null} transactions={null} gas={null} /></Card> },
+    render: () => <Card><AirdropSummary headline="Nothing to send yet" note="Sent straight to every wallet" tone="muted" wallets={null} transactions={null} gas={null} /></Card> },
   { id: "airdrop-summary-estimating", title: "Summary: gas being estimated", frame: "both",
     render: () => <Card><AirdropSummary coin={PIP} headline="124,000 PIP" note="Sent straight to every wallet" wallets="1,240" transactions="3" gas={<SkeletonLine label="Estimating gas" />} /></Card> },
   { id: "airdrop-summary-ready", title: "Summary: 1,240 wallets, approvals in an external wallet", frame: "both",

@@ -3,13 +3,18 @@
 import { blastUiRoot, mediaStore, prefersReducedMotion } from "../ui-libraries/browser-prefs.ts";
 export { blastUiRoot, prefersReducedMotion, useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { reportViewTransitionError } from "./view-transition-error.ts";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+
+import type { HeaderAccountState } from "./header-account-state.ts";
 import { EASE_IN_OUT, EASE_OUT, T2, T4 } from "./motion-tokens";
 import { SHELL_PHONE_QUERY } from "./nav";
 
 import {
   DEFAULT_SHELL_PREFS,
+  readShellPrefs,
+  SHELL_PREF_KEYS,
   shellPrefAttributes,
   shellPrefsFromAttributes,
   syncThemeColor,
@@ -61,58 +66,54 @@ export function useShellPrefs(): ShellPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_SHELL_PREFS);
 }
 
-/** How long a column toggle animates (`AppShell.module.css`: its longest delay plus duration). */
-const LAYOUT_MOTION_MS = 240;
-let shellTransition: ViewTransition | undefined;
-let layoutMotionTimer: ReturnType<typeof setTimeout> | undefined;
-
 /** Changes one preference: remembered on this device and applied to the page at once. */
 export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
   writeShellPref(storage(), name, value);
   const root = blastUiRoot();
-  if (name === "theme") root?.setAttribute("data-theme-selected", "");
-  // Inside a view transition the columns morph as snapshots (blast-ui.css), so the grid itself never animates.
-  let snapshots = false;
-  const apply = () => {
-    const next = { ...snapshot(), [name]: value };
-    if (root) {
-      if (name === "railMini") root.setAttribute("data-rail-selected", "");
-      // Without view transitions the shell's columns animate only while the viewer folds one; arriving on or leaving Home snaps.
-      if (!snapshots && (name === "railMini" || name === "asideCollapsed") && !prefersReducedMotion() && document.documentElement.dataset?.blastInput !== "keyboard") {
-        root.setAttribute("data-shell-moving", "");
-        clearTimeout(layoutMotionTimer);
-        layoutMotionTimer = setTimeout(() => root.removeAttribute("data-shell-moving"), LAYOUT_MOTION_MS);
-      }
-      const attributes = shellPrefAttributes(next);
-      for (const [attribute, attributeValue] of Object.entries(attributes)) {
-        if (attributeValue === null) root.removeAttribute(attribute);
-        else root.setAttribute(attribute, attributeValue);
-      }
+  const next = { ...snapshot(), [name]: value };
+  if (root) {
+    for (const [attribute, attributeValue] of Object.entries(shellPrefAttributes(next))) {
+      if (attributeValue === null) root.removeAttribute(attribute);
+      else root.setAttribute(attribute, attributeValue);
     }
-    // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
-    if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
-    notifyShellPrefs();
-  };
-  shellTransition?.skipTransition?.();
-  shellTransition = undefined;
-  const html = typeof document === "undefined" ? null : document.documentElement;
-  html?.classList.remove("blast-shell-changing");
-  const start = typeof document === "undefined" ? undefined : document.startViewTransition?.bind(document);
-  if (!root || !start || (name !== "railMini" && name !== "asideCollapsed") || html?.dataset?.blastInput === "keyboard") {
-    apply();
-    return;
   }
-  // Snapshot the column change once and morph the shell's regions, instead of reflowing the feed every frame.
-  // Reduced motion keeps the transition for its short crossfade alone.
-  html?.classList.add("blast-shell-changing");
-  snapshots = true;
-  const transition = start(apply);
-  shellTransition = transition;
-  transition.finished.finally(() => {
-    if (shellTransition !== transition) return;
-    shellTransition = undefined;
-    html?.classList.remove("blast-shell-changing");
-  }).catch(reportViewTransitionError);
+  // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
+  if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
+  notifyShellPrefs();
+}
+
+/** One of the wallet's own amounts on a screen: dots while balances are hidden. */
+export function OwnAmount({ text }: Readonly<{ text: string }>): string {
+  return useShellPrefs().amountsHidden ? HIDDEN_AMOUNT : text;
+}
+
+/** The same in a message made at a press, such as why a buy failed: dots while balances are hidden. */
+export function ownAmount(text: string): string {
+  return snapshot().amountsHidden ? HIDDEN_AMOUNT : text;
+}
+
+/**
+ * Whether own amounts show, as the choice this device remembers says, also when another tab changes it. A visitor has no
+ * balances to hide and no eye to show prices again, so amounts show to them and the choice waits for the next sign-in.
+ * Nothing changes while nobody knows who is looking.
+ */
+export function useRememberedAmounts(account: HeaderAccountState): void {
+  useLayoutEffect(() => {
+    if (account !== "guest" && account !== "signed-in") return;
+    const remembered = () => account === "signed-in" && readShellPrefs(storage()).amountsHidden;
+    const apply = (hidden: boolean) => {
+      if (snapshot().amountsHidden === hidden) return;
+      blastUiRoot()?.setAttribute("data-amounts", hidden ? "hidden" : "shown");
+      notifyShellPrefs();
+    };
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key === null || key === SHELL_PREF_KEYS.amountsHidden) apply(remembered());
+    };
+    // A device that refuses storage remembers nothing: a sign-in never shows what this page hides.
+    if (account === "guest" || remembered()) apply(remembered());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [account]);
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";

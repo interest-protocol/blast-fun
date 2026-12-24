@@ -45,6 +45,14 @@ const render = async (data: Partial<ClaimsViewData> = {}, path?: ClaimPath) => {
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
+test("a visitor and an unfinished account each get their next step inside the message", async () => {
+  const step = () => document.querySelector("[data-empty-state] a")?.textContent;
+  await render({ mode: "visitor" });
+  assert.equal(step(), "Sign in");
+  await render({ mode: "no-account" });
+  assert.equal(step(), "Continue setup");
+});
+
 test("a delayed empty creator read preserves every other section in place", async () => {
   await render({ creatorAccount: { status: "loading" }, creatorWallet: { status: "ready", address: null } });
   const caps = document.querySelector("#claims-caps");
@@ -96,7 +104,7 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   const holdings = { ...HOLDINGS, positions: [position], vestings: [vesting] };
   const path = Object.assign(async () => ({ status: "failed", code: "x" }) as const, { kinds: ["claim_refund", "claim_tokens", "claim_vesting"] as const }) satisfies ClaimPath;
   const inPlace = () => render({ holdings }, path);
-  assert.match(await inPlace(), /<button[^>]*data-claim="claim_refund"[^>]*>Claim refund<\/button>/);
+  assert.match(await inPlace(), /<button[^>]*data-claim="claim_refund"[^>]*>Claim<\/button>/);
   assert.match(await inPlace(), /<button[^>]*data-claim="claim_vesting"[^>]*>Claim 1,000 HLCN<\/button>/);
   const balances = await inPlace();
   assert.match(balances, /<dt>Claimed<\/dt><dd>25,000 <span>HLCN<\/span><\/dd>/);
@@ -104,7 +112,21 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   assert.match(balances, /<dt>Available to claim<\/dt><dd>1,000 <span>HLCN<\/span><\/dd>/);
   assert.doesNotMatch(balances, /available now ·/);
 
-  assert.match(await render({ holdings }), /<a class="k-btn pri xs" href="\/presale\/0xh">Claim refund<\/a>/);
+  assert.match(await render({ holdings }), /<a (?=[^>]*aria-label="Claim HLCN refund")(?=[^>]*href="\/presale\/0xh")[^>]*>Claim<\/a>/);
+});
+
+test("a long list of presales to claim keeps its search while claims make it shorter", async () => {
+  const position = (index: number) => ({ presale: { presale_id: "0x" + index, symbol: "COIN" + index, name: "Coin", icon_url: "", status: "trading", venue: "cetus", start_ms: 0, end_ms: 0, fill_pct: 100, quote_symbol: "USDC", quote_decimals: 6, launched_ms: 1, first_unlock_ms: null },
+    committed_usd: "250.00", committed_atoms: "250000000", status: "claimable", claimed_tokens: "0", refunded_usd: null, refunded_atoms: null, value_usd: "0.00", multiple: null, ...NO_COST_BASIS }) as const;
+  const holdings = (count: number) => ({ holdings: { ...HOLDINGS, positions: Array.from({ length: count }, (_, index) => position(index)) } });
+  const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Search presales to claim"]');
+  await render(holdings(20));
+  assert.equal(search() === null, true, "a list that fits needs no search");
+  await rerender!(holdings(21));
+  const field = search();
+  assert.ok(field);
+  await rerender!(holdings(20));
+  assert.equal(search() === field, true, "the same field stays under the pointer");
 });
 
 test("a confirmed presale claim removes its button before indexed holdings refresh", async () => {

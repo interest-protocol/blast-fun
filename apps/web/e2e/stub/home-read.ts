@@ -3,7 +3,7 @@
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { ADDED_BASE, coinTypeOf, HOT_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
+import { ADDED_BASE, coinTypeOf, HOT_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, POOL_COIN, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindowName = (typeof WINDOWS)[number];
@@ -81,12 +81,14 @@ export class Board {
   readonly born = new Map<number, number>();
   /** Coins whose holder snapshot went away (a `holders_unavailable` tick): their reads carry no count either. */
   readonly holdersUnavailable = new Set<number>();
+  /** Coins someone paid to boost, earliest payer first, and when each boost ends. */
+  readonly boosts = new Map<number, number>();
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -141,7 +143,7 @@ export class Board {
       spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], fdv_usd: `${s.cap}.00`,
       ...this.#holderFields(n, liveMetrics, now),
       activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, ...sides(coin, s), backers: 0, claimers: 0, committed: [], latest_ms: now - 10_000, preview: [] },
-      ...(dexSides && coin.symbol === "AUG" && { dex_swaps: {
+      ...(dexSides && coin.symbol === POOL_COIN && { dex_swaps: {
         scope: "cetus_bluefin", count: 28, to_ms: now, market_checkpoint: 100, sides: { buys: 21, sells: 7 },
       } }),
       sale: null, top_holders: { holders: [], share_bps: null },
@@ -149,7 +151,7 @@ export class Board {
       market_cap_usd: `${s.cap}.00`, volume_usd: `${s.vol}.00`, last_trade_ms: now - 10_000, progress_bps: s.progress, known_deployer: coin.seed[7],
       hot: s.vol >= HOT_VOLUME,
       links: linksOf(coin.symbol, coin.seed[6]), pool_key: poolOf(coin),
-      ...(liveMetrics && coin.symbol === "AUG" && { pool_liquidity: {
+      ...(liveMetrics && coin.symbol === POOL_COIN && { pool_liquidity: {
         chain: "sui", pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
       } }),
     };
@@ -174,7 +176,8 @@ export class Board {
         marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd),
         verified: coin.known_deployer, launchedMs: coin.launched_ms, progressBps: coin.progress_bps, lastTradeMs: coin.last_trade_ms,
       }, clock))]));
-    return { window, clock_ms: clock, as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 }, columns };
+    const promoted = [...this.boosts].map(([n, end]) => ({ ...this.row(n, window, liveMetrics, dexSides), promoted_until_ms: end }));
+    return { window, clock_ms: clock, as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 }, columns, ...(promoted.length > 0 && { promoted }) };
   }
 
   /** The coin_stats frame for one coin, after its stats moved. */

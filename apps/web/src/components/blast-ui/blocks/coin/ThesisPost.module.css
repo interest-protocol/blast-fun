@@ -80,11 +80,17 @@
 }
 
 .stamped > .who > .time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   grid-row: 2;
   grid-column: 1 / -1;
   justify-self: start;
   font-size: 0.8125rem;
 }
+
+.stamped .tag { height: 1.25rem; }
 
 .tag {
   display: inline-flex;
@@ -212,10 +218,16 @@
 /* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
 .compact > .row {
   --t-stat: 4rem;
+  /* A figure too long for its column ("+1,204.5%") widens it, never runs into the one beside it. */
+  grid-auto-columns: minmax(var(--t-stat), max-content);
+  /* A figure's label and its line: Home's come after the thesis, and a post must not grow then. */
+  min-block-size: 2.25rem;
   gap: .5rem;
 }
 
 .compact .lead { gap: .5rem; }
+/* A trader knows a coin by its picture: on a narrow well the ticker shortens and the picture stays. */
+.compact .leadText > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mark { display: flex; flex: 0 0 auto; }
 
@@ -289,11 +301,10 @@
 }
 
 /* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
-/* The actions and the buy stay one group on the right edge: when the line is short the whole group
-   drops under the evidence, so the buy never moves within it. */
+/* When the line is short the actions and the buy drop under the evidence together. */
 .footer {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -303,9 +314,11 @@
 
 .footer > * { flex-shrink: 0; }
 
+/* They hold the left edge, so Buy and then Sell arrive on the right without moving them. */
 .actions {
   display: flex;
   align-items: center;
+  margin-inline: -.75rem auto;
   color: var(--ink);
 }
 
@@ -361,6 +374,39 @@
   [data-blast-ui] :is(.list, .flat) :global(.hp):hover { background: var(--raised); }
 }
 
+/*
+ * A grid of cards, all of one height: the tallest thing a card says fits it, so no card moves another. The deed keeps
+ * one line and the words two (one over a sale's bar); the well and the last line stand at the foot, across the whole
+ * card. Only a thesis opened in place grows, and its row with it.
+ */
+[data-blast-ui] .tiles { align-items: stretch; }
+.tiles .main { min-block-size: 13.25rem; }
+.tiles .action { flex-wrap: nowrap; }
+.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-blast-ui] .tiles .body { line-height: 1.25rem; }
+.tiles .clamp { -webkit-line-clamp: 2; }
+.tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
+.tiles .wellSlot,
+.tiles .main > .words + .tail { margin-block-start: auto; }
+.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
+/* The buttons' touch areas reach into the card's own edge. They keep one line: the buy, the widest, gives way. */
+.tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
+.tiles .footer { flex-wrap: nowrap; min-width: 0; }
+[data-blast-ui] .tiles .footer > :last-child:not(:first-child) { flex-shrink: 1; min-width: 0; }
+
+/* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
+@container (max-width: 22.5rem) {
+  .tiles .main { min-block-size: 14.75rem; }
+  .tiles .clamp { -webkit-line-clamp: 3; }
+  .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 2; }
+}
+
+/* A finger's buttons are 8px taller. */
+@media (pointer: coarse) {
+  .tiles .main { min-block-size: 13.75rem; }
+  @container (max-width: 22.5rem) { .tiles .main { min-block-size: 15.25rem; } }
+}
+
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
 @container (max-width: 21rem) {
   .well:not(.compact) > .row {
@@ -378,11 +424,6 @@
   }
   .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
   .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
-}
-
-/* On the narrowest compact wells the ticker and name stand in for the logo, so the figures keep their columns beside them. */
-@container (max-width: 18rem) {
-  .compact .mark { display: none; }
 }
 
 /* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */

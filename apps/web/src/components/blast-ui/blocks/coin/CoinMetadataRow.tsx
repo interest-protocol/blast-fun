@@ -2,13 +2,12 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
-import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
 import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
-import { ShareIcon } from "../profile/identity-actions.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { linkTip } from "./link-tip.ts";
@@ -27,15 +26,13 @@ function projectLinkIcon(label: string) {
   }
 }
 
-/** Keep the same target when the account or presale follow state changes. */
-export function CoinFollow({ following, callsign, onToggle, size }: Readonly<{
+/** Keep the same target when the follow state changes. */
+export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   following: boolean; callsign?: string; onToggle: () => void;
-  /** `lg` beside a page head's 44px actions. */
-  size?: "md" | "lg";
 }>) {
   const action = following ? "Unfollow" : "Follow";
-  return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
-    title={action} onClick={onToggle} size={size}>
+  return <KitButton className={toolbar.filter} data-follow-button="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
+    title={action} onClick={onToggle}>
     {action}
   </KitButton>;
 }
@@ -75,11 +72,11 @@ export function CoinProjectLinks({ links, share, sharePending = false, risk, fol
     {!share && sharePending && <IconButton className={styles.projectLink} size="xs" aria-label="Share card" disabled><ShareIcon /></IconButton>}
     {follow}
     {links.map(({ label, url }) => <HoverTip key={label} say={linkTip(label, url)}>
-      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="noopener noreferrer" size="xs">
+      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="nofollow noopener noreferrer" size="xs">
         {projectLinkIcon(label)}
       </IconButtonLink>
     </HoverTip>)}
-    {/* The coin's short link (blast.fun/c/…), beside its socials so it is found where links are. */}
+    {/* The coin's one link (`coinLink`), beside its socials so it is found where links are. */}
     {share && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
       failureMessage="Copying is blocked here. Copy the link from the address bar instead."
       onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}

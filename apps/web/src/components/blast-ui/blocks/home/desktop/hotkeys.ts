@@ -7,17 +7,18 @@ import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./deskt
 
 /** What a Home hotkey does, in the Shortcuts dialog's order. */
 export const HOME_NAVIGATION = ["search", "leaderboard", "more", "account", "notifications", "launch"] as const;
-export const HOME_CONTROLS = ["portfolio", "swap", "preset", "pay", "view", "display", "sound", "service", "help"] as const;
+export const HOME_CONTROLS = ["portfolio", "swap", "buyMode", "preset", "pay", "view", "display", "sound", "service", "help"] as const;
 export const HOME_ACTIONS = [...HOME_NAVIGATION, ...HOME_CONTROLS] as const;
 export type HomeAction = (typeof HOME_ACTIONS)[number];
 
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
   leaderboard: "Leaderboard",
-  notifications: "Notifications",
+  notifications: "Signals",
   account: "Account menu",
   launch: "Launch",
   more: "More menu",
+  buyMode: "Blast mode",
   preset: "Buy preset",
   swap: "Swap",
   portfolio: "Portfolio",
@@ -37,7 +38,7 @@ export type HomeHotkeys = Readonly<{
 /** The board's keys; Reset goes back to them. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
   // Three tabs, three keys: Q W E. The Following chip is a press, not a key.
-  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", preset: "B", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
+  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", buyMode: "T", preset: "B", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 
@@ -71,6 +72,11 @@ export function hotkeyName(id: HotkeyId): string {
 /** `aria-keyshortcuts` for a key: "?" needs Shift. */
 export function keyShortcuts(key: string): string {
   return key === "?" ? "Shift+?" : key;
+}
+
+/** An icon button's tooltip, with the key that does the same: "Search (/)". */
+export function tipWithKey(label: string, key: string | undefined): string {
+  return key ? `${label} (${key})` : label;
 }
 
 function flat(keys: HomeHotkeys): Map<HotkeyId, string> {

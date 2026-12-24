@@ -20,6 +20,8 @@ export const queryKeys = {
     swap: () => [ROOT, "public", "competitions", "swap"] as const,
     board: (slug: string | null, page: number, period: string) => [ROOT, "public", "competitions", slug, page, period] as const,
   },
+  /** The account ranking, by search and page. */
+  leaderboard: (search: string, page: number) => [ROOT, "public", "leaderboard", search, page] as const,
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,
@@ -67,7 +69,7 @@ export const queryKeys = {
 
   /** Public profiles: the page, its tabs, the opted-in public portfolio. */
   profiles: {
-    saleHour: (coin: string, before: number) => [ROOT, "public", "sale-hour", coin, before] as const,
+    saleStory: (position: string) => [ROOT, "public", "sale-story", position] as const,
     all: [ROOT, "public", "profiles"] as const,
     detail: (callsign: string) => [ROOT, "public", "profiles", callsign] as const,
     read: (callsign: string, path: string) => [ROOT, "public", "profiles", callsign, "read", path] as const,
@@ -110,6 +112,8 @@ export const queryKeys = {
   home: {
     all: [ROOT, "public", "home"] as const,
     holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
+    /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
+    launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
     /** `GET /api/social/home/theses?coin=`: a listed coin's theses, one row per author, or every thesis of one `author`. */
     coinTheses: (coinType: string, author?: string) => [ROOT, "public", "home", "coin-theses", coinType, ...(author === undefined ? [] : [author])] as const,
     /** Which of a listed coin's theses its reads answered as private: written by those reads, never fetched, and apart from them so refreshing them leaves it. */
@@ -256,7 +260,7 @@ export const queryKeys = {
       all: [ROOT, "me", "notifications"] as const,
       unread: () => [ROOT, "me", "notifications", "unread"] as const,
       arrivals: () => [ROOT, "me", "notifications", "arrivals"] as const,
-      page: (accountId: string, cursor: string | null) => [ROOT, "me", "notifications", "page", accountId, cursor] as const,
+      signals: (accountId: string) => [ROOT, "me", "notifications", "signals", accountId] as const,
     },
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {

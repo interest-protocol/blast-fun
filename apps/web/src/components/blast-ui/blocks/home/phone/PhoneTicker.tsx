@@ -8,6 +8,7 @@ import { ago } from "@blast/core/web/format.ts";
 
 import { tickerAmount } from "#web/lib/market-format.ts";
 
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import { SkeletonBox } from "../../../Skeleton.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
@@ -39,7 +40,7 @@ export type PhoneTickerBuy = Readonly<{
   details?: string;
   fee?: string;
   sellReturn?: Result;
-  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone }>;
+  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone; kind?: OpeningCoin["kind"] }>;
 }>;
 
 /** A coin the slot names while no trade has landed: the board's order, its own move. */
@@ -50,6 +51,8 @@ export type PhoneTickerMover = Readonly<{
   logo: string | null;
   tone?: TileTone;
   change: Move | null;
+  /** What the board knows of it: its page's frame draws this the moment the name is pressed. */
+  opening?: OpeningCoin;
 }>;
 
 /** What the pill can hold: a trade, or a market event (`TickerHintLine`). */
@@ -155,6 +158,7 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
         <IntentLink
           {...pillLabels(buy, fresh, nowMs)}
           className={kitSlots.tickerHit}
+          destinationCoin={{ ...buy.coin, address: buy.coin.toneKey }}
           href={buy.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}
@@ -194,11 +198,11 @@ function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<
         <ul aria-label={name} className={styles.movers} role="list">
           {movers.map((mover) => (
             <li key={mover.key}>
-              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${[mover.change.text, mover.change.period].filter(Boolean).join(" ")}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} href={mover.href}>
+              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${[mover.change.text, mover.change.period].filter(Boolean).join(" ")}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} destinationCoin={mover.opening} href={mover.href}>
                 <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
-                {mover.change?.period ? <span className={styles.period}>{mover.change.period}</span> : null}
+                {mover.change?.period ? <span className={clsx("num", styles.period)}>{mover.change.period}</span> : null}
               </IntentLink>
             </li>
           ))}

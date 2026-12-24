@@ -3,11 +3,11 @@ set -euo pipefail
 
 mode=${1:-full}
 case "$mode" in
-  full|quick|main|quality|tests|baseline|web|other) ;;
+  full|quick|main|quality|build|tests|baseline|web|backend|packages) ;;
   *) echo "Unknown contributor check mode: $mode" >&2; exit 2 ;;
 esac
 
-if [[ $mode != @(baseline|tests|web|other) ]]; then
+if [[ $mode != @(baseline|build|tests|web|backend|packages) ]]; then
   target=${CONTRIBUTOR_BASE:-origin/dev}
   if [[ $mode == main ]]; then target=${CONTRIBUTOR_BASE:-origin/main}; fi
   base=$(git merge-base HEAD "$target") || {
@@ -41,6 +41,14 @@ react() {
   check "React complexity" node scripts/react-doctor-gate.mjs --base "$base"
 }
 web() (cd apps/web && "$@")
+build_web() (
+  export BLAST_DEPLOYMENT_TARGET=local NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
+  export NEXT_TELEMETRY_DISABLED=1 TURBO_TASKS_AVAILABLE_PARALLELISM=1
+  check "Web build" npm run build -w @blast/web
+  check "Production boundaries" env CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
+    --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
+  exit "$failed"
+)
 
 if [[ $mode == quick ]]; then
   git diff --name-only -z --no-renames "$base" HEAD > "$log"
@@ -72,30 +80,29 @@ if [[ $mode == quick ]]; then
 fi
 
 export CI=true
-# CI splits the unit suites into these two lanes. "web K/N" runs one shard of the web tests.
+# CI runs the web build and the unit suites in these lanes. "web K/N" runs one shard of the web tests.
+if [[ $mode == build ]]; then
+  build_web
+  exit
+fi
 if [[ $mode == web ]]; then
   export BLAST_TEST_SHARD=${2:-}
   check "Web unit tests" npm test -w @blast/web
   exit "$failed"
 fi
-if [[ $mode == other ]]; then
-  check "Script and package unit tests" npm run test:other
+if [[ $mode == packages ]]; then
+  check "Package unit tests" npm run test:packages
+  exit "$failed"
+fi
+if [[ $mode == backend ]]; then
+  check "Script and backend unit tests" npm run test:backend
   check "Synthetic partner tests" npm run test:partner-live
   exit "$failed"
 fi
 if [[ $mode != tests ]]; then
   check "Lint and package boundaries" npm run lint
   if [[ $mode != baseline ]]; then react; fi
-  if [[ $mode != main ]]; then
-    (
-      export BLAST_DEPLOYMENT_TARGET=local NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
-      export NEXT_TELEMETRY_DISABLED=1 TURBO_TASKS_AVAILABLE_PARALLELISM=1
-      check "Web build" npm run build -w @blast/web
-      check "Production boundaries" env CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
-        --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
-      exit "$failed"
-    ) || failed=1
-  fi
+  if [[ $mode == full ]]; then build_web || failed=1; fi
   check "Workspace types" npm run typecheck
 fi
 if [[ $mode == full || $mode == tests ]]; then

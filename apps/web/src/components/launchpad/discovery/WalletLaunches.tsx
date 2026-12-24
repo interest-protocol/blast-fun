@@ -1,17 +1,14 @@
 "use client";
 
-import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, type DataListProps } from "#web/components/blast-ui/DataList.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
-import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SectionState } from "../primitives/data-state";
@@ -74,7 +71,7 @@ function WalletList({ address, heading, read, state = LOADING, update }: Readonl
 
   const refreshButton = <KitButton disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="xs" variant="text">Refresh</KitButton>;
   if (state.status === "empty" || listEmpty(state)) return null;
-  if (state.status === "loading") return <LaunchRowsSkeleton />;
+  if (state.status === "loading") return <LaunchRows pending />;
   if (state.status === "unavailable") {
     return <p className={styles.note} role="alert">
       Couldn’t load your launches{heading ? <> for {shortId(address)}</> : null}: {state.reason}.
@@ -87,60 +84,27 @@ function WalletList({ address, heading, read, state = LOADING, update }: Readonl
       {state.status === "stale" ? <p className={styles.note} role="status">
         Showing the last known launches. {refreshButton}
       </p> : null}
-      <ol className={styles.list} aria-label={heading ? `Launches created with wallet ${address}` : "Launches you created"}>
-        {list.rows.map((row) => <LaunchRow key={row.launchId} row={row} wallet={heading ? address : null} />)}
-      </ol>
-      {list.nextCursor ? (
-        <KitButton loading={loadingMore} loadingLabel="Loading more launches" onClick={() => void more()} variant="text">Load more launches</KitButton>
-      ) : null}
+      <LaunchRows items={list.rows} label={heading ? `Launches created with wallet ${address}` : undefined} wallet={heading ? address : null}
+        end={list.nextCursor ? <KitButton loading={loadingMore} loadingLabel="Loading more launches" onClick={() => void more()} size="sm" variant="line">Show more</KitButton> : undefined} />
     </>
   );
 }
 
-/** Launch rows before their read: mark, ticker, name line and stage in the row's own grid, so rows land in place. */
-function LaunchRowsSkeleton({ count = 3 }: Readonly<{ count?: number }>) {
-  return (
-    <SkeletonRegion className={styles.list} label="Loading your launches" listPending>
-      {Array.from({ length: count }, (_, row) => (
-        <div aria-hidden="true" className={styles.row} key={row}>
-          <SkeletonBox className={styles.markSkeleton} />
-          <span className={styles.identity}>
-            <span className={styles.ticker}><SkeletonText>TICKER</SkeletonText></span>
-            <span className={styles.sub}><SkeletonText>Coin name · 2 d ago</SkeletonText></span>
-          </span>
-          <span className={styles.stage}><SkeletonText>Graduated</SkeletonText></span>
-        </div>
-      ))}
-    </SkeletonRegion>
-  );
+/** One launch: its coin, where it stands, and how far it is or when it was created. The row opens the coin. */
+function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string | null }>) {
+  const progress = row.lifecycle === "live" && row.progressBps !== null ? `${Math.floor(row.progressBps / 100)}% to graduate` : null;
+  return <CoinRow
+    coin={{ type: row.coinType, symbol: row.symbol ?? "No ticker", icon: row.iconUrl, name: row.name, verified: Boolean(row.verifiedTeam), key: row.launchId }}
+    href={coinPagePath(row.coinType)}
+    note={progress ?? <DateStamp at={row.createdAtMs} plain />}
+    sub={<><span className={wallet ? styles.named : undefined}>{row.name ?? "Unnamed coin"}{wallet ? " · " : null}</span>{wallet ? <><span className="sr-only">wallet </span>{shortId(wallet)}</> : null}</>}
+    value={LIFECYCLE_LABELS[row.lifecycle]}
+  />;
 }
 
-/**
- * One launch, read in a second: the coin's mark and ticker, its name and when it was created
- * (and with which wallet, when the reader has several), then its stage in a fixed column so the
- * stages line up down the list. The whole row opens the coin.
- */
-function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string | null }>) {
-  const ticker = row.symbol ?? "No ticker";
-  const progress = row.lifecycle === "live" && row.progressBps !== null ? `${Math.floor(row.progressBps / 100)}% to graduate` : null;
-  return (
-    <li>
-      <Link className={styles.row} data-launch-id={row.launchId} href={coinPagePath(row.coinType)} prefetch={false}>
-        <CoinMark coin={{ key: row.launchId, coinType: row.coinType, iconUrl: row.iconUrl ?? "", symbol: ticker }} showInitial size={40} />
-        <span className={styles.identity}>
-          <span className={styles.ticker}>{ticker}{row.verifiedTeam ? <CoinVerifiedMark size="sm" /> : null}</span>
-          <span className={styles.sub}>
-            {row.name ?? "Unnamed coin"} · <DateStamp at={row.createdAtMs} plain />
-            {wallet ? <> · <span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
-          </span>
-        </span>
-        <span className={styles.stage}>
-          <Tag variant={row.lifecycle === "live" || row.lifecycle === "opening_round" ? "live" : "default"}>{LIFECYCLE_LABELS[row.lifecycle]}</Tag>
-          {progress ? <span className={styles.sub}>{progress}</span> : null}
-        </span>
-      </Link>
-    </li>
-  );
+function LaunchRows({ wallet = null, items = [], label = "Your launches", ...list }: Partial<DataListProps<DiscoveryRow>> & Readonly<{ wallet?: string | null }>) {
+  return <DataList {...list} columns={["Coin", "Status · Created"]} inset items={items} itemKey={row => row.launchId} label={label}
+    row={row => <LaunchRow row={row} wallet={wallet} />} />;
 }
 
 /**
@@ -154,7 +118,7 @@ export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Rea
     setStates((current) => ({ ...current, [address]: next(current[address] ?? LOADING) }));
   }, []);
   // One empty state for the reader, once every wallet's read answered with no launches.
-  if (addresses === null) return <div className={styles.launches}><LaunchRowsSkeleton /></div>;
+  if (addresses === null) return <div className={styles.launches}><LaunchRows pending /></div>;
   const empty = addresses.every((address) => listEmpty(states[address]));
   return (
     <div className={styles.launches}>

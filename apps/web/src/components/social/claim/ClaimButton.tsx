@@ -3,10 +3,8 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCallback, useRef, type ReactNode } from "react";
 
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { claimButtonText, claimRefusalDescription, type ClaimPath, type ClaimTarget, type ClaimView } from "./claims.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -108,41 +106,37 @@ function ClaimFeedback({ view }: Readonly<{ view: ClaimView }>) {
  */
 export function useToastedClaims(
   path: ClaimPath | undefined,
-  options: Readonly<{ onSettled?: () => void; toastRefusals?: boolean; mobileTargetId?: (target: ClaimTarget) => string | undefined }> = {},
+  options: Readonly<{ onSettled?: () => void; toastRefusals?: boolean }> = {},
 ): Claims {
   const toast = useToast();
   const resultToasts = useRef(new Map<string, string>());
-  const { explorer } = useDevicePrefs();
-  const { onSettled, toastRefusals = false, mobileTargetId } = options;
+  const { onSettled, toastRefusals = false } = options;
   const settled = useCallback(
     (target: ClaimTarget, view: ClaimView, retry?: () => void) => {
       onSettled?.();
-      // `placed` false: the toast floats and closes on its timer (a placed one waits for its dismiss button).
-      const showResult = (title: string, result: ToastOptions, placed = true) => {
+      const showResult = (title: string, result: ToastOptions) => {
         const previous = resultToasts.current.get(target.key);
         if (previous) dismissToast(previous);
         // A previous toast can still be exiting when a fast retry settles.
         const id = `claim:${target.key}:${crypto.randomUUID()}`;
         resultToasts.current.set(target.key, id);
-        toast(title, { ...result, id, mobileTargetId: placed ? mobileTargetId?.(target) : undefined });
+        toast(title, { ...result, id });
       };
       if (view.state === "failed" && toastRefusals && view.code === "rejected") {
         // A no in the wallet is a cancel: calm, and it closes on its own. The button is still there.
-        showResult("Claim cancelled", { tone: "neutral", sub: claimRefusalDescription(view.code) }, false);
+        showResult("Claim cancelled", { tone: "neutral", sub: claimRefusalDescription(view.code) });
       } else if (view.state === "failed" && toastRefusals) {
-        const href = view.digest ? explorerTransactionUrl(explorer, view.digest) ?? undefined : undefined;
         showResult(view.digest || view.code === "claim_pending" ? "Claim awaiting confirmation" : "Claim failed", {
           tone: "error",
           sub: view.digest ? "Check your transaction on Sui before claiming again." : claimRefusalDescription(view.code),
-          href,
+          transaction: view.digest ? { digest: view.digest, status: "pending" } : undefined,
           action: retry ? { label: "Retry", onClick: retry } : undefined,
         });
       }
       if (view.state !== "done") return;
-      const href = explorerTransactionUrl(explorer, view.digest) ?? undefined;
-      showResult(target.done.title, { sub: target.done.sub, href });
+      showResult(target.done.title, { sub: target.done.sub, transaction: { digest: view.digest, status: "confirmed" } });
     },
-    [explorer, onSettled, toast, toastRefusals, mobileTargetId],
+    [onSettled, toast, toastRefusals],
   );
   return useClaimsController(path, settled);
 }
@@ -159,7 +153,7 @@ export function usePresaleClaims(path: ClaimPath | undefined, options?: Paramete
   const wallet = enabled && !identity.isError ? identity.data?.address ?? null : null;
   return {
     ...walletClaims(claims, path?.requiresWallet ? wallet : undefined),
-    wallet, walletPending: enabled && identity.isPending,
+    wallet, walletPending: enabled && identity.isPending, walletFailed: enabled && identity.isError,
     /** Asks for the wallet again; null unless its read failed or named none. */
     retryWallet: enabled && !identity.isPending && wallet === null ? () => void identity.refetch() : null,
     walletRetrying: identity.isFetching,

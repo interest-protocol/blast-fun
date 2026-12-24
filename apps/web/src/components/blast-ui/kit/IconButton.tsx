@@ -1,12 +1,12 @@
 "use client";
 
 import { kitSlots } from "./board-slots.ts";
-import { ActionButton } from "./ActionButton.tsx";
+import { ActionButton, type ActionButtonPresses } from "./ActionButton.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentPropsWithRef, MouseEventHandler, ReactNode, Ref } from "react";
 
-import { FlipArrowIcon } from "./icons.tsx";
+import { ArrowDownIcon } from "../Icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import styles from "./FlipButton.module.css";
 import toolbar from "./Toolbar.module.css";
@@ -27,7 +27,7 @@ type IconButtonLook = {
   dot?: boolean;
   /** A hotkey chip shown on hover or keyboard focus, above the button or (`below`) under it. */
   hotkey?: Readonly<{ key: string; placement?: "above" | "below" }>;
-  /** The icon, from `kit/icons.tsx`. */
+  /** The icon, from `Icons.tsx`. */
   children: ReactNode;
 };
 
@@ -68,6 +68,7 @@ export type IconButtonProps = Omit<
   "style" | "children"
 > &
   IconButtonLook &
+  Pick<ActionButtonPresses, "steps"> &
   AccessibleName & {
     /** Pending: the icon gives way to the thin ring (`aria-busy`); the icon must carry `k-ico`. */
     busy?: boolean;
@@ -139,7 +140,7 @@ export function IconButtonLink({
 export function FlipButton({ label, off, onFlip, ref }: Readonly<{ label: string; off: boolean; onFlip: MouseEventHandler<HTMLButtonElement>; ref?: Ref<HTMLButtonElement> }>) {
   return <div className={clsx("sw-flipw", styles.row)}>
     <ActionButton disabled={off} focusableDisabled aria-label={label} className={clsx(kitSlots.flip, styles.flip)} onClick={onFlip} ref={ref}>
-      <FlipArrowIcon />
+      <ArrowDownIcon size={18} strokeWidth={2} />
     </ActionButton>
   </div>;
 }

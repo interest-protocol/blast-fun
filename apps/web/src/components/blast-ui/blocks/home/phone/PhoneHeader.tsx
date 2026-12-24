@@ -11,9 +11,8 @@ import type { HeaderAccountState } from "#web/components/blast-ui/header-account
 import { walletLabel } from "./wallet-label.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
-import { ChevronDownIcon } from "../../../kit/icons.tsx";
+import { ChevronDownIcon, HelmetMark } from "../../../Icons.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
 import styles from "./PhoneHeader.module.css";
 
@@ -28,11 +27,11 @@ export type PhoneWallet = Readonly<{
 
 export type PhoneHeaderProps = Readonly<{
   homeHref: string;
-  homeRef?: Ref<HTMLAnchorElement>;
+  barRef?: Ref<HTMLElement>;
+  /** A page's way back, after the helmet (`PageBack`). */
   lead?: ReactNode;
+  /** The 24h strip. It has its own row under the bar on every page and scrolls away with the page; without it there is no row. */
   ticker?: ReactNode;
-  /** Home gives the market its own scrolling row below the sticky account bar. */
-  tickerBelow?: boolean;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   status?: ReactNode;
@@ -46,25 +45,28 @@ export type PhoneHeaderProps = Readonly<{
 }>;
 
 /**
- * The shared mobile 48 px header (`header.bar`): the helmet home and the wallet button
- * with today's move when signed in, or Sign in for guests. The wallet button looks
- * the same on every page. Notifications sit in the tab bar's profile menu
- * (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
+ * The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home, a page's
+ * way back (`lead`), and the wallet button with today's move when signed in, or Sign in for guests.
+ * Nothing sits between them but a service warning (Jose, 2026-12-23): the 24h strip has its own
+ * row below. Notifications sit in the tab bar's profile menu (`PhoneProfileMenu`), not here
+ * (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = false, status, ...account }: PhoneHeaderProps) {
-  const market = <div className={styles.tape}>{ticker}</div>;
+export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account }: PhoneHeaderProps) {
   return <>
-    <header data-shell-topbar="" data-tape={tickerBelow ? "below" : ""} className={clsx("bar", styles.bar)}>
-      {lead ?? <Link ref={homeRef} aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
-        <HelmetLogo />
-      </Link>}
-      {status}
-      {!tickerBelow && market}
-      <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
-        <HeaderAccount {...account} />
+    <header ref={barRef} data-shell-topbar="" className={clsx("bar", styles.bar)}>
+      <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
+        <HelmetMark size={22} />
+      </Link>
+      {lead}
+      {/* On the right, so a way back that arrives after the first paint moves nothing. */}
+      <div className={styles.end}>
+        {status}
+        <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
+          <HeaderAccount {...account} />
+        </div>
       </div>
     </header>
-    {tickerBelow && market}
+    {ticker && <div className={styles.strip} data-shell-strip="">{ticker}</div>}
   </>;
 }
 
@@ -76,7 +78,8 @@ function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = fal
       <span className="mp-v">Retry account</span>
     </BoardAction>;
   }
-  if (accountState === "loading" || switchingWallet) {
+  // A balance that came with the page is there before the account is: it opens the wallet sheet as soon as the account answers.
+  if (switchingWallet || (accountState === "loading" && !wallet?.value)) {
     return <span>
       <HeaderWalletSkeleton />
       <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />
@@ -97,7 +100,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   const length = (wallet.value?.length ?? 0) + (wallet.today?.text.length ?? 0) + Number(!!wallet.hasUnpricedAssets);
   return (
-    <BoardAction data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
+    <BoardAction data-balance="" data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
       <span ref={amount} className="mp-v">{wallet.value ?? "—"}{wallet.hasUnpricedAssets ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
       <ChevronDownIcon className={styles.chevron} />

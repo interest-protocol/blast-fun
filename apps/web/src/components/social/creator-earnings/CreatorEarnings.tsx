@@ -1,8 +1,7 @@
 "use client";
 
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { AmountUnit } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CollectIcon, RefreshIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 
@@ -23,29 +22,9 @@ import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
+import { allocationTarget, creatorTarget, quoteTypeOf } from "./earning-claims";
 import styles from "./CreatorEarnings.module.css";
 import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
-
-function collectionReceipt(row: CreatorEarning): string {
-  return `${row.received.meme}:${row.received.quote}`;
-}
-
-function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residuals"): ClaimTarget {
-  return {
-    key: `${kind}:${row.vault_id}`,
-    kind,
-    presaleId: row.presale_id,
-    vaultId: row.vault_id,
-    ...(kind === "collect_fees" ? { collection: { received: collectionReceipt(row) } } : {}),
-    done: {
-      title: kind === "collect_fees" ? "Creator fees claimed" : "Launch leftovers claimed",
-      sub: `${row.name} · now in your wallet`,
-    },
-  };
-}
-
-/** The quotes Blast has logos for, by the symbol the earnings read carries. */
-const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
 
 function Amounts({
   amounts,
@@ -70,7 +49,7 @@ function Amounts({
         <span className={styles.quantity}>
           {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
         </span>
-        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
+        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: quoteTypeOf(row.quote_symbol) }} />
       </span>
     </span>
   );
@@ -209,14 +188,7 @@ function Allocation({
   claims,
   hidden,
 }: Readonly<{ row: CreatorVesting; claims: Claims; hidden: boolean }>) {
-  const target: ClaimTarget = {
-    key: `vesting:${row.schedule_id}`,
-    kind: "claim_vesting",
-    presaleId: row.presale_id,
-    scheduleId: row.schedule_id,
-    vesting: { claimed: row.claimed, claimable: row.claimable },
-    done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
-  };
+  const target = allocationTarget(row);
   return (
     <div className={styles.earning}>
       <Link className={styles.allocation} href={presalePath(row.presale_id)}>
@@ -265,20 +237,7 @@ function Refresh({ read }: Readonly<{ read: CreatorEarningsRead }>) {
         {busy ? (
           <SkeletonText>↻</SkeletonText>
         ) : (
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="18"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.7"
-            viewBox="0 0 24 24"
-            width="18"
-          >
-            <path d="M20 7v5h-5M4 17v-5h5" />
-            <path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" />
-          </svg>
+          <RefreshIcon size={18} />
         )}
       </Tooltip.Trigger>
       <TooltipSurface
@@ -325,7 +284,7 @@ export function CreatorEarnings({
       {read.status === "ready" ? (
         <>
           {read.earnings.length === 0 && read.vestings.length === 0 ? (
-            <EmptyState icon={<BoltIcon />} title="No creator earnings yet" />
+            <EmptyState icon={<CollectIcon />} title="No creator earnings yet" />
           ) : null}
           {read.earnings.map((row) => (
             <Earning claims={claims} hidden={hidden} key={row.vault_id} row={row} />

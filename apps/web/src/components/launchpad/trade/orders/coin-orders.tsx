@@ -7,7 +7,6 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
@@ -214,7 +213,8 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
       const before = previous.dca.get(order.objectId);
       const { allocatedCoin, totalTrades, tradesRemaining } = order.overview;
       if (before === undefined || tradesRemaining >= before) return;
-      toast(`DCA ${sideOf(allocatedCoin.coin, coinType)} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, href: currentTransactionUrl(lastTrade(order)) });
+      const side = sideOf(allocatedCoin.coin, coinType);
+      toast(`DCA ${side} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, transaction: { digest: lastTrade(order), status: "confirmed", side } });
     };
     orders.dca.forEach(sayParts);
     // The last part takes the order off the open list.
@@ -227,8 +227,9 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
       if (active.current !== address) return;
       for (const order of past) {
         const side = sideOf(order.allocatedCoin.coin, coinType);
-        const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: null, Active: null }[order.status];
-        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, href: currentTransactionUrl(order.finished?.txnDigest), ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
+        const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: "cancelled", Active: null }[order.status];
+        const traded = order.status === "Filled" || order.status === "StopLossTriggered";
+        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, transaction: { digest: order.finished?.txnDigest ?? null, status: "confirmed", ...(traded ? { side } : {}) }, ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
       }
     });
   }, [orders, address, coinType, units.symbol, toast]);

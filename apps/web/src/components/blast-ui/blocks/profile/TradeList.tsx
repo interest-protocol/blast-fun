@@ -1,32 +1,27 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ago, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import { CoinMark } from "../../CoinMark.tsx";
+import { CoinRow } from "../../CoinRow.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { DataList, DataRow, RowGain, type DataListProps } from "../../DataList.tsx";
+import { DataList, RowGain, RowTime, type DataListProps } from "../../DataList.tsx";
 import { useDevicePrefs } from "../../device-prefs.ts";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { TransactionLink } from "../../TransactionLink.tsx";
 import { CoinResultSheet, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
-import { coinCopy } from "./coin-copy.ts";
 import { assetAmount, assetSymbol, coinAmount, fullDollars, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
 import { utc } from "./wallet-research.ts";
 
 const TONE = { Bought: "up", Sold: "down", Swapped: null, Routed: null } as const;
 const COLUMNS = ["Coin", "Amount · PnL"] as const;
-
-function since(at: number, nowMs: number) {
-  const age = ago(at, nowMs);
-  return age === "now" ? "now" : age + " ago";
-}
 
 type Line = (key: string, label: string, value: ReactNode) => SheetFact;
 const line: Line = (key, label, value) => ({ key, label, value });
@@ -91,7 +86,7 @@ function TradeSheet({ row, result, nowMs, open, onClose, onClosed }: Readonly<{
   return <CoinResultSheet
     title={row.coin.symbol}
     mark={<CoinMark showInitial size={55} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
-    label={row.side + " " + since(row.at, nowMs)}
+    label={<>{row.side} <RowTime at={row.at} now={nowMs} /></>}
     value={value ?? NO_VALUE}
     result={made ? <SheetResult amount={made.amount} pct={made.pct} tone={made.tone} /> : under ? <SheetResult amount={under} tone={null} /> : null}
     lines={[
@@ -113,15 +108,13 @@ function TradeSheet({ row, result, nowMs, open, onClose, onClosed }: Readonly<{
 function Row({ row, result, nowMs, url, onOpen }: Readonly<{ row: TradeRow; result?: SaleResult | null; nowMs: number; url: string | null; onOpen: () => void }>) {
   const { value, under } = tradeFigures(row);
   const made = saleFigures(result);
-  return <DataRow
+  return <CoinRow
     action={url ? <TransactionLink href={url} label={`View the ${row.coin.symbol} transaction`} /> : null}
-    copy={coinCopy(row.coin.type, row.coin.symbol)}
-    mark={<CoinMark showInitial size={40} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
-    name={row.coin.symbol}
+    coin={row.coin}
     note={made ? <RowGain usd={made.amount} pct={made.pct} /> : under}
     noteTone={made?.tone}
     onOpen={onOpen}
-    sub={<time dateTime={Number.isFinite(row.at) ? new Date(row.at).toISOString() : undefined} title={utc(row.at)}>{since(row.at, nowMs)}</time>}
+    sub={<RowTime at={row.at} now={nowMs} />}
     tag={{ text: row.side, tone: TONE[row.side] }}
     value={<span {...{ elementtiming: "wallet-trade" }}>{value ?? NO_VALUE}</span>}
   />;

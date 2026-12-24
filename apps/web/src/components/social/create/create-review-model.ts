@@ -11,7 +11,7 @@ import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
 
 /** "10 SUI": what creating a presale costs. */
-export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 2)} SUI`;
+export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 9)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid
@@ -114,13 +114,23 @@ export function fixLabel(draft: CreateDraft, issue: CreateIssue): string {
   return OTHERWISE_LABEL[issue.path] ?? `Fix ${CREATE_FIX_PLACE[issue.section]}`;
 }
 
+const presaleNotLive = (reasons: readonly CreatePublishBlocker[]) => reasons.includes("presale_not_deployed") || reasons.includes("coin_template_missing");
+
+/** Why publishing is off, in the few words the button says; `publishOffLine` has the rest. */
+export function publishOffReason(reasons: readonly CreatePublishBlocker[]): string {
+  if (presaleNotLive(reasons)) return "Publishing isn’t open yet";
+  if (reasons.includes("quote_unavailable")) return "No raise coin is available";
+  if (reasons.includes("creation_policy")) return "Presale permissions didn’t load";
+  return "Publishing isn’t available right now";
+}
+
 /**
  * Why publishing is off, in the page's words (OA-13): one line for the
  * creator, whatever the reasons. `saved` adds that the draft is kept; the
  * paused sheet passes false, because its note under the steps says it once.
  */
 export function publishOffLine(reasons: readonly CreatePublishBlocker[], saved = true): string {
-  if (reasons.includes("presale_not_deployed") || reasons.includes("coin_template_missing")) {
+  if (presaleNotLive(reasons)) {
     return `Publishing opens once the presale contract is live on Sui mainnet.${saved ? " Your draft is saved, so you can publish it from here then." : ""}`;
   }
   const kept = saved ? " Your draft is saved." : "";
@@ -169,18 +179,35 @@ type ReviewInput = Pick<CreateState, "draft" | "fees" | "nowMs" | "selfAddress">
 const named = (row: { label: string }) => row.label.trim() || "Recipient";
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 
+/**
+ * What changes once limits lift: only the most one wallet may put in goes. The least and the number of wallets still
+ * hold, and whoever could join before still can, at the least set for them.
+ */
+function liftedTerms(draft: CreateDraft): string {
+  const terms: string[] = [];
+  if (draft.lift_access === "anyone") {
+    const least = draft.eligibility === "open"
+      ? `from ${draftMoney(draft, Math.min(draft.lift_min, draft.min_commitment))} each`
+      : `others from ${draftMoney(draft, draft.lift_min)} each`;
+    terms.push("no wallet cap for anyone", least, `${draft.lift_max_wallets.toLocaleString("en-US")} wallets at most`);
+  } else {
+    terms.push("no wallet cap for the same wallets");
+  }
+  if (draft.launch_when_filled || draft.lift_hard_cap) terms.push("stops at the target");
+  return terms.join(", ");
+}
+
 function raiseRows({ draft, nowMs, allowlistWallets }: ReviewInput): readonly ReviewRow[] {
   // The window runs from the scheduled start, else from the publish.
   const closes = utc((draft.start_ms ?? nowMs) + draft.days * DAY);
   const open = draft.eligibility === "open";
-  const stops = draft.launch_when_filled || draft.lift_hard_cap;
   return [
     { key: "Target", value: draftTarget(draft) },
     { key: "Opens", value: `${draft.start_ms === null ? "When you publish" : utc(draft.start_ms)} · ${days(draft.days)}` },
     { key: "Closes", value: draft.launch_when_filled ? `At the target, or by ${closes}` : closes },
     { key: "Who can join", value: open ? `Anyone, ${draftMoney(draft, draft.min_commitment)} to ${draftMoney(draft, draft.wallet_cap)} each` : `${(allowlistWallets ?? 0).toLocaleString("en-US")} wallets on your list` },
     ...(open ? [{ key: "Maximum participating wallets", value: draft.max_wallets.toLocaleString("en-US") }] : []),
-    { key: "Lift limits near the end", value: draft.lift ? `${LIFT_LABELS[draft.lift_hours]}: no limits for ${draft.lift_access === "anyone" ? "anyone" : "the same wallets"}${stops ? ", stops at the target" : ""}` : "Off" },
+    { key: "Lift limits near the end", value: draft.lift ? `${LIFT_LABELS[draft.lift_hours]}: ${liftedTerms(draft)}` : "Off" },
   ];
 }
 
@@ -232,7 +259,7 @@ function feeRows({ draft, fees, selfAddress }: ReviewInput): readonly ReviewRow[
     : `${pctText(fees.lp_fee_meme_bps)} of token fees / ${pctText(fees.lp_fee_quote_bps)} of ${quoteDisplaySymbol(draftQuote(draft).symbol)} fees`;
   return [
     { key: "Blast", value: blast },
-    { key: "Holders", value: `${pctText(draft.holders_bps)} of the rest · daily rewards` },
+    { key: "Holders", value: `${pctText(draft.holders_bps)} of the rest${draft.holders_bps > 0 ? " · daily rewards" : ""}` },
     ...draft.fee_recipients.map((row) => (row.self
       ? { key: "You", value: `${pctText(row.bps)} of the rest`, ...(selfAddress ? { address: selfAddress } : {}) }
       : { key: named(row), value: `${pctText(row.bps)} of the rest`, address: row.address })),

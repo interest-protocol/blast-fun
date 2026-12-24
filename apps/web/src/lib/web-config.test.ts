@@ -106,22 +106,14 @@ test("the dev catalog is on everywhere but production", () => {
   assert.equal(parseWebConfig({}).catalog, true);
 });
 
-test("the legacy Launches filter response is enabled only on Dev", () => {
-  assert.equal(parseWebConfig({ ...preview, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, true);
-  assert.equal(parseWebConfig(preview).legacyDevLaunchFilters, false);
-  assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, false);
-});
-
-test("only canonical Dev selects the legacy default Home board and canonical Dev gate", () => {
+test("canonical Dev is the dev branch on dev.blast.fun and nothing else", () => {
   const site = "https://dev.blast.fun";
   const canonical = { ...preview, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev", NEXT_PUBLIC_SITE_URL: site };
-  for (const key of ["legacyDevHomeBoard", "canonicalDev"] as const) {
-    assert.equal(parseWebConfig(canonical)[key], true);
-    assert.equal(parseWebConfig({ ...canonical, NEXT_PUBLIC_SITE_URL: "https://other.blast.fun" })[key], false);
-    assert.equal(parseWebConfig({ ...canonical, VERCEL_GIT_COMMIT_REF: "main" })[key], false);
-    assert.equal(parseWebConfig({ ...canonical, VERCEL_TARGET_ENV: "preview" })[key], false);
-    assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" })[key], false);
-  }
+  assert.equal(parseWebConfig(canonical).canonicalDev, true);
+  assert.equal(parseWebConfig({ ...canonical, NEXT_PUBLIC_SITE_URL: "https://other.blast.fun" }).canonicalDev, false);
+  assert.equal(parseWebConfig({ ...canonical, VERCEL_GIT_COMMIT_REF: "main" }).canonicalDev, false);
+  assert.equal(parseWebConfig({ ...canonical, VERCEL_TARGET_ENV: "preview" }).canonicalDev, false);
+  assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" }).canonicalDev, false);
 });
 
 test("reverse Bridge requires both flags and the exact dev site", () => {
@@ -148,29 +140,29 @@ test("the live socket needs a wss:// /v1/socket URL and the hints upstream", () 
   assert.throws(() => parseWebConfig({ ...preview, BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket" }), /needs BLAST_BACKEND_HINTS_ORIGIN/);
 });
 
-test("an alternate live gateway is complete and confined to Dev", () => {
+// This fails if dev.blast.fun goes back to servers of its own: it reads the ones blast.fun reads.
+test("Dev reads the shared API and the shared live line", () => {
   const shared = {
-    BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket",
-    BLAST_BACKEND_HINTS_ORIGIN: "https://shared-hints.blast.test",
+    BLAST_BACKEND_API_ORIGIN: "https://api.blast.test",
+    BLAST_BACKEND_GATEWAY_SECRET: "g".repeat(32),
+    BLAST_BACKEND_HINTS_ORIGIN: "https://hints.blast.test",
     BLAST_BACKEND_HINTS_GATEWAY_SECRET: "h".repeat(32),
+    BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket",
   };
-  const alternate = {
-    BLAST_DEV_LIVE_SOCKET_URL: "wss://dev-live.blast.test/v1/socket",
+  const left = {
+    BLAST_DEV_HOME_API_ORIGIN: "https://dev-api.blast.test",
+    BLAST_DEV_HOME_API_GATEWAY_SECRET: "d".repeat(32),
+    BLAST_DEV_HOME_API_QUOTA_NAMESPACE: "1".repeat(64),
     BLAST_DEV_HINTS_ORIGIN: "https://dev-live.blast.test",
     BLAST_DEV_HINTS_GATEWAY_SECRET: "d".repeat(32),
+    BLAST_DEV_LIVE_SOCKET_URL: "wss://dev-live.blast.test/v1/socket",
   };
-  const dev = { ...preview, VERCEL_TARGET_ENV: "dev", ...shared };
-  assert.equal(parseWebConfig(dev).liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
-  assert.throws(() => parseWebConfig({ ...dev, BLAST_DEV_LIVE_SOCKET_URL: alternate.BLAST_DEV_LIVE_SOCKET_URL }), /Dev live activity needs/);
-  const configured = parseWebConfig({ ...dev, ...alternate });
-  assert.equal(configured.liveSocket?.url, alternate.BLAST_DEV_LIVE_SOCKET_URL);
-  assert.deepEqual(configured.relay.hints, { origin: alternate.BLAST_DEV_HINTS_ORIGIN, secret: alternate.BLAST_DEV_HINTS_GATEWAY_SECRET });
-
-  for (const deployment of [production, preview]) {
-    const config = parseWebConfig({ ...deployment, ...shared, ...alternate });
-    assert.equal(config.liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
-    assert.equal(config.relay.hints?.secret, shared.BLAST_BACKEND_HINTS_GATEWAY_SECRET);
-  }
+  const dev = { ...preview, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev", NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", ...shared };
+  const config = parseWebConfig({ ...dev, ...left });
+  assert.equal(config.relay.apiOrigin, shared.BLAST_BACKEND_API_ORIGIN);
+  assert.deepEqual(config.relay.hints, { origin: shared.BLAST_BACKEND_HINTS_ORIGIN, secret: shared.BLAST_BACKEND_HINTS_GATEWAY_SECRET });
+  assert.equal(config.liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
+  assert.doesNotMatch(JSON.stringify(config), /dev-api|dev-live|d{32}|1{64}/);
 });
 
 // This fails if `next dev` loses its per-process gate key (every API call would

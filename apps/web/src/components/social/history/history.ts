@@ -3,6 +3,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
+import { exactNumber, exactText } from "@blast/core/web/exact-amount.ts";
 import { ago, signPct } from "@blast/core/web/format.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
 
@@ -37,13 +38,20 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
   return { price: row.price_usd, cap, icon: row.icon_url, quiet };
 }
 
+/** A pool's price can run past a hundred digits, more than a saved visit takes. Keeps the 17 a number holds, written out, so a tiny price stays itself. */
+export function visitPrice(price: string): string | null {
+  const kept = exactNumber(Number(price));
+  return kept && exactText(kept);
+}
+
 const compactChange = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" });
 
-export function sinceVisit(price: string | null, baseline: string | null) {
+export function sinceVisit(price: string | null, baseline: string | null): Readonly<{ text: string; tone: "up" | "down" | null }> | null {
   const bps = changeBps(price, baseline);
   if (bps === null || !Number.isFinite(bps)) return null;
   const text = Math.abs(bps) >= 1_000_000
     ? compactChange.format(bps / 100) + "%"
     : bps === 0 ? "0%" : signPct(bps / 100);
-  return { text, direction: bps > 0 ? "up" : bps < 0 ? "down" : "flat" };
+  if (bps === 0) return { text, tone: null };
+  return { text, tone: bps > 0 ? "up" : "down" };
 }

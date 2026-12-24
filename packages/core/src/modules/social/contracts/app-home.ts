@@ -3,7 +3,8 @@ import { z } from "zod";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
+import { PROMOTION_SPOTS } from "./promotions.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -39,6 +40,12 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * A row's `top_holders` is the Discover aggregate as of its read. The live
  * top-10 and dev shares are not on this read: the browser takes them from the
  * indexer's `coin_stats.health` frame (blast-infra 1a).
+ *
+ * `promoted` holds the coins with a paid place in their column, earliest payer
+ * first, whether the column's own rows include them or not (Jose, 2026-12-24).
+ * `columns` never seats one: only a client that shows the Boosted mark does,
+ * with Trending's own rule (`promotedOrder`), in a column nobody filtered or
+ * sorted, until each row's `promoted_until_ms`. A filtered read has none.
  *
  * `clock_ms` and `as_of` are those of the oldest of the three reads behind
  * the columns. Each column is built from its own read, so a newer column can
@@ -169,6 +176,7 @@ export const appHomeActivitySchema = homeActivitySchema;
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   activity: appHomeActivitySchema,
+  curve_trades: homeDexSidesSchema.optional().describe("Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers."),
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   volume_5m: homeRecentVolumeSchema.optional().describe("Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint."),
@@ -193,6 +201,7 @@ export const appHomeSchema = z.strictObject({
     graduating: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
     graduated: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
   }),
+  promoted: z.array(appHomeCoinSchema).max(PROMOTION_SPOTS.length).optional().describe("The coins with a paid place in their column, earliest payer first, each with promoted_until_ms. columns never seats them, and may leave them out. Absent without one, on a filtered read and from older servers."),
 }).describe("GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.");
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
@@ -200,8 +209,8 @@ export type AppHomePastLine = HomeWire<z.infer<typeof homePastLineSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 
 /**
- * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
- * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
+ * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so it is shown but
+ * ranks nothing. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
  * when a 24h read of its trades counted none, or when the minute of its last trade (`past_line`) is over a day old
  * and the read counted no swap in another pool, which tells it in any window. Unknown is never quiet.
  */
@@ -217,10 +226,4 @@ export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | 
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 
-/** The coin without the 24h change when {@link quietForDay}. */
-export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
-  if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
-  const { change_24h_from_ms, ...rest } = coin;
-  return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;
-}
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

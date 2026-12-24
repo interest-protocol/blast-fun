@@ -24,20 +24,30 @@ export type PictureChange =
 
 const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-export type NameCheck = Readonly<{ state: "ok" | "bad"; length: number; message: string }>;
+export type NameCheck = Readonly<{
+  state: "ok" | "bad";
+  length: number;
+  message: string;
+  /** What the main button says while it cannot be saved. */
+  action?: string;
+}>;
+
+/** A name as the server keeps it: no outer space, single spaces inside. */
+export function normalizeDisplayName(value: string): string {
+  return value.trim().replace(/\s+/gu, " ");
+}
 
 /**
  * The name as typed: its length in code points after trimming, whether it can
- * be saved, and the line under the field (the gate's: the handle that stays, or
- * why the name cannot be saved).
+ * be saved, and the line under the field: why it cannot.
  */
-export function nameCheck(value: string, handle?: string): NameCheck {
-  const name = value.trim().replace(/\s+/gu, " ");
+export function nameCheck(value: string): NameCheck {
+  const name = normalizeDisplayName(value);
   const length = [...name].length;
-  if (length === 0) return { state: "bad", length, message: "Your name can’t be empty." };
-  if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.` };
-  if (CONTROL.test(name)) return { state: "bad", length, message: "Use letters, numbers, spaces and punctuation only." };
-  return { state: "ok", length, message: handle ? `Your handle stays @${handle}.` : "" };
+  if (length === 0) return { state: "bad", length, message: "Your name can’t be empty.", action: "Enter a name" };
+  if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.`, action: "Shorten your name" };
+  if (CONTROL.test(name)) return { state: "bad", length, message: "Remove the hidden characters.", action: "Check your name" };
+  return { state: "ok", length, message: "" };
 }
 
 /** The links as typed, against the saved ones: what to send (an empty text removes one) and the ones no site would open. */
@@ -70,11 +80,11 @@ export function editRefusalMessage(result: ApiResult<unknown>): string {
     case "invalid_display_name":
       return diagnosticMessage(`Use a display name of 1 to ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.`, result);
     case "callsign_taken":
-      return diagnosticMessage("That call sign was taken. Pick another one.", result);
+      return diagnosticMessage("That handle was taken. Pick another one.", result);
     case "callsign_reserved":
-      return diagnosticMessage("That call sign is reserved. Pick another one.", result);
+      return diagnosticMessage("That handle is reserved. Pick another one.", result);
     case "invalid_callsign":
-      return diagnosticMessage("Use a call sign of 3 to 20 letters, numbers or underscores.", result);
+      return diagnosticMessage("Use a handle of 3 to 20 letters, numbers or underscores.", result);
     case "blocked_term":
       return diagnosticMessage("Your profile contains a word that is not allowed.", result);
     case "invalid_image":

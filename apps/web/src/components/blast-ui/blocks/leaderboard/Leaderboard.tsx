@@ -19,8 +19,9 @@ import {
 } from "#web/components/blast-ui/kit/KitButton";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { SearchIcon } from "#web/components/blast-ui/kit/icons";
+import { ClockIcon, SearchIcon } from "../../Icons.tsx";
 import { Pager } from "#web/components/blast-ui/Pager";
 import { CoinMark } from "#web/components/blast-ui/CoinMark";
 import { Ticker } from "#web/components/blast-ui/Ticker";
@@ -34,12 +35,13 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { traders, accountScores, boardInterval, type BoardQuery } from "./feed";
+import { FIRST_BOARD, traders, accountScores, boardInterval, type BoardQuery } from "./feed";
 import { accountPage } from "./trade-cache";
 import {
   SCORE_LABEL,
   accountOf,
   accountPlayer,
+  noHoldings,
   shownHoldings,
   pnlAsOf,
   leaderOf,
@@ -61,7 +63,16 @@ import {
 const surface = "k-card " + fade.surface;
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
-const BASIS = "All time: realized + unrealized across linked wallets";
+/** What the ranking counts. A phone keeps the window on the line and the rest behind a tap. */
+const BASIS = <>
+  <span className={styles.ruleWide}>All time: realized + unrealized across linked wallets</span>
+  <span className={styles.rulePhone}>
+    <KitPopover>
+      <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
+      <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
+    </KitPopover>
+  </span>
+</>;
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;
@@ -145,10 +156,10 @@ function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
   );
 }
 
-/** Up to three coin marks, the largest holding's ticker and how many more. */
+/** Up to three coin marks, the largest holding's ticker and how many more, or why there are none. */
 function TopHoldings({ t }: { t: HomeTrader }) {
   const held = shownHoldings(t);
-  if (!held.length) return null;
+  if (!held.length) return <span className={styles.noHoldings}>{noHoldings(t)}</span>;
   const more = Math.max(t.holdings_total ?? held.length, held.length) - 1;
   return (
     <span className={styles.holdings}>
@@ -594,19 +605,7 @@ function takeover(leader: HomeTrader | undefined, prior: string | undefined) {
 function Updated({ failed, data }: { failed: boolean; data?: HomeTradersPage }) {
   return (
     <span className={styles.updated} title="Refreshes every minute">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </svg>
+      <ClockIcon size={16} strokeWidth={2} />
       {failed ? "Last updated" : "Updated"}{" "}
       <b>
         {data ? (
@@ -780,13 +779,16 @@ function boardView(draft: string, query: BoardQuery, loaded?: Loaded, failedQuer
 export function Leaderboard({
   load = traders,
   loadAccount = accountScores,
+  last,
 }: {
   load?: typeof traders;
   loadAccount?: LoadAccount;
+  /** The first page as last read. It stays on screen, with its own time, while the page is read again. */
+  last?: HomeTradersPage;
 }) {
   const [draft, edit] = useState("");
-  const [query, setQuery] = useState<BoardQuery>({ search: "", page: 1 });
-  const [loaded, set] = useState<Loaded>();
+  const [query, setQuery] = useState<BoardQuery>(FIRST_BOARD);
+  const [loaded, set] = useState<Loaded | undefined>(last && { data: last, query: FIRST_BOARD });
   const [pass, announce] = useState("");
   const prior = useRef<string | undefined>(undefined);
   // A failure belongs to the query that failed: asking another page or search

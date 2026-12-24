@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 import { installTestDom } from "../../../../../../test/fixtures/social/test-dom.ts";
-import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
+import { RouteFeedback, useOpeningCoin } from "../../../RouteFeedback.tsx";
+import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerProps } from "./PhoneTicker.tsx";
 
 const { document } = installTestDom();
 
@@ -27,10 +30,10 @@ test("only a pending market uses the skeleton and a live trade takes priority", 
   assert.ok(host.querySelector('a[aria-label^="maya bought"]'));
 });
 
-test("trades and movers use the hosted WAL mark only for the matching coin type", () => {
+test("trades and movers use the hosted mark only for the matching coin type", () => {
   const logo = "https://example.test/issuer.png";
-  for (const [key, expected] of [[CREATE_WAL_QUOTE_TYPE, "/blast-ui/coins/wal.webp"], ["0x1::wal::WAL", logo]] as const) {
-    const coin = { symbol: "WAL", name: "Walrus", href: "/coin/wal", logo, toneKey: key };
+  for (const [key, expected] of [[listedType("BROOK"), "/blast-ui/coins/wal.webp"], ["0x1::brook::BROOK", logo]] as const) {
+    const coin = { symbol: "BROOK", name: "Brook", href: "/coin/brook", logo, toneKey: key };
     const trade = renderToStaticMarkup(<PhoneTicker buy={{ ...named("1", "maya"), coin }} />);
     const movers = renderToStaticMarkup(<PhoneTicker buy={null} movers={[{ ...coin, key, change: null }]} />);
     for (const html of [trade, movers]) assert.ok(html.includes(`src="${expected}"`));
@@ -71,4 +74,29 @@ test("the phone ticker shows a gain even on a sell and removes it when the publi
   assert.match(host.querySelector("a")?.getAttribute("aria-description") ?? "", /return on tokens sold 3×/i);
   await act(async () => root.render(<PhoneTicker buy={sell} />));
   assert.equal(host.querySelector("[data-result]"), null);
+});
+
+test("a press on the strip hands its coin to the page's frame, from a trade and from a moving coin", async () => {
+  const coin = { symbol: "ORBIT", name: "Orbit", href: "/coin/orbit", logo: null };
+  // Node resolves Link's Pages entry, so it asks this router.
+  const router = {
+    basePath: "", route: "/", pathname: "/", query: {}, asPath: "/", isFallback: false, isReady: true, isPreview: false, isLocaleDomain: false,
+    push: async () => true, replace: async () => true, prefetch: async () => {},
+    reload() {}, back() {}, forward() {}, beforePopState() {}, events: { on() {}, off() {}, emit() {} },
+  };
+  const Frame = () => <output>{useOpeningCoin()?.name}</output>;
+  const strips: PhoneTickerProps[] = [
+    { buy: { ...named("1", "maya"), coin } },
+    { buy: null, movers: [{ ...coin, key: "orbit", change: null, opening: coin }] },
+  ];
+  for (const strip of strips) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<RouterContext value={router}><PathnameContext value="/"><RouteFeedback><PhoneTicker {...strip} /><Frame /></RouteFeedback></PathnameContext></RouterContext>));
+    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/coin/orbit"]')!.click());
+    assert.equal(host.querySelector("output")!.textContent, "Orbit");
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

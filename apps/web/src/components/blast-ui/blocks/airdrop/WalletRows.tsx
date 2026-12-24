@@ -54,10 +54,11 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
   undo?: string | null;
   fixRequest?: number;
 }>) {
-  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest);
+  const filled = rows.filter((row) => row.address || row.amount).length;
+  const searchable = filled >= SEARCH_FROM;
+  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest, searchable);
   const position = new Map(rows.map((row, at) => [row.id, at + 1]));
   const column = amountColumn(amounts, each);
-  const filled = rows.filter((row) => row.address || row.amount).length;
   const appendable = view === "added" && !query;
   function add() {
     setFocus(handlers.onAdd());
@@ -67,7 +68,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
 
   return (
     <div className={styles.rows} data-amounts={column}>
-      <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
+      <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
       {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
       {column ? (
         <div className={styles.rowHead} aria-hidden="true">
@@ -86,7 +87,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
             unit={unit}
             disabled={disabled}
             autoFocus={focus === row.id}
-            placeholder={rows.length === 1 ? "Paste one wallet or a whole list" : "0x…"}
+            placeholder={rows.length === 1 ? "Paste wallet or list" : "0x…"}
             onChange={handlers.onChange}
             onRemove={handlers.onRemove}
             // Locked rows stay copyable but read-only: a paste or Enter there changes nothing.
@@ -122,11 +123,13 @@ function amountColumn(typed: boolean, each: string | null): "typed" | "same" | u
  * applies falls back by itself (the last row fixed, or amounts turned off). `fixRequest` going
  * up opens the rows to fix on the first of them.
  */
-function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number) {
+function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number, searchable: boolean) {
   const [page, setPage] = useState(0);
   const [chosenView, setChosenView] = useState<RowsView>("added");
   const [order, setOrder] = useState<readonly number[] | null>(null);
   const [query, setQuery] = useState("");
+  // A search whose field is gone would hide wallets that Send still pays.
+  if (query && !searchable) setQuery("");
   const [focus, setFocus] = useState<number | null>(null);
   const [seenFix, setSeenFix] = useState(fixRequest);
   const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
@@ -204,13 +207,13 @@ function Pager({ page, pages, total, onPage }: Readonly<{ page: number; pages: n
   const last = Math.min(total, first + PAGE - 1);
   return (
     <nav className={styles.pager} aria-label="Wallet pages">
-      <IconButton aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} size="sm" tone="matte">
+      <IconButton aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} size="sm" steps tone="matte">
         <PreviousIcon />
       </IconButton>
       <span className="num" aria-live="polite">
         {first.toLocaleString("en-US")}–{last.toLocaleString("en-US")} <span>of {total.toLocaleString("en-US")} {total === 1 ? "row" : "rows"}</span>
       </span>
-      <IconButton aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} size="sm" tone="matte">
+      <IconButton aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} size="sm" steps tone="matte">
         <NextIcon />
       </IconButton>
     </nav>
@@ -317,7 +320,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   onPaste: (event: ClipboardEvent<HTMLInputElement>) => void;
 }>) {
-  const decimal = decimalFieldProps(onAmount);
+  const decimal = decimalFieldProps(onAmount, { locked: disabled });
   return (
     <TextField
       aria-describedby={describedBy}
@@ -334,7 +337,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
       // A list pasted here fills rows like one pasted into an address; a lone amount is the field's.
       onPaste={(event) => {
         onPaste(event);
-        if (!disabled && !event.defaultPrevented) decimal.onPaste(event);
+        if (!event.defaultPrevented) decimal.onPaste(event);
       }}
     />
   );

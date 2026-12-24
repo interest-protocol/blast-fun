@@ -5,11 +5,10 @@
  */
 import { exactDecimal, exactNumber, exactText, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
@@ -19,10 +18,13 @@ import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/deskto
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
-import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
@@ -229,16 +231,18 @@ export function balanceDollars(total: number): string {
 export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; hasUnpricedAssets?: boolean; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
-  if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
+  const unpriced = summary.unpriced_assets ? { hasUnpricedAssets: true } : {};
+  const move = portfolioMove(summary.today?.pct ?? null);
+  // Every line the figures had keeps its place, so nothing moves under the eye that hides them.
+  if (hidden) return { total: HIDDEN_AMOUNT, ...unpriced, today: move && { amount: HIDDEN_AMOUNT, dir: "flat" }, todayUsd: null, empty: false };
   const total = portfolioValue(summary);
   if (total === null && !summary.unpriced_assets) return null;
   const usd = summary.today?.usd ?? null;
-  const move = portfolioMove(summary.today?.pct ?? null);
   // A move too small to show in percent still has a direction when its dollars show a cent or more.
   const shownUsd = usd !== null && Number.isFinite(usd) && Math.abs(usd) >= 0.005 ? usd : null;
   return {
     total: total === null ? null : balanceDollars(total),
-    ...(summary.unpriced_assets ? { hasUnpricedAssets: true } : {}),
+    ...unpriced,
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // A confirmed empty portfolio still opens the drawer.
@@ -266,16 +270,17 @@ function coinOver(coin: PortfolioCoin) {
   const cost = exactDecimal(coin.basis_usd_exact);
   const mark = exactDecimal(coin.value_usd_exact);
   const value = mark ?? exactDecimal(coin.value_usd);
-  const gain = cost && value && gainOver(value, cost);
+  const gain = cost && value && gainOver(boughtValue(coin, value), cost);
   if (gain) return { dir: gain.dir, pct: gain.pct, dollars: mark && Number(exactText(gain.move)) };
   const multiple = exactDecimal(coin.pnl_multiple);
   const relative = multiple && gainOver(multiple, ONE);
   return relative && { dir: relative.dir, pct: relative.pct, dollars: null };
 }
 
-/** The gain in dollars: the read's, else the value over the cost as shown. Null when either is unknown. */
+/** The gain in dollars: the read's, else the bought part's value over the cost as shown. Null when either is unknown. */
 function gainDollars(coin: PortfolioCoin, cost: number): number | null {
-  const pnl = figure(coin.pnl_usd) ?? (coin.value_usd === null ? null : Number(coin.value_usd) - cost);
+  const value = boughtUsd(coin);
+  const pnl = figure(coin.pnl_usd) ?? (value === null ? null : Number(value) - cost);
   return pnl !== null && Number.isFinite(pnl) ? pnl : null;
 }
 
@@ -311,6 +316,7 @@ export function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
  * walks per coin, so it can arrive after the value does.
  */
 function gainNote(coin: PortfolioCoin): string {
+  if (neverBought(coin)) return `${NEVER_BOUGHT}, so there is no gain to measure.`;
   if (coin.basis_usd === null) {
     return coin.basis_unavailable_reason === "missing_trade_classification"
       ? "Some past transactions couldn’t be identified as trades, so gain isn’t available."
@@ -351,15 +357,16 @@ export function holdingUsd(coin: PortfolioCoin): number | null {
  */
 export const coinUnits = kfmt;
 
-/** How much of a coin you hold ("1.2M JOEY"); null without its decimals. */
-function heldAmount(coin: PortfolioCoin): string | null {
-  const units = atomsValue(coin.balance, coin.decimals ?? null);
+/** How much of a coin you hold ("1.2M JOEY"), or the size of a part of it; null without its decimals. */
+function heldAmount(coin: PortfolioCoin, atoms = coin.balance): string | null {
+  const units = atomsValue(atoms, coin.decimals ?? null);
   return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;
 }
 
-/** The hidden mark a Gain cell shows in place of a gain, or nothing with the reason there is none. */
+/** What a Gain cell shows in place of a gain: the hidden mark, a word for coins somebody sent, or nothing with the reason there is none. */
 function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
-  return hidden ? { text: HIDDEN_AMOUNT } : { note: gainNote(coin) };
+  if (hidden) return { text: HIDDEN_AMOUNT };
+  return neverBought(coin) ? { text: RECEIVED, note: gainNote(coin) } : { note: gainNote(coin) };
 }
 
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
@@ -369,24 +376,24 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   const gain = hidden || value === null ? null : coinGain(coin);
   const basis = knownCost(coin);
   const cost = basis === null ? null : basis === 0 ? "<$0.01" : sheetValue(basis);
+  const received = notableReceived(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
     name,
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
+    presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
+    received: hidden || received === null ? null : heldAmount(coin, received.toString()),
     gain,
-    ...(gain || (!hidden && value === null) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
+    ...(gain || (!hidden && value === null && !neverBought(coin)) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${name}` },
   };
 }
-
-/** The coin type behind each pay coin, so a cash row keys and tints like any other holding. */
-export const PAY_COIN_TYPE: Readonly<Record<PayCoin, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
 
 /**
  * The wallet's own SUI or USDC as a sheet row. Without these two the rows did not add up to the
@@ -394,17 +401,16 @@ export const PAY_COIN_TYPE: Readonly<Record<PayCoin, string>> = { SUI: SUI_COIN_
  * compare against and no coin page of its own, so the row carries no gain and no link; the drawer
  * gives it Swap, and its Deposit, Withdraw and Bridge are where cash moves.
  */
-export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
-  const type = PAY_COIN_TYPE[pay];
-  const core = coreCoin(type);
+export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
+  const { coinType: type, symbol } = quickPayCoin(pay);
   return {
     key: type,
-    symbol: pay,
-    name: core?.name ?? pay,
-    logo: PAY_COIN_ICON[pay],
+    symbol,
+    name: coreCoin(type)?.name ?? symbol,
+    logo: PAY_COIN_ICON[symbol],
     toneKey: type,
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
-    amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
+    amount: hidden ? null : `${coinUnits(wallet.units)} ${symbol}`,
     gain: null,
     ...(hidden || wallet.usd !== null ? { gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." } } : {}),
   };
@@ -423,7 +429,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     ...(buy.details && { details: buy.details }),
     ...(buy.fee && { fee: buy.fee }),
     ...(buy.verb === "sold" && buy.sellReturn && { sellReturn: buy.sellReturn }),
-    coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone, toneKey: buy.coin.toneKey },
+    coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone, toneKey: buy.coin.toneKey, kind: buy.coin.kind },
     href: buy.coin.href,
     big: buy.big,
   };

@@ -12,11 +12,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
@@ -27,7 +29,7 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
@@ -115,6 +117,8 @@ function useFeeUpdate({ config, launchId, open }: Props) {
   const wallet = useCoinTradeWallet();
   const { getAccessToken } = useSocialViewer();
   const signers = useLaunchpadSigners();
+  const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const id = useId();
   const walletIdentity = wallet?.identity;
   const currentIdentity = useRef(walletIdentity);
@@ -144,10 +148,13 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     setBusy(null);
   }
 
-  async function checkReceipt(tx: FeeSplitReceipt) {
+  async function checkReceipt(tx: FeeSplitReceipt, sameViewer: () => boolean) {
     const result = await reconcileFeeSplit(client, deployment, launchId, tx);
     await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
+    if (result.status === "succeeded" && sameViewer()) toast(success[tx.kind].replace(/\.$/, ""), {
+      id: `fee-split:${tx.digest}`, transaction: { digest: tx.digest, status: "confirmed" },
+    });
     if (result.status !== "pending") {
       clearReceipt(receiptKey, tx.digest);
       setReceipt((current) => current?.digest === tx.digest ? null : current);
@@ -159,7 +166,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     if (running.current) return;
     running.current = true;
     setBusy("Checking transaction");
-    await checkReceipt(tx)
+    await checkReceipt(tx, captureViewer())
       .catch(() => setMessage("Couldn’t check the transaction. Try again."))
       .finally(clearBusy);
   }
@@ -194,6 +201,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     running.current = true;
     setBusy("Checking fee update");
     setMessage("");
+    const sameViewer = captureViewer();
     const walletIsCurrent = () => currentIdentity.current === walletIdentity && signers.current()?.address === signer.address;
     void submitUpdate(signer).catch(() => setMessage("Couldn’t finish the fee update. Try again.")).finally(clearBusy);
 
@@ -244,7 +252,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
         return;
       }
       setBusy("Checking transaction");
-      await checkReceipt({ digest: result.digest, kind: input.kind, maxEpoch });
+      await checkReceipt({ digest: result.digest, kind: input.kind, maxEpoch }, sameViewer);
     }
   }
 
@@ -364,7 +372,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onOpen,
   const changed = next !== null && !sameFeeSplit(next, current);
   const canSchedule = !locked && changed;
   return (
-    <form className={styles.feeChange} action={() => {
+    <form className={styles.feeChange} onKeyDown={mainActionForm.onKeyDown} action={() => {
       if (canSchedule) onSchedule(next);
     }}>
       <label htmlFor={id}>Holder rewards (%)</label>

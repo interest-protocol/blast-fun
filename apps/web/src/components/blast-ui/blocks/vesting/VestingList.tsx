@@ -1,5 +1,5 @@
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { formatVestingAmount, vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, lockState, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";
@@ -11,7 +11,7 @@ import { CopyAddress } from "../../CopyAddress.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "../../Skeleton.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { Tag } from "../../kit/Tag.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { ScheduleBadge } from "./ScheduleBadge.tsx";

@@ -6,7 +6,6 @@ import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
@@ -569,7 +568,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
-        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         {legendFoot !== null && <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
@@ -762,8 +761,7 @@ function CandlePrint({ interval, anchor, hovered, away }: Readonly<{
   const point = useSignal(anchor);
   const reading = useSignal(hovered);
   const offset = useSignal(away);
-  const touchAudio = useTouchAudioDevice();
-  return <ChartLastTrade placement="candle" showAge playSound={touchAudio} renderMarker={(at, content) => {
+  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content) => {
     const attached = point && at != null && candleBucketStart(interval, at) === point.timestamp;
     const hidden = reading !== null || offset !== null || at == null;
     return <div className={styles.print} hidden={hidden} data-attached={attached || undefined}

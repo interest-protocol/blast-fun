@@ -17,6 +17,22 @@ export const HISTORY_PATH = "/history";
 export const AIRDROP_PATH = "/airdrop";
 
 export const ABANDONED_NAVIGATION_MS = 15_000;
+
+/**
+ * Whether this history entry only stands in for a coin's page that is on its way (`keepPageBehind`). Once that page is
+ * given up the entry is the trader's own again: they may have scrolled it since.
+ */
+export function standsInForCoin(): boolean {
+  const opening = window.history.state?.blastOpening;
+  return opening?.over === window.location.href && Date.now() - opening.at < ABANDONED_NAVIGATION_MS;
+}
+
+/** Back or Forward dropped the coin that was on its way: the entry they lead to stands for its own page. */
+export function dropCoinOnItsWay(): void {
+  const { history } = window;
+  if (history.state?.blastOpening) history.replaceState({ ...history.state, blastOpening: undefined }, "");
+}
+
 export const SHELL_PHONE_QUERY = "(max-width: 760px)";
 
 /** `/@<callsign>`: the canonical profile URL (OA-4). */
@@ -80,7 +96,7 @@ export const {
 } = SOCIAL_PAGE_PATHS;
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
-  [NOTIFICATIONS_PATH, "Notifications"],
+  [NOTIFICATIONS_PATH, "Signals"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],
   [VESTING_PATH, "Vesting"],
@@ -103,8 +119,9 @@ export type ShellActionName =
   | "openWalletUnlink"
   | "openHomeSearch"
   | "openHomeSwap"
+  /** The Swap key pressed over the open portfolio. */
+  | "openSwapByKey"
   | "openSearch"
-  | "openNotifications"
   | "openFund"
   | "openDeposit"
   | "toggleBlastMode"
@@ -119,8 +136,10 @@ export type ShellActionName =
   // Coins (R3-33/R3-34): the trade screen for a sale's coin, Buy or Sell (a sale page's phone bar); with no argument the plain swap.
   | "openTrade"
   | "openAccountMenu"
+  // The phone's Profile menu: the way back from the sheets only it opens.
+  | "openProfileMenu"
   | "openMore"
-  | "toggleMusic"
+  | "openSound"
   | "openServiceStatus"
   | "openQuickBuy";
 
@@ -186,6 +205,17 @@ export function isOverviewReturn(event: Event) {
   return overviewReturns.has(event);
 }
 
+/**
+ * A profile section opens where it starts, under the cover and the header. A reader who is already above that line
+ * stays where they are (Jose, 2026-12-23: History jumped to the very top).
+ */
+export function showProfileStart() {
+  const starts = [...document.querySelectorAll("[data-profile-start]")].filter(node => node.getClientRects().length > 0)
+    .map(node => node.getBoundingClientRect().top - (parseFloat(getComputedStyle(node).scrollMarginTop) || 0));
+  const past = Math.min(...starts);
+  if (past < 0) window.scrollBy({ top: past, behavior: "instant" });
+}
+
 // Keep one history entry when switching tools, including from the phone menu.
 export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
   const { history, location } = window;
@@ -193,19 +223,22 @@ export function showProfileSection(hash: string, profileReturn = "profile-link-s
   if (!hash) {
     if (history.state?.profileReturn) {
       const path = location.pathname;
+      const top = window.scrollY;
       window.addEventListener("popstate", event => {
         if (location.pathname !== path || location.hash) return;
         overviewReturns.add(event);
-        // Native history restores scroll after popstate, before the next paint.
+        // Native history restores the old scroll after popstate, before the next paint. This press is not a step back.
         window.requestAnimationFrame(() => {
-          if (location.pathname === path && !location.hash) window.scrollTo({ top: 0, behavior: "instant" });
+          if (location.pathname !== path || location.hash) return;
+          window.scrollTo({ top, behavior: "instant" });
+          showProfileStart();
         });
       }, { capture: true, once: true });
       history.back();
       return;
     }
     history.replaceState(history.state, "", location.pathname + location.search);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.requestAnimationFrame(showProfileStart);
   } else if (currentProfileTool()) {
     history.replaceState(history.state, "", hash);
   } else {

@@ -87,14 +87,17 @@ to find existing patterns. Import the specific kit module directly.
 | Need | Use |
 | --- | --- |
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
-| The main button of a form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
+| A form that builds a transaction | `TransactionForm` from `kit/TransactionForm.tsx`: every place is a prop ([rule 30](#transaction-form)). `FactRows` shows the same rows alone, in a review or a receipt |
+| The main button of any other form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
+| An icon | `blast-ui/Icons.tsx` ([one picture per meaning](#one-icon-set)) |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
 | Expandable controls | `DisclosureButton`, `DisclosureSummary` from `kit/DisclosureButton.tsx`. They own the chevron, a quote's rate line included |
-| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
+| A window (a sheet on a phone, a dialog on a desktop) | `KitWindow` |
+| Other overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
 A page supplies content, state and layout. Choose a named variant for the
@@ -131,7 +134,7 @@ when you change a screen that uses it, move that screen to the kit.
 | Older | Use |
 | --- | --- |
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox`, which draw the same box |
-| `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
+| `blast-ui/Sheet.tsx` | `KitWindow` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
 
 A control keeps these behaviours in both generations: a native button that defaults to
@@ -169,10 +172,9 @@ where it stands now.
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason. `--s2`, `--s3`,
-  `--s4` and `--s6` remain only for pages outside Home V2.
+  values sit in `spacing-ledger.ts` with their reason.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
-  `--rd-xs`), 16 (`--rd-f`) for a sheet's top corners, and a pill or circle for
+  `--rd-xs`), 16 (`--rd-f`) for a phone sheet, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
   minus the padding, so a 12px popover with a 4px inset holds 8px rows. The old
   `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
@@ -187,7 +189,7 @@ where it stands now.
   | Labels, captions, dense rows | 12, 13 |
   | Body and controls | 14, 15, 16 |
   | Section and card titles | 17, 18, 20 |
-  | Figures and sheet titles | 22, 24, 28 |
+  | Figures | 22, 24, 28 |
   | Page titles, hero figures | 32, 36, 40, 48 |
 
   Weights are 400, 500, 550, 600, 650 and 700. Nothing a trader reads is under
@@ -279,9 +281,11 @@ Use [Home hierarchy](#home-hierarchy) for ordinary controls. Use the kit’s
 raised variant only where an action needs emphasis. Keep one selected thumb
 and distinct keyboard focus. Use shared radius tokens.
 
-Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
-24px content-group spacing, and the shared secondary close control. Brand
-display type remains for identity and prominent product figures. Use tonal
+Every dialog and sheet has the same head, in the body UI family. On a desktop the title
+is 21px at 600 (`k-title`) on the left and the close is on the right. On a phone the title
+is 17px and centred, with a round close on the left; a step that has Back puts Back
+there and the close on the right. Brand display type remains for identity and
+prominent product figures. Use tonal
 groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
 adjacent. Align PnL labels, amounts and percentages in consistent columns with
 tabular numerals; use shared primary Buy and secondary Sell buttons. A field
@@ -310,9 +314,12 @@ row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays visible
 on whatever shows through. A sticky footer or fade inside glass paints
 `--glass-solid`, the opaque colour that matches the glass, never `--card` or `--bg`. A
 selected row inside glass takes an ink tint (`--track`). Faint text on glass
-reads `--glass-faint`. The legacy `Sheet` keeps
-an opaque card fill with the glass edge: its content and sticky action bars are
-drawn on the card, and the scrim behind it already blurs the page.
+reads `--glass-faint`. `Sheet` is the same
+glass over the same dimmed page. Inside it `--card` is the glass's own ground, so what
+sticks to an edge there covers the content without a seam. A sheet with a button bar on
+its bottom edge (`SheetCta`, `SheetDock`) is that solid ground all over, and the bar draws
+the sheet's edge on, so it reads as one surface. A sheet that holds its height puts its main
+button on the bottom edge, with the free room above it.
 
 ## Shell and pages
 
@@ -333,12 +340,13 @@ drawn on the card, and the scrim behind it already blurs the page.
   the account menu or guest settings. More holds Send feedback, Docs,
   How Blast works, X and Telegram alongside Vesting and Airdrop.
   Pin the music toggle and the service dot at the foot of the rail.
-  On phone Home, keep normal service status in Profile. Show active warnings
-  beside the logo and keep their details open through recovery. Keep action
+  Give every phone page the same header: the logo (or the way back) and the
+  portfolio value, nothing between them. Keep normal service status in Profile.
+  Show active warnings beside the logo and keep their details open through recovery. Keep action
   blockers and retry controls where the user acts. The portfolio value and
   daily change open the wallet. Draw that button the same on every phone page,
-  as bare figures with a chevron and no box. Give the market a full-width horizontal row
-  below the header that scrolls away as the Home tabs pin.
+  as bare figures with a chevron and no box. Give the 24h strip a full-width row of its
+  own below the header on every phone page that has one. It scrolls away with the page.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.
@@ -367,6 +375,10 @@ drawn on the card, and the scrim behind it already blurs the page.
     Activity. A backed row carries its thesis on one line.
   - A rail destination, your own profile included, has no back bar.
     Every other page under one draws `BackBar` over its title, at one distance on every page.
+  - The way back is one part, `PageBack.tsx`: the arrow and the page it names, in plain words with no
+    box (Jose, 2026-12-23). In a header the helmet stays, then a thin line, then the way back; a phone's
+    header has the arrow only, and so has a desktop header with no room for a readable name. Drawers,
+    dialogs, sheets and the wallet map use its `BackButton`, without the helmet.
   - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
   - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
   - A popover has one leading action, and its Close is a ghost button
@@ -392,6 +404,14 @@ drawn on the card, and the scrim behind it already blurs the page.
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
   name shows beside the icon (2026-11-14 design pass).
+- **One picture per meaning, one file.** <a id="one-icon-set"></a>
+  `blast-ui/Icons.tsx` draws every icon and every page imports it from there
+  (Jose, 2026-12-24). A drawing sits in the middle of its own box, so no page
+  nudges it. The bolt is Quick Buy, the helmet Blast, the check verified or done,
+  the megaphone a boost, the flame HOT, the plus a launch, the sliders filters and
+  settings, the tray something to claim, the arrow to a line a file saved, the gift rewards, the envelope invites
+  and the rising line trending. A picture for a new meaning goes in that file;
+  `Icons.test.tsx` checks that it is centred and new.
 - **One concept, one icon, one name.** <a id="one-concept-one-icon-one-name"></a>
   Each wallet or trade concept (Dev, Whale, Sniper, Smart Money, Vested) has one
   glyph, one name and one hue, all drawn from
@@ -473,8 +493,8 @@ interactive controls on their own surfaces so they remain distinct from the page
 - Compose `surface` on the kit card. Start at `--card` and reach `--bg` at
   the bottom or 35rem, whichever comes first. The first 3rem hold the title
   colour.
-  Use `--card-lit` for a soft highlight, with no top rule, side outline,
-  inset ring or divider between the heading and the first row.
+  Draw no top rule, side outline, inset ring or divider between the heading
+  and the first row.
 - Add `solid` to a card that holds its main button: the trade ticket, Launch, the
   Airdrop summary, a presale's side box, creator fees and a vesting claim (Jose, 2026-12-23). It
   keeps `--card` to its bottom edge, so the button sits on the card. On a faded card
@@ -531,7 +551,8 @@ hand-rolls them.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
-- no hand-drawn chevron path inside a trigger.
+- no hand-drawn chevron path inside a trigger;
+- no 24-unit drawing outside [`Icons.tsx`](#one-icon-set).
 
 `scripts/shared-patterns.test.mjs` enforces the CSS side:
 - keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.
@@ -643,7 +664,8 @@ available space between the side selector and quote, with the action near the
 bottom content inset. Flexible margins collapse when space is tight; mobile
 keeps natural height and short desktop cards scroll. Preserve quote details
 before submission in both visual and keyboard order. Empty feedback must not
-reserve a footer gap; actual warnings and errors retain their space.
+reserve a footer gap; an error opens its own space in one smooth move
+([rule 30](#transaction-form)).
 
 ### Missing optional metrics
 
@@ -704,9 +726,10 @@ clocks with `data-playback-clock` to pause them too. Apply this rule to menus th
 including the phone Profile menu. Leave popovers without a scrim active.
 
 On a phone, a menu longer than a few rows is a bottom sheet (`KitMenuSheet`),
-never a box in a corner: full width, in thumb reach, pulled down to close. Put
-short names two to a row so the list fits without scrolling. A row that unfolds
-stays where it was tapped.
+never a box in a corner: full width, in thumb reach, pulled down to close. It
+fits without scrolling: full rows for the account, then places as tiles three
+across, then settings as one strip of icons over words (Jose, 2026-12-24). A row
+that unfolds stays where it was tapped.
 
 ## Mandatory interface acceptance rules
 
@@ -799,8 +822,8 @@ pink active tab underline, neutral focus and meaningful live feedback.
     (`working`, "Swapping…") with no ring. Keep a reason under 34 characters
     so it fits one line at 390px; a longer one takes a second line and is
     never cut. Empty optional review rows stay blank. Signed out, the button
-    reads "Sign in". A fee the wallet pays goes in the money sentence
-    ("Network fee ≈ 0.002 SUI."), never in the button label. Labels carry no
+    reads "Sign in". A fee the wallet pays is a fact row
+    ("Network fee", "≈ 0.002 SUI"), never in the button label. Labels carry no
     "+" or "↑" glyphs ("Add recipient", "Upload").
 19. Every error shown carries its code (and reference when there is one,
     `docs/errors.md`), as a smaller muted second line under the plain
@@ -820,6 +843,11 @@ pink active tab underline, neutral focus and meaningful live feedback.
     subtitle and its scene no caption (the title, banner and steps say the
     state; words in the scaled scene would fall under 12px). The error, the steps, the
     note and the button show without scrolling at 390x844 and 1280x800.
+    There is one toast, `blast-ui/Toasts.tsx`. The viewer's own transaction
+    passes `transaction: { digest, status }`: a green check, what happened and
+    "View transaction" for ten seconds; `pending` until Sui shows it. Later
+    news of the same transaction reuses its id. Everybody's trades belong to
+    the header's live tape, never to a toast.
 20. Reserve the incoming rows, cards or chart from the first frame. Show
     their skeleton after 300 ms (`--t4`). Keep loading messages in the
     accessible status. Leave confirmed rows in place during a refresh.
@@ -895,6 +923,31 @@ pink active tab underline, neutral focus and meaningful live feedback.
     first step reports, it says "Opening your wallet…" and marks step 1 in
     progress. Copy uses full stops, never exclamation marks, and curly
     apostrophes (’) in every user-facing string.
+30. <a id="transaction-form"></a>Every form that builds a transaction is one
+    layout, `TransactionForm` (Jose, 2026-12-23): what you set (one amount or
+    two), its settings, the facts, what went wrong, the button. The places
+    never change order, so a trader who knows one form knows them all.
+    - Facts are rows, the name left and the value right. A form has no
+      sentence and no paragraph. A risk or a cost is a row too: "Once
+      sent", "Cannot be reversed". What can cost the trader money is never
+      behind Details. `lint` refuses a `<p>` beside a `TransactionForm`.
+    - A row is one line at every width, 264px the narrowest (Jose,
+      2026-12-23): a name of one to three words and one figure, about 34
+      letters together. What does not fit is worded shorter, or is two rows.
+      "Sell at ≈ $27.4K", "≈ 19.8 SUI", never "If market cap rises to about
+      $27.4K", "Tries to sell for about 19.8 SUI". An estimate wears "≈". The
+      one exception is a wallet address, shown in full under its name
+      (`wide`). A figure is never cut, only a coin's very long name.
+    - Why it cannot be sent is on the button (rule 18). Why the last press
+      failed is the `error`: red, centered, right above the button, with its
+      code (rule 19). A trader who said no in the wallet reads the same place
+      in muted ink (`notice`), because nothing failed.
+    - A failure before sending stays in the form, never in a toast. Once
+      sent, the toast speaks.
+    - Nothing jumps. A place that changes height moves there in 280 ms
+      (`SmoothHeight`), and the button's words, a value that replaces its
+      placeholder and an error fade in over 200 ms (`useStateReveal`). A live
+      figure that only changes does not fade. Reduced motion keeps the fades.
 
 For vesting, show identity, current status, available balance, beneficiary, and
 claim together. Claimed, total allocation, and locked are secondary metrics.

@@ -205,7 +205,7 @@ async function checkViewSwitch(page) {
 }
 
 async function checkBondSummary(page) {
-  const remaining = page.locator('[data-blast-ui] b').filter({ hasText: 'ONE left' });
+  const remaining = page.locator('[data-blast-ui] b').filter({ hasText: 'PIP left' });
   await remaining.waitFor();
   await page.evaluate(() => document.fonts.ready);
   async function checkAt(width) {
@@ -253,6 +253,8 @@ const PRICE_ROW = {
 // Pool prices count atoms (9 decimals in SUI, 6 in this coin), so each is a thousandth of itself in SUI, then times $2.
 const SMALL_PRICE = ['Small price', '$0.0₁₀336', '$0.0336'];
 const LARGE_PRICE = ['Large price', '$246.91', '$246.91B'];
+// The sample a figure's skeleton is sized by. A dash would say that there is no price.
+const WAITING = /^00\.0K$/;
 
 /** SUI at $2, so the row leads with a market cap and the price sits beside it, as on the live site. */
 async function priceQuoteCoin(route) {
@@ -264,7 +266,7 @@ async function priceQuoteCoin(route) {
   await route.fulfill({ json: { window: '1h', clock_ms: now, prices, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 } } });
 }
 
-/** The header waits with "—", shows a price, the chart names the last trade, then it waits for the viewer's own: the page never moves. */
+/** The header waits with a skeleton, shows a price, the chart names the last trade, then it waits for the viewer's own: the page never moves. */
 async function checkPriceRow(page) {
   const play = name => page.getByRole('button', { name, exact: true }).evaluate(button => button.click());
   const price = page.locator(PRICE_ROW.price + ' strong:not([aria-hidden])');
@@ -286,7 +288,7 @@ async function checkPriceRow(page) {
     await page.reload({ waitUntil: 'load' });
     await page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
     await page.evaluate(() => document.fonts.ready);
-    await price.filter({ hasText: /^—$/ }).waitFor();
+    await price.filter({ hasText: WAITING }).waitFor();
     const activity = page.locator(PRICE_ROW.activity);
     await activity.waitFor();
     await activity.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
@@ -294,7 +296,7 @@ async function checkPriceRow(page) {
     assert.ok(waiting.scroll > 0 && waiting.activity[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
     assert.ok([waiting.quote, waiting.price, waiting.header].every(([, height]) => height > 0), 'The header is not drawn at ' + at + ' ' + JSON.stringify(waiting));
     await play(step);
-    await price.filter({ hasNotText: '—' }).waitFor();
+    await price.filter({ hasNotText: WAITING }).waitFor();
     assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], at);
     assert.deepEqual(await measure(), waiting, 'The first price moves the page at ' + at);
     assert.equal(await trade.count(), 0, 'A trade shows before one lands');
@@ -303,7 +305,7 @@ async function checkPriceRow(page) {
     assert.deepEqual([await cap.innerText(), await price.innerText()], [capFigure, figure], 'The last trade changes the price at ' + at);
     assert.deepEqual(await measure(), waiting, 'The last trade moves the page at ' + at);
     await play('Your trade');
-    await price.filter({ hasText: /^—$/ }).waitFor();
+    await price.filter({ hasText: WAITING }).waitFor();
     assert.equal(await held.evaluate(node => node.textContent + getComputedStyle(node).visibility), figure + 'hidden', 'The old price keeps its space, unseen, at ' + at);
     assert.deepEqual(await measure(), waiting, 'Your trade moves the page at ' + at);
   };

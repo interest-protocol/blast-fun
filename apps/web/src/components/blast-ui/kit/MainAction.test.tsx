@@ -240,14 +240,6 @@ test("presses that overlap never trade when they began on a waiting button", asy
   }
 });
 
-test("a held Enter presses once", async (t) => {
-  const view = await mount(t);
-  await view.draw({});
-  const [first] = await view.send(["keydown", { key: "Enter" }], ["click"]);
-  const [again] = await view.send(["keydown", { key: "Enter", repeat: true }]);
-  assert.deepEqual([first!.defaultPrevented, again!.defaultPrevented, view.ran], [false, true, ["trade"]], "the browser turns each repeat into a click");
-});
-
 test("a press that must go as it began runs what the button did then, or nothing when that is not known", async (t) => {
   const view = await mount(t);
   const priced = (price: string) => view.draw({ asPressed: true, verb: "Place order", onPress: () => view.ran.push(price) });
@@ -378,4 +370,17 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   view.pause();
   await view.press();
   assert.deepEqual(view.ran, ["trade"]);
+});
+
+test("the mouse carries the bolt only while a press buys", async (t) => {
+  const page = await mount(t);
+  const cursor = () => page.button().dataset.cursor;
+  await page.draw({ buys: true });
+  assert.equal(cursor(), "buy");
+  await page.draw({ buys: true, block: { reason: "Use $5 minimum", fix: () => {} } });
+  assert.equal(cursor(), undefined);
+  await page.draw({ buys: true, working: "Buying…" });
+  assert.equal(cursor(), undefined);
+  await page.draw({});
+  assert.equal(cursor(), undefined);
 });

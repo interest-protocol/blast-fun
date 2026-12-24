@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -238,7 +238,7 @@ export async function walletCoins(
   const listed = new Set(sale.map((coin) => coin.coin_type));
   sale.push(...others.filter((type) => !listed.has(type) && !hidden.has(type)).map((type) => {
     const coin = metadata.get(type);
-    const preferred = PREFERRED_COINS.find(coin => coin.coinType === type);
+    const preferred = preferredCoins().find(coin => coin.coinType === type);
     const symbol = coin?.symbol || preferred?.symbol || "";
     const decimals = coin?.decimals ?? preferred?.decimals ?? null;
     const observed = prices.get(type);
@@ -285,7 +285,7 @@ export async function walletCoins(
 
 function includePreferredCoins(coins: readonly SocialWalletCoin[]): SocialWalletCoin[] {
   const heldTypes = new Set(coins.map(coin => coin.coin_type));
-  return [...coins.map(coin => coin.atoms === "0" ? { ...coin, value_usd: "0.00" } : coin), ...PREFERRED_COINS.filter(coin => !heldTypes.has(coin.coinType)).map(coin => ({
+  return [...coins.map(coin => coin.atoms === "0" ? { ...coin, value_usd: "0.00" } : coin), ...preferredCoins().filter(coin => !heldTypes.has(coin.coinType)).map(coin => ({
     coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     atoms: "0", usd_price: null, value_usd: "0.00", icon_url: coin.logoUrl, presale: null,
   }))];

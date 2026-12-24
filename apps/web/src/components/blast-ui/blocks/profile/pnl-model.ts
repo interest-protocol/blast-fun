@@ -42,13 +42,14 @@ function addCents(values: readonly string[]): string {
  * The lifetime record without the coins it cannot value. The server leaves the whole total unknown when one coin's
  * figures are (an unpriced sale, a transfer in); the other coins' figures are still exact, so they are added here and
  * the left-out coins are named beside the figure. Owner rule: never blank, so an incomplete history still sums the
- * coins it has. Null while the wallet syncs or when no coin has a figure.
+ * coins it has. `excluded` holds one ticker per left-out coin, so two coins with one ticker count as two.
+ * Null while the wallet syncs or when no coin has a figure.
  */
 export function pricedTotals(value: Pick<SocialPnl, "assets" | "totals" | "wallet_sync">): Readonly<{ totals: PnlFigures; excluded: readonly string[] }> | null {
   if (value.totals.total_usd !== null || value.wallet_sync.status !== "ready") return null;
   const known = value.assets.filter(asset => asset.total_usd !== null && asset.realized_usd !== null && asset.unrealized_usd !== null);
   const counted = new Set(known);
-  const excluded = [...new Set(value.assets.filter(asset => !counted.has(asset)).map(asset => asset.symbol))];
+  const excluded = value.assets.filter(asset => !counted.has(asset)).map(asset => asset.symbol);
   if (known.length === 0) return null;
   return {
     totals: {
@@ -65,9 +66,19 @@ export function coinList(symbols: readonly string[]): string {
   return symbols.length <= 2 ? symbols.join(" and ") : symbols.slice(0, 2).join(", ") + " and " + (symbols.length - 2) + " more";
 }
 
+/** Each ticker once, for a list that names the left-out coins. */
+export function coinNames(excluded: readonly string[]): readonly string[] {
+  return [...new Set(excluded)];
+}
+
 /** What an approximate total leaves out, in the profile badge's words: "Skips BCAT, NPCS and 4 more", or "Approximate". */
 export function skipNote(excluded: readonly string[]): string {
-  return excluded.length ? "Skips " + coinList(excluded) : "Approximate";
+  return excluded.length ? "Skips " + coinList(coinNames(excluded)) : "Approximate";
+}
+
+/** The same, counted: "Skips 2 coins". */
+export function skipCount({ length }: readonly string[]): string {
+  return "Skips " + length + (length === 1 ? " coin" : " coins");
 }
 
 /** Beyond this the card's note line would run into its chart tag, so it counts the coins instead of naming them. */
@@ -76,5 +87,5 @@ const CARD_NOTE_CHARS = 30;
 /** The badge's words on the shareable card, counted rather than named when two long tickers would not fit its line. */
 export function cardSkipNote(excluded: readonly string[]): string {
   const note = skipNote(excluded);
-  return note.length <= CARD_NOTE_CHARS ? note : "Skips " + excluded.length + (excluded.length === 1 ? " coin" : " coins");
+  return note.length <= CARD_NOTE_CHARS ? note : skipCount(excluded);
 }

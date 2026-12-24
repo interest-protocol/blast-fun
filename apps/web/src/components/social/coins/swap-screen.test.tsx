@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SOCIAL_PRICES_PATH } from "@blast/core/modules/social/contracts/prices.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -13,7 +13,7 @@ import { isOff, secondTap, setInputValue } from "../../../../test/fixtures/socia
 
 import { mountSwap, swapDom } from "../../../../test/fixtures/social/coins/coins.test-support.tsx";
 import { CoinSheet, type CoinSheetTrading } from "./CoinSheet";
-import { PUBLIC_PREFERRED_COINS, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { publicPreferredCoins, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { DEFAULT_SWAP_MODE, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
@@ -39,9 +39,9 @@ test("Swap can select every zero-balance preferred coin from rows and quick choi
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const picks: WalletCoinView[] = [];
-  await act(async () => root.render(<TokenPickerBody current={PUBLIC_PREFERRED_COINS[0]!} hidden={false}
-    listCoins={async () => []} onPick={coin => { picks.push(coin); }} pins={[]} wallet={PUBLIC_PREFERRED_COINS} />));
-  for (const coin of PUBLIC_PREFERRED_COINS) {
+  await act(async () => root.render(<TokenPickerBody current={publicPreferredCoins()[0]!} hidden={false}
+    listCoins={async () => []} onPick={coin => { picks.push(coin); }} pins={[]} wallet={publicPreferredCoins()} />));
+  for (const coin of publicPreferredCoins()) {
     const row = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("b")?.textContent === coin.symbol);
     assert.ok(row, `${coin.symbol} remains listed at zero`);
     assert.notEqual(row.getAttribute("aria-disabled"), "true");
@@ -86,7 +86,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
     inline open session={1} trading={trading({ signedIn: false })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
-  for (const symbol of ["CETUS", "DEEP"]) {
+  for (const symbol of ["HARBOR", "LEAF"]) {
     await act(async () => container.querySelector<HTMLButtonElement>('[data-coin-pick="out"]')!.click());
     const input = container.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
     await act(async () => {
@@ -105,7 +105,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
   const pricedSymbols = fetch.mock.calls.map((call) => new URL(String(call.arguments[0]), "https://blast.test"))
     .filter((url) => url.pathname === SOCIAL_PRICES_PATH)
     .map((url) => url.searchParams.getAll("coin").map((coin) => coin.split("::").at(-1)).join(","));
-  assert.deepEqual(pricedSymbols, ["SUI", "CETUS", "DEEP"], "a price for each chosen coin without one, and no other read");
+  assert.deepEqual(pricedSymbols, ["SUI", "HARBOR", "LEAF"], "a price for each chosen coin without one, and no other read");
 });
 
 test("Swap's More coins reaches every curated coin and every server page, and a press never moves a row already shown", async (t) => {
@@ -136,7 +136,7 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   await act(async () => settleQueries(client));
   const listed = () => [...container.querySelectorAll<HTMLElement>('[role="option"]')].map((row) => row.querySelector("b")?.firstChild?.textContent);
   const more = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Load more supported coins");
-  assert.ok(listed().includes("USDsui"), "USDsui shows without a search");
+  assert.ok(listed().includes("BUCK"), "BUCK shows without a search");
   for (let press = 0; more() && press < 10; press++) {
     const before = listed();
     await act(async () => more()!.click());
@@ -145,14 +145,14 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   }
   assert.equal(more(), undefined);
   const symbols = new Set(listed());
-  assert.deepEqual([...CORE_COINS, ...blast].filter((coin) => !symbols.has(coin.symbol)).map((coin) => coin.symbol), []);
+  assert.deepEqual([...listedCoins(), ...blast].filter((coin) => !symbols.has(coin.symbol)).map((coin) => coin.symbol), []);
   // Blast's earlier coins list like any other: no version badge on their rows.
   const rows = [...container.querySelectorAll<HTMLElement>('[role="option"]')];
   assert.doesNotMatch(rows.map((row) => row.querySelector("b")?.textContent).join("|"), /V1/);
-  const ourBlastBot = rows.find((row) => row.textContent?.includes("OurBlastBot"));
-  assert.ok(ourBlastBot);
-  await act(async () => ourBlastBot.click());
-  assert.match(container.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /BLAST/);
+  const oldie = rows.find((row) => row.textContent?.includes("Oldie"));
+  assert.ok(oldie);
+  await act(async () => oldie.click());
+  assert.match(container.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /OLDIE/);
 });
 
 function render(stack: readonly CoinScreen[], extra: Partial<CoinSheetTrading> = {}, fee: "sponsored" | "wallet" = "sponsored") {
@@ -181,27 +181,30 @@ const sample = (signedIn = true, fee: "sponsored" | "wallet" = "sponsored") =>
     Date.now(),
   );
 
-test("typing an amount reads a quote, says its cost beside the button, and the detail opens under it", async (t) => {
+test("typing an amount reads a quote, says what it costs above the button, and the detail opens under it", async (t) => {
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: sample(), httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
   assert.match(screen.container.textContent!, /341.99/);
   assert.match(screen.trade().textContent!, /^Swap$/);
   assert.equal(isOff(screen.trade()), false);
-  const detail = screen.container.querySelector<HTMLButtonElement>(".txSum")!;
+  const detail = screen.container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
   await screen.act(async () => detail.click());
   assert.equal(detail.getAttribute("aria-expanded"), "true");
-  const cost = document.getElementById(screen.trade().getAttribute("aria-describedby")!)!;
-  assert.equal(cost.textContent, "Sell 100\u00a0SUI for at least 340.28\u00a0USDC. Blast fee 0.5%.");
-  assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["SUI", "USDC"], "each ticker takes the shared class");
+  const facts = document.querySelector('[aria-label="Costs and terms"]')!;
+  assert.match(facts.textContent!, /^You get at least340\.28\u00a0USDC.*Blast fee0\.5%Network fee/);
+  assert.ok(screen.trade().getAttribute("aria-describedby")!.split(" ").includes(facts.id), "the button is read out with what it costs");
 });
 
-test("a short fee balance: the button says so and the money sentence keeps the figures", async (t) => {
+test("a short fee balance: the button says so and the rows keep both figures", async (t) => {
   const short = { ...sample(), quote_id: null, offer_refused: "insufficient_balance" as const, balance_failure: { reason: "gas" as const, coin_type: SUI.coinType, required_atoms: "2820419", available_atoms: "0" } };
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: short, httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
   assert.equal(screen.trade().textContent, "Not enough SUI for the network fee");
   assert.equal(isOff(screen.trade()), true);
-  assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /^The network fee needs [\d.]+\u00a0SUI\. You have [\d.]+\u00a0SUI\.$/);
+  const red = [...screen.container.querySelectorAll('dd[data-tone="down"]')].map((figure) => figure.textContent);
+  assert.equal(red.length, 2);
+  assert.match(red[0]!, /^Needs [\d.]+\u00a0SUI$/);
+  assert.equal(red[1], "0\u00a0SUI", "what the wallet holds has its own row");
   assert.equal(screen.container.querySelector('[role="alert"]'), null);
 });
 
@@ -232,14 +235,15 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   }));
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
-  assert.equal(screen.container.querySelector('[id$="-cost"]')?.textContent ?? "", "", "and nothing repeats it");
+  assert.ok([...screen.container.querySelectorAll("dl, [role=alert]")].every((part) => !part.textContent!.includes("Not enough SUI")), "and nothing repeats it");
+  assert.equal(screen.container.querySelector('input[id$="-amount"]')!.getAttribute("aria-invalid"), "true", "the amount is marked with it");
   await screen.type("100"); await screen.settle();
   await screen.press();
   assert.equal(screen.trade().getAttribute("aria-busy"), "true");
   assert.equal(screen.container.querySelector<HTMLInputElement>("input")!.disabled, true);
   await screen.act(async () => pending.resolve({ status: "fee_required", feeMist: "2565136" }));
-  assert.equal(screen.trade().textContent, "Swap", "the fee goes in the money sentence; the button keeps its verb");
-  assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00257\u00a0SUI\./);
+  assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
+  assert.match(screen.container.textContent!, /Network fee≈ 0\.00257\u00a0SUI/);
   await screen.act(async () => secondTap(screen.trade()));
   await screen.settle();
   assert.equal(calls, 1, "a double tap on Swap never accepts the fee");
@@ -273,7 +277,7 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
     );
   const html = picker();
   assert.match(html, /<input[^>]*role="combobox"[^>]*aria-label="Search coins" maxLength="200" placeholder="Search name, ticker or coin type"/);
-  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="tokChip tpChip" type="button">.*USDsui<\/button><\/div>/);
+  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="tokChip tpChip" type="button">.*BUCK<\/button><\/div>/);
   assert.match(html, /role="listbox"[^>]*aria-label="Coins"/);
   const container = swapDom.document.createElement("div");
   container.innerHTML = html;
@@ -377,14 +381,11 @@ test("on touch the amount keeps its size at rest and every quick amount is the k
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });
 
-test("Swap board: the sheet, the flip and the action keep the board's geometry", () => {
+test("Swap board: the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.sheet\.sheet:has\(> \.swapDialog\) \{\s*--sheet-px: 20px;\s*width: min\(460px, 100%\);\s*padding: 20px var\(--sheet-px\);\s*border-radius: 26px;\s*\}/);
-  assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
   assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
-  assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 
 test("typing is priced from the browser's route; a press asks the server once", async (t) => {
@@ -488,9 +489,8 @@ test("a lower signed minimum waits for a fresh press even if the estimate is abo
   await screen.click();
   await screen.answer(2, { amount_out: "341000000", min_out: "339295000" });
   assert.deepEqual(screen.sent, []);
-  assert.match(screen.container.textContent!, /Price changed\. Review the new minimum\./);
-  assert.match(screen.container.textContent!, /at least 339\.29\sUSDC/);
-  assert.equal(screen.trade().textContent, "Confirm swap");
+  assert.equal(screen.trade().textContent, "Price changed. Confirm swap");
+  assert.match(screen.container.querySelector('dd[data-tone="warn"]')!.textContent!, /339\.29\sUSDC/, "the new minimum stands out");
   assert.equal(swapDom.document.activeElement, screen.trade());
   await screen.act(async () => secondTap(screen.trade()));
   assert.deepEqual(screen.sent, [], "a double tap on Swap never accepts the new minimum");
@@ -501,13 +501,13 @@ test("a lower signed minimum waits for a fresh press even if the estimate is abo
 
 test("a low payout first seen on the sealed quote is shown before another press can send it", async (t) => {
   const screen = await freshQuoteSwap(t, { price_impact_bps: 1_250 });
-  assert.match(screen.container.textContent!, /High price impact/);
+  assert.match(screen.container.textContent!, /Price impact12\.5\d*%/);
   await screen.click();
   await screen.answer(2, { amount_in_usd: "3200.00", amount_out_usd: "342.00", price_impact_bps: 125 });
   assert.deepEqual(screen.sent, [], "nothing is signed before the warning is shown");
   const descriptions = screen.trade().getAttribute("aria-describedby")!.split(" ");
-  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% below/);
-  assert.equal(screen.trade().textContent, "Confirm swap");
+  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% less than paid/);
+  assert.equal(screen.trade().textContent, "Low payout. Confirm swap");
   await screen.click();
   assert.deepEqual(screen.sent, ["q1.fresh-2"]);
 });

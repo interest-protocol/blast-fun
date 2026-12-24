@@ -4,11 +4,11 @@ import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
 import { type ReactNode, type Ref, useMemo, useState } from "react";
 import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
-import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
+import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { KitButton } from "./kit/KitButton.tsx";
-import { SkeletonBox } from "./Skeleton";
+import { SkeletonBox, SkeletonLine, SkeletonText } from "./Skeleton";
 import { connectionLabels, HealthReadError, impactLine, priceWarning, useHealthRead, type HealthRead, type PriceStatus } from "./service-status.ts";
 import styles from "./ServiceStatus.module.css";
 
@@ -94,7 +94,7 @@ export function ServiceStatusButton({ trigger, finalFocus, hotkey, mobile = fals
     <div className={placeClass(navigation, mobile)}>
       <Popover.Root>
         <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`}
-          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title="Service status">
+          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title={tipWithKey("Service status", hotkey)}>
           <StatusIcon pending={pending} tone={tone} />
           {navigation && <span>Service status</span>}
         </Popover.Trigger>
@@ -119,17 +119,20 @@ function placeClass(navigation: boolean, mobile: boolean): string | undefined {
   return styles.desktop;
 }
 
+/** A round trip not measured yet, at the size of one. */
+const PENDING_TRIP = <SkeletonText>000 ms</SkeletonText>;
+
 export function StatusDetails({ status, children }: Readonly<{ status: ServiceHealthView; children?: ReactNode }>) {
-  const { label, connections, impact, denied, prices, refreshing, refresh } = status;
+  const { label, pending, connections, impact, denied, prices, refreshing, refresh } = status;
   return <>
-    <p className={styles.summary} role="status">{label}</p>
+    <p className={styles.summary} role="status">{pending ? <SkeletonLine label={label} status={false} /> : label}</p>
     {status.notices.filter(note => note !== label).map(note => <p key={note} className={styles.impact}>{note}</p>)}
     {connections || prices ? <dl className={styles.facts}>
       {prices && <div><dt>Prices</dt><dd className={priceWarning(prices) ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
       {connections && <>
-        <div><dt>Your wait</dt><dd>{connections.you}</dd></div>
-        <div><dt>Services</dt><dd>{connections.backend}</dd></div>
-        <div><dt>Sui connection</dt><dd>{connections.sui}</dd></div>
+        <div><dt>Your wait</dt><dd>{connections.you ?? PENDING_TRIP}</dd></div>
+        <div><dt>Services</dt><dd>{connections.backend ?? PENDING_TRIP}</dd></div>
+        <div><dt>Sui connection</dt><dd>{connections.sui ?? PENDING_TRIP}</dd></div>
       </>}
     </dl> : null}
     {impact ? <p className={styles.impact}>{impact}</p> : null}

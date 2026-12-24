@@ -9,14 +9,16 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
-import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
@@ -76,8 +78,14 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
     ...(sellReturn && { sellReturn }),
-    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type, kind: tradedKind(venue) },
   };
+}
+
+/** Where a trade landed says where its coin is; an order routed through other markets says neither. */
+function tradedKind(venue: HomeTickerTrade["venue"]): OpeningCoin["kind"] {
+  if (venue === "blast_curve") return "bonding";
+  return venue && isMigratorVenue(venue) ? "graduated" : undefined;
 }
 
 /** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
@@ -90,7 +98,7 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 
 /**
  * What the ticker shows while no trade has landed: the board's coins ranked by the move the rows
- * already show, biggest rise first, then the smallest fall, then coins that have not moved in the
+ * already show, biggest rise first, then the smallest fall, then coins nobody traded in the
  * window (in the board's own order). The slot carries the market instead of reporting that nothing
  * happened, and the label names the window, so a figure never claims to be "now".
  *
@@ -99,25 +107,24 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
   const seen = new Set<string>();
   const once = views.filter((view) => !seen.has(view.key) && seen.add(view.key));
-  const moved = once.filter((view) => view.change !== null).sort((a, b) => b.change!.bps - a.change!.bps);
-  const still = once.filter((view) => view.change === null);
+  const ranked = (view: HomeCoinView) => view.change !== null && !view.change.untraded;
+  const moved = once.filter(ranked).sort((a, b) => b.change!.bps - a.change!.bps);
+  const still = once.filter((view) => !ranked(view));
   return [...moved, ...still].slice(0, limit).map((view) => ({
     key: view.key,
     symbol: view.symbol,
     href: view.href,
     logo: view.logo,
     change: view.change,
+    opening: view,
   }));
 }
-
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
-const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
 
 /** `amount` (a decimal string) in atoms of `pay`; null when it does not parse. */
 export function payAtoms(amount: string, pay: QuickPay): bigint | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(amount.trim());
   if (!match) return null;
-  const decimals = PAY_DECIMALS[pay];
+  const { decimals } = quickPayCoin(pay);
   const fraction = (match[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
   return BigInt(match[1]!) * 10n ** BigInt(decimals) + BigInt(fraction || "0");
 }
@@ -130,7 +137,7 @@ const units = (value: number) => value.toLocaleString("en-US", { minimumFraction
  * "0.00" and read as nothing at all, so anything under a cent says so in words instead.
  */
 function heldText(atoms: string, pay: QuickPay): string {
-  const value = Number(BigInt(atoms)) / 10 ** PAY_DECIMALS[pay];
+  const value = Number(BigInt(atoms)) / 10 ** quickPayCoin(pay).decimals;
   return value > 0 && value < 0.01 ? "under 0.01" : units(value);
 }
 
@@ -150,7 +157,7 @@ export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" |
   const shares = [...percents, 100];
   const max = held === undefined ? 0n : BigInt(held);
   const amounts = shares.map((share) => {
-    const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: PAY_DECIMALS[pay] }, max, share)) : null;
+    const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: quickPayCoin(pay).decimals }, max, share)) : null;
     return text !== null && isQuickAmount(text) ? text : null;
   });
   return shares.map((share, at) => {
@@ -174,7 +181,7 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
   const held = atoms?.[pay];
   const low = held !== undefined && want !== null && BigInt(held) < want;
   const good = typed.trim() !== "" && Number.isFinite(amount) && amount > 0;
-  const coin = PAY_COIN[pay];
+  const coin = quickPayCoin(pay).symbol;
   const mine = wallet?.[pay] ?? null;
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
@@ -220,10 +227,11 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   if (route === null) return null;
   const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
   const held = balances?.[spend.pay];
+  const said = quick.balancesHidden ? HIDDEN_AMOUNT : held && heldText(held, spend.pay);
   return {
     route, action, pay: spend.pay, amount: spend.amount,
     ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], ...quickPayFacts(route, spend, held), held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
+    pill: { amount: spend.amount, coin: quickPayCoin(spend.pay).symbol, ...quickPayFacts(route, spend, held), held: held === undefined ? null : said, signs: buySigns(route) },
   };
 }
 

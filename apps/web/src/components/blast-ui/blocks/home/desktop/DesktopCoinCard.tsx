@@ -32,6 +32,9 @@ import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { buyModeSlots } from "./buy-mode-slots.ts";
+import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -49,6 +52,8 @@ export type DesktopCoinCardProps = Readonly<{
   pinned?: boolean;
   /** The trader's quick sell for this coin; shown only while they hold it. */
   quickSell?: QuickSellControl;
+  /** Buy mode is on: the whole card trades. */
+  buyMode?: BuyModeCoin;
   coin: DesktopCoin;
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own card). */
   quickBuy: QuickBuySetting | null;
@@ -72,27 +77,27 @@ const DASH = "—";
  * it, the live market cap with its change pill, then the variant's stats under a hairline. The
  * stretched coin link sits beneath the copy, link, buy and sell controls.
  */
-export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = false, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
+  // In Buy mode the whole card trades, so its ⚡, Sell and First buy step out.
+  const bolt = buyMode ? null : quickBuy;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   const age = coin.presale?.clock ?? coin.age;
-  const paid = usePaidCoin(coin.key);
-  const firstBuy: FirstBuyPress | undefined = quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+  const firstBuy: FirstBuyPress | undefined = bolt
+    ? { label: `First buy: ${quickBuyLabel(bolt, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: bolt.signs, busy }
     : undefined;
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} buyMode={buyMode} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
-          <span className={styles.heading}>
+          <span className={clsx(styles.heading, buyModeSlots.lines)}>
             <span className={styles.title}>
-              <span aria-hidden="true" className={styles.name}>{coin.name}</span>
-              {paid && <PaidMark />}
+              <span aria-hidden="true" className={clsx(styles.name, buyModeSlots.name)}>{coin.name}</span>
               {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
@@ -102,12 +107,14 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
               <CopyControl aria-label={`Copy ${coin.name} address`} className={styles.copy} value={coin.address} />
               <CoinLinks className={clsx(kitSlots.gridSocial, styles.social)} coin={coin} />
             </span>
+            <BuyModeWords coin={buyMode} />
           </span>
           <CardCreator coin={coin} />
           {coin.presale ? <RaiseRow presale={coin.presale} /> : <CapRow before={before} coin={coin} />}
           <CardStats coin={coin} variant={variant} onFirstBuy={firstBuy} />
         </span>
       </span>
+      <BuyModeFace coin={buyMode} />
     </li>
   );
 }
@@ -145,14 +152,16 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
-function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
+function CardImage({ coin, buyMode, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
+  buyMode: BuyModeCoin | undefined;
   pop: TradePop | null;
   quickBuy: QuickBuySetting | null;
   quickSell: ReturnType<typeof useCardSell>;
   busy: boolean;
   onQuickBuy: QuickBuyPress;
 }>) {
+  const paid = usePaidCoin(coin.key);
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   const face = tileFace(coin.key);
@@ -160,7 +169,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   // window than the change), else the change's, else the line's own direction.
   const spark = hasSpark(coin.spark) ? coin.spark : null;
   return (
-    <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
+    <span className={clsx("gc-img", styles.art, buyModeSlots.picture, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square picture reserves the size.
         <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
@@ -172,8 +181,10 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       {spark ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
+      <BuyModePicture coin={buyMode} />
     </span>
   );
 }

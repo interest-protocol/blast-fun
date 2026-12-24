@@ -9,9 +9,11 @@
  * fee. A path with no confirm screen refuses a routed quote that moves the price more than its
  * limit, or whose impact is unknown.
  */
+import { ownAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 import { compareExact, exactAtoms, groupedExact, qtyExact, ZERO_EXACT, type Exact } from "@blast/core/web/exact-amount.ts";
 
 import { amountWith, PUBLIC_BASE_COINS, SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "./coin-model";
@@ -32,6 +34,13 @@ export function sameCoinType(a: string, b: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether a quote is for what was asked: the same coins, side, amount and slippage. One for another amount never pays. */
+export function answersRequest(quote: SocialTradeQuote, request: SocialTradeQuoteRequest): boolean {
+  return sameCoinType(quote.in_coin, request.in_coin) && sameCoinType(quote.out_coin, request.out_coin)
+    && quote.side === request.side && quote.slippage_bps === request.slippage_bps
+    && (request.amount_in === undefined || quote.amount_in === request.amount_in);
 }
 
 /** Known decimals allow a router quote; sale coins retain their trading gate. */
@@ -235,7 +244,7 @@ export function reserveShortText(coin: Readonly<{ symbol: string; decimals: numb
 
 /** No single coin covers the payment: what it needed, and the most one coin could give. */
 export function nothingCoversText(need: PayNeed, most: Readonly<{ usd: number; symbol: string }> | null): string {
-  const tail = most ? ` Most: ${dollars(most.usd)} in ${most.symbol}.` : "";
+  const tail = most ? ` Most: ${ownAmount(dollars(most.usd))} in ${most.symbol}.` : "";
   return `No single coin covers ${neededText(need)}.${tail} Nothing was sent.`;
 }
 

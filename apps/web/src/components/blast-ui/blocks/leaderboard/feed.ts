@@ -1,7 +1,9 @@
 import { accountPage, firstTrades, visibleTrades } from "./trade-cache";
 import {
   SMART_MONEY_PATH,
+  type SmartMoneyFill,
   type SmartMoneyPage,
+  type SmartMoneySale,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 import {
   HOME_DEFAULT_WINDOW,
@@ -15,6 +17,8 @@ export const interval = 15 * 60_000;
 export const boardInterval = 60_000;
 export const BOARD_LIMIT = 50;
 export type BoardQuery = Readonly<{ search: string; page: number }>;
+/** What the page opens on. */
+export const FIRST_BOARD: BoardQuery = { search: "", page: 1 };
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal });
   if (!res.ok) throw Error("Read failed");
@@ -145,4 +149,26 @@ export function circulation(coin: string): Promise<string | null> {
     });
   cache.set(coin, { until: Date.now() + interval, value });
   return value;
+}
+
+/** A coin's market cap at one fill: its dollars per token, times the supply circulating now. */
+export function fillCap(usd: string | null, atoms: string | null, supply: string | null): number | null {
+  const cap = Number(usd) * Number(supply) / Number(atoms);
+  return cap > 0 && Number.isFinite(cap) ? cap : null;
+}
+
+export type SaleStory = SmartMoneySale & { supply: string };
+/** The trades behind one sale. Null when there is nothing honest to draw, so the card keeps its two amounts. */
+export async function saleStory(t: SmartMoneyFill, signal: AbortSignal): Promise<SaleStory | null> {
+  const [res, supply] = await Promise.all([
+    fetch(SMART_MONEY_PATH + "?" + new URLSearchParams({ sale: t.position }), { signal }),
+    circulation(t.coin),
+  ]);
+  // An API without this read answers 400, a sale it cannot explain 404.
+  if (res.status === 400 || res.status === 404) return null;
+  if (!res.ok) throw Error("Read failed");
+  const story = (await res.json()) as Partial<SmartMoneySale>;
+  const dated = (list: readonly { atMs: number }[] | undefined) => Array.isArray(list) && list.every((item) => Number.isFinite(item?.atMs));
+  if (story.sale !== t.position || !dated(story.points) || !dated(story.trades) || !supply) return null;
+  return { sale: story.sale, points: story.points!, trades: story.trades!, supply };
 }

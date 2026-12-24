@@ -1,33 +1,32 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
-import { referralLinkSchema, referralPath, referralReceiptsSchema, REFERRAL_LINK_PATH, REFERRAL_RECEIPTS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
+import { useState, useSyncExternalStore } from "react";
+import { referralLinkSchema, referralPath, REFERRAL_LINK_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { INVITE_NAMES, INVITE_TABS, type InviteTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import { TextArea } from "#web/components/blast-ui/TextField.tsx";
+import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import { SignInLink, useSocialViewer } from "../SignInGate";
-import { InviteesList } from "./InviteesList.tsx";
-import { MonthlyReferrals } from "./MonthlyReferrals.tsx";
+import { InvitedPeople } from "./InvitedPeople.tsx";
+import { InvitesFrame, LinkControls } from "./InvitesFrame.tsx";
+import { ReferralPayments } from "./ReferralPayments.tsx";
 import styles from "./InvitesPage.module.css";
 
-const UNAVAILABLE = "Referral payments couldn’t load";
 const LINK_UNAVAILABLE = "Your invite link couldn’t load";
 const noToken = async () => null;
-const noCopy = async () => false;
 const noSubscription = () => () => {};
 const browserOrigin = () => window.location.origin;
 const siteOrigin = () => SITE_ORIGIN;
@@ -36,13 +35,13 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
   let content;
   if (pending || sessionPending) {
-    content = <InviteSections callsign={null} getAccessToken={noToken} />;
+    content = <InvitesFrame />;
   } else if (!signedIn) {
-    content = <EmptyState action={<SignInLink variant="primary" />} framed title="Sign in to see your invites" />;
+    content = <EmptyState action={<SignInLink />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
     content = <EmptyState action={<KitButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</KitButtonLink>} framed title="Finish setting up your account" />;
   } else {
-    content = <InviteSections callsign={callsign} getAccessToken={getAccessToken ?? noToken} />;
+    content = <Invites callsign={callsign} getAccessToken={getAccessToken ?? noToken} key={callsign} />;
   }
 
   return (
@@ -54,30 +53,21 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
   );
 }
 
-/** Route navigation and session restoration use the same three sections as the loaded page. */
-function InviteSections({ callsign, getAccessToken }: Readonly<{
-  callsign: string | null;
-  getAccessToken: () => Promise<string | null>;
-}>) {
-  return (
-    <div aria-busy={callsign === null || undefined} className={styles.layout}>
-      <section aria-labelledby="invite-link-title" className={styles.inviteLink}>
-        <h2 className={styles.heading} id="invite-link-title">Your invite link</h2>
-        {callsign === null ? <LinkControls url={null} /> : <InviteLink callsign={callsign} getAccessToken={getAccessToken} key={callsign} />}
-      </section>
-      <section aria-labelledby="invite-payments-title">
-        <h2 className={styles.heading} id="invite-payments-title">Payments</h2>
-        {callsign === null ? <MonthlyReferrals months={null} /> : <ReferralStatementView callsign={callsign} getAccessToken={getAccessToken} />}
-      </section>
-      <InviteesList callsign={callsign} getAccessToken={getAccessToken} key={callsign} />
-    </div>
-  );
+type Viewer = Readonly<{ callsign: string; getAccessToken: () => Promise<string | null> }>;
+
+/** The link to share, then who came through it and what that paid. */
+function Invites(viewer: Viewer) {
+  const [tab, setTab] = useState<InviteTab>("people");
+  useListContent("profile:invites", tab, setTab, { restoreOnMount: true });
+  return <div className={styles.page}>
+    <InviteLink {...viewer} />
+    <PageTabs group="invites" label="Your invites" names={INVITE_NAMES} onTab={setTab} tab={tab} tabs={INVITE_TABS}>
+      {tab === "people" ? <InvitedPeople {...viewer} /> : <ReferralPayments {...viewer} />}
+    </PageTabs>
+  </div>;
 }
 
-function InviteLink({ callsign, getAccessToken }: Readonly<{
-  callsign: string;
-  getAccessToken: () => Promise<string | null>;
-}>) {
+function InviteLink({ callsign, getAccessToken }: Viewer) {
   const toast = useToast();
   const origin = useSyncExternalStore(noSubscription, browserOrigin, siteOrigin);
   const link = useQuery({
@@ -88,19 +78,17 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
     )),
   }, useAppQueryClient());
 
-  if (!link.data) {
-    if (link.isError) {
-      return (
-        <EmptyState
-          action={<KitButton loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</KitButton>}
-          framed
-          role="alert"
-          title={LINK_UNAVAILABLE}
-        >
-          <DiagnosticCode generic={LINK_UNAVAILABLE} message={publicErrorMessage(link.error, LINK_UNAVAILABLE)} />
-        </EmptyState>
-      );
-    }
+  if (!link.data && link.isError) {
+    return (
+      <EmptyState
+        action={<KitButton loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()} size="sm">Try again</KitButton>}
+        framed
+        role="alert"
+        title={LINK_UNAVAILABLE}
+      >
+        <DiagnosticCode generic={LINK_UNAVAILABLE} message={publicErrorMessage(link.error, LINK_UNAVAILABLE)} />
+      </EmptyState>
+    );
   }
 
   // Until the link arrives the field is a skeleton and both actions stand still, disabled, in their real sizes.
@@ -140,66 +128,4 @@ function InviteLink({ callsign, getAccessToken }: Readonly<{
   }
 
   return <LinkControls url={url} onCopy={copy} onShare={() => void share()} />;
-}
-
-/** The link field and its two actions. Without a link yet: a skeleton field and the same actions, disabled, so nothing moves when it arrives. */
-function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: string | null; onCopy?: () => Promise<boolean>; onShare?: () => void }>) {
-  return (
-    <div aria-busy={url ? undefined : true} className={styles.linkControls}>
-      {url ? null : <span className="sr-only" role="status">Loading your invite link</span>}
-      {url ? <TextArea
-        aria-label="Your invite link"
-        className={styles.linkField}
-        onFocus={(event) => event.currentTarget.select()}
-        readOnly
-        resize="none"
-        rows={2}
-        value={url}
-      /> : <SkeletonBox className={styles.linkFieldSkeleton} />}
-      <div className={styles.linkActions}>
-        <CopyButton disabled={!url} label="Copy invite link" onCopy={onCopy} size="md" variant="default">Copy</CopyButton>
-        <KitButton disabled={!url} onClick={onShare} variant="primary">Share link</KitButton>
-      </div>
-    </div>
-  );
-}
-
-function ReferralStatementView({ callsign, getAccessToken }: Readonly<{
-  callsign: string;
-  getAccessToken: () => Promise<string | null>;
-}>) {
-  const summary = useQuery({
-    queryKey: queryKeys.me.referralMonths(callsign),
-    staleTime: VIEWER_STALE_MS,
-    queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi(
-      { getAccessToken, signal },
-      REFERRAL_RECEIPTS_PATH,
-      { method: "GET" },
-      referralReceiptsSchema,
-    )),
-  }, useAppQueryClient());
-
-  // A failed refetch keeps the old data; show the failure, never a stale empty list.
-  if (summary.isError) {
-    return (
-      <EmptyState
-        action={
-          <KitButton
-            loading={summary.isFetching}
-            loadingLabel="Retrying referral payments"
-            onClick={() => void summary.refetch()}
-          >
-            Try again
-          </KitButton>
-        }
-        framed
-        role="alert"
-        title={UNAVAILABLE}
-      >
-        <DiagnosticCode generic={UNAVAILABLE} message={publicErrorMessage(summary.error, UNAVAILABLE)} />
-      </EmptyState>
-    );
-  }
-  if (summary.data) return <MonthlyReferrals months={summary.data.months} />;
-  return <MonthlyReferrals months={null} />;
 }

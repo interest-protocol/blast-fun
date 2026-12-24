@@ -1,5 +1,6 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 
 /** How long one look may take: one that hangs must not hold up the next. */
@@ -13,12 +14,12 @@ export async function readTradeSettlement(client: ClientWithCoreApi, digest: str
   return transaction.effects.status.success ? "confirmed" : "failed";
 }
 
-/** Checks a sent trade, one look at a time whoever asks, and calls `moved` once, when it is found settled. */
-export function tradeCheck(client: ClientWithCoreApi, digest: string, moved: () => void): () => Promise<TradeSettlement> {
+/** Checks a sent trade, one look at a time whoever asks, and calls `settled` once, with how it ended. */
+export function tradeCheck(client: ClientWithCoreApi, digest: string, settled: (now: "confirmed" | "failed") => void): () => Promise<TradeSettlement> {
   let look: Promise<TradeSettlement> | null = null;
   return () => look ??= readTradeSettlement(client, digest).then((now) => {
     if (now === "pending") look = null;
-    else moved();
+    else settled(now);
     return now;
   }, (error) => {
     look = null;
@@ -34,11 +35,28 @@ const FOLLOW_MAX_MS = 5 * 60_000;
  * Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. It never gives up
  * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
  */
-export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<void> {
+export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<TradeSettlement> {
   for (let look = 0; ; look += 1) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS)));
-    if (!wanted()) return;
+    if (!wanted()) return "pending";
     const now = await check().catch(() => "pending" as const);
-    if (now !== "pending") return;
+    if (now !== "pending") return now;
   }
+}
+
+/** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
+type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true; received?: string; paid?: string }>;
+
+/** What left the wallet. A curve in another coin was paid through it: "12.4 USDC → 5 SUI". */
+export function walletPaid(paid: string | undefined): string | undefined {
+  return paid?.split(" → ")[0];
+}
+
+/** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
+export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
+  if (!currentViewer) show("unknown");
+  else if (unsure) show("unknown", message);
+  else if (kind !== "ok") show("failed", message ?? unavailable);
+  else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
+  else if (!recheck) show("unknown");
 }

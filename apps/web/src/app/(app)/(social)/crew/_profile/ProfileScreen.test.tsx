@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { cardIdentityKey } from "@blast/core/modules/social/contracts/card-identity.ts";
 
 const { document, window } = installTestDom();
@@ -10,6 +10,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
 const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
@@ -60,7 +61,7 @@ test("the identity, with its crew number and wallets, stays the same through eve
   }
 });
 
-test("a menu page opens at the top and Profile keeps its place; nothing scrolls to a title or a focused link", async (t) => {
+test("a menu page opens where it starts and Profile keeps its place; nothing scrolls to a title or a focused link", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const host = document.body.appendChild(document.createElement("div"));
   window.history.replaceState(null, "", "/@kai");
@@ -68,8 +69,22 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
   const scrolls: unknown[] = [];
   const focusOptions: unknown[] = [];
   let intoView = 0;
-  const scrollTo = window.scrollTo;
-  window.scrollTo = ((options: unknown) => { scrolls.push(options); }) as typeof window.scrollTo;
+  // Where the page starts, from the top of the screen: past it, then still above it. On a desktop that is the identity;
+  // on a phone it is not drawn with a menu page, so the page starts at that page's own links, over its content.
+  let start = -300;
+  let phone = false;
+  const isCover = (node: HTMLElement) => node.localName === "section";
+  const drawn = (node: HTMLElement) => !(phone && isCover(node));
+  const topOf = (node: HTMLElement) => {
+    if (isCover(node)) return phone ? start - 500 : start;
+    return node.matches("nav") && phone ? start : start + 90;
+  };
+  t.mock.method(window, "scrollTo", () => assert.fail("never the top of the page"));
+  t.mock.method(window, "scrollBy", (options: unknown) => { scrolls.push(options); });
+  const starts = (node: HTMLElement) => node.dataset.profileStart !== undefined;
+  const { getClientRects, getBoundingClientRect } = window.HTMLElement.prototype;
+  t.mock.method(window.HTMLElement.prototype, "getClientRects", function (this: HTMLElement) { return starts(this) ? drawn(this) ? [{}] : [] : getClientRects.call(this); });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) { return starts(this) ? { top: topOf(this) } : getBoundingClientRect.call(this); });
   t.mock.method(window.HTMLElement.prototype, "scrollIntoView", () => { intoView += 1; });
   const focus = window.HTMLElement.prototype.focus;
   t.mock.method(window.HTMLElement.prototype, "focus", function (this: HTMLElement, options?: FocusOptions) { focusOptions.push(options); focus.call(this, options); });
@@ -83,20 +98,37 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     ));
     const cover = host.querySelector('[data-profile-board] > article > img');
     assert.ok(cover);
-    for (const hash of ["#history", "", "#settings", "#history", ""]) {
+    for (const [hash, at, narrow] of [["#history", -300], ["", -300], ["#settings", 120], ["#history", -40, true], ["", 0]] as const) {
       scrolls.length = 0;
+      start = at;
+      phone = narrow ?? false;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
       assert.equal(host.querySelector('[data-profile-board] > article > img'), cover, "the cover stays mounted across profile tools");
-      // A menu page opens at the top; Profile stays where the reader left it (Back restores it natively).
-      if (hash) assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash}`);
-      else assert.equal(scrolls.length, 0, "returning to Profile does not scroll");
+      // Up to where the page starts, never past it, and not at all for a reader who is above it. Back restores Profile natively.
+      assert.deepEqual(scrolls, hash && at < 0 ? [{ top: at, behavior: "instant" }] : [], `after ${hash || "Profile"} from ${at}`);
       const title = hash === "#history" ? "History" : "Settings";
       if (hash) assert.ok([...host.querySelectorAll("h1, h2")].some((node) => node.textContent === title), `the ${title} title stands where it will be while the page loads`);
     }
+    // Back and Forward through real entries: Profile is left alone, and a menu page only ever moves up to its start.
+    const travel = (go: () => void) => act(async () => {
+      const moved = new Promise(resolve => window.addEventListener("hashchange", resolve, { once: true }));
+      go();
+      await moved;
+    });
+    start = -300;
+    await act(async () => host.querySelector<HTMLElement>("#profile-link-history")!.click());
+    assert.equal(window.location.hash, "#history");
+    scrolls.length = 0;
+    await travel(() => window.history.back());
+    assert.equal(window.location.hash, "");
+    assert.deepEqual(scrolls, [], "Back scrolls nothing itself: the browser puts the reader where they were");
+    start = 40;
+    await travel(() => window.history.forward());
+    assert.equal(window.location.hash, "#history");
+    assert.deepEqual(scrolls, [], "Forward to a page whose start is in view moves nothing");
     assert.equal(intoView, 0, "no page scrolls a title into view");
     assert.ok(focusOptions.every((options) => (options as FocusOptions | undefined)?.preventScroll === true), "focus never scrolls the page");
   } finally {
-    window.scrollTo = scrollTo;
     await act(async () => root.unmount());
     host.remove();
     client.clear();
@@ -137,6 +169,32 @@ test("Share copies the link where there is no share sheet and says so in place, 
     host.remove();
     client.clear();
     window.history.replaceState(null, "", "/");
+  }
+});
+
+test("who you both follow arrives below Follow, Share and the wallet, so none of them moves", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+        <QueryProvider client={client}><SocialViewerProvider signedIn callsign="mira" getAccessToken={async () => "token"}>
+          <ProfileScreen data={{ own: false, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} />
+        </SocialViewerProvider></QueryProvider>
+      </PresetPrefsProvider></PathnameContext></AppRouterContext>,
+    ));
+    const identity = host.querySelector('[aria-labelledby="profile-name"]')!;
+    const line = identity.lastElementChild!;
+    assert.equal(line.textContent, "", "nothing is said before the read ends");
+    assert.ok(identity.querySelector('[aria-label="Wallet"]')!.compareDocumentPosition(line) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    await act(async () => { client.setQueryData(queryKeys.me.mutuals("kai"), { accounts: [{ callsign: "theo", display_name: "Theo", avatar_url: null }], total: 1 }); });
+    await waitFor(() => line.textContent === "Followed by Theo", "the line to arrive in the place it had");
+    assert.equal(identity.lastElementChild, line);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
   }
 });
 

@@ -26,7 +26,6 @@
   --bg: #f5f5f7; --card: #ffffff; --raised: #f9f9fb; --track: #ececf0; --hair: var(--blast-light-hair); --hair-2: #d9d9df;
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
-  --card-lit: rgba(255, 255, 255, 0);
   /*
    * Matte content, glass on top (Jose picked this direction 2026-12-11): a content card is the
    * page's own ground with one neutral hairline, and no sheen at all. Sheen, blur and shadow
@@ -39,7 +38,6 @@
   --card-ground: var(--card);
   --glass-ground: #ffffff;
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
-  --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
   /* A verified coin's check uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
@@ -80,12 +78,16 @@
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
   --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
-  --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
+  /* Blast mode: how strong a trade's fill and its edge at rest are, over figures that stay readable, and how light a gray coin is. */
+  --trade-fill: .15; --trade-edge: rgba(var(--tint-rgb), .3); --gray-light: 1; --gray-fade: .6;
+  --scrim: rgba(15, 14, 19, .34); --glass-card: rgba(255, 255, 255, .82);
   /* The account ball. */
-  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
-  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 16%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 7%, transparent); --mouse-light-blend: multiply;
+  /* A coin that flies: its gloss and its raised edge. */
+  --coin-shine: linear-gradient(125deg, rgba(255, 255, 255, .5) 4%, transparent 34%, transparent 62%, rgba(0, 0, 0, .33));
+  --ring-coin: inset 0 0 0 .1875rem rgba(255, 255, 255, .5), inset 0 0 0 .375rem rgba(0, 0, 0, .18);
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
   --sh-2: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0.625rem 1.75rem -1rem rgba(15, 14, 19, .18);
@@ -97,8 +99,6 @@
   --mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
   /* OA-32: the display face, only on the wordmark, page and entity titles and hero figures; falls back to Geist. */
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
-  /* Retired spacing steps (5/8/13/34px), kept for the pages outside Home V2; Home V2 spaces with --blast-space-*. */
-  --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s6: 2.125rem;
   /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
      still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
   --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
@@ -129,7 +129,6 @@
     color-scheme: dark;
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-    --card-lit: rgba(255, 255, 255, .028);
     /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
        blur and shadow belong to the floating tier. These two were the app's own copy of the
        board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
@@ -138,7 +137,6 @@
     --card-ground: #0a0a0d;
     --glass-ground: #131318;
     --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-    --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
     --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
@@ -151,11 +149,11 @@
     --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
     --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
-    --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-    --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
-    --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
+    --trade-fill: .28; --gray-light: .72; --gray-fade: 1;
+    --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+    --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
     --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
@@ -169,7 +167,6 @@
   color-scheme: dark;
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-  --card-lit: rgba(255, 255, 255, .028);
     /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
      blur and shadow belong to the floating tier. These two were the app's own copy of the
      board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
@@ -178,7 +175,6 @@
   --card-ground: #0a0a0d;
   --glass-ground: #131318;
   --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-  --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
   --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
@@ -191,11 +187,11 @@
   --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
   --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
-  --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-  --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
-  --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
+  --trade-fill: .28; --gray-light: .72; --gray-fade: 1;
+  --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
   --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
@@ -203,6 +199,9 @@
   --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
   --focus: 0 0 0 0.125rem var(--ink);
 }
+
+/* A coin with the trader's own trade on its way draws it behind its words (BuyMode.module.css), and over its neighbours. */
+[data-blast-ui] [data-own-trade] { z-index: 1; }
 
 /*
  * Glass (menus, popovers, dialogs and the phone tab bar) lets the page show
@@ -227,6 +226,15 @@
 /* The account menu uses the thick glass surface over the board. */
 [data-blast-ui] .k-glass-thick.am { --glass-solid: var(--glass-ground); }
 
+/* A sheet's own colour: what sticks to its edge (a CTA, a dock, a picker's search) covers the content without a seam. */
+[data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--glass-ground); --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 10%, var(--card)); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--c-raised, var(--raised)); }
+}
+@media (prefers-contrast: more) {
+  [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 40%, var(--card)); }
+}
+
 /* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */
 [data-blast-ui][data-blast-ui] .k-glass-thick.k-glass-thick:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
 
@@ -250,11 +258,11 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
@@ -497,8 +505,6 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
 [data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; }
 [data-blast-ui] .coinNamed.sm { gap: 0.25rem; }
-/* The coin page's words beside the name: a pink tint with a pink ring, as approved on the board. */
-[data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.5rem; flex: none; padding: 0.25rem 0.75rem 0.25rem 0.25rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 /* A name beside a `.verified` badge: the name ellipsises, the badge never shrinks, at any name length. Its flex parent needs `min-width: 0`. */
 [data-blast-ui] .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -560,13 +566,11 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 @media (pointer: coarse) {
   /*
    * The fields the design draws below 16px (FEATURE-MAP-R3 §0.4, §21.1 point
-   * 9): the settings amount, Create's text, address and select fields and a
-   * post's why box. Enumerated as the reference enumerates them, because a
+   * 9): the settings amount and Create's text, address and select fields. Enumerated as the reference enumerates them, because a
    * blanket rule would shrink the fields already above 16px (search,
    * onboarding, the coin amount) instead of lifting the small ones.
    */
   [data-blast-ui] :is(.inline-amt input, .cr-in input, .cr-in.addr input, .cr-sel select) { font-size: 16px; }
-  [data-blast-ui] [data-why-box] textarea { font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -606,45 +610,6 @@ html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indica
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }
-
-/*
- * A column preference (the rail, the right column) moves as one sidebar, from snapshots rather than an animated grid.
- * The rail, top bar, main column and right column (when there is one) are their own groups, and each group's box
- * slides and resizes from where it was to where it lands. Their images are never scaled: pinned top-left and
- * clipped by the moving box, so the rail's icons stay put while its labels are clipped away and text never
- * stretches. Only the rail crossfades; elsewhere the moving box carries the change. The page itself is not
- * snapshotted, so its background never fades and the overlay passes clicks to whatever is not moving. Keyboard
- * toggles skip the transition (use-shell-prefs.ts); reduced motion has no movement, only a 120ms crossfade of the
- * page.
- */
-@media (prefers-reduced-motion: no-preference) {
-  html.blast-shell-changing { view-transition-name: none; }
-  html.blast-shell-changing [data-shell-rail] { view-transition-name: blast-rail; }
-  html.blast-shell-changing [data-shell-topbar] { view-transition-name: blast-topbar; }
-  html.blast-shell-changing #main[data-shell-column] { view-transition-name: blast-main; }
-  html.blast-shell-changing #aside[data-shell-column] { view-transition-name: blast-aside; }
-}
-html.blast-shell-changing::view-transition { pointer-events: none; }
-/* View-transition pseudo-elements sit outside `[data-blast-ui]`, so the curves below are `--ease-drawer` and `--ease-std` written out. */
-html.blast-shell-changing::view-transition-group(blast-rail), html.blast-shell-changing::view-transition-group(blast-topbar),
-html.blast-shell-changing::view-transition-group(blast-main), html.blast-shell-changing::view-transition-group(blast-aside) { animation-duration: 280ms; animation-timing-function: cubic-bezier(.32,.72,0,1); overflow: clip; }
-html.blast-shell-changing::view-transition-old(blast-rail), html.blast-shell-changing::view-transition-new(blast-rail),
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar),
-html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-new(blast-main),
-html.blast-shell-changing::view-transition-old(blast-aside), html.blast-shell-changing::view-transition-new(blast-aside) { width: auto; height: 100%; object-fit: none; object-position: left top; }
-/* The top bar's controls sit at its right end, which never moves; pinned there, they stay put while the bar's left edge travels. */
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar) { position: absolute; inset-inline: auto 0; object-position: right top; }
-html.blast-shell-changing::view-transition-old(blast-rail) { animation: blast-snapshot-out 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-new(blast-rail) { animation: blast-snapshot-in 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-old(blast-aside) { animation: none; opacity: 0; }
-html.blast-shell-changing::view-transition-new(blast-topbar), html.blast-shell-changing::view-transition-new(blast-main), html.blast-shell-changing::view-transition-new(blast-aside) { animation: none; }
-@keyframes blast-snapshot-out { to { opacity: 0; } }
-@keyframes blast-snapshot-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  html.blast-shell-changing::view-transition-old(root) { animation: blast-snapshot-out 120ms cubic-bezier(.23,1,.32,1) both; }
-  html.blast-shell-changing::view-transition-new(root) { animation: blast-snapshot-in 120ms cubic-bezier(.23,1,.32,1) both; }
-}
-html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root), html[data-blast-input="keyboard"].blast-shell-changing::view-transition-new(root) { animation: none; }
 
 /*
  * Shared controls consume semantic app tokens; features may scope their approved accent.
@@ -776,7 +741,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --board-cyan-ink: var(--c-cyan-ink, #9be5f7);
   --board-knob: var(--c-knob, #f5f5f7);
   --board-progress-track: var(--c-track, #22222a);
-  --board-shadow-20: rgba(0, 0, 0, calc(0.2 * var(--c-sh, 1)));
   --board-shadow-30: rgba(0, 0, 0, calc(0.3 * var(--c-sh, 1)));
   --board-shadow-35: rgba(0, 0, 0, calc(0.35 * var(--c-sh, 1)));
   --board-shadow-45: rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1)));
@@ -889,14 +853,13 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --white-12: rgba(255,255,255, 0.12);
   --white-14: rgba(255,255,255, 0.14);
   --white-16: rgba(255,255,255, 0.16);
-  --white-18: rgba(255,255,255, 0.18);
   --white-34: rgba(255,255,255, 0.34);
   --white-8: rgba(255,255,255, 0.08);
 }
 
-/* The kit supplies the deterministic hue on the artwork itself. */
+/* The kit supplies the deterministic hue on the artwork itself; `--art-colour: 0` draws it gray. */
 [data-blast-ui] [data-face] {
-  --coin-art-gradient: radial-gradient(120% 120% at 28% 18%, var(--white-34), var(--white-0) 52%), linear-gradient(150deg, hsl(var(--face) 72% 56%), hsl(calc(var(--face) + 48) 64% 26%));
+  --coin-art-gradient: radial-gradient(120% 120% at 28% 18%, var(--white-34), var(--white-0) 52%), linear-gradient(150deg, hsl(var(--face) calc(72% * var(--art-colour, 1)) 56%), hsl(calc(var(--face) + 48) calc(64% * var(--art-colour, 1)) 26%));
 }
 
 [data-blast-ui] .k-btn.txt[aria-pressed="true"] {
@@ -1204,6 +1167,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --toolbar-selected: var(--c-selection);
   --toolbar-action: var(--c-selection);
   --toolbar-hover: var(--c-seg-edge);
+  --home-control: var(--c-seg-track);
+  --home-control-on: var(--c-selection);
   --ink: var(--on-art);
   --ink-2: var(--on-art);
   --muted: var(--on-art-muted);
@@ -1772,6 +1737,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 /* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
 [data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
   --down: #ffa3b1;
+}
+
+/* The editor palettes sit on a lighter ground, so the mouse's light is softer there and small red and green text stays at 4.5:1. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="night-owl"], [data-applied-palette="cobalt2"], [data-applied-palette="tokyo-night"], [data-applied-palette="one-dark"], [data-applied-palette="monokai"], [data-applied-palette="solarized-dark"], [data-applied-palette="ember"]) {
+  --mouse-light: color-mix(in srgb, var(--pink) 8%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 4%, transparent);
 }
 
 /* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.

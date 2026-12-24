@@ -22,6 +22,14 @@ function testImageRoute(dependencies: Parameters<typeof createPresaleShareImageR
 const sale = fixtureDetail("mrdn").presale;
 const absent = async () => ({ logo: null, transient: false });
 
+/** The link a post on X would carry. */
+function xLink(record: typeof sale, link = presalePreviewUrl(record)): URL {
+  const intent = new URL(presaleXIntent(record, link));
+  assert.equal(intent.origin + intent.pathname, "https://x.com/intent/post");
+  assert.equal(intent.searchParams.has("text"), false);
+  return new URL(intent.searchParams.get("url")!);
+}
+
 test("the shared URL is the canonical sale page; its metadata overrides the generic site preview", () => {
   for (const metadata of [null, { ...EMPTY_SALE_METADATA, tagline: "Onchain FX on Sui" }]) {
     const record = { ...sale, metadata };
@@ -54,12 +62,13 @@ test("new funding figures and artwork produce fresh share and image URLs while k
   assert.equal(presalePreviewUrl({ ...sale }), presalePreviewUrl(sale), "unchanged data has a stable revision");
   for (const record of changes) {
     const after = presaleShareMetadata(record);
-    assert.notEqual(presaleXIntent(record), presaleXIntent(sale));
+    assert.notEqual(xLink(record).href, xLink(sale).href);
     assert.notDeepEqual(after.twitter, before.twitter);
     assert.deepEqual(after.alternates, before.alternates);
-    const shared = new URL(new URL(presaleXIntent(record)).searchParams.get("url")!);
+    const shared = xLink(record);
     assert.equal(shared.pathname, `/presale/${sale.presale_id}`);
     assert.match(shared.searchParams.get("share")!, /^3-[a-f0-9]{16}$/);
+    assert.equal(xLink(record, `${SITE_ORIGIN}/coin/mrdn`).href, `${SITE_ORIGIN}/coin/mrdn${shared.search}`, "X reads a bought name's preview again too");
   }
 });
 
@@ -107,7 +116,8 @@ test("share cards show raised and target amounts in the sale's currency with exa
   assert.ok(native.includes(">125.5 SUI / 250 SUI</text>"));
   assert.ok(native.includes(">50.20%</text>"));
   for (const [raised, target, percentage, width] of [
-    ["0", "1000", "0.00%", "0"],
+    ["0", "1000", "0%", "0"],
+    ["500", "1000", "50%", "325"],
     ["1001", "1000", "100.10%", "650"],
     ["1000001", "1000000", ">100%", "650"],
     ["0", "0", "—", "0"],

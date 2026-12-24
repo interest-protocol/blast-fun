@@ -3,7 +3,7 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
-import { exactNumber, exactText } from "@blast/core/lib/exact-amount.ts";
+import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -13,16 +13,19 @@ import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { amountWithReceived, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
+import { spendableAtoms } from "../../coins/pay-route.ts";
 import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
+import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
@@ -65,34 +68,34 @@ export function portfolioPriceCoins(portfolio: HeldCoins | null, key: (type: str
   return [...new Set(types)].slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).sort();
 }
 
-/** A held coin's worth at a live price; null without decimals or a price. */
+/** What a held coin is worth at a live price; null without decimals or a price. */
 function liveValue(coin: PortfolioCoin, price: number | null | undefined): number | null {
   if (!needsQuote(coin) || price == null || typeof coin.decimals !== "number") return null;
   return atomsNumber(coin.balance, coin.decimals) * price;
 }
 
 /**
- * A held coin at its live price: value, and (when the cost is known in full) the gain against it.
+ * A held coin at its live price: value, and (when the cost is known in full) the gain of the bought part against it.
  * Without a live price the coin keeps the read's figures.
  */
 export function liveCoin(coin: PortfolioCoin, price: number | null | undefined): PortfolioCoin {
   if (!needsQuote(coin)) return coin;
   if (price === null) return { ...coin, value_usd: null, value_usd_exact: null, pnl_usd: null, pnl_multiple: null };
-  const value = liveValue(coin, price);
-  if (value === null) return coin;
-  // Converting both factors to doubles and multiplying can move an unchanged mark a few ulps.
+  const held = exactAtoms(coin.balance, coin.decimals);
+  const quoted = price === undefined ? null : exactNumber(price);
+  if (!held || !quoted) return coin;
+  // Exact, with the digits the price prints as: three coins at $0.10 are $0.30, never a hair more.
+  const value = multiplyExact(held, quoted);
+  // The snapshot's price can have more digits than a double keeps, which is no move.
   const snapshot = coin.value_usd_exact == null ? null : Number(coin.value_usd_exact);
-  if (snapshot !== null && Math.abs(value - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
-  const dollars = value.toFixed(2);
-  const exact = exactNumber(value);
+  if (snapshot !== null && Math.abs(Number(exactText(value)) - snapshot) <= 4 * Number.EPSILON * snapshot) return coin;
   const cost = knownCost(coin);
   return {
     ...coin,
-    value_usd: dollars,
-    // The digits the number prints as: its binary expansion can fall just short of a milestone and lose a tenth.
-    value_usd_exact: exact && exactText(exact),
+    value_usd: fixedExact(value, 2),
+    value_usd_exact: exactText(value),
     // Keep the API cent field for legacy consumers. The gain display uses both exact figures when available.
-    pnl_usd: cost === null ? null : (value - cost).toFixed(2),
+    pnl_usd: cost === null ? null : (Number(exactText(boughtValue(coin, value))) - cost).toFixed(2),
     pnl_multiple: null,
   };
 }
@@ -197,10 +200,19 @@ export function moveOf(before: number | null, now: number | null): "up" | "down"
   return now > before ? "up" : "down";
 }
 
-/** The share of a balance a preset sells, in atoms: 100 % is the whole balance, exactly. */
-export function sellAtoms(balance: string, pct: PortfolioSellPct): bigint {
-  const atoms = BigInt(balance);
+/** The share of a balance a preset sells, in atoms: 100 % is the whole balance, exactly. SUI keeps the network fee. */
+export function sellAtoms(balance: string, pct: PortfolioSellPct, coinType: string): bigint {
+  const atoms = spendableAtoms({ coinType, atoms: BigInt(balance) });
   return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
+}
+
+/**
+ * The moment the wallet stood as its last finished read lists it. That read counts while the next one runs, as for Sell
+ * itself. Undefined before the first one, once a read failed and once one came back
+ * without the coins: then nobody can say that a coin is not held.
+ */
+export function walletReadAt(finished: SocialPortfolio | null, latest: SocialPortfolio | undefined, failed: boolean): number | undefined {
+  return finished?.coins && latest?.coins && !failed ? finished.wallet_sync?.as_of_ms ?? 0 : undefined;
 }
 
 /** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
@@ -220,14 +232,11 @@ export function spend(spent: Spent | undefined, from: string, atoms: bigint): Sp
   return spent?.from === from ? { from, atoms: spent.atoms + atoms } : { from, atoms };
 }
 
-/**
- * A quick sale uses the coin's live curve or a swap and pays out in the selected currency.
- * A presale can still require the trade sheet.
- */
+/** A quick sale uses the coin's live curve or a swap and pays out in the selected currency; `none` says why it has neither. */
 export type SellPlan =
   | Readonly<{ route: "curve"; launchId: string }>
   | Readonly<{ route: "swap" }>
-  | Readonly<{ route: "sheet" }>;
+  | Readonly<{ route: "none"; why: string }>;
 
 /** Prefer the live board. Trending and Theses can also list coins outside it. */
 export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null, source?: AppHomeCoin): AppHomeCoin | null {
@@ -243,12 +252,28 @@ export function boardCoin(board: Board | null | undefined, coinType: string, key
   return source && key(source.coin_type) === wanted ? source : null;
 }
 
-/** A board row's sell plan: its live curve, its swap, else the trade sheet. */
-export function boardPlan(row: AppHomeCoin, nowMs: number): SellPlan {
+/** Why a coin has nowhere to trade now. */
+function noMarket({ symbol, lifecycle, presale_id, curve }: AppHomeCoin | HomeCoin): string {
+  if (lifecycle === "cancelled") return `The ${symbol} presale was cancelled.`;
+  if (lifecycle === "migrated" || curve?.lifecycle === "migration_ready") return `${symbol} is moving to its pool. Try again soon.`;
+  if (presale_id !== null) return `${symbol} is still a presale, with no pool yet.`;
+  return `${symbol} is not trading yet.`;
+}
+
+/** A coin's sell plan from its board row or its page's read: its live curve, its swap, else why there is neither. */
+export function boardPlan(row: AppHomeCoin | HomeCoin, nowMs: number): SellPlan {
   const route = homeBuyRoute(row as unknown as HomeCoin, nowMs);
   if (route === "swap") return { route: "swap" };
   if (route === "curve" && row.launch_id !== null) return { route: "curve", launchId: row.launch_id };
-  return { route: "sheet" };
+  return { route: "none", why: noMarket(row) };
+}
+
+/** The plans read so far with this one. A coin with no market is not kept: the next press asks again, and it may have one by then. */
+export function keptPlans(plans: ReadonlyMap<string, SellPlan>, coinType: string, plan: SellPlan): ReadonlyMap<string, SellPlan> {
+  const next = new Map(plans);
+  if (plan.route === "none") next.delete(coinType);
+  else next.set(coinType, plan);
+  return next;
 }
 
 /** A held coin as the trade paths name it; null without its decimals. */
@@ -258,14 +283,12 @@ export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTrade
   return plan?.route === "curve" ? { ...base, launch_id: plan.launchId } : base;
 }
 
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
-
 /** The holding uses the same amount, currency and balance as every other Home quick buy. */
 export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const tradeCoin = heldTradeCoin(coin, plan);
-  if (!tradeCoin || plan.route === "sheet") return null;
+  if (!tradeCoin || plan.route === "none") return null;
   const { action, spend: { pay, amount } } = quickBuyAction(plan.route, tradeCoin, quick);
-  return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
+  return { route: plan.route, action, pay, amount, pill: { amount, coin: quickPayCoin(pay).symbol, ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
 }
 
 /** Each figure's last flashed value and its flash: the update count and which way it went. */
@@ -304,7 +327,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
   const committed = breakdown?.committed ?? 0;
   const claimable = breakdown?.claimable ?? 0;
   if (committed <= 0 && claimable <= 0) return undefined;
-  if (hidden) return state.summary.total_usd === null ? undefined : "Total includes presale funds not listed as coins.";
+  if (hidden) return state.summary.total_usd === null ? `Presales · ${HIDDEN_AMOUNT}` : "Total includes presale funds not listed as coins.";
   const parts = [
     ...(committed > 0 ? [`${cents(committed)} committed`] : []),
     ...(claimable > 0 ? [`${cents(claimable)} claimable`] : []),
@@ -320,16 +343,18 @@ function heldUsd(coin: PortfolioCoin): number | null {
 
 /** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */
 function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
-  const units = typeof coin.decimals === "number" ? atomsNumber(coin.balance, coin.decimals) : null;
+  const units = (atoms: bigint | string) => typeof coin.decimals === "number" ? coinUnits(atomsNumber(atoms.toString(), coin.decimals)) : "";
   const usd = heldUsd(coin);
   const gain = hidden ? null : coinGain(coin);
+  const received = notableReceived(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
     icon: coin.icon_url ?? null,
-    amount: hidden ? HIDDEN_AMOUNT : units === null ? "" : coinUnits(units),
+    amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
+    ...(!hidden && neverBought(coin) ? { note: RECEIVED } : {}),
   };
 }
 
@@ -339,10 +364,11 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   if (!wallet) return [];
   const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
+    const { symbol } = quickPayCoin(pay);
     return {
-      key: PAY_COIN[pay],
-      symbol: PAY_COIN[pay],
-      pay: PAY_COIN[pay],
+      key: symbol,
+      symbol,
+      pay: symbol,
       amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
       usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };

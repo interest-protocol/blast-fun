@@ -412,7 +412,7 @@ test("a declined signature keeps its line and lets the same amount be pressed ag
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.match(container.querySelector('p[role="status"]')!.textContent!, /You didn’t confirm it/);
+    assert.match(container.querySelector('section [role="status"]')!.textContent!, /You didn’t confirm it/);
     assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
     assert.equal(isOff(button), false, "nothing was sent, so the button stays on");
     await pressTrade(button, client);
@@ -632,6 +632,25 @@ test("a balance that did not load stands on the button, and the press reads only
   assert.deepEqual([trade.mock.callCount(), requestQuote.mock.callCount()], [0, 0]);
 });
 
+test("an amount over the balance is said once, on the button: the price server's refusal of it stays away", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const [inCoin, outCoin] = [FIXTURE_COINS[1]!, FIXTURE_COINS[0]!];
+  const requestQuote = t.mock.fn(async () => ({ status: "refused" as const, code: "invalid_request", httpStatus: 400, retryAfterSeconds: null }));
+  const show = async (typed: string) => {
+    await act(async () => root.render(withQueryClient(client,
+      <SwapForm active inCoin={inCoin} outCoin={outCoin} field={typedAmount(typed, inCoin.decimals)}
+        onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}} walletFee="sponsored" hidden={false}
+        trading={{ signedIn: true, onSignIn() {}, listCoins: async () => [], requestQuote, trade: async () => ({ status: "traded" }) }} />,
+    )));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+  };
+  await show("999999999999");
+  assert.equal(container.querySelector("[data-trade]")!.textContent, `Not enough ${inCoin.symbol}`);
+  assert.equal(container.querySelector('[role="alert"]')?.textContent ?? "", "");
+  await show("1");
+  await waitFor(() => /invalid_request/.test(container.querySelector('[role="alert"]')?.textContent ?? ""), "the same refusal of an amount the wallet has");
+});
+
 test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
   const { container, root, client } = keyboardPage(t);
   const switchAccount = t.mock.fn(async () => true);
@@ -718,7 +737,7 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
     } else {
       assert.equal(isOff(button), true);
       assert.equal(button.textContent, "Swapping…");
-      assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
+      assert.equal(container.querySelector('section [role="status"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
       assert.doesNotMatch(container.textContent!, /Successful/);
     }
     await act(async () => button.click());
@@ -826,7 +845,7 @@ for (const side of ["buy", "sell"] as const) {
     const elements = dom.window.HTMLElement.prototype;
     let formTop = 0;
     t.mock.method(elements, "getBoundingClientRect", function (this: HTMLElement) {
-      return new dom.window.DOMRect(0, formTop + (this.matches("[data-trade-notice]") ? 420 : 400), 300, 40);
+      return new dom.window.DOMRect(0, formTop + (this.matches("dd[data-tone]") ? 420 : 400), 300, 40);
     });
     const cleared: (string | null)[] = [];
     t.mock.method(elements, "scrollIntoView", function (this: HTMLElement) { cleared.push(this.textContent); });
@@ -855,40 +874,37 @@ for (const side of ["buy", "sell"] as const) {
     try {
       await render("");
       const action = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-      const rows = container.querySelector('[aria-label="Trade costs"]')!;
+      const rows = container.querySelector('[aria-label="Costs and terms"]')!;
       const minimum = rows.querySelector("dd")!;
-      const empty = minimum.textContent;
       const details = container.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!;
       await act(async () => details.click());
       for (const amount of ["1", "12"]) {
         await render(amount);
         assert.equal(action.getAttribute("aria-busy"), "true");
         assert.equal(isOff(action), true);
-        assert.equal(minimum.textContent, empty);
+        assert.ok(minimum.querySelector("[aria-hidden]"), "a placeholder, never the last number");
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
         assert.equal(container.querySelector("[data-trade]"), action);
         assert.equal(action.hasAttribute("aria-busy"), false);
         assert.ok(minimum.textContent?.includes(outCoin.symbol));
-        assert.equal(rows.querySelectorAll("dt").length, 3);
+        assert.equal(rows.querySelectorAll("dt").length, amount === "12" ? 4 : 3, "an impact that costs the trader is read before the press");
         if (amount === "1") assert.deepEqual(cleared, [], "nothing to read, so the page stays put");
         if (amount === "12") {
           assert.equal(cleared.length, 1, "the warning scrolls clear of the pinned action once");
-          assert.match(cleared[0]!, /High price impact/);
-          const content = container.textContent!;
-          assert.match(content, /High price impact/);
-          assert.ok(content.indexOf("High price impact") < content.lastIndexOf(action.textContent!));
+          assert.equal(cleared[0], "12.5%");
+          assert.match(rows.textContent!, /Price impact12\.5%/);
           assert.equal(details.getAttribute("aria-expanded"), "true");
         }
         assert.match(rows.textContent!, /Blast fee0.5%Network feePaid by Blast/);
         assert.doesNotMatch(container.textContent!, /for at least/);
-        assert.match(container.textContent!, /Exchange rate.*Price impact.*Max slippage.*Route/);
+        assert.match(container.textContent!, amount === "12" ? /Price impact.*Exchange rate.*Max slippage.*Route/ : /Exchange rate.*Price impact.*Max slippage.*Route/);
       }
       formTop = dom.window.innerHeight;
       for (const amount of ["1", "12"]) {
         await render(amount);
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
       }
-      assert.match(container.textContent!, /High price impact/);
+      assert.match(container.textContent!, /Price impact12\.5%/);
       assert.equal(cleared.length, 1, "a warning never pulls back a trader who scrolled away");
     } finally {
       await act(async () => root.unmount());

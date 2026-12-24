@@ -21,9 +21,8 @@ import {
   saveSaleDetails,
   uploadSaleCover,
 } from "./sale-details";
-import { CoverButton, EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
+import { EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
 import { SaleView } from "./SaleView";
-import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 /** R3-28: the sale page's cover, tagline and links, and the creator's Edit details sheet. */
@@ -48,57 +47,41 @@ function sale(metadata: SocialSaleMetadata | null, phase?: "cancelled") {
 const render = (metadata: SocialSaleMetadata | null, phase?: "cancelled") =>
   renderToStaticMarkup(<SaleView detail={sale(metadata, phase)} nowMs={FIXTURE_NOW} viewerEntry={null} />);
 
-test("R3-28-AC-1: a cover renders across the head, on the server, with its stored size; the tagline is the About card's", () => {
+test("R3-28-AC-1: the About card shows the whole cover, on the server, with its stored size, and the tagline; the head has no cover", () => {
   const html = render(FULL);
-  const cover = html.match(/<div class="[^"]*sale-cover[^"]*"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-  assert.match(cover, /<img alt="" decoding="async" fetchPriority="high" height="512" loading="eager" referrerPolicy="no-referrer" src="https:\/\/blob\.example\/sale-covers\/m\.webp" width="1536"\/>/);
-  assert.match(text(html), /About Onchain FX for stablecoins on Sui/);
-  assert.match(html, /<p class="[^"]*sale-tag[^"]*">Onchain FX for stablecoins on Sui<\/p>/);
-  const plain = render(null);
-  assert.ok(!/<img alt="" decoding="async" fetchPriority|sale-tag/.test(plain), "no cover image and no About card without details");
-  assert.match(plain, /class="[^"]*sale-cover-art[^"]*" data-cover-palette="[1-4]"/, "the sale's palette holds the cover's place");
+  const document = new JSDOM(html).window.document;
+  const cover = document.querySelector(".sale-about .sale-about-cover img")!;
+  assert.deepEqual([cover.getAttribute("src"), cover.getAttribute("width"), cover.getAttribute("height")], [FULL.cover!.url, "1536", "512"]);
+  assert.equal(document.querySelectorAll(`img[src="${FULL.cover!.url}"]`).length, 1, "the head draws no cover band");
+  assert.equal(document.querySelector(".sale-about p.sale-tag")?.textContent, "Onchain FX for stablecoins on Sui");
+  assert.equal(new JSDOM(render(null)).window.document.querySelector(".sale-about"), null, "no About card without details");
   // The tagline is plain text, never linked or parsed as markup.
   assert.ok(render({ ...EMPTY_SALE_METADATA, tagline: "<b>bold</b> claims" }).includes("&lt;b&gt;bold&lt;/b&gt; claims"));
 });
 
-test("the sale header shows a matching name and ticker once, with its stage, creator, watchlist and links menu", () => {
+test("a raising presale wears the coin header: one matching name, its stage, Dev, Share and one follow icon", () => {
   const detail = sale({ ...EMPTY_SALE_METADATA, tagline: "sat" });
-  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on: true, toggle: () => undefined }} />);
+  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "$sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   const document = new JSDOM(html).window.document;
   const header = document.querySelector(".sale-head")!;
   assert.equal(document.querySelectorAll("h1").length, 1);
-  assert.equal(header.querySelector("h1")?.textContent?.trim(), "$SAT");
+  assert.equal(header.querySelector("[data-coin-identity] h1")?.textContent?.trim(), "$SAT");
   assert.equal(header.querySelector(".sale-status")?.textContent, "Live");
   assert.equal(document.querySelector(".sale-about p")?.textContent, "sat");
   assert.ok(header.compareDocumentPosition(document.querySelector(".sale-raise")!) & 4, "the head comes before the main card");
-  assert.ok(header.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
-  assert.equal(document.querySelectorAll("[data-blast-star]").length, 1);
-  assert.equal(header.querySelector('.sale-actions button[aria-label="Unfollow coin"]')?.getAttribute("aria-pressed"), "true");
-  assert.ok(header.querySelector(".sale-actions [data-feel-follow]"));
-  assert.ok(header.querySelector('.sale-creator a[href="/@lucaromano"]'));
+  assert.ok(header.querySelector('button[aria-label="Share"][aria-haspopup="menu"]'));
+  assert.equal(header.querySelectorAll('button[aria-label="Follow $SAT"]').length, 1);
+  assert.equal(document.querySelectorAll("[data-follow-button]").length, 0, "the icon is the only follow control");
+  assert.ok(header.querySelector('a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });
 
-test("a test presale keeps its separate presale follow and only offers to remove an existing coin save", () => {
+test("a presale raising test money has no follow icon, as on a coin page", () => {
   const base = fixtureDetail("mrdn");
   const detail = { ...base, presale: { ...base.presale, quote_type: CREATE_TEST_SUI_QUOTE_TYPE } };
-  const page = (on: boolean) => JSDOM.fragment(renderToStaticMarkup(<SaleView
-    detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, toggle: () => undefined }} />));
-  assert.equal(page(false).querySelector("[data-blast-star]"), null);
-  const saved = page(true);
-  assert.equal(saved.querySelector("[data-blast-star]")?.getAttribute("aria-label"), "Unfollow coin");
-  assert.ok(saved.querySelector(".sale-actions [data-feel-follow]"));
-});
-
-test("the watchlist star announces the pending operation and blocks another press", () => {
-  const detail = fixtureDetail("mrdn");
-  for (const [on, label] of [[true, "Following coin"], [false, "Unfollowing coin"]] as const) {
-    const html = renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, pending: true, toggle: () => undefined }} />);
-    const document = new JSDOM(html).window.document;
-    const button = document.querySelector<HTMLButtonElement>(`.sale-actions button[aria-label="${label}"]`);
-    assert.equal(button?.getAttribute("aria-busy"), "true");
-    assert.equal(button?.getAttribute("aria-disabled"), "true");
-  }
+  const page = JSDOM.fragment(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
+  assert.equal(page.querySelector('.sale-head button[aria-label^="Follow"]'), null);
+  assert.ok(page.querySelector('.sale-head button[aria-label="Share"]'));
 });
 
 test("the presale header copies each full address when its shortened byline is pressed", async (t) => {
@@ -113,15 +96,12 @@ test("the presale header copies each full address when its shortened byline is p
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<SaleView detail={{ ...detail, presale: { ...detail.presale, sale_token: tag } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  const address = container.querySelector(".sale-head .sale-meta [data-coin-type-tag]");
-  const coinButton = address?.querySelector('button[aria-label="Address 0xa4b2…33fc::meridian::MRDN. Copy full coin address"]');
-  const creatorButton = address?.previousElementSibling?.querySelector('button[aria-label="Created by Luca Romano. Copy creator wallet address"]');
-  assert.ok(coinButton?.querySelector("span code"));
-  assert.ok(creatorButton);
-  assert.equal(coinButton?.textContent, "Address 0xa4b2…33fc::meridian::MRDN");
-  assert.equal(creatorButton.textContent, "Created by Luca Romano");
-  await act(async () => coinButton.querySelector<HTMLElement>("code")!.click());
-  await act(async () => creatorButton.querySelector<HTMLElement>(":scope > span:last-child")!.click());
+  const head = container.querySelector(".sale-head")!;
+  const coinButton = head.querySelector<HTMLElement>('button[aria-label$="Copy full coin address"]')!;
+  const creatorButton = head.querySelector<HTMLElement>('button[aria-label="Dev Luca Romano. Copy dev wallet address"]')!;
+  assert.ok(coinButton && creatorButton);
+  await act(async () => coinButton.click());
+  await act(async () => creatorButton.click());
   assert.deepEqual(copies, [tag, detail.creator.wallet]);
   assert.ok(coinButton.hasAttribute("data-copied") && creatorButton.hasAttribute("data-copied"));
 });
@@ -132,11 +112,11 @@ test("the head preserves every sale phase, missing descriptions, long content an
     const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase, symbol: "$MRDN" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
     const header = new JSDOM(html).window.document.querySelector(".sale-head")!;
     assert.equal(header.querySelector(".sale-status")?.textContent, label);
-    assert.equal(header.querySelector(".sale-ticker")?.textContent, "$MRDN");
+    assert.equal(header.querySelector("h1 small .ticker")?.textContent, "$MRDN");
     assert.doesNotMatch(header.textContent!, /Oversubscription|Oversubscribed/);
-    assert.ok(header.querySelector('.sale-cover > [data-artwork-size="84"]'), "the coin mark sits over the cover");
-    assert.ok(header.querySelector(".sale-creator"), "creator attribution remains in the identity");
-    assert.equal(header.querySelector("[data-feel-follow]") !== null, phase !== "pending");
+    assert.ok(header.querySelector("[data-coin-identity] [data-coin-mark]"), "the coin mark leads the name");
+    assert.match(header.textContent!, /Dev/, "creator attribution remains in the identity");
+    assert.equal(header.querySelectorAll('button[aria-label="Follow $MRDN"]').length, 1, "a sale can be followed before it opens");
     assert.doesNotMatch(header.textContent!, /LP locked/, "a sale that has not launched has no pool to lock");
   }
   // Graduated launches share the coin identity and keep presale trust details below activity.
@@ -176,7 +156,9 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
     ["https://audits.example/meridian.pdf", "nofollow noopener"],
   ]);
   assert.deepEqual(links.map((link) => link.textContent), ["Website", "X", "Telegram", "Docs", "Audit report"]);
-  assert.ok(document.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
+  const icons = [...document.querySelectorAll('.sale-head a[target="_blank"]')];
+  assert.deepEqual(icons.map((link) => [link.getAttribute("href"), link.getAttribute("rel")]), anchors.map(([href]) => [href, "nofollow noopener noreferrer"]), "the head's icons are the same links, and pass no search credit either");
+  assert.ok(document.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
   // An audit link is never an Audited pill: only R3-23's operator-set flag is (OA-25 Q8).
   const unaudited = sale(FULL);
   const plain = renderToStaticMarkup(<SaleView detail={{ ...unaudited, presale: { ...unaudited.presale, audited: false } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
@@ -185,10 +167,9 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
   // The links menu is available even when the About card has no content.
   const none = new JSDOM(render(null)).window.document;
   assert.equal(none.querySelector(".sale-about"), null);
-  assert.ok(none.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
-  // Elsewhere SaleLinks keeps the share action beside exactly the stored links.
-  const some = renderToStaticMarkup(<SaleLinks metadata={{ ...EMPTY_SALE_METADATA, telegram: "meridianfx" }} sale={sale(null).presale} />);
-  assert.deepEqual([...some.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]), [presaleXIntent(sale(null).presale), "https://t.me/meridianfx"]);
+  assert.ok(none.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
+  const some = renderToStaticMarkup(<SaleLinks metadata={{ ...EMPTY_SALE_METADATA, telegram: "meridianfx" }} />);
+  assert.deepEqual([...some.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]), ["https://t.me/meridianfx"]);
 });
 
 test("R3-28-AC-3 / AC-6: a visitor's and a cancelled sale's page offer no editing: no Edit details, no cover button", () => {
@@ -211,14 +192,6 @@ const details = (metadata: SocialSaleMetadata | null): SaleDetailsState => ({
   editable: true,
   api: { getAccessToken: async () => null },
   adopt: () => undefined,
-});
-
-test("R3-28-AC-4: the cover control is a button named Change cover, reachable by keyboard", () => {
-  const html = renderToStaticMarkup(<CoverButton details={details(FULL)} sale={sale(FULL).presale} />);
-  assert.match(html, /<button aria-label="Change cover" [^>]*type="button"[^>]*><svg aria-hidden="true"/);
-  assert.match(html, /<button aria-label="Change cover" [^>]*class="k-ib[^"]* raised"/);
-  assert.ok(!/tabindex="-1"[^>]*aria-label="Change cover"/.test(html));
-  assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp"[^>]*tabindex="-1" type="file"\/>/);
 });
 
 test("R3-28: the sheet retains its name, cover row, six fields and Save; no term anywhere", () => {

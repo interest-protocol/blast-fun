@@ -96,6 +96,13 @@ test("adding shortcuts preserves earlier bindings, including O and B", () => {
   assert.deepEqual(keysFrom(updated), updated);
 });
 
+test("keys saved before Buy mode keep every key they had, and it takes T only when T is free", () => {
+  const before = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "buyMode"));
+  assert.deepEqual(keysFrom({ actions: before, tabs: DEFAULT_HOTKEYS.tabs }), DEFAULT_HOTKEYS);
+  const mine = keysFrom({ actions: { ...before, launch: "T" }, tabs: DEFAULT_HOTKEYS.tabs });
+  assert.deepEqual(mine.actions, { ...before, launch: "T", buyMode: "F" });
+});
+
 test("keys saved while Following held one deal the three tabs Q W E again", () => {
   const actions = { ...legacyActions, launch: "K", following: "E" };
   const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R" } });
@@ -269,7 +276,7 @@ test("an unpriced asset keeps the priced subtotal and the reported 24-hour move"
     total: "$226.77", hasUnpricedAssets: true, today: { amount: "1%", dir: "down" }, todayUsd: "$2.29", empty: false,
   });
   assert.deepEqual(balanceFigures({ status: "ready", summary }, true), {
-    total: "••••", today: null, todayUsd: null, empty: false,
+    total: "••••", hasUnpricedAssets: true, today: { amount: "••••", dir: "flat" }, todayUsd: null, empty: false,
   });
   const zero = { ...summary, known_value_usd: 0, today: null };
   assert.deepEqual(balanceFigures({ status: "ready", summary: zero }, false), {
@@ -312,7 +319,7 @@ test("a holding shows how much of it you hold, and a sub-cent value is never $0.
 });
 
 test("the wallet's cash is a row of its own: an amount, no gain, no coin page and nothing to tap", () => {
-  const sui = cashCoinOf("SUI", { units: 140.1, usd: 507.16 }, false);
+  const sui = cashCoinOf("sui", { units: 140.1, usd: 507.16 }, false);
   assert.equal(sui.key, SUI_COIN_TYPE);
   assert.equal(sui.name, "Sui");
   assert.equal(sui.value, "$507.16");
@@ -322,10 +329,10 @@ test("the wallet's cash is a row of its own: an amount, no gain, no coin page an
   assert.equal(sui.gain, null);
   assert.equal(sui.gainMissing?.note, "Cash in your wallet, so there is no gain to measure.");
   // Dust reads as the amount it is, as it does in Withdraw; a sub-cent value is never $0.00.
-  const usdc = cashCoinOf("USDC", { units: 0.0004, usd: 0.0004 }, false);
+  const usdc = cashCoinOf("usdc", { units: 0.0004, usd: 0.0004 }, false);
   assert.equal(usdc.amount, "0.0004 USDC");
   assert.equal(usdc.value, "<$0.01");
-  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");
+  assert.equal(cashCoinOf("usdc", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");
 });
 
 test("the header's buy pill reads the phone ticker's buy", () => {

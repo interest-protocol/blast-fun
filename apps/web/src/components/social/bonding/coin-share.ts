@@ -1,11 +1,10 @@
 import { exactAtoms, exactDecimal, exactText, multiplyExact, numShortExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
-import { coinPagePath, shortCoinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { coinIdentity, pageLifecycle, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
-import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { launchLink } from "#web/lib/coin-link.ts";
 import { shortNote, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 /** What the coin page already holds that the card restates. */
@@ -25,9 +24,15 @@ export type CoinShareInput = Readonly<{
   economics: MarketEconomics | null | undefined;
   /** The latest price the page shows, in quote atoms per token atom; null when it shows none. */
   price: string | null | undefined;
+  /** The headline still waits for that price. */
+  capPending?: boolean;
+  /** The checkpoint of the viewer's own latest trade. */
+  ownTrade?: number | null;
   /** USD per whole quote coin, when the quote has a rate. */
   rate: string | null | undefined;
   description: string | null | undefined;
+  /** The name its link goes by (`useBoughtName`). */
+  boughtName: string | null;
 }>;
 
 /** The share of each curve sell that is burned, while the coin still trades on its curve. */
@@ -66,12 +71,14 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     quote: quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null,
     stage: stage(input.lifecycle, input.opening !== null || input.terminal !== null),
     cap: capText(now, rate, quoteSymbol),
+    capPending: input.capPending,
+    ownTrade: input.ownTrade,
     start: capText(atoms(input.opening), rate, quoteSymbol),
     end: capText(atoms(input.terminal), rate, quoteSymbol),
     progress: input.progress,
     sellBurnBps: curveSellBurnBps(page, input.lifecycle),
     note: shortNote(input.description),
-    url: new URL(shortCoinPagePath(page.launchId) ?? coinPagePath(coinType), SITE_ORIGIN).href,
+    url: launchLink(input.boughtName, page.launchId, coinType),
   };
 }
 
@@ -94,6 +101,6 @@ export function coinShareFromPage(
     page, coinType: identity.coinType, ...coin, quoteSymbol: identity.quoteSymbol, quoteDecimals, lifecycle,
     progress: curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)),
     opening: curve?.economics?.openingValuation ?? null, terminal: curve?.economics?.curveTerminalValuation ?? null,
-    economics, price: economics?.price, rate, description: null,
+    economics, price: economics?.price, rate, description: null, boughtName: null,
   });
 }

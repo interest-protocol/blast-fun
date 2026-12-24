@@ -2,6 +2,7 @@
 
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { boughtAtoms, boughtUsd } from "#web/lib/bought-part.ts";
 import { tradeResults, type TradeResult } from "./trade-result.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import { PnlCardButton } from "./PnlCardButton.tsx";
@@ -12,17 +13,18 @@ import { PnlCardButton } from "./PnlCardButton.tsx";
  */
 function cardPositions(pnl: SocialPnl, coins: readonly PortfolioCoin[]) {
   if (pnl.wallet_sync.status !== "ready") return [];
-  const balances = new Map(coins.map((coin) => [coin.coin_type, coin.balance]));
+  const balances = new Map(coins.map((coin) => [coin.coin_type, boughtAtoms(coin).toString()]));
   return pnl.assets.filter((asset) =>
     asset.tracked_balance === (balances.get(asset.coin_type) ?? "0")).flatMap(tradeResults);
 }
 
 function currentPrice(asset: SocialPnl["assets"][number], coins: readonly PortfolioCoin[]) {
   const coin = coins.find(item => item.coin_type === asset.coin_type);
-  if (!coin?.value_usd_exact || coin.balance === "0" || coin.balance !== asset.tracked_balance) return;
-  if (!coin.basis_complete || coin.basis_usd !== asset.basis_usd || !coin.value_usd || !asset.basis_usd || !asset.unrealized_usd) return;
+  if (!coin?.value_usd_exact || coin.balance === "0" || boughtAtoms(coin).toString() !== asset.tracked_balance) return;
+  if (!coin.basis_complete || coin.basis_usd !== asset.basis_usd || !asset.basis_usd || !asset.unrealized_usd) return;
+  const value = boughtUsd(coin);
   const cents = (usd: string) => BigInt(usd.replace(".", ""));
-  if (cents(coin.value_usd) !== cents(asset.basis_usd) + cents(asset.unrealized_usd)) return;
+  if (!value || cents(value) !== cents(asset.basis_usd) + cents(asset.unrealized_usd)) return;
   return Number(coin.value_usd_exact) / Number(coin.balance);
 }
 

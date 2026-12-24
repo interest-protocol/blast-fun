@@ -3,17 +3,9 @@
     "style": 1,
     "why": "The popup is portaled and created in the browser, so React sets --menu-ox through the CSSOM (checked on dev.blast.fun under the real CSP). Base-ui's --transform-origin takes precedence anyway."
   },
-  "apps/web/src/components/blast-ui/kit/KitToast.tsx": {
-    "style": 1,
-    "why": "sonner renders its dock only once a toast exists, on the client; the CSS defaults equal the props' defaults."
-  },
   "apps/web/src/components/charts/PoolCandleChart.tsx": {
     "dyn": 4,
     "why": "Chart overlay labels placed from measured chart geometry, which only exists after mount."
-  },
-  "apps/web/src/components/charts/SparklinePlot.tsx": {
-    "dyn": 1,
-    "why": "Rendered inside ClientOnly (Sparkline.tsx), never in server HTML."
   },
   "apps/web/src/components/charts/WalletChartMarkers.tsx": {
     "dyn": 1,

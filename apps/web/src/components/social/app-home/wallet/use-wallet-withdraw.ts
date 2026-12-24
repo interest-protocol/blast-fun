@@ -3,8 +3,11 @@
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -18,6 +21,12 @@ export type WithdrawSendResult =
   /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. */
   | Readonly<{ status: "failed"; message: string; cancelled?: true }>
   | Readonly<{ status: "pending"; message: string }>;
+
+/** `send` broke off without an answer, so the coins may have left. */
+const UNKNOWN: WithdrawSendResult = {
+  status: "pending",
+  message: diagnosticMessage("We can’t tell if this was sent. Check your wallet before trying again.", { code: "execution_unconfirmed" }),
+};
 
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
@@ -38,7 +47,8 @@ export type WalletWithdrawInput = Readonly<{
   /** Builds, signs and sends one withdrawal (the V1 flow). */
   send: (coin: WalletCoinView, atoms: bigint, recipient: string) => Promise<WithdrawSendResult>;
   /** Done after Sent, or a send that lands after the wallet closed: the toast and the close. */
-  onSent: (sent: WithdrawSent, closing: boolean) => void;
+  onSent: (sent: WithdrawSent) => void;
+  onDone: () => void;
 }>;
 
 function failureOf(result: Exclude<WithdrawSendResult, { status: "sent" }>): WithdrawFailure {
@@ -50,8 +60,10 @@ export function coinMark(coin: WalletCoinView): WalletCoinMark {
   return { symbol: coin.symbol, pay, src: coin.iconUrl, toneKey: coin.coinType };
 }
 
-function rowOf(coin: WalletCoinView): WalletWithdrawRow {
-  return { key: coin.key, mark: coinMark(coin), name: coin.name, usd: coin.value === null ? "" : shortUsd(coin.value), amount: `${kfmt(coin.amount)} ${coin.symbol}`, aria: rowAria(coin) };
+function rowOf(coin: WalletCoinView, hidden: boolean): WalletWithdrawRow {
+  const face = { key: coin.key, mark: coinMark(coin), name: coin.name };
+  if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${coin.symbol}. Withdraw` };
+  return { ...face, usd: coin.value === null ? "" : shortUsd(coin.value), amount: `${kfmt(coin.amount)} ${coin.symbol}`, aria: rowAria(coin) };
 }
 
 type Ready = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
@@ -90,7 +102,8 @@ function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormVi
  * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
  * Undo window still open, and the amount and address hold still while it counts.
  */
-export function useWalletWithdraw({ active, coins, fee, own, send, onSent, preference }: WalletWithdrawInput): WalletWithdrawView {
+export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDone, preference }: WalletWithdrawInput): WalletWithdrawView {
+  const { amountsHidden } = useShellPrefs();
   const undoAccount = preference.status === "ready" ? preference.undoAccount : undefined;
   const [query, setQuery] = useState("");
   const [coinKey, setCoinKey] = useState<string | null>(null);
@@ -155,7 +168,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     };
   }, [name, lookups]);
 
-  if (done) return doneView(done, fee, () => onSent(done, true));
+  if (done) return doneView(done, fee, onDone);
 
   const coin = coinKey === null ? null : (coins?.find((each) => each.key === coinKey) ?? null);
   if (coin === null) {
@@ -165,7 +178,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
       step: "list",
       query,
       onQuery: setQuery,
-      rows: rows?.map(rowOf) ?? null,
+      rows: rows?.map((coin) => rowOf(coin, amountsHidden)) ?? null,
       onPick: (key) => {
         setCoinKey(key);
         setAmount("");
@@ -190,12 +203,12 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
 
   const fire = async (ready: Ready) => {
     setSending(true);
-    const result = await send(ready.coin, ready.atoms, ready.recipient);
+    const result = await send(ready.coin, ready.atoms, ready.recipient).catch(() => UNKNOWN);
     held.current = false;
     const sent = { amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText };
+    if (result.status === "sent") onSent({ ...sent, digest: result.digest });
     if (!mounted.current || !shown.current) {
-      // Landed after Withdraw closed or was left: the toast says Sent, and Withdraw starts over.
-      if (result.status === "sent") onSent({ ...sent, digest: result.digest }, false);
+      // Landed after Withdraw closed or was left: Withdraw starts over.
       if (!mounted.current) return;
       setSending(false);
       if (result.status === "sent") {
@@ -241,7 +254,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
   return {
     step: "form",
     mark: coinMark(coin),
-    available: form.available,
+    available: amountsHidden ? `Available ${HIDDEN_AMOUNT}` : form.available,
     amount,
     onAmount: (text) => {
       if (busy) return;

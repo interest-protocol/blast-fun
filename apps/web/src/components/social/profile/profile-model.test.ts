@@ -7,14 +7,11 @@ import { NO_COST_BASIS, NO_PORTFOLIO_TREND, type SocialPortfolio } from "@blast/
 
 import { editRefusalMessage, nameCheck } from "./edit-profile";
 import {
-  backedTogether,
   balanceCoins,
-  callRow,
+  callFigures,
   goldFigures,
-  inRightNowOf,
   moneyParts,
   mutualsLine,
-  ownInRightNow,
   positionView,
   vestingView,
 } from "./profile-model";
@@ -56,36 +53,12 @@ test("UI-06: the mutuals line names first names and adds 'and others you follow'
   assert.equal(mutualsLine({ accounts: [], total: 0 }), null);
 });
 
-test("UI-06: a call row: entry, now and the multiple once trading; the status chip otherwise; no series yet", () => {
-  const trading = callRow(call(presale("kstl", "trading"), { entry_price_usd: "0.0005", price_usd: "0.0021", multiple: "4.2000" }));
-  assert.equal(trading.sub, "$300 at $0.0005 · now $0.0021");
-  assert.deepEqual(trading.result, { text: "4.2×", tone: "up" });
-  assert.equal(trading.hasSeries, false);
-  assert.deepEqual(callRow(call(presale("lumn", "trading"), { entry_price_usd: "0.002", price_usd: "0.0013", multiple: "0.6500" })).result, { text: "0.7×", tone: "down" });
-  const open = callRow(call(presale("mrdn", "open"), { committed_usd: "2000.00" }));
-  assert.equal(open.sub, "$2,000 committed");
-  assert.equal(open.result, null);
-  assert.deepEqual(open.status, { label: "Open", tone: "open" });
-  assert.equal(callRow(call(presale("cblt", "funded"), { entry_price_usd: "0.001" })).sub, "$300 at $0.001");
-  assert.equal(callRow(call(presale("hlcn", "cancelled"))).status.label, "Cancelled");
-});
-
-test("UI-06 (§5.5): In right now, Backed together and the watchlist lines", () => {
-  const mrdn = presale("mrdn", "open");
-  const kstl = presale("kstl", "trading");
-  const calls = [call(mrdn, { committed_usd: "15000.00" }), call(kstl, { committed_usd: "25000.00", multiple: "4.2000", entry_price_usd: "0.0005", price_usd: "0.0021" })];
-  // The boards' row: the fill and time left under the name, what was put in on the right.
-  assert.deepEqual(inRightNowOf(calls, NOW).map((row) => [row.sub, row.right?.top, row.right?.bottom]), [["73% filled · 6h 12m left", "$15,000", undefined]]);
-  const extra = { committed_atoms: "0", claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, ...NO_COST_BASIS };
-  const mine: MePresalePosition[] = [
-    { presale: mrdn, committed_usd: "100.00", status: "open", ...extra },
-    { presale: kstl, committed_usd: "300.00", status: "delivered", ...extra },
-    { presale: presale("tide", "open"), committed_usd: "250.00", status: "open", ...extra },
-  ];
-  assert.deepEqual(ownInRightNow(mine, NOW, false).map((row) => [row.sub, row.right?.top]), [["73% filled · 6h 12m left", "$100"], ["73% filled · 6h 12m left", "$250"]]);
-  assert.equal(ownInRightNow(mine, NOW, true)[0]!.right?.top, "••••");
-  const together = backedTogether("Luca", mine, calls, false);
-  assert.deepEqual(together.map((row) => [row.sub, row.status, row.right?.top]), [["You $100 · Luca $15,000", "open", undefined], ["You $300 · Luca $25,000", null, "4.2×"]]);
+test("a call reads as what was paid, the price then and now, and the multiple once it trades", () => {
+  const trading = callFigures(call(presale("kstl", "trading"), { entry_price_usd: "0.0005", price_usd: "0.0021", multiple: "4.2000" }));
+  assert.deepEqual(trading, { paid: "$300", prices: "$0.0005 → $0.0021", result: { text: "4.2×", tone: "up" } });
+  assert.deepEqual(callFigures(call(presale("lumn", "trading"), { entry_price_usd: "0.002", price_usd: "0.0013", multiple: "0.6500" })).result, { text: "0.7×", tone: "down" });
+  assert.deepEqual(callFigures(call(presale("mrdn", "open"), { committed_usd: "2000.00" })), { paid: "$2,000", prices: null, result: null });
+  assert.equal(callFigures(call(presale("cblt", "funded"), { entry_price_usd: "0.001" })).prices, "$0.001");
 });
 
 test("UI-06 (§6.3): the gold card sums the known parts; an unavailable part makes the total unknown, never smaller", () => {
@@ -113,12 +86,12 @@ test("UI-06 (§6.3): the gold card sums the known parts; an unavailable part mak
   assert.deepEqual(coins.map((coin) => coin.name), ["SUI", "USDC"]);
 });
 
-test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, the gate's hint and empty line, and the refusals", () => {
-  assert.deepEqual(nameCheck("  Kai   Moreno ", "kaimoreno"), { state: "ok", length: 10, message: "Your handle stays @kaimoreno." });
-  assert.deepEqual(nameCheck("   ", "kaimoreno"), { state: "bad", length: 0, message: "Your name can’t be empty." });
-  assert.equal(nameCheck("x".repeat(33), "kaimoreno").state, "bad");
-  assert.equal(nameCheck("Kai\u200bMoreno", "kaimoreno").state, "bad");
-  assert.equal(nameCheck("🚀".repeat(32), "kaimoreno").state, "ok");
+test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, and the refusals", () => {
+  assert.deepEqual(nameCheck("  Kai   Moreno "), { state: "ok", length: 10, message: "" });
+  assert.deepEqual(nameCheck("   "), { state: "bad", length: 0, message: "Your name can’t be empty.", action: "Enter a name" });
+  assert.equal(nameCheck("x".repeat(33)).state, "bad");
+  assert.equal(nameCheck("Kai\u200bMoreno").state, "bad");
+  assert.equal(nameCheck("🚀".repeat(32)).state, "ok");
   assert.equal(editRefusalMessage({ status: "refused", code: "blocked_term", retryAfterSeconds: null }), "Your profile contains a word that is not allowed. Code: blocked_term.");
   assert.equal(editRefusalMessage({ status: "refused", code: "picture_upload_unavailable", retryAfterSeconds: 30 }), "Photo uploads are not available right now. Nothing was saved. Code: picture_upload_unavailable.");
   assert.equal(editRefusalMessage({ status: "error" }), "Nothing was saved. Check your connection and try again. Code: request_failed.");
@@ -126,13 +99,13 @@ test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, the gate's 
 
 test("UI-06 (live design: your holdings): positions, sale coins and vesting rows read as the design's", () => {
   const extra = { committed_atoms: "0", claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, ...NO_COST_BASIS };
-  const view = (p: MePresalePosition) => { const v = positionView(p, false, NOW); return [v.sub, v.right.kind === "claim" ? v.right.label : `${v.right.top}/${v.right.bottom}`]; };
-  assert.deepEqual(view({ presale: presale("mrdn", "open"), committed_usd: "100.00", status: "open", ...extra }), ["$100 committed", "Open/6h 12m left"]);
-  assert.deepEqual(view({ presale: presale("cblt", "funded"), committed_usd: "500.00", status: "closed", ...extra }), ["$500 committed", "Funded/claims at launch"]);
-  assert.deepEqual(view({ presale: presale("hlcn", "cancelled"), committed_usd: "250.00", status: "claimable", ...extra }), ["$250 refund ready", "Claim refund"]);
-  assert.deepEqual(view({ presale: presale("hlcn", "cancelled"), committed_usd: "250.00", status: "delivered", ...extra, refunded_usd: "250.00" }), ["$250 refunded to USDC", "Refunded/to USDC"]);
-  assert.deepEqual(view({ presale: presale("kstl", "trading"), committed_usd: "300.00", status: "delivered", committed_atoms: "300000000", claimed_tokens: "600000", refunded_usd: null, refunded_atoms: null, value_usd: "1260.00", multiple: "4.2000", ...NO_COST_BASIS }), ["600,000 KSTL claimed", "$1,260/4.2×"]);
-  assert.equal(positionView({ presale: presale("mrdn", "open"), committed_usd: "100.00", status: "open", ...extra }, true, NOW).sub, "•••• committed");
+  const view = (p: MePresalePosition) => { const v = positionView(p, false, NOW); return [v.sub, v.value, v.note, v.claim?.kind ?? null]; };
+  assert.deepEqual(view({ presale: presale("mrdn", "open"), committed_usd: "100.00", status: "open", ...extra }), ["73% filled", "$100", "6h 12m left", null]);
+  assert.deepEqual(view({ presale: presale("cblt", "funded"), committed_usd: "500.00", status: "closed", ...extra }), [null, "$500", "Claim at launch", null]);
+  assert.deepEqual(view({ presale: presale("hlcn", "cancelled"), committed_usd: "250.00", status: "claimable", ...extra }), [null, "$250", "Refund ready", "claim_refund"]);
+  assert.deepEqual(view({ presale: presale("hlcn", "cancelled"), committed_usd: "250.00", status: "delivered", ...extra, refunded_usd: "250.00" }), [null, "$250", "Refunded in USDC", null]);
+  assert.deepEqual(view({ presale: presale("kstl", "trading"), committed_usd: "300.00", status: "delivered", committed_atoms: "300000000", claimed_tokens: "600000", refunded_usd: null, refunded_atoms: null, value_usd: "1260.00", multiple: "4.2000", ...NO_COST_BASIS }), ["600,000 claimed", "$1,260", "4.2×", null]);
+  assert.equal(positionView({ presale: presale("mrdn", "open"), committed_usd: "100.00", status: "open", ...extra }, true, NOW).value, "••••");
 
   // T-020: the gold card's Tokens are the portfolio's sale coins.
   const base: SocialPortfolio = {
@@ -167,7 +140,7 @@ test("UI-06 (live design: your holdings): positions, sale coins and vesting rows
 
 test("A-03, A-04, P-13: a holding's Claim carries what it claims in place, with the gate's toast; hidden amounts never reach the toast", () => {
   const extra = { committed_atoms: "250000000", claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, ...NO_COST_BASIS };
-  const target = (p: MePresalePosition) => { const right = positionView(p, true, NOW).right; return right.kind === "claim" ? right.target : null; };
+  const target = (p: MePresalePosition) => positionView(p, true, NOW).claim;
   const hlcn = presale("hlcn", "cancelled");
   assert.deepEqual(target({ presale: hlcn, committed_usd: "250.00", status: "claimable", ...extra }), {
     key: `refund:${hlcn.presale_id}`, kind: "claim_refund", presaleId: hlcn.presale_id,
@@ -186,24 +159,20 @@ test("A-03, A-04, P-13: a holding's Claim carries what it claims in place, with 
 test("R3-40-AC-1: a profile reads a SUI sale's calls and positions in dollars, as the gate's rows do; with no dollar figure, in SUI from the atoms; a refund names SUI", () => {
   const drift = presale("drft", "open", { quote_symbol: "SUI", quote_decimals: 9 });
   const luca = call(drift, { committed_usd: "13680.00", committed_atoms: "4000000000000" });
-  assert.deepEqual(inRightNowOf([luca], NOW).map((row) => row.right?.top), ["$13,680"]);
-  // The gate's call row: `usd(x.amt) at px(price) · now px(now)`.
+  assert.equal(callFigures(luca).paid, "$13,680");
   const trading = call(presale("drft", "trading", { quote_symbol: "SUI", quote_decimals: 9 }), {
     committed_usd: "13680.00", committed_atoms: "4000000000000", entry_price_usd: "0.00076", price_usd: "0.0021", multiple: "2.7600",
   });
-  assert.equal(callRow(trading).sub, "$13,680 at $0.00076 · now $0.0021");
+  assert.deepEqual([callFigures(trading).paid, callFigures(trading).prices], ["$13,680", "$0.00076 → $0.0021"]);
   const extra = { claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, ...NO_COST_BASIS };
   const priced: MePresalePosition = { presale: drift, committed_usd: "427.50", committed_atoms: "125000000000", status: "open", ...extra };
-  assert.deepEqual(ownInRightNow([priced], NOW, false).map((row) => row.right?.top), ["$428"]);
-  assert.equal(positionView(priced, false, NOW).sub, "$428 committed");
+  assert.equal(positionView(priced, false, NOW).value, "$428");
   // `committed_usd` is null without a fresh SUI price (it used to carry SUI units as dollars): the row reads the atoms.
   const mine: MePresalePosition = { ...priced, committed_usd: null };
-  assert.deepEqual(ownInRightNow([mine], NOW, false).map((row) => row.right?.top), ["125 SUI"]);
-  assert.equal(positionView(mine, false, NOW).sub, "125 SUI committed");
-  assert.equal(positionView(mine, true, NOW).sub, "•••• committed");
+  assert.equal(positionView(mine, false, NOW).value, "125 SUI");
+  assert.equal(positionView(mine, true, NOW).value, "••••");
   const back = positionView({ ...mine, presale: { ...drift, status: "cancelled" }, status: "delivered", refunded_atoms: "125000000000" }, false, NOW);
-  assert.deepEqual([back.sub, back.right], ["125 SUI refunded to SUI", { kind: "figures", top: "Refunded", bottom: "to SUI", tone: null }]);
-  assert.deepEqual(backedTogether("Luca", [priced], [luca], false).map((row) => row.sub), ["You $428 · Luca $13,680"]);
+  assert.deepEqual([back.value, back.note], ["125 SUI", "Refunded in SUI"]);
 });
 
 test("vesting claims show a short unlocked amount (Jose: no nine-decimal walls) and say how long is left", () => {
@@ -232,15 +201,12 @@ test("a presale row's refund or value under a dollar reads in cents, never $0", 
     presale: sold, status: "delivered", committed_usd: "0.06", committed_atoms: "60000", claimed_tokens: null,
     refunded_usd: "0.06", refunded_atoms: "60000", value_usd: null, multiple: null, ...NO_COST_BASIS,
   };
-  assert.equal(positionView(refunded, false, NOW).sub, "$0.06 refunded to USDC");
+  assert.equal(positionView(refunded, false, NOW).value, "$0.06");
   // The route's two places send 0.4 of a cent as "0.00"; the atoms say it is real.
-  assert.equal(positionView({ ...refunded, refunded_usd: "0.00", refunded_atoms: "4000" }, false, NOW).sub, "<$0.01 refunded to USDC");
+  assert.equal(positionView({ ...refunded, refunded_usd: "0.00", refunded_atoms: "4000" }, false, NOW).value, "<$0.01");
   const held = positionView({ ...refunded, presale: presale("kstl", "trading"), claimed_tokens: "600", refunded_usd: null, refunded_atoms: null, value_usd: "0.40" }, false, NOW);
-  assert.equal(held.right.kind === "figures" ? held.right.top : null, "$0.40");
-  const top = (claimed_tokens: string | null) => {
-    const { right } = positionView({ ...refunded, presale: presale("kstl", "trading"), claimed_tokens, value_usd: "0.00" }, false, NOW);
-    return right.kind === "figures" ? right.top : null;
-  };
+  assert.equal(held.value, "$0.40");
+  const top = (claimed_tokens: string | null) => positionView({ ...refunded, presale: presale("kstl", "trading"), claimed_tokens, value_usd: "0.00" }, false, NOW).value;
   // A "0.00" value is real only with tokens in hand.
   assert.deepEqual([top("600"), top("0"), top(null)], ["<$0.01", "$0", "$0"]);
 });

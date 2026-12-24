@@ -91,3 +91,17 @@ export async function assertHomeRowButtons(page: Page) {
     assert.ok(seen.every(row => row.whole && row.lines === 1 && row.apart && !row.clipped), `${width}px: one line, apart from Sell, tickers whole: ${JSON.stringify(seen)}`);
   }
 }
+
+/** Home holds every row at one height, with room for two lines of ticker above the age. Copy takes its share of the width. */
+export async function assertLongTickerLines(page: Page) {
+  const ticker = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: /^Copy / }) }).locator("[data-long] .ticker");
+  await ticker.evaluate(node => { node.textContent = "W".repeat(32); });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const seen = await ticker.evaluate(node => {
+      const { lineHeight, webkitLineClamp } = getComputedStyle(node);
+      return { lines: Math.round(node.getBoundingClientRect().height / parseFloat(lineHeight)), ellipsisOn: webkitLineClamp };
+    });
+    assert.deepEqual(seen, { lines: 2, ellipsisOn: "2" }, `${width}px: the longest ticker takes two lines and ends with an ellipsis`);
+  }
+}

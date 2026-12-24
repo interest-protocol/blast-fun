@@ -6,7 +6,8 @@ import { marketCapUsd } from "../../launchpad-contract/market-cap-usd.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { coinCatalog } from "../coins/coin-catalog.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
 import { HOME_TRENDING_WINDOWS, HOME_NEW_SPAN_MS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "./home.ts";
 
 /**
@@ -143,17 +144,17 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  // Any index this build could grow to hold, not only the ones it holds now:
-  // a reader on an older build meets indexes from a newer publisher during a
+  // Any raise number this build could grow to hold, not only the ones it holds now:
+  // a reader on an older build meets numbers from a newer publisher during a
   // rolling deploy, and the whole frame used to fail the schema over one coin.
-  // An index this build cannot name is resolved by the read that follows.
+  // A number this build cannot name is resolved by the read that follows.
   z.number().int().min(0).max(255),
-  z.object({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+  z.object({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
- * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
+ * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is the raise number of an original quote, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
@@ -236,10 +237,9 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
-  const index = CREATE_QUOTES.findIndex((each) => each.quote_type === coin.quote.type);
-  return index >= 0 ? index : { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
-};
+const raiseNumberOf = (type: string): number | undefined => coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
+const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] =>
+  raiseNumberOf(coin.quote.type) ?? { t: coin.quote.type, s: truncate(coin.quote.symbol, 32), d: coin.quote.decimals };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
 type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv" | "rv">;
@@ -282,7 +282,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: coin.change_24h_bps,
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
       ...readObservations(coin, window),
       p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
@@ -295,8 +295,8 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = CREATE_QUOTES.findIndex((each) => each.quote_type === row.quoteType);
-  if (row.lifecycle !== "live" || !row.symbol || q < 0 || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  const q = raiseNumberOf(row.quoteType);
+  if (row.lifecycle !== "live" || !row.symbol || q === undefined || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS || row.createdAtMs <= atMs - HOME_NEW_SPAN_MS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
@@ -545,8 +545,8 @@ function usdOrNull(value: string | null | undefined): string | null {
   return usd.safeParse(cut).success ? cut : null;
 }
 
-/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
-export function bpsOrNull(value: string | null | undefined): number | null {
+/** A move in bps as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
@@ -614,8 +614,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     w,
     ...lastTrade(current.a, next.a),
     ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
-    // An explicitly empty pair invalidates the previous Dev after a fee-cap change.
-    ...(next.dw && next.dw[0] === null && next.dw[1] === null ? { dw: next.dw }
+    // No sale flag means the launcher is not the Dev any more, so the pair before it is not the Dev's.
+    ...(next.dw?.[1] === null ? { dw: next.dw }
       : next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };

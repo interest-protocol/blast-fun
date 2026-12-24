@@ -118,6 +118,8 @@ const BPS = 10_000;
  * unsold curve tokens burned at graduation play their part.
  */
 export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
+/** The default shape until 2026-12-03, virtual quote equal to the target: most coins launched before then have it. */
+export const LAUNCH_FIRST_CURVE_SHAPE = Object.freeze({ virtual: 1, raise: 1 });
 /** The default curve's share of the supply (`blankLaunchDraft`). */
 const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
 /**
@@ -611,7 +613,8 @@ export function launchFigures(draft: LaunchDraft, rules: LaunchRules): LaunchFig
       virtualQuote: toAtomic(draft.virtual_quote, quote.decimals),
       graduationTarget: toAtomic(draft.graduation_target, quote.decimals),
     });
-    const poolSupply = draft.burnable ? atomicSupply - economics.terminalCurveMeme : atomicSupply;
+    // Unsold coins leave the live supply either way: burned, or sent to 0x0 for good.
+    const poolSupply = atomicSupply - economics.terminalCurveMeme;
     const coins = (atomic: bigint, decimals: number) => Number(atomic) / 10 ** decimals;
     return {
       opening: coins(economics.openingValuation, quote.decimals),

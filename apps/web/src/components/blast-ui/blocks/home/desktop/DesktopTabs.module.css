@@ -32,7 +32,7 @@
  * The Tabs popover's drag handle (`tb-h`) has no kit control, so it is drawn with IconButton;
  * these put back the board's own look over the kit's circle. Delete them once the kit has it.
  */
-.handle.handle.handle { position: static; border-radius: var(--rd-s, 0.375rem); color: var(--muted); cursor: grab; }
+.handle.handle.handle { position: static; border-radius: var(--rd-s, 0.375rem); color: var(--muted); }
 .handle.handle.handle::before { display: none; }
 .handle.handle.handle:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {

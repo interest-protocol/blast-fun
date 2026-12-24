@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine } from "../../../Skeleton.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -14,8 +15,7 @@ import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
-import { ScheduleIcon } from "../../../kit/icons.tsx";
-import { DotsIcon, PeopleIcon } from "../../../Icons.tsx";
+import { DotsIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
@@ -25,11 +25,15 @@ import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
+import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
+import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { buyModeSlots } from "./buy-mode-slots.ts";
+import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
@@ -45,6 +49,8 @@ export type DesktopCoinRowProps = Readonly<{
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   quickSell?: QuickSellControl;
+  /** Buy mode is on: the whole row trades, so its ⚡ and Sell step out and leave their room. */
+  buyMode?: BuyModeCoin;
   /** This row's buy is on its way. */
   busy?: boolean;
   onQuickBuy: QuickBuyPress;
@@ -57,27 +63,30 @@ export type DesktopCoinRowProps = Readonly<{
 /**
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
+  // In Buy mode the card would hide the coin beside it, which still takes the press.
+  const shown = preview && !buyMode;
   const before = useBefore(coin, coin.tick ?? 0);
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const tick = coin.tick ?? 0;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
-  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy && !buyMode
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
-    <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {
+    <HoverTip say={coin.name} open={shown} onOpenChange={(open, { reason }) => {
       if (reason === "escape-key") setPreview(open);
     }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} />}>
-      <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}
+      <div className={clsx("k-qb", quickBuy && (buyMode ? tradeStyles.room : tradeStyles.dock), quickSell && tradeStyles.row)} data-t={coin.symbol}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={preview && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
-        <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
+        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
+        {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
+        <BuyModeFace coin={buyMode} />
       </div>
     </HoverTip>
   );
@@ -134,25 +143,29 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
  * label and the coin page still say it. Graduated keeps its day chart and leaves out the age.
  */
-function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
+function CoinRow({ holderId, pop, buyMode, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
+  const paid = usePaidCoin(coin.key);
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
-      <span className={styles.tile} data-coin-tile="">
+      <span className={clsx(styles.tile, buyModeSlots.picture)} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
+        {paid && <PaidMark coin={coin.name} className={styles.paid} />}
+        <BuyModePicture coin={buyMode} />
       </span>
-      <span className={clsx("k-row-main", styles.main)}>
+      <span className={clsx("k-row-main", styles.main, buyModeSlots.lines)}>
         <span className={clsx("lr2-l1", styles.line)}>
-          <b className={styles.ticker} data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /></b>
+          <b className={clsx(styles.ticker, buyModeSlots.name)} data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /></b>
           {coin.hot ? <HotTag form="desktop" href={coin.href} tip /> : null}
           <RowLinks coin={coin} />
         </span>
         <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+        <BuyModeWords coin={buyMode} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
       <RowFigures before={before} coin={coin} pop={pop} tick={tick} />
@@ -289,17 +302,18 @@ function HolderCounts({ holders, largest }: HolderCountsProps) {
 
 /** The snapshot's holder lines. The count and the largest holder come with the level, so the ones shown are the ones graded. */
 export function HolderRisk({ level, holders, largest, warning, atGraduation, share }: HolderCountsProps & Readonly<{
-  level: string;
+  /** Null while it is read: a skeleton at a level's size. */
+  level: string | null;
   warning?: Readonly<{ label: string; value: string }>;
   atGraduation?: boolean;
   share?: NonNullable<DesktopCoin["stats"]>["top10"];
 }>) {
   return <>
     <HolderCounts holders={holders} largest={largest} />
-    <div>Risk<b className={styles.risk} data-level={level}>{level}</b></div>
+    <div>Risk<b className={styles.risk} data-level={level ?? "pending"}>{level ?? <SkeletonLine label="Checking risk" />}</b></div>
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
-      <b className={styles.risk} data-level={level}>{warning.value}</b>
+      <b className={styles.risk} data-level={level ?? undefined}>{warning.value}</b>
     </div>}
     {share && !share.none && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}
   </>;

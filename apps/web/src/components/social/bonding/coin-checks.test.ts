@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkStatsOf, devSoldPercent, fewHoldersStat, frameHealth, holderReadOf, largestStat, newestHolders, noTradesStat } from "./coin-checks.ts";
+import { checkStatsOf, devSoldPercent, fewHoldersStat, frameHealth, holderReadOf, inFirstDay, largestStat, newestHolders, noTradesStat } from "./coin-checks.ts";
 import { coinChecks, levelReason } from "./coin-risk.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
@@ -48,7 +48,8 @@ test("measured live shares and a creator sale supersede conflicting read flags",
   const read = { noDev: true, top10Missing: true, sniperBps: 0 } as const;
   assert.deepEqual(frameHealth(stats({ devSold: true, devBps: 0, top10Bps: 4_500 }), read),
     { devSold: true, devBps: 0, top10Bps: 4_500, sniperBps: 0 });
-  assert.deepEqual(frameHealth(stats({}), { devSold: true, devBps: 300 }), {});
+  assert.deepEqual(frameHealth(stats({}), { devSold: true, devBps: 300 }), { devSold: true, devBps: 300 }, "a frame without a Dev keeps the read's on screen");
+  assert.deepEqual(frameHealth(stats({ devBps: 310 }), { devSold: true, devBps: 300 }), { devSold: true, devBps: 310 }, "a moved fee cap's frame has the share, the read has the sale");
   assert.deepEqual(frameHealth(stats({ devSold: false }), { devSold: true }), { devSold: false });
 });
 
@@ -109,11 +110,27 @@ test("the largest holder's share floors like every share, and its zero is a read
 test("almost no holders is a warning, and an unknown count is not", () => {
   assert.deepEqual([0, 1, 9].map((count) => fewHoldersStat(count)?.text), ["None", "Only 1", "Only 9"]);
   assert.equal(fewHoldersStat(1)?.say, "Only 1 wallet holds this coin");
-  assert.deepEqual([10, null, undefined].map(fewHoldersStat), [undefined, undefined, undefined]);
+  assert.deepEqual([10, null, undefined].map((count) => fewHoldersStat(count)), [undefined, undefined, undefined]);
   const live = { ...stats({}), holderRead: { holders: 25, atMs: saleCoin().holders_as_of_ms! + 1 } } as LiveCoinStats;
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: null, latest: null, liquidityUsd: null }).holders?.text, "Only 3");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: live, latest: live, liquidityUsd: null }).holders, undefined, "the live count is newer");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 1 }), holders: 40, streamed: null, latest: null, liquidityUsd: null }).holders, undefined, "the page's own count is the one it warns about");
+});
+
+test("few holders carry no band until the coin is a day old, and an unknown age is not new", () => {
+  const { activity } = saleCoin();
+  const day = 86_400_000;
+  const aged = (launched_ms: number | null, opened_ms: number | null = null) => ({ launched_ms, opened_ms, activity });
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1)]), true);
+  assert.equal(inFirstDay([aged(activity.to_ms - day)]), false);
+  assert.equal(inFirstDay([aged(null, activity.to_ms)]), true);
+  assert.equal(inFirstDay([aged(null)]), false);
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(null)]), true, "one read knows the date");
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(activity.to_ms - 2 * day)]), false, "the older date stands");
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1_000)], activity.to_ms + 1_000), false, "the live count is from after its first day");
+  const holders = (launched_ms: number) => checkStatsOf({ coin: saleCoin({ holders: 3, launched_ms }), streamed: null, latest: null, liquidityUsd: null }).holders;
+  assert.deepEqual([holders(activity.to_ms - 60_000)?.unbanded, holders(activity.to_ms - 2 * day)?.unbanded], [true, undefined]);
+  assert.deepEqual([holders(activity.to_ms - 60_000)?.text, holders(activity.to_ms - 2 * day)?.text], ["Only 3 · new coin", "Only 3"]);
 });
 
 test("no trades is said only when the newest read counted a whole day and found none", () => {
@@ -308,6 +325,22 @@ test("the Dev row says how much of its buy the dev sold once the live frame has 
   const stale = devOf("1300", "130", true, 1_300, 0);
   assert.equal(stale?.text, "Holds 0% \u00b7 sold");
   assert.equal(stale?.sellPercent, undefined);
+});
+
+test("a coin whose fee cap moved has a row for the Dev and one for the launcher, each with its own figures", () => {
+  const launcher = { bps: 1_300, sold: true, bought_bps: 4_000, sold_bps: 2_700 };
+  const of = (patch: Partial<NonNullable<HomeCoin["trader_stats"]>>) =>
+    checkStatsOf({ coin: saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 163, sold: false }, net_usd: null, net_as_of_ms: null, ...patch } }), streamed: null, latest: stats({}), liquidityUsd: null });
+  const both = of({ launcher });
+  assert.deepEqual([both.dev?.text, both.launcher?.text], ["Holds 1.6% \u00b7 hasn\u2019t sold", "Holds 13.0% \u00b7 sold 67% of buy"]);
+  assert.equal(both.launcher?.say, "The launcher holds 13.0% and has sold 67% of what it bought");
+  assert.equal(of({}).launcher, undefined, "one wallet has one row");
+  assert.equal(of({ dev: null, launcher }).dev, undefined);
+  assert.equal(of({ dev: null, launcher }).launcher?.value, 1_300, "a cap nobody owns still leaves the launcher");
+  // The launcher's last frame before the move, beside a new Dev that happens to hold the same share and sold too.
+  const before = stats({ devBps: 163, devSold: true, devBoughtBps: "400", devSoldBps: "300" });
+  const moved = checkStatsOf({ coin: saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 163, sold: true }, launcher, net_usd: null, net_as_of_ms: null } }), streamed: null, latest: before, liquidityUsd: null });
+  assert.equal(moved.dev?.text, "Holds 1.6% \u00b7 sold", "the launcher's totals are never written as the Dev's");
 });
 
 test("the sold percent never rounds to none or all", () => {

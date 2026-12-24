@@ -174,6 +174,9 @@ function cssIssues(file, code, tokens, report) {
   });
 }
 
+/** The head and foot of an older sheet a file already opens. They wear the kit's look; opening one in a new file still counts. */
+const sheetPart = /^Sheet(?:Close|Heading|Cta|Dock)$/;
+
 function restricted(file, specifier) {
   const target = specifier.startsWith('.') ? path.join(path.dirname(file), specifier) :
     path.normalize(specifier.replace(/^#web\//, 'apps/web/src/'));
@@ -197,8 +200,10 @@ function jsIssues(file, code, tokens, report) {
     const bindings = clause?.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings)) imports.add(bindings.name.text);
     else for (const binding of bindings?.elements ?? []) {
+      const name = (binding.propertyName ?? binding.name).text;
+      if (sheetPart.test(name)) continue;
       imports.add(binding.name.text);
-      flag(binding, control, target + ' / ' + (binding.propertyName ?? binding.name).text);
+      flag(binding, control, target + ' / ' + name);
     }
   }
 

@@ -13,10 +13,10 @@ import { bxAgo } from "@blast/core/lib/format.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { EASE_OUT, T1, T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { lastTradeUsd, recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
@@ -32,10 +32,9 @@ const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts
 type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
 
 /** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", playSound = false, showAge = false, renderMarker }: Readonly<{
+export function ChartLastTrade({ placement = "chart", showAge = false, renderMarker }: Readonly<{
   placement?: TradePlacement;
   renderMarker?: (timestamp: number | undefined, content: ReactNode) => ReactNode;
-  playSound?: boolean;
   showAge?: boolean;
 }> = {}) {
   const source = useContext(ChartTradeContext);
@@ -49,18 +48,18 @@ export function ChartLastTrade({ placement = "chart", playSound = false, showAge
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = placement !== "chart" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
   if (placement !== "chart") {
-    const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} playSound={playSound} showAge={showAge} />;
+    const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
     return renderMarker ? renderMarker(trade?.timestampMs, content) : content;
   }
   return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
-    placement={placement} playSound={playSound} largeBuy={largeBuy} />;
+    placement={placement} largeBuy={largeBuy} />;
 }
 
 /**
  * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
  * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
  * its 60 s read, never the page's rate. While the rate that prices it is read (the page's for its own
- * quote, the trade's own for another), the amount holds a dash rather than show the quote coin first.
+ * quote, the trade's own for another), the amount holds a skeleton rather than show the quote coin first.
  * `ownRate`: that other quote's rate, for the large-buy cue.
  */
 function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
@@ -110,16 +109,15 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
 }
 
-function SolidHeadline({ trade, source, cue, large, playSound, showAge }: Readonly<{
+function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
   trade: LastTrade | null;
   source: ChartTradeSource;
   cue: ChartTradeCue | null;
   large: boolean;
-  playSound: boolean;
   showAge: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const status = useTradeNotice(cue, playSound, large && !amountsHidden);
+  const status = useTradeNotice(cue, large && !amountsHidden);
   const paid = trade && exactAtoms(trade.quoteAmount, source.decimals);
   const amount = paid && paid.n > BigInt(0) && source.symbol ? compactTradeValue(paid, source.symbol, "\u00a0") : null;
   const sameTrade = trade?.cursor === source.trade?.cursor;
@@ -144,14 +142,13 @@ export function TradeHeadline({ activity, labelled = true, timestamp, status }: 
   </span>;
 }
 
-function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound, largeBuy }: Readonly<{
+function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, largeBuy }: Readonly<{
   trade: LastTrade | null;
   usd: string | null;
   cue: ChartTradeCue | null;
   decimals: number | null;
   symbol: string;
   placement: TradePlacement;
-  playSound: boolean;
   largeBuy: boolean;
 }>) {
   const { amountsHidden } = useShellPrefs();
@@ -165,7 +162,7 @@ function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, playSound
   }, [decimals, headline, symbol]);
   const fill = useTradeFill(cue, trade?.side, headline);
   const highlight = largeBuy && !amountsHidden;
-  const status = useTradeNotice(headline ? cue : null, playSound, highlight);
+  const status = useTradeNotice(headline ? cue : null, highlight);
   return <div className={styles.slot} data-chart-last-trade={placement} data-idle={!trade || undefined}>
     <span className={styles.label} data-idle={!trade || undefined}>Last trade{trade && <> <TradeAge at={trade.timestampMs} /></>}</span>
     <span aria-hidden="true" className={styles.measure} data-width-sample={widthSample} />
@@ -184,30 +181,25 @@ function LastTradeValue({ trade, usd, decimals, symbol, hidden, highlight, fill 
   const amount = shown !== null && hidden ? HIDDEN_AMOUNT : shown;
   return <span className={styles.value} data-trade-cue={trade.side}>
     <span aria-hidden="true" className={styles.fill} ref={fill} />
-    <span className={styles.text}>{side}{amount === null ? null : " · " + amount}</span>
+    <span className={styles.text}>{side}{amount !== null && <>{" · "}{amount === NO_VALUE ? <WaitingFigure sample="00.0K" /> : amount}</>}</span>
   </span>;
 }
 
-function useTradeNotice(cue: ChartTradeCue | null, playSound: boolean, largeBuy: boolean) {
+function useTradeNotice(cue: ChartTradeCue | null, largeBuy: boolean) {
   const status = useRef<HTMLSpanElement>(null);
   const seenCursor = useRef(cue?.cursor);
   const lastAnnouncement = useRef(-Infinity);
-  const { play } = useFeelSound();
 
   useEffect(() => {
     if (!cue || (seenCursor.current && compareEventCursors(cue.cursor, seenCursor.current) <= 0)) return;
     seenCursor.current = cue.cursor;
     if (document.visibilityState === "hidden" || (status.current && behindModal(status.current))) return;
     const buy = cue.side === "buy";
-    if (playSound) {
-      const kind = buy && largeBuy && touchAudioDevice() ? "curve-big-buy" : buy ? "curve-buy" : "curve-sell";
-      play({ kind });
-    }
     const now = performance.now();
     if (!status.current || now - lastAnnouncement.current < CUE_DURATION_MS) return;
     lastAnnouncement.current = now;
     status.current.textContent = buy ? (largeBuy ? "New large buy" : "New buy") : "New sell";
-  }, [cue, play, playSound, largeBuy]);
+  }, [cue, largeBuy]);
 
   return status;
 }

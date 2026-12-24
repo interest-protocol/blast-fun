@@ -1,14 +1,14 @@
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
-import { ChevIcon } from "../profile/ProfileIcons";
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 
 export function WatchlistRowsSkeleton() {
   return [0, 1, 2].map((key) => (
     <div aria-hidden="true" className={styles.lrow} key={key}>
-      <span className={styles.mk} />
+      <SkeletonBox className={styles.mark} />
       <span className={styles.t}>
         <b>
           <SkeletonText>Presale name</SkeletonText>
@@ -17,7 +17,7 @@ export function WatchlistRowsSkeleton() {
           <SkeletonText>Presale status</SkeletonText>
         </span>
       </span>
-      <ChevIcon className={styles.chev} />
+      <NextIcon className={styles.chev} />
     </div>
   ));
 }

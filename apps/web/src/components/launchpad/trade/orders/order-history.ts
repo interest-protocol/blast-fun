@@ -1,6 +1,6 @@
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { createQuoteOf, PRESALE_PAR_QUOTE_TYPES } from "@blast/core/web/contracts/create.ts";
+import { createQuoteOf, parQuoteTypes } from "@blast/core/web/contracts/create.ts";
 import { PRICE_TIER_SPAN_MS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 
@@ -8,7 +8,7 @@ export type Fill = Readonly<{ at: number; digest: string; paid: bigint; received
 export type Order = ReturnType<typeof describeOrder>;
 
 function quotePriority(type: string) {
-  if (PRESALE_PAR_QUOTE_TYPES.includes(type) || coreCoin(type)?.category === "Stablecoin") return 3;
+  if (parQuoteTypes().includes(type) || coreCoin(type)?.category === "Stablecoin") return 3;
   if (type === normalizeStructTag("0x2::sui::SUI")) return 2;
   return createQuoteOf(type) ? 1 : 0;
 }
@@ -32,6 +32,7 @@ function isBuy(input: string, output: string, coin?: string) {
 function orderStatus(limit: LimitOrder | null, dca: DcaOrder | null, paid: bigint, active: boolean) {
   if (!limit) return active ? "Active" : dca?.overview.tradesRemaining === 0 ? "Completed" : "Ended";
   if (limit.status === "Active") return paid ? "Partly filled" : "Waiting";
+  if (limit.status === "Canceled") return "Cancelled";
   return limit.status === "StopLossTriggered" ? "Stopped out" : limit.status;
 }
 
@@ -219,4 +220,22 @@ export function orderTitle(order: Order, asset: string, quote: string) {
   if (order.active) return order.buy ? "Buying " + asset : "Sell " + asset + " for " + quote;
   if (!order.paid) return (order.buy ? "Buy " : "Sell ") + asset;
   return (order.buy ? "Bought " : "Sold ") + asset;
+}
+
+/** An order's newest moment and the transaction that proves it: its last trade, how a limit ended, else when it was placed. */
+export function lastTrade({ fills, limit, created }: Order): Readonly<{ at: number; digest: string }> {
+  const fill = fills.at(-1);
+  if (fill) return { at: fill.at, digest: fill.digest };
+  const end = limit?.finished ?? created;
+  return { at: end.timestamp, digest: end.txnDigest };
+}
+
+const DONE: readonly string[] = ["Completed", "Filled"];
+
+/** What an order is doing or did, in its colour, and how it ended when that was not in full. */
+export function orderOutcome({ active, buy, paid, status }: Order): Readonly<{ text: string; tone: "up" | "down" | null; note?: string }> {
+  const tone = buy ? "up" : "down";
+  if (active) return { text: buy ? "Buying" : "Selling", tone };
+  if (!paid) return { text: status, tone: null };
+  return { text: buy ? "Bought" : "Sold", tone, note: DONE.includes(status) ? undefined : status };
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { listedCoins, listedMarketBatches, type DatedMarket } from "../../search/search-model.ts";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
@@ -89,8 +90,8 @@ test("a coin on Home keeps the check the search service gave it", () => {
 });
 
 test("a coin only Home has wears the check our catalog gives its team", () => {
-  const listed = CORE_COINS.find((row) => row.symbol === "MANIFEST")!;
-  const [row] = coinMatches([coin(listed.symbol, listed.name, { address: listed.coinType })], [], "man");
+  const listed = coreCoin(listedType("OLDIE"))!;
+  const [row] = coinMatches([coin(listed.symbol, listed.name, { address: listed.coinType })], [], "old");
   assert.equal(row && "home" in row && row.home.verified, true);
 });
 
@@ -106,19 +107,18 @@ test("a whole coin type finds that coin alone, in its own letter case", () => {
 });
 
 test("an address with letters missing at the end still finds the coin", () => {
-  const cetus = CORE_COINS.find((listed) => listed.symbol === "CETUS")!;
-  const onHome = coin("CETUS", "Cetus Token", { address: cetus.coinType });
+  const vault = listedType("vaultBTC");
+  const onHome = coin("vaultBTC", "Vault BTC", { address: vault });
   const symbols = (typed: string, home: HomeCoinView[]) => {
     const asked = coinSearchQuery(typed);
     return coinMatches(home, listedCoins(asked, [], 20), asked).map((row) => ("home" in row ? row.home : row.found).symbol);
   };
-  for (const typed of [cetus.coinType, cetus.coinType.slice(0, -1), cetus.coinType.slice(0, -5), cetus.coinType.slice(0, 66), cetus.coinType.slice(0, 30), "0x6864a6f"]) {
-    assert.deepEqual(symbols(typed, [onHome, SNOW]), ["CETUS"], typed);
-    assert.deepEqual(symbols(typed, [SNOW]), ["CETUS"], `${typed}, not on Home`);
+  for (const typed of [vault, vault.slice(0, -1), vault.slice(0, -5), vault.slice(0, 66), vault.slice(0, 30), "0xfeed0bb"]) {
+    assert.deepEqual(symbols(typed, [onHome, SNOW]), ["vaultBTC"], typed);
+    assert.deepEqual(symbols(typed, [SNOW]), ["vaultBTC"], `${typed}, not on Home`);
   }
-  assert.deepEqual(symbols(cetus.coinType.replace("864a", "864b"), [onHome, SNOW]), [], "a wrong letter names no coin");
-  const wal = CORE_COINS.find((listed) => listed.symbol === "WAL")!;
-  assert.deepEqual(symbols(`0x${"0".repeat(55)}${wal.coinType.slice(2, 10)}`, [SNOW]), [], "typed zeros are part of the address");
+  assert.deepEqual(symbols(vault.replace("feed0", "feed1"), [onHome, SNOW]), [], "a wrong letter names no coin");
+  assert.deepEqual(symbols(`0x${"0".repeat(55)}${vault.slice(2, 10)}`, [SNOW]), [], "typed zeros are part of the address");
 });
 
 test("a checked team's mark comes from Home or the search service, never from a saved pick", () => {
@@ -227,12 +227,15 @@ test("a picked coin shows Home's live figures, or the market read's when Home do
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
   assert.equal(livePicks([stale], [live], () => undefined)[0]!.figures?.value, "$60K");
   assert.equal(livePicks([stale], [], () => undefined)[0]!.figures, undefined);
+  const graduated = rememberPick(store(), [], homeCoinRow({ ...SNOW, kind: "graduated" }))[0]!;
+  assert.equal(livePicks([graduated], [], () => undefined)[0]!.kind, "graduated", "known before its market is read");
   const market = (coinType: string): DatedMarket => ({
-    coin_type: coinType, presale_id: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    coin_type: coinType, presale_id: null, lifecycle: "migrated", venue: "blast_curve", change_24h_bps: 340, launched_ms: null, readAtMs: 0,
     mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
   });
   const read = livePicks([stale], [], () => market(SNOW.address))[0]!;
   assert.equal(read.figures?.value, "$479K");
+  assert.equal(read.kind, "bonding", "a coin on its curve is listed as migrated too");
   assert.equal(read.figures?.change?.text, "+3.4%");
   assert.equal(livePicks([stale], [], () => market("0xother::snow::SNOW"))[0]!.figures, undefined);
 });
@@ -242,9 +245,9 @@ test("a picked coin's market is asked for as its search result's was", () => {
   const sale = `0x${"7".repeat(64)}`;
   assert.deepEqual(listedMarketBatches([picked("0x9::nimbus::NIMBUS", `/presale/${sale}`)]), [[sale]]);
   assert.deepEqual(listedMarketBatches([picked("0x9::moon::MOON", "/coin/0x9::moon::MOON")]), [["0x9::moon::MOON"]]);
-  // HAEDAL is in our catalog without a pool, and the search service can still know its market.
-  const haedal = CORE_COINS.find((listed) => listed.symbol === "HAEDAL")!.coinType;
-  assert.deepEqual(listedMarketBatches([picked(haedal, `/coin/${haedal}`)]), [[haedal]]);
+  // HARBOR is in our catalog without a pool, and the search service can still know its market.
+  const harbor = listedType("HARBOR");
+  assert.deepEqual(listedMarketBatches([picked(harbor, `/coin/${harbor}`)]), [[harbor]]);
 });
 
 test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {
@@ -316,7 +319,7 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
   const second = "0x" + "cd".repeat(32) + "::joey::JOEY";
   const joey = { coinType, key: coinType, symbol: "JOEY", name: "Joey", price: 0.00000152, iconUrl: null, presaleId: null, changePct: null };
-  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, launched_ms: null, readAtMs: 3 * 3_600_000 + 1 };
+  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, lifecycle: "live", venue: "blast_curve", launched_ms: null, readAtMs: 3 * 3_600_000 + 1 };
   const row = listedCoinRow(joey, "/coin/one", market);
   assert.match(row.label, /market cap.*16.*7.*over 24 hours/);
   const threeHours = listedCoinRow(joey, "/coin/one", { ...market, change_24h_from_ms: 1 });

@@ -9,7 +9,7 @@ import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts"
 import { openHome, VIEWER } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { viewerAccount } from "../stub/social.ts";
-import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR, PRIVY_HOLD } from "../stub/header-account.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
@@ -59,15 +59,15 @@ function recordHeader() {
         launch,
         header: box("header.bar"),
         account: box("[data-header-account]"),
-        bell: box('header [aria-label^="Notifications"]'),
+        bell: box('header [aria-label^="Signals"]'),
         navigation: Array.from(document.querySelectorAll("[data-shell-rail] :is(a, button), [data-shell-tabbar] :is(a, button)"),
           control => control.getBoundingClientRect().toJSON()).filter(rect => rect.width && rect.height),
         tabs: box('[role="tablist"][aria-label="Home lists"]'),
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        // Home's phone ticker leaves a single portfolio slot in the account group.
-        wallet: box('[data-shell-topbar][data-tape] [data-header-account] > span > [aria-hidden="true"]')
-          ?? box("[data-shell-topbar][data-tape] [data-header-account] > :last-child")
+        // The phone bar has a single portfolio slot in the account group. A visitor has "Sign in" there.
+        wallet: box('[data-shell-topbar] [data-header-account] > span > [aria-hidden="true"]')
+          ?? box('[data-shell-topbar] [data-header-account]:not([data-header-account^="guest"]) > :last-child')
           ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
@@ -99,7 +99,7 @@ function assertHomeControls(frames: Frame[], settled: Frame, desktop: boolean) {
   for (const frame of frames) {
     assertBox(frame.header, settled.header, "Home header");
     assertBox(frame.account, settled.account, "Account group");
-    if (desktop) assertBox(frame.bell, settled.bell, "Notifications");
+    if (desktop) assertBox(frame.bell, settled.bell, "Signals");
     // The tabs arrive with the board, after the shell can already be visible.
     if (frame.tabs) assertBox(frame.tabs, settled.tabs, "Home lists");
     assert.equal(frame.navigation.length, settled.navigation.length);
@@ -429,7 +429,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });
 
-test("Notifications: Retry and the phone portfolio share one slot", async (t) => {
+test("Signals: Retry and the phone portfolio share one slot", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/notifications", signedIn: true, reducedMotion: true });
   const portfolio = page.getByRole("button", { name: /^Portfolio/ }).filter({ visible: true }).first();
   await portfolio.waitFor();
@@ -454,6 +454,12 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   const rail = page.locator("[data-shell-rail]:visible");
   const railBox = await rail.boundingBox();
   assert.equal(railBox?.width, 64);
+  const offCentre = await rail.locator(":is(a, button):has(> svg:only-child)").evaluateAll((controls) => controls.map((control) => {
+    const box = control.getBoundingClientRect();
+    const icon = control.querySelector("svg")!.getBoundingClientRect();
+    return Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2);
+  }));
+  assert.ok(offCentre.length >= 4 && Math.max(...offCentre) < 0.5, `rail icons sit ${offCentre.join(", ")} px off the middle of their buttons`);
   const launch = page.locator("[data-header-launch]:visible");
   const home = rail.getByRole("link", { name: "Home", exact: true });
   await home.hover();
@@ -475,7 +481,7 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   await wallet.press("Enter");
   const menu = page.getByRole("menu", { name: "Account", exact: true });
   await menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus")).waitFor();
-  assert.equal(await menu.getByRole("menuitem", { name: /^Wallets/ }).count(), 0);
+  assert.equal(await menu.getByRole("menuitem", { name: /^Switch wallet/ }).count(), 0);
   await page.keyboard.press("ArrowDown");
   await menu.getByRole("menuitem", { name: /^Copy .* address/ }).and(page.locator(":focus")).waitFor();
   await escapeTo(page, wallet);
@@ -505,8 +511,8 @@ test("Launch keeps the selected wallet when switching to the phone header", asyn
   assert.equal(summaries, 0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("[data-header-launch]:visible > span.tab-ln-c").waitFor({ timeout: 30_000 });
-  const bar = page.locator("header[data-tape]:visible");
-  await bar.locator("[data-home-live-trade]").waitFor();
+  const bar = page.locator("header[data-shell-topbar]:visible");
+  await page.locator("[data-shell-strip] [data-home-live-trade]").waitFor();
   await bar.getByRole("button", { name: /^Portfolio/ }).waitFor();
   assert.equal(await bar.locator("[data-header-wallet]").count(), 0, "wallet switching lives in Profile, as on Home");
   assert.equal(summaries, 0, "the phone frame also reads only the selected wallet");
@@ -710,6 +716,50 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
+/** "$563\n+<1%" as [563, "+<1%"]. */
+const figures = (label: string) => [Number(/\$([\d,]+)/.exec(label)?.[1]?.replaceAll(",", "")), label.slice(label.search(/[+−]/))] as const;
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame} Home: the balance that came with the page shows before the sign-in service starts, and nothing moves`, {
+    skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+  }, async (t) => {
+    const { context, page } = await openHome(t, {
+      frame, reducedMotion: true, cookies: { "privy-token": ALTERNATE_TOKEN, [ALTERNATE_COOKIE]: "1", [PRIVY_HOLD]: "1" },
+    });
+    await context.addInitScript(recordHeader);
+    page.setDefaultTimeout(30_000);
+    const summaries: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("view") === "summary") summaries.push(url.search);
+    });
+    await page.reload({ waitUntil: "commit" });
+    await page.locator(loading).waitFor();
+    const balance = page.locator("header:visible").getByRole("button", { name: /^Portfolio \$/ });
+    await balance.waitFor();
+    const served = await balance.innerText();
+    const box = await balance.boundingBox();
+    const drawer = page.locator("#pf-sheet, #wl-sheet");
+    await balance.click();
+    await nextPaint(page);
+    assert.equal(await drawer.count(), 0, "nothing to open until the account is confirmed");
+    assert.equal(await page.locator(loading).count(), 1);
+
+    await page.evaluate((name) => window.dispatchEvent(new Event(name)), PRIVY_HOLD);
+    await drawer.waitFor();
+    await page.waitForFunction(() => document.activeElement?.closest("#pf-sheet, #wl-sheet") != null);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    const settled = await settledFrame(page);
+    // The open wallet prices each coin from the board, which the stub rounds: the last dollar may differ.
+    const [before, after] = [figures(served), figures(await balance.innerText())];
+    assert.ok(Math.abs(after[0] - before[0]) <= 1, `${served} became ${after[0]}`);
+    assert.equal(after[1], before[1]);
+    assertBox(await balance.boundingBox(), box, "Balance");
+    assertStable(await framesOf(page), settled, { signedInReload: true });
+    assert.deepEqual(summaries, [], "the page's own read is not asked for again");
+  });
+}
 
 for (const count of [2, 4]) {
   test(`desktop: a hard refresh waits for the active wallet and reveals ${count} wallets without reopening Account`, {
@@ -762,12 +812,12 @@ for (const count of [2, 4]) {
       assert.ok(await popup?.evaluate(el => el.isConnected), "the original popup stays mounted");
       assert.equal(await active.count(), 1);
       if (count === 2) assertBox(await link.boundingBox(), position, "Link a Sui wallet");
-      else await menu.getByRole("menuitem", { name: /^Wallets/, expanded: true }).waitFor();
+      else await menu.getByRole("menuitem", { name: /^Switch wallet/, expanded: true }).waitFor();
       await escapeTo(page, trigger);
       if (count === 4) {
         await menu.waitFor({ state: "hidden" });
         await trigger.press("Enter");
-        await menu.getByRole("menuitem", { name: /^Wallets/, expanded: false }).waitFor();
+        await menu.getByRole("menuitem", { name: /^Switch wallet/, expanded: false }).waitFor();
       }
     } finally {
       complete.resolve();
@@ -1125,7 +1175,7 @@ for (const count of [3, 4]) {
     const button = page.locator("button[data-header-wallet]:visible");
     await button.press("Enter", { timeout: 30_000 });
     const menu = page.getByRole("menu", { name: "Account" });
-    const disclosure = menu.getByRole("menuitem", { name: /^Wallets/ });
+    const disclosure = menu.getByRole("menuitem", { name: /^Switch wallet/ });
     const rows = menu.getByRole("menuitemradio");
     if (count === 4) {
       await disclosure.and(page.locator(":focus")).waitFor();

@@ -1,5 +1,6 @@
 "use client";
 
+import { NEVER_BOUGHT } from "./holder-line.ts";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
@@ -9,19 +10,19 @@ import { ServiceTag } from "./ServiceTag.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
+import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
 import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { ChevronIcon, ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
@@ -101,8 +102,6 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
-const NEVER_BOUGHT = "Received, not bought";
-
 function entryLabel(row: HolderRow) {
   if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";
   // A service's tag already says why it holds the coin.
@@ -129,10 +128,7 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
   return <tr data-ui-row="" data-has-thesis={!!thesis || undefined} ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
       <span>{row.rank}</span>
-      <KitButton variant="text" size="lg" aria-expanded={open} aria-label={label} title={thesis ? "Thesis" : undefined} onClick={toggle}>
-        {/* eslint-disable-next-line blast-ui/shared-controls -- the rank is the label, and the chevron turns by row: right for details, down for a thesis. DisclosureButton only points down. */}
-        {row.rank}<ChevronIcon aria-hidden="true" />
-      </KitButton>
+      <DisclosureButton variant="ghost" aria-expanded={open} aria-label={label} title={thesis ? "Thesis" : undefined} onClick={toggle}>{row.rank}</DisclosureButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
       {/* Beside the name where the row has room; on a phone it moves to the line under the name
@@ -180,7 +176,6 @@ function WalletTags({ tags, smartRule, locked }: Readonly<{ tags?: ReadonlyMap<H
 }
 
 function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
-  const phone = usePhoneLayout();
   // A rotation can make the preview fit. Keep the reader mounted until dismissal.
   const [reading, setReading] = useState(false);
   const [clipped, setClipped] = useState(false);
@@ -193,23 +188,17 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const title = STANCE_LABELS[thesis.stance] + " thesis";
-  const body = <div className={styles.fullThesis} role="region" aria-label="Thesis text" tabIndex={0}>{thesis.text}</div>;
   return <div className={styles.thesisPreview}>
     <span key={thesis.text} ref={measure} className={styles.thesisLines}>{thesis.text}</span>
-    {(clipped || reading) && <KitSheet
+    {(clipped || reading) && <KitWindow
       onOpenChange={open => { if (open) setReading(true); }}
       onOpenChangeComplete={open => { if (!open) setReading(false); }}
     >
-      <KitSheetTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
-      {phone ? <KitSheetPopup>
-        <KitSheetHeader title={title} />
-        {body}
-      </KitSheetPopup> : <KitDialogPopup wide>
-        <KitDialogHeader title={title} />
-        {body}
-      </KitDialogPopup>}
-    </KitSheet>}
+      <KitWindowTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
+      <KitWindowPopup wide title={STANCE_LABELS[thesis.stance] + " thesis"}>
+        <div className={styles.fullThesis} role="region" aria-label="Thesis text" tabIndex={0}>{thesis.text}</div>
+      </KitWindowPopup>
+    </KitWindow>}
   </div>;
 }
 

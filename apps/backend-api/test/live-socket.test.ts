@@ -9,10 +9,7 @@ import {
   liveBrowserBucket,
   mintLiveTicket,
 } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
-import {
-  INDEXED_POOL_COINS,
-  SUI_POOL_QUOTE,
-} from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { suiPoolQuote, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import {
   homeRankSnapshotKey,
@@ -892,7 +889,7 @@ test("a set on the real relay is answered before the added pool's catch-up, then
 });
 
 test("Home and detail share a fenced coin stream and chart frames continue", async () => {
-  const market = INDEXED_POOL_COINS.find(({ poolKey }) => poolKey.startsWith("bluefin:"));
+  const market = trackedPoolCoins().find(({ poolKey }) => poolKey.startsWith("bluefin:"));
   assert.ok(market);
   const topic = `coin_swaps:${market.coinType}`;
   const fingerprint = "b".repeat(64);
@@ -975,7 +972,7 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
       sender: `0x${"a".repeat(64)}`,
       side: "buy",
       base_amount: "100",
-      quote_type: SUI_POOL_QUOTE.coinType,
+      quote_type: suiPoolQuote().coinType,
       quote_amount: "99100000",
       usd_value: null,
     };
@@ -1000,7 +997,7 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
         pool_key: market.poolKey,
         kind: "swap",
         coin: market.coinType,
-        quote: SUI_POOL_QUOTE.coinType,
+        quote: suiPoolQuote().coinType,
         price: "1",
         quote_amount: "99100000",
         meme_amount: "100",
@@ -1070,7 +1067,7 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
       request_id: old.request_id,
       reason: "unavailable",
     });
-    const quote = `${SUI_POOL_QUOTE.coinType}<${"a".repeat(940)}>`;
+    const quote = `${suiPoolQuote().coinType}<${"a".repeat(940)}>`;
     const recent = [
       preFence,
       ...Array.from({ length: COIN_SWAP_TAPE_LIMIT - 1 }, (_, index) => ({
@@ -1109,7 +1106,7 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
           ["14:1:0:0", undefined, "12", undefined],
         ],
       );
-      assert.equal(cues(client)[0]?.quote_type, SUI_POOL_QUOTE.coinType);
+      assert.equal(cues(client)[0]?.quote_type, suiPoolQuote().coinType);
     }
     assert.equal(
       cues(chart).length,
@@ -1300,7 +1297,7 @@ test("one address adds at most 48 pools a minute; one socket sends at most 10 se
     again.ws.close();
     await until(() => live.stats().addresses === 0);
 
-    const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
+    const trackedCoin = trackedPoolCoins()[0]!.coinType;
     const watcher = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(watcher);
     watcher.ws.send(
@@ -1626,8 +1623,8 @@ test("reconnects inside the minute after a paid close are free; the next one aft
 
 test("a set re-adding cue pools and a tape a sibling socket streams pays nothing for them", async () => {
   const { live, server, open } = harness();
-  const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
-  const tape = INDEXED_POOL_COINS.find((indexed) => indexed.coinType !== trackedCoin)!.coinType;
+  const trackedCoin = trackedPoolCoins()[0]!.coinType;
+  const tape = trackedPoolCoins().find((indexed) => indexed.coinType !== trackedCoin)!.coinType;
   const watch = (client: Client, seq: number, pools: string[] = []) => {
     client.ws.send(
       JSON.stringify({
@@ -1682,7 +1679,7 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
     undefined,
     clock.now,
   );
-  const trackedCoin = INDEXED_POOL_COINS[0]!.coinType;
+  const trackedCoin = trackedPoolCoins()[0]!.coinType;
   const cuePools = trackedCuePools([trackedCoin], true);
   const topics = cuePools.length + trackedSwapCoins([trackedCoin], { tradeCues: true }).length;
   try {
@@ -1717,7 +1714,7 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
     const fresh = open("activity=true");
     await admitted(fresh);
     assert.equal(
-      (await set(fresh, 1, [], [INDEXED_POOL_COINS[1]!.coinType], { trade_cues: true })).reason,
+      (await set(fresh, 1, [], [trackedPoolCoins()[1]!.coinType], { trade_cues: true })).reason,
       "churn",
     );
     await closeAndWait(live, fresh);
@@ -1796,7 +1793,9 @@ const shutCode = (tab: Tab): number | undefined => {
   return frame && JSON.parse(frame.slice("event: close\ndata: ".length)).code;
 };
 const MINUTE = 60_000;
-const CUE_COINS = INDEXED_POOL_COINS.slice(0, 3).map(({ coinType }) => coinType);
+const CUE_COINS = trackedPoolCoins()
+  .slice(0, 3)
+  .map(({ coinType }) => coinType);
 /** Rows and cue pools: what a paid stamp covers. */
 const creditOf = (tab: Pick<Tab, "pools" | "cue">) =>
   union(tab.pools, tab.cue ? trackedCuePools([tab.cue], true) : []);

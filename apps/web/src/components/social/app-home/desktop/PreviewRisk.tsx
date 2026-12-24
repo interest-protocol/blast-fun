@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sections.ts";
-import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
@@ -16,7 +15,7 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import { linkedCheckState, withFewHolders } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
-import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
+import { coinPageQuery } from "../../coin-home/home-client.ts";
 import type { MarketPage } from "../../coin-home/market-batch.ts";
 import { hasBondingCurve, isDexMarket } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
@@ -39,7 +38,7 @@ function previewCurve({ launch, economics, plan }: CurveRead) {
   return curveRisk({
     plan, economics, virtual: inputs.virtualQuote, target: inputs.graduationTarget, raised: inputs.quoteReserve,
     burns: burnFigures(null, inputs, inputs, false), quote: launch.quoteType, quoteDecimals: decimals,
-    amount: n => decimals === null ? "—" : formatAmountShort(n, decimals), launcher: null,
+    amount: n => decimals === null ? "—" : formatAmountShort(n, decimals), dev: null, launcher: null,
   });
 }
 
@@ -51,18 +50,13 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
     queryFn: () => launch ? readPreviewCurve(launch, coin.address) : null,
     enabled: enabled && !!launch, retry: false, staleTime: 30_000, refetchOnWindowFocus: false,
   }, useAppQueryClient());
+  // Offline, the first read waits for a connection: no answer is coming, so the preview says so.
+  const offline = curve.isPending && curve.isPaused;
   return {
     plan: curve.isError ? undefined : curve.data ?? undefined,
-    pending: !!launch && curve.isPending,
-    failed: bonding && (!launch || curve.isError),
+    pending: !!launch && curve.isPending && !offline,
+    failed: bonding && (!launch || curve.isError || offline),
   };
-}
-
-/** The coin page's own read, by its key: a sale's page asks by presale id, and by coin type nobody would answer. */
-function detailQuery({ coin, row }: Preview) {
-  return row.presale_id === null
-    ? coinsByIdsQuery([coin.address], "24h", undefined, "row")
-    : coinsByIdsQuery([row.presale_id], "24h", HOME_MAX_HOLDERS, "row");
 }
 
 /** The answer's read of the previewed coin, unless it is from before the coin graduated. */
@@ -76,14 +70,16 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
   const { coin, row } = preview;
   const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length || missesPool(row);
   const detail = useQuery({
-    ...detailQuery(preview),
-    enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
+    ...coinPageQuery({ coinType: coin.address, presaleId: row.presale_id }),
+    enabled: enabled && needed, refetchOnWindowFocus: false,
     // A cached read with no word on this coin is asked again, however fresh.
     staleTime: query => detailOf(preview, query.state.data) ? PUBLIC_STALE_MS : 0,
   }, useAppQueryClient());
   const match = detailOf(preview, detail.data);
+  // The page may open on this read, so it keeps the page's retries. The preview itself stops waiting at the first failure.
+  const failed = detail.isError || detail.failureCount > 0;
   // After a read that failed, or waits for a connection, the cached one can still warn, but never say Low.
-  return { match, pending: needed && detail.isFetching, missing: needed && (!match || detail.isError || detail.isPaused) };
+  return { match, pending: needed && detail.isFetching && !failed, missing: needed && (!match || failed || detail.isPaused) };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
@@ -113,7 +109,7 @@ function PreviewLevel(props: Preview) {
   const waiting = !settled || pending || detailPending || linked === "loading";
   const largest = stats.largest?.none ? undefined : stats.largest?.text;
   const snapshot = { holders, largest, share: stats.top10 ?? props.coin.stats?.top10 };
-  if (waiting && level !== "extreme") return <HolderRisk level="Checking…" {...snapshot} />;
+  if (waiting && level !== "extreme") return <HolderRisk level={null} {...snapshot} />;
   const warning = level && plan?.warning?.state === level ? plan.warning : undefined;
   return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} {...snapshot}
     warning={warning} atGraduation={warning !== plan?.start} />;

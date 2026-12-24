@@ -26,24 +26,27 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--ticket-inset$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
-  [/^--(pad|px|py|gap|sheet-px|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
+  [/^--(pad|px|py|gap|sheet-(px|top)|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
-  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
+  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|dock-clear|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
   [/^--(coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
-  // The shared list's row, its mark and its one action column.
+  // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
+  [/^--list-edge$/, "spacing"],
+  // The width of a quick percent and of its Edit.
+  [/^--pick(-edit)?$/, "size"],
   // The width of the "$" before a typed market cap.
   [/^--cap-sign$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
-  [/^--(h|s|k-s|ic|btn|blast-control-height|control-(?:coarse-)?height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
+  [/^--(h|s|k-s|ic|btn|back-size|blast-control-height|control-(?:coarse-)?height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
   [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.
-  [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge(-hover)?|nav-on-edge|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|ball[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
+  [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge(-hover)?|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];
 
 /** A retired token read through var(), with or without a fallback. */

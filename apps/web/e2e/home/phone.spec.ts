@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
@@ -36,13 +37,13 @@ const windowOf = (query: URLSearchParams | undefined) => query && (query.get("wi
 /** Answers Trending's Home read with the fixture coins; returns every query string it was asked with. */
 async function answerTrending(page: Page, total = POPULATED.length): Promise<URLSearchParams[]> {
   const asked: URLSearchParams[] = [];
-  const deep = CORE_COINS.find(coin => coin.symbol === "DEEP")!;
+  const brook = coreCoin(listedType("BROOK"))!;
   const coins = POPULATED.map(coin => coin.symbol === "SUI"
-    ? { ...coin, coin_type: deep.coinType, symbol: deep.symbol, name: deep.name } : coin);
+    ? { ...coin, coin_type: brook.coinType, symbol: brook.symbol, name: brook.name } : coin);
   await page.route(/\/api\/social\/home(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== deep.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
+    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== brook.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
 }
@@ -238,7 +239,7 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   await row("QUILL").waitFor();
 });
 
-test("phone: a jump to a deep launch row keeps the same coin under the tap", async (t) => {
+test("phone: a jump to a brook launch row keeps the same coin under the tap", async (t) => {
   const { page } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
   // Start with a full lane so the scroll test does not depend on live rank updates.
   for (const symbol of ["LIME", "COMET", "MINT"]) await stub.addCoin({ lane: "new", symbol });
@@ -496,7 +497,7 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   assert.ok(asked.every(query => query.get("community_only") === "1"));
   const list = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
   await list.getByText(/Kestrel|KSTL/).first().waitFor();
-  assert.equal(await list.getByText(/DeepBook|DEEP/).count(), 0);
+  assert.equal(await list.getByText(/Brook/i).count(), 0);
 });
 
 test("phone: Trending's list end reads ten more rows while the read holds more", async (t) => {
@@ -622,14 +623,14 @@ for (const frame of ["phone", "desktop"] as const) {
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   // The stub starts with three unread notifications.
-  const bell = home.page.getByRole("menuitem", { name: /^Notifications/ });
+  const bell = home.page.getByRole("menuitem", { name: /^Signals/ });
   await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap({ timeout: 30_000 });
-  await home.page.getByRole("menuitem", { name: "Notifications, unread" }).waitFor();
+  await home.page.getByRole("menuitem", { name: "Signals, unread" }).waitFor();
   await home.page.route("**/api/social/me/notifications/unread*", (route) =>
     route.fulfill({ json: { unread_count: 0, ...(route.request().url().includes("newest=1") && { newest_unread_id: null }) } }));
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.page.getByRole("button", { name: "Your profile", exact: true }).tap({ timeout: 30_000 });
-  await home.page.getByRole("menuitem", { name: "Notifications", exact: true }).waitFor();
+  await home.page.getByRole("menuitem", { name: "Signals", exact: true }).waitFor();
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
 
@@ -694,12 +695,12 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
   const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: /^Your profile/ });
   await profile.waitFor();
   assert.equal(await header.getByRole("button", { name: /^Sound,/ }).count(), 0);
-  assert.equal(await header.getByLabel(/^Notifications/).count(), 0);
+  assert.equal(await header.getByLabel(/^Signals/).count(), 0);
   const target = await profile.boundingBox();
   assert.ok(target && target.width >= 44 && target.height >= 44);
   await profile.tap();
   assert.equal(await page.getByRole("menuitem", { name: "Leaderboard" }).getAttribute("href"), "/leaderboard");
-  await page.getByRole("menuitem", { name: /^Notifications/ }).waitFor();
+  await page.getByRole("menuitem", { name: /^Signals/ }).waitFor();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
@@ -780,6 +781,30 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
 });
 
+test("phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await row("MOON").first().waitFor();
+  const profile = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Your profile/ });
+  const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
+  await profile.tap();
+  for (const [item, title] of [
+    ["Quick buy settings", "Quick Buy Settings"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
+  ] as const) {
+    const sheet = page.getByRole("dialog", { name: title, exact: true });
+    await menu.getByRole("menuitem", { name: item, exact: true }).tap();
+    await sheet.getByRole("button", { name: "Back", exact: true }).tap();
+    await sheet.waitFor({ state: "detached" });
+    // The leaving sheet hands focus back; the menu it opened keeps it and stays.
+    await menu.and(page.locator(":focus-within")).waitFor();
+    await menu.getByRole("menuitem", { name: item, exact: true }).tap();
+    await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await menu.count(), 0);
+    await profile.tap();
+  }
+});
+
 test("phone: guests can check a price delay in Profile and see it recover in the same sheet", async (t) => {
   const { page } = await openHome(t, { frame: "phone", laneMode: "stale", reducedMotion: true });
   await page.getByRole("button", { name: /Service status: .*Prices may be delayed/ }).waitFor();
@@ -796,7 +821,7 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await profile.and(page.locator(":focus")).waitFor();
 });
 
-test("phone: Sound offers music alone and restores focus on a small screen", async (t) => {
+test("phone: Sound fits a small screen and restores focus", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
@@ -813,9 +838,8 @@ test("phone: Sound offers music alone and restores focus on a small screen", asy
     await music.tap();
     await music.and(page.locator(`[aria-checked="${checked}"]`)).waitFor();
   }
-  assert.equal(await sheet.getByRole("switch").count(), 1);
-  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 0);
-  assert.equal(await sheet.getByRole("group", { name: "Sound set" }).count(), 0);
+  assert.equal(await sheet.getByRole("switch").count(), 3);
+  await sheet.getByRole("slider", { name: "Volume" }).waitFor();
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });

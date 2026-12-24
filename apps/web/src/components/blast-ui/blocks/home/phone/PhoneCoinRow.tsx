@@ -26,7 +26,7 @@ import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { leadFigure, missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
-import { LinkGlyph } from "./phone-icons.tsx";
+import { GlobeIcon, TelegramIcon, XLogo } from "../../../Icons.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
@@ -84,7 +84,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); }, signs: quickBuy.signs, busy }
     : undefined;
 
   const sell = useCardSell(coin.name, quickSell, pinned);
@@ -109,7 +109,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
 /** Keep the exact side counts and price available without squeezing the
  * figures or moving a touch target. A new fill takes precedence briefly. */
-function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trending: boolean) {
+function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trending: boolean, paid: boolean) {
   if (pop) return tradeDescription(pop);
   // A row that leads with its price has said it already.
   const price = coin.priceUsd && coin.soloPrice === undefined ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
@@ -118,7 +118,7 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trend
   const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
   const volume = trending ? shownVolume(coin.activity)?.label : null;
   const liquidity = trending ? coin.activity?.liquidity?.label : null;
-  return [price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
+  return [paid ? "Boosted" : null, price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
 type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
@@ -143,13 +143,13 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
@@ -183,13 +183,13 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   return (
     <div className={className} data-enter={enter}>
       <TradeFlash pop={pop} />
-      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
+      <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
@@ -251,9 +251,9 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
   if (!links.x && !links.web && !links.telegram) return null;
   return (
     <span aria-hidden="true" className="lr-soc">
-      {links.x ? <LinkGlyph kind="x" /> : null}
-      {links.web ? <LinkGlyph kind="web" /> : null}
-      {links.telegram ? <LinkGlyph kind="telegram" /> : null}
+      {links.x ? <XLogo size={13} /> : null}
+      {links.web ? <GlobeIcon size={13} strokeWidth={2} /> : null}
+      {links.telegram ? <TelegramIcon size={13} strokeWidth={2} /> : null}
     </span>
   );
 }

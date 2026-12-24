@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -13,6 +14,7 @@ import {
   resumedTrail, rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat, withLiveRaises,
 } from "./app-home-live.ts";
 import { liveFigures, memoizeFigures } from "./app-home-model.ts";
+import { paidCoins, seatPaidCoins } from "./paid-places.ts";
 import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
@@ -111,6 +113,7 @@ function view(coins: readonly HomeLaneCoin[], seq = 1): HomeLaneView {
   return { coins: new Map(coins.map((each) => [each.i, each])), order: { "5m": ids, "1h": ids, "6h": ids.toReversed(), "24h": ids }, seq };
 }
 
+const graduate = (n: number) => coin(n, { lifecycle: "migrated", curve: { lifecycle: "migrated" }, progress_bps: null, pool_key: `cetus:${ID(n)}` });
 const live = (over: Partial<LiveStat> = {}): LiveStat => ({ ...laneStat(stat())!, ...over });
 const stats = (entries: readonly (readonly [number, LiveStat])[]) => new Map(entries.map(([n, stat]) => [statKey(`${ID(n)}::c::C`), stat]));
 
@@ -418,6 +421,25 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
 });
 
+test("lane board: a coin the read left out for its slur does not come back from the lane, and the boosted coin keeps place 2", () => {
+  const read = { new: [], graduating: [], graduated: [graduate(1), graduate(3), graduate(5)] };
+  const pushed = view([1, 2, 3, 4, 5].map((n, i) => laneCoin(n, i, { cl: "migrated", x: "migrated", pool: `cetus:${ID(n)}`, ...(n === 2 && { name: "Mysten Fags" }), ...(n === 4 && { sym: "FAGS" }) })));
+  const board = liveBoard(laneBoard(read, { graduated: pushed }, "24h"), [], new Map(), NOW);
+  assert.deepEqual(board.graduated.map((row) => row.symbol), ["C1", "C3", "C5"]);
+  const { lanes } = seatPaidCoins(board, paidCoins([graduate(5)], new Map(), NOW), () => true);
+  assert.deepEqual(lanes.graduated?.map((row) => row.symbol), ["C1", "C5", "C3"]);
+});
+
+test("lane board: a coin only the lane knows shows the day's volume the lane names", () => {
+  const read = laneCoin(4, 0, { s: stat({ k: 0, w: { "24h": ["125.00", null] } }) });
+  const row = laneRowOf(read, "24h")!;
+  const shown = liveFigures(row, { window: "24h", nowMs: NOW, stat: laneStat(read.s) ?? undefined }).volume;
+  assert.equal(shown.usd, "125.00");
+  assert.equal(shown.text, "$125");
+  const quiet = laneCoin(5, 0, { s: stat({ k: 0, w: { "24h": ["0.00", null] } }) });
+  assert.equal(liveFigures(laneRowOf(quiet, "24h")!, { window: "24h", nowMs: NOW }).volume.text, null, "no trades, no figure");
+});
+
 test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
   const read = coin(1, { hot: false });
   const lit = laneBoard({ new: [read], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0, { f: 1 })]) }, "1h");
@@ -543,6 +565,7 @@ test("a New launch from the stream: a live curve with known progress with a real
   assert.equal(launchRowOf({ ...row, progressBps: 4_000 }, "1h", NOW)?.progress_bps, 4_000);
   assert.equal(launchRowOf({ ...row, progressBps: null }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, symbol: null }, "1h", NOW), null);
+  assert.equal(launchRowOf({ ...row, symbol: "FAGS" }, "1h", NOW), null, "a slur is no row");
   assert.equal(launchRowOf({ ...row, lifecycle: "opening_round" } as DiscoveryRow, "1h", NOW), null);
 });
 
@@ -789,7 +812,7 @@ test("live board: migration-ready stays in Bonding and migration removes both co
 test("live board: New breaks equal progress by launch time and drops expired fallback rows", () => {
   const indexed = coin(1, { launched_ms: NOW - 1_000 });
   const fallback = coin(2, { launched_ms: NOW - 2_000 });
-  const expired = coin(3, { launched_ms: NOW - 7 * 86_400_000 });
+  const expired = coin(3, { launched_ms: NOW - HOME_NEW_SPAN_MS });
   const board = liveBoard({ new: [indexed], graduating: [], graduated: [] }, [fallback, expired], new Map(), NOW);
   assert.deepEqual(board.new, [indexed, fallback]);
 });

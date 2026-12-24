@@ -6,7 +6,7 @@ import { coinTypeStartsWith, normalizeTradeCoinQuery, type SocialTradeCoin } fro
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { CORE_COINS, blastV1Coin, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins as catalogCoins, blastV1Coin, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { realCoinsFirst, type RankedCoin } from "@blast/core/modules/social/trades/search-order.ts";
 import { SUI_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
@@ -107,7 +107,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
   // reachable, and coins that wear a check from their first letters, so a copy of the ticker is never the only
   // answer, and use the service's price when it has the coin.
   const type = normalizeTradeCoinQuery(raw);
-  const local = CORE_COINS.filter((coin) => (inCatalogAs(coin, term) || coinTypeStartsWith(coin.coinType, type))
+  const local = catalogCoins().filter((coin) => (inCatalogAs(coin, term) || coinTypeStartsWith(coin.coinType, type))
     && !(sui.length && coin.coinType === SUI_COIN_TYPE)
     && !sales.some((sale) => sale.coinType === coin.coinType),
   ).map((coin): SearchCoinListing => ({
@@ -127,7 +127,7 @@ function inCatalogOrder(coins: readonly SearchCoinListing[], term: string): Sear
   const rest: SearchCoinListing[] = [];
   for (const coin of coins) {
     const listed = coreCoin(coin.coinType);
-    if (listed) known.push({ coin, starts: Number(coin.symbol.toLowerCase().startsWith(term)), place: CORE_COINS.indexOf(listed) });
+    if (listed) known.push({ coin, starts: Number(coin.symbol.toLowerCase().startsWith(term)), place: catalogCoins().indexOf(listed) });
     else rest.push(coin);
   }
   known.sort((a, b) => b.starts - a.starts || a.place - b.place);
@@ -135,7 +135,7 @@ function inCatalogOrder(coins: readonly SearchCoinListing[], term: string): Sear
 }
 
 /** The term is a catalog coin's ticker or name; for one that wears a check, the start of its ticker is enough. */
-function inCatalogAs(coin: (typeof CORE_COINS)[number], term: string): boolean {
+function inCatalogAs(coin: ListedCoin, term: string): boolean {
   const ticker = coin.symbol.toLowerCase();
   if (ticker === term || coin.name.toLowerCase() === term) return true;
   return term !== "" && ticker.startsWith(term) && (isVerifiedCommunity(coin.coinType) || teamInCatalog(coin.coinType));
@@ -166,7 +166,7 @@ export function listedMarketBatches(listed: readonly SearchCoinListing[]): strin
 
 export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
 /** With the time its figures are from: nothing refreshes an open answer, so its move covers no more than it did then. */
-export type DatedMarket = SearchMarket & Pick<HomeCoin, "launched_ms"> & { readonly readAtMs: number };
+export type DatedMarket = SearchMarket & Pick<HomeCoin, "launched_ms" | "lifecycle" | "venue" | "curve"> & { readonly readAtMs: number };
 
 /** Search can show only a current, exact match. Shared Home reads can keep an
  * earlier price on a partial response, even when its timestamp is unknown. */

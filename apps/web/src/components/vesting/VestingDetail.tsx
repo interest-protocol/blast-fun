@@ -1,5 +1,5 @@
 "use client";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
@@ -16,11 +16,12 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
-import { useSignInGate } from "#web/components/social/SignInGate.tsx";
+import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
   Sheet,
   SheetCta,
+  SheetClose,
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -37,15 +38,14 @@ import {
   type VestingIntent,
 } from "@blast/core/modules/vesting/model.ts";
 import { useVestingWallet } from "./use-vesting-wallet";
+import { walletBlock } from "#web/components/social/wallet-block.ts";
 import { useVestingAccountState, vestingAccountKey } from "./use-account-state";
 import { VestingShare } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
 import { AllocationBar } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
 import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
-import { ScheduleIcon, LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
+import { ExternalIcon, LockIcon, ScheduleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { duration, timeline } from "#web/lib/vesting/directory.ts";
 import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -129,7 +129,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         vestingEligibilitySchema,
       );
       if (response.status === "refused" && response.reasons?.includes("vesting_authority_unavailable"))
-        throw new VestingCapabilityUnavailable("Cancellation-key indexing is unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
+        throw new VestingCapabilityUnavailable("We can’t check who can cancel this schedule yet. Try again later.");
       if (response.status !== "ok")
         throw new Error("Unable to check cancellation capability");
       return response.body.can_cancel;
@@ -207,7 +207,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
             : attempt.action === "cancel"
               ? "Vesting canceled"
               : "Schedule closed",
-          { href: explorerTransactionUrl(explorer, result.digest) ?? undefined },
+          { transaction: { digest: result.digest, status: "confirmed" } },
         );
         await Promise.all([read.refetch(), eligibility.refetch()]);
       },
@@ -300,15 +300,6 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           {scheduleUrl ? <KitButtonLink variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
             target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on explorer</span></KitButtonLink> : null}
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
-          {view.submitted && view.attempt && !view.reviewOpen ? (
-            <KitButton
-              variant="primary"
-              type="button"
-              onClick={() => void view.prepare(view.attempt!.action)}
-            >
-              Check transaction status
-            </KitButton>
-          ) : null}
         </div>
       </header>
       <ScheduleOverview view={view} />
@@ -533,46 +524,45 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
   );
 }
 
-function claimExplanation(view: DetailView): ReactNode {
-  const { schedule, amounts, wallet, preparing, read, attempt } = view;
-  if (schedule.status !== "active")
-    return `This schedule is ${schedule.status}. No claim can be made.`;
-  if (wallet.busy) return wallet.phase;
-  if (preparing !== null)
-    return "Preparing your transaction. Other actions are temporarily unavailable.";
-  if (attempt)
-    return "A transaction is open for review. Complete or dismiss it before preparing another.";
-  if (read.isError)
-    return "Unable to refresh the schedule. Retry before preparing a claim.";
-  if (!amounts)
-    return "The release data is unavailable. Claiming is disabled until it can be verified.";
-  if (amounts.releasable === BigInt(0)) return noClaimMessage(view);
-  return walletClaimMessage(view);
+/** When coins come next: the button says there is nothing to claim, never the date. */
+function nextRelease({ schedule, amounts, next, unlock }: DetailView): ReactNode {
+  if (schedule.status !== "active" || amounts?.releasable !== BigInt(0) || !next || unlock !== null) return null;
+  return <>{amounts.vested === BigInt(0) ? "First" : "Next"} release: <ExactDate value={next.time} />.</>;
 }
-function noClaimMessage({ amounts, next, unlock }: DetailView): ReactNode {
-  if (unlock !== null && next) return null;
-  if (!next)
-    return "All funds have been claimed. No further releases are scheduled.";
-  const reason =
-    amounts?.vested === BigInt(0)
-      ? "Nothing to claim yet. First release"
-      : "All unlocked funds have been claimed. Next release";
-  return <>{reason}: <ExactDate value={next.time} />.</>;
+
+/** Why nothing can be claimed here, whoever is looking. */
+function scheduleBlock({ schedule, amounts, next, read }: DetailView): ActionBlock | null {
+  if (schedule.status !== "active") return { reason: `This vesting is ${schedule.status}` };
+  if (read.isError) return { reason: "The schedule didn’t load. Try again", fix: () => void read.refetch() };
+  if (!amounts) return { reason: "The release data is unavailable", tone: "wrong" };
+  if (amounts.releasable > BigInt(0)) return null;
+  return { reason: next ? "Nothing to claim yet" : "All coins are claimed" };
 }
-function walletClaimMessage({ wallet, schedule }: DetailView): ReactNode {
-  if (wallet.viewer.sessionPending)
-    return <SkeletonLine label="Checking your sign-in…" />;
-  if (!wallet.viewer.signedIn)
-    return "Sign in with the beneficiary’s wallet to claim.";
-  if (wallet.walletLoading)
-    return <SkeletonLine label="Checking your Blast wallet…" />;
-  if (wallet.walletError)
-    return "Your wallet could not be loaded. Retry the wallet check.";
-  if (!wallet.wallet)
-    return "Your Blast wallet is not ready. Reconnect it before claiming.";
-  if (wallet.wallet !== schedule.beneficiary)
-    return "To claim through Blast, use the beneficiary’s wallet.";
-  return "";
+
+function claimBlock(view: DetailView): ActionBlock | null {
+  const { wallet, schedule } = view;
+  const reason = scheduleBlock(view);
+  if (schedule.status !== "active" || reason?.fix || !wallet.viewer.signedIn || wallet.viewer.sessionPending) return reason;
+  // Before "Nothing to claim yet": canceling waits for the wallet too, and this is where it is read again.
+  const noWallet = walletBlock(wallet);
+  if (noWallet?.fix) return noWallet;
+  if (reason || noWallet || wallet.walletLoading) return reason ?? noWallet;
+  return wallet.wallet === schedule.beneficiary ? null : { reason: "Only the recipient can claim" };
+}
+
+function claimAction(view: DetailView, signIn: () => void): Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress"> {
+  const { wallet, preparing, prepare, attempt, reviewOpen } = view;
+  const { viewer } = wallet;
+  if (attempt && !reviewOpen) return { verb: "Check transaction status", onPress: () => void prepare(attempt.action) };
+  const block = claimBlock(view);
+  if (!block && !viewer.sessionPending && !viewer.signedIn) return { verb: "Sign in", onPress: signIn };
+  return {
+    verb: "Claim vested coins",
+    block,
+    working: preparing === "claim" ? "Preparing your claim…" : null,
+    waiting: viewer.sessionPending || wallet.walletLoading ? "Checking your wallet" : preparing !== null || wallet.busy || attempt !== null,
+    onPress: () => void prepare("claim"),
+  };
 }
 
 function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
@@ -598,8 +588,8 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
 /** The claim box: its amount, button and note follow the live amounts. */
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
-  const { amounts, wallet, read, error, attempt } = view;
-  const explanation = claimExplanation(view);
+  const { amounts, read, error, attempt } = view;
+  const release = nextRelease(view);
   return (
     <div className={detailStyles.claim}>
       <h3><ScheduleIcon name="ready" />Available to claim</h3>
@@ -615,34 +605,9 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
       ) : null}
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
-      <ClaimAction
-        view={view}
-        describedBy={explanation ? "vesting-claim-explanation" : undefined}
-      />
-      {explanation ? (
-        <p id="vesting-claim-explanation" role="status">
-          {explanation}
-        </p>
-      ) : null}
-      {wallet.walletError ? (
-        <KitButton
-          variant="text" size="sm"
-          onClick={() => void wallet.retryWallet()}
-        >
-          Retry wallet check
-        </KitButton>
-      ) : null}
-      {read.isError ? (
-        <>
-          <p>Displaying the last confirmed schedule.</p>
-          <KitButton
-            variant="text" size="sm"
-            onClick={() => void read.refetch()}
-          >
-            Retry schedule
-          </KitButton>
-        </>
-      ) : null}
+      <MainAction {...claimAction(view, useOpenSignIn())} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />
+      {release ? <p id="vesting-next-release">{release}</p> : null}
+      {read.isError ? <p>Displaying the last confirmed schedule.</p> : null}
       <ClaimGas view={view} />
       {error && !attempt ? (
         <p className={styles.error} role="alert">
@@ -716,9 +681,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
       labelledBy="vesting-action-review"
       hasCta
     >
-      <IconButton className={detailStyles.reviewClose} tone="raised" size="lg" aria-label="Close" disabled={wallet.busy || view.checking} onClick={close}>
-        <CloseIcon />
-      </IconButton>
+      <SheetClose disabled={wallet.busy || view.checking} onClick={close} />
       <SheetHeading id="vesting-action-review" title={reviewTitle(attempt)} />
       <div className={detailStyles.review}>
         {attempt?.action !== "close" && <>
@@ -766,60 +729,20 @@ function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; ca
 }
 
 function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
-  const { wallet, confirm } = view;
+  const { wallet, submitted, checking, attempt, confirm } = view;
+  const { viewer } = wallet;
+  const step = wallet.busy ? wallet.phase : null;
   return (
     <SheetCta>
-      <KitButton
-        variant="primary" size="xl" block
-        disabled={
-          wallet.busy || view.checking || wallet.viewer.sessionPending || !wallet.viewer.signedIn ||
-          (!view.submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet))
-        }
-        loading={wallet.busy || view.checking}
-        loadingLabel={wallet.busy ? wallet.phase : "Checking transaction status"}
-        onClick={() => void confirm()}
-      >
-        {view.submitted ? "Check transaction status" : "Confirm in wallet"}
-      </KitButton>
+      <MainAction
+        verb={submitted ? "Check transaction status" : "Confirm in wallet"}
+        working={checking && !wallet.busy ? "Checking transaction status…" : step}
+        block={submitted || viewer.sessionPending ? null : walletBlock(wallet)}
+        waiting={viewer.sessionPending || !viewer.signedIn || (!submitted && wallet.walletLoading)}
+        terms={attempt?.digest}
+        onPress={() => void confirm()}
+      />
     </SheetCta>
-  );
-}
-
-function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describedBy?: string }>) {
-  const { wallet, schedule, amounts, preparing, prepare, read, attempt } = view;
-  const gate = useSignInGate();
-  const available =
-    schedule.status === "active" &&
-    amounts !== null &&
-    amounts.releasable > BigInt(0) &&
-    !read.isError;
-  if (available && !wallet.viewer.sessionPending && !wallet.viewer.signedIn)
-    return (
-      <KitButtonLink variant="primary" block size="xl" className={detailStyles.claimAction}
-        href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} data-gated="sign-in">
-        Sign in to claim
-      </KitButtonLink>
-    );
-  const eligible =
-    wallet.viewer.signedIn &&
-    !wallet.viewer.sessionPending &&
-    available &&
-    !wallet.walletLoading &&
-    !wallet.walletError &&
-    wallet.wallet === schedule.beneficiary;
-  return (
-    <KitButton
-      variant="primary" block size="xl" className={detailStyles.claimAction}
-      aria-describedby={describedBy}
-      disabled={
-        !eligible || preparing !== null || wallet.busy || attempt !== null
-      }
-      loading={preparing === "claim"}
-      loadingLabel="Preparing claim"
-      onClick={() => void prepare("claim")}
-    >
-      Claim vested coins
-    </KitButton>
   );
 }
 

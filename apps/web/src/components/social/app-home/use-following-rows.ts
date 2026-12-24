@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
+import { withoutSlurs } from "#web/lib/clean-coins.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -54,12 +55,17 @@ function useFollowingPages(window: HomeV1Window, active = true) {
   return { viewer, enabled, read, data };
 }
 
+/** The coins of these pages that a public list shows. What the viewer saved or holds is read by id and stays. */
+function publicCoins(pages: readonly Readonly<{ coins: readonly HomeCoin[] }>[]): readonly HomeCoin[] {
+  return withoutSlurs(pages.flatMap((page) => withoutTestCoins(page).coins));
+}
+
 /** Launches needs membership only. Use its own market facts and ordering. */
 export function useLaunchFollows(active: boolean) {
   const { viewer, enabled, read, data } = useFollowingPages("24h", active);
   const [keys, presaleIds] = useMemo(() => {
     if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return [null, undefined];
-    const coins = data.pages.flatMap(page => withoutTestCoins(page).coins);
+    const coins = publicCoins(data.pages);
     return [followedBuyKeys(coins), presaleIdsOf(coins)];
   }, [active, data, enabled, read.isError]);
   const limit = keys && data && followingTruncated(data.pages) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null;
@@ -130,7 +136,7 @@ export function useFollowingRows(window: HomeV1Window, myCoins = false) {
   const saved = useSavedRows(window, myCoins && viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
   const swept = useSwept(`${viewer.callsign}:${window}`, followingSettled(data?.pages, read.isError));
   // A followed account that only sold a coin is no reason to show it under "bought".
-  const bought = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).filter(boughtByFollows), [data]);
+  const bought = useMemo(() => followingRows(data ? publicCoins(data.pages) : []).filter(boughtByFollows), [data]);
   const market = useMarketRows(bought, swept && !myCoins, window);
   if (myCoins) return {
     ...saved, callsign: viewer.callsign, unread: false, pending: false, retryMore: undefined, error: null,
@@ -179,10 +185,10 @@ function savedMarkets(reads: readonly SavedRead[]) {
   };
 }
 
-/** These coins' market rows, read by id in batches. The same rows and refresh cadence as the watchlist, never another query's placeholder. */
-export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+/** These coins as the market reads them, by id in batches: one batch that fails leaves the others. Never another query's placeholder. */
+export function useCoinReads(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
   const batches = useMemo(() => active ? savedCoinBatches(ids) : [], [active, ids]);
-  const market = useQueries({
+  return useQueries({
     combine: savedMarkets,
     queries: batches.map(batch => ({
       ...followedFiguresQuery(batch, window),
@@ -190,6 +196,11 @@ export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, acti
       refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
+}
+
+/** These coins' market rows, at the watchlist's refresh cadence. */
+export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+  const market = useCoinReads(ids, window, active);
   const all = useMemo(() => savedCoinRows(ids, market.coins), [ids, market.coins]);
   return {
     all, missing: market.missing, loading: market.loading, failed: market.retries.length > 0, fetching: market.fetching,

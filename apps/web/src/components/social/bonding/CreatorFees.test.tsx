@@ -265,10 +265,10 @@ test("listed wallets combine priced buys and sells, ignoring unidentified and un
 
 test("listed trader volume uses the swap's own quote and only falls back to a stable at par", async () => {
   const { executionUsd } = await import("#web/components/launchpad/chart/last-trade-usd.ts");
-  const { CREATE_QUOTE_TYPE, PRESALE_PAR_QUOTE_TYPES } = await import("@blast/core/web/contracts/create.ts");
+  const { CREATE_QUOTE_TYPE, parQuoteTypes } = await import("@blast/core/web/contracts/create.ts");
   const paid = { n: 314n, scale: 2 };
   assert.equal(executionUsd("2.89", CREATE_QUOTE_TYPE, paid), "2.89");
-  for (const stable of PRESALE_PAR_QUOTE_TYPES) assert.equal(executionUsd(undefined, stable, paid), "3.14", stable);
+  for (const stable of parQuoteTypes()) assert.equal(executionUsd(undefined, stable, paid), "3.14", stable);
   assert.equal(executionUsd(undefined, SUI_COIN_TYPE, paid), null);
 });
 
@@ -352,7 +352,7 @@ test("the creator, and only the creator, edits the coin's links from the card", 
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(site, "x69.fun");
     site.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => site.form!.requestSubmit());
+  await act(async () => site.form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
   await act(async () => settleQueries(client));
   await waitFor(() => saved.length === 1, "the save");
   assert.deepEqual(saved[0], { launch_id: launchId, site: "x69.fun", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" });

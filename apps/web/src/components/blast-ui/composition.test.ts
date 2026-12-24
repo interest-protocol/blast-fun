@@ -46,14 +46,11 @@ test("use space first across web stylesheets", () => {
   const allowed = [
     // Retain the Launch overview boundary only for high contrast and forced colors.
     "blast-ui/blocks/launch/LaunchOverview.module.css divider .summary",
-    // The two disclosures are peers. Neither opens or contains the other.
-    "social/launch/launch-card.module.css divider .advanced + .advanced",
     // Recipient, pool split and protocol fees have different scopes.
     "social/launch/launch-card.module.css divider .group + .group",
     // The last boundary introduces the wallet requirement and action.
-    "social/launch/launch-card.module.css divider .finish",
+    "social/create/create-panel.module.css divider .finish",
     "social/create/create.module.css divider :global([data-blast-ui]) .cr-fold + .cr-fold",
-    "social/referrals/MonthlyReferrals.module.css divider .panel",
     "social/rewards/Rewards.module.css divider .coin + .coin",
     "social/rewards/Rewards.module.css divider .fig + .fig",
     // A graduated presale's Terms and vesting tabs open each later subject (Rules, Buyer vesting) under one

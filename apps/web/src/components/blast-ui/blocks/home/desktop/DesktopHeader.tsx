@@ -2,19 +2,20 @@
 
 import { DesktopNotifications, HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
 import { useShellAction } from "../../../shell-actions.tsx";
-import { KeyboardIcon } from "./desktop-icons.tsx";
+import { blastModeSwitch, turnOffBlastMode } from "./blast-mode-switch.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
-import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
+import { BoltIcon, BookIcon, EyeIcon, KeyboardIcon, LogOutIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useStore } from "zustand";
 
 import { preventMenuTypeahead } from "../../../menu-keys.ts";
 import { BlastMenuItem } from "../../../BlastMenu.tsx";
-import { WalletIcon } from "../../../kit/icons.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
@@ -30,8 +31,7 @@ import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
-import { BoltIcon } from "../../../Icons.tsx";
-import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
+import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -68,6 +68,7 @@ export type DesktopBuy = Readonly<{
     logo?: string | null;
     toneKey?: string;
     tone?: TileTone;
+    kind?: OpeningCoin["kind"];
   }>;
   href: string;
   /** Over 100 SUI: the flash is gold instead of green. */
@@ -104,10 +105,7 @@ export type DesktopHeaderProps = Readonly<{
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
-  /**
-   * The bar's left track, which Home leaves empty: a page with somewhere to go back to draws its
-   * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
-   */
+  /** The bar's left track: the helmet, then a page's back link. The buy pill stays centred on the bar whatever sits here. */
   lead?: ReactNode;
   /** The portfolio button and wallet switcher. */
   money?: ReactNode;
@@ -153,6 +151,7 @@ export function DesktopHeader({
           {shown ? <LivePill onBlur={ticker.onBlur} onFocus={ticker.onFocus} shown={shown} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
+          <KeptBlastMode />
           {notifications}
           <ProfileAnchor value={profile}>
             <DesktopAccount value={menu}>
@@ -181,16 +180,29 @@ export function DesktopHeader({
   );
 }
 
+/** Blast mode is on, but a press on this page never trades. */
+function KeptBlastMode() {
+  const on = useStore(blastModeSwitch, (mode) => mode.on);
+  const here = useHeaderExtras().buyMode;
+  if (!on || here) return null;
+  return <HoverTip belowQuote hint="Press to turn it off" say="Clicks trade on Home only">
+    <KitButton aria-label="Turn off Blast mode" className={styles.kept} onClick={turnOffBlastMode} size="sm" variant="line">
+      <BoltIcon />Blast mode
+    </KitButton>
+  </HoverTip>;
+}
+
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
 const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
 
-export function DesktopMoneySkeleton({ switching }: Readonly<{ switching: boolean }>) {
+/** `balance`: the figure that came with the page, once there is one, in the skeleton's place. */
+export function DesktopMoneySkeleton({ switching, balance }: Readonly<{ switching: boolean; balance?: ReactNode }>) {
   const preview = useWalletPreview();
   return (
     <div className={styles.money}>
-      <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
+      {balance ?? <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
         <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
-      </SkeletonRegion>
+      </SkeletonRegion>}
       <span data-header-wallet="loading" data-switch-address={preview.address}>
         <span className={styles.pending} data-header-profile="">
           <DesktopAccountFace />
@@ -206,7 +218,7 @@ function DesktopAccountFace() {
   return (
     <span className={styles.face}>
       {account ? (
-        <AccountFace card={account.avatarCard} size={26} src={account.avatar}><ProfileIcon /></AccountFace>
+        <AccountFace card={account.avatarCard} size={26} src={account.avatar}><UserIcon /></AccountFace>
       ) : <HeaderPendingProfile />}
     </span>
   );
@@ -214,8 +226,11 @@ function DesktopAccountFace() {
 
 function HomeSettings() {
   const appearance = useContext(HomeAppearanceMenu);
-  const { onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
+  const { buyMode, onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
   return <>
+    {buyMode && <KitMenuItem icon={<BoltIcon />} aria-keyshortcuts={railKeys && keyShortcuts(railKeys.buyMode)} onClick={buyMode.toggle}>
+      {buyMode.on ? "Exit Blast mode" : "Blast mode"}
+    </KitMenuItem>}
     {onDisplay && <KitMenuItem icon={<EyeIcon />} aria-keyshortcuts={displayKey && keyShortcuts(displayKey)} onClick={onDisplay}>
       Display
     </KitMenuItem>}
@@ -328,8 +343,8 @@ export function WalletDisclosure({ count, label, mark, children, collapsed, defa
   return <>
     {!short && <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
-      render={<DisclosureButton leadingIcon={<WalletIcon className={collapsed ? styles.sheetMark : undefined} />} size="chip" variant="ghost">
-        <span>Wallets</span>
+      render={<DisclosureButton leadingIcon={<WalletIcon size={14} strokeWidth={2} className={collapsed ? styles.sheetMark : undefined} />} size="chip" variant="ghost">
+        <span>{count > 1 ? "Switch wallet" : "Your wallet"}</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
       </DisclosureButton>} />}
     {(short || expanded) && children}
@@ -394,6 +409,7 @@ function HintPill({ hint, onBlur, onFocus }: Readonly<{ hint: TickerHintView; on
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count ? `${hint.gold ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...hint.coin, address: hint.coin.toneKey }}
       href={hint.coin.href}
       onBlur={onBlur}
       onFocus={onFocus}
@@ -420,6 +436,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...buy.coin, logo: buy.coin.logo ?? null, address: buy.coin.toneKey }}
       href={buy.href}
       onBlur={onBlur}
       onFocus={onFocus}

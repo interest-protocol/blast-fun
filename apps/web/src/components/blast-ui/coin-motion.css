@@ -46,22 +46,15 @@ html[data-blast-motion="Off"] [data-blast-ui] *::after {
 @media (prefers-reduced-motion: reduce) {
   [data-blast-ui] .lr-rsvg .fl { transition: none; }
 }
-[data-blast-ui] [data-blast-star] svg {
+[data-blast-ui] [data-coin-pin] svg {
   transition: fill var(--t1) ease, scale var(--t1) var(--ease-std);
   fill: transparent;
 }
-[data-blast-ui] [data-blast-star][aria-pressed="true"] svg { fill: currentColor; }
-[data-trade-receipt] { display: inline-flex; }
+[data-blast-ui] [data-coin-pin][aria-pressed="true"] svg { fill: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-blast-motion="Full"] [data-blast-star]:active svg { scale: .85; }
-  html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { scale: 1.15; }
-  html[data-blast-motion="Full"] [data-trade-receipt="confirmed"] { animation: trade-confirm var(--t3) var(--ease-std); }
+  html[data-blast-motion="Full"] [data-coin-pin]:active svg { scale: .94; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-blast-motion="Full"] [data-blast-star]:active svg,
-  html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
-}
-@keyframes trade-confirm {
-  from { transform: scale(.86); opacity: .65; }
-  60% { transform: scale(1.06); }
+  html[data-blast-motion="Full"] [data-coin-pin]:active svg,
+  html[data-blast-motion="Full"] [data-coin-pin][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
 }

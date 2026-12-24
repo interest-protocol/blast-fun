@@ -53,7 +53,7 @@ test("withdraw picker lists holdings with their balances", () => {
     wallet: { ...READY, coins: FIXTURE_COINS.map((coin) => (coin.key === "lumn" ? { ...coin, atoms: 0n, amount: 0 } : coin)) } as CoinSheetWallet,
   });
   assert.match(text(withdraw), /Withdraw/);
-  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "USDsui"]);
+  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "Buck"]);
 });
 
 test("R3-10: the All-coins screen is one of the sheet's screens, with its own head and a way back", () => {
@@ -63,7 +63,7 @@ test("R3-10: the All-coins screen is one of the sheet's screens, with its own he
   assert.match(text(html), /^Your coins 5 coins · \$3,660 All coins/);
   assert.doesNotMatch(html, /aria-label="Back"/, "the first screen has no back button");
   // Every coin is listed with its star, and the stars are buttons, not decoration.
-  assert.equal(html.match(/aria-label="Pin [^"]+ to favourites" aria-pressed="false"/g)?.length, 5);
+  assert.equal(html.match(/aria-label="Pin [^"]+ to the top" aria-pressed="false"/g)?.length, 5);
   assert.doesNotMatch(html, /disabled/, "nothing is starred yet, so no star is at the limit");
 });
 
@@ -118,14 +118,13 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   // The ecosystem market link follows the detail (#765).
   assert.match(
     text(html),
-    /^Swap You pay Balance 412\.38 SUI SUI 25% 50% 75% Max Edit You get Balance 860 USDC — USDC Enter an amount Enter an amount$/,
+    /^Swap You pay Balance 412\.38 SUI SUI 25% 50% 75% Max Edit You get Balance 860 USDC — USDC You get at least — Blast fee — Network fee Paid by Blast Details .*Enter an amount Enter an amount$/,
   );
   // The Buy/Sell segmented control and the old labels are gone.
   assert.doesNotMatch(html, /role="tablist"|Buy or sell|Trading opens soon/);
   assert.match(html, /aria-label="Change sell token \(SUI\)"/);
   assert.match(html, /aria-label="Change receive token \(USDC\)"/);
   assert.match(html, /aria-label="Flip: sell USDC for SUI instead" class="swapFlip" data-flip="" title="Flip"/);
-  assert.doesNotMatch(html, /class="[^"]*txSum[^"]*"/, "no quote details before an amount is entered");
   assert.match(html, /<button(?=[^>]* data-trade="")[^>]*><span[^>]*>Enter an amount<\/span><\/button>/, "the off button says why itself");
   // USDC is selectable on the sell side too (R3-33-AC-10).
   assert.match(render([{ kind: "coin", key: "usdc" }, { kind: "trade", key: "usdc" }]), /aria-label="Change sell token \(USDC\)"/);
@@ -139,7 +138,8 @@ test("Swap refinements stay on the dialog and its coin picker", () => {
   }
   const inline = render([{ kind: "trade", key: "usdc" }], { inline: true });
   assert.match(inline, /swapDialog/, "inline swaps use the same spacing and typography as the Blast swap sheet");
-  assert.doesNotMatch(text(inline), /Price impact|Max slippage|Network fee Paid by Blast/);
+  assert.match(text(inline), /You get at least — Blast fee — Network fee Paid by Blast Details/, "what the swap costs shows without opening anything");
+  assert.match(inline, /<button[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>).)*Details/, "the rest waits under Details");
   const walletPaid = render([{ kind: "trade", key: "usdc" }], { wallet: { ...READY, fee: "wallet" } });
   assert.doesNotMatch(walletPaid, /Network fee covered/);
   assert.match(text(walletPaid), /Paid from your SUI/);

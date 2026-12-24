@@ -14,10 +14,12 @@ import { BridgeProvider } from "#web/components/social/bridge/bridge-context.tsx
 import { WalletStart } from "#web/components/social/profile/WalletStart.tsx";
 import { SocialSession } from "#web/components/social/SocialSession.tsx";
 import { SocialRouteFeedback, SocialShell } from "#web/components/social/SocialShell.tsx";
+import { TradeFlights } from "#web/components/social/TradeFlights.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { hasPrivySessionCookie, readHeaderSession } from "#web/modules/social/accounts/header-session.ts";
+import { expectedWallets, hasPrivySessionCookie, readHeaderSession } from "#web/modules/social/accounts/header-session.ts";
+import { readHeaderWallet } from "#web/modules/social/accounts/header-wallet.ts";
 
 /** Shared shell and session survive navigation between social, presale, settings and sign-in pages. */
 export default async function AppLayout({
@@ -37,8 +39,9 @@ export default async function AppLayout({
   const jar = await cookies();
   // The ⚡ preset rides every page, so the shell reads it; Home's older cookie seeds a reader who has not set it since.
   const preset = parsePresetPrefs(jar.get(PRESET_PREFS_COOKIE)?.value, jar.get(LEGACY_PRESET_COOKIE)?.value);
+  const accountRequest = new Request(`${SITE_ORIGIN}/api/social/me`, { headers: requestHeaders });
   const initialAccount = await readHeaderSession(
-    new Request(`${SITE_ORIGIN}/api/social/me`, { headers: requestHeaders }),
+    accountRequest,
     backendPrivateServerRead,
     config.privyAppId.status === "available",
   );
@@ -65,10 +68,13 @@ export default async function AppLayout({
 
   const app = (
     <FeelProvider>
+      <TradeFlights />
       <PresaleProviders config={config} nonce={nonce} privySession={hasPrivySessionCookie(requestHeaders)}>
         <SocialSession
           initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
           accountSeed={initialAccount?.accountSeed}
+          walletCount={expectedWallets(initialAccount, accountRequest)}
+          servedWallet={readHeaderWallet(accountRequest, initialAccount?.accountSeed, backendPrivateServerRead)}
         >
           <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
             <SocialRouteFeedback>{shell}</SocialRouteFeedback>

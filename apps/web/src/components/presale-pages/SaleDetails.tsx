@@ -2,7 +2,6 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -16,10 +15,11 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type SocialSaleMetadataResponse } from "@blast/core/web/contracts/sales.ts";
-import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
-import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
+import { saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 
-import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { UploadIcon } from "#web/components/blast-ui/Icons.tsx";
+import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 
@@ -100,34 +100,6 @@ function useCoverChange(onFile: (file: File) => void) {
   };
 }
 
-/** The creator's "Change cover" in the header footer, reachable by keyboard. */
-export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSummary; details: SaleDetailsState }>) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const onChange = useCoverChange(async (file) => {
-    setBusy(true);
-    // The button frees itself even when the upload throws.
-    const upload = async () => {
-      const result = await uploadSaleCover(details.api, sale.presale_id, file);
-      if (result.status === "ok") {
-        details.adopt(result.body.metadata);
-      } else {
-        toast(saleDetailsRefusal(result));
-      }
-    };
-    await upload().finally(() => setBusy(false));
-  });
-  return (
-    <>
-      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="lg" title="Change cover" tone="raised">
-        <ImageIcon className="k-ico" />
-      </IconButton>
-      <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />
-    </>
-  );
-}
-
 /** An outbound link the creator stored: never followed by search engines, never given the opener. */
 function Outbound({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   return (
@@ -138,51 +110,19 @@ function Outbound({ href, children }: Readonly<{ href: string; children: ReactNo
 }
 
 /**
- * The sale's stored links plus its always-available X share action. In the
- * About card (`about`) they are the Sale board's chips: Website, X,
- * Telegram, Docs and Audit report, without the share action, which the
- * page's meta line carries. An audit link is only a link: the `Audited`
- * pill is Blast's to set (R3-23).
+ * The sale's stored links, as the About card's chips: Website, X, Telegram, Docs and Audit report. An audit link is only a
+ * link: the `Audited` pill is Blast's to set (R3-23).
  */
-export function SaleLinks({ sale, metadata, about = false }: Readonly<{ sale: SocialPresaleSummary; metadata: SocialSaleMetadata | null; about?: boolean }>) {
-  const icon = (glyph: ReactNode) => (about ? null : glyph);
+export function SaleLinks({ metadata }: Readonly<{ metadata: SocialSaleMetadata | null }>) {
+  if (!metadata) return null;
+  const { site, x_handle, telegram, docs_url, audit_url } = metadata;
   return (
     <>
-      {metadata?.site ? (
-        <Outbound href={metadata.site}>
-          {icon(<LinkIcon />)}
-          <span>{about ? "Website" : saleLinkLabel(metadata.site)}</span>
-        </Outbound>
-      ) : null}
-      {metadata?.x_handle ? (
-        <Outbound href={`https://x.com/${metadata.x_handle}`}>
-          {about ? <span role="img" aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XMark />@{metadata.x_handle}</>}
-        </Outbound>
-      ) : null}
-      {about ? null : (
-        <a href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">
-          <XMark />
-          Share on X
-        </a>
-      )}
-      {metadata?.telegram ? (
-        <Outbound href={`https://t.me/${metadata.telegram}`}>
-          {icon(<TelegramIcon />)}
-          Telegram
-        </Outbound>
-      ) : null}
-      {metadata?.docs_url ? (
-        <Outbound href={metadata.docs_url}>
-          {icon(<DocIcon />)}
-          Docs
-        </Outbound>
-      ) : null}
-      {metadata?.audit_url ? (
-        <Outbound href={metadata.audit_url}>
-          {icon(<ShieldIcon />)}
-          Audit report
-        </Outbound>
-      ) : null}
+      {site ? <Outbound href={site}><span>Website</span></Outbound> : null}
+      {x_handle ? <Outbound href={`https://x.com/${x_handle}`}><span role="img" aria-label={`X, @${x_handle}`}>X</span></Outbound> : null}
+      {telegram ? <Outbound href={`https://t.me/${telegram}`}>Telegram</Outbound> : null}
+      {docs_url ? <Outbound href={docs_url}>Docs</Outbound> : null}
+      {audit_url ? <Outbound href={audit_url}>Audit report</Outbound> : null}
     </>
   );
 }
@@ -317,7 +257,7 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <KitButton block disabled={bad || saving} loading={saving} loadingLabel="Saving" onClick={() => void save()} size="xl" variant="primary">Save</KitButton>
+        <MainAction block={fieldBlock(EDIT_DETAILS_FIELDS, errors, (key) => `${titleId}-${key}`)} onPress={() => void save()} verb="Save" working={saving ? "Saving…" : null} />
       </SheetCta>
     </Sheet>
   );

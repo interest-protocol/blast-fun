@@ -8,7 +8,8 @@ import { useId, useRef, useState, type ComponentProps, type HTMLAttributes, type
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
-import { CloseIcon } from "./icons-overlay.tsx";
+import { CloseIcon } from "../Icons.tsx";
+import { pressMenuOnce } from "../menu-keys.ts";
 import { PopoverSurface } from "../Popover.tsx";
 import styles from "./KitPopover.module.css";
 import { overlayAnchor } from "./overlay-anchor.ts";
@@ -153,7 +154,7 @@ export function KitPopoverTitle({ children, id }: Readonly<{ children: ReactNode
 export function KitPopoverClose({ label = "Close" }: Readonly<{ label?: string }>) {
   return (
     <Popover.Close aria-label={label} className="k-x">
-      <CloseIcon />
+      <CloseIcon size={18} />
     </Popover.Close>
   );
 }
@@ -178,6 +179,7 @@ export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivEl
       <Menu.Positioner {...overlayAnchor}>
         <Menu.Popup
           onKeyDown={props.onKeyDown}
+          onKeyDownCapture={pressMenuOnce}
           aria-describedby={props["aria-describedby"]}
           aria-label={label}
           aria-labelledby={labelledBy}
@@ -194,7 +196,7 @@ export function KitMenuPopup(props: SurfaceProps & Pick<HTMLAttributes<HTMLDivEl
 }
 
 type RowProps = Readonly<{
-  /** The row's leading glyph (18 px, from `icons-overlay.tsx` or `icons.tsx`). */
+  /** The row's leading glyph (18 px, from `Icons.tsx`). */
   icon?: ReactNode;
   /** A trailing glyph (`.mm-end`, 14 px), e.g. an external-link arrow. */
   end?: ReactNode;

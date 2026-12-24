@@ -24,11 +24,10 @@ import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.ts
 import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { useKeptBlastMode } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { shellAccountMenu } from "./shell-account-menu.tsx";
@@ -36,7 +35,7 @@ import { ShellHeaderMoney } from "./shell-header-money.tsx";
 import { useSocialViewer } from "./SignInGate";
 import type { HeaderAccountState } from "./use-header-account-state";
 import { usePortfolio } from "./app-home/portfolio";
-import { useQuickBuys } from "./app-home/use-home-controller";
+import { useQuickBuys, useQuickPreset } from "./app-home/use-home-controller";
 import { usePayBalances } from "./app-home/use-home-rows";
 import { useQuickBuy } from "./app-home/use-quick-buy";
 import { useViewerAvatar } from "./app-home/use-viewer-avatar.ts";
@@ -67,6 +66,7 @@ export type ShellDesktopHeaderProps = Readonly<{
  */
 export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
   const onPhone = useOnPhone();
+  useKeptBlastMode(props.session.accountState === "guest");
   if (onPhone === true) return null;
   return <DesktopHeaderChrome {...props} live={onPhone === false} />;
 }
@@ -83,7 +83,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   const logOut = () => {
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
+      showToast(message, { tone: "error" });
     });
   };
 
@@ -101,7 +101,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     } : null,
     accountState: viewer.signingOut ? "loading" : accountState,
     accountFailure, buy: extras.buy, hint: extras.hint, names: extras.names,
-    lead: extras.lead ?? <Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>,
+    lead: <><Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>{extras.lead}</>,
     onSignIn: () => { if (!run("openSignIn")) router.push(signInHref); },
     switchingWallet,
   };
@@ -122,8 +122,7 @@ function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; 
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
 export function useShellMoney(trading: boolean, positions = false) {
-  const run = useShellActions();
-  const [preset] = usePresetPrefs();
+  const quick = useQuickPreset();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
   const presetTrigger = useKitPopoverTrigger();
@@ -131,11 +130,10 @@ export function useShellMoney(trading: boolean, positions = false) {
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const portfolio = usePortfolio({ quick, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
   const money = <ShellHeaderMoney
     balances={balances}
     portfolio={portfolio}
-    onCashSwap={(key) => run("openHomeSwap", key)}
     presetTrigger={presetTrigger}
   />;
   const dock = <HomeDock guest={false} ready loading={portfolio.balancesLoading} balances={balances} suiPrice={portfolio.suiPrice}

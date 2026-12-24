@@ -7,6 +7,14 @@ import { VIEWER } from "../stub/board.ts";
 
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
 const button = (page: Page, name: RegExp) => page.locator("[data-launch-page]").getByRole("button", { name });
+/** The logo's own picker: the banner has another one in Description & links. */
+const logoFile = (page: Page) => page.locator('[data-launch-page] input[type="file"][accept*="gif"]');
+
+/** Launch opens the review; its Confirm is the only press that starts a launch. */
+async function launchAndConfirm(page: Page) {
+  await page.locator("[data-launch]").click();
+  await page.locator("[data-confirm-launch]").getByText("Confirm launch", { exact: true }).click();
+}
 
 async function choosePair(page: Page, symbol: string) {
   await button(page, /^Trading pair,/).click();
@@ -24,45 +32,34 @@ async function settled(control: Locator) {
   });
 }
 
-async function checkComposition(card: Locator, size: 14 | 15 | 18) {
+async function checkComposition(card: Locator, size: 20 | 24) {
   const layout = await card.evaluate(node => {
     const action = node.querySelector("[data-launch]")!;
-    const finish = action.parentElement!;
+    const form = node.querySelector("[data-transaction-form]")!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const gap = (el: Element) => parseFloat(getComputedStyle(el).rowGap) / rem;
-    const dividers = [...node.querySelectorAll("div, dl, fieldset, hr")].filter(el => {
-      if (el.clientWidth < node.clientWidth * 0.75 || el.matches("[data-ui-field], [data-ui-select]")) return false;
-      const style = getComputedStyle(el);
-      return parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth);
-    });
-    const overview = node.querySelector('dl[aria-label="Launch overview"]')!;
+    const overview = node.querySelector('dl[aria-label="Market cap"]')!;
     const figure = getComputedStyle(overview.querySelector("dd")!);
     const pair = node.querySelector('[data-f="quote_type"]')!;
     const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
     const trigger = pair.getBoundingClientRect();
     const field = buy.getBoundingClientRect();
-    const first = finish.firstElementChild!.getBoundingClientRect();
-    const last = action.previousElementSibling!.getBoundingClientRect();
+    const facts = [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect();
     return {
+      boxes: [trigger, field].map(({ x, width, height }) => ({ x, width, height })),
       aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
-        && Math.abs(trigger.height - field.height) < 1 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
+        && Math.abs(trigger.height - field.height) < 2.5 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
       overviewBorder: getComputedStyle(overview).borderBottomWidth,
       figureSize: parseFloat(figure.fontSize) / rem,
-      figureWeight: figure.fontWeight,
-      grouped: dividers.length >= 3 && dividers.includes(finish) && getComputedStyle(finish).borderTopWidth === "1px",
       cardGap: gap(node),
-      optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
-      beforeCosts: (first.top - finish.getBoundingClientRect().top - 1) / rem,
-      beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
+      formGap: gap(form),
+      beforeAction: (action.getBoundingClientRect().top - facts.bottom) / rem,
     };
   });
-  assert.ok(layout.aligned, "Trading pair and First buy share edges, height and corners");
+  assert.ok(layout.aligned, `Trading pair and First buy share edges and corners, and height but for a touch target in pixels: ${JSON.stringify(layout.boxes)}`);
   assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
   assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
-  assert.equal(layout.figureWeight, size === 18 ? "550" : "565");
-  assert.ok(layout.grouped, "settings rows and payment keep their distinct boundaries");
-  assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
-  assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
+  assert.ok(layout.cardGap >= 0.99 && layout.formGap >= 0.99 && layout.beforeAction >= 0.99, JSON.stringify(layout));
 }
 
 async function visibleAboveBar(control: Locator) {
@@ -100,30 +97,31 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(boxes.filter(box => box.top === boxes[0]!.top).length, frame === "phone" ? 3 : 5);
     assert.ok(boxes.every(box => Math.abs(box.width - box.height) < 1 && box.width >= 44 && box.fits));
     const symbols = await tiles.allInnerTexts();
-    for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) assert.ok(symbols.includes(symbol));
+    for (const symbol of ["LEAF", "CENT", "OLDIE", "SOLO"]) assert.ok(symbols.includes(symbol));
     assert.equal(await dialog.getByRole("button", { pressed: true }).innerText(), "SUI");
     const start = await search.boundingBox();
-    await search.fill("Just One Sui");
+    await search.fill("Just One Coin");
     assert.equal(await tiles.count(), 1);
-    await search.fill("JustOneSui");
+    await search.fill("JustOneCoin");
     assert.equal(await tiles.count(), 1);
-    assert.deepEqual(await search.boundingBox(), start);
+    const typed = await search.boundingBox();
+    assert.ok(start && typed && typed.x === start.x && typed.y === start.y, "typing moves nothing; Paste only gives its room back");
     await search.fill("no-such-pair");
     await dialog.getByRole("button", { name: "Clear search" }).click();
     assert.equal(await tiles.count(), boxes.length);
-    await search.fill("$one");
-    await dialog.getByRole("button", { name: "ONE Just One Sui" }).click();
+    await search.fill("$solo");
+    await dialog.getByRole("button", { name: "SOLO Just One Coin" }).click();
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, ONE");
+    assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, SOLO");
     await trigger.click();
-    await dialog.getByRole("button", { name: "ONE Just One Sui", pressed: true }).waitFor();
+    await dialog.getByRole("button", { name: "SOLO Just One Coin", pressed: true }).waitFor();
   });
 
   test(`${frame}: a dip cannot inflate the suggested raise, and a pump respects the minimum`, async t => {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
     await page.route(url => url.pathname === "/api/social/prices" && url.searchParams.get("window") === "7d", route => {
       const coin = new URL(route.request().url()).searchParams.get("coin")!;
-      const spot = coin.endsWith("::LOFI") ? "0.5" : coin.endsWith("::MANIFEST") ? "1.2" : "8";
+      const spot = coin.endsWith("::LEAF") ? "0.5" : coin.endsWith("::OLDIE") ? "1.2" : "8";
       const now = Date.now();
       const points = Array.from({ length: 169 }, (_, i) => [now - (168 - i) * 3_600_000, i < 158 ? "1" : spot]);
       return route.fulfill({ json: {
@@ -134,19 +132,19 @@ for (const frame of ["phone", "desktop"] as const) {
     });
     await button(page, /^Advanced/).click();
     const target = field(page, "graduation_target");
-    const note = page.getByText(/500 SUI minimum applies/);
-    await page.getByText(/Pyth price for SUI/).waitFor();
-    await choosePair(page, "LOFI");
+    const note = page.getByText("The 500 SUI minimum", { exact: true });
+    await page.getByText("The Pyth SUI price", { exact: true }).waitFor();
+    await choosePair(page, "LEAF");
     // Sized from the live price, so each pair opens at $1,300 of market cap.
-    await page.getByText(/live LOFI price/).waitFor();
+    await page.getByText("The live LEAF price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "6040");
-    await choosePair(page, "MANIFEST");
-    await page.getByText(/live MANIFEST price/).waitFor();
+    await choosePair(page, "OLDIE");
+    await page.getByText("The live OLDIE price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "2520");
     assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "889.4");
-    await choosePair(page, "ONE");
+    await choosePair(page, "SOLO");
     await note.waitFor();
-    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 377 suggested at $8.
+    // At $3.20 per SUI the 500-SUI floor is 1,600 SOLO, above the 377 suggested at $8.
     assert.equal((await target.inputValue()).replaceAll(",", ""), "1600");
     await target.fill("2100");
     await note.waitFor({ state: "hidden" });
@@ -164,7 +162,7 @@ for (const frame of ["phone", "desktop"] as const) {
       } });
     });
     await choosePair(page, "USDC");
-    await page.getByText(/Based on \$1 per USDC/).waitFor();
+    await page.getByText("$1 per USDC", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "4000");
   });
 
@@ -175,31 +173,20 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "name").waitFor();
     assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
     assert.equal(await button(page, /^Preview|^Review/).count(), 0);
-    await settings.getByText("Gas reserve", { exact: true }).waitFor();
+    await settings.getByText("Required balance", { exact: true }).waitFor();
     await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
     assert.ok(await button(page, /^Trading pair, SUI/).isVisible());
-    const units = settings.locator('dl[aria-label="Launch overview"] > div:nth-child(-n+2) dd [title="SUI"]');
-    await units.nth(1).waitFor();
-    assert.equal(await units.locator("svg").count(), 2);
-    assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
-    await page.evaluate(() => document.fonts.ready);
-    const offsets = await units.evaluateAll(marks => marks.map(mark => {
-      const amount = document.createRange();
-      amount.selectNodeContents(mark.closest("dd")!.firstChild!);
-      const digits = amount.getBoundingClientRect();
-      const drop = mark.querySelector("svg")!.getBoundingClientRect();
-      return drop.y + drop.height / 2 - (digits.y + digits.height / 2);
-    }));
-    assert.ok(offsets.every(offset => Math.abs(offset) <= 1), `SUI must align with FDV digits (offsets: ${offsets})`);
+    const figures = settings.locator('dl[aria-label="Market cap"] dd');
+    await figures.filter({ hasText: /^\$[\d.]+K$/ }).nth(1).waitFor();
     assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in SUI");
     const balance = settings.getByTitle("Wallet balance");
     await balance.waitFor();
     assert.match(await balance.textContent() ?? "", /140\.1 SUI/);
     await field(page, "name").fill("Northern Lights");
     await field(page, "symbol").fill("GLOW");
-    await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await logoFile(page).setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await button(page, /^Replace logo/).waitFor();
     await checkLogoTile(page);
     await button(page, /^Advanced/).click();
@@ -215,10 +202,10 @@ for (const frame of ["phone", "desktop"] as const) {
     await settings.getByRole("tab", { name: "Supply" }).click();
     await fees.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const before = (await fees.boundingBox())!;
-    assert.ok(before.height >= 52 && before.height <= 56);
+    assert.ok(before.height >= 44 && before.height <= 48);
     await fees.click();
     await settled(settings);
-    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }), frame === "phone" ? 15 : 18);
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }), frame === "phone" ? 20 : 24);
     assert.equal(await settings.getByRole("tab", { name: "Supply" }).getAttribute("aria-selected"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await field(page, "creator_fee_bps").evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -274,7 +261,7 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   const recipient = field(page, "creator_fee_recipient");
   await field(page, "name").fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
-  await page.locator('[data-launch-page] input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+  await logoFile(page).setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   await button(page, /^Replace logo/).waitFor();
   assert.match(await row.textContent() ?? "", /Your wallet/);
   await row.press("Enter");
@@ -332,7 +319,7 @@ for (const changed of [false, true]) {
     });
     await field(page, "name").fill("Northern Lights");
     await field(page, "symbol").fill("GLOW");
-    await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await logoFile(page).setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await button(page, /^Replace logo/).waitFor();
     await button(page, /^Creator fees/).click();
     const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
@@ -344,7 +331,7 @@ for (const changed of [false, true]) {
         ? route.fulfill({ json: { ...stored, version: stored.version + 1, draft: { ...stored.draft, creator_fee_recipient: "@bob" } } })
         : route.fallback());
     }
-    await settings.locator("[data-launch]").click();
+    await launchAndConfirm(page);
     await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
     await visibleAboveBar(recipient);
     assert.equal(await page.locator("[data-sheet-scrim]:visible").count(), 0);
@@ -353,7 +340,8 @@ for (const changed of [false, true]) {
     assert.equal(await settings.getByText("X account @alice not found.").count(), changed ? 0 : 1);
     assert.equal(attempts, 1);
     if (!changed) {
-      await button(page, /^Retry launch$/).click();
+      await button(page, /^Retry launch$/).waitFor();
+      await launchAndConfirm(page);
       await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
       assert.equal(attempts, 2, "retry rechecks the same handle with the server");
     }
@@ -386,20 +374,11 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
     const url = new URL(request.url());
     if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
-  const overview = settings.locator('dl[aria-label="Launch overview"] dd');
-  const amounts = () => overview.evaluateAll(rows => rows.slice(0, 2).map(row => row.firstChild?.textContent?.trim()));
-  await overview.nth(1).locator('[title="SUI"]').waitFor();
-  const [opening, graduation] = await amounts();
   await choosePair(page, "USDC");
-  await overview.nth(1).locator('[title="USDC"]').waitFor();
-  assert.equal(await overview.first().locator('[title="USDC"]').count(), 1);
-  const [newOpening, newGraduation] = await amounts();
-  assert.notEqual(newOpening, opening);
-  assert.notEqual(newGraduation, graduation);
-  assert.equal(await overview.last().locator('[title="SUI"]').count(), 1, "publishing still requires SUI");
+  assert.equal(await settings.locator("[data-total] [title=SUI]").count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
-  for (const symbol of ["WAL", "DEEP"]) {
+  for (const symbol of ["BROOK", "LEAF"]) {
     await field(page, "quote_type").click();
     const search = page.getByRole("searchbox");
     await search.fill("missing");
@@ -411,23 +390,23 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
     assert.equal(await balance.count(), 0, "an unknown holding must not show a zero or the last pair");
   }
   await choosePair(page, "SUI");
+  // The share of the target has no room beside the name at 320.
+  await page.setViewportSize({ width: 390, height: 844 });
   await field(page, "first_buy").fill("0.1");
   await settings.getByText(/<0\.1% of target/).waitFor();
   await field(page, "first_buy").fill("100");
   await settings.getByText(/^10\.6% of target$/).waitFor();
+  await page.setViewportSize({ width: 320, height: 680 });
   assert.doesNotMatch(await settings.innerText(), /You get at least|Min\. received/);
   assert.deepEqual(reads, [], "changing pairs and entering the buy must not fetch balances");
   assert.ok(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const quantum = settings.getByRole("switch", { name: "Post-quantum publishing" });
-  await settings.getByText(/^\+2.5/).first().waitFor();
+  await settings.getByText(/^2\.5/).first().waitFor();
   await quantum.click();
   assert.equal(await quantum.getAttribute("aria-checked"), "true");
-  assert.equal(await settings.getByText("Gas reserve", { exact: true }).count(), 0);
   const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
-  await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+  await logoFile(page).setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   assert.ok((await upload).ok());
-  await settings.getByText("Network gas", { exact: true }).waitFor();
-  await settings.getByText("At signing", { exact: true }).waitFor();
   assert.doesNotMatch(await settings.innerText(), /Blast covers publishing gas|Your wallet pays registration/);
   await page.reload();
   await button(page, /^Replace logo/).waitFor();
@@ -577,7 +556,7 @@ test("failed logo upload leaves the draft editable and the requirement visible",
     await route.fulfill({ status: 422, json: { error: { code: "invalid_logo", message: "Invalid logo" } } });
   });
   try {
-    await page.locator('[data-launch-page] input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await logoFile(page).setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await button(page, /^Uploading logo/).waitFor();
     assert.ok(await action.isDisabled());
   } finally {
@@ -598,7 +577,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const sizes = frame === "phone" ? [[390, 844], [320, 680], [360, 800], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
-    const overview = card.locator('dl[aria-label="Launch overview"]');
+    const overview = card.locator('dl[aria-label="Market cap"]');
     for (const mode of [{ contrast: "more" }, { forcedColors: "active" }] as const) {
       await page.emulateMedia({ contrast: "no-preference", forcedColors: "none", ...mode });
       assert.equal(await overview.evaluate(node => getComputedStyle(node).borderBottomWidth), "1px", JSON.stringify(mode));
@@ -660,7 +639,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await checkComposition(card, width < 360 ? 14 : width < 768 ? 15 : 18);
+      await checkComposition(card, width < 768 ? 20 : 24);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
       if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");

@@ -2,7 +2,8 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
@@ -10,7 +11,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { KitButtonLink, type KitButtonLinkProps } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
@@ -157,7 +158,7 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
   return {
     signedIn,
     sessionPending,
-    signInHref: signInHref(usePathname()),
+    signInHref: signInHref(usePublicPathname()),
     openSignIn: (event) => {
       if (sessionPending) { event.preventDefault(); return; }
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -173,7 +174,7 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
 export function useOpenSignIn(): () => void {
   const run = useShellActions();
   const router = useRouter();
-  const href = signInHref(usePathname());
+  const href = signInHref(usePublicPathname());
   return useCallback(() => {
     if (!run("openSignIn")) router.push(href);
   }, [run, router, href]);
@@ -212,9 +213,9 @@ export function ContinueSetup() {
   return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Continue setup</KitButtonLink>;
 }
 
-/** The header's sign-in link for a visitor, returning to the current path; nothing once signed in. */
-export function SignInLink({ variant }: Readonly<{ variant?: KitButtonLinkProps["variant"] }>) {
+/** The sign-in link under every "Sign in to see…" message, returning to the current path; nothing once signed in. */
+export function SignInLink() {
   const gate = useSignInGate();
   if (gate.signedIn || gate.sessionPending) return null;
-  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xs" variant={variant}>Sign in</KitButtonLink>;
+  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</KitButtonLink>;
 }

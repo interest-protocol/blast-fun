@@ -155,26 +155,40 @@ export async function cancelOrder(kind: "limit" | "dca", walletAddress: string, 
   if (done !== true) throw new OrderServiceError(200, "not cancelled");
 }
 
+type MoveCall = Readonly<{ package: string; module: string; function: string }>;
+
+const REDEEM_FUNDS: MoveCall = { package: "0x2", module: "coin", function: "redeem_funds" };
+/** Aftermath's own order contracts: mainnet packages, read 2026-12-17. */
+const LIMIT_ORDER_PACKAGE = "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a";
+const DCA_ORDER_PACKAGE = "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8";
+
 /**
  * The only Move calls an order transaction may make: 0x2 withdrawing the allocation from the
- * wallet, then Aftermath's own order contract (mainnet packages, read 2026-12-17). Anything else,
- * or any transfer, is refused before the wallet signs. If Aftermath upgrades a package, orders
- * stop with a clear error until this list follows.
+ * wallet, then Aftermath's own order contract. Anything else, or any transfer, is refused before
+ * the wallet signs. If Aftermath upgrades a package, orders stop with a clear error until this
+ * list follows.
  */
-export const ORDER_CALLS: Readonly<Record<"limit" | "dca", readonly string[]>> = {
-  limit: ["0x2::coin::redeem_funds", "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a::order::create_order_with_integrator_fee", "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a::order::create_order"],
-  dca: ["0x2::coin::redeem_funds", "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8::order::create_order_with_fee", "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8::order::create_order"],
+export const ORDER_CALLS: Readonly<Record<"limit" | "dca", readonly MoveCall[]>> = {
+  limit: [
+    REDEEM_FUNDS,
+    { package: LIMIT_ORDER_PACKAGE, module: "order", function: "create_order_with_integrator_fee" },
+    { package: LIMIT_ORDER_PACKAGE, module: "order", function: "create_order" },
+  ],
+  dca: [
+    REDEEM_FUNDS,
+    { package: DCA_ORDER_PACKAGE, module: "order", function: "create_order_with_fee" },
+    { package: DCA_ORDER_PACKAGE, module: "order", function: "create_order" },
+  ],
 };
 
-type OrderCommand = Readonly<{ $kind: string; MoveCall?: Readonly<{ package: string; module: string; function: string }> | null }>;
+type OrderCommand = Readonly<{ $kind: string; MoveCall?: MoveCall | null }>;
 
 /** The first command an order transaction should not contain, or null when every one is expected. */
 export function unexpectedCommand(kind: "limit" | "dca", commands: readonly OrderCommand[]): string | null {
-  const allowed = new Set(ORDER_CALLS[kind].map((target) => normalizeTarget(target)));
+  const allowed = new Set(ORDER_CALLS[kind].map(callTarget));
   for (const command of commands) {
     if (command.$kind === "SplitCoins" || command.$kind === "MergeCoins") continue;
-    const call = command.MoveCall;
-    const target = call ? normalizeTarget(`${call.package}::${call.module}::${call.function}`) : null;
+    const target = command.MoveCall ? callTarget(command.MoveCall) : null;
     if (command.$kind !== "MoveCall" || target === null || !allowed.has(target)) return target ?? command.$kind;
   }
   return null;
@@ -190,9 +204,8 @@ export function matchesDcaRecipient(tx: Transaction, recipient: string) {
   return calls.length === 1 && !!bytes && "0x" + toHex(fromBase64(bytes)) === normalizeSuiAddress(recipient);
 }
 
-function normalizeTarget(target: string): string {
-  const [pkg = "", ...rest] = target.split("::");
-  return [normalizeSuiAddress(pkg), ...rest].join("::");
+function callTarget(call: MoveCall): string {
+  return `${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`;
 }
 
 const credentialKey = (address: string) => `blast.aftermath-credential.${normalizeSuiAddress(address)}`;

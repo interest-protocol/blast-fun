@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { BLAST_V1_COINS, CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { CARD_STAT_KEYS, shareText, shownStats, statLabel, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
@@ -78,6 +78,16 @@ test("trader stats: the eight fixture cases show what they have and nothing else
     dex: { count: 2_200, buys: 1_400, sells: 800 }, health: { top10Bps: 1_500, devBps: null, netUsd: 41_000 },
   }, "graduated");
   assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
+
+  // Trending's read names no pool of its own; a quiet curve shows the read's paid-in money until a frame brings its own.
+  const listed = view({ row: coin("lofi", { pool_key: null, pool_liquidity: { pool_key: "cetus:0xpool", usd: "24000" } }) });
+  assert.equal(statsOf(listed).liq?.text, "$24K");
+  // The read calls a filling curve "migrated" too (it has a market): its own curve says it still fills.
+  const curve = coin("kai", { lifecycle: "migrated", curve_liquidity: { usd: "2100.00" } });
+  assert.equal(statsOf(view({ row: curve })).liq?.text, "$2.1K");
+  assert.equal(statsOf(view({ row: curve, health: { liquidityUsd: 2_600 } })).liq?.text, "$2.6K");
+  const closed = { ...curve, curve: { lifecycle: "migrated" as const, progress_bps: 10_000, quote_remaining: "0" } };
+  assert.equal(statsOf(view({ row: closed, health: { liquidityUsd: 2_600 } })).liq, undefined, "the curve's money left with graduation");
 
   const plain = view({ row: coin("plain", { creator: creator() }), tape: { buys: 200, sells: 12 }, health: { devBps: 500 } });
   assert.deepEqual(plain.view.creator && { name: plain.view.creator.name, named: plain.view.creator.named, address: plain.view.creator.address },
@@ -184,7 +194,7 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   assert.equal(stats.insiders?.text, "1%");
   assert.equal(stats.bundled?.text, "2%");
   assert.equal(stats.fees?.text, "$8.25");
-  assert.match(stats.liq?.say ?? "", /Curve liquidity/);
+  assert.match(stats.liq?.say ?? "", /Real money in the bonding curve/);
   assert.equal(stats.pros?.say, "2 top traders hold it");
   assert.equal(traderHealthOf(stat, "24h", NOW).netUsd, 310.1, "net is per window");
   assert.equal(traderHealthOf(stat, "1h", NOW + 3_600_000).netUsd, null, "a window past its count hides its net");
@@ -194,6 +204,12 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   const empty = coinStatsOf({}, { window: "1h", health: traderHealthOf(nulls, "1h", NOW) });
   assert.equal(empty.top10, undefined, "a null share shows nothing");
   assert.equal(empty.fees, undefined);
+  const paidIn = (l: string) => {
+    const frame = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l, m: "1", c: 0, h: 1, p: 1, w: {} }));
+    assert.ok(frame);
+    return coinStatsOf({}, { window: "1h", health: traderHealthOf(frame, "1h", NOW), curveUsd: 2_100 }).liq?.text;
+  };
+  assert.deepEqual([paidIn("live"), paidIn("migrated")], ["$2.1K", undefined], "a graduation on the feed takes the read's curve money away");
   assert.equal(traderHealthOf(nulls, "1h", NOW).sniperBps, undefined, "a key the feed has not sent stays absent");
 });
 
@@ -209,9 +225,9 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
   }));
   assert.ok(frame);
   const changed = { ...frame, holdersAtMs: NOW, dev: { bps: null, sold: null } };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, undefined);
-  const successor = { ...curve, traderStatsAsOfMs: NOW };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, successor).devBps, 450);
+  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, 450, "a frame without a Dev keeps the read's on screen");
+  const moved = traderHealthOf({ ...changed, dev: { bps: 460, sold: null } }, "24h", NOW, false, curve);
+  assert.deepEqual([moved.devBps, moved.devSold], [460, false], "a moved fee cap's frame has the share, the read has the sale");
   const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, curve) });
   assert.deepEqual(shown(live), { net: "−$20", top10: "22%", dev: "Dev sold" }, "on its curve, the frame wins every figure");
 
@@ -247,7 +263,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(stats.top10?.none, true);
   // A Blast curve coin, a sale's coin or a Blast V1 coin (pool only, no curve row) with no share yet keeps "yet": its share is coming.
   const unread = { top10_bps: null, dev: { bps: 100, sold: false }, net_usd: null, net_as_of_ms: null };
-  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: BLAST_V1_COINS[0].coinType, trader_stats: unread });
+  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: listedType("OLDIE"), trader_stats: unread });
   for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread }), v1]) {
     assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, blast) }).top10?.say, "No Top 10 share for this coin yet");
   }
@@ -289,11 +305,8 @@ test("Top 10 explains explicit holder coverage while preserving any measured sha
   assert.ok(frame);
   const top10Of = (row: AppHomeCoin, live?: typeof frame) =>
     coinStatsOf({}, { window: "24h", health: traderHealthOf(live, "24h", NOW, false, row) }).top10;
-  const excluded = CORE_COINS.filter((entry) => "holderCoverage" in entry && entry.holderCoverage === "untracked");
-  assert.deepEqual(excluded.filter(coin => !("indexFromCheckpoint" in coin)).map(({ symbol }) => symbol).sort(),
-    ["BLUB", "BRAT", "CETUS", "DEEP", "LOFI", "NAVX", "WAL", "hashiBTC"]);
-  for (const coin of CORE_COINS) if ("indexFromCheckpoint" in coin) assert.ok(excluded.includes(coin));
-  for (const { coinType, symbol } of excluded) {
+  for (const symbol of ["BROOK", "MEOW", "vaultBTC"]) {
+    const coinType = listedType(symbol);
     const row = coin("outside", { coin_type: coinType, venue: "cetus", launch_id: null });
     assert.equal(top10Of(row)?.say, "Top 10 shows for coins launched on Blast", symbol);
     assert.equal(top10Of({ ...row, trader_stats: withMissingShare })?.say, "Top 10 shows for coins launched on Blast", symbol);
@@ -302,9 +315,7 @@ test("Top 10 explains explicit holder coverage while preserving any measured sha
     assert.equal(top10Of(measured, frame)?.text, "25%", symbol);
   }
 
-  const one = CORE_COINS.find((entry) => entry.symbol === "ONE");
-  assert.ok(one);
-  const community = coin("community", { coin_type: one.coinType, venue: "cetus", launch_id: null, trader_stats: withMissingShare });
+  const community = coin("community", { coin_type: listedType("SOLO"), venue: "cetus", launch_id: null, trader_stats: withMissingShare });
   assert.equal(top10Of(community)?.say, "No Top 10 share for this coin yet");
   assert.equal(top10Of({ ...community, trader_stats: { ...withMissingShare, top10_bps: 3_000 } })?.text, "30%");
 });

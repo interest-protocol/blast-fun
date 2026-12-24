@@ -4,8 +4,8 @@ import type { LiveFigures } from "../app-home-model.ts";
 import { coinStatsOf, traderHealthOf, type ReadTraderStats, type TraderHealth } from "../trader-stats.ts";
 import type { HeldTraderStats } from "../../coin-home/market-refresh.ts";
 import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, isDev, largestStat, newestHolders, noTradesStat, poolStat, type CheckDev, type CheckSource } from "../../bonding/coin-checks.ts";
-import { worseShare, type CheckStats, type ShareKey } from "../../bonding/coin-risk.ts";
+import { checkStatsOf, devCheck, fewHoldersStat, holderReadOf, inFirstDay, isDev, largestStat, newestHolders, noTradesStat, poolStat, type CheckDev, type CheckSource } from "../../bonding/coin-checks.ts";
+import { soldUnmeasured, worseShare, type CheckStats, type ShareKey } from "../../bonding/coin-risk.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { currentPoolLiquidity, isDexMarket } from "../home-coin-view.ts";
 
@@ -115,9 +115,11 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
     top10,
     largest: newestShare("largest", rowLargest, detail && { stat: read.largest, atMs: detail.activity.to_ms }),
     dev: developer,
-    ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
+    // No live frame carries the launcher once it is not the dev, so its figures are always the coin's own read's.
+    launcher: read.launcher,
+    ...([developer, read.launcher].some(soldUnmeasured) && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),
-    holders: fewHoldersStat(previewHolders(preview, detail)),
+    holders: fewHoldersStat(previewHolders(preview, detail), inFirstDay(detail ? [row, detail] : [row], live?.holdersAtMs)),
     trades: noTradesStat(detail ? [row, detail] : [row], live?.tradedSinceMs),
     liq: poolStat(poolUsd(row, detail)),
   };

@@ -3,16 +3,15 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { CoinMark } from "../../CoinMark.tsx";
-import { DataList, DataRow, ListSwitch, RowGain } from "../../DataList.tsx";
+import { CoinRow } from "../../CoinRow.tsx";
+import { DataList, ListSwitch, NoMatches, RowGain } from "../../DataList.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
-import { SearchIcon } from "../../Icons.tsx";
 import { useListContent } from "../../list-restoration.ts";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
+import { amountWithReceived } from "../coin/holder-line.ts";
 import { useBefore } from "../home/use-before.ts";
-import { coinCopy } from "./coin-copy.ts";
 import { rowFigure } from "./pnl-model.ts";
 import { assetPath, assetReturn, byResult } from "./trade-result.ts";
 
@@ -65,35 +64,30 @@ function Gain({ coin }: Readonly<{ coin: Position }>) {
 }
 
 function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: ReactNode; onOpen?: (coin: Position) => void }>) {
-  return <DataRow
+  return <CoinRow
     action={action}
-    copy={coinCopy(coin.coinType, coin.symbol)}
+    coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
     href={coin.href}
-    mark={<CoinMark showInitial size={40} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
-    name={coin.symbol}
     note={<Gain coin={coin} />}
     onOpen={onOpen && (() => onOpen(coin))}
     sub={quantity(coin)}
-    title={coin.name}
     value={coin.value || NO_VALUE}
-    verified={coin.verified}
   />;
 }
 
-/** How much they hold, without the ticker the row already leads with. */
-function quantity({ amount, symbol }: Position) {
-  return amount?.endsWith(symbol) ? amount.slice(0, -symbol.length).trim() : amount;
+/** How much they hold and how much of it was sent, without the ticker the row already leads with. */
+function quantity({ amount, received, symbol }: Position) {
+  const count = (held: string) => held.endsWith(symbol) ? held.slice(0, -symbol.length).trim() : held;
+  return amount && amountWithReceived(count(amount), received && count(received));
 }
 
 function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNode }>) {
   const { text, tone } = rowFigure(asset.total_usd);
   const change = assetReturn(asset);
-  return <DataRow
+  return <CoinRow
     action={action}
-    copy={coinCopy(asset.coin_type, asset.symbol)}
+    coin={{ type: asset.coin_type, symbol: asset.symbol, icon: asset.icon_url }}
     href={assetPath(asset)}
-    mark={<CoinMark showInitial size={40} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />}
-    name={asset.symbol}
     note={change}
     noteTone={tone}
     sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : "Sold out"}
@@ -151,7 +145,7 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
     pending,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
     filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
-    empty: searching && all.length ? <EmptyState compact icon={<SearchIcon />} title="No matching positions" action={<KitButton size="sm" onClick={() => change({ query: "" })}>Clear search</KitButton>} /> : none,
+    empty: searching && all.length ? <NoMatches what="positions" onClear={() => change({ query: "" })} /> : none,
     end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
   });
   if (view === "closed") return <DataList {...list(gone, exits.length, 0, closedEmpty, closedPending)}

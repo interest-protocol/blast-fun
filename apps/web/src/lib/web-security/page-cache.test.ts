@@ -8,9 +8,8 @@ import {
   PAGE_CACHE_FAMILIES,
   pageCacheFamily,
   parsePageCacheFamilies,
-  sharedPagePublicPath,
-  sharedPageTwin,
 } from "./page-cache.ts";
+import { sharedPagePublicPath, sharedPageTwin } from "./shared-page-path.ts";
 
 test("BLAST_PAGE_CACHE is off by default and refuses an unknown family", () => {
   assert.deepEqual([...parsePageCacheFamilies(undefined)], []);
@@ -37,9 +36,25 @@ test("each public page address maps to its family; every other path to none", ()
     "/crew/kai/followers": null, "/claims": null, "/settings": null, "/bonding": null, "/api/social/me": null,
   };
   for (const [path, family] of Object.entries(cases)) assert.equal(pageCacheFamily(path), family, path);
-  // No family has a stored twin: the spike's `/bonding` twin went with its page.
-  for (const path of ["/", "/feed", "/coin/0xabc", "/bonding"]) assert.equal(sharedPageTwin(path), null, path);
-  for (const path of ["/shared-page/feed", "/shared-page/bonding"]) assert.equal(sharedPagePublicPath(path), null, path);
+});
+
+test("Home has one twin per layout, which maps back to `/`; no other page has one", () => {
+  for (const layout of ["phone", "wide"] as const) {
+    for (const path of ["/", "/feed"]) assert.equal(sharedPageTwin(path, layout), `/shared-page/feed/${layout}`, path);
+    assert.equal(sharedPagePublicPath(`/shared-page/feed/${layout}`), "/", layout);
+    // The spike's `/bonding` twin went with its page.
+    for (const path of ["/coin/0xabc", "/bonding", "/shared-page/feed/phone"]) assert.equal(sharedPageTwin(path, layout), null, path);
+  }
+  for (const path of ["/shared-page/feed", "/shared-page/feed/tablet", "/shared-page/feed/phone/x", "/shared-page/bonding", "/"]) {
+    assert.equal(sharedPagePublicPath(path), null, path);
+  }
+});
+
+test("no component reads the raw path: a twin's own address would paint another shell than the browser hydrates", () => {
+  const source = new URL("../../", import.meta.url);
+  const readers = globSync("**/*.{ts,tsx}", { cwd: source })
+    .filter((file) => !/\.test\.tsx?$/.test(file) && /import \{[^}]*\busePathname\b[^}]*\}/.test(readFileSync(new URL(file, source), "utf8")));
+  assert.deepEqual(readers, ["components/ui-libraries/use-public-pathname.ts"], "use usePublicPathname");
 });
 
 test("a page request is anonymous only with no query, no credential and only allowlisted cookies", () => {
@@ -75,10 +90,7 @@ test("a shared copy's render is forwarded only allowlisted request headers", () 
 test("every twin route is built with no request and reads the backend only through readShared* readers", () => {
   const appRoot = new URL("../../app/", import.meta.url);
   const twins = globSync("**/shared-page/**/page.tsx", { cwd: appRoot });
-  // This branch has no twin route: the /bonding twin went with its page, and
-  // Home's (`/shared-page/feed`) is on main. When one arrives, drop this line
-  // and restore the twin-rewrite assertions in proxy-page-cache.test.ts.
-  assert.equal(twins.length, 0, "a twin route is back: restore the twin tests with it");
+  assert.deepEqual(twins, ["(app)/(social)/shared-page/feed/[layout]/page.tsx"]);
   for (const twin of twins) {
     const source = readFileSync(new URL(twin, appRoot), "utf8");
     assert.match(source, /export const dynamic = "force-static";/, twin);
@@ -86,7 +98,7 @@ test("every twin route is built with no request and reads the backend only throu
     assert.doesNotMatch(source, /next\/headers|searchParams|cookies\(|headers\(/, `${twin}: reads no request`);
     assert.doesNotMatch(source, /relay\.ts"/, `${twin}: no relay import; it reads through readShared*`);
     assert.doesNotMatch(source, /import (?!type )\w|import \* as/, `${twin}: named imports only, so the check below sees every name`);
-    assert.match(source, /throw new Error/, `${twin}: a failed read keeps the last good copy`);
+    assert.match(source, /readSharedHomeBoard\(/, `${twin}: a failed read shows the last good board (shared-home.test.ts)`);
     // Backend reads go through the `readShared*` readers, which sign SHARED_RENDER_ADDRESS.
     for (const [, names] of source.matchAll(/import \{([^}]*)\} from "#web\/lib\/backend-api\//g)) {
       for (const name of names!.split(",").map((part) => part.trim()).filter(Boolean)) {

@@ -9,6 +9,7 @@ import { parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/so
  * STUB_SITE_ORIGIN (the app origin, http://localhost:3918: Next reports a loopback host as localhost), STUB_MODE=walk|freeze (default walk; STUB_FREEZE=1 = freeze).
  * Loopback only: it binds 127.0.0.1.
  */
+import "../../../../scripts/register-listed-coins.mjs";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { encodeHomeRankSnapshot, homeRankSnapshotKey } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -313,6 +314,7 @@ async function control(request: Request, path: string): Promise<Response> {
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
+    case "boost": board.boosts.set(board.bySymbol(String(body.symbol)).n, Date.now() + Number(body.forMs)); return json({ ok: true });
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));
       return json({ moved }, moved ? 200 : 400);

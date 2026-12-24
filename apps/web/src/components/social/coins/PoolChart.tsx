@@ -3,7 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -18,7 +18,7 @@ import { ChartTouchInspection, useChartInspection } from "#web/components/charts
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { AllTimeHigh, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { AllTimeHigh, readCandlePage, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -40,7 +40,7 @@ const unframed = (chart: ReactNode) => chart;
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
  */
-export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
+export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPoolQuote(), initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
   quote?: PoolQuote;
   initialControls: ChartControls;
@@ -78,7 +78,10 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
-  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
+  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, {
+    chart: (choice, signal) => readPoolChart(poolKey, choice, signal, null),
+    candles: (request, signal) => readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readCandlePage(poolKey, request, market)),
+  });
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);

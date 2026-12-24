@@ -9,19 +9,18 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { pctText } from "@blast/core/modules/social/create/model.ts";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
-import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
-import { CheckIcon, ImageIcon } from "./create-icons";
+import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { COVER_GUIDE, fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
+import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import { signLabelText, type SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
@@ -32,17 +31,6 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
  * switch, the coin's mark, the split bar and its total, and the vesting
  * diagram.
  */
-
-export function PhoneCoverGuide() {
-  const { width, height, minWidth, minHeight } = COVER_GUIDE;
-  return <div className={cx("cr-cover-guide")}>
-    <span>{`JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB · at least ${minWidth} × ${minHeight} px`}</span>
-    <details>
-      <DisclosureSummary inline>Cover recommendations</DisclosureSummary>
-      <span>{`${width} × ${height} px (3:1). Keep logos and text inside the safe area.`}</span>
-    </details>
-  </div>;
-}
 
 export type CrInProps = Readonly<{
   path: string;
@@ -283,7 +271,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
 export function CrTotal({ bps }: Readonly<{ bps: number }>) {
   return bps === 10_000 ? (
     <span className={cx("cr-total ok")}>
-      <CheckIcon />
+      <CheckIcon strokeWidth={2.6} />
       {pctText(bps)}
     </span>
   ) : (

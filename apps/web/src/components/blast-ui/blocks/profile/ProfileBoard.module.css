@@ -75,6 +75,8 @@
   .identity .doors { display: grid; margin-block-start: 1.5rem; }
   .identity .doors a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding-inline: .75rem; font-size: .875rem; }
 }
+/* Where a section opens: under the header, one gap clear of it. */
+.wrap [data-profile-start] { scroll-margin-block-start: calc(env(safe-area-inset-top, 0px) + 4.5rem); }
 .wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem calc(5rem + env(safe-area-inset-bottom, 0px)); }
 
 @media (max-width: 47.5rem) {
@@ -109,6 +111,8 @@
   .meta a { position: relative; }
   .meta a::after { content: ""; position: absolute; inset: -.375rem 0; }
 }
+.mutuals { margin-block: .75rem 0; font-size: .875rem; line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
+.mutuals:empty { display: none; }
 .stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 47.5rem) {
@@ -132,9 +136,13 @@
 .change { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: 0; white-space: nowrap; }
 .record [data-tone="up"] { color: var(--on-art-up); }
 .record [data-tone="down"] { color: var(--on-art-down); }
-/* The row may wrap between two figures, never inside one: a split amount is unreadable. */
-.second { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+/* The row may wrap between two figures, never inside one: a split amount is unreadable. Its second line is kept, so a tag that arrives late moves nothing. */
+.second { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: .25rem 1rem; min-block-size: 3.25rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+/* A note ("Syncing wallet history…") stands in the kept line, so the card is as tall with it as without it. */
+.second:has(+ .recNote) { min-block-size: 1.75rem; }
 .second > span { white-space: nowrap; }
+/* Several skipped coins are named where the names fit, and counted on a narrow card. */
+.second .counted { display: none; }
 .second b { color: var(--on-art); font-weight: 600; }
 /* A range with no figure says why in the headline's place, at reading size. */
 .recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
@@ -142,6 +150,8 @@
 
 /* What made the figure: three coins, or the days of a range. */
 .aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }
+/* One coin or three, the first stands where it loaded. */
+.aside:has(> .bestTitle) { align-self: start; }
 .bestTitle { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--on-art-muted); }
 .best { display: flex; align-items: center; gap: .5rem; min-width: 0; min-block-size: 1.75rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .best > [data-coin-mark] { flex: none; }
@@ -160,10 +170,12 @@
   .recText { grid-column: 1 / -1; }
   .big { font-size: 2.5rem; line-height: 2.75rem; }
   .big[data-long] { font-size: 2rem; }
-  .second { align-content: flex-start; row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
-  /* The tag ends the second line, cut to the room left there (a press reads it whole), and its 22px stay
+  .second { row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
+  /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
      inside the line's 20: the card keeps its loading height. */
   [data-blast-ui] .second > button { flex: 1 1 2.5rem; min-inline-size: 0; max-inline-size: max-content; margin-block: -.0625rem; }
+  .second .counted { display: block; }
+  .second .counted + span { display: none; }
   .second > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside { grid-area: 3 / 1 / auto / -1; min-inline-size: 0; min-block-size: 2.75rem; display: flex; align-items: center; gap: .5rem; }
   .aside:has(.best) > .bestTitle { display: none; }
@@ -183,9 +195,6 @@
 }
 
 /* The list's own end: "Show more", and the small balances the board folds away. */
-.listEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.25rem; }
-.emptyList { min-height: 12rem; }
-.listNote { margin: 0; padding: 1rem 0.75rem; font-size: 0.875rem; color: var(--muted); }
 
 /* ---------- the phone ---------- */
 /*

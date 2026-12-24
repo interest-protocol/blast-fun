@@ -11,4 +11,5 @@ test("display compacts both known fee units without changing exact input or unkn
   assert.equal(compactTradeText("0.000000001 PIP", asset), "0.000000001 PIP");
   assert.equal(compactTradeText("0.123456789 UNKNOWN", asset), "0.123456789 UNKNOWN");
   assert.equal(compactTradeText(exact, null), exact);
+  assert.equal(compactTradeText("0.1239 SUI", asset, "floor"), "0.123 SUI", "a guaranteed minimum is never shown above what is signed");
 });

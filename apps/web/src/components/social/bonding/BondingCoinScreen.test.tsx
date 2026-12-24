@@ -10,7 +10,8 @@ import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
-import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -21,6 +22,8 @@ import { marketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
+import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { linkTip } from "#web/components/blast-ui/blocks/coin/link-tip.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 function coinScreenFixture(...args: Parameters<typeof baseFixture>): CoinPage {
@@ -54,7 +57,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
   // Liquidity, volume and holders ride the desktop header beside the cap; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
   assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^Liquidity.*24h volume.*Holders/);
@@ -197,6 +200,29 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   assert.equal(tag.getAttribute("aria-label"), "Copied");
 });
 
+test("Copy link gives the coin's bought name to everybody while it is paid for, and its short link before, after and where names are off", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const page = coinScreenFixture();
+  assert.ok(page.coin.state === "available" && page.coin.data.coinType && page.curve.state === "available");
+  const key = page.coin.data.coinType;
+  const client = createTestQueryClient();
+  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; client.clear(); });
+  const own = (name: string, left: number) => client.setQueryData(["coin-name", key], { sale: null, offer: null, name: { name, coin_key: key, ends_at_ms: Date.now() + left } });
+  const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-actions] button[aria-label^="Copy link"]')!;
+  const site = linkTip("Copy link", SITE_ORIGIN) + "/coin/";
+  own("quark", 60_000);
+  const short = button().getAttribute("aria-label")!;
+  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "a site that hides names never copies one: its page would not open");
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  assert.equal(button().getAttribute("aria-label"), site + "quark");
+  own("quark", 0);
+  assert.equal(button().getAttribute("aria-label"), short, "an ended name");
+  client.removeQueries({ queryKey: ["coin-name"] });
+  assert.equal(button().getAttribute("aria-label"), short, "a name still being read");
+  assert.equal(button().hasAttribute("disabled"), false);
+});
+
 test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {
   process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
   t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
@@ -236,8 +262,8 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   client.clear();
 });
 
-for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
-  const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
+for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
+  const coin = indexedPoolCoin(listedType(symbol))!;
   const row = (offer: PromotionRead["offer"], home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | "pending" | null = null) => {
     const client = createTestQueryClient();
     if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
@@ -251,7 +277,7 @@ for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promo
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
   // Only a first-launchpad coin names its dev.
-  const dev = symbol === "MANIFEST";
+  const dev = symbol === "OLDIE";
   const date = (cells: string[]) => cells.slice(dev ? 2 : 1).join(" ");
   assert.equal(row(offer).some((cell) => cell.startsWith("Dev 0x")), dev);
   assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
@@ -368,7 +394,7 @@ test("live fees separate the curve share from the projected pool share and its r
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Chart fixture/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -376,7 +402,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture.*FDV.*\$53\.9K/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Chart fixture.*FDV.*\$53\.9K/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -394,7 +420,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high\u2014No figure");
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
   assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
@@ -479,7 +505,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*24h volume.*TSUI.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price.*24h volume.*TSUI.*Chart fixture/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
@@ -573,12 +599,13 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   assert.equal(shown[0]!.querySelector('[aria-label="Holders view"] [aria-pressed="true"], [aria-label="Holders view"] [aria-checked="true"]')?.textContent, "List");
 });
 
-test("QSUI bonding progress labels both amounts in ONE", () => {
+test("bonding progress labels both amounts with the listed ticker", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.curve.state === "available" && page.coin.state === "available");
   const curve = page.curve.data;
   const economics = curve.launch.economics;
-  const quoteType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  // Its name on chain is TETHERED.
+  const quoteType = listedType("suiTETHER");
   const inputs = { ...economics.inputs, quoteDecimals: 6n, quoteReserve: 4_688_518_706_588n, graduationTarget: 20_000_000_000_000n };
   const doc = render({ ...page,
     coin: { ...page.coin, data: { ...page.coin.data, quoteDecimals: 6 } },
@@ -586,8 +613,8 @@ test("QSUI bonding progress labels both amounts in ONE", () => {
   });
   doc.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
   // From 10,000 up the line reads short, rounded down: never more left than there is.
-  assert.match(doc.body.textContent!, /15\.31MONE leftof 20MONE/);
-  assert.doesNotMatch(doc.body.textContent!, /SUIPUMP/);
+  assert.match(doc.body.textContent!, /15\.31MsuiTETHER leftof 20MsuiTETHER/);
+  assert.doesNotMatch(doc.body.textContent!, /TETHERED/);
 });
 
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {

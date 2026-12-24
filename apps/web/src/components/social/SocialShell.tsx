@@ -1,40 +1,42 @@
 "use client";
 
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
-import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
 import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
+import { readPressedCoin } from "./bonding/pressed-coin-read.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
+import { HeaderProfilePreview, ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
-import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
+import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { useSwapHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
 import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useRememberedAmounts } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
-import { AccountSwitchItems } from "./AccountSwitchItems";
 import type { RenderAvatar } from "#web/components/blast-ui/shell-avatar-renderer.ts";
 import { useClaimHost } from "./claim/ClaimHost";
 import { useCommitHost } from "./commit/CommitHost";
@@ -48,20 +50,20 @@ import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { LinkWalletSheet } from "./settings/LinkWalletSheet";
 import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
+import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
-import { useHeaderSession, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
+import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
 import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
 import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
-import { useBridge } from "./bridge/bridge-context";
 import { WatchlistProvider } from "./watchlist/Watchlist";
-import { useShellPortfolio } from "./use-shell-portfolio";
+import { useRefreshPortfolio } from "./use-shell-portfolio";
 
 const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} />;
 
@@ -96,10 +98,13 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
+  const client = useAppQueryClient();
   useFirstCoinTap();
-  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={pathname => {
-    if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinPage();
+  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
+    const market = opensMarket(pathname, coin);
+    if (market) readPressedCoin(client, pathname, coin);
+    if (market || pathname.startsWith("/coin/")) warmCoinPage();
+    else warmProfile(pathname);
   }}>{children}</RouteFeedback>;
 }
 
@@ -120,15 +125,15 @@ function useSocialHeader({
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
-  const stable = isLaunchOrProfile(pathname);
   const state = useHeaderAccountState();
+  useRememberedAmounts(state);
   const switchingWallet = useAccountSwitchPending();
-  const headerSession = useHeaderSession(stable ? null : initialSession, {
+  const headerSession = useHeaderSession(isLaunchOrProfile(pathname) ? null : initialSession, {
     signedIn: viewer.signedIn,
     viewer: shellViewer,
     viewerLoading: status === "loading",
     viewerError: status === "error",
-  }, viewer.signOut);
+  });
   const initialAvatar = usePendingHeaderAvatar(initialProfile, {
     loading: status === "loading",
     signingOut: viewer.signingOut,
@@ -144,7 +149,6 @@ function useSocialHeader({
     headerSession,
     desktopSession,
     accountFailure: headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined,
-    headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
 }
@@ -158,10 +162,12 @@ const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ss
 
 function useBoardPanel(home: boolean) {
   const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);
+  const swapKey = useSwapHotkey();
   const settings = useMemo(() => home ? undefined : {
     onDisplay: () => setBoardPanel("display"),
     onHotkeys: () => setBoardPanel("hotkeys"),
-  }, [home]);
+    swapKey,
+  }, [home, swapKey]);
   if (home && boardPanel) setBoardPanel(null);
   return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
 }
@@ -184,29 +190,23 @@ function SocialShellContent({
   trading = false,
   children,
 }: SocialShellProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const home = isHomePath(pathname);
-  const bridge = useBridge();
   useListTraversal(isHomePath);
   useEffect(() => isHomePath(pathname) ? idleCode(warmCoinPage) : undefined, [pathname]);
   const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
-  const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
+  const { desktopSession, accountFailure, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
+  const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
-  const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && !home && !isLaunchOrProfile(pathname),
-    accountId,
-    getAccessToken: viewer.getAccessToken,
-  });
-  const shared = useMemo(
-    () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
-    [portfolio.state, portfolio.portfolio, portfolio.refresh],
-  );
+  const setSound = useSoundSwitch();
+  const refreshPortfolio = useRefreshPortfolio();
+  const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
   const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
-  const balances = useBalances(portfolio.refresh);
+  const balances = useBalances(refreshPortfolio);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
   const commit = useCommitHost({ presaleDeployed, balances });
   // R3-63: the claim transaction, beside the commit and gated the same way.
@@ -216,8 +216,8 @@ function SocialShellContent({
   const trade = useTradeHost({ balances });
   const { settings, panel, closePanel } = useBoardPanel(home);
   const overlays = useMemo(
-    () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit }),
-    [claim.claimPath, commit.overlays, trade.tradeKit],
+    () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit, trading }),
+    [claim.claimPath, commit.overlays, trade.tradeKit, trading],
   );
   return (
     <BalancesProvider value={balances}>
@@ -232,6 +232,7 @@ function SocialShellContent({
     <HeaderExtrasProvider settings={settings}>
     <ServiceNotices>
     <DesktopHealthProvider>
+    <SoundChoice value={setSound}>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
@@ -246,17 +247,10 @@ function SocialShellContent({
         />
       }
       homeHeader={home}
-      headerActions={headerActions}
-      accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={home ? null : rail}
-      asideMini={<TrendingCoinStrip />}
       banner={banner}
       cover={<OpeningCoinPage />}
-      bridge={bridge}
-      onAccountMenuOpen={warmSettings}
-      onRetryAccount={refreshAccount}
-      onRetryPortfolio={portfolio.refresh}
       overlays={
         <>
           <SignInSheet />
@@ -275,15 +269,18 @@ function SocialShellContent({
           {trade.node}
         </>
       }
-      portfolio={status === "loading" ? PORTFOLIO_LOADING : portfolio.state}
-      signInHref={signInHref(pathname)}
       notificationsHref={NOTIFICATIONS_PATH}
       unreadCount={unread.count}
       subscribeNotificationArrivals={subscribeNotificationArrivals}
-      {...headerSession}
+      signedIn={headerSession.signedIn}
+      viewer={headerSession.viewer}
+      viewerLoading={headerSession.viewerLoading}
     >
-      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      <ViewerCallsignPreview value={servedCallsign}>
+        <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      </ViewerCallsignPreview>
     </AppShell>
+    </SoundChoice>
     </DesktopHealthProvider>
     </ServiceNotices>
     </HeaderExtrasProvider>

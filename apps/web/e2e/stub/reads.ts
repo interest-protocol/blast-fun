@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 
+import { listedCoinSchema, LISTED_COINS_PATH } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { cardEditionForCrew } from "@blast/core/modules/mission-control/card-renderer/editions.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts";
@@ -15,16 +16,18 @@ import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/mo
 import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
-import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, socialNotificationWirePageSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
+import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { PRICE_MAX_POINTS, PRICE_WINDOWS, PRICE_WINDOW_MS, priceTierFor, socialPricesResponseSchema, type PriceWindow } from "@blast/core/modules/social/contracts/prices.ts";
 import { normalizeSearchQuery, socialSearchResponseSchema } from "@blast/core/modules/social/contracts/search.ts";
 import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsResponseSchema } from "@blast/core/modules/social/contracts/settings.ts";
+import { socialSignalsSchema, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
 
+import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
-import { COINS, LANES, launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
+import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -65,15 +68,21 @@ const unreadBody = (newest: boolean) => newest
   ? checked(socialNotificationUnreadNewestSchema, { unread_count: unread.size, newest_unread_id: [...unread].sort().at(-1) ?? null })
   : checked(socialNotificationUnreadSchema, { unread_count: unread.size });
 
-function notifications(): SocialNotification[] {
+/** The bell's three as the Signals page has them: Rho's buys of STONE, Snowball on its DEX and a call that paid off. */
+function signals(): SocialSignals {
   const now = Date.now();
-  const note = (id: string, kind: SocialNotification["kind"], title: string, sub: string, minutes: number, href: string, actor: number | null): SocialNotification =>
-    ({ id, kind, title, sub, occurred_at_ms: now - minutes * 60_000, read: !unread.has(id), href, presale: null, actor: actor === null ? null : { callsign: PEOPLE[actor]!.callsign, display_name: PEOPLE[actor]!.display_name, avatar_url: null, verified: false } });
-  return [
-    note("103", "graduated", "Snowball graduated", "Now trading on Bluefin", 2, coinHref(COINS.SNOW!), null),
-    note("102", "follow", "Rho bought 37.5 SUI of Stone Cut", "Someone you follow bought STONE.", 9, `/@${PEOPLE[0].callsign}`, 0),
-    note("101", "call_up", "Paper Moon is up 50% since your call", "You bought 1 SUI of Paper Moon", 30, coinHref(COINS.MOON!), null),
-  ];
+  const at = (minutes: number) => now - minutes * 60_000;
+  const coinOf = ({ coinType, name, symbol }: BoardCoin) => ({ coin_key: coinType.split("::")[0]!, coin_type: coinType, name, symbol, icon_url: "" });
+  const note = (id: string, kind: SocialNotification["kind"], title: string, sub: string, minutes: number, coin: BoardCoin): SocialNotification =>
+    ({ id, kind, title, sub, occurred_at_ms: at(minutes), read: !unread.has(id), href: coinHref(coin), presale: null, actor: null, coin: coinOf(coin) });
+  const rho = PEOPLE[0];
+  const bought = { trades: 3, usd: "120", price_usd: "0.001", first_ms: at(40), last_ms: at(9), new: unread.has("102") };
+  return {
+    from_ms: at(40), next_cursor: null, read_through: "103",
+    trades: [{ side: "buy", coin: coinOf(COINS.STONE!), ...bought, people: [{ account: { callsign: rho.callsign, display_name: rho.display_name, avatar_url: null, verified: false }, role: null, ...bought }] }],
+    bonding: [{ note: note("103", "graduated", "Snowball graduated", "Now trading on Bluefin", 2, COINS.SNOW!), new: unread.has("103"), curve: null }],
+    presales: [], payouts: [note("101", "call_up", "Paper Moon is up 50% since your call", "You bought 1 SUI of Paper Moon", 30, COINS.MOON!)], moves: [],
+  };
 }
 
 /** The holdings: whole tokens and what they cost, valued at the board's price now. */
@@ -204,6 +213,7 @@ function coinMarketSummary({ live, params }: RouteRequest): Response {
 
 export function readRoutes(): Route[] {
   return [
+    { method: "GET", path: LISTED_COINS_PATH, handle: () => json({ coins: checked(z.array(listedCoinSchema), LISTED_COIN_ROWS) }) },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType", handle: coinMarketSummary },
     { method: "GET", path: "/internal/public-read/api/v1/market/status", handle: () => json({ provenance: marketProvenance() }) },
     // Card identities: the viewer has crew 7's card, everyone else none.
@@ -215,9 +225,9 @@ export function readRoutes(): Route[] {
         return json(checked(z.record(z.string(), cardIdentitySchema.nullable()), body));
       },
     },
-    // Notifications: three (graduated, follow, call_up), read state kept here until `resetReads`.
+    // The bell and its Signals page: three (a graduation, a buy, a call), read state kept here until `resetReads`.
     { method: "GET", path: "/api/social/me/notifications/unread", handle: signedIn((r) => json(unreadBody(r.url.searchParams.get("newest") === "1"))) },
-    { method: "GET", path: "/api/social/me/notifications", handle: signedIn((r) => json(checked(socialNotificationWirePageSchema, { items: r.url.searchParams.get("cursor") ? [] : notifications(), next_cursor: null, unread_count: unread.size }))) },
+    { method: "GET", path: "/api/social/me/signals", handle: signedIn(() => json(checked(socialSignalsSchema, signals()))) },
     {
       method: "POST", path: "/api/social/me/notifications/read", handle: signedIn(async (r) => {
         const { through } = await r.request.json().catch(() => ({})) as { through?: string };
@@ -249,7 +259,7 @@ export function readRoutes(): Route[] {
         const { board } = r.live;
         const data = request.data;
         const base = { mode: data.mode, window: data.window, clock_ms: Date.now(), as_of: asOf() };
-        const coins = ["MOON", "SNOW", "AUG"].map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
+        const coins = Object.values(ONE_OF_EACH_KIND).map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
         const totals = Object.fromEntries(Object.entries(coins[0]!.activity as object).filter(([key]) => key !== "preview"));
         const body = data.mode === "coins" ? { ...base, following: PEOPLE.length, coins, next_cursor: null, page: 1, pages: 1, total: coins.length }
           : data.mode === "preview" ? { ...base, previews: Object.fromEntries(coins.filter((c) => data.presale_ids.includes(String(c.coin_type))).map((c) => [c.coin_type, c.activity])) }

@@ -7,7 +7,9 @@ import { compareExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
 import { useEffect, useRef, useState } from "react";
 import { useDevicePrefs } from "./device-prefs.ts";
+import { OwnAmount } from "./use-shell-prefs.ts";
 import { FieldGroup, FieldInput } from "./kit/Field.tsx";
+import { MainAction } from "./kit/MainAction.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { CopyAddress } from "./CopyAddress.tsx";
 import { DiagnosticText } from "./DiagnosticText.tsx";
@@ -487,7 +489,7 @@ function WalletBalance({ wallet, busy, showDeposit, walletAction, onWalletAction
   return (
     <>
       <div className={styles.row} aria-live="polite">
-        <strong>{wallet.balanceMist === null ? "Balance unavailable" : atomsGrouped(wallet.balanceMist, 9) + " SUI"}</strong>
+        <strong>{wallet.balanceMist === null ? "Balance unavailable" : <><OwnAmount text={atomsGrouped(wallet.balanceMist, 9)} /> SUI</>}</strong>
         <span>{shortCoinType(wallet.address)}</span>
       </div>
       <p>Withdrawals are off here.</p>
@@ -524,15 +526,28 @@ function DepositAddress({ address }: Readonly<{ address: string }>) {
   );
 }
 
+/** What the code still needs, in the button's words; null once it can be sent. */
+const CODE_BLOCKS = {
+  empty: { reason: "Paste your Blast code" },
+  wrong: { reason: "Check the code", tone: "wrong" },
+  ready: null,
+} as const;
+
+function codeState(text: string): keyof typeof CODE_BLOCKS {
+  if (!text) return "empty";
+  return /^[0-9a-f]{16}$/.test(text) ? "ready" : "wrong";
+}
+
 function CodeEntry({ busy, onAction }: Pick<TelegramPanelProps, "busy" | "onAction">) {
   const input = useRef<HTMLInputElement>(null);
-  const [valid, setValid] = useState(false);
+  const [entry, setEntry] = useState<keyof typeof CODE_BLOCKS>("empty");
+  const block = CODE_BLOCKS[entry];
   function confirm() {
     const field = input.current;
-    if (!field || !valid) return;
+    if (!field || entry !== "ready") return;
     const code = field.value.trim();
     field.value = "";
-    setValid(false);
+    setEntry("empty");
     onAction?.(code);
   }
   return (
@@ -541,12 +556,10 @@ function CodeEntry({ busy, onAction }: Pick<TelegramPanelProps, "busy" | "onActi
         <FieldInput
           id="telegram-code" ref={input} mono disabled={busy} placeholder="Paste 16 characters"
           autoComplete="off" autoCapitalize="none" spellCheck={false}
-          onChange={(event) => setValid(/^[0-9a-f]{16}$/.test(event.currentTarget.value.trim()))}
+          onChange={(event) => setEntry(codeState(event.currentTarget.value.trim()))}
         />
       </FieldGroup>
-      <KitButton variant="primary" size="xl" block disabled={!valid} loading={!!busy} loadingLabel="Connecting" onClick={confirm}>
-        Connect Telegram
-      </KitButton>
+      <MainAction verb="Connect Telegram" block={block && { ...block, goTo: () => input.current?.focus() }} working={busy ? "Connecting…" : null} onPress={confirm} />
     </>
   );
 }

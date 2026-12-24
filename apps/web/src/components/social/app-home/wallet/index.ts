@@ -3,6 +3,7 @@
 // The desktop portfolio drawer mounts a second host with `place="drawer"` and opens its pages with
 // `openWallet(tab, "drawer")`.
 // `useWalletSheetOpen()` gives the opener's `aria-expanded`. Signed out, opening it leads to sign-in.
+export { warmWallet } from "./wallet-code.ts";
 export { WalletHost } from "./WalletHost.tsx";
 export type { WalletHostProps } from "./WalletHost.tsx";
 export { closeWallet, openWallet, showWallet, useWallet, useWalletSheetOpen } from "./wallet-store.ts";

@@ -87,7 +87,7 @@ test("Back preserves the source query and hash, skipping only in-page history", 
   history(["/leaderboard?sort=new#rows", "/coin/x", "/coin/x?interval=6h", "/coin/x?interval=1d"]);
   assert.deepEqual(previousPage(null), { label: "Leaderboard", href: "/leaderboard?sort=new#rows", steps: 3 });
   for (const [path, label] of [
-    ["/", "Home"], ["/feed", "Home"], ["/presale/0xabc", "Presale"], ["/notifications", "Notifications"],
+    ["/", "Home"], ["/feed", "Home"], ["/presale/0xabc", "Presale"], ["/notifications", "Signals"],
     ["/invites", "Invites"], ["/@kai", "@kai"], ["/@kai/followers", "Followers"], ["/coin/y", "Coin"],
     ["/competitions", "Competitions"], ["/p/abc", "Thesis"], ["/launch", "Launch"],
   ] as const) {

@@ -37,6 +37,8 @@ function view(props: Partial<SettingsViewProps> = {}, palette?: string | null): 
       onCelebrate={noop}
       buyAlerts
       onBuyAlerts={noop}
+      cursorGlow={false}
+      onCursorGlow={noop}
       onExplorer={noop}
       onLinkWallet={noop}
       onLogOut={noop}
@@ -64,7 +66,8 @@ test("Settings opens the same picker as Home and reflects the selected palette",
 });
 
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
-const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Account"];
+// Feel is for touch devices: always in the page, and hidden by its style sheet anywhere else.
+const ORDER = ["Wallets", "Appearance", "Feel", "Notifications", "Transactions", "Account"];
 const switches = (html: string) =>
   [...html.matchAll(/<button(?=[^>]*aria-checked="(true|false)")(?=[^>]*aria-label="([^"]+)")(?=[^>]*role="switch")/g)].map((match) => [match[2], match[1]]);
 
@@ -72,11 +75,16 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   const html = view();
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
-    // Appearance names people on the tape; the rest are notifications, then the transaction delay.
+    // Appearance names people on the tape and lights the mouse; the rest are notifications, then the transaction delay.
     ["Show trader names", "true"],
+    ["Cursor glow", "false"],
     ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
+    ["Up since your call", "true"],
+    ["Ready to claim", "true"],
+    ["Last hour of a presale", "true"],
+    ["Token unlocks", "false"],
     ["Celebrations", "true"],
     ["Transaction delay", "false"],
   ]);
@@ -116,10 +124,15 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.doesNotMatch(loading, /^<div aria-busy/);
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
-  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 4);
+  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Cursor glow", "false"], ["Celebrations", "true"]]);
+  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
   assert.match(loading, /class="k-sw settings"/);
+  // The page's own answer says how many wallets are coming, so the groups below keep their place.
+  const rows = (html: string) => html.split('class="walletIcon"').length - 1;
+  const waiting = (walletCount?: number) => rows(view({ mode: "loading", settings: null, walletCount }));
+  const visitor = rows(view({ mode: "visitor" }));
+  assert.deepEqual([waiting(0), waiting(), waiting(3)], [visitor, visitor + 1, rows(view())]);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);
@@ -140,7 +153,7 @@ test("persisted settings appear independently of wallet balances, and known wall
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 5);
+  assert.equal(switches(html).length, 10);
   assert.ok(!switches(html).some(([name]) => name === "Private account"));
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
@@ -161,10 +174,10 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
     { id: "okx", name: "OKX Wallet", kind: "external" },
     { id: "bad-icon", name: "Remote", kind: "external", icon: "https://example.invalid/logo.png" },
   ]);
-  assert.match(idle, /<dialog aria-labelledby="([^"]+)" aria-modal="true" class="sheet" open="" tabindex="-1"><button aria-label="Close"[^>]*class="k-ib[^>]*>/);
+  assert.match(idle, /<dialog aria-labelledby="([^"]+)" aria-modal="true" class="k-glass-thick sheet" open="" tabindex="-1"><button aria-label="Close"[^>]*class="k-ib[^>]*>/);
   const titleId = /aria-labelledby="([^"]+)"/.exec(idle)![1];
   // OA-28 M2: the shared `Sheet`'s heading (`SheetHeading`), as every other sheet's.
-  assert.match(idle, new RegExp(`<h2 class="title" id="${titleId}">Link a Sui wallet</h2><p class="lead">You&#x27;ll sign one message\\. Nothing is sent and it costs no gas\\.</p>`));
+  assert.match(idle, new RegExp(`<h2 class="k-title title" id="${titleId}">Link a Sui wallet</h2><p class="lead">You&#x27;ll sign one message\\. Nothing is sent and it costs no gas\\.</p>`));
   assert.deepEqual([...idle.matchAll(/<button class="k-btn xl block start" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z ]+)<\/button>/g)].map((match) => match[1]), ["Slush", "OKX Wallet", "Remote"]);
   // The wallet's own Wallet Standard icon (a data URL); anything else gets a neutral monogram, never a remote image.
   assert.ok(idle.includes(`src="${icon}"`));
@@ -198,10 +211,10 @@ test("a hold picks its coin itself: Settings has no pay-coin choice", () => {
 test("failed account settings never invent notification or privacy switch values", () => {
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
-  assert.deepEqual(states, ["Show trader names", "Celebrations"]);
+  assert.deepEqual(states, ["Show trader names", "Cursor glow", "Celebrations"]);
   // Every switch whose stored value failed to load says so rather than
-  // showing a default: the three notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
+  // showing a default: the seven notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 4);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
   assert.match(html, /Copy full Blast wallet address/);
 });

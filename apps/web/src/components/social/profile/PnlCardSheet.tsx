@@ -3,9 +3,7 @@
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -21,7 +19,7 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const FAILED = "Card could not render. Try again.";
 
-const MAKING = "Making your replay video";
+const MAKING = "Making your video";
 
 /** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
 function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
@@ -75,20 +73,17 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly, onClo
 
 /** Only the visible profile figures. The replay and publishing endpoints belong to the signed-in viewer. */
 function PublicCardSheet({ card, onClose }: CardProps) {
-  const phone = usePhoneLayout();
   const [open, setOpen] = useState(true);
   const [attempt, retry] = useState(0);
   const filename = "blast-pnl-" + card.callsign + ".png";
   const { image, failed } = usePnlCardImage(card, null, filename + "#" + attempt, filename);
-  const title = (card.address ?? "@" + card.callsign) + " · PnL card";
-  return <KitSheet open={open} onOpenChange={setOpen} onOpenChangeComplete={next => { if (!next) onClose(); }}>
-    <KitSheetPopup formLayout={phone ? "sheet" : "wideDialog"}>
-      {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
+  return <KitWindow open={open} onOpenChange={setOpen} onOpenChangeComplete={next => { if (!next) onClose(); }}>
+    <KitWindowPopup title={(card.address ?? "@" + card.callsign) + " · PnL card"} wide>
       <CardPreview card={card} failed={failed} image={image} replay={null} />
       {image && <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>}
       {failed && <KitButton variant="line" onClick={() => retry(n => n + 1)}>Retry card</KitButton>}
-    </KitSheetPopup>
-  </KitSheet>;
+    </KitWindowPopup>
+  </KitWindow>;
 }
 
 function OwnerCardSheet({ card, onClose }: CardProps) {

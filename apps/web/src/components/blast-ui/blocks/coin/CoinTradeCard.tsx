@@ -1,13 +1,20 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 
 import styles from "./coin-trade-card.module.css";
@@ -54,7 +61,7 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
   );
 }
 
-/** A side's balance beside its label: a skeleton while read, the slot kept empty when there is none. */
+/** A side's balance beside its label: a skeleton while read, the slot kept empty when there is none, dots while the trader hides balances. */
 export function TradeBalance({ id, pending = false, figure, unit, tone, children }: Readonly<{
   id?: string;
   pending?: boolean;
@@ -67,12 +74,13 @@ export function TradeBalance({ id, pending = false, figure, unit, tone, children
   /** In place of the figure: "Sign in to see your balance", a retry. */
   children?: ReactNode;
 }>) {
+  const { amountsHidden } = useShellPrefs();
   if (pending) return <span id={id}>Balance <SkeletonLine label="Checking balance" /></span>;
   if (children != null) return <span id={id} data-tone={tone ?? undefined} className={styles.balance}>{children}</span>;
   if (figure == null) return <span id={id} />;
   return (
     <span id={id} data-tone={tone ?? undefined} className={styles.balance}>
-      Balance <span className={styles.balFigure}>{figure}</span>
+      Balance <span className={styles.balFigure}>{amountsHidden ? HIDDEN_AMOUNT : figure}</span>
       {unit ? <>{"\u00a0"}<span className="ticker">{unit}</span></> : null}
     </span>
   );
@@ -149,15 +157,43 @@ export function TradeCoin({ coin }: Readonly<{ coin: Parameters<typeof CoinMark>
  * it scrolls with the card.
  */
 export function TradeDock({ docked, pinned = true, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
-  if (docked) return <div className={styles.dock}>{children}</div>;
-  return pinned ? <div className={styles.action} data-trade-action="">{children}</div> : children;
+  // One element through every step, so what stands in it changes in place.
+  const place = docked ? styles.dock : pinned ? styles.action : undefined;
+  return <div className={place} data-trade-action={!docked && pinned ? "" : undefined}>{children}</div>;
 }
 
 const SLIPPAGE_STEPS = [50, 100, 200] as const;
 
-/** Max slippage under Trade details, the same three steps on every coin; a saved other value joins them. */
-export function SlippageChoices({ bps, disabled = false, onChange }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void }>) {
+/** A form that takes any slippage, not only the three steps: what is typed, and what to do with it. */
+type TypedSlippage = Readonly<{ text: string; invalid: boolean; onText: (text: string) => void }>;
+
+/**
+ * Max slippage under Details, the same three steps on every form; a saved other value joins them. Where any value
+ * may be set, Edit at their end turns them into a field in the same place, and reads the value once it is not a step.
+ * The field stays until what is typed can be used.
+ */
+export function SlippageChoices({ bps, disabled = false, onChange, typed, ref }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void; typed?: TypedSlippage; ref?: Ref<HTMLInputElement> }>) {
+  const [editing, setEditing] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  // First: what is typed may not be a number at all (".").
+  if (typed && (editing || typed.invalid)) return <FieldBox className={styles.slippage} element="div" num surface="toolbar">
+    <FieldBoxInput aria-invalid={typed.invalid} aria-label="Max slippage" autoComplete="off" autoFocus={editing} inputMode="decimal" maxLength={8} {...decimalFieldProps(typed.onText)}
+      onBlur={() => setEditing(false)} onFocus={() => setEditing(true)} onKeyDown={(event) => {
+        if (event.key !== "Enter" || typed.invalid) return;
+        event.preventDefault();
+        flushSync(() => setEditing(false));
+        edit.current?.focus();
+      }} readOnly={disabled} ref={ref} value={typed.text} />
+    <span aria-hidden="true">%</span>
+  </FieldBox>;
   const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
-  if (!items.some((item) => item.value === String(bps))) items.push({ value: String(bps), label: bpsPercent(bps) });
-  return <Seg plain aria-label="Max slippage" items={items} value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+  const own = items.some((item) => item.value === String(bps)) ? null : bpsPercent(bps);
+  // A press on the step that is already on is a choice too: the form's own default must not replace it later.
+  const steps = <Seg plain tight={Boolean(typed)} aria-label="Max slippage" items={own && !typed ? [...items, { value: String(bps), label: own }] : items}
+    value={String(bps)} onValueChange={(value) => onChange(Number(value))} onRepick={typed ? () => onChange(bps) : undefined} disabled={disabled} />;
+  if (!typed) return steps;
+  return <span className={styles.steps}>
+    {steps}
+    <KitButton aria-label={own ? `Edit max slippage, ${own}` : "Edit max slippage"} className={styles.edit} data-own={own ? "" : undefined} disabled={disabled} icon={<PencilIcon />} onClick={() => setEditing(true)} ref={edit} size="sm" variant="text">{own ?? "Edit"}</KitButton>
+  </span>;
 }

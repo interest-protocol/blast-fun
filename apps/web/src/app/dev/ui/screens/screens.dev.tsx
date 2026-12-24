@@ -8,7 +8,7 @@ import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
 import * as Markets from "./Markets.dev.tsx";
-import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
+import { SignalsDemo } from "./Signals.dev.tsx";
 import { PageError } from "./PageError.dev.tsx";
 import * as Presale from "./Presale.dev.tsx";
 import styles from "./screens.module.css";
@@ -39,13 +39,19 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "markets-coin-price-refreshing", title: "Coin price refreshing", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="refreshing" /> },
     { id: "markets-coin-price-delayed", title: "Coin price delayed", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="delayed" /> },
     { id: "markets-coin-price-ready", title: "Coin price ready", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="ready" /> },
-    { id: "markets-thesis-composer", title: "Thesis composer", frame: "desktop", render: () => <Markets.MarketsThesisComposer /> },
-    { id: "markets-thesis-composer-pending", title: "Thesis composer waiting for the wallet", frame: "desktop", render: () => <Markets.MarketsThesisComposer pending /> },
+    { id: "markets-thesis-box", title: "Thesis box", frame: "both", render: () => <Markets.MarketsThesisBox typed="bullish" /> },
+    { id: "markets-thesis-box-empty", title: "Thesis box, nothing typed", frame: "both", render: () => <Markets.MarketsThesisBox head="Why are you in?" /> },
+    { id: "markets-thesis-box-long", title: "Thesis box, too long", frame: "both", render: () => <Markets.MarketsThesisBox typed="long" /> },
+    { id: "markets-thesis-box-failed", title: "Thesis box, a post that failed", frame: "both", render: () => <Markets.MarketsThesisBox typed="bullish" failure="Couldn’t connect. Try again." /> },
+    { id: "markets-thesis-box-commit", title: "Thesis box on a commitment, too long", frame: "both", render: () => <Markets.MarketsThesisBox typed="long" head="Why are you in?" commit /> },
+    { id: "markets-thesis-own-trade", title: "Add a thesis to your own trade", frame: "both", render: () => <Markets.MarketsOwnTradeThesis /> },
+    { id: "markets-older-theses", title: "Theses written on a launch before the box", frame: "both", render: () => <Markets.MarketsOlderTheses /> },
     { id: "markets-creator-rewards", title: "Creator rewards, graduated", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated /> },
     { id: "markets-creator-rewards-bonding", title: "Creator rewards, bonding", frame: "desktop", render: () => <Markets.MarketsCreatorRewards graduated={false} /> },
   ]),
   ...screen("CoinActivityTabs", "CoinActivityTabs.dev.tsx", [
     { id: "coin-activity-trades", title: "Coin activity, trades", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" /></div> },
+    { id: "coin-activity-trades-price", title: "Coin activity, trades of a coin with no known supply", frame: "both", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" worth="Price" /></div> },
     { id: "coin-activity-holders", title: "Coin activity, holders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="holders" /></div> },
     { id: "coin-activity-top", title: "Coin activity, top traders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="top" /></div> },
     { id: "coin-activity-posts", title: "Coin activity, posts", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="posts" /></div> },
@@ -61,6 +67,9 @@ export const screenExamples: readonly CatalogExample[] = [
   ...screen("CoinRisk", "CoinRisk.dev.tsx", [
     { id: "coin-risk-dead", title: "Risk: one holder and no trades for a day", frame: "both", height: 900, render: () => <CoinRiskWarning of="dead" /> },
     { id: "coin-risk-fresh", title: "Risk: a new coin with four holders", frame: "both", height: 900, render: () => <CoinRiskWarning of="fresh" /> },
+    { id: "coin-risk-launch", title: "Risk: launched on the defaults, nobody holds it yet", frame: "both", height: 900, render: () => <CoinRiskWarning of="launch" /> },
+    { id: "coin-risk-handed", title: "Risk: the launcher passed the creator fees to another wallet", frame: "both", height: 900, render: () => <CoinRiskWarning of="handed" /> },
+    { id: "coin-risk-drop", title: "Risk: a new coin whose pool opens well under the curve", frame: "both", height: 900, render: () => <CoinRiskWarning of="drop" /> },
     { id: "coin-risk-thin", title: "Risk: a graduated coin with a thin pool and a quiet day", frame: "both", height: 900, render: () => <CoinRiskWarning of="thin" /> },
   ]),
   ...screen("Chart", "Chart.dev.tsx", [
@@ -97,20 +106,24 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "page-error", title: "A page that failed in the browser", frame: "both", height: 760, render: () => <PageError /> },
     { id: "page-error-reference", title: "A page that failed on the server", frame: "both", height: 760, render: () => <PageError reference /> },
   ]),
-  ...screen("Notifications", "Notifications.dev.tsx", [
-    { id: "notifications-new-this-visit", title: "Notifications, new this visit", frame: "phone", height: 844, render: () => <NotificationsScreen state="new-this-visit" /> },
-    { id: "notifications-history", title: "Notifications, history", frame: "phone", height: 844, render: () => <NotificationsScreen state="history" /> },
-    { id: "notifications-older-only", title: "Notifications, older only", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-only" /> },
-    { id: "notifications-older-with-reminder", title: "Notifications, older with reminder", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-with-reminder" /> },
-    { id: "notifications-unread", title: "Notifications, unread with a long name", frame: "phone", height: 844, render: () => <NotificationsScreen state="unread" /> },
-    { id: "notifications-coin-actions", title: "Notifications, what a followed dev does with their coin", frame: "phone", height: 844, render: () => <NotificationsScreen state="coin-actions" /> },
-    { id: "notifications-loading", title: "Notifications, loading", frame: "phone", render: () => <NotificationsScreen state="loading" /> },
-    { id: "notifications-loading-older", title: "Notifications, loading older", frame: "phone", height: 844, render: () => <NotificationsScreen state="loading-older" /> },
-    { id: "notifications-creator-only", title: "Notifications, creator reminder only", frame: "phone", render: () => <NotificationsScreen state="creator-only" /> },
-    { id: "notifications-unlocks", title: "Notifications, unlocks", frame: "phone", render: () => <NotificationsScreen state="unlocks" /> },
-    { id: "notifications-empty", title: "Notifications, empty", frame: "phone", render: () => <NotificationsScreen state="empty" /> },
-    { id: "notifications-visitor", title: "Notifications, visitor", frame: "phone", render: () => <NotificationsScreen state="visitor" /> },
-    { id: "notifications-setup", title: "Notifications, no account", frame: "phone", render: () => <NotificationsScreen state="setup" /> },
-    { id: "notifications-retry", title: "Notifications, failed with retry", frame: "phone", render: () => <NotificationsRetry /> },
+  ...screen("Signals", "Signals.dev.tsx", [
+    { id: "signals-busy", title: "Signals, a busy week", frame: "both", height: 900, render: () => <SignalsDemo state="busy" /> },
+    { id: "signals-one", title: "Signals, one row", frame: "both", height: 900, render: () => <SignalsDemo state="one" /> },
+    { id: "signals-nobody", title: "Signals, following nobody", frame: "both", height: 900, render: () => <SignalsDemo state="nobody" /> },
+    { id: "signals-late", title: "Signals, your own money still loading", frame: "both", height: 1200, render: () => <SignalsDemo state="late" /> },
+    { id: "signals-kept", title: "Signals, your own money came late", frame: "both", height: 1200, render: () => <SignalsDemo state="kept" /> },
+    { id: "signals-partly", title: "Signals, some of your own money did not load", frame: "both", height: 1200, render: () => <SignalsDemo state="partly" /> },
+    { id: "signals-failed", title: "Signals, your own money did not load", frame: "both", height: 1200, render: () => <SignalsDemo state="failed" /> },
+    { id: "signals-own-only", title: "Signals, only your own", frame: "both", height: 900, render: () => <SignalsDemo state="own-only" /> },
+    { id: "signals-person", title: "Signals, one person picked", frame: "both", height: 900, render: () => <SignalsDemo state="person" /> },
+    { id: "signals-buys", title: "Signals, all buys", frame: "both", height: 900, render: () => <SignalsDemo state="buys" /> },
+    { id: "signals-you", title: "Signals, all of yours", frame: "both", height: 900, render: () => <SignalsDemo state="you" /> },
+    { id: "signals-many", title: "Signals, 500 rows", frame: "both", height: 900, render: () => <SignalsDemo state="many" /> },
+    { id: "signals-worst", title: "Signals, long names and large figures", frame: "both", height: 900, render: () => <SignalsDemo state="worst" /> },
+    { id: "signals-claiming", title: "Signals, claiming", frame: "both", height: 900, render: () => <SignalsDemo state="claiming" /> },
+    { id: "signals-loading", title: "Signals, loading", frame: "both", height: 900, render: () => <SignalsDemo state="loading" /> },
+    { id: "signals-visitor", title: "Signals, visitor", frame: "both", height: 900, render: () => <SignalsDemo state="visitor" /> },
+    { id: "signals-setup", title: "Signals, no account", frame: "both", height: 900, render: () => <SignalsDemo state="setup" /> },
+    { id: "signals-retry", title: "Signals, failed", frame: "both", height: 900, render: () => <SignalsDemo state="retry" /> },
   ]),
 ];

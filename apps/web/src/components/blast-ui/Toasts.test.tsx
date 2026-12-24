@@ -6,10 +6,11 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { toast as sonner, type ToastT } from "sonner";
 
+import { answerFeel } from "#web/components/blast-feel/feel-play.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
 import { DiagnosticText } from "./DiagnosticText.tsx";
-import { KitToastView } from "./kit/KitToast.tsx";
+import { BoardAction } from "./kit/BoardAction.tsx";
 import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
 /**
@@ -122,12 +123,33 @@ test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dism
   const linked = markup(latest());
   assert.match(
     linked,
-    /<span class="text"><b>Committed \$250 to Meridian<\/b><span>From your Blast wallet<\/span><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/abc" rel="noopener noreferrer" target="_blank">View on Suiscan<svg aria-hidden="true"[^>]*>.*?<\/svg><\/a><\/span><button aria-label="Dismiss" class="close" type="button"><svg aria-hidden="true"/,
+    /<span class="text"><b>Committed \$250 to Meridian<\/b><span>From your Blast wallet<\/span><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/abc" rel="noopener noreferrer" target="_blank">View on Suiscan<svg aria-hidden="true"[^>]*>.*?<\/svg><\/a><\/span><button aria-label="Dismiss" class="plain close" type="button"><svg aria-hidden="true"/,
   );
   assert.doesNotMatch(linked, /countdown|--toast-life/);
 
   showToast("Sent", { href: "https://suiscan.xyz/mainnet/tx/def" });
   assert.match(markup(latest()), />View transaction<svg/, "a link without its own words reads View transaction");
+});
+
+const DIGEST = "4".repeat(44);
+
+test("every transaction reads the same: a check, what happened, View transaction and Dismiss, for 10 s", () => {
+  showToast("Bought MOON", { transaction: { digest: DIGEST, status: "confirmed" } });
+  assert.equal(latest().duration, 10_000);
+  assert.equal(latest().className, "rich");
+  const done = markup(latest());
+  assert.match(done, /^<span class="tick"><svg/);
+  assert.match(done, /<b>Bought MOON<\/b><a class="link" href="https:\/\/suiscan\.xyz\/mainnet\/tx\/4{44}"[^>]*>View transaction<svg/);
+  assert.match(done, /aria-label="Dismiss"/);
+
+  showToast("Trade sent", { transaction: { digest: DIGEST, status: "pending" } });
+  const sent = markup(latest());
+  assert.match(sent, /data-toast-pending/, "no check before Sui shows it");
+  assert.match(sent, />View transaction</);
+
+  showToast("Trade failed on Sui", { tone: "error", transaction: { digest: DIGEST, status: "confirmed" } });
+  assert.equal(latest().duration, Infinity);
+  assert.match(markup(latest()), />View transaction</);
 });
 
 test("OA-28 M1: the dismiss button closes its own toast through sonner", () => {
@@ -175,7 +197,7 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
   assert.match(html, /class="tick errorIcon"/);
   assert.match(html, /d="M12 7.5v5"/);
   assert.match(html, /<b>Claim failed<\/b><span>Nothing was claimed\. Try again\.<\/span>/);
-  assert.match(html, /class="retry"[^>]*>Retry<\/button>/);
+  assert.match(html, /class="plain retry"[^>]*>Retry<\/button>/);
   assert.match(html, /aria-label="Dismiss"/);
   const frame = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = (callback) => { callback(0); return 1; };
@@ -192,7 +214,7 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
 function findButton(element: ReactElement): ReactElement<{ onClick: () => void }> {
   const body = element as ReactElement<Record<string, unknown>>;
   const tree = (body.type as (props: unknown) => ReactElement<{ children: ReactNode[] }>)(body.props);
-  const button = tree.props.children.find((child) => isValidElement(child) && child.type === "button");
+  const button = tree.props.children.find((child) => isValidElement(child) && child.type === BoardAction);
   assert.ok(isValidElement(button));
   return button as ReactElement<{ onClick: () => void }>;
 }
@@ -231,18 +253,15 @@ test("one keyed lifecycle toast is updated in place, and app links stay in this 
   assert.match(html, /aria-label="Dismiss"/);
 });
 
-test("Home and shell toasts keep recovery copy without codes or request references", () => {
+test("toasts keep recovery copy without codes or request references", () => {
   const message = "Reconnect your wallet. Code: request_failed. Reference: abc-123.";
   for (const text of [message, <DiagnosticText key="detail" message={message} />]) {
-    const home = renderToString(<KitToastView tone="err" text={text} action={{ label: "Dismiss", onClick: () => undefined }} />);
     showToast(message, { tone: "error", titleContent: text, sub: "Try again. Code: http_503." });
-    const shell = markup(latest());
-    for (const html of [home, shell]) {
-      assert.match(html, /Reconnect your wallet\./);
-      assert.match(html, /Dismiss/);
-      assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
-    }
-    assert.match(shell, /Try again\./);
+    const html = markup(latest());
+    assert.match(html, /Reconnect your wallet\./);
+    assert.match(html, /Try again\./);
+    assert.match(html, /Dismiss/);
+    assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
   }
   assert.match(renderToString(<DiagnosticText message={message} />), /err-code/);
 });
@@ -250,4 +269,22 @@ test("Home and shell toasts keep recovery copy without codes or request referenc
 test("removing diagnostics preserves transaction details after the code", () => {
   showToast("Still confirming. Code: execution_unconfirmed. Reference: ref-1. Transaction: Tx123.");
   assert.match(markup(latest()), /Still confirming\. Transaction: Tx123\./);
+});
+
+test("a trade sounds with the toast that says how it ended, never while it is only sent", () => {
+  const show = toastFromShell();
+  const heard: unknown[] = [];
+  const stop = answerFeel((signal, options) => heard.push([signal.kind, options?.id]));
+  const toasted = (digest: string, status: "pending" | "confirmed", more: object = {}) =>
+    show("Trade", { id: `trade:${digest}`, transaction: { digest, status, side: "buy" }, ...more });
+  toasted("a", "pending");
+  toasted("a", "confirmed");
+  toasted("b", "pending");
+  toasted("b", "confirmed", { tone: "error" });
+  toasted("c", "confirmed", { tone: "neutral" });
+  show("Sent 5 SUI", { transaction: { digest: "d", status: "confirmed" } });
+  show("Couldn’t copy", { tone: "error" });
+  stop();
+  toasted("e", "confirmed");
+  assert.deepEqual(heard, [["buy", "a"], ["error", "b"]]);
 });

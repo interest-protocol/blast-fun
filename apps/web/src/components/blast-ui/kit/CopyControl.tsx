@@ -1,12 +1,13 @@
 "use client";
 
+import { CheckIcon, CopyIcon } from "../Icons.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 
 import styles from "./CopyControl.module.css";
 import { KitButton } from "./KitButton.tsx";
-import { kitToast } from "./kit-toast.tsx";
+import { showToast } from "../show-toast.tsx";
 
 /** How long the button face reads "Copied", as the board holds its check. */
 const HOLD_MS = 1400;
@@ -20,6 +21,8 @@ export type CopyControlProps = Readonly<{
   done?: string;
   /** Layout only. */
   className?: string;
+  /** With `button`: the value is still being read, so the button holds its place and is off. */
+  disabled?: boolean;
   /**
    * `icon` (default): the 22 px inline control. `button`: the board's deposit copy (`k-btn sm ws-cp`),
    * a small button reading "Copy", then "Copied" with the check and `data-on` for 1.4 s; no toast.
@@ -39,19 +42,19 @@ export type CopyControlProps = Readonly<{
  * The check's hold is a CSS animation, not a timer: each copy bumps `copies`, which remounts
  * the icon and replays it, so there is nothing to clear on unmount.
  */
-export function CopyControl({ value, "aria-label": label, done = "Address copied", className, size = "inline", variant = "icon" }: CopyControlProps) {
+export function CopyControl({ value, "aria-label": label, done = "Address copied", className, disabled, size = "inline", variant = "icon" }: CopyControlProps) {
   const [copies, setCopies] = useState(0);
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      kitToast({ tone: "err", text: "Couldn’t copy the address." });
+      showToast("Couldn’t copy the address.", { tone: "error" });
       return;
     }
 
     setCopies((n) => n + 1);
   }
-  if (variant === "button") return <CopyButton className={className} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
+  if (variant === "button") return <CopyButton className={className} disabled={disabled} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
   return (
     <button
       aria-label={copies ? done : label}
@@ -65,13 +68,8 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
       type="button"
     >
       <span onAnimationEnd={event => { if (event.target === event.currentTarget.lastElementChild) setCopies(0); }} className={styles.icon} data-copied={copies > 0 || undefined} key={copies}>
-        <svg aria-hidden="true" className={styles.glyph} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-          <rect height="11" rx="2.5" width="11" x="9" y="9" />
-          <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
-        </svg>
-        <svg aria-hidden="true" className={styles.ok} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24">
-          <path d="m5 12.5 4.5 4.5L19 7.5" />
-        </svg>
+        <CopyIcon className={styles.glyph} />
+        <CheckIcon className={styles.ok} strokeWidth={2.4} />
       </span>
     </button>
   );
@@ -81,7 +79,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
  * The button face: its words change, so "Copied" holds on a timer. `held` counts copies since the face last
  * rested (0 = "Copy"); each copy restarts the hold, and the next copy or unmount clears the timer.
  */
-function CopyButton({ held, label, done, className, onCopy, onRest }: Readonly<{ held: number; label: string; done: string; className?: string; onCopy: () => void; onRest: (held: 0) => void }>) {
+function CopyButton({ held, label, done, className, disabled, onCopy, onRest }: Readonly<{ held: number; label: string; done: string; className?: string; disabled?: boolean; onCopy: () => void; onRest: (held: 0) => void }>) {
   const on = held > 0;
   useEffect(() => {
     if (held === 0) return;
@@ -89,16 +87,11 @@ function CopyButton({ held, label, done, className, onCopy, onRest }: Readonly<{
     return () => window.clearTimeout(timer);
   }, [held, onRest]);
   return (
-    <KitButton aria-label={on ? done : label} className={clsx(kitSlots.walletCopy, className)} data-on={on ? "true" : "false"} onClick={onCopy} size="sm">
+    <KitButton aria-label={on ? done : label} className={clsx(kitSlots.walletCopy, className)} data-on={on ? "true" : "false"} disabled={disabled} onClick={onCopy} size="sm">
       {on ? (
-        <svg aria-hidden="true" className="ok-in" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="16">
-          <path d="m5 12.5 4.5 4.5L19 7.5" />
-        </svg>
+        <CheckIcon className="ok-in" size={16} strokeWidth={2.4} />
       ) : (
-        <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16">
-          <rect height="11" rx="2.5" width="11" x="9" y="9" />
-          <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
-        </svg>
+        <CopyIcon size={16} />
       )}
       <span>{on ? "Copied" : "Copy"}</span>
     </KitButton>

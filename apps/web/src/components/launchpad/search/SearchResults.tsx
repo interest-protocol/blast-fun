@@ -1,8 +1,10 @@
 
+import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { shortAddress as shortId, venueName } from "@blast/core/lib/format.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
@@ -95,6 +97,35 @@ function LaunchRow({ item, onChoose }: Readonly<{ item: LaunchMatch; onChoose: (
         </span>
       </Link>
     </li>
+  );
+}
+
+/** The first group on its way, under its own heading and in a launch row's own grid. The status line above already names the search. */
+function SearchSkeleton({ query }: Readonly<{ query: string }>) {
+  // An ID or address answers in its own group first; words answer in Coins.
+  const info = GROUP_INFO[isSuiAddressInput(query.trim()) ? "onchain" : "coins"];
+  return (
+    <div aria-hidden="true" className={styles.results}>
+      <div className={styles.group}>
+        <div className={styles.groupHeader}>
+          <div className={styles.groupTitle}><SkeletonText>{info.label}</SkeletonText></div>
+          <p className={clsx(styles.order, styles.pendingWrap)}><SkeletonText>{info.order}</SkeletonText></p>
+        </div>
+        <ol className={styles.list}>
+          {[0, 1, 2].map((row) => (
+            <li key={row}>
+              <div className={styles.row}>
+                <SkeletonBox className={styles.icon} round />
+                <span className={styles.symbol}><SkeletonText>TICKER</SkeletonText></span>
+                <span className={styles.name}><SkeletonText>Name of the coin</SkeletonText></span>
+                <span className={styles.match}><SkeletonText>Ticker match</SkeletonText></span>
+                <span className={clsx(styles.identity, styles.pendingWrap)}><SkeletonText>Launch 0x0000…0000 · Creator 0x0000…0000 · Created 22 Nov ’26</SkeletonText></span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
   );
 }
 
@@ -242,7 +273,7 @@ export function SearchResults({
     case "idle":
       return null;
     case "searching":
-      return <StateNote kind="loading">Searching Blast launches…</StateNote>;
+      return <SearchSkeleton query={view.query} />;
     case "invalid":
       return null;
     case "failed":

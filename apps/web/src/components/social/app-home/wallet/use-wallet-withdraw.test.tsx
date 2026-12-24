@@ -32,7 +32,7 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   let view!: WalletWithdrawView;
   function Form({ preference, own }: Pick<WalletWithdrawInput, "preference" | "own">) {
     view = useWalletWithdraw({
-      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined,
+      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined, onDone: () => undefined,
       coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
         atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
     });
@@ -72,6 +72,19 @@ test("Withdraw starts immediately by default and ignores a second press before R
   const done = view();
   assert.ok(done.step === "done");
   assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
+});
+
+test("a send that breaks off gives the button back, and says to check the wallet first", async (t) => {
+  const { button, form, press, send, view } = await ready(t);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  await press();
+  assert.equal(form().action.working, null, "the button no longer says Sending");
+  assert.match(form().line.text, /Check your wallet before trying again/);
+  assert.equal(form().line.err, true);
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await press();
+  assert.equal(send.mock.callCount(), 2);
+  assert.equal(view().step, "done");
 });
 
 test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {
@@ -207,4 +220,14 @@ test("a press sends nothing when the amount, the address, the wallet or the Undo
   }
   await press();
   assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to] }) => [atoms, to]), [[2_500_000_000n, "0x" + "d".repeat(64)]], "the next press sends what is on screen");
+});
+
+test("Withdraw says no balance while balances are hidden", async (t) => {
+  document.body.dataset.blastUi = "";
+  document.body.dataset.amounts = "hidden";
+  t.after(() => { delete document.body.dataset.blastUi; delete document.body.dataset.amounts; });
+  const { host, form } = await ready(t);
+  assert.match(host.textContent!, /Available ••••/);
+  await act(async () => form().onChange());
+  assert.match(host.querySelector("li")!.textContent!, /^SUISui••••$/);
 });

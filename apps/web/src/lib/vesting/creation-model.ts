@@ -9,6 +9,7 @@ import {
   parseVestingAmount,
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
+import { isValidSuiNSName } from "@mysten/sui/utils";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
 export type ScheduleInput = Readonly<{
@@ -30,11 +31,18 @@ export type CreationInput = ScheduleInput &
     refund: string;
     capRecipient: string;
   }>;
+/** What stops a creation: the whole story beside its field, and the few words the main button says. */
 export class CreationFieldError extends Error {
   readonly field: string;
-  constructor(field: string, message: string) {
+  /** The button's words: what to add, or what to change. */
+  readonly action: string;
+  /** Still to be filled in: nothing is wrong yet. */
+  readonly missing: boolean;
+  constructor(field: string, message: string, action: string, missing = false) {
     super(message);
     this.field = field;
+    this.action = action;
+    this.missing = missing;
   }
 }
 
@@ -47,12 +55,15 @@ function integer(text: string, field: string, minimum: bigint): bigint {
     throw new CreationFieldError(
       field,
       `Enter a whole number of at least ${minimum}.`,
+      `Check the ${field}`,
     );
   return BigInt(text);
 }
 
 /** "YYYY-MM-DDTHH:mm[:ss[.sss]][Z]", always read as UTC. */
 const UTC_WALL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{3}))?)?Z?$/;
+
+const DATE_ACTIONS = new Map([["start", "Choose a start date"], ["end", "Choose an end date"]]);
 
 export function releaseTimestamp(text: string, field: string): bigint {
   const parts = UTC_WALL.exec(text)?.slice(1).map((part) => Number(part ?? 0));
@@ -72,7 +83,14 @@ export function releaseTimestamp(text: string, field: string): bigint {
     )
       return BigInt(value);
   }
-  throw new CreationFieldError(field, "Choose a valid date and time in UTC.");
+  throw new CreationFieldError(field, "Choose a valid date and time in UTC.", DATE_ACTIONS.get(field) ?? "Choose a release date", !parts);
+}
+
+/** An empty box and a zero still wait for a number. */
+function amountAction(text: string, field: string): [action: string, missing: boolean] {
+  const total = field === "total";
+  if (!/[1-9]/.test(text)) return [total ? "Enter an amount" : "Enter a release amount", true];
+  return [total ? "Check the amount" : "Check the release amount", false];
 }
 
 export function amountAtoms(
@@ -86,6 +104,7 @@ export function amountAtoms(
     throw new CreationFieldError(
       field,
       `Enter a positive amount with up to ${decimals} decimal places.`,
+      ...amountAction(text, field),
     );
   }
 }
@@ -100,7 +119,7 @@ export function createSchedule(
     const start = releaseTimestamp(input.start, "start");
     const end = releaseTimestamp(input.end, "end");
     if (end <= start)
-      throw new CreationFieldError("end", "Choose an end after the start.");
+      throw new CreationFieldError("end", "Choose an end after the start.", "Choose a later end date");
     const schedule = {
       startMs: start,
       // An empty cliff is no cliff: the box starts empty so typing never joins a "0" (#1012).
@@ -113,11 +132,13 @@ export function createSchedule(
       throw new CreationFieldError(
         "start",
         "Choose a start at least one minute in the future.",
+        "Choose a later start date",
       );
     if (schedule.cliffMs > schedule.periodMs * schedule.periods)
       throw new CreationFieldError(
         "cliff",
         "The cliff cannot end after vesting ends.",
+        "Choose a shorter cliff",
       );
     try {
       validateLinearSchedule(schedule, now);
@@ -125,6 +146,7 @@ export function createSchedule(
       throw new CreationFieldError(
         "end",
         "This schedule exceeds the supported duration.",
+        "Choose an earlier end date",
       );
     }
     return {
@@ -136,7 +158,7 @@ export function createSchedule(
     };
   }
   if (input.releases.length < 1 || input.releases.length > 256)
-    throw new CreationFieldError("releases", "Choose 1–256 releases.");
+    throw new CreationFieldError("releases", "Choose 1–256 releases.", "Use 1 to 256 releases");
   let cumulative = 0n;
   let previous = 0n;
   const checkpoints = input.releases.map((release, index) => {
@@ -145,11 +167,13 @@ export function createSchedule(
       throw new CreationFieldError(
         `date-${release.key}`,
         "Choose a release at least one minute in the future.",
+        "Choose a later release date",
       );
     if (time <= previous)
       throw new CreationFieldError(
         `date-${release.key}`,
         "Each release must be later than the previous one.",
+        "Put the release dates in order",
       );
     previous = time;
     cumulative += amountAtoms(
@@ -163,6 +187,7 @@ export function createSchedule(
     throw new CreationFieldError(
       "releases",
       "Release amounts must add up to the entire locked amount.",
+      "Match the releases to the amount",
     );
   validateCheckpointSchedule(checkpoints, total, now);
   return {
@@ -174,27 +199,35 @@ export function createSchedule(
   };
 }
 
+const ADDRESS_ACTIONS = {
+  beneficiary: "Add a recipient",
+  refund: "Add a refund wallet",
+  capRecipient: "Add who can cancel",
+} as const;
+
+function addressAction(field: keyof typeof ADDRESS_ACTIONS, address: string): [action: string, missing: boolean] {
+  if (!address) return [ADDRESS_ACTIONS[field], true];
+  // Leaving the field looks the name up and puts its address there.
+  if (isValidSuiNSName(address)) return ["Check the wallet name", true];
+  return ["Use a 0x address or name.sui", false];
+}
+
 export function createIntent(
   input: CreationInput,
   now = BigInt(Date.now()),
 ): CreateVesting {
   const total = amountAtoms(input.total, input.decimals);
-  for (const [field, address] of [
-    ["beneficiary", input.beneficiary],
-    ...(input.cancelable
-      ? [
-          ["refund", input.refund],
-          ["capRecipient", input.capRecipient],
-        ]
-      : []),
-  ]) {
+  const addresses: (keyof typeof ADDRESS_ACTIONS)[] = input.cancelable ? ["beneficiary", "refund", "capRecipient"] : ["beneficiary"];
+  for (const field of addresses) {
+    const address = input[field].trim();
     if (
-      !/^0x[\da-f]{64}$/i.test(address!.trim()) ||
-      /^0x0{64}$/i.test(address!.trim())
+      !/^0x[\da-f]{64}$/i.test(address) ||
+      /^0x0{64}$/i.test(address)
     )
       throw new CreationFieldError(
-        field!,
+        field,
         "Enter a full Sui address: 0x followed by 64 hexadecimal characters.",
+        ...addressAction(field, address),
       );
   }
   return createVestingSchema.parse({
@@ -239,7 +272,7 @@ export function regularCheckpointReleases(
 ): readonly Release[] {
   const count = integer(input.periods, "periods", 1n);
   if (count > 256n)
-    throw new CreationFieldError("periods", "Choose 1–256 checkpoints.");
+    throw new CreationFieldError("periods", "Choose 1–256 releases.", "Use 1 to 256 releases");
   const start = releaseTimestamp(input.start, "start");
   const interval = integer(input.periodDays, "interval", 1n) * DAY;
   const amounts = splitReleaseAtoms(total, Number(count));
@@ -247,7 +280,7 @@ export function regularCheckpointReleases(
     const time = start + interval * BigInt(index + 1);
     // releaseTimestamp reads four-digit years only, so stop before 10000-01-01T00:00Z.
     if (time >= 253_402_300_800_000n)
-      throw new CreationFieldError("periods", "Choose a shorter schedule.");
+      throw new CreationFieldError("periods", "Choose a shorter schedule.", "Choose a shorter schedule");
     return {
       key: `regular-${index}`,
       date: new Date(Number(time)).toISOString(),

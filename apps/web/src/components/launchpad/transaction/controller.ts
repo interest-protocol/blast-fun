@@ -46,7 +46,7 @@ export type ActionController<Input> = Readonly<{
 
 type ActionReceipt = Readonly<{
   digest: string;
-  status: "confirmed" | "pending";
+  status: "confirmed" | "pending" | "failed";
   explorerUrl: string | null;
 }>;
 
@@ -235,9 +235,7 @@ export function createActionController<Input, Fresh>({
       showReceipt(notify, { digest: current.digest, status: "pending", explorerUrl: null });
       return;
     }
-    if (outcome.status === "succeeded") {
-      showReceipt(notify, { digest: current.digest, status: "confirmed", explorerUrl: outcome.explorerUrl });
-    }
+    showReceipt(notify, { digest: current.digest, status: outcome.status === "succeeded" ? "confirmed" : "failed", explorerUrl: outcome.explorerUrl });
     const keys = adapter.affectedReads(current.input);
     const checkpoint = outcome.status === "succeeded" ? outcome.checkpoint : null;
     for (const listener of invalidationListeners) listener(keys, checkpoint);

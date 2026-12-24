@@ -25,6 +25,7 @@ import { useWarmProfile } from "../use-warm-profile";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
+import { useServedBalance, useServedPress } from "../use-served-balance";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
@@ -34,6 +35,15 @@ function useAccountRetry(viewer: ReturnType<typeof useSocialViewer>) {
   const account = useSocialAccount();
   const retry = viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && account.status === "error";
   return retry ? account.refresh : undefined;
+}
+
+/** While the account loads: the balance that came with the page, if any, and what a press on the top bar's balance does. */
+function usePendingWallet(portfolio: PortfolioSummaryState, loading: boolean, activeAddress: string | undefined, showWallet: () => void) {
+  const { amountsHidden } = useShellPrefs();
+  const served = useServedBalance(portfolio, activeAddress);
+  const press = useServedPress(!loading, activeAddress, openWallet);
+  if (loading && served) return { wallet: phoneWallet(served.state, amountsHidden), onWallet: () => press(served.address) };
+  return { wallet: null, onWallet: showWallet };
 }
 
 /** Home lends its live figures and lane pill. All pages use the same controls. */
@@ -51,7 +61,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const profile = useRef<PhoneProfileActions>(null);
-  const homeLink = useRef<HTMLAnchorElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending || (viewer.signedIn && portfolio.status === "loading"));
@@ -62,18 +72,20 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const walletOpen = useWalletSheetOpen();
   const wallet = accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null;
   const showWallet = () => { if (!switchingWallet) openWallet(); };
+  const pendingWallet = usePendingWallet(portfolio, accountState === "loading", activeWallet?.address, showWallet);
   const unread = useUnreadNotifications().count > 0;
   const signIn = useOpenSignIn();
   return <>
     <PhoneHeader
-      lead={lead} ticker={ticker} tickerBelow={current === "home"}
+      lead={lead} ticker={ticker}
       onRetryAccount={retry}
-      homeRef={homeLink}
+      barRef={bar}
+      // The warning leaves the bar once it clears, so focus moves to the bar's first link: the helmet.
       status={<ServiceStatusButton mobile status={service}
-        finalFocus={current === "home" && !lead && (service.pending || service.tone === "healthy") ? homeLink : undefined} />}
-      homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
+        finalFocus={service.pending || service.tone === "healthy" ? () => bar.current?.querySelector("a") : undefined} />}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={pendingWallet.onWallet}
       accountState={accountState} switchingWallet={switchingWallet}
-      wallet={wallet} walletOpen={walletOpen}
+      wallet={pendingWallet.wallet ?? wallet} walletOpen={walletOpen}
     />
     {children}
     <div className={styles.over}>

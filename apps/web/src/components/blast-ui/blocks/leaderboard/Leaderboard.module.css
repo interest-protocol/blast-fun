@@ -77,7 +77,7 @@
 .champ {
   width: min(42%, 6rem);
   position: relative;
-  bottom: -1px;
+  bottom: -0.5rem;
   z-index: 1;
 }
 .champ svg {
@@ -99,15 +99,6 @@
     linear-gradient(180deg, var(--chip), var(--card) 90%), var(--card);
   border-top-left-radius: var(--rd-m);
   border-top-right-radius: var(--rd-m);
-}
-.step:before {
-  content: "";
-  position: absolute;
-  inset: -0.375rem 0 auto;
-  height: 0.5625rem;
-  border-top-left-radius: var(--rd-s);
-  border-top-right-radius: var(--rd-s);
-  background: var(--metal);
 }
 .place {
   display: block;
@@ -245,6 +236,10 @@
   min-width: 0;
   font-size: 0.875rem;
   font-weight: 550;
+}
+.noHoldings {
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 .pile {
   display: inline-flex;
@@ -667,9 +662,6 @@
 }
 .board[aria-busy] :is(.step, .place) {
   background: transparent;
-}
-.board[aria-busy] .step::before {
-  content: none;
 }
 .tradesGhost {
   inline-size: 4.5rem;
@@ -1104,14 +1096,6 @@
     font-size: 0.75rem;
   }
 }
-[data-blast-ui] :global(.k-dialog).sharePopup {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: min(30.5rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 1.5rem);
-  overflow: auto;
-}
 .tradeCard {
   display: grid;
   min-width: 0;
@@ -1158,14 +1142,59 @@
     inset: 0.125rem 0.125rem auto auto;
   }
 }
-@media (max-width: 460px) {
+.rulePhone {
+  display: none;
+}
+.ruleAsk {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+.ruleAsk::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+.ruleAsk:focus-visible {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: 0.125rem;
+}
+/* A phone reaches the podium after three lines: the title, what and when, and the search. */
+@media (max-width: 760px) {
   .main [data-page-head] {
-    display: block;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.75rem;
     padding-bottom: 0.75rem;
   }
-}
-[data-blast-ui] :global(.k-sheet).sharePopup {
-  gap: 1rem;
+  .main [data-page-head] > div:first-child {
+    display: contents;
+  }
+  .main [data-page-head] > div:first-child > :first-child {
+    grid-column: 1 / -1;
+  }
+  .ruleWide {
+    display: none;
+  }
+  .rulePhone {
+    display: contents;
+  }
+  .search {
+    flex-basis: 100%;
+  }
+  /* Still read out after a search; the list itself shows how many there are. */
+  .total {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 [data-blast-ui] .sharePopup .exportActions :global(.k-btn) {
   min-width: 0;
@@ -1183,26 +1212,6 @@
 }
 .page .step {
   min-width: 0;
-}
-[data-blast-ui] .sharePopup {
-  overscroll-behavior: contain;
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] :global(.k-dialog).sharePopup {
-    transition-duration: 120ms, 160ms, 0s;
-  }
-  [data-blast-ui] :global(.k-dialog).sharePopup[aria-hidden="true"] {
-    transform: translate(-50%, -50%) scale(0.98);
-    transition-duration: 100ms, 100ms, 0s;
-    transition-delay: 0s, 0s, 100ms;
-  }
-  [data-blast-ui] :global(.k-sheet).sharePopup {
-    transition-duration: 220ms, 0s;
-  }
-  [data-blast-ui] :global(.k-sheet).sharePopup[aria-hidden="true"] {
-    transition-duration: 160ms, 0s;
-    transition-delay: 0s, 160ms;
-  }
 }
 @media (max-width: 680px) {
   .podiumName {
@@ -1238,6 +1247,15 @@
   }
   .entry .identity b {
     font-size: 0.8125rem;
+  }
+}
+/* The smallest phones: the figures give the name the room a default handle needs. */
+@media (max-width: 374px) {
+  .board .row {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 4.75rem 2.75rem;
+  }
+  .accountHandle {
+    letter-spacing: -0.02em;
   }
 }
 .trade.placeholder .cardAction {

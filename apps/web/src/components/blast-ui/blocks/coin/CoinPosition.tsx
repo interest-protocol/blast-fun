@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import type { HolderLine } from "./holder-line.ts";
+import { NEVER_BOUGHT, type HolderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
 // Keep the calculation inside the chart's live supply and currency providers. Only
@@ -146,14 +146,15 @@ function PositionHeading({ label, balance }: Readonly<{ label: string; balance: 
 }
 
 /**
- * `unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
+ * `unknownCost` names why there is no cost, when the position says (every token was sent).
+ * `received`: the part somebody sent ("40K JOEY"), in the balance and the value but not in the cost and the P&L.
  * `pending`: the cost is still being read, so the card draws its place and says nothing about it.
  * A null `line`: the holding itself is being read, so every figure keeps its place; `balance` is then undefined, or null
  * on a page that never names it. A page with a position slot shows the card, inside `CoinPositionPlacement`; any other
  * page shows `children` in line.
  */
-export function CoinPosition({ line, label, balance, unknownCost, pending = false, children }: Readonly<{
-  line: HolderLine | null; balance: string | null | undefined; label: string; unknownCost?: string; pending?: boolean; children: ReactNode;
+export function CoinPosition({ line, label, balance, unknownCost, received, pending = false, children }: Readonly<{
+  line: HolderLine | null; balance: string | null | undefined; label: string; unknownCost?: string; received?: string | null; pending?: boolean; children: ReactNode;
 }>) {
   const placed = useContext(PositionHost) !== undefined;
   const phone = usePhoneLayout();
@@ -176,6 +177,7 @@ export function CoinPosition({ line, label, balance, unknownCost, pending = fals
     <div><dt>Cost basis</dt><dd>{figures.basis}</dd></div>
     <div><dt>Open P&amp;L</dt><dd className={styles.priceChange} data-direction={figures.tone}>{figures.pnl}</dd></div>
     <div><dt>Entry MC<span className="sr-only"> at current supply</span></dt><dd>{figures.entry}</dd></div>
+    {received && !pending && <div className={styles.receivedPart}><dt>{NEVER_BOUGHT}</dt><dd>{received}</dd></div>}
   </dl>;
   return phone ? (
     <details data-coin-surface="" className={styles.positionCard} data-coin-position="">

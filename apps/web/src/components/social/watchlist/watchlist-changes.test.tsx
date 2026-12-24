@@ -1,7 +1,7 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -15,6 +15,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { FollowCoin } = await import("./FollowCoin.tsx");
 const { SaleView } = await import("#web/components/presale-pages/SaleView.tsx");
+const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { SocialAccountContext } = await import("../use-social-account.ts");
 const { WatchlistCard } = await import("./WatchlistCard.tsx");
 const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
@@ -87,7 +89,7 @@ test("an open sale's row counts its time left down on its own", async (t) => {
   assert.match(container.textContent!, /73% filled · 1m 25s left/);
 });
 
-test("unsaving a followed presale removes it from the Watchlist card", async (t) => {
+test("unfollowing a presale followed with the older button removes it from the Following card", async (t) => {
   const presale = fixtureSummaries().find((sale) => sale.phase === "open")!;
   const client = createTestQueryClient();
   const container = document.createElement("div");
@@ -112,8 +114,9 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
     }
     assert.equal(url.pathname, "/api/social/me/watchlist");
     reads++;
-    const items = saved || url.searchParams.get("include") === "follows"
-      ? [{ presale, added_ms: 1, starred: saved, followed: true }]
+    // The page lists an older follow only when asked; the DELETE above takes either kind away.
+    const items = saved && url.searchParams.get("include") === "follows"
+      ? [{ presale, added_ms: 1, starred: false, followed: true }]
       : [];
     return Response.json({ items, total: items.length, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
   });
@@ -139,6 +142,33 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
   assert.match(container.textContent ?? "", /No followed presales/);
+});
+
+test("while the session is still being read the card waits: it never says a trader follows nothing", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const refresh = t.mock.fn();
+  const card = async (viewer: { sessionPending?: boolean; signedIn: boolean }, status: "loading" | "error" | "signed_out") => {
+    await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+      <SocialAccountContext value={{ status, account: null, sessionStatus: "authenticated", refresh }}>
+        <SocialViewerProvider {...viewer}><WatchlistCard nowMs={0} /></SocialViewerProvider>
+      </SocialAccountContext>
+    </AppRouterContext></QueryProvider>));
+    return container.querySelector("[data-aside-card]")!;
+  };
+  const waiting = await card({ sessionPending: true, signedIn: false }, "loading");
+  assert.equal(waiting.getAttribute("aria-busy"), "true");
+  assert.doesNotMatch(waiting.textContent ?? "", /No followed presales/);
+  const failed = await card({ signedIn: true }, "error");
+  assert.doesNotMatch(failed.textContent ?? "", /No followed presales/);
+  await act(async () => failed.querySelector("button")!.click());
+  assert.equal(refresh.mock.callCount(), 1, "the account is what could not be read");
+  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /No followed presales/);
 });
 
 test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {
@@ -237,6 +267,29 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
   assert.deepEqual(hints, ["refresh"]);
   assert.deepEqual(reads, ["first", "same", "other", "same", "other"]);
   assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-label")), ["Unfollow $C", "Unfollow $C", "Follow $C"]);
+});
+
+test("a test-money coin offers only to unfollow one followed before", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const [saved, other] = [`${id(4)}::c::C`, `${id(5)}::d::D`];
+  const written: unknown[] = [];
+  await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+    <WatchlistProvider signedIn viewerKey="first" calls={{
+      keys: async () => ({ status: "ok", httpStatus: 200, body: { keys: [saved] } }),
+      page: async () => assert.fail("the header needs keys only"),
+      set: async (_options, coinKey, on) => { written.push([coinKey, on]); return { status: "ok", body: null, httpStatus: 204 }; },
+    }}>
+      <FollowCoin coinType={saved} symbol="C" quoteType={CREATE_TEST_SUI_QUOTE_TYPE} />
+      <FollowCoin coinType={other} symbol="D" quoteType={CREATE_TEST_SUI_QUOTE_TYPE} />
+    </WatchlistProvider>
+  </AppRouterContext></QueryProvider>));
+  assert.deepEqual([...container.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")), ["Unfollow $C"]);
+  await act(async () => container.querySelector("button")!.click());
+  assert.deepEqual(written, [[saved, false]]);
+  assert.equal(container.querySelector("button"), null);
 });
 
 test("a coin that began as a presale is saved under its presale", async (t) => {

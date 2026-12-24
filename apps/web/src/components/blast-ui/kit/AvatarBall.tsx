@@ -67,3 +67,14 @@ export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, 
     </span>
   );
 }
+
+/** Faces kept in a stack; the words beside it count the rest. */
+const STACKED = 3;
+
+/** The people behind a row, before the line that names them: overlapping 20px faces. */
+export function AvatarStack({ people }: Readonly<{ people: readonly Readonly<{ name: string; src?: string | null; toneKey?: string }>[] }>) {
+  if (!people.length) return null;
+  return <span aria-hidden="true" className={styles.stack}>
+    {people.slice(0, STACKED).map(({ name, src, toneKey }) => <AvatarBall key={toneKey ?? name} name={name} size="p" src={src} toneKey={toneKey} />)}
+  </span>;
+}

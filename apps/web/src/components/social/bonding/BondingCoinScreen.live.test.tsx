@@ -1,6 +1,6 @@
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
@@ -117,6 +117,9 @@ test("a graduated coin keeps its page volume through stats frames without volume
   assert.equal(volume(), "24h volume$1K");
 });
 
+/** What a skeleton stands in for: the text it hides, in the size of the figure to come. */
+const WAITING = "00.0K";
+
 test("both coin price consumers show the best known close at once, and after the viewer's trade only one that includes it", async (t) => {
   // Its own launch: the viewer's trades are kept for the tab's lifetime.
   const page = { ...coinScreenFixture("live"), launchId: "own-trade-launch" };
@@ -148,10 +151,11 @@ test("both coin price consumers show the best known close at once, and after the
   const values = () => [header(), container.querySelector("output")?.textContent];
   const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
   await render(checkpoint);
-  assert.deepEqual(values(), ["—", "—"]);
+  assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(header(), "—", "a read that found no price has nothing on its way");
   assert.equal(timing()?.getAttribute("data-timing-as-of"), String(curve.provenance.timestampMs));
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance, coveredByLive: true }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
@@ -159,7 +163,7 @@ test("both coin price consumers show the best known close at once, and after the
   // A quiet pool's close can predate the page's read: it is still the price.
   await publish(checkpoint - 5, "1.25");
   const shown = header();
-  assert.ok(shown && shown !== "—");
+  assert.match(shown ?? "", /[1-9]/);
   assert.equal(values()[1], "1.25");
   assert.equal(held(), undefined);
   // A routine page refresh does not hide it.
@@ -168,15 +172,108 @@ test("both coin price consumers show the best known close at once, and after the
   assert.equal(values()[1], "1.25");
   // The viewer's own trade does, until a close includes it.
   await act(async () => noteOwnTrade(page.launchId, checkpoint + 2));
-  assert.deepEqual(values(), ["—", "—"]);
+  assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(held(), shown);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
-  assert.ok(header() && header() !== "—");
+  assert.match(header() ?? "", /[1-9]/);
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
+});
+
+/** A launch's page with its share card, and the market cap that card states. */
+async function sharePage(t: TestContext, launchId: string) {
+  const page = { ...coinScreenFixture("live"), launchId };
+  assert.ok(page.curve.state === "available");
+  const curve = page.curve;
+  const container = document.body.appendChild(document.createElement("div"));
+  container.dataset.blastUi = "";
+  const root = createRoot(container);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const quote = quotePriceType(curve.data.launch.quoteType);
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    publishChartPrice(CURVE_POOL_KEY, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
+  const card = () => document.querySelector('[role="dialog"] svg[role="img"]')!;
+  return {
+    checkpoint: curve.provenance.checkpoint!,
+    publish: (at: number, price: string) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+      provenance: { ...curve.provenance, checkpoint: at }, poolKey: CURVE_POOL_KEY, cursor: null, price,
+    })),
+    trade: (at: number) => act(async () => noteOwnTrade(launchId, at)),
+    share: () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Share card"]')!.click()),
+    close: () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click()),
+    cap: () => /Market cap ([^,]+)/.exec(card().getAttribute("aria-label")!)![1]!,
+    /** Whether the card draws a cap or its dash, not the block that holds their place. */
+    drawn: () => [...card().querySelectorAll("text")].some((text) => text.getAttribute("font-style") === "italic"),
+  };
+}
+
+/** Holds the card's five-second wait until the returned call ends it. */
+function holdCapWait(t: TestContext) {
+  const later = globalThis.setTimeout;
+  let end = () => {};
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== 5_000) return later(run, ms);
+    end = run;
+    return later(() => {}, 0);
+  });
+  return () => act(async () => end());
+}
+
+/** On 2026-12-23 a card opened right after a buy kept the market cap from before it. */
+test("a share card opened right after the viewer's trade waits for the headline's price, and not for ever", async (t) => {
+  const page = await sharePage(t, "own-trade-share-launch");
+  await page.publish(page.checkpoint, "1.25");
+  await page.share();
+  const before = page.cap();
+  assert.match(before, /[1-9]/);
+  await page.close();
+
+  await page.trade(page.checkpoint + 2);
+  await page.share();
+  assert.deepEqual([page.cap(), page.drawn()], ["—", false], "the card opens at once and holds the cap's place");
+  await page.publish(page.checkpoint + 2, "2.5");
+  const after = page.cap();
+  assert.match(after, /[1-9]/);
+  assert.notEqual(after, before);
+  await page.publish(page.checkpoint + 3, "5");
+  assert.equal(page.cap(), after, "the card then stands as it is");
+  await page.trade(page.checkpoint + 5);
+  assert.deepEqual([page.cap(), page.drawn()], ["—", false], "a trade that settles under the open card starts the wait again");
+  await page.publish(page.checkpoint + 5, "7.5");
+  assert.notEqual(page.cap(), "—");
+  assert.notEqual(page.cap(), after);
+  await page.close();
+
+  await page.trade(page.checkpoint + 9);
+  const waitOut = holdCapWait(t);
+  await page.share();
+  assert.equal(page.drawn(), false);
+  await waitOut();
+  assert.deepEqual([page.cap(), page.drawn()], ["—", true], "never the cap from before the trade");
+});
+
+test("a share card takes the page's own cap when the chart never brings a price", async (t) => {
+  const page = await sharePage(t, "chartless-share-launch");
+  const waitOut = holdCapWait(t);
+  await page.share();
+  assert.equal(page.drawn(), false);
+  await waitOut();
+  assert.equal(page.drawn(), true);
+  assert.match(page.cap(), /[1-9]/);
 });
 
 test("curve progress advances and a delayed trade or page read cannot undo the buy", async (t) => {
@@ -253,10 +350,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const { selector, choose } = priceCurrency(container);
   const chartCurrency = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
   assert.equal(chartCurrency(), "USD 2");
-  assert.equal(price(), "—");
+  assert.equal(price(), WAITING);
   await choose("quote");
   assert.equal(chartCurrency(), "SUI");
-  assert.equal(price(), "—");
+  assert.equal(price(), WAITING);
   const beforeCap = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "Before graduation")?.nextElementSibling?.textContent;
   const initialCap = beforeCap();
   assert.match(initialCap ?? "", /^\$/, "the desktop graduation estimate stays in USD in quote mode");
@@ -276,7 +373,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(10, after);
   await send(9, summary);
   await waitFor(() => figures()[1] === "50%", "a burst finishes on the newest valid summary", 1500);
-  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", WAITING, "$2M"]);
   assert.match(beforeCap() ?? "", /^\$/);
   assert.notEqual(beforeCap(), initialCap, "the desktop estimate follows live reserves");
   const firstAge = tradeAge();
@@ -290,7 +387,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(9, summary);
   await send(10, summary);
   assert.equal(tradeAge(), firstAge);
-  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", WAITING, "$2M"]);
   // Equal-size trades preserve the inline age element when figures stay the same.
   await send(11, after);
   assert.equal(tradeAge()?.getAttribute("datetime"), firstAge!.getAttribute("datetime"));
@@ -303,9 +400,9 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(13, { ...summary, pool_id: otherId, pool_key: `blast_curve:${otherId}` });
   await send(14, curvePoolSummary("migrated"));
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: null } } });
-  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", WAITING, "$2M"]);
   await render({ ...page });
-  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", WAITING, "$2M"]);
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint } } });
   assert.deepEqual(figures(), baseline);
   assert.equal(beforeCap(), initialCap, "an authoritative read resets the estimate");
@@ -377,10 +474,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await swap(20, "sell", "cetus:0x" + "12".repeat(32));
   assert.equal(tradeAge(), null, "an unrelated venue trade stays silent");
   await swap(21, "sell");
-  assert.deepEqual(headlines(), ["—", "$37.2K"]);
+  assert.deepEqual(headlines(), [WAITING, "$37.2K"]);
   await choose("usd");
   assert.equal(chartCurrency(), "USD 2");
-  assert.equal(price(), "—");
+  assert.equal(price(), WAITING);
   await choose("quote");
   const sellAge = tradeAge();
   assert.equal(sellAge?.getAttribute("datetime"), tradeIso);
@@ -392,14 +489,14 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await swap(22, "buy", VENUE_POOL_KEY, checkpoint, "0.6", "38100");
   await swap(21, "sell");
   await waitFor(() => headlines()[1] === "$38.1K", "a late swap cannot displace the pending swap", 1500);
-  assert.deepEqual(headlines(), ["—", "$38.1K"]);
+  assert.deepEqual(headlines(), [WAITING, "$38.1K"]);
   await swap(21, "sell");
-  assert.deepEqual(headlines(), ["—", "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
+  assert.deepEqual(headlines(), [WAITING, "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "buy");
   await swap(23, "buy", VENUE_POOL_KEY, checkpoint, "0.7", null);
   await act(async () => listener.live(false));
-  assert.deepEqual(headlines(), ["—", undefined], "a missing USD rate cannot label an older cap as current");
+  assert.deepEqual(headlines(), [WAITING, undefined], "a missing USD rate cannot label an older cap as current");
   assert.ok(graduated.venue);
   await render({ ...graduated, venue: { ...graduated.venue, provenance: { ...graduated.venue.provenance!, checkpoint } } });
   assert.deepEqual(headlines(), baselineVenue, "the complete venue snapshot takes over once it catches up");
@@ -413,7 +510,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await waitFor(() => selector().querySelector<HTMLOptionElement>('option[value="usd"]')!.disabled, "USD is unavailable when its rate disappears");
   assert.equal(selector().value, "quote");
   assert.equal(chartCurrency(), "SUI");
-  assert.equal(price(), "—");
+  assert.equal(price(), WAITING);
 });
 
 // This fails if Holders keeps the page read's count while the stream moves it, shows an unknown count as 0, or the
@@ -701,8 +798,8 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
       listener.stats?.({ type: "coin_stats", coin: coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, market });
     }
   });
-  // The rate is still read: the cap is a dash, and Home's known move shows beside it.
-  assert.equal(lead(), "—");
+  // The rate is still read: the cap is a skeleton, and Home's known move shows beside it.
+  assert.equal(lead(), WAITING);
   await waitFor(() => /^1D\+8\.00%$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
   assert.equal(footMove()?.getAttribute("data-held"), null);
   // The rate lands; a coin Home does not list has no move until the stream's first frame: its return waits.

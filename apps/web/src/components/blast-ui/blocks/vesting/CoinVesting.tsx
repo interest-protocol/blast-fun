@@ -7,7 +7,7 @@ import { VestedWallets } from "../coin/vested-wallets.ts";
 import { lockedRecipients, coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { VestingList } from "./VestingList.tsx";
 import styles from "./CoinVesting.module.css";
 

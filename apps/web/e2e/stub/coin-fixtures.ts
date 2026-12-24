@@ -7,7 +7,7 @@
  * a top-level constant that the other reads.
  */
 import { COIN_FIXTURE } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
-import { coinTypeOf, launchIdOf, type BoardCoin } from "./board.ts";
+import { coinTypeOf, launchIdOf, POOL_COIN, type BoardCoin } from "./board.ts";
 
 /** The fixture coin's own ticker and name, which every board coin's are written over. */
 const FIXTURE_SYMBOL = "FROGGY";
@@ -36,7 +36,7 @@ export function coinRewrites(coin: BoardCoin): readonly (readonly [string, strin
     [COIN_FIXTURE.coinType, coinTypeOf(coin.n, coin.symbol)],
     [FIXTURE_SYMBOL, coin.symbol],
     [FIXTURE_NAME, coin.name],
-    ["A frog that kept its launch page through every lifecycle.", coin.symbol === "AUG"
+    ["A frog that kept its launch page through every lifecycle.", coin.symbol === POOL_COIN
       ? "August is a community coin for people who wish summer lasted all year."
       : coin.name + " is a community coin on Sui."],
   ];

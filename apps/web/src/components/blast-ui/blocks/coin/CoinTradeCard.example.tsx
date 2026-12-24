@@ -10,6 +10,9 @@ const examples: KitExample[] = [
   { id: "trade-card-over", title: "Over the balance: the balance line turns red", frame: "both", render: () => <CoinTradeCardExample story="over" /> },
   { id: "trade-card-docked", title: "Phone sheet: the action docks", frame: "phone", render: () => <CoinTradeCardExample story="docked" /> },
   { id: "trade-card-reading", title: "Reading balances", frame: "both", render: () => <CoinTradeCardExample story="reading" /> },
+  { id: "trade-card-long-route", title: "A long route, opened", frame: "both", render: () => <CoinTradeCardExample story="long-route" /> },
+  { id: "trade-card-review", title: "The price changed: a second press", frame: "both", render: () => <CoinTradeCardExample story="review" /> },
+  { id: "trade-card-failed", title: "A press that failed", frame: "both", render: () => <CoinTradeCardExample story="failed" /> },
 ];
 
 export default examples;

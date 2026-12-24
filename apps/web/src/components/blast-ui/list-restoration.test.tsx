@@ -350,12 +350,14 @@ test("a return starts at the saved list size only for the matching history entry
   assert.equal(initialListContent("launches", 0), 0);
 });
 
-test("selecting Profile starts at the top while browser Back still restores the saved position", async t => {
+test("selecting Profile keeps the reader where they are, or where it starts, while browser Back restores the saved position", async t => {
   const { showProfileSection } = await import("./nav.ts");
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const page = document.scrollingElement ?? document.documentElement;
   t.mock.method(window, "scrollTo", (options: ScrollToOptions) => { page.scrollTop = options.top ?? 0; });
+  t.mock.method(window, "scrollBy", (options: ScrollToOptions) => { page.scrollTop += options.top ?? 0; });
+  t.mock.getter(window, "scrollY", () => page.scrollTop);
   function Profile() {
     const ref = useListRestoration("page:/@kai", null, () => undefined);
     return <div ref={ref}>Profile</div>;
@@ -374,11 +376,20 @@ test("selecting Profile starts at the top while browser Back still restores the 
       else window.history.back();
       await back;
       await frame();
-      assert.equal(page.scrollTop, explicit ? 0 : 224);
+      assert.equal(page.scrollTop, explicit ? 10 : 224);
     }
-    window.history.replaceState({}, "", "/@kai#presales");
-    showProfileSection("");
-    assert.equal(page.scrollTop, 0);
+    // Deep in a section: up to where Profile starts, 100 above the screen's edge here, and no further.
+    const start = host.appendChild(document.createElement("div"));
+    start.dataset.profileStart = "";
+    start.getClientRects = () => [{}] as unknown as DOMRectList;
+    for (const [top, expected] of [[-100, 400], [40, 500]] as const) {
+      page.scrollTop = 500;
+      start.getBoundingClientRect = () => ({ top }) as DOMRect;
+      window.history.replaceState({}, "", "/@kai#presales");
+      showProfileSection("");
+      await frame();
+      assert.equal(page.scrollTop, expected);
+    }
   } finally {
     await act(async () => root.unmount());
     host.remove();

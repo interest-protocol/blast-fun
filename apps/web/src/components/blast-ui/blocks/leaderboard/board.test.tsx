@@ -46,6 +46,7 @@ async function mount(
     ...sample,
     wallets: [],
   }),
+  last?: HomeTradersPage,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -55,7 +56,7 @@ async function mount(
     host.remove();
   });
   await act(async () =>
-    root.render(<Leaderboard load={load} loadAccount={loadAccount} />),
+    root.render(<Leaderboard load={load} loadAccount={loadAccount} last={last} />),
   );
   return host;
 }
@@ -142,6 +143,7 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
   assert.match(solstice.textContent!, /^Rank 4/);
   assert.match(solstice.textContent!, /Solstice Capital@solstice/);
   assert.match(solstice.textContent!, /\$PIP\+3 and 3 more holdings/);
+  assert.match(host.querySelector('[data-stat="c:quiet"]')!.textContent!, /No coins/, "an account without coins says so, never an empty place");
   assert.equal(solstice.querySelector("strong")?.getAttribute("title"), "+$123,456.78");
   assert.doesNotMatch(solstice.textContent!, /as of/);
   const stale = new Date(board.traders[4]!.pnl_as_of_ms!)
@@ -326,6 +328,15 @@ test("a page past the end shows the page the server answered", async (t) => {
     host.querySelector<HTMLButtonElement>("[aria-label='Previous page']")!.disabled,
     false,
   );
+});
+
+test("a return draws the last ranking at once, then the new one in its place", async (t) => {
+  const answer = Promise.withResolvers<HomeTradersPage>();
+  const host = await mount(t, () => answer.promise, undefined, page(board.traders));
+  assert.ok(host.querySelector('[data-stat="c:mira"]'), "the last ranking is there before any answer");
+  assert.equal(host.querySelector('[aria-label="Loading leaderboard"]'), null);
+  await act(async () => answer.resolve(page(board.traders.slice(1))));
+  await waitFor(() => !host.querySelector('[data-stat="c:mira"]'), "the new ranking");
 });
 
 test("a failure belongs to its query: first load, refresh and a new page", async (t) => {

@@ -13,9 +13,10 @@ const { ShellActionsProvider, useShellAction, useShellActions } = await import("
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialAccountContext } = await import("../../use-social-account");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
-const { SwapHost } = await import("./SwapHost.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
-const { USDC_COIN } = await import("./swap-dialog-model.ts");
+const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
+const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
+const { usdcCoin } = await import("./swap-dialog-model.ts");
 
 async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
   const match = window.matchMedia;
@@ -76,7 +77,8 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
     await act(async () => client.invalidateQueries());
     assert.equal(reads.length, count, "a closed swap stays quiet on cache invalidation");
   };
-  return { open, close, reads, coins, retry, signIn, trade, explicit: () => run("openTrade", "sell") };
+  const byKey = () => act(async () => { assert.equal(run("openSwapByKey"), true); });
+  return { open, byKey, close, reads, coins, retry, signIn, trade, explicit: () => run("openTrade", "sell") };
 }
 
 function findButton(label: string) {
@@ -93,8 +95,41 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
   assert.deepEqual(trade.mock.calls[0]?.arguments, ["sell"]);
 });
 
-test("the Swap shortcut selects the default Sell amount for replacement", async t => {
-  await mount(t, true, false, <SwapHost request={{ id: 1, fromShortcut: true }} onClose={() => {}} />);
+/** On 2026-12-23 S opened Swap on Home alone; on a coin page nothing heard it. */
+test("the trader's own Swap key opens Swap outside Home, never while typing", async t => {
+  t.after(() => saveDesktopPrefs({ keys: DEFAULT_HOTKEYS }));
+  await mount(t, true, false, <><ShellSwap /><input aria-label="Amount" /></>);
+  const press = (key: string, target: EventTarget = document.body, modifiers = {}) => act(async () => {
+    target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
+  });
+  const opened = () => document.querySelectorAll('[role="dialog"]').length;
+  await press("s", document.querySelector('[aria-label="Amount"]')!);
+  await press("s", document.body, { ctrlKey: true });
+  await press("p");
+  assert.equal(opened(), 0);
+  await act(async () => saveDesktopPrefs({ keys: { ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, swap: "J" } } }));
+  await press("s");
+  assert.equal(opened(), 0, "a key the trader gave away opens nothing");
+  for (const role of ["menu", "dialog"]) {
+    const other = document.body.appendChild(document.createElement("div"));
+    other.setAttribute("role", role);
+    other.setAttribute("data-open", "");
+    await press("j");
+    assert.equal(document.querySelector('[aria-label="Pay with SUI. Change coin"]'), null, `an open ${role} keeps the key`);
+    other.remove();
+  }
+  await press("j");
+  assert.equal(opened(), 1);
+  const amount = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!;
+  await act(async () => { setInputValue(amount, "0.75"); amount.dispatchEvent(testEvent("input")); });
+  await press("j");
+  assert.equal(opened(), 1);
+  assert.equal(document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!.value, "0.75", "a second press keeps what was typed");
+});
+
+test("the Swap key over the open portfolio selects the default Sell amount for replacement", async t => {
+  const { byKey } = await mount(t, true);
+  await byKey();
   const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
   assert.ok(field && field === document.activeElement);
   assert.ok(field.value.length > 0);
@@ -104,7 +139,7 @@ test("the Swap shortcut selects the default Sell amount for replacement", async 
 
 test("cash rows keep their selected pay coin in the shared Swap dialog", async t => {
   const { open, signIn } = await mount(t, true);
-  await open(USDC_COIN.coinType);
+  await open(usdcCoin().coinType);
   assert.equal(signIn.mock.callCount(), 0);
   assert.equal(document.querySelectorAll('[role="dialog"]').length, 1);
   assert.ok(document.querySelector('[aria-label="Pay with USDC. Change coin"]'));

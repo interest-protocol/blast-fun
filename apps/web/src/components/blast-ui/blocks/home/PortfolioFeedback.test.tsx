@@ -8,6 +8,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
+const { WalletDeposit } = await import("./wallet/WalletDeposit.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
 const { setDevicePref } = await import("../../device-prefs.ts");
 
@@ -308,18 +309,19 @@ test("going back keeps the money page's panel until its slide ends, and a page o
   const { root, dispose } = mountHome();
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
   let lastLive: boolean | null = null;
-  const render = () => act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
+  // Paging draws inside the press's own `act`, or the wait's: one of its own, left running, held back the next test's drawing.
+  const draw = () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
     total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
-    onPage: (next) => { page = next; void render(); },
+    onPage: (next) => { page = next; draw(); },
     // `live` is what stops a withdrawal's countdown at the Back press while the panel is still drawn,
     // so the body records it and the test asserts it rather than ignoring the argument.
     pageBody: (live) => { lastLive = live; return page ? <p data-body="">{page}</p> : null; }, onSell: noop, onBuy: noop,
-  }} />));
+  }} />);
   const press = (find: (button: HTMLButtonElement) => boolean) => act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(find)?.click();
   });
   try {
-    await render();
+    await act(async () => draw());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     const layer = () => dialog.querySelector("[data-body]")?.closest("[inert]") ?? null;
     assert.ok(![...dialog.querySelectorAll("a")].some((link) => link.textContent === "All wallets"));
@@ -335,6 +337,71 @@ test("going back keeps the money page's panel until its slide ends, and a page o
     await waitFor(() => (page === null && !dialog.querySelector("[data-body]") ? dialog : null), "the panel to leave", 2_000);
     assert.equal(page, null);
     assert.equal(dialog.querySelector("[data-body]"), null, "the panel is dropped once it has left");
+  } finally {
+    await dispose();
+  }
+});
+
+/** On 2026-12-23 S did nothing while the portfolio was open, the place a trader decides to swap from. */
+test("the Swap key swaps from the open portfolio's coins, never from a money page or while typing", async () => {
+  const { root, dispose } = mountHome();
+  const heard: string[] = [];
+  const draw = (page: "deposit" | null) => act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
+    total: "$44.00", today: null, open: true, coins: [], page, onPage: noop, onSell: noop, onBuy: noop,
+    orders: <input aria-label="Amount" />, swapHotkey: "J", onSwapKey: () => heard.push("swap"), onOpenChange: () => heard.push("close"),
+  }} />));
+  const press = (key: string, on: string, init: KeyboardEventInit = {}) => act(async () => {
+    document.querySelector(on)!.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+  });
+  const close = '[aria-label="Close portfolio"]';
+  try {
+    await draw("deposit");
+    await press("j", close);
+    await draw(null);
+    await press("s", close);
+    await press("j", close, { ctrlKey: true });
+    await press("j", '[aria-label="Amount"]');
+    assert.deepEqual(heard, []);
+    await press("j", close);
+    assert.deepEqual(heard, ["close", "swap"], "the drawer steps aside for the swap");
+  } finally {
+    await dispose();
+  }
+});
+
+test("Deposit waits in its final frame, and nothing can be copied before the address is there", async () => {
+  const { root, container, dispose } = mountHome();
+  const address = `0x${"ab".repeat(32)}`;
+  const line = () => container.querySelector(".ws-av");
+  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  const bridge = () => container.querySelector<HTMLButtonElement>(".ws-note button");
+  try {
+    await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));
+    assert.equal(container.querySelector("[role=status]")?.textContent, "Loading your address");
+    assert.equal(container.querySelector("[role=img]"), null);
+    assert.equal(copy()?.disabled, true);
+    assert.equal(bridge()?.disabled, true, "no wallet to bridge to yet");
+    // The mono placeholder wraps over the same lines as an address of its length.
+    assert.equal(line()?.textContent?.length, address.length);
+    assert.equal(line()?.firstElementChild?.getAttribute("aria-hidden"), "true");
+    const frame = () => container.querySelectorAll("[data-blast-ui] > *, .ws-addr, .ws-note").length;
+    const waiting = frame();
+
+    // A failed read says so inside the same frame.
+    let retried = 0;
+    await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} problem={{ message: "Your wallet address isn’t ready.", onRetry: () => { retried += 1; } }} qr={null} />));
+    assert.equal(frame(), waiting);
+    assert.match(container.querySelector("[role=alert]")?.textContent ?? "", /isn’t ready/);
+    assert.equal(line()?.textContent?.length, address.length);
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry")?.click());
+    assert.equal(retried, 1);
+
+    await act(async () => root.render(<WalletDeposit address={address} onBridge={noop} qr={{ d: "M0 0h1v1H0z", size: 33 }} />));
+    assert.equal(line()?.textContent, address);
+    assert.ok(container.querySelector("[role=img] path"));
+    assert.equal(copy()?.disabled, false);
+    assert.equal(bridge()?.disabled, false);
+    assert.equal(container.querySelector("[role=status]")?.textContent, "Your address is ready");
   } finally {
     await dispose();
   }

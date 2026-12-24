@@ -32,7 +32,7 @@ for (const id of launchStates) {
 }
 const count = queue.length;
 const errors = [];
-const menuStories = new Set(['account-menu', 'account-menu-phone']);
+const menuStories = new Set(['blast-menu-docked', 'blast-menu-anchored']);
 
 // A fixed port could be held by another checkout's catalog server, and the check would test that build.
 const freePort = () => new Promise((resolve, reject) => {
@@ -44,6 +44,8 @@ const freePort = () => new Promise((resolve, reject) => {
 const port = process.env.CATALOG_ORIGIN ? null : process.env.CATALOG_PORT ?? await freePort();
 const origin = process.env.CATALOG_ORIGIN ? new URL(process.env.CATALOG_ORIGIN).origin : 'http://127.0.0.1:' + port;
 const env = {
+  // It has no API to read the coin list from: its server starts with the made-up coins of the tests.
+  NODE_OPTIONS: '--import ' + new URL('../test/register-listed-coins.mjs', import.meta.url).href,
   PATH: process.env.PATH, HOME: process.env.HOME, BLAST_CATALOG_BUILD: '1', BLAST_DEPLOYMENT_TARGET: 'local',
   NEXT_PUBLIC_SITE_URL: origin, NEXT_TELEMETRY_DISABLED: '1',
   ...(process.env.TURBO_TASKS_AVAILABLE_PARALLELISM ? { TURBO_TASKS_AVAILABLE_PARALLELISM: process.env.TURBO_TASKS_AVAILABLE_PARALLELISM } : {}),
@@ -102,7 +104,7 @@ async function localOnly(route) {
 }
 
 async function checkLaunchOverview(page) {
-  const overview = page.locator('dl[aria-label="Launch overview"]');
+  const overview = page.locator('dl[aria-label="Market cap"]');
   await overview.waitFor();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 360, 390, 1440]) {
@@ -110,9 +112,9 @@ async function checkLaunchOverview(page) {
     const error = await overview.evaluate(row => {
       const values = [...row.querySelectorAll('dd')];
       const unit = row.querySelector('dd .sr-only');
-      if (!unit || unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
+      if (unit && unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
       const size = parseFloat(getComputedStyle(values[0]).fontSize);
-      if (Math.round(size) !== (innerWidth < 360 ? 14 : innerWidth < 768 ? 15 : 18)) return 'Figure size differs from Launch';
+      if (Math.round(size) !== (innerWidth < 768 ? 20 : 24)) return 'Figure size differs from Launch';
       if (values.some(value => value.scrollWidth > value.clientWidth)) return 'Amount exceeds its column';
       const amounts = values[2].querySelectorAll(':scope > span[title]');
       const line = parseFloat(getComputedStyle(values[2]).lineHeight);
@@ -178,7 +180,7 @@ async function checkPortfolioHeader(page, id) {
   const desktop = id === 'desktop-header-portfolio-down';
   if (!phone && !desktop) return;
   await page.evaluate(() => document.fonts.ready);
-  const controls = phone ? 'header .tk-hit a, header .mp'
+  const controls = phone ? 'header a, header .mp'
     : 'header [data-header-balance], header [data-header-preset], header [data-header-wallet], header [data-header-profile]';
   const row = await page.locator(controls).evaluateAll(buttons => buttons.map(button => {
     const { top, height } = button.getBoundingClientRect();
@@ -213,16 +215,18 @@ async function checkPhonePortfolio(page) {
       });
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
-    const legible = await page.locator('header .tk-hit a').evaluate(link => {
+    // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
+    const legible = await page.locator('[data-shell-strip] .tk-hit a').evaluate(link => {
       const ticker = link.getBoundingClientRect();
-      const balance = link.closest('header').querySelector('.mp').getBoundingClientRect();
+      const strip = link.closest('[data-shell-strip]').getBoundingClientRect();
+      const header = document.querySelector('header').getBoundingClientRect();
       const change = link.querySelector('[data-dir]').getBoundingClientRect();
-      return ticker.height === 44 && balance.height === 44 && ticker.top === balance.top
-        && ticker.width >= 44 && ticker.right <= balance.left && change.width > 0
+      return strip.top >= header.bottom && strip.width === header.width
+        && ticker.height === 44 && ticker.width >= 44 && change.width > 0
         && change.left >= ticker.left && change.right <= ticker.right
         && document.documentElement.scrollWidth <= window.innerWidth;
     });
-    if (!legible) throw new Error('Clipped ticker or misaligned portfolio control at ' + width + 'px');
+    if (!legible) throw new Error('Clipped 24h strip, or not on its own row, at ' + width + 'px');
   }
 }
 
@@ -243,6 +247,13 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+async function checkWayBack(page, id) {
+  if (id !== 'return-centred') return;
+  await page.setViewportSize({ width: 320, height: 900 });
+  const cut = await page.locator('[data-page-return] span').evaluate(word => word.scrollWidth > word.clientWidth);
+  if (cut) throw new Error('The way back is cut at 320px');
+}
+
 const vestingCharts = new Set(examples.filter(({ path }) => path === 'src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(({ id }) => id));
 
 async function checkVestingChart(page, id) {
@@ -258,14 +269,14 @@ async function checkCoinChart(page, id) {
   }
 }
 
-async function checkAccountMenu(page, width) {
+async function checkMenu(page, width) {
   const menu = page.getByRole('menu');
   await menu.waitFor({ state: 'visible', timeout: 4000 });
   const bounds = await menu.boundingBox();
-  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Account menu outside viewport');
+  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Menu outside viewport');
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden', timeout: 3000 });
-  await page.getByLabel('Account menu', {exact: true}).click({timeout: 3000});
+  await page.getByLabel('Actions', {exact: true}).and(page.locator('button')).click({timeout: 3000});
   await menu.waitFor({ state: 'visible', timeout: 3000 });
 }
 
@@ -330,6 +341,27 @@ async function checkSwitch(page, id) {
 
 const titleTop = page => page.locator('[data-page-head]').evaluate(node => getComputedStyle(node).paddingTop);
 
+/**
+ * In a header the helmet, the way back, a warning and the money are one row on one line, none over another, each at
+ * least as big as a finger (44px) on a phone. Each size is a width and the reader's text size, both in px.
+ */
+const wayBack = (least, ...sizes) => async page => {
+  for (const [width, text] of sizes) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = await page.locator('header').first().evaluate((header, size) => {
+      document.documentElement.style.fontSize = size + 'px';
+      return [...header.querySelectorAll('a, button')].filter(node => node.offsetWidth).map(node => {
+        const { left, right, top, width: wide, height } = node.getBoundingClientRect();
+        return { name: node.ariaLabel, left, right, middle: top + height / 2, small: Math.min(wide, height) };
+      });
+    }, text);
+    const named = row[0].name === 'Blast home' && row[1].name.startsWith('Back to ');
+    const clear = row.every((each, at) => each.small >= least && (!at || (each.left >= row[at - 1].right && Math.abs(each.middle - row[0].middle) < 1)));
+    if (!named || !clear) return 'The header is not one clear row at ' + width + 'px, text ' + text + 'px: ' + JSON.stringify(row);
+  }
+  return '';
+};
+
 /** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
 const layoutChecks = {
   // Beside Retry, Home's header leaves the message this much between 761 and 992px. The box a browser reports for
@@ -349,6 +381,8 @@ const layoutChecks = {
   // An icon button sizes every picture as a glyph, 16px in an 18px circle.
   'iconbutton-face': page => page.locator('.av').evaluate(face => face.firstElementChild.getBoundingClientRect().width >= face.getBoundingClientRect().width - .5
     ? '' : 'A face inside an icon button does not fill its circle'),
+  'return-coin-long': wayBack(32, [1440, 16], [1024, 16]),
+  'return-phone-full': wayBack(44, [390, 16], [320, 16], [320, 18]),
   'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
   'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
 };
@@ -387,6 +421,7 @@ async function worker() {
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
+      await checkWayBack(page, id);
       await checkPortfolioHeader(page, id);
       await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);
@@ -401,7 +436,7 @@ async function worker() {
         await checkLaunchStory(page, id);
       }
       if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
-      if (menuStories.has(id)) await checkAccountMenu(page, width);
+      if (menuStories.has(id)) await checkMenu(page, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
     } catch (error) {
       errors.push(id + ' ' + error.message.slice(0, 180));

@@ -191,6 +191,13 @@ export const homeTraderStatsSchema = z.strictObject({
     bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The current Dev wallet's share of live supply. Null when supply is unknown."),
     sold: z.boolean().describe("Whether the current Dev wallet signed a sell on a curve or trading venue."),
   })]).describe("The launcher while the claim is pending, then the current fee cap owner. Null when no Dev wallet is known."),
+  launcher: z.strictObject({
+    bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launch wallet's share of live supply. Null when supply is unknown."),
+    sold: z.boolean().describe("Whether the launch wallet signed a sell on a curve or trading venue."),
+    bought_bps: homeIntegerSchema.min(0).nullable().describe("All it ever bought of the coin there, as a floored share of live supply. Over 10000 when it sold and bought again. Null when supply is unknown."),
+    sold_bps: homeIntegerSchema.min(0).nullable().describe("All it ever sold, by the same rule."),
+  }).optional()
+    .describe("Only with launcher=1, and only when the wallet that launched the coin is not its Dev now. Absent while they are one wallet: dev has its figures."),
   net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
     .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
   net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
@@ -210,7 +217,7 @@ export const homePastLineSchema = z.looseObject({
 }).describe("The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers.");
 
 export const homeCoinSchema = z.strictObject({
-  promoted_until_ms: z.number().int().positive().optional().describe("Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers."),
+  promoted_until_ms: z.number().int().positive().optional().describe("Expiry of a paid place, on Trending or in a Launches column, in Unix milliseconds. Absent for organic rows and on older servers."),
   presale_id: z
     .string()
     .regex(SUI_OBJECT_ID_PATTERN)
@@ -303,6 +310,8 @@ export const homeCoinSchema = z.strictObject({
     usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
     reserves_as_of_ms: feedItemDefinitions.millis,
   }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable."),
+  curve_liquidity: z.strictObject({ usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/) }).optional()
+    .describe("Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price."),
   holder_observation: z.strictObject({
     holders: homeIntegerSchema.nonnegative().nullable(),
     market_checkpoint: homeIntegerSchema.nonnegative(),

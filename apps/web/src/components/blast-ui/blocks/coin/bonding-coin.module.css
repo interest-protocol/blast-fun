@@ -135,9 +135,7 @@
 .curveGap strong { font-size: 1.125rem; font-weight: 650; color: var(--ink); }
 .curveGap[data-state="ok"] strong { color: var(--up); }
 .curveGap[data-state="watch"] strong, .curveComparison[data-state="watch"] strong { color: var(--warn); }
-.curveGap[data-cap-estimate][data-decrease] strong { color: var(--warn); }
-.curveGap:is([data-decrease]:not([data-cap-estimate]), [data-state="risk"], [data-state="extreme"]) strong,
-.riskRows > [data-decrease] > dd:first-of-type,
+.curveGap:is([data-state="risk"], [data-state="extreme"]) strong,
 .curveComparison:is([data-state="risk"], [data-state="extreme"]) strong { color: var(--down); }
 .curveChecks h3 {
   margin: .5rem 0 .75rem;
@@ -199,7 +197,6 @@
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
-.historyEnd:empty { display: none; }
 /* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
@@ -533,11 +530,6 @@
 
 
 /* A pending figure's skeleton keeps its place but shows only after --t4, so a fast read never flashes it (design system rule 20). */
-.loadingWait { animation: loadingWait var(--t4) step-end; }
-@keyframes loadingWait { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .loadingWait { animation: loadingWait var(--t4) step-end !important; }
-}
 
 /* The same card as Risk and Position beside it, with its figures on a raised tile. */
 .creatorFees {
@@ -969,21 +961,18 @@
 .holderGrid .holderDetails .explorer::before { content: none; }
 .holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
 .holderGrid.tapeHead .cRank, .holderGrid .rank { text-align: center; }
-.holderGrid .rank button {
-  display: grid; grid-template-columns: minmax(0, 1fr) .75rem; gap: 0;
-  padding-inline: .25rem; inline-size: 2.75rem; font: inherit; color: var(--ink-2);
+/* The rank is the label. The row already paints the hover surface. */
+.holderGrid .rank button { inline-size: 2.75rem; font: inherit; color: var(--ink-2); }
+.holderGrid .rank button[data-ui-disclosure][data-ui-variant] {
+  --control-height: 2.75rem; --control-pad-start: .25rem; --control-pad-end: .25rem; --control-gap: 0;
+  --control-chevron: .75rem;
 }
-/* The row already paints the hover surface. */
-.holderGrid .rank button::before { content: none; }
-.holderGrid .rank button svg { width: .75rem; height: .75rem; color: var(--muted); }
-.holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
-.holderGrid[data-has-thesis] .rank button[aria-expanded="false"] svg { rotate: 90deg; }
-.holderGrid[data-has-thesis] .rank button[aria-expanded="true"] svg { rotate: -90deg; }
+.holderGrid .rank [data-ui-label] { justify-content: center; }
+.holderGrid .rank [data-ui-chevron] { color: var(--muted); }
 .holderGrid[data-has-thesis] .rank > span { display: none; }
-.holderGrid[data-has-thesis] .rank button svg { color: var(--pink-text); }
+.holderGrid[data-has-thesis] .rank [data-ui-chevron] { color: var(--pink-text); }
 @container (width > 44rem) {
-  .holderGrid[data-has-thesis] .rank button { grid-template-columns: 1fr; position: relative; }
-  .holderGrid[data-has-thesis] .rank button svg { position: absolute; inset-inline-end: 0; }
+  .holderGrid[data-has-thesis] .rank [data-ui-chevron] { position: absolute; inset-inline-end: 0; }
   .holderGrid:not([data-has-thesis]) .rank button { display: none; }
   .holderDetails { font-size: .8125rem; }
 }
@@ -1056,7 +1045,7 @@
   .holderGrid:not([data-has-thesis]) .rank button,
   .holdersTape .holderGrid :is(.balance, .cShare, .cValue) { display: none; }
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
-  .holderGrid .rank button { inline-size: 2.75rem; padding: 0; }
+  .holderGrid .rank button[data-ui-disclosure][data-ui-variant] { --control-pad-start: 0; --control-pad-end: 0; }
   .holderGrid .cWho {
     grid-area: 1 / 2;
     position: relative;
@@ -1118,13 +1107,17 @@
   .holderGrid .who { --address-inset: .25rem; --address-outset: 0; }
   .holderGrid .holderThesis { padding: .25rem .25rem 1rem; }
 }
+/* A phone gives the explorer arrow's column to the name: the address still copies beside it, and a wallet's own page links there. */
+@container coin-activity (width < 24rem) {
+  .holderGrid.tapeRow { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(4.75rem, max-content); }
+  .holderGrid .holderDetails .explorer { display: none; }
+}
 @container coin-activity (width < 21rem) {
-  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem 2.75rem; column-gap: .125rem; font-size: .875rem; }
+  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem; column-gap: .125rem; font-size: .875rem; }
   .holderGrid .mobilePosition { max-inline-size: 4.75rem; }
   .mobilePosition .balanceUnit { display: none; }
   .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
   .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
-  .holderGrid .rank button { inline-size: 2rem; }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
 .bone { block-size: .9375rem; inline-size: 100%; }
@@ -1535,15 +1528,17 @@
   justify-content: space-between;
 }
 .page[data-coin-page] .checkRows dd { font-size: .9375rem; overflow-wrap: anywhere; }
+/* "Largest excl. services" keeps to one line in half of the narrowest phone. */
+@media (max-width: 359px) { .page[data-coin-page] .checkRows :is(dt, .top25 > :first-child) { font-size: .75rem; } }
 .page[data-coin-page] .checkRows dd:has(> .checkParts) { overflow-x: clip; }
 .page[data-coin-page] .checkRows [data-state="ok"] dd { color: var(--up); }
 /* Reserve the lines for the sale percentage before the first live frame arrives. */
-.page[data-coin-page] .checkRows > [data-check="dev"] { container-type: inline-size; }
+.page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) { container-type: inline-size; }
 @container (width < 17rem) {
-  .page[data-coin-page] .checkRows > [data-check="dev"] dd { min-block-size: 2lh; }
+  .page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) dd { min-block-size: 2lh; }
 }
 @container (width < 9rem) {
-  .page[data-coin-page] .checkRows > [data-check="dev"] dd { min-block-size: 3lh; }
+  .page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) dd { min-block-size: 3lh; }
 }
 /* Top 10 leads the checks across both columns, its share of the supply drawn under it. */
 .page[data-coin-page] .checkRows > [data-check="top10"] {
@@ -1621,10 +1616,10 @@
   /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
   .positionSlot > *, .positionSlot .positionPlace { margin-block-end: 1rem; }
 }
-.page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
-.page[data-coin-page] .addresses .creator > a { flex: none; }
-.page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-.page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator > span { min-inline-size: 0; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator > a { flex: none; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /*
  * After a full sell the card fades where it stands, then the cards below glide up into its place. A first buy opens the
  * place, and the card settles into it. `Collapse` owns the height and says when it is over; under reduced motion or from
@@ -1668,7 +1663,9 @@
 .positionValue strong, .positionValue .priceChange { font-size: 1.75rem; letter-spacing: -.035em; font-weight: 650; line-height: 2rem; }
 .positionCard dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
 .positionCard dl > :nth-child(2) { text-align: center; }
-.positionCard dl > :last-child { text-align: end; }
+.positionCard dl > :nth-child(3) { text-align: end; }
+.positionCard dl > .receivedPart { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.positionCard .receivedPart dd { margin: 0; }
 .positionCard dt { font-size: .75rem; line-height: 1rem; color: var(--muted); }
 .positionCard dd { margin: .25rem 0 0; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .page[data-coin-page] .headerPrice .holderLine[aria-hidden] { display: none; }
@@ -1685,7 +1682,7 @@
 }
 .projectActions { display: inline-flex; align-items: center; gap: .5rem; }
 .projectActions:empty { display: none; }
-.projectActions :global([data-feel-follow]) { min-inline-size: 5.5rem; }
+.projectActions :global([data-follow-button]) { min-inline-size: 5.5rem; }
 .details > button { align-self: flex-start; }
 .addresses { column-gap: 1rem; --address-inset: .25rem; --address-outset: 0; --address-ink: var(--ink-2); }
 .addresses .creator { max-inline-size: 100%; flex-wrap: nowrap; gap: .25rem; }
@@ -1693,13 +1690,13 @@
 .addresses button > span:last-child { order: -1; }
 .coinActions { gap: .5rem; margin-inline-start: auto; flex-wrap: wrap; }
 .coinActions:empty, .addresses:empty { display: none; }
-.coinActions :global([data-feel-follow]) { min-inline-size: 6rem; }
+.coinActions :global([data-follow-button]) { min-inline-size: 6rem; }
 @media (hover: hover) and (pointer: fine) {
   .coinActions .projectLink:hover { color: var(--ink); }
 }
 .coinActions .projectLink:active { color: var(--pink-text); }
 @media (pointer: coarse), (max-width: 760px) {
-  .coinActions :global([data-feel-follow]) { height: 2.75rem; }
+  .coinActions :global([data-follow-button]) { height: 2.75rem; }
   .page[data-coin-page] .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
 }
 .page[data-coin-page] .details .card:has(> .detailPanel) { padding: 1.5rem; }
@@ -1735,13 +1732,14 @@
     font-weight: 500;
     color: var(--ink);
   }
-  .page[data-coin-page] .headerMetadata .stage { display: none; }
+  /* An older pool coin has no sale section to say it graduated. */
+  .page[data-coin-page]:not([data-legacy-coin]) .headerMetadata .stage { display: none; }
   .headerMetadata .addresses { justify-content: space-between; inline-size: 100%; gap: 0 .5rem; }
   .headerMetadata .addresses { --address-ink: var(--ink); }
   .page[data-coin-page] .headerMetadata .projectLink { color: var(--ink); }
   .headerMetadata .coinActions { inline-size: 100%; margin-inline-start: -.75rem; flex: 1 1 100%; }
   .headerMetadata .coinActions .projectLink svg { width: 1.125rem; height: 1.125rem; }
-  .headerMetadata .coinActions :global([data-feel-follow]) { margin-inline-start: auto; }
+  .headerMetadata .coinActions :global([data-follow-button]) { margin-inline-start: auto; }
   .headerMetadata .addresses > span, .headerMetadata .addresses button { min-block-size: 2.75rem; }
   .page[data-coin-page] .details .card:has(> .detailPanel) { padding: 1rem; }
   .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
@@ -1855,6 +1853,35 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+}
+
+/*
+ * A raising presale wears the coin header. Its column is too narrow for one line, so the name and stage lead
+ * and the Coin, Promote, Dev and icon row sits under them.
+ */
+.presaleHead { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; }
+.presaleTitle { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-inline-size: 0; }
+.presaleHead .identity { min-inline-size: 0; max-inline-size: 100%; padding: 0; gap: .75rem; align-items: center; }
+.presaleHead .identity h1 { margin: 0; font-size: 1.375rem; line-height: 1.75rem; }
+.presaleHead .identity .coinName { align-items: center; }
+.presaleHead .identity .byline:empty { display: none; }
+.presaleHead .identity .heroMark { padding: 0; }
+.presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--rd-m); }
+.presaleHead .headerMetadata { gap: 0 .5rem; min-block-size: 2rem; }
+.presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
+.presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
+.presaleHead .headerMetadata .coinActions { gap: .25rem; }
+@media (max-width: 760px) {
+  .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
+  .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
+  .presaleHead .identity[data-compact] .secondaryCoinSymbol { display: inline; font-size: .75rem; line-height: 1.25rem; }
+  /* Two rows of 44px targets, as the coin page's phone card has: the addresses, then the icons. */
+  .presaleHead .headerMetadata { flex-wrap: wrap; gap: 0; min-block-size: 5.5rem; font-size: .875rem; color: var(--ink); }
+  .presaleHead .headerMetadata .addresses { flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
+  /* One line at any count: a creator with every link has eight icons, which narrow a little on the smallest phones. */
+  .presaleHead .headerMetadata .coinActions { flex-wrap: nowrap; gap: 0; }
+  .presaleHead .headerMetadata .projectLink { flex: 0 1 2.75rem; min-inline-size: 0; min-block-size: 2.75rem; color: var(--ink); }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -2212,6 +2239,8 @@
 /* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+/* Three figures share a phone's row, so each name keeps to one line. */
+@media (max-width: 760px) { .stats .labelRule { display: none; } }
 
 /* Two-part figures break only between parts. Every part starts with room for a dot, and the row is pulled
    back by that room, so the dot of a part that starts a line falls outside the figure's clipped edge. */

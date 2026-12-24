@@ -9,12 +9,9 @@ import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { withCoinSigner } from "#web/components/launchpad/trade/with-coin-signer.tsx";
 import { useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
@@ -56,7 +53,6 @@ function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
 function Editor(props: EditorProps) {
   const { chain, target, address } = props;
   const [open, setOpen] = useState(false);
-  const phone = usePhoneLayout();
   const query = useQuery({
     queryKey: ["coin-edit-fields", chain.network, target.launchId, target.capId, address],
     queryFn: async ({ signal }) => {
@@ -73,18 +69,12 @@ function Editor(props: EditorProps) {
     <EditForm {...props} before={query.data} close={close} /> :
     <div><p role="alert">Couldn’t verify this coin and wallet.</p>
       <KitButton onClick={() => void query.refetch()}>Check again</KitButton></div>;
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger aria-label="Edit coin details" render={<KitButton variant="text" size="lg" />}>
+  return <KitWindow open={open} onOpenChange={setOpen}>
+    <KitWindowTrigger aria-label="Edit coin details" render={<KitButton variant="text" size="lg" />}>
       <PencilIcon />Edit
-    </KitSheetTrigger>
-    {phone ? <KitSheetPopup>
-      <KitSheetHeader title="Edit coin" />
-      {body}
-    </KitSheetPopup> : <KitDialogPopup>
-      <KitDialogHeader title="Edit coin" />
-      {body}
-    </KitDialogPopup>}
-  </KitSheet>;
+    </KitWindowTrigger>
+    <KitWindowPopup title="Edit coin">{body}</KitWindowPopup>
+  </KitWindow>;
 }
 
 type FormProps = EditorProps & { before: CoinFields; close: () => void };
@@ -93,6 +83,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
   const signers = useLaunchpadSigners();
   const router = useRouter();
   const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const reviewId = useId();
   const mounted = useRef(false);
   const running = useRef(false);
@@ -119,6 +110,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
   }
 
   async function saveOrCheck(after: CoinFields) {
+    const sameViewer = captureViewer();
     const result = receipt ?? pendingEdit(receiptKey) ?? await submit(after);
     if ("error" in result) return setError(result.error ?? "Couldn’t save changes.");
     setStatus("Confirming changes");
@@ -129,10 +121,8 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
     }
     if (confirmation.status === "succeeded") {
       router.refresh();
-      if (mounted.current) {
-        close();
-        toast("Coin updated", { href: currentTransactionUrl(result.digest) });
-      }
+      if (mounted.current) close();
+      if (sameViewer()) toast("Coin updated", { id: `coin-edit:${result.digest}`, transaction: { digest: result.digest, status: "confirmed" } });
     } else {
       setError(confirmation.message);
     }
@@ -177,9 +167,8 @@ function EditForm(props: FormProps) {
   };
   const problem = editProblem({ before, after });
   const changed = !sameFields(before, after);
-  const disabled = !!status || (!pending && (!!problem || !changed));
   const note = error || (pending ? "Check the previous transaction before editing again." :
-    problem || "Your wallet will ask you to approve the changes on Sui.");
+    problem?.detail || "Your wallet will ask you to approve the changes on Sui.");
   return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} coinType={target.coinType} iconUrl={before.iconUrl}
-    disabled={disabled} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
+    problem={problem} changed={changed} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
 }

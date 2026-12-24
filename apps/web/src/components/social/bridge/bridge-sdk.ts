@@ -4,6 +4,7 @@ import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS } from "@blast/core/mod
 
 import { PublicError } from "#web/lib/errors.ts";
 
+import type { PressSignal } from "../sponsored-transaction.ts";
 import type { BridgeChain } from "./bridge-config.ts";
 import type { BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type DestinationToken, type SourceToken, type TransferState } from "./bridge-model.ts";
@@ -58,11 +59,23 @@ export async function alignEvmChain(
  * `eth_requestAccounts` (a locked wallet) prompts as well as `eth_sendTransaction`.
  * A request already sent runs on, so a submitted transaction still returns its hash.
  */
-export function abortableProvider(provider: Eip1193, signal: AbortSignal): Eip1193 {
+export function abortableProvider(provider: Eip1193, signal: PressSignal): Eip1193 {
   return {
     request: (args) => {
       signal.throwIfAborted();
       return provider.request(args);
+    },
+  };
+}
+
+/** The signal of one press: `gone` is asked at every check, and `onEnded` hears when a check stops the press. */
+export function pressSignal(gone: () => boolean, onEnded: () => void = () => undefined): PressSignal {
+  return {
+    get aborted() { return gone(); },
+    throwIfAborted() {
+      if (!gone()) return;
+      onEnded();
+      throw new DOMException("The press ended before its wallet was asked", "AbortError");
     },
   };
 }
@@ -138,13 +151,13 @@ export type BridgeSdk = Readonly<{
   /** EVM tokens only: whether the router may spend the quote's amount already. */
   allowanceEnough(quote: Quote, wallet: EvmWallet, chain: BridgeChain): Promise<boolean>;
   /** `signal` aborts before any wallet request that has not started yet. */
-  approve(quote: Quote, request: BridgeRequest, wallet: EvmWallet, signal: AbortSignal, walletStep?: WalletStep): Promise<void>;
+  approve(quote: Quote, request: BridgeRequest, wallet: EvmWallet, signal: PressSignal, walletStep?: WalletStep): Promise<void>;
   /**
    * Signs and sends the guarded quote; resolves with the source transaction hash.
    * `onSigned` gets the hash as soon as it exists (Solana: once signed, before sending).
    * `signal` aborts before the wallet is asked, if it has not been asked yet.
    */
-  send(quote: Quote, request: BridgeRequest, wallet: SourceWallet, onSigned: (hash: string) => void, signal: AbortSignal, walletStep?: WalletStep): Promise<string>;
+  send(quote: Quote, request: BridgeRequest, wallet: SourceWallet, onSigned: (hash: string) => void, signal: PressSignal, walletStep?: WalletStep): Promise<string>;
   checkSolanaSubmission(address: string, signal: AbortSignal): Promise<Readonly<{ signature: string; state: SolanaSubmissionState }> | null>;
   history(blastAddress: string): Promise<BridgeRow[]>;
   /** Mayan's state for a source transaction, and what arrived once it has. */
@@ -226,6 +239,14 @@ export function explorerRows(json: unknown, blastAddress: string, limit = 5): Br
 export function mergeRows(sent: readonly BridgeRow[], listed: readonly BridgeRow[], limit = 5): BridgeRow[] {
   const known = new Set(listed.map((row) => row.hash));
   return [...sent.filter((row) => !known.has(row.hash)), ...listed].slice(0, limit);
+}
+
+/** How long a pending bridge's status is followed. */
+export const STATUS_GIVE_UP_MS = 30 * 60_000;
+
+/** Sent within the time its status is followed, and not known to have ended. */
+export function onItsWay(row: BridgeRow, now: number): boolean {
+  return row.state === "pending" && now - Date.parse(row.at) < STATUS_GIVE_UP_MS;
 }
 
 export function explorerLink(hash: string): string {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
@@ -867,7 +869,7 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
     coin_type: "0x1::stone::STONE", symbol: "STONE", name: "Stone", icon_url: null, decimals: null, balance: "1",
     value_usd: null, value_usd_exact: null, basis_usd: null, basis_complete: true, basis_unavailable_reason: null, pnl_usd: null, pnl_multiple: null,
   } as unknown as Parameters<typeof portfolioCoinOf>[0];
-  const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
+  const rows = [portfolioCoinOf(holding, false), cashCoinOf("sui", { units: 1, usd: null }, false), cashCoinOf("usdc", { units: 1, usd: null }, false)];
   const drawn = JSON.stringify(rows);
   assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
   for (const row of rows) {
@@ -1042,7 +1044,7 @@ test("Trending keeps trend, cap and change together, labels the real period and 
   const rows = [
     { ...base, coin: { ...base.coin, progress: 99.99, sparkPeriod: "24h" as const }, chartTrend: "flat" as const },
     { ...BOARD_TRENDING[1]!, coin: { ...BOARD_TRENDING[1]!.coin, spark: undefined } },
-    BOARD_TRENDING[5]!,
+    { ...BOARD_TRENDING[5]!, coin: { ...BOARD_TRENDING[5]!.coin, sparkPeriod: "24h" as const, sparkSpan: "3h" } },
   ];
   const sorts: string[] = [];
   await act(async () => root.render(
@@ -1050,19 +1052,35 @@ test("Trending keeps trend, cap and change together, labels the real period and 
       sort={{ key: "vol", asc: false }} onSort={(key) => sorts.push(key)} onQuickBuy={() => {}} />,
   ));
   const headers = [...container.querySelectorAll('[role="columnheader"]')];
-  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
+  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend 24h", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
   assert.equal(headers[6]?.getAttribute("aria-sort"), "descending");
   await act(async () => {
     for (const index of [3, 4, 6, 7]) headers[index]!.querySelector("button")!.click();
   });
   assert.deepEqual(sorts, ["mc", "c1", "vol", "hold"]);
   const [curve, pool, launch] = container.querySelectorAll("[data-tr]");
-  assert.match(curve!.querySelector(".tr-sp")!.textContent!, /24h/);
+  assert.equal(curve!.querySelector(".tr-sp > [aria-hidden]:not(svg)"), null, "the head already says 24h");
+  assert.equal(launch!.querySelector(".tr-sp > [aria-hidden]:not(svg)")?.textContent, "3h", "a shorter line names its own span");
   assert.equal(curve!.querySelector(".k-spark")?.getAttribute("data-trend"), "flat");
   assert.match(curve!.querySelector(".tr-cap")!.textContent!, /Bonding 99%/);
   assert.equal(pool!.querySelector(".k-spark"), null);
   assert.doesNotMatch(pool!.textContent!, /Graduated|Bonding/);
   assert.match(launch!.textContent!, /Graduated/);
+  const show = (timeframe: "1h" | "6h", row: Parameters<typeof DesktopTrending>[0]["rows"][number]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe={timeframe} other="24h" liquidity={false} rows={[row]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  const spanOf = () => container.querySelector(".tr-r .tr-sp > [aria-hidden]:not(svg)")?.textContent;
+  await show("6h", { ...base, coin: { ...base.coin, sparkPeriod: "6h" } });
+  assert.equal(container.querySelector('[role="columnheader"].tr-sp')?.textContent, "Trend 6h");
+  assert.equal(spanOf(), undefined);
+  await show("6h", { ...base, coin: { ...base.coin, sparkPeriod: "24h" } });
+  assert.equal(spanOf(), "24h", "a day's line on the 6h timeframe says so");
+  // A launch keeps the second line before its progress lands; an outside coin has none to keep.
+  const capLines = () => container.querySelector(".tr-r .tr-cap")!.querySelectorAll('[class*="stage"]').length;
+  await show("1h", { ...base, blast: true, coin: { ...base.coin, kind: "bonding", presale: undefined, progress: null } });
+  assert.equal(capLines(), 1);
+  await show("1h", { ...base, blast: false, coin: { ...base.coin, kind: "graduated", presale: undefined, progress: null } });
+  assert.equal(capLines(), 0);
 });
 
 test("phone Trending keeps rank, window and stage in the Launches row", async (t) => {
@@ -1148,22 +1166,32 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
       <DesktopCoinCard coin={paid.coin} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 2, blast: true }} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, key: paid.coin.key }} lane="graduated" trending={{ rank: 2, blast: false }} {...shared} />
+      <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} {...shared} />
     </PaidTrending>
     <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
   </>));
   await render(end - 60_000);
-  const selector = 'button[aria-label="Boosted"]';
+  const selector = 'button[aria-label^="Boosted"]';
   const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
-  assert.equal(marks.length, 4);
-  assert.ok(marks.every((mark) => mark.textContent === "Boosted"));
+  assert.equal(marks.length, 5);
+  assert.ok(marks.every((mark) => mark.textContent === "" && mark.querySelector("svg")));
   assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
   assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
   assert.ok(marks.every((mark) => !mark.closest("a")));
   await act(() => marks[2]!.click());
-  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid to boost"]'), "boost explanation");
+  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid for this place"]'), "boost explanation");
   assert.match(popup.textContent!, /First place is always earned/);
   await render(end);
   assert.equal(container.querySelector(selector), null);
+});
+
+test("a boosted coin that earned first place carries no mark on its cards", async () => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const [{ coin }, props] = [BOARD_TRENDING[0]!, { onQuickBuy: () => {}, quickBuy: null }];
+  assert.doesNotMatch(renderToStaticMarkup(<PaidTrending nowMs={0} until={new Map([[coin.key, 1]])} sourceRanks={new Map([[coin.key, 1]])}>
+    <DesktopCoinCard coin={coin} {...props} />
+    <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: coin.key }} {...props} />
+  </PaidTrending>), /Boosted/);
 });
 
 test("filtering out the leader or holding a slot keeps the paid coin's source rank", async (t) => {
@@ -1190,7 +1218,7 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   await render(first, second, true);
   assert.deepEqual(ranks(), ["2"], "the first filtered row retains its unfiltered rank");
   assert.match(container.querySelector(".m-qbw")!.textContent!, /#2/);
-  assert.ok(container.querySelector('.m-qbw button[aria-label="Boosted"]'));
+  assert.ok(container.querySelector('.m-qbw button[aria-label^="Boosted"]'));
   await render(first, second, false);
   const held = container.querySelector("[data-list-row]")!;
   await act(() => held.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
@@ -1271,7 +1299,7 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
   // A slow machine must not turn a flyover into a stay, so the clock moves by hand until the preview closes.
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await hover();
-  assert.ok(container.querySelector('[data-level="Checking…"]'));
+  assert.ok(container.querySelector('[data-level="pending"]'));
   await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
   for (let ms = 0; ms < 190 && container.querySelector("[data-level]"); ms += 10) await act(async () => t.mock.timers.tick(10));
   await waitFor(() => !container.querySelector("[data-level]"), "closed preview");
@@ -1346,6 +1374,9 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   // The newest holder count decides, each with its own date, by checkpoint where both have one.
   const counted = (holders: number, market_checkpoint: number, as_of_ms: number) => ({ ...idle, holders, holders_as_of_ms: as_of_ms, holder_observation: { holders, market_checkpoint, as_of_ms } });
   assert.equal(level(idle, undefined, { live: { holders: 9, holdersAtMs: at + 1 } }), "watch");
+  const fresh = { ...idle, holders: 3, launched_ms: at - 60_000 };
+  assert.equal(level(fresh), "ok", "few holders is no warning on a coin's first day");
+  assert.equal(level(fresh, { ...fresh, activity: { ...fresh.activity, to_ms: at + day } }), "watch", "the newer read is past that day");
   assert.equal(level(counted(40, 100, at), counted(1, 101, at)), "watch");
   assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
   assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");
@@ -1474,7 +1505,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   const shown = () => container.querySelector("[data-level]")?.getAttribute("data-level");
   /** Runs the reads already answered until the preview has its grade. */
   const settle = async () => {
-    for (let turn = 0; turn < 200 && shown() === "Checking…"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
+    for (let turn = 0; turn < 200 && shown() === "pending"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
   };
 
   await show(true);
@@ -1487,7 +1518,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await show(true);
   await pass(200);
   assert.equal(coinReads(), 1);
-  assert.equal(shown(), "Checking…");
+  assert.equal(shown(), "pending");
   const thin = { chain: "sui" as const, pool_key: `bluefin:0x${"a".repeat(64)}`, usd: "913", reserves_as_of_ms: at };
   answer.resolve(read({ pool_liquidity: thin }));
   await settle();
@@ -1573,7 +1604,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   const asOf = coinReads();
   await show(true);
   await pass(200);
-  assert.equal(shown(), "Checking…");
+  assert.equal(shown(), "pending");
   answer.resolve(read({ pool_liquidity: thin }));
   await settle();
   assert.equal(shown(), "High");
@@ -1596,6 +1627,13 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   cached({ pool_liquidity: { ...thin, usd: "7500" } });
   await pass(60_000);
   onlineManager.setOnline(false);
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "Unrated");
+  // With nothing read before either: a skeleton that waits for a connection would never end.
+  await show(false);
+  client.clear();
   await show(true);
   await pass(200);
   await settle();

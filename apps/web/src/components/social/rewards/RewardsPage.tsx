@@ -1,6 +1,6 @@
 "use client";
 
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { GiftIcon } from "#web/components/blast-ui/Icons.tsx";
 import { createContext, useContext, type ReactNode } from "react";
 
 import { usePortfolioState } from "../portfolio/use-portfolio-state";
@@ -40,7 +40,7 @@ export function RewardsSection({
   if (data.mode === "visitor" || data.mode === "no-account") body = (
     <section aria-label="Rewards by coin" className={styles.coins}>
       <div className={styles.lh}><h3>By coin</h3></div>
-      {data.mode === "visitor" ? <RewardsSignedOut signIn={signIn} /> : <EmptyState icon={<BoltIcon />} action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your rewards.</EmptyState>}
+      {data.mode === "visitor" ? <RewardsSignedOut signIn={signIn} /> : <EmptyState icon={<GiftIcon />} action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your rewards.</EmptyState>}
     </section>
   );
   else if (data.mode === "loading" || data.status === "loading" || data.status === "off") {

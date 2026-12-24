@@ -8,23 +8,28 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+const { HeaderExtrasProvider, useHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
 const { SaleView } = await import("./SaleView");
 
+function HeaderBack() {
+  return <header>{useHeaderExtras().lead}</header>;
+}
+
 for (const [path, label, href] of [
-  ["/@broken%", "Home", "/"],
-  ["/@broken%E0%A4%A", "Home", "/"],
+  ["/@broken%", null, null],
+  ["/@broken%E0%A4%A", null, null],
   ["/@kai%20name", "@kai name", "/@kai%20name"],
   ["/@kai/", "@kai/", "/@kai"],
   ["/", "Home", "/"],
   ["/feed", "Home", "/feed"],
-  ["/presale/current", "Home", "/"],
+  ["/presale/current", null, null],
   ["/presale/other", "Presale", "/presale/other"],
   ["/settings", "Settings", "/settings"],
-  ["/notifications", "Notifications", "/notifications"],
-  ["/notifications/x", "Home", "/"],
-  ["/crew/kai", "Home", "/"],
+  ["/notifications", "Signals", "/notifications"],
+  ["/notifications/x", null, null],
+  ["/crew/kai", null, null],
   ["/invites", "Invites", "/invites"],
-]) {
+] as const) {
   test(`the sale back link safely labels the referrer ${path}`, async () => {
     window.history.pushState({}, "", "/presale/current");
     Object.defineProperty(document, "referrer", { value: `${window.location.origin}${path}`, configurable: true });
@@ -36,12 +41,11 @@ for (const [path, label, href] of [
     globalThis.fetch = async () => new Response(null, { status: 503 });
     try {
       await act(async () => root.render(withQueryClient(client,
-        <SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />,
+        <HeaderExtrasProvider><HeaderBack /><SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} /></HeaderExtrasProvider>,
       )));
-      const back = container.querySelector(".backbar a");
-      assert.ok(back);
-      assert.equal(back.textContent, label);
-      assert.equal(back.getAttribute("href"), href);
+      const back = container.querySelector("header a");
+      assert.equal(back?.textContent ?? null, label);
+      assert.equal(back?.getAttribute("href") ?? null, href);
     } finally {
       await act(async () => root.unmount());
       client.clear();

@@ -10,7 +10,7 @@ import { retryDelay, retryOnce } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
-import { ChartCoin } from "./chart-coin.ts";
+import { ChartCoin, OwnTradeHistory } from "./chart-coin.ts";
 import { isOwnTrade, type PersonTrade } from "./people-bubbles.ts";
 
 const NO_HISTORY: readonly HomeChartTrade[] = [];
@@ -69,16 +69,17 @@ export function useKeepOwnTrades(coinType: string | null) {
 
 /**
  * The signed-in account's own trades of `coin` over the chart's longest window, from every linked wallet
- * (`GET /api/social/me/home/trades`, the newest 200), and the kept ones. A listed coin has no such read (404), so there
- * the kept ones are all there is.
+ * (`GET /api/social/me/home/trades`, the newest 200), and the kept ones. A listed coin has no such read
+ * (`OwnTradeHistory`), so there the kept ones are all there is.
  */
 function useOwnTrades(coinType: string | null) {
   const { getAccessToken } = useSocialViewer();
   const client = useAppQueryClient();
+  const recorded = useContext(OwnTradeHistory);
   const { coin, scope, walletKey } = useOwnTradesScope(coinType);
   const { data: history } = useQuery({
     queryKey: queryKeys.me.ownChartTrades(scope, walletKey, coin ?? ""),
-    enabled: coin !== null && getAccessToken !== undefined,
+    enabled: recorded && coin !== null && getAccessToken !== undefined,
     queryFn: ({ signal }) => loadOwnTrades(getAccessToken!, coin!, signal),
     staleTime: OWN_HISTORY_STALE_MS,
     refetchOnWindowFocus: false,

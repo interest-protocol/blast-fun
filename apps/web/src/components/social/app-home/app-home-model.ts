@@ -301,7 +301,9 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeTrendingWindow;
-  /** Nobody traded it for a day: its USD price only followed its quote, so it has no move, and its line is the last one seen. */
+  /** The same move from the read alone: the stream's above can keep a trade that has left the window since. */
+  readChangeBps: number | null;
+  /** Nobody traded it for a day: its USD price only followed its quote, so no list ranks its move, and its line is the last one seen. */
   quiet?: true;
   /** A full day's read of its curve counted no trade: a known zero, where a gap in the read is not. */
   untraded?: true;
@@ -357,7 +359,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Omit<LiveFigures, "changeWindow" | "readChangeBps" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -431,14 +433,23 @@ function moveSinceOpen(row: AppHomeCoin, figures: Figures, window: HomeTrendingW
   return current ? changeBps(figures.priceUsd, row.live_inputs?.open_window_usd ?? null) : null;
 }
 
-/** The move over the picked window: the stream's, else the read's comparison for it, else the 24 h move labelled 24h. */
-function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
+type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow" | "readChangeBps">;
+
+/** The move over the picked window: the stream's, else the read's (`readChange`). `dayRead`: the 24 h move without the stream. */
+function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, dayRead: number | null): WindowChange {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
-  if (streamed != null) return { changeBps: streamed, changeWindow: window };
+  const read = readChange(row, figures, live, window);
+  const readBps = read.changeWindow === "24h" ? dayRead : read.changeBps;
+  if (streamed == null) return { ...read, readChangeBps: readBps };
+  return { changeBps: streamed, changeWindow: window, readChangeBps: read.changeWindow === window ? readBps : null };
+}
+
+/** The read's comparison for the picked window, else the 24 h move labelled 24h. */
+function readChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, window: HomeTrendingWindow): Omit<WindowChange, "readChangeBps"> {
   const minute = window === "1m" ? minuteMove(row, figures, live) : null;
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
@@ -523,10 +534,10 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
-  const change = windowChange(row, figures, live);
+  const change = windowChange(row, figures, live, quoted.changeBps);
   if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {
-    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null };
+    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null, readChangeBps: null };
   }
   return { ...figures, ...change };
 }
@@ -536,8 +547,8 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
-  // The first trade after a quiet day shows its move at once and for a day: a newer count of trades in a window inside
+  // The dollar move of a coin quiet for a day is its quote's drift: shown, but never ranked or drawn as its line.
+  // The first trade after a quiet day makes the move its own at once and for a day: a newer count of trades in a window inside
   // the day (DEX swaps or the tape) proves it, or a trade the read missed (`tradedAfterRead`).
   const since = tradedAfterRead(row, live, recentVolume);
   const volume = windowVolume(row, live, recentVolume, since);
@@ -552,7 +563,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const untraded = quiet && volume.volume.window === "24h" && !valued && !unpriced && countedNoCurveTrade(row);
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
   return {
-    ...figures, ...(quiet && { changeBps: null, quiet }), ...holderFigures(row, live),
+    ...figures, ...(quiet && { quiet }), ...holderFigures(row, live),
     ...volume, ...(untraded && { volume: volumeFigure("24h", { usd: "0", usd_complete: true }, row.activity.scope), untraded }),
     recentVolume, health,
   };
@@ -815,6 +826,8 @@ export type QuickBuy = Readonly<{
   slippageBps: number;
   /** Saved amount to restore when the user switches currency. */
   amounts?: Readonly<Record<QuickPay, string>>;
+  /** The trader hides balances, so a ⚡ says dots for what the wallet holds. */
+  balancesHidden?: boolean;
 }>;
 
 /** What one ⚡ press spends: the amount and the wallet coin it is paid in. */

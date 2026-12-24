@@ -153,7 +153,7 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
 });
 
-test("Dev's browser Launches reads take the published board, as the first frame and the lanes do", () => {
+test("the published board answers the exact live Launches read, from a server render or a browser", () => {
   const board = new URL(
     `https://dev.blast.fun${appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).preferred}`,
   );
@@ -170,7 +170,7 @@ test("Dev's browser Launches reads take the published board, as the first frame 
   assert.equal(
     servesDevHomeSnapshot("launches", board, proof("browser"), "dev"),
     true,
-    "a browser refresh reads the same board, so Graduating never empties between lane frames",
+    "a browser refresh and a server render get the same board",
   );
   // Only the exact live board, on Dev, in its own namespace.
   const filtered = new URL(board);

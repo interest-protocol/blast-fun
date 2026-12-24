@@ -67,6 +67,16 @@ export function shownHoldings(trader: HomeTrader): readonly HomeTraderHolding[] 
     : [];
 }
 
+/**
+ * What stands where an account's holdings would: it keeps them private, it has none left, or it never traded one (a
+ * commitment not claimed yet moves no profit). Null when the holdings were not read, so nothing is claimed about them.
+ */
+export function noHoldings(trader: HomeTrader): "Private" | "Sold out" | "No coins" | null {
+  if (!(trader.holdings_public ?? trader.portfolio.public)) return "Private";
+  if (trader.holdings_total !== 0) return null;
+  return Number(trader.portfolio.pnl_usd ?? 0) === 0 ? "No coins" : "Sold out";
+}
+
 export const STALE_PNL_MS = 15 * 60_000;
 /**
  * When a row's figure is more than 15 minutes older than the page, the time it
@@ -166,6 +176,13 @@ export function compactPnl(value: string | null, signed = true) {
     return money(value, signed);
   const sign = value.startsWith("-") ? "−" : signed ? "+" : "";
   return sign + readableUsd(amount.toFixed());
+}
+/** A sale's return to two places: "+342.26%", "−15.15%". */
+export function saleReturn(pct: string | null): string | null {
+  if (!pct) return null;
+  const text = Math.abs(Number(pct)).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
+  if (text === "0%") return text;
+  return (Number(pct) > 0 ? "+" : "−") + text;
 }
 export function sales(trades: SmartMoneyFill[], outcome: "wins" | "losses") {
   const dir = outcome === "wins" ? 1 : -1;

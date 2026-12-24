@@ -18,14 +18,23 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { TradeSettlement } from "../trade/trade-kit";
+import { readTradeSettlement } from "../trade/trade-settlement";
 import type { RowBuy } from "./phone-home-model";
-import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { curveKept, curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { correctPaid } from "./trade-receipt-toast.tsx";
 
 /** One ⚡ tap: the row's coin and what it buys. */
-export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string }>;
+export type QuickBuyJob = Readonly<{
+  id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
+}>;
 
 /**
  * How a tap ended. `ok`: filled or sent. `fallback`: one tap cannot finish it
@@ -33,10 +42,10 @@ export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walle
  */
 export type QuickBuyOutcome =
   /** `paid`: what the buy spent when it was not the Quick Buy amount ("12.4 USDC → 5 SUI"). */
-  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string }>
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string; recheck?: () => Promise<TradeSettlement> }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. Nothing was sent. */
   | Readonly<{ kind: "review"; message: string; action: TradeAction }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -88,7 +97,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
         <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
-          <CurveRun direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
+          <CurveRun client={chain.client} direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
     </CoinTradeSignerProvider>
@@ -98,7 +107,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
 /** Home's rows follow the market feed on their own; the session refreshes its own reads. */
 function keepHomeLive() {}
 
-function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ direct: boolean }>) {
+function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonly<{ client: ClientWithCoreApi; direct: boolean }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
   const kit = useTradeKit();
@@ -206,7 +215,11 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
     settled.current = true;
     if (step.kind === "done") {
       // The session stays mounted until the fill's event is read (its sound and verified report).
-      onSettled(job, { kind: "ok", sent: step.sent, digest: step.digest, ...(paid.current ? { paid: paid.current } : {}) });
+      onSettled(job, {
+        kind: "ok", sent: step.sent, digest: step.digest,
+        ...(paid.current ? { paid: paid.current } : {}),
+        ...(step.sent ? { recheck: () => readTradeSettlement(client, step.digest) } : {}),
+      });
       return;
     }
     if (step.kind === "cancelled") {
@@ -235,11 +248,16 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
   useEffect(() => {
     if (landed === null) return;
     if (read !== undefined) {
+      const kept = curveKept(read, session.curve.status === "ok" ? session.curve.curve.quote : undefined);
+      if (kept) {
+        job.show("confirmed", undefined, kept);
+        correctPaid(job.buy, landed, kept);
+      }
       onDone(job);
       return;
     }
     const timer = window.setTimeout(() => onDone(job), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [landed, read, job, onDone]);
+  }, [landed, read, session.curve, job, onDone]);
   return null;
 }

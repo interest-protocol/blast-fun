@@ -6,7 +6,9 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
+import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
 import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
@@ -87,6 +89,18 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   assert.equal(free?.fee, "Trade fee 0");
 });
 
+test("ticker: a trade on its pool opens a graduated sale's coin at once", () => {
+  const fill = { id: "t1", expiresAt: 8_000, coin: coin({ presale_id: `0x${"3".repeat(64)}` }), atMs: NOW, actor: null, amount: 12, pay: "SUI", big: false, side: "buy" } as const;
+  const opens = (venue?: "blast_curve" | "bluefin" | "aftermath") => {
+    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), people: new Map(), naming: true })!;
+    assert.match(pill.coin.href, /^\/presale\//);
+    return opensMarket(pill.coin.href, desktopBuyOf(pill)!.coin as OpeningCoin);
+  };
+  assert.equal(opens("bluefin"), true);
+  assert.equal(opens("aftermath"), false, "a routed order does not say the sale has its pool");
+  assert.equal(opens(), false);
+});
+
 test("ticker: a buy by a public Blast account carries their callsign and face", () => {
   const fill = { id: "t1", position: "150:2:3:1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" } as const;
@@ -144,6 +158,7 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, routes: true, held: "1.00", signs: true }, "1 SUI held, 2 wanted: another wallet coin may pay");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
+  assert.equal(rowBuy(coin(), { ...QUICK, balancesHidden: true }, NOW, true, { sui: "1000000000", usdc: "0" })?.pill.held, "••••", "a hidden balance stays hidden in the words too");
   assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null)?.pill.coin, "SUI");
 });
 
@@ -260,7 +275,11 @@ test("with no trade yet the ticker names the coins moving now, the biggest rise 
   const shown = movers([view("A", -4_000), view("B", 500), view("C", null), view("D", 40_000)]);
   assert.deepEqual(shown.map((mover) => mover.symbol), ["D", "B", "A", "C"], "biggest rise, then the smaller one, then the fall, then a coin that has not moved");
   assert.equal(shown[0]?.href, "/c/D");
+  assert.equal(shown[0]?.opening?.symbol, "D", "a press can draw the coin's page at once");
   assert.equal(shown[3]?.change, null, "a coin with no move in the window shows no figure");
+  const drift = view("E", 90_000);
+  const still = movers([{ ...drift, change: { ...drift.change!, untraded: true } }, view("A", -4_000)]);
+  assert.deepEqual(still.map((mover) => [mover.symbol, mover.change?.text]), [["A", "\u221240%"], ["E", "+900%"]], "a coin nobody traded shows its move and leads nothing");
   assert.deepEqual(movers([]), [], "no board, no movers: the slot stays empty rather than report it");
 });
 

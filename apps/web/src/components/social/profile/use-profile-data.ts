@@ -1,8 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { use, useCallback, useState } from "react";
 
+import { ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -39,6 +40,15 @@ export function useProfileOwnership(callsign: string): Readonly<{ own: boolean; 
     own: hydrated && viewer.signedIn && viewer.callsign !== null && viewer.callsign === callsign,
     pending: viewer.sessionPending === true || (!hydrated && viewer.signedIn),
   };
+}
+
+/** Whose layout to hold while the browser restores the session: theirs, someone else's, or null while nobody knows. */
+export function useExpectedOwner(callsign: string | undefined): boolean | null {
+  const { signedIn, sessionPending, callsign: live } = useSocialViewer();
+  const served = use(ViewerCallsignPreview);
+  if (!signedIn && !sessionPending) return false;
+  const known = live ?? served;
+  return known === null ? null : known === callsign;
 }
 
 /** Whether the signed-in viewer is this profile's owner (browser only). */
@@ -138,13 +148,13 @@ export function useMutuals(callsign: string, own: boolean): Loadable<SocialProfi
 }
 
 /** The viewer's created presales, positions and watchlist; shared by Profile, Portfolio, the right column and Blast mode. */
-export function useMePresales(enabledForPage = true, positionsOnly = false, wallet?: string): Loadable<SocialMePresales> & Readonly<{ retry: () => void }> {
+export function useMePresales(enabledForPage = true, positionsOnly = false, wallet?: string): Loadable<SocialMePresales> & Readonly<{ retry: () => Promise<unknown> }> {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
   const enabled = enabledForPage && hydrated && viewer.signedIn && viewer.callsign !== null;
   const query = useQuery({ ...mePresalesQuery(viewer.getAccessToken ?? noToken, positionsOnly, wallet), enabled }, useAppQueryClient());
   const { refetch } = query;
-  const retry = useCallback(() => void refetch(), [refetch]);
+  const retry = useCallback(() => refetch({ cancelRefetch: false }), [refetch]);
   return { ...loadableOf(query, enabled), retry };
 }
 

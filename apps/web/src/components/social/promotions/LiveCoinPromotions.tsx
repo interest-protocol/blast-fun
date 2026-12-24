@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
@@ -9,40 +9,13 @@ import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/comp
 import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
 import { PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
-import { areCoinNamesEnabled } from "#web/lib/site.ts";
-import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
-import { coinNameUntil, coinNameUrl, termText, useCoinNameDraft, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
+import { coinNameUrl } from "#web/lib/coin-link.ts";
+import { coinNameUntil, termText, useCoinNameDraft, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
+import { promotionKeys, type PromotedCoin } from "./promoted-coin.ts";
 import { PROMOTION_PLACES, promotionPrice, promotionTime } from "./promotion-flow.ts";
 import { useBoostAttempt, useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
-
-/**
- * A coin whose page has a Promote card, at every stage: a raising presale, a
- * curve coin, a graduated coin, a coin listed from its pool.
- */
-export type PromotedCoin = Readonly<{
-  /** The key Home reads the coin by: a presale's id, else the coin type. */
-  key: string;
-  symbol: string;
-  iconUrl: string | null;
-  coinType?: string;
-  /** What it trades in: a test launch cannot be boosted. */
-  quoteType?: string | null;
-  quoteSymbol?: string | null;
-  /** Names are for coins launched on Blast. */
-  listed?: boolean;
-}>;
-
-/** The keys to read, null for what this coin cannot have: a test launch gets neither, a listed coin or a ticker without letters no name. */
-function promotionKeys(coin: PromotedCoin) {
-  if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
-  return {
-    boost: coin.key,
-    name: areCoinNamesEnabled() && !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
-  };
-}
 
 /**
  * Wiring only: the reads and the purchases around the blast-ui blocks
@@ -110,13 +83,16 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
     { onToggle: (opened) => { attempt.forget(); if (!opened && payment.paidUntil) payment.seen(); } });
   const formOpen = sale?.open === true;
   const { paidUntil } = payment;
+  const announced = useRef<number | null>(null);
   const confirmPaid = useEffectEvent((end: number) => {
-    if (!payment.seen() || end <= Date.now()) return;
-    toast(`$${coin.symbol} boosted`, { sub: `Until ${promotionTime(end, Date.now())}`, href: currentTransactionUrl(payment.digest) });
+    // An open form still shows the payment, so it is only marked as seen once that form closes.
+    const news = formOpen || payment.seen();
+    if (!news || announced.current === end || end <= Date.now()) return;
+    announced.current = end;
+    toast(`$${coin.symbol} boosted`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
   });
-  // The open form shows its own payment. One that settles with no form open is confirmed here, once.
   useEffect(() => {
-    if (paidUntil !== null && !formOpen) confirmPaid(paidUntil);
+    if (paidUntil !== null) confirmPaid(paidUntil);
   }, [paidUntil, formOpen]);
   if (pending) return "pending";
   // A payment without an answer can always be checked, whatever is on sale.

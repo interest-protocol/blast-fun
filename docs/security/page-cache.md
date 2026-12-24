@@ -41,10 +41,10 @@ rewrite re-enters the proxy.
 
 ## The twin
 
-No family has a twin on `dev`: the `/bonding` twin went with the V1 catalog
-page it copied (2026-12-10), and Home's twin lives on `main` (#271). The
-spike's remaining items below are parked until a twin is back on the branch
-being measured.
+Home is the only family with a twin. It has two copies: `/shared-page/feed/phone`
+draws the phone's layout alone, `/shared-page/feed/wide` draws both. The proxy
+picks one from the same hint the strict page uses (`phoneDocument`). `/bonding`'s
+twin went with its page (2026-12-10).
 
 Each cached family gets a twin route inside the same route groups as its
 strict page, so the shell and providers are the same layout instances. A twin
@@ -61,26 +61,62 @@ can choose it.
 Rules for twins (also in `apps/web/AGENTS.md`):
 
 - read no viewer data, cookie, request header or query;
+  the layout around it is the strict page's own, so it reads the account and
+  the balance only for a verified sign-in on a page load (`readHeaderSession`,
+  `readHeaderWallet`), and a stored copy's render has neither;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
-  hand-over page; needed before a coin, profile or post family goes on). A
-  twin throws when its backend read fails or answers "unavailable", so a
-  rebuild keeps the last good copy; only the build itself stores an empty
-  copy, so an outage never fails a deploy. With no stored copy at all (evicted
-  during an outage), that visitor gets an error page until the backend is back;
+  hand-over page; needed before a coin, profile or post family goes on). When
+  its backend read fails, a twin is built from the region's last good board, with
+  the time that board was read (`readSharedHomeBoard`). The build itself stores no
+  copy, as it has no coin list, so an outage never fails a deploy. The first
+  visitor after a deploy waits for the copy. With no good board at all, the copy
+  has an empty one for 30 seconds, and the visitor's browser reads it;
 - share the page body with the strict route; only the input differs.
 
 A stored copy can be up to `revalidate` seconds old, and older for the first
 visitor after a quiet spell. The live numbers on it refetch at once after
-load; check the first paint live before switching a family on.
+load. A copy over 60 seconds old paints no number: its boot script marks the
+root before first paint, CSS holds the space of every `.num` and progress bar,
+and the board's first live read shows them (`HeldHomeFigures.tsx`). They show
+after 8 seconds at the latest (`lib/shared-copy.ts`), with the notice that
+Launches could not refresh. A test fails on a Home figure the hold would miss
+(`shared-copy-home.test.tsx`). Text for screen readers is not held: a row's
+spoken summary keeps the stored figures until that same read.
+
+Three more rules in the browser:
+
+- Components read the address through `usePublicPathname`. The server renders
+  a twin at its own address, so `usePathname` would draw another shell than the
+  browser hydrates. A test refuses `usePathname` anywhere else.
+- A component Home can mount refreshes with `useSoftRefresh`. A plain
+  `router.refresh()` on a shared copy swaps the twin's route tree for the strict
+  one and remounts the page.
+- A link to Home goes through `NavigationLink.tsx`, which does not prefetch it
+  in a tab that opened on a shared copy. That tab's router knows Home by the
+  twin's static route, so Next would prefetch the route's five parts one by one.
+  Each request takes the strict page and renders all of Home for an answer the
+  router drops: five renders per visit instead of none (measured 2026-12-23 on
+  Next 16.4.6). Delete the rule when prefetches of `/` can take the twin too.
+
+## Signed-in browsers
+
+A Privy session can live only in local storage and send no cookie. So the
+browser sets `blast_member` on sign-in and on each load with a live session, and
+clears it on sign-out (`components/social/member-cookie.ts`). It is off the
+allowlist, so the next load is the strict page. Signing in on a shared copy
+runs in place, with no reload (Jose, 1 Dec 2026). A browser that kept its
+stored session but lost the cookie also opens on one shared copy, signs in there
+as it does on the strict page, and gets the cookie back.
 
 ## Content Security Policy
 
 A stored page cannot carry a per-visit nonce. Shared copies get the same
 policy as the legal pages: `'unsafe-inline'` in place of the nonce and
 `'strict-dynamic'`. Script files still load only from this site, Privy and
-Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
-shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
-script files only, not the inline flight scripts every page carries (U7).
+Turnstile. Jose accepted this weaker rule on 1 Dec 2026, also for a sign-in and
+trades made on the copy before the next load. Hashes cannot replace it: Next's
+SRI covers script files only, not the inline flight scripts every page carries
+(U7).
 
 ## Gate cookie
 
@@ -110,13 +146,10 @@ the build, and no build waits on the cleanup.
 Cleaning the values up is a different question for each, because `main` still
 has the page:
 
-- Dev value (`bonding`): any time. The value becomes empty, which is what it
-  already amounts to.
-- Production value (`bonding,home`): in or after the release that carries the
-  removal to `main`, never before. On `main` the family is live and has a
-  twin, so dropping the name early switches `/bonding`'s stored copy off and
-  every anonymous visit renders per visit. `home` stays switched on
-  throughout.
+- Dev value (`bonding`): any time.
+- Production value (`bonding,home`): drop `bonding` in or after the release
+  that carries the page's removal to `main`, never before. `home` stays on
+  throughout: this branch has Home's twin, so the release keeps serving it.
 
 Do not leave the name in a value for good: if a later page ever reuses it, the
 stale value switches that family on at its first deploy with nobody deciding
@@ -127,32 +160,13 @@ change: they become unknown-name assertions, like the one beside them.
 
 ### Carrying this to `main`
 
-The release merge conflicts in this module, and the resolution is not
-mechanical.
-
-- In `TWINS`, keep `main`'s entries for Home (`/` and `/feed` →
-  `/shared-page/feed`) and drop its `/bonding` entry. Taking the `dev` side
-  whole leaves `home` switched on with no twin, which quietly drops
-  Production Home's stored copy; keeping the `/bonding` entry fails the
-  suite, which asserts that `/bonding` has no twin and that
-  `/shared-page/bonding` is not a twin address.
-- Delete the bonding files again. The `/bonding` twin route and the files
-  the removal took with it come back as modify/delete conflicts, and Git
-  leaves `main`'s copy in the tree: `shared-page/bonding/page.tsx`,
-  `BondingScreen.tsx` and its test, `FeaturedCurve.tsx`,
-  `lib/backend-api/bonding.ts`. Kept, the dead twin still builds and is
-  prerendered on every deploy.
-
-  None of this is early: the merge that raises these conflicts is the one
-  that takes the page away. The Production switch value is the separate
-  question, and the Switch values section above answers it.
-- In the `page-cache.test.ts` conflict, take `main`'s Home assertions and drop
-  its `/bonding` ones. The `dev` side's `twins.length === 0` line merges in
-  cleanly and fails once Home's twin route is back; that failure is the
-  reminder to restore the twin assertions with Home's twin, as the comments
-  there and in `proxy-page-cache.test.ts` say.
-- `proxy-page-cache.test.ts`, `scripts/check-page-cache.mjs` and this document
-  conflict too; the Switch values section above is inside one of them.
+`main` has its own Home twin (`shared-page/feed/page.tsx`, for the V1 Home) and
+a `/bonding` twin. The release merge conflicts in these files; take the `dev`
+side whole, and delete what the `dev` side does not have: the two V1 twin
+routes, `BondingScreen.tsx` and its test, `FeaturedCurve.tsx` and
+`lib/backend-api/bonding.ts`. Kept, a dead twin still builds and is prerendered
+on every deploy. `page-cache.test.ts` lists the twin routes, so a file left
+behind fails the suite.
 
 ## Rollback
 
@@ -167,8 +181,8 @@ pass or fail line per check and exits with the number of failures:
 
 - U1: a second anonymous request is served from the stored copy, with no nonce;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
-  its `.rsc` payload to everyone;
+  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  signed-in visitor (an anonymous one gets the same public copy as at `/`);
 - U3: two stored answers carry two different gate cookies, and the cookie opens
   the API (a 200 from the feed);
 - U4 (request rule only): a client navigation is never a stored copy;
@@ -178,7 +192,7 @@ pass or fail line per check and exits with the number of failures:
   language values, `x-forwarded-host`) never reach a later visitor's copy:
   once against a fresh copy, then once per header on a request that starts a
   rebuild (`STALE`), read back from the rebuilt copy (`HIT`). Pass the twin's
-  `--revalidate` if it is not 10. The rebuild pass needs a quiet site: another
+  `--revalidate` if it is not 30. The rebuild pass needs a quiet site: another
   visitor who starts the rebuild first fails the line, so on production read a
   failed rebuild line by its `trigger=` value before treating it as a leak.
 

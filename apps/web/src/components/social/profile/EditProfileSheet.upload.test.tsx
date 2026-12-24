@@ -5,7 +5,8 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { ProfilePreview } from "./EditProfileSheet";
 
 const { document, window } = installTestDom();
 Object.defineProperty(document, "oninput", { value: null, configurable: true });
@@ -34,18 +35,21 @@ function applyWrite(path: string, current: SocialProfileEdit, body: RequestInit[
 }
 
 /** Real editor/query/client orchestration; only HTTP and browser image primitives are simulated. */
-async function mount(t: TestContext, { initialOpen = true, autoClose = false, profile = EDIT } = {}) {
+async function mount(t: TestContext, { initialOpen = true, autoClose = false, instant = false, profile = EDIT } = {}) {
   const fixture = {
     current: profile,
     readFailure: false,
     /** Holds a read's answer, taken when it was asked, until the test lets it go. */
     reading: null as Promise<void> | null,
+    /** The same for a write's answer. */
+    writing: null as Promise<void> | null,
     nameFailure: "none" as Failure,
     coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
     writes: [] as string[],
     owners: [] as (string | null)[],
     published: [] as SocialProfileEdit[],
+    previews: [] as ProfilePreview[],
     closes: 0,
   };
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -60,6 +64,7 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
     }
     fixture.writes.push(path);
     fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
+    await fixture.writing;
     const failure = path === COVER ? fixture.coverFailure : path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
     if (failure === "network") throw new TypeError("fixture connection lost");
     if (failure === "refused") return Response.json({ error: { code: path === PICTURE || path === COVER ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
@@ -99,7 +104,10 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
         <EditProfileSheet api={{ getAccessToken: async () => "fixture-owner-token" }} avatarUrl={OLD_PHOTO} callsign="kaimoreno" onClose={() => {
           fixture.closes++;
           if (autoClose) root.render(page(false));
-        }} onSaved={(edit) => fixture.published.push(edit)} open={open} />
+        }} onSaved={(edit) => fixture.published.push(edit)} open={open} xHandle="kai_x" {...(instant ? {
+          onPreview: (preview) => { if (preview) fixture.previews.push(preview); },
+          onReopen: () => root.render(page(true)),
+        } : {})} />
       </ToastProvider></QueryProvider>
   );
   async function render(open: boolean) {
@@ -120,7 +128,7 @@ const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
 const photo = () => sheet().querySelector(".av.s89 img")!.getAttribute("src");
 async function clickSave() {
   const save = [...sheet().querySelectorAll("button")].find((button) => button.textContent.trim() === "Save")!;
-  assert.equal(save.disabled, false, "the draft remains recoverable");
+  assert.equal(isOff(save), false, "the draft remains recoverable");
   await act(async () => save.click());
 }
 async function typeName(value: string) {
@@ -131,6 +139,8 @@ async function typeName(value: string) {
     name.dispatchEvent(testEvent("input", { bubbles: true }));
   });
 }
+const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]')!;
+const flipHideX = () => act(async () => hideX().click());
 async function stagePhoto() {
   await act(async () => {
     const file = sheet().querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -188,6 +198,32 @@ test("a saved name and refused photo publish partial progress, preserve the old 
   assert.equal(fixture.current.avatar_url, NEW_PHOTO);
   assert.equal(fixture.published.at(-1)!.avatar_url, NEW_PHOTO);
   assert.equal(fixture.closes, 1);
+});
+
+test("after a refused photo, the next save shows the page what is saved by now: X stays hidden", async (t) => {
+  const { fixture } = await mount(t, { instant: true });
+  fixture.imageFailure = "refused";
+  await flipHideX();
+  await stagePhoto();
+  await clickSave();
+  assert.equal(fixture.current.hide_x, true);
+  await act(async () => [...sheet().querySelectorAll("button")].find((button) => button.textContent.trim() === "Remove photo")!.click());
+  await clickSave();
+  assert.deepEqual(fixture.previews.map(({ hide_x, avatar_url }) => ({ hide_x, avatar_url })), [{ hide_x: true, avatar_url: null }]);
+});
+
+test("trying Hide my X and turning it back does not overrule a choice made on another device", async (t) => {
+  const { fixture, render } = await mount(t);
+  await render(false);
+  let land = () => {};
+  fixture.reading = new Promise(resolve => { land = resolve; });
+  fixture.current = { ...EDIT, hide_x: true };
+  await render(true);
+  await flipHideX();
+  await flipHideX();
+  assert.equal(hideX().getAttribute("aria-checked"), "false");
+  await act(async () => land());
+  await waitFor(() => hideX().getAttribute("aria-checked") === "true", "the newer choice shows");
 });
 
 test("a failed name request preserves the photo and cancelling discards the unsaved draft", async (t) => {
@@ -350,6 +386,26 @@ test("close completion clears cancelled name, callsign and photo drafts even whe
   assert.equal(sheet().querySelector<HTMLInputElement>("#blast-callsign")!.value, "kaimoreno");
   assert.equal(photo(), OLD_PHOTO);
   assert.deepEqual(fixture.writes, []);
+});
+
+test("a rename refused after the sheet was closed stays dropped", async (t) => {
+  const { fixture, render } = await mount(t, { autoClose: true, profile: { ...EDIT, callsign: "kaimoreno" } });
+  const handle = () => sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  const answer = Promise.withResolvers<void>();
+  fixture.writing = answer.promise;
+  fixture.nameFailure = "refused";
+  handle().type = "text";
+  await act(async () => {
+    setInputValue(handle(), "new_pilot");
+    handle().dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await waitFor(() => [...sheet().querySelectorAll("button")].some((button) => button.textContent.trim() === "Save" && !isOff(button)), "the handle is free");
+  await clickSave();
+  await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => { answer.resolve(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await render(true);
+  assert.equal(handle().value, "kaimoreno");
 });
 
 test("saving a callsign with reduced motion returns focus and reopens with the acknowledged callsign", async (t) => {

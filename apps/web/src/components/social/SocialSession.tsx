@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
-import type { PrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
+import { storedPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -17,6 +18,7 @@ import {
   socialViewerProps,
 } from "./social-account-client";
 
+import { ServedWalletProvider, type ServedWallet } from "./served-wallet";
 import { SocialViewerProvider, type LeaveWallet } from "./SignInGate";
 import {
   SocialAccountContext,
@@ -32,6 +34,7 @@ import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { useTransactionDelay } from "./use-transaction-delay.tsx";
 import { viewerSession } from "./viewer-session";
+import { clearMemberCookie, setMemberCookie } from "./member-cookie";
 
 type AccountScope = Readonly<{
   client: ReturnType<typeof makeQueryClient>;
@@ -40,7 +43,11 @@ type AccountScope = Readonly<{
   candidate?: SwitchCandidate;
 }>;
 
-type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
+/**
+ * `walletCount`: what the server's read of this browser's session expects, only to hold room for them.
+ * `servedWallet`: the balance the server streams after the page, only to show it (`ServedWalletProvider`).
+ */
+type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed; walletCount?: number; servedWallet?: Promise<ServedWallet | null> }>;
 
 /**
  * The social layer of a launch page, inside the Privy session (the presale
@@ -52,7 +59,7 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * every `useSocialAccount` below it. New accounts get saved random identities
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
-export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
+export function SocialSession({ children, initialSelection = null, accountSeed, walletCount, servedWallet }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
   useEffect(watchSession, []);
   const inherited = useAppQueryClient();
   const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
@@ -78,21 +85,23 @@ export function SocialSession({ children, initialSelection = null, accountSeed }
   return (
     <QueryProvider client={scope.client}>
       <WalletSessionProvider key={scope.generation} initialSelection={scope.selection} activateVerified={activateVerified}>
-        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined}>{children}</SocialSessionViewer>
+        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined} walletCount={scope.generation === 0 ? walletCount : undefined} servedWallet={scope.generation === 0 ? servedWallet : undefined}>{children}</SocialSessionViewer>
       </WalletSessionProvider>
     </QueryProvider>
   );
 }
 
-function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCandidate) {
+function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCandidate, walletCount?: number) {
   const account = useSocialAccountRead(true, accountSeed);
   // Only the first account lookup in this fresh query client may use the switch hint.
   const [initialWallet, setInitialWallet] = useState(candidate);
   const pendingPortfolioWallet = initialWallet && account.status === "loading" && account.sessionIdentity === initialWallet.sessionIdentity
     ? initialWallet.address : undefined;
   if (initialWallet && !pendingPortfolioWallet) setInitialWallet(undefined);
-  return useMemo(() => pendingPortfolioWallet ? { ...account, pendingPortfolioWallet } : account,
-    [account, pendingPortfolioWallet]);
+  // Another person than the server read is signed in: its count says nothing about their wallets.
+  const expected = accountSeed && account.sessionIdentity && accountSeed.did !== account.sessionIdentity ? undefined : walletCount;
+  return useMemo(() => account.status === "loading" ? { ...account, pendingPortfolioWallet, walletCount: expected } : account,
+    [account, pendingPortfolioWallet, expected]);
 }
 
 // Keep the same non-interactive header across the verified viewer remount.
@@ -150,11 +159,11 @@ function delayAccount(account: ReturnType<typeof useSessionAccount>, signingOut:
   };
 }
 
-function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
+function SocialSessionViewer({ children, accountSeed, candidate, walletCount, servedWallet }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
   const wallet = useWalletSession();
-  const account = useSessionAccount(accountSeed, candidate);
+  const account = useSessionAccount(accountSeed, candidate, walletCount);
   const client = useAppQueryClient();
   const privyId = privy.ready && privy.authenticated ? privy.user?.id : null;
   const linkedAccounts = privy.user?.linkedAccounts;
@@ -192,14 +201,18 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
     });
     return () => controller.abort();
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
+  useMemberCookie(privy.walletActive);
   const { end, keepAccount, selection } = wallet;
   const { logout: privyLogout } = privy;
   const [signingOut, setSigningOut] = useState(false);
+  // Never cleared: a sign-out that resolves at once begins and ends in one render, and `signingOut` alone would not show it.
+  const [signedOutOnce, setSignedOutOnce] = useState(false);
   const signOutInFlight = useRef<Promise<void> | null>(null);
   const logout = useCallback(() => {
     if (signOutInFlight.current) return signOutInFlight.current;
     if (sessionChanged()) return Promise.reject(new Error("Session changed. Reload Blast."));
     setSigningOut(true);
+    setSignedOutOnce(true);
     const attempt = (async () => {
       // Pin the selected login during partial failure. Never fall through to the
       // other credential if only one provider completes sign-out.
@@ -209,6 +222,7 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
       if (walletResult.status === "rejected") throw walletResult.reason;
       if (privyResult.status === "rejected") throw privyResult.reason;
       keepAccount(null);
+      clearMemberCookie();
     })().finally(() => {
       signOutInFlight.current = null;
       setSigningOut(false);
@@ -241,11 +255,25 @@ function SocialSessionViewer({ children, accountSeed, candidate }: SessionConten
         {delayDialog}
         {activityEnabled && <AccountActivity session={activitySession} />}
         <SwitchPreviewProvider account={account} privy={privy} signingOut={signingOut}>
-          {children}
+          <ServedWalletProvider read={servedWallet} signedOut={signedOutOnce}>{children}</ServedWalletProvider>
         </SwitchPreviewProvider>
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/**
+ * Any live session, fresh or restored from local storage, keeps this browser
+ * on strict pages from its next load. Privy's own state, not the active
+ * account's: a live Privy session counts while the wallet account is chosen.
+ */
+function useMemberCookie(walletActive: boolean) {
+  const rawPrivy = usePrivySession();
+  const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;
+  useEffect(() => {
+    // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
+    if (signedIn || storedPrivySession()) setMemberCookie();
+  }, [signedIn]);
 }
 
 /** An unlink already ended the wallet. Resume only a verified same-owner login. */

@@ -1,20 +1,6 @@
-import { bcs } from "@mysten/sui/bcs";
-import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { toBase64 } from "@mysten/sui/utils";
 
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
-
-/** Decode the sponsor's transaction only when it is exactly `kind` from `sender`. */
-export function readSponsoredBytes(encoded: string, kind: Uint8Array, sender: string): Uint8Array | null {
-  try {
-    const bytes = fromBase64(encoded);
-    const data = bcs.TransactionData.parse(bytes).V1;
-    if (!data) return null;
-    const signedKind = bcs.TransactionKind.serialize(data.kind).toBytes();
-    return normalizeSuiAddress(data.sender) === normalizeSuiAddress(sender) && toBase64(signedKind) === toBase64(kind) ? bytes : null;
-  } catch {
-    return null;
-  }
-}
 
 // Whole words only, so "cancellation" or "rejecting" in a transport error is not a no. "Closed" counts only for a
 // popup, window, modal, dialog or user: a closed connection or socket is a failure.
@@ -119,8 +105,8 @@ export function sponsoredWalletSigner(
   return {
     fee: "sponsored",
     address: wallet.address,
-    async signTransaction(bytes) {
-      const signed = await wallet.signTransaction(bytes);
+    async signTransaction(bytes, press) {
+      const signed = await wallet.signTransaction(bytes, press);
       if (signed.bytes !== toBase64(bytes)) throw new WalletChangedBytes();
       return signed.signature;
     },

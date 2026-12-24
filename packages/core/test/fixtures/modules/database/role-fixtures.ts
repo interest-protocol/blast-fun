@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { LISTED_COIN_ROWS } from "../social/listed-coins.ts";
 
 /**
  * Test fixtures for the shared-database roles. Test-only, like testing.ts.
@@ -49,6 +50,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.coin_unavailable",
   "chain_read_v1.coins",
   "chain_read_v1.launch_roles",
+  "chain_read_v1.listed_coins",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.lifecycle_planning",
   "chain_read_v1.pool_reserves",
@@ -115,7 +117,7 @@ export const CHAIN_FIXTURE_VIEWS = [
  * u32 cursor parts as its view publishes them (BIGINT, so a T-038 trade row's
  * `event_slot` 4294967295 fits). Rows live in the test-only
  * `blast_infra_fixture` schema, which `chain-read-rows.ts` seeds; the fixture
- * starts them empty.
+ * starts them empty, but for `listed_coins`: no process starts without a coin list.
  */
 export const CHAIN_FIXTURE = `
   DO $$
@@ -500,6 +502,31 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     as_of_ms BIGINT NOT NULL,
     source TEXT NOT NULL
   );
+  -- blast-infra's one coin list (deploy/coins.mainnet.toml), as its view publishes it.
+  CREATE TABLE blast_infra_fixture.listed_coins (
+    coin_type TEXT PRIMARY KEY,
+    position INTEGER NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    category TEXT,
+    symbol TEXT NOT NULL,
+    name TEXT NOT NULL,
+    chain_name TEXT,
+    decimals SMALLINT NOT NULL,
+    icon_url TEXT,
+    site_icon_url TEXT,
+    metadata_id TEXT,
+    dev TEXT,
+    verified_team BOOLEAN NOT NULL,
+    verified_community BOOLEAN NOT NULL,
+    post_quantum TEXT,
+    raise_order INTEGER UNIQUE,
+    wallet_order INTEGER UNIQUE,
+    usd_stable BOOLEAN NOT NULL,
+    price_source TEXT,
+    holders_tracked BOOLEAN NOT NULL,
+    tracking_started_at_ms BIGINT,
+    pools JSONB NOT NULL
+  );
   -- blast-infra's usd_price_buckets keyed as the view reads it: one coin's tier over a range of buckets.
   CREATE TABLE blast_infra_fixture.price_history (
     coin_type TEXT NOT NULL,
@@ -534,6 +561,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER TABLE blast_infra_fixture.coin_balances OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.coin_holder_history OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.prices OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.listed_coins OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.vesting_schedules OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.price_history OWNER TO blast_indexer;
 
@@ -727,6 +755,10 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   SELECT coin_type, checkpoint, timestamp_ms, holders FROM blast_infra_fixture.coin_holder_history;
   CREATE VIEW chain_read_v1.prices AS
   SELECT coin_type, usd_price, as_of_ms, source FROM blast_infra_fixture.prices;
+  CREATE VIEW chain_read_v1.listed_coins AS
+  SELECT coin_type, position, kind, category, symbol, name, chain_name, decimals, icon_url, site_icon_url, metadata_id, dev, verified_team, verified_community,
+    post_quantum, raise_order, wallet_order, usd_stable, price_source, holders_tracked, tracking_started_at_ms, pools
+  FROM blast_infra_fixture.listed_coins;
   CREATE VIEW chain_read_v1.vesting_schedules AS
   SELECT schedule_id, presale_id, beneficiary, total, claimed, start_ms, cliff_ms, end_ms, share, asset, period_ms, periods FROM blast_infra_fixture.vesting_schedules;
   CREATE VIEW chain_read_v1.price_history AS
@@ -836,17 +868,20 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.coin_balances OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.coin_holder_history OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.prices OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.listed_coins OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.vesting_schedules OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.price_history OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.activity, chain_read_v1.presale_lifecycle, chain_read_v1.presales,
     chain_read_v1.presale_positions, chain_read_v1.coin_balances, chain_read_v1.coin_holder_history,
-    chain_read_v1.prices, chain_read_v1.vesting_schedules, chain_read_v1.price_history
+    chain_read_v1.prices, chain_read_v1.listed_coins, chain_read_v1.vesting_schedules, chain_read_v1.price_history
   FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.activity, chain_read_v1.presale_lifecycle, chain_read_v1.presales,
     chain_read_v1.presale_positions, chain_read_v1.coin_balances, chain_read_v1.coin_holder_history,
-    chain_read_v1.prices, chain_read_v1.vesting_schedules, chain_read_v1.price_history
+    chain_read_v1.prices, chain_read_v1.listed_coins, chain_read_v1.vesting_schedules, chain_read_v1.price_history
   TO blast_web, blast_watcher, blast_social, blast_replica;
 
+  INSERT INTO blast_infra_fixture.listed_coins
+  SELECT * FROM jsonb_populate_recordset(NULL::blast_infra_fixture.listed_coins, $coins$${JSON.stringify(LISTED_COIN_ROWS)}$coins$);
   INSERT INTO coins (coin_type, decimals, launcher, creator, metadata, pool_key, created_checkpoint, created_at_ms)
   VALUES ('0x1::meme::MEME', 9, '0xc0ffee', '0xc0ffee',
     '{"name":"Meme","symbol":"MEME","description":"","icon_url":"https://i/meme.png"}',

@@ -8,7 +8,7 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { FiltersIcon } from "../../../kit/icons.tsx";
+import { SlidersIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -151,8 +151,8 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
     <div className={styles.anchor}>
       <KitPopover onOpenChange={onOpenChange} open={open}>
         <KitPopoverTrigger render={place === "lane"
-          ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
-          : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><FiltersIcon /></IconButton>} />
+          ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><SlidersIcon /></IconButton>
+          : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><SlidersIcon /></IconButton>} />
         <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>

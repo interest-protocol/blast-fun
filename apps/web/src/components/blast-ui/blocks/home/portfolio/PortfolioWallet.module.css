@@ -5,6 +5,11 @@
  */
 .figures.figures { flex: 0 0 auto; max-inline-size: 60%; }
 
+/* The total stays in the middle and the eye at the end. Its small cents would make the line taller than dots do. */
+.total { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(2.5rem, 1fr); align-items: center; inline-size: 100%; }
+.total.total > :first-child { grid-column: 2; block-size: 3rem; font-size: min(2.5rem, 10vw); }
+.eye { justify-self: end; }
+
 /* Only the holdings list gives way; the total, the wallet row and the notes keep their height. */
 .note.note { flex: 0 0 auto; white-space: normal; overflow: visible; text-overflow: clip; }
 

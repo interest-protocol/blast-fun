@@ -84,9 +84,10 @@ test("existing Privy login, consent, private bot code and grant-specific revoke"
   assert.match(view.textContent!, /AI chat uses your Blast account credits/);
   assert.match(view.textContent!, /your own private chat/);
   assert.equal(view.querySelector("a")?.href, "https://t.me/ExampleBot?start=" + challenge);
+  assert.match(view.textContent!, /Paste your Blast code/);
   for (const invalid of ["123", code.toUpperCase(), "https://t.me/" + code]) {
     await enter(invalid);
-    await click("Connect Telegram");
+    await click("Check the code");
     assert.equal(requests.length, 1);
   }
   await enter(" " + code + " ");

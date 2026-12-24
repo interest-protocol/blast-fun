@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 
-import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialWallet, SocialWalletCoin } from "@blast/core/modules/social/contracts/coins.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -30,7 +30,7 @@ const cents = (coin: SocialWalletCoin) => coin.value_usd === null ? null : BigIn
 
 export function walletCoinList(wallet: SocialWallet, params: NonNullable<ReturnType<typeof walletListParams>>): SocialWallet {
   const all = wallet.coins ?? [];
-  const matches = all.filter(coin => (params.mode !== "withdraw" || BigInt(coin.atoms) > 0n || coinPriority(coin.coin_type) < PREFERRED_COINS.length) &&
+  const matches = all.filter(coin => (params.mode !== "withdraw" || BigInt(coin.atoms) > 0n || coinPriority(coin.coin_type) < preferredCoins().length) &&
     (!params.hideSmall || !isSmallBalance(coin.atoms, coin.decimals, coin.coin_type)) &&
     [coin.name, coin.symbol, coin.coin_type, coreCoin(coin.coin_type)?.symbol ?? ""].some(text => text.toLowerCase().includes(params.search)));
   matches.sort((a, b) => {
@@ -45,6 +45,6 @@ export function walletCoinList(wallet: SocialWallet, params: NonNullable<ReturnT
   return { ...wallet, coins: wallet.coins === null ? null : matches.slice((page - 1) * 20, page * 20), listing: {
     page, total: matches.length, page_size: 20,
     value_usd: all.some(coin => coin.value_usd === null && BigInt(coin.atoms) > 0n) ? null : `${sum / 100n}.${String(sum % 100n).padStart(2, "0")}`,
-    extra_coins: all.filter(coin => PREFERRED_COINS.some(preferred => preferred.coinType === coin.coin_type) || coin.coin_type === params.key || coin.presale?.presale_id === params.key || requested.has(coin.coin_type) || requested.has(coin.presale?.presale_id ?? "")),
+    extra_coins: all.filter(coin => preferredCoins().some(preferred => preferred.coinType === coin.coin_type) || coin.coin_type === params.key || coin.presale?.presale_id === params.key || requested.has(coin.coin_type) || requested.has(coin.presale?.presale_id ?? "")),
   } };
 }

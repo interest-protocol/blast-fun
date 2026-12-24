@@ -7,6 +7,9 @@ import { HEALTH_POLL_MS, HEALTH_STALE_MS, serviceHealthSchema, type ServiceHealt
 
 export type PriceStatus = "Connecting" | "Live" | "Recovered" | "Reconnecting" | "Syncing" | "Partial" | "Last available";
 
+/** A page's first live prices also wait for their ticket, so until then a page is starting, not late. */
+export const FIRST_JOIN_MS = 5_000;
+
 export function priceWarning(prices?: PriceStatus): string | null {
   switch (prices) {
     case "Last available": return "Showing last available launches";
@@ -83,7 +86,6 @@ export function impactLine(backend: ServiceHealth["backend"] | null, sui: Servic
 
 const backendLabels = { healthy: "Online", degraded: "Degraded", unavailable: "Unavailable" };
 const suiLabels = { healthy: "Online", stale: "Delayed", unavailable: "Unavailable" };
-const checkingLabel = "Checking\u2026";
 
 /** Milliseconds while they read as milliseconds; past a second a trader reads "2.9 s" faster than four digits. */
 function trip(latencyMs: number): string {
@@ -101,9 +103,10 @@ function trip(latencyMs: number): string {
  * hanging Sui node must never read as a slow link. The other two are the
  * server's own trips to the backend and to its Sui node, which no browser can
  * measure. An older server sends neither, and those rows fall back to the word.
+ * Before the first answer there is nothing to read: null, drawn as a skeleton.
  */
-export function connectionLabels(health: HealthRead | null): Readonly<{ you: string; backend: string; sui: string }> {
-  if (!health) return { you: checkingLabel, backend: checkingLabel, sui: checkingLabel };
+export function connectionLabels(health: HealthRead | null): Readonly<{ you: string | null; backend: string | null; sui: string | null }> {
+  if (!health) return { you: null, backend: null, sui: null };
   const serverTrip = (latencyMs: number | null, label: string) => (latencyMs === null ? label : trip(latencyMs));
   return {
     you: trip(health.readMs),

@@ -14,6 +14,7 @@ import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { PROFILE_PNL } from "../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
 import { ProfileScreen, type ProfileScreenData } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
@@ -143,7 +144,7 @@ test("a holding carries Home's verified rule: Blast's team check, or one of Blas
   assert.equal(held(KITE).verified, false);
   assert.equal(held(KITE, true).verified, true);
   assert.equal(held(KITE).coinType, KITE);
-  assert.equal(held("0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST").verified, true);
+  assert.equal(held(listedType("OLDIE")).verified, true);
 });
 
 test("without a record the card says so and never reads $0.00; what is owed still has its Claim", () => {
@@ -200,6 +201,10 @@ test("a coin without a dollar value is skipped and named, with an approximate to
   assert.match(approx, /≈\u00a0\+\$4\.20.*Realized \+\$5\.00.*Unrealized change −\$0\.80.*Skips QSUI/);
   assert.match(approx, /PnL card/);
   assert.doesNotMatch(approx, /No 7-day total/);
+  // Several names take a narrow card's whole line, so it counts them there.
+  const several = record(period("1w", { status: "ready", value: { ...week, estimate: { ...estimate, excluded: ["QSUI", "NOGAS"] } } }));
+  assert.match(several, /Skips 2 coins.*Skips QSUI and NOGAS/);
+  assert.doesNotMatch(approx, /Skips 1 coin/);
 });
 
 test("your page and anyone else's are one layout: yours adds Edit, the menu and Orders", () => {

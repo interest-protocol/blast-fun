@@ -1,12 +1,16 @@
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { QueryClient } from "@tanstack/react-query";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketClock, marketPoll } from "./market-batch.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import {
+  coinPageAnswer,
+  coinPageQuery,
   coinsByIdsQuery,
+  recentCoinsQuery,
   followedFiguresQuery,
   fetchHomePage,
   fetchHomeCoins,
@@ -265,9 +269,113 @@ test("overlapping API answers cannot renew an old row through a new list", async
 });
 
 
+/** Holds each answer until the test lets it go, and drops one its reader aborted, as the browser does. */
+function heldAnswers({ requests, answer }: ReturnType<typeof marketClient>) {
+  const held: (() => void)[] = [];
+  globalThis.fetch = (input, init) => new Promise((resolve, reject) => {
+    const ids = new URL(String(input), "https://blast.fun").searchParams;
+    requests.push(ids);
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    held.push(() => resolve(Response.json(answer(ids.getAll("presale")))));
+  });
+  return { release: () => held.splice(0).forEach(go => go()) };
+}
+
+const strip = (...ids: string[]) => recentCoinsQuery(ids);
+const landed = () => new Promise(resolve => setImmediate(resolve));
+
+test("a strip that replaces another before its answer asks only for the coin nobody asked for", async t => {
+  const market = marketClient(t);
+  const { release } = heldAnswers(market);
+  const before = market.client.fetchQuery(strip(a, b));
+  const after = market.client.fetchQuery(strip(b, c));
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b], [c]]);
+  release();
+  assert.deepEqual((await before).coins.map(row => row.coin_type), [a, b]);
+  assert.deepEqual((await after).coins.map(row => row.coin_type), [b, c]);
+});
+
+test("a page left before its list answered still leaves the answer for the next page", async t => {
+  const market = marketClient(t);
+  const { release } = heldAnswers(market);
+  new QueryObserver(market.client, strip(a, b)).subscribe(() => undefined)();
+  release();
+  await landed();
+  const next = await market.client.fetchQuery(strip(a));
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b]]);
+  assert.equal(next.coins[0]?.coin_type, a);
+});
+
+test("news on Home ends a left strip's read: neither its answer on the way nor its late rows count for the next strip", async t => {
+  const market = marketClient(t);
+  const { release } = heldAnswers(market);
+  new QueryObserver(market.client, strip(a, b)).subscribe(() => undefined)();
+  await invalidateAfter(market.client, { kind: "home-live" });
+  const next = market.client.fetchQuery(strip(b, c));
+  release();
+  await next;
+  await landed();
+  const later = market.client.fetchQuery(strip(a));
+  release();
+  await later;
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b], [b, c], [a]]);
+});
+
+test("a strip still on screen when Home brings news keeps its read, and the next strip asks anew", async t => {
+  const market = marketClient(t);
+  const { release } = heldAnswers(market);
+  const leave = new QueryObserver(market.client, strip(a, b)).subscribe(() => undefined);
+  t.after(leave);
+  void invalidateAfter(market.client, { kind: "home-live" });
+  const next = market.client.fetchQuery(strip(b, c));
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b], [b, c]]);
+  release();
+  assert.deepEqual((await next).coins.map(row => row.coin_type), [b, c]);
+});
+
+test("the coin page's answer survives another reader closing and a failed first try, and is null when the read fails", async t => {
+  const market = marketClient(t);
+  const { release } = heldAnswers(market);
+  const pressed = coinPageAnswer(market.client, { coinType: a });
+  new QueryObserver(market.client, coinPageQuery({ coinType: a })).subscribe(() => undefined)();
+  release();
+  assert.equal((await pressed)?.coins[0]?.coin_type, a);
+  assert.equal(market.requests.length, 1);
+  const answers = [Response.json({ error: { code: "unavailable" } }, { status: 503 }), Response.json(market.answer([b], 61_000)),
+    Response.json({ error: { code: "not_found" } }, { status: 404 })];
+  globalThis.fetch = async () => answers.shift()!;
+  assert.equal((await coinPageAnswer(market.client, { coinType: b }))?.coins[0]?.coin_type, b);
+  assert.equal(await coinPageAnswer(market.client, { coinType: c }), null);
+});
+
+test("a strip whose figures ran out asks the server again, never its own last answer", async t => {
+  const market = marketClient(t);
+  globalThis.fetch = async input => {
+    const params = new URL(String(input), "https://blast.fun").searchParams;
+    market.requests.push(params);
+    return Response.json(market.answer(params.getAll("presale"), 61_000));
+  };
+  await market.client.fetchQuery(strip(a, b));
+  await market.client.fetchQuery(strip(a, b));
+  assert.deepEqual(market.requests.map(q => q.getAll("presale")), [[a, b], [a, b]]);
+});
+
+test("a failed answer is not kept: the next strip asks for its coins again", async t => {
+  const { client, requests, answer } = marketClient(t);
+  const works = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ error: { code: "unavailable" } }, { status: 503 });
+  const once = (...ids: string[]) => client.fetchQuery({ ...strip(...ids), retry: false });
+  const [first, second] = await Promise.allSettled([once(a, b), once(b)]);
+  assert.deepEqual([first.status, second.status], ["rejected", "rejected"]);
+  globalThis.fetch = works;
+  // Another list: TanStack marks a failed one old, so the same list would ask again anyway.
+  assert.deepEqual((await once(b, c)).coins, answer([b, c]).coins);
+  assert.deepEqual(requests.map(q => q.getAll("presale")), [[b, c]]);
+});
+
 test("a mixed legacy miss cannot suppress a later explicit pre-catalog lookup", async t => {
   const { client, requests, answer } = marketClient(t);
-  const exact = INDEXED_POOL_COINS.find(row => "trackingStartedAtMs" in row)!.coinType;
+  const exact = trackedPoolCoins().find(row => "trackingStartedAtMs" in row)!.coinType;
   client.setQueryData<unknown>(coinsByIdsQuery([exact, b], "24h", undefined, "market").queryKey, { ...answer([b]), missing: [exact] });
   const result = await client.fetchQuery(quotes(exact));
   assert.deepEqual(requests.map(q => q.getAll("presale")), [[exact]]);

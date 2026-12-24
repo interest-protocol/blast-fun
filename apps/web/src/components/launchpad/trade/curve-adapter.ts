@@ -4,6 +4,7 @@
 // `previewSell`), and builds with the SDK (`LaunchpadTransactions.buy`,
 // `sell`); success needs the completed `Bought` or `Sold` event.
 
+import { ownAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -11,7 +12,7 @@ import { LaunchpadTransactions, previewBuy, previewSell } from "@interest-protoc
 import { Transaction } from "@mysten/sui/transactions";
 import type { CurvePaymentBuild, CurvePayoutBuild, CurvePayoutRequest } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
 import { CurveSponsorshipUnavailable, requestCurveSponsorship, requestCurvePayment, requestCurvePayout } from "./curve-payment-client.ts";
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { MaterialFact } from "../transaction/action-machine.ts";
@@ -113,7 +114,7 @@ function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): M
     { key: "meme-in", label: "You sell", value: coin(preview.memeInGross) },
     { key: "quote-out", label: fresh.payout ? "Curve proceeds before conversion" : "You receive about", value: formatQuote(preview.quoteOutNet) },
     { key: "minimum-out", label: "Fewest you accept", value: minimumPayout },
-    ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: `${coin(preview.pendingBurnDelta)} (${bpsPercent(preview.burnBps)} of the sale after the fee)` }] : []),
+    ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: coin(preview.pendingBurnDelta) }, { key: "burn-rate", label: "Burn rate", value: `${bpsPercent(preview.burnBps)} of the sale, after fee` }] : []),
     ...(fees ? [{ key: "fees", label: "Fee", value: fees }] : []),
   ];
 }
@@ -235,13 +236,13 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       const paymentProblem = direction === "buy" ? routedPaymentProblem(input, fresh) : null;
       if (paymentProblem) return paymentProblem;
       if (direction === "buy" && !input.payment && amount.atomic > fresh.quote) {
-        return blocked("insufficient-balance", `Your wallet holds ${quoteAmount(fresh.quote, fresh.curve.quote)}, less than this buy.`);
+        return blocked("insufficient-balance", `Your wallet holds ${ownAmount(quoteAmount(fresh.quote, fresh.curve.quote))}, less than this buy.`);
       }
       if (direction === "sell" && fresh.meme === null) return blocked("ineligible", "Refresh your balance before selling.");
       if (direction === "sell" && fresh.meme !== null && amount.atomic > fresh.meme) {
         return blocked(
           "insufficient-balance",
-          `Your wallet holds ${atomsGrouped(fresh.meme, fresh.curve.decimals)} ${fresh.curve.symbol}, less than this sale.`,
+          `Your wallet holds ${ownAmount(atomsGrouped(fresh.meme, fresh.curve.decimals))} ${fresh.curve.symbol}, less than this sale.`,
         );
       }
       if (routedPayoutType(input, fresh.curve) && !fresh.payout) {

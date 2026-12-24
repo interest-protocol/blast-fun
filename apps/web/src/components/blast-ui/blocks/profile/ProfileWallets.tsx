@@ -3,16 +3,13 @@
 import { useState, type ReactNode } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { DataList } from "../../DataList.tsx";
-import { SearchIcon, WalletIcon } from "../../Icons.tsx";
+import { ChevronDownIcon, SearchIcon, WalletIcon } from "../../Icons.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { CopyControl } from "../../kit/CopyControl.tsx";
-import { ChevronDownIcon } from "../../kit/icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
-import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { pnlFigure } from "./pnl-model.ts";
 import styles from "./ProfileWallets.module.css";
 
@@ -33,19 +30,15 @@ function One({ children }: Readonly<{ children: ReactNode }>) {
 function Picker({ addresses, row, open, onClose }: Readonly<{
   addresses: readonly string[]; row: (address: string) => ReactNode; open: boolean; onClose: () => void;
 }>) {
-  const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const [query, setQuery] = useState("");
   const term = query.toLowerCase().trim();
-  return <KitSheet open={open} onOpenChange={next => { if (!next) onClose(); }}>
-    <Popup>
-      <Heading title={`${addresses.length} wallets`} />
+  return <KitWindow open={open} onOpenChange={next => { if (!next) onClose(); }}>
+    <KitWindowPopup title={`${addresses.length} wallets`}>
       <DataList label="Wallets" columns={["Wallet", "PnL"]} items={addresses.filter(address => address.includes(term))} itemKey={address => address} row={row}
         search={{ placeholder: "Search wallets", value: query, onChange: setQuery }}
         empty={<EmptyState compact icon={<SearchIcon />} role="status" title="No matching wallets" />} />
-    </Popup>
-  </KitSheet>;
+    </KitWindowPopup>
+  </KitWindow>;
 }
 
 /**
@@ -92,7 +85,7 @@ export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = f
       </div>)}
       <div className={styles.line} data-more={more > 0 ? "all" : "phone"}>
         <BoardAction aria-haspopup="dialog" className={styles.pick} onClick={() => setOpen(true)} surface="plain">
-          <span className={styles.full}>{more} more</span><span className={styles.short}>{addresses.length - 1} more</span><ChevronDownIcon />
+          <span className={styles.full}>{more} more</span><span className={styles.short}>{addresses.length - 1} more</span><ChevronDownIcon className="k-chd" />
         </BoardAction>
       </div>
     </div>

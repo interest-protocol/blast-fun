@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleIcon } from "../../Icons.tsx";
 import clsx from "clsx";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -9,12 +10,7 @@ import standout from "./Standout.module.css";
 import styles from "./HolderCount.module.css";
 
 export function HolderIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" height="12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 24 24" width="12">
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-      <circle cx="9" cy="7" r="4" />
-    </svg>
-  );
+  return <PeopleIcon size={12} />;
 }
 
 // Only a visible change needs a timer. It can expire between Home's age ticks
@@ -37,7 +33,7 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   const label = holderChangeLabel(count);
   return (
     <span className={styles.change} data-holder-change={count} data-direction={count > 0 ? "up" : "down"} title={label}>
-      <span aria-hidden="true"><LiveRollText text={text} /></span>
+      <span aria-hidden="true" className="num"><LiveRollText text={text} /></span>
       <span className="vh">{label}</span>
     </span>
   );
@@ -56,7 +52,7 @@ export function HolderCount({ change, className, count, hidden = false, notable 
       {count === null ? null : (
         <>
           <HolderIcon />
-          <span aria-hidden="true" className={notable ? standout.emphasis : undefined}><LiveRollText text={holdersText(count)} /></span>
+          <span aria-hidden="true" className={clsx("num", notable && standout.emphasis)}><LiveRollText text={holdersText(count)} /></span>
           {hidden ? null : <span className="vh">{label}</span>}
           <HolderChange change={change} />
         </>

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -9,11 +8,10 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
-import { CoinPageWallet } from "./CoinPageWallet";
 import { AppShell } from "./AppShell";
 import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
-import type { PortfolioSummaryState } from "./portfolio";
+import { HeaderExtrasProvider } from "./header-extras";
 import type { ShellViewer } from "./shell-viewer";
 import { shellViewerOf } from "./shell-viewer";
 
@@ -27,13 +25,11 @@ const at = (pathname: string, node: ReactNode) =>
 
 const KAI: ShellViewer = { accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true };
 
-const READY: PortfolioSummaryState = { status: "ready", summary: { total_usd: 4_760.34, today: { usd: 224.81, pct: 4.96 } } };
-
 function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "/feed"): string {
   return at(
     pathname,
     <FeelProvider>
-      <AppShell portfolio={READY} signInHref="/sign-in?next=%2F" signedIn viewer={KAI} {...props}>
+      <AppShell notificationsHref="/notifications" phoneChrome={null} signedIn viewer={KAI} {...props}>
         <p>page</p>
       </AppShell>
     </FeelProvider>,
@@ -56,7 +52,7 @@ test("Home and the app share a fixed five-place rail and palette", () => {
     const page = new JSDOM(shell({ homeHeader: route === "/" }, route)).window.document;
     const nav = page.querySelector('[data-shell-rail]')!;
     assert.deepEqual([...nav.querySelectorAll(":scope > :first-child > :is(a,button)")].map(node => node.getAttribute("aria-label")), ["Home", "Swap", "Leaderboard", "More", "Search"], route);
-    assert.ok(nav.querySelector('button[aria-label="Sound"][aria-pressed="false"]'), route);
+    assert.ok(nav.querySelector('button[aria-label="Sound"][aria-haspopup="dialog"]'), route);
     assert.equal(nav.querySelector('[href="/history"], [href="/launch"]'), null);
     assert.equal(nav.getAttribute("data-open"), null);
   }
@@ -64,53 +60,30 @@ test("Home and the app share a fixed five-place rail and palette", () => {
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
-  const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
-  // The phone header leads to Sound through Profile, including before hydration.
-  assert.equal(document.querySelector('button[aria-label^="Sound, music "]'), null);
-  const other = new JSDOM(shell({}, "/settings")).window.document;
-  assert.equal(other.querySelector('button[aria-label^="Sound, music "]'), null);
-  assert.ok(other.querySelector('header button[aria-label="Account menu"][aria-haspopup="menu"]'));
-  const guest = new JSDOM(shell({ signedIn: false, viewer: null }, "/settings")).window.document;
-  assert.ok(guest.querySelector('header button[aria-label="Profile menu"][aria-haspopup="menu"]'));
-  assert.ok(guest.querySelector('header a.topbarSignin'));
-  assert.equal(guest.querySelector('nav[aria-label="Primary"] a[aria-label="Settings"]'), null, "a visitor has no Settings");
-  assert.equal(other.querySelector("audio"), null, "the player is created only after opt-in");
+  assert.equal(document.querySelector("audio"), null, "the player is created only after opt-in");
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });
 
-test("the phone tab bar floats on the kit's thick glass; the flush desktop rail stays on the page", () => {
-  const document = new JSDOM(shell()).window.document;
-  const tabs = document.querySelector('nav[aria-label="Tabs"]');
-  const rail = document.querySelector('nav[aria-label="Primary"]');
-  assert.ok(tabs && rail);
-  assert.ok(tabs.classList.contains("k-glass-thick"), "the tab bar is thick glass");
-  assert.ok(tabs.classList.contains("glass-bar"), "the tab bar takes the thin blur over the scrolling list");
-  assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
+/** On 2026-12-23 Search named its key on hover and Swap did not, though S opens it on every page. */
+test("the rail's Swap names the trader's own key on a page that hears no other letter", () => {
+  const places = (swapKey: string) => {
+    const html = at("/leaderboard", <HeaderExtrasProvider settings={{ swapKey }}><FeelProvider>
+      <AppShell notificationsHref="/notifications" phoneChrome={null} signedIn viewer={KAI}>page</AppShell>
+    </FeelProvider></HeaderExtrasProvider>);
+    return [...new JSDOM(html).window.document.querySelectorAll("[data-shell-rail] > :first-child > :is(a, button)")];
+  };
+  const names = (swapKey: string) => places(swapKey).map((item) => item.getAttribute("title"));
+  assert.deepEqual(names("J"), ["Home", "Swap (J)", "Leaderboard", "More", "Search (/)"]);
+  assert.equal(places("J")[1]!.getAttribute("aria-keyshortcuts"), "J");
+  // Swap took Search's key, so Search names none.
+  assert.deepEqual(names("/"), ["Home", "Swap (/)", "Leaderboard", "More", "Search"]);
 });
 
-test("the account bar puts the bell, then the wallet pill and the account", () => {
-  const html = shell();
-  const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
-  assert.ok(!rail.includes("data-nav-bal"));
-  assert.doesNotMatch(rail, /href="\/launch"/);
-  const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-  assert.doesNotMatch(bar, /Total balance/);
-  assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
-  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf("Account menu"));
-  assert.doesNotMatch(bar, /href="\/launch"/, "the top bar no longer carries Launch");
-  assert.doesNotMatch(bar, /Fund|class="button deposit"/);
-  assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
-  for (const pathname of ["/feed", "/presale", "/notifications", "/competitions", "/create"]) {
-    assert.equal(new JSDOM(shell({}, pathname)).window.document.querySelector("main .pageWallet"), null);
-  }
-  const coin = at("/coin/0x1", <AppShell portfolio={READY} signInHref="/sign-in" signedIn viewer={KAI}><div><Link href="/">Back</Link><CoinPageWallet /></div><h1>Coin detail</h1></AppShell>);
-  const coinMain = new JSDOM(coin).window.document.querySelector("main")!;
-  const coinWallet = coinMain.querySelector(".pageWallet")!;
-  assert.match(coinWallet.textContent!, /\$4,760\.34/);
-  assert.equal(coinWallet.previousElementSibling?.textContent, "Back");
-  assert.equal(coinMain.querySelectorAll(".pageWallet").length, 1);
-  assert.ok(!bar.includes('USD') && !bar.includes('today'));
+test("the shell draws one header per width, the ones it is given", () => {
+  const { document } = new JSDOM(shell({ desktopHeader: <header data-desk="" />, phoneChrome: <header data-phone="" /> }, "/settings")).window;
+  assert.equal(document.querySelectorAll("header").length, 2);
+  assert.ok(document.querySelector("[data-shell-desk-header] > [data-desk]"));
+  assert.ok(document.querySelector(".phoneChrome > [data-phone]"));
 });
 
 test("the site's shell has no Blast Mode control", () => {
@@ -119,39 +92,22 @@ test("the site's shell has no Blast Mode control", () => {
   assert.equal(document.querySelector('[aria-keyshortcuts="B F"]'), null);
 });
 
-test("balance loading, unavailable and zero states retain the amount control without a label", () => {
-  for (const portfolio of [{ status: "loading" }, { status: "unavailable" }, { status: "ready", summary: { total_usd: 0, today: null } }] as const) {
-    const html = shell({ portfolio });
-    const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-    assert.match(bar, /class="button accountBalance"/);
-    assert.doesNotMatch(bar, /Total balance/);
-    if (portfolio.status === "loading") {
-      assert.match(bar, /Portfolio value, Loading…/);
-      assert.match(bar, /data-nav-bal=""><span aria-hidden="true" class="balancePlaceholder"><\/span>/);
-    } else {
-      const expected = portfolio.status === "unavailable" ? "Unavailable" : "$0.00";
-      assert.ok(bar.includes(`class="balanceExact">${expected}</span>`));
-    }
-  }
-});
-
-test("one notification bell in the account bar exposes unread state and retains page navigation", () => {
-  const html = shell({ unreadCount: 3 });
-  const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  assert.match(bar, /<button(?=[^>]*aria-label="Notifications, 3 unread")(?=[^>]*title="Notifications")(?=[^>]*class="k-ib sm nb")[^>]*>.*?<em aria-hidden="true" class="badgeDot">3<\/em>/s);
-  assert.equal([...html.matchAll(/title="Notifications"/g)].length, 1);
-  assert.ok(!html.includes("data-unread"));
-  const none = shell({ unreadCount: 0 });
-  assert.match(none, /aria-label="Notifications"[^>]*class="k-ib sm nb"/);
-  assert.ok(!none.includes("badgeDot"));
-  assert.match(shell({ unreadCount: 100 }), /class="badgeDot">99\+<\/em>/);
-  const page = shell({ notificationsHref: "/notifications" }, "/notifications");
-  // The page link is the same control as the button form.
-  assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Notifications")(?=[^>]*class="k-ib sm nb")(?=[^>]*href="\/notifications")[^>]*>/);
-  assert.ok(!page.includes('class="icon-btn nb"'), "the bell no longer uses the legacy square");
-  const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
-  assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
-  assert.equal(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'), null);
+test("the desktop header's one bell opens the notifications page and says what is unread", () => {
+  const header = <DesktopHeader account={null} accountState="loading" buy={null} money={null} />;
+  const bell = (props: Partial<Parameters<typeof AppShell>[0]>, pathname?: string) => {
+    const bells = new JSDOM(shell({ desktopHeader: header, ...props }, pathname)).window.document.querySelectorAll('[title="Signals"]');
+    assert.equal(bells.length, 1);
+    return bells[0]!;
+  };
+  const unread = bell({ unreadCount: 3 });
+  assert.equal(unread.getAttribute("href"), "/notifications");
+  assert.equal(unread.getAttribute("aria-label"), "Signals, 3 unread");
+  assert.equal(unread.querySelector('em[aria-hidden="true"]')?.textContent, "3");
+  assert.equal(bell({ unreadCount: 100 }).querySelector("em")?.textContent, "99+");
+  const none = bell({ unreadCount: 0 });
+  assert.equal(none.getAttribute("aria-label"), "Signals");
+  assert.equal(none.querySelector("em"), null);
+  assert.equal(bell({}, "/notifications").getAttribute("aria-current"), "page");
 });
 
 test("desktop guests see Sign in without a preset, even while signing in or receiving stale Home controls", () => {
@@ -170,116 +126,9 @@ test("Home's phone header shows the wallet or Sign in, and leaves notifications 
     const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" wallet={wallet} />)).window.document.querySelector("header");
     assert.ok(header);
     // The bell moved into the tab bar's profile menu (Jose, 2026-12-11).
-    assert.equal(header.querySelector('[aria-label^="Notifications"]'), null);
+    assert.equal(header.querySelector('[aria-label^="Signals"]'), null);
     assert.equal(Boolean(header.querySelector("[data-header-sign-in]")), accountState === "guest" || accountState === "guest-pending");
   }
-});
-
-test("signed in: the account menu has one trigger, the top bar's avatar, where a visitor sees Sign in", () => {
-  const html = shell();
-  const document = new JSDOM(html).window.document;
-  assert.equal(document.querySelectorAll('button[aria-label="Account menu"]').length, 1);
-  assert.ok(document.querySelector('header button.topbarAvatar[aria-label="Account menu"]'));
-  assert.equal(document.querySelector('nav[aria-label="Primary"] [aria-label="Account menu"]'), null);
-  assert.match(html, /class="button accountBalance"/);
-  assert.ok(!html.includes(">Sign in<"));
-  const visitor = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
-  assert.equal(visitor.querySelector('[aria-label="Account menu"]'), null);
-  assert.ok(visitor.querySelector("header a.topbarSignin"));
-});
-
-test("the account avatar marks the viewer's profile and Settings", () => {
-  for (const path of ["/@kaimoreno", "/crew/kaimoreno", "/settings"]) {
-    const document = new JSDOM(shell({}, path)).window.document;
-    assert.equal(document.querySelector("button.topbarAvatar")?.getAttribute("data-current"), "true", path);
-  }
-  for (const path of ["/", "/@nova"]) {
-    const document = new JSDOM(shell({}, path)).window.document;
-    assert.equal(document.querySelector('button.topbarAvatar[data-current="true"]'), null, path);
-  }
-});
-
-
-
-test("visitors get one Sign in and no private balance; session loading never flashes Sign in", () => {
-  const html = shell({ signedIn: false, viewer: null });
-  assert.match(html, /class="k-btn ink sm topbarSignin" href="\/sign-in\?next=%2F">Sign in<\/a>/);
-  assert.equal([...html.matchAll(/>Sign in</g)].length, 1);
-  assert.doesNotMatch(html, /Sign in to see your wallet|class="accountMessage"/);
-  assert.ok(!html.includes('data-nav-bal'));
-  for (const props of [{ signedIn: true, viewer: null }, { signedIn: false, viewer: null, viewerLoading: true }]) {
-    const loading = shell(props);
-    assert.ok(!loading.includes('>Sign in<') && !loading.includes('data-nav-bal'));
-  }
-});
-
-test("unresolved authentication shows only a quiet, inaccessible account placeholder", () => {
-  for (const signedIn of [false, true]) {
-    for (const viewer of [null, KAI]) {
-      const html = shell({ signedIn, viewer, viewerLoading: true });
-      const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-      assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
-      assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
-      assert.equal([...bar.matchAll(/<button/g)].length, signedIn ? 3 : 2, "Search and service status remain available while Notifications needs a signed-in session");
-      assert.doesNotMatch(bar, />Launch</, "Launch stays in the dock while the account loads");
-    }
-  }
-});
-
-
-
-test("UI-01: Home's right column has its header and the collapse/expand pair; other pages hold only their cards", () => {
-  const home = shell({ aside: <div className="card">x</div> });
-  assert.match(home, /<aside aria-label="Trending coins"[^>]*id="aside"/);
-  assert.match(home, /<h2>Trending coins<\/h2><span class="asideActs"><button aria-controls="aside" aria-expanded="true" aria-label="Collapse trending coins"[^>]*title="Collapse"/);
-  assert.match(home, /aria-label="Expand trending coins"[^>]*title="Expand"/);
-  // R3-77 (OA-41 `.ah-acts`): the column's own controls come before the collapse button.
-  const withActions = shell({ aside: <div className="card">x</div>, asideActions: <button data-cards="" type="button" /> });
-  assert.match(withActions, /<h2>Trending coins<\/h2><span class="asideActs"><button data-cards="" type="button"><\/button><button aria-controls="aside"[^>]*aria-label="Collapse trending coins"/);
-  assert.ok(!shell({ aside: <div className="card">x</div>, asideActions: <button data-cards="" type="button" /> }, "/settings").includes("data-cards"), "only Home's column has a header");
-  assert.match(home, /data-home="true"/);
-  const settings = shell({ aside: <div className="card">wallet</div> }, "/settings");
-  assert.ok(!settings.includes("Collapse trending coins"));
-});
-
-test("the phone bar is Home, Swap, a raised Launch, Search and Profile", () => {
-  const tabsOf = (html: string) => html.slice(html.indexOf('<nav aria-label="Tabs"'), html.indexOf('</nav>', html.indexOf('<nav aria-label="Tabs"')));
-  const navOf = (html: string) => new JSDOM(tabsOf(html)).window.document.querySelector('nav[aria-label="Tabs"]')!;
-  const nav = navOf(shell({}, "/settings"));
-  const controls = [...nav.querySelectorAll("a, button")];
-  assert.deepEqual(controls.map((control) => control.getAttribute("aria-label") ?? control.textContent), ["Home", "Swap", "Launch", "Search", "Your profile"]);
-  assert.ok(controls.every((control) => control.querySelector("svg") && !control.textContent), "icons only, named by their labels");
-  const launch = nav.querySelector("a.tabLaunch")!;
-  assert.equal(launch.getAttribute("href"), "/launch");
-  assert.ok(launch.querySelector('span[aria-hidden="true"] svg'));
-  assert.equal(nav.querySelector('button[aria-label="Search"]')?.getAttribute("aria-haspopup"), "dialog");
-  assert.equal(nav.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/@kaimoreno");
-  assert.equal(nav.querySelector('a[aria-label="Your profile"]')?.getAttribute("aria-current"), "page", "Settings belongs to Profile");
-  assert.ok(nav.querySelector('a[aria-label="Your profile"] .tabAvatar .av'), "a signed-in profile tab shows the avatar");
-  assert.doesNotMatch(tabsOf(shell()), /More|Bonding|Presales|href="\/presale"/);
-  assert.equal(navOf(shell({}, "/launch")).querySelector("a.tabLaunch")?.getAttribute("aria-current"), "page");
-  assert.equal(navOf(shell({}, "/coin/0x1")).querySelector('a[href="/"]')?.getAttribute("aria-current"), "page", "coin pages belong to Home");
-  // On Home, a signed-in Profile tab opens a menu: Profile, and the quick buy amount.
-  const homeProfile = navOf(shell()).querySelector('button[aria-label="Profile menu"]')!;
-  assert.equal(homeProfile.getAttribute("aria-haspopup"), "menu");
-  assert.ok(homeProfile.querySelector(".tabAvatar .av"));
-  assert.equal(navOf(shell()).querySelector('a[aria-label="Your profile"]'), null);
-  const setup = navOf(shell({ viewer: { ...KAI, callsign: null } }, "/launch"));
-  assert.equal(setup.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/settings");
-  const visitor = navOf(shell({ signedIn: false, viewer: null }));
-  assert.equal(visitor.querySelector('a[aria-label="Your profile"]')?.getAttribute("href"), "/sign-in?next=%2F");
-  assert.ok(visitor.querySelector('a[aria-label="Your profile"] .tabAvatar svg'));
-  assert.doesNotMatch(shell().slice(shell().indexOf("<header"), shell().indexOf("</header>")), /aria-label="More"/);
-});
-
-test("an account failure or missing signed-in account offers retry without an onboarding step", () => {
-  const error = shell({ viewer: null, viewerError: true, onRetryAccount: () => undefined });
-  assert.match(error, /Your account could not load/);
-  assert.match(error, />Try again<\/button>/);
-  assert.doesNotMatch(error, /Loading profile|>Sign in</);
-  const missing = shell({ viewer: null });
-  assert.match(missing, />Try again<\/button>/);
-  assert.doesNotMatch(missing, /Loading profile|>Sign in<|Set up/);
 });
 
 test("UI-01 (OA-8): the shell's viewer from `me`: verified means X is linked", () => {
@@ -288,14 +137,8 @@ test("UI-01 (OA-8): the shell's viewer from `me`: verified means X is linked", (
   assert.equal(shellViewerOf({ ...me, verified: false }).verified, false);
 });
 
-
-test("the collapsed expand button precedes the coin stack in DOM order", () => {
-  const html = shell({ aside: <div className="card">x</div>, asideMini: <div role="group" aria-label="Your coins">coins</div> });
-  assert.ok(html.indexOf('aria-label="Expand trending coins"') < html.indexOf('aria-label="Your coins"'));
-});
-
 test("only pages with a populated right rail reserve a desktop column", () => {
-  for (const path of ["/create", "/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
+  for (const path of ["/", "/create", "/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
     const catalog = shell({ aside: <p>Presale rail</p> }, path);
     assert.match(catalog, /data-no-aside="true"/);
     assert.doesNotMatch(catalog, /Presale rail/);
@@ -303,13 +146,6 @@ test("only pages with a populated right rail reserve a desktop column", () => {
   for (const path of ["/presale/project", "/invites"]) {
     assert.match(shell({ aside: <p>Page rail</p> }, path), /Page rail/);
   }
-});
-
-test("the avatar is a 36px chip (44px on touch and phones)", async () => {
-  const { readFileSync } = await import("#web/test/css-design-px.ts");
-  const css = readFileSync(new URL("./AppShell.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(css, /\.topbarAvatar \{[^}]*width: 36px;[^}]*height: 36px;/);
-  assert.match(css, /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*\.topbarAvatar \{ width: 44px; height: 44px; \}/);
 });
 
 test("the public leaderboard has its own rail selection and the full page column", () => {

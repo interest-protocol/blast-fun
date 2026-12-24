@@ -1,7 +1,7 @@
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { exactDecimal, exactText, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { socialRequestAuth, type AccessTokenSource } from "#web/components/social/social-fetch.ts";

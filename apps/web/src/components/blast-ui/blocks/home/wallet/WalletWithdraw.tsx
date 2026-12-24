@@ -10,7 +10,7 @@ import { useRef } from "react";
 
 import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -18,7 +18,7 @@ import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
+import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
@@ -273,10 +273,12 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
-      <div className="ws-go">
-        <MainAction {...view.action} id={ACTION_ID} />
-        {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+      <div className={styles.send} data-ws-dock="">
+        <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
+        <div className="ws-go">
+          <MainAction {...view.action} id={ACTION_ID} />
+          {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+        </div>
       </div>
     </>
   );
@@ -286,7 +288,7 @@ function WithdrawDone({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
   return (
     <>
       <div className="ws-dn">
-        <SentCheck />
+        <CheckIcon className="k-ok lg" strokeWidth={2} />
         <p className="ws-stt">Sent</p>
         <p className="ws-sts num">{view.sub}</p>
       </div>

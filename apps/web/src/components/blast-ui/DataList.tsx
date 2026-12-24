@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { agoText, localTime } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -9,13 +10,17 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CoinVerifiedMark } from "./CoinVerifiedMark.tsx";
 import styles from "./DataList.module.css";
 import fade from "./FadeCard.module.css";
+import { EmptyState } from "./EmptyState.tsx";
 import { SearchIcon } from "./Icons.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { CopyControl } from "./kit/CopyControl.tsx";
 import { FieldBox, FieldBoxInput } from "./kit/Field.tsx";
+import { KitButton } from "./kit/KitButton.tsx";
+import { RetryButton } from "./kit/RetryButton.tsx";
 import { Seg, type SegProps } from "./kit/Seg.tsx";
 import toolbar from "./kit/Toolbar.module.css";
 import { IntentLink } from "./NavigationLink.tsx";
+import { RowKeys } from "./row-keys.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 
 type Tone = "up" | "down" | "claim" | null;
@@ -43,7 +48,7 @@ function Rows<T>({ items, itemKey, row, virtual }: Pick<DataListProps<T>, "items
       computeItemKey={(_, item) => itemKey(item)} itemContent={(_, item) => row(item)} />;
   }
   const shown = virtual && !hydrated ? items.slice(0, FIRST_ROWS) : items;
-  return <ul className={styles.rows}>{shown.map(item => <li key={itemKey(item)}>{row(item)}</li>)}</ul>;
+  return <ul className={styles.rows}>{shown.map((item, index) => <li data-item-index={index} key={itemKey(item)}>{row(item)}</li>)}</ul>;
 }
 
 export type DataListProps<T> = Readonly<{
@@ -53,22 +58,28 @@ export type DataListProps<T> = Readonly<{
   itemKey: (item: T) => string;
   /** One {@link DataRow}. */
   row: (item: T) => ReactNode;
-  /** The two column names, over the names and over the figures. */
-  columns: readonly [string, string];
+  /** The two column names, over the names and over the figures. An empty second name: these rows have no figure. None for rows that each say what they are. */
+  columns?: readonly [string, string];
   /** Search, always first in the toolbar: `placeholder` names what it searches, for assistive tech. Without `onChange` it holds its place while the list loads. */
   search?: Readonly<{ placeholder: string; value?: string; onChange?: (text: string) => void }>;
   /** The list's one switch (Open or Closed), at the end of the toolbar: a `Seg` with at most three choices. */
   filter?: ReactNode;
-  /** Every row keeps a place for one action at its end, so the figures line up with and without it. */
-  action?: boolean;
+  /** Every row keeps a place for one action at its end, so the figures line up with and without it: an icon, a button of one short `word` (Buy, Claim), or a `wide` one (Following). */
+  action?: boolean | "word" | "wide";
   /** The first read is still out: rows in their final shape. */
   pending?: boolean;
+  /** The few rows of a section that shows only its first ones: as tall as those rows, this many while they load. */
+  short?: number;
+  /** Its rows came after the page opened: a `short` list stays as tall as it was while they loaded, so nothing under it moves. */
+  kept?: boolean;
   /** The message in the frame when there is no row: an `EmptyState`. */
   empty?: ReactNode;
   /** Under the last row: the next page or what is folded away. */
   end?: ReactNode;
   /** For a list with no fixed length: only the rows near the screen are drawn. */
   virtual?: boolean;
+  /** A few rows inside a panel that already names them: no card, no column names, as tall as its rows. */
+  inset?: boolean;
 }>;
 
 function Search({ placeholder, value = "", onChange }: NonNullable<DataListProps<never>["search"]>) {
@@ -79,9 +90,41 @@ function Search({ placeholder, value = "", onChange }: NonNullable<DataListProps
   </FieldBox>;
 }
 
+/** Search first, then the one switch. No bar when a list has neither. */
+function Bar({ search, filter }: Pick<DataListProps<never>, "search" | "filter">) {
+  if (!search && !filter) return null;
+  return <div className={styles.bar}>
+    {search ? <Search {...search} /> : null}
+    {filter}
+  </div>;
+}
+
 /** What a row made: "+$1.12M · +1,245%". Beside a long name on a narrow phone the percent speaks alone; the row's sheet has both. */
 export function RowGain({ usd, pct }: Readonly<{ usd: ReactNode; pct?: ReactNode }>) {
   return pct ? <><span className={styles.wide}>{usd}{" · "}</span>{pct}</> : usd;
+}
+
+/** When a row happened: "now", "2m ago", or without `now` its time of day, "19:14", for rows whose day is said over them. The whole time shows on hover. */
+export function RowTime({ at, now }: Readonly<{ at: number; now?: number }>) {
+  if (!Number.isFinite(at)) return null;
+  const iso = new Date(at).toISOString();
+  return <time dateTime={iso} title={iso.slice(0, 19).replace("T", " ") + " UTC"}>{now === undefined ? localTime(at) : agoText(at, now)}</time>;
+}
+
+/** The day the rows under it happened, in a list with no end. */
+export function ListDay({ children }: Readonly<{ children: ReactNode }>) {
+  return <p className={styles.day}>{children}</p>;
+}
+
+/** A search or a switch that leaves no row. */
+export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: () => void }>) {
+  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what}
+    action={onClear ? <KitButton size="sm" onClick={onClear}>Clear search</KitButton> : undefined} />;
+}
+
+/** Under rows that are there, when some could not be read: `text` says which. */
+export function MissingRows({ text = "Some rows could not load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
+  return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
 }
 
 /** The one switch beside a list's search. */
@@ -89,19 +132,20 @@ export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "
   return <Seg className={toolbar.control} fit tight touch {...props} />;
 }
 
-function PendingRows({ label }: Readonly<{ label: string }>) {
+function PendingRows({ label, count, figures, button }: Readonly<{ label: string; count: number; figures: boolean; button: boolean }>) {
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
     <div aria-hidden="true" className="k-sk-visual">
-      {Array.from({ length: 5 }, (_, index) => <div className={styles.row} key={index}>
-        <SkeletonBox className={styles.pendingMark} />
+      {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
+        <SkeletonBox />
         <span className={styles.main}>
           <span className={styles.name}><SkeletonText>Ticker</SkeletonText></span>
           <span className={styles.sub}><SkeletonText>Second line</SkeletonText></span>
         </span>
-        <span className={styles.figure}>
+        {figures ? <span className={styles.figure}>
           <span className={styles.value}><SkeletonText>$0,000.00</SkeletonText></span>
           <span className={styles.note}><SkeletonText>+00.0%</SkeletonText></span>
-        </span>
+        </span> : null}
+        {button ? <span className={styles.action}><SkeletonBox className={styles.button} /></span> : null}
       </div>)}
     </div>
   </SkeletonRegion>;
@@ -115,18 +159,17 @@ function PendingRows({ label }: Readonly<{ label: string }>) {
  *
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
-export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual }: DataListProps<T>) {
+export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false }: DataListProps<T>) {
+  const keys = useRef<() => readonly string[]>(() => []);
+  useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   return <section aria-label={label} className={styles.list}>
-    {search || filter ? <div className={styles.bar}>
-      {search ? <Search {...search} /> : null}
-      {filter}
-    </div> : null}
-    <div className={clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
-      <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>
-      {pending ? <PendingRows label={label} />
+    <Bar filter={filter} search={search} />
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
+      {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
+      {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
-      {end ? <div className={styles.end}>{end}</div> : null}
+      {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>
   </section>;
 }
@@ -135,14 +178,17 @@ export type DataRowProps = Readonly<{
   /** A 40px coin mark or avatar. */
   mark?: ReactNode;
   name: string;
-  /** Blast checked who is behind the coin. */
-  verified?: boolean;
+  /** Blast checked who is behind the coin, or the `account` has a linked X. */
+  verified?: boolean | "account";
+  /** Not seen before this visit: a dot beside the name. */
+  isNew?: boolean;
   /** Beside the name: copies the coin's or wallet's whole address and shows it on hover. */
   copy?: Readonly<{ value: string; label: string }>;
   /** What happened, in its colour, before the second line: Bought, Sold, Claimed. */
   tag?: Readonly<{ text: string; tone: Tone }>;
   sub?: ReactNode;
-  value: ReactNode;
+  /** The row's figure. Left out in a list without a second column. */
+  value?: ReactNode;
   tone?: Tone;
   note?: ReactNode;
   noteTone?: Tone;
@@ -155,24 +201,34 @@ export type DataRowProps = Readonly<{
   selected?: boolean;
   /** The whole name on hover, when the row shows a short one. */
   title?: string;
+  /** What the row's link is called for assistive tech, when two rows may share a name: "Alex @alex". Starts with the name. */
+  label?: string;
   action?: ReactNode;
 }>;
 
-function RowName({ name, title, href, onOpen, onSelect, selected = false }: Pick<DataRowProps, "name" | "title" | "href" | "onOpen" | "onSelect" | "selected">) {
+function RowName({ name, title, label, href, onOpen, onSelect, selected = false }: Pick<DataRowProps, "name" | "title" | "label" | "href" | "onOpen" | "onSelect" | "selected">) {
   if (onSelect) return <BoardAction aria-pressed={selected} className={styles.open} onClick={onSelect} surface="plain" title={title}>{name}</BoardAction>;
   if (onOpen) return <BoardAction aria-haspopup="dialog" className={styles.open} onClick={onOpen} surface="plain" title={title}>{name}</BoardAction>;
-  if (href) return <IntentLink className={styles.open} href={href} title={title}>{name}</IntentLink>;
+  if (href) return <IntentLink aria-label={label} className={styles.open} href={href} title={title}>{name}</IntentLink>;
   return <span className={styles.text} title={title}>{name}</span>;
 }
 
+function RowFigure({ value, tone, note, noteTone }: Pick<DataRowProps, "value" | "tone" | "note" | "noteTone">) {
+  return <span className={styles.figure}>
+    <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
+    {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
+  </span>;
+}
+
 /** One row of a {@link DataList}. The name presses and its hit area covers the row; copy and the action keep their own. */
-export function DataRow({ mark, name, verified = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, action }: DataRowProps) {
+export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
     {mark}
     <span className={styles.main}>
       <span className={styles.name}>
-        <RowName name={name} title={title} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
-        {verified ? <CoinVerifiedMark /> : null}
+        <RowName name={name} title={title} label={label} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
+        {verified ? <CoinVerifiedMark account={verified === "account"} /> : null}
+        {isNew ? <span className={styles.new}><span className="sr-only">New</span></span> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>
       {tag || sub ? <span className={styles.sub}>
@@ -181,10 +237,7 @@ export function DataRow({ mark, name, verified = false, copy, tag, sub, value, t
         {sub}
       </span> : null}
     </span>
-    <span className={styles.figure}>
-      <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
-      {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
-    </span>
+    {value === undefined ? null : <RowFigure value={value} tone={tone} note={note} noteTone={noteTone} />}
     {action ? <span className={styles.action}>{action}</span> : null}
   </div>;
 }

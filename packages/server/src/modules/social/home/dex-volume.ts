@@ -2,14 +2,14 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import type { HomeBounds } from "./sql.ts";
 
-const TRACKED_POOL_TYPES = new Set<string>(INDEXED_POOL_COINS.map((coin) => coin.coinType));
+const trackedPoolTypes = fromCatalog(({ tracked }) => new Set<string>(tracked.map((coin) => coin.coinType)));
 
-const PER_COIN_COVERAGE_TYPES = new Set<string>(INDEXED_POOL_COINS
-  .filter((coin) => "trackingStartedAtMs" in coin).map((coin) => coin.coinType));
+const perCoinCoverageTypes = fromCatalog(({ tracked }) => new Set<string>(tracked
+  .filter((coin) => coin.trackingStartedAtMs !== undefined).map((coin) => coin.coinType)));
 
 /** Coins whose projection has reached this market checkpoint, with its coverage at the window start. */
 function eligibleCoinsSql(includeTracked: boolean, includePerCoin: boolean, includePartialNative: boolean): string {
@@ -105,12 +105,12 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, boun
   if (toMs === undefined || toMs <= minFromMs || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
     return null;
   }
-  const native = coins.filter((coin) => !coin.tracked_pool_only && !PER_COIN_COVERAGE_TYPES.has(coin.coin_type)).map((coin) => coin.coin_type);
+  const native = coins.filter((coin) => !coin.tracked_pool_only && !perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type);
   const tracked = bounds.hasTrackedDexVolume
-    ? coins.filter((coin) => TRACKED_POOL_TYPES.has(coin.coin_type) && !PER_COIN_COVERAGE_TYPES.has(coin.coin_type)).map((coin) => coin.coin_type)
+    ? coins.filter((coin) => trackedPoolTypes().has(coin.coin_type) && !perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type)
     : [];
   const perCoin = bounds.hasCoinDexVolume
-    ? coins.filter((coin) => PER_COIN_COVERAGE_TYPES.has(coin.coin_type)).map((coin) => coin.coin_type)
+    ? coins.filter((coin) => perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type)
     : [];
   if (native.length === 0 && tracked.length === 0 && perCoin.length === 0) return null;
   const values = [native, Math.max(volumeWindowStartMs(toMs, window), minFromMs), toMs, bounds.marketCheckpoint];

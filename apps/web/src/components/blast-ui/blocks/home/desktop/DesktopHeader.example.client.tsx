@@ -9,12 +9,12 @@ export type DesktopWalletExampleState = "paired" | "checking" | "collapsed" | "e
 export function DesktopWalletExample({ wallets }: Readonly<{ wallets: DesktopWalletExampleState }>) {
   const state = wallets === "paired" || wallets === "checking" ? wallets : "many";
   const wallet = state === "checking"
-    ? { label: "0xce40…8888", description: "Slush", title: "0xce40…8888" }
-    : { label: "0x7a3f…e147", description: "X", title: "0x7a3f…e147" };
+    ? { label: "0x51a5…51a5", description: "Slush", title: "0x51a5…51a5" }
+    : { label: "0x7a3f…7a3f", description: "X", title: "0x7a3f…7a3f" };
   return (
     <DesktopAccountMenu wallet={wallet}>
       {() => (
-        <WalletDisclosure count={state === "many" ? 4 : 2} defaultOpen={wallets === "expanded"} label="@kai_on_x" mark={<XLogo />}>
+        <WalletDisclosure count={state === "many" ? 4 : 2} defaultOpen={wallets === "expanded"} label={wallet.label} mark={<XLogo />}>
           {state === "checking" && <><PendingWalletRow /><WalletMenuFrame state="wallet-only" /></>}
           {state === "paired" && <WalletMenuFrame state="paired" />}
           {state === "many" && <WalletMenuFrame state="many" />}

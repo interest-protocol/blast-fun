@@ -9,8 +9,7 @@ import { KitSheetTrigger, type KitSheetHandle } from "../../../kit/KitSheet.tsx"
 import { UnderlineTabs, type TabMotion } from "../../../kit/UnderlineTabs.tsx";
 
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
-import { GridIcon, ListIcon } from "../../../kit/icons.tsx";
+import { GridIcon, ListIcon, SlidersIcon, SortIcon } from "../../../Icons.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import styles from "./PhoneTabs.module.css";
 
@@ -75,7 +74,7 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
       <div className={styles.secondary}>
         {personal}
         {filter?.handle ? (
-          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><FiltersIcon /></IconButton>} />
+          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><SlidersIcon /></IconButton>} />
         ) : filter ? (
           <IconButton
             aria-expanded={filter.open}
@@ -86,10 +85,10 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
             onClick={onFilter}
             size="md" hit
           >
-            {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
+            {filter.kind === "tabs" ? <SortIcon /> : <SlidersIcon />}
           </IconButton>
         ) : null}
-        <DisplayMenu phone />
+        <DisplayMenu />
       </div>
     </div>
   );

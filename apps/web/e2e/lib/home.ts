@@ -251,8 +251,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#6278cf"/></svg>',
     }).catch(ignoreClosed) : route.fallback());
-  // A signed-in screen reads the wallet's open DCA orders straight from Aftermath: none here.
-  await context.route("https://aftermath.finance/api/dca/active", (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
+  // A signed-in screen reads the wallet's DCA orders and past limit orders straight from Aftermath: none here.
+  await context.route(/^https:\/\/aftermath\.finance\/api\/(dca\/active|dca\/past|limit-orders\/past)$/, (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {
@@ -487,10 +487,10 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
 
 /** Check the signed bytes against the explorer selected by the stub profile. */
 export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = SOCIAL_EXPLORERS[0]) {
-  const toast = page.locator(".k-toast").filter({ hasText: text }).filter({ visible: true }).last();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).filter({ visible: true }).last();
   await toast.waitFor({ timeout: 15_000 });
   await toast.locator("[data-coin-mark]").waitFor();
-  const link = toast.getByRole("link", { name: "View transaction in explorer" });
+  const link = toast.getByRole("link", { name: "View transaction" });
   const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
   const expected = explorerTransactionUrl(explorer, digest);
   assert.equal(await link.getAttribute("href"), expected);

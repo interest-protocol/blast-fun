@@ -2,17 +2,17 @@
 
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { TradeOwnerContext } from "./card-session.ts";
+import { SaleStoryContext, TradeOwnerContext } from "./card-session.ts";
 import {
   mira,
   sample,
   sale,
-  loss,
   winner,
   board,
   accountSale,
   accountSample,
 } from "./example-board.ts";
+import { saleExamples } from "./example-story.ts";
 import type { BoardQuery } from "./feed.ts";
 import { Leaderboard } from "./Leaderboard.tsx";
 import { TradeCard } from "./TradeCard.tsx";
@@ -78,24 +78,20 @@ export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
   return <Leaderboard load={loaders[state]} loadAccount={accountTrades} />;
 }
 
-export function ExampleCard({
-  state,
-}: {
-  state: "owner" | "win" | "loss" | "account" | "account-owner";
-}) {
-  const account =
-    state === "owner"
-      ? { account_id: "example", wallets: [{ address: winner.wallet }] }
-      : state === "account-owner"
-        ? { account_id: "example", callsign: "mira", wallets: [] }
-        : null;
+const viewers = {
+  owner: { account_id: "example", wallets: [{ address: winner.wallet }] },
+  "account-owner": { account_id: "example", callsign: "mira", wallets: [] },
+};
+const stories = Object.values(saleExamples);
+
+export function ExampleCard({ state }: { state: keyof typeof viewers | keyof typeof saleExamples | "account" | "unknown" }) {
+  const example = state in saleExamples ? saleExamples[state as keyof typeof saleExamples] : null;
+  const wallet = state === "owner";
   return (
-    <TradeOwnerContext.Provider value={account}>
-      {state === "account" || state === "account-owner" ? (
-        <TradeCard p={mira} t={accountSale} />
-      ) : (
-        <TradeCard p={winner} t={state === "loss" ? loss : sale} />
-      )}
+    <TradeOwnerContext.Provider value={state in viewers ? viewers[state as keyof typeof viewers] : null}>
+      <SaleStoryContext.Provider value={async (t) => stories.find(({ story }) => story.sale === t.position)?.story ?? null}>
+        <TradeCard p={wallet ? winner : mira} t={example?.t ?? (wallet ? sale : accountSale)} />
+      </SaleStoryContext.Provider>
     </TradeOwnerContext.Provider>
   );
 }

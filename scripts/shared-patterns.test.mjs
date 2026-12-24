@@ -42,6 +42,39 @@ test('the primitives themselves own the markup', () => {
   assert.equal(lint('const x = <div className="k-seg" />', file).length, 0);
 });
 
+test('an icon is drawn once, in Icons.tsx', () => {
+  const drawing = 'const x = <svg viewBox="0 0 24 24"><path d="M4 7h16" /></svg>';
+  const spread = 'const line = { fill: "none", viewBox: "0 0 24 24" }; const x = <svg {...line} />';
+  const kit = 'apps/web/src/components/blast-ui/kit/NewControl.tsx';
+  for (const code of [drawing, spread, 'const x = <svg viewBox={"0 0 24 24"} />', 'const x = <svg viewBox={`0 0 24 24`} />', 'const x = <svg viewBox="0,0  24,24" />']) {
+    assert.equal(lint(code)[0]?.messageId, 'icon');
+    assert.equal(lint(code, kit)[0]?.messageId, 'icon', 'the kit imports its icons too');
+    assert.equal(lint(code, 'apps/web/src/components/blast-ui/Icons.tsx').length, 0);
+  }
+  assert.equal(lint('const x = <svg viewBox="0 0 100 30" />', kit).length, 0, 'a chart is not an icon');
+  assert.equal(lint('const x = { viewBox: (box) => box === "0 0 24 24" }', kit).length, 0, 'only a drawing\'s own box counts');
+  assert.equal(lint('const x = <CloseIcon size={18} />', kit).length, 0);
+  // The ledger covers what a file has today, not one more.
+  const spinner = 'apps/web/src/components/blast-ui/kit/Spinner.tsx';
+  assert.equal(lint(drawing, spinner).length, 0);
+  assert.equal(lint(`${drawing}; const y = <svg viewBox="0 0 24 24" />`, spinner).length, 1);
+});
+
+test('a transaction form takes its facts, reasons and errors as props, never as free text', () => {
+  const form = 'const x = <TransactionForm facts={facts} />; ';
+  for (const file of ['apps/web/src/components/social/NewForm.tsx', 'apps/web/src/components/blast-ui/blocks/coin/NewForm.tsx']) {
+    assert.equal(lint(form, file).length, 0);
+    assert.equal(lint(`${form}const y = <p>Prices can move.</p>`, file)[0]?.messageId, 'formText');
+    assert.equal(lint('const y = <p>An article.</p>', file).length, 0);
+  }
+  const text = '<p>Prices can move.</p>';
+  for (const other of [`import { TransactionForm as Form } from 'x'; const x = <Form />; const y = ${text}`, `const x = <Kit.TransactionForm />; const y = ${text}`]) {
+    assert.equal(lint(other, 'apps/web/src/components/blast-ui/kit/NewForm.tsx')[0]?.messageId, 'formText');
+  }
+  const search = `import { TransactionForm as Form } from 'x'; const x = <Search.Form />; const y = ${text}`;
+  assert.equal(lint(search, 'apps/web/src/components/social/NewForm.tsx').length, 0, 'another part of that name is not the form');
+});
+
 const SOURCE = new URL('../apps/web/src/', import.meta.url);
 // Separate shells keep their own themes.
 const SKIP = /^(components\/(launchpad|mission-control)|app\/\((mission-control|launchpad)\))\//;

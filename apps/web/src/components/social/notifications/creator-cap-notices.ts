@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { profileCallsignOf, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { useClaimsController } from "../claim/use-claims";
@@ -86,7 +87,7 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
 export function CreatorCapAlerts({ accountId, callsign }: Readonly<{ accountId: string; callsign: string }>) {
   const { coins, scope, setup } = useCreatorCapNotices(accountId, false);
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const client = useAppQueryClient();
   // Revisit stale reads on navigation, without a timer or a broadcast to every trader.
   useEffect(() => {

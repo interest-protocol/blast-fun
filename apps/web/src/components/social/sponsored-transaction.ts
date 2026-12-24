@@ -13,7 +13,8 @@ import {
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
-import { isWalletRejection, readSponsoredBytes, WalletChangedBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
 /**
  * The browser half of a chain write Blast sponsors: ask the sponsor, verify
@@ -41,19 +42,25 @@ export type { SponsoredTransaction };
 
 export type ApiRefusal = Exclude<ApiResult<unknown>, { status: "ok" }>;
 
-/** The Blast wallet's signer. Both arms sign only; the flow executes. */
+/** Whether a press may still open a wallet: an `AbortSignal`, or one that also asks the page. */
+export type PressSignal = Pick<AbortSignal, "aborted" | "throwIfAborted">;
+
+/**
+ * The Blast wallet's signer. Both arms sign only; the flow executes. A signer that loads or reconnects its wallet
+ * first asks `press` again right before the wallet opens.
+ */
 export type TransactionSigner =
   | Readonly<{
     fee: "sponsored";
     address: string;
     /** Signs exactly these bytes with the embedded key; the serialized signature. */
-    signTransaction(bytes: Uint8Array): Promise<string>;
+    signTransaction(bytes: Uint8Array, press?: PressSignal): Promise<string>;
   }>
   | Readonly<{
     fee: "wallet";
     address: string;
     /** Signs exactly these bytes in the wallet, and executes nothing. */
-    signTransaction(bytes: Uint8Array): Promise<Readonly<{ bytes: string; signature: string }>>;
+    signTransaction(bytes: Uint8Array, press?: PressSignal): Promise<Readonly<{ bytes: string; signature: string }>>;
   }>;
 
 /** The signer every sponsored flow takes: it answers only the signature over the exact bytes. */
@@ -135,7 +142,7 @@ export async function signSponsored({ api, sponsorship, kind, signer, signal }: 
  * Has the signer sign exactly `bytes`. A wallet answers the bytes it signed;
  * when it rebuilt them, nothing may go out.
  */
-export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, signal?: AbortSignal): Promise<ExactSignature | Unsigned> {
+export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, signal?: PressSignal): Promise<ExactSignature | Unsigned> {
   if (signal?.aborted) {
     return unsigned("rejected");
   }
@@ -143,13 +150,13 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
   let signed: Readonly<{ bytes: string; signature: string }>;
   try {
     if (signer.fee === "sponsored") {
-      const signature = await signer.signTransaction(bytes);
+      const signature = await signer.signTransaction(bytes, signal);
       return signal?.aborted ? unsigned("rejected") : { status: "signed", signature };
     }
 
-    signed = await signer.signTransaction(bytes);
+    signed = await signer.signTransaction(bytes, signal);
   } catch (error) {
-    return declined(error);
+    return signal?.aborted ? unsigned("rejected") : declined(error);
   }
 
   if (signal?.aborted) return unsigned("rejected");

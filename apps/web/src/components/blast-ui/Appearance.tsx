@@ -1,14 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { HelmetMark } from "./Icons.tsx";
-import { CheckIcon } from "./kit/icons.tsx";
+import { CheckIcon, HelmetMark } from "./Icons.tsx";
 import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "./kit/KitWindow.tsx";
+import { KitDialog, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
 import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
 import { bindSpotlight, steps } from "./home-guide.ts";
 import guide from "./HomeGuide.module.css";
@@ -52,7 +51,7 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
               aria-pressed={current === id} onClick={() => choose(id)}>
               <span className={styles.mark} aria-hidden="true"><PaletteMark id={id} src={src} /></span>
               {name}
-              {current === id && <span className={styles.check}><CheckIcon /></span>}
+              {current === id && <span className={styles.check}><CheckIcon strokeWidth={2.2} /></span>}
             </KitButton>
           ))}
         </div>
@@ -60,7 +59,7 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
     ))}
     <KitButton variant="text" aria-pressed={theme === "system"}
       onClick={() => theme === "system" ? choose(current) : applyTheme("system")}>
-      {theme === "system" && <CheckIcon />} Follow device appearance
+      {theme === "system" && <CheckIcon strokeWidth={2.2} />} Follow device appearance
     </KitButton>
   </div>;
 }
@@ -83,10 +82,13 @@ function savedPalette() {
 /** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
 export function HomeAppearance({ children }: { children: ReactNode }) {
   const dark = useIsDark();
+  const phone = usePhoneLayout();
   const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
-  const [panel, setPanel] = useState<Panel | null>(null);
+  // `back` outlives the panel, so a leaving window keeps its header.
+  const [{ panel, back }, setPanel] = useState<Readonly<{ panel: Panel | null; back?: () => void }>>({ panel: null });
+  const close = () => setPanel(now => ({ ...now, panel: null }));
   const current = palette === null ? "boot" : homePalette(palette, dark);
   useLayoutEffect(() => {
     if (current === "boot") return;
@@ -98,20 +100,13 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
     applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
   };
-  const phone = usePhoneLayout();
-  const content = <PaletteOptions current={current} choose={choose} />;
-  const modal = { open: panel === "theme", onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
-  return <HomeAppearanceMenu value={setPanel}>
+  const show = useCallback((next: Panel, from?: () => void) => setPanel({ panel: next, back: from }), []);
+  return <HomeAppearanceMenu value={show}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
-    {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
-    {phone ? <KitSheet {...modal}>
-      <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
-    </KitSheet> : <KitDialog {...modal}>
-      <KitDialogPopup solid className={styles.picker}>
-        <KitDialogHeader title="Theme" />
-        {content}
-      </KitDialogPopup>
-    </KitDialog>}
+    {panel === "guide" && <HomeGuide close={close} />}
+    <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) close(); }}>
+      <KitWindowPopup className={styles.picker} onBack={phone && back ? () => { close(); back(); } : undefined} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
+    </KitWindow>
   </HomeAppearanceMenu>;
 }
 

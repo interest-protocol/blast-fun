@@ -5,7 +5,7 @@
  * drawer): they hold the open menus, popovers and settings, pass the callbacks a server-rendered
  * example cannot, and replay sample buys and moves.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerChange, headerDollars } from "../../../header-figures.ts";
@@ -15,7 +15,7 @@ import { HeaderExtrasProvider } from "../../../header-extras.tsx";
 import { DesktopHealth } from "../../../service-notices.ts";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { SlidersIcon } from "../../../Icons.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
@@ -34,7 +34,7 @@ import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
 /** The board's account menu below the identity row (which links to the profile); Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
-  { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
+  { label: "Settings", href: "#settings", icon: <SlidersIcon /> },
 ];
 
 const EXAMPLE_VIEWER = { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true };
@@ -117,6 +117,8 @@ const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
 };
 
 export type HeaderStart = Readonly<{
+  /** The bar's left track: the helmet and a page's way back. */
+  lead?: ReactNode;
   buy?: DesktopBuy | null;
   /** A market event holding the pill over the buy. */
   hint?: TickerHintView | null;
@@ -140,7 +142,7 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, unpriced = false }: HeaderStart) {
+export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
@@ -185,7 +187,7 @@ export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", men
   </> : null;
   return (
     <>
-      <DesktopHeader buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           profileHref: "#profile",
@@ -256,8 +258,8 @@ export function HomeFrameExample(props: HeaderStart) {
   const guest = props.who === "guest";
   return (
     <HeaderExtrasProvider><DesktopHealth value={online}>
-      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" portfolio={{ status: "unavailable" }}
-        signedIn={!guest} signInHref="#sign-in" viewer={guest ? null : EXAMPLE_VIEWER}>
+      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" phoneChrome={null}
+        signedIn={!guest} viewer={guest ? null : EXAMPLE_VIEWER}>
         <KitDefs />
         <div className="tr">
           <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"

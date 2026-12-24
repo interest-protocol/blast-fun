@@ -1,6 +1,8 @@
-import { BRIDGE_LOGO } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
+import { BRIDGE_LOGO, nativeCoinLogo } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -45,14 +47,13 @@ const NATIVE_RESERVE: Readonly<Record<BridgeChain, bigint>> = {
 function chainInfo(chain: BridgeChain): ChainInfo {
   const { chainId, label } = MAYAN_BRIDGE_NETWORKS[chain];
   const native = mayanBridgeOutput(chain, "native");
-  const logo = BRIDGE_LOGO[chain];
   return {
     label,
-    logo,
+    logo: BRIDGE_LOGO[chain],
     kind: chain === "solana" ? "solana" : "evm",
     chainId: chainId || null,
     tokens: [
-      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: native.symbol === "ETH" ? BRIDGE_LOGO.ethereum : logo },
+      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: nativeCoinLogo(chain) },
       { symbol: "USDC", name: "USD Coin", decimals: 6, mayan: MAYAN_BRIDGE_NETWORKS[chain].usdc, native: false, reserve: 0n, logo: BRIDGE_LOGO.usdc, standard: chain === "solana" ? "spl" : undefined },
     ],
   };
@@ -68,31 +69,26 @@ export function sourceAddressKey(chain: BridgeChain, address: string): string {
 export type DestinationToken = Readonly<{
   symbol: "SUI" | "USDC";
   decimals: number;
+  /** Mayan's request names the coin by this spelling, so SUI stays short. */
   coinType: string;
-  /** The coin's two metadata objects on Sui mainnet (read 2026-11-28). An auction order signs one of them as the coin to deliver. */
-  metadataId: string;
+  /** The coin's `CoinMetadata` object, which an MCTP auction order signs as the coin to deliver. Without it that route is refused. */
+  metadataId: string | undefined;
+  /** The coin's `Currency` object, which a Fast MCTP auction order signs. */
   currencyId: string;
   logo: string;
 }>;
 
-export const DESTINATIONS: readonly DestinationToken[] = [
-  {
-    symbol: "SUI",
-    decimals: 9,
-    coinType: "0x2::sui::SUI",
-    metadataId: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3",
-    currencyId: "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc",
-    logo: BRIDGE_LOGO.sui,
-  },
-  {
-    symbol: "USDC",
-    decimals: 6,
-    coinType: USDC_COIN_TYPE,
-    metadataId: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
-    currencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
-    logo: BRIDGE_LOGO.usdc,
-  },
-];
+function destination(symbol: DestinationToken["symbol"], coinType: string): DestinationToken {
+  // Every list has both, each with its decimals as on chain, or the list is refused.
+  const { decimals, metadataId } = coreCoin(coinType)!;
+  return { symbol, decimals, coinType, metadataId, currencyId: sharedCurrencyId(coinType), logo: symbol === "SUI" ? BRIDGE_LOGO.sui : BRIDGE_LOGO.usdc };
+}
+
+/** The two coins the Bridge delivers on Sui, from the coin list. A page without the list throws here, before there is an order. */
+export const bridgeDestinations = fromCatalog((): Readonly<Record<DestinationToken["symbol"], DestinationToken>> => ({
+  SUI: destination("SUI", "0x2::sui::SUI"),
+  USDC: destination("USDC", USDC_COIN_TYPE),
+}));
 
 /** Validate before parsing so signs, exponents and excess precision cannot change a send. */
 export function parseBridgeAmount(text: string, decimals: number): { atoms: bigint | null; error?: string } {
@@ -296,7 +292,9 @@ export function isPausedError(error: unknown): boolean {
 
 /** What the main button says and does, in the order the checks run. */
 export type BridgeAction =
-  | Readonly<{ kind: "paused" | "wait" | "enter" | "balance" | "short" | "quoting" | "refused" | "busy" }>
+  | Readonly<{ kind: "paused" | "enter" | "balance" | "short" | "quoting" | "refused" | "busy" }>
+  /** The account is on its way. `connect`: connecting a wallet comes after it, so the button already says so. */
+  | Readonly<{ kind: "wait"; connect: boolean }>
   | Readonly<{ kind: "signIn" | "connect" | "switch" | "retry" | "approve" | "requote" | "checkSolana" | "checkedWallet" | "bridge" }>;
 
 export type ActionInput = Readonly<{
@@ -328,9 +326,10 @@ export function bridgeAction(input: ActionInput): BridgeAction {
 
 /** What stands between the person and a send, whatever is typed. */
 function walletStep(input: ActionInput): BridgeAction | null {
-  if (input.paused) return { kind: "paused" };
+  // A send that may have gone out is settled first: that asks nothing of Mayan.
+  if (input.paused && !input.evmUnconfirmed && !input.solanaPending) return { kind: "paused" };
   if (!input.signedIn) return { kind: "signIn" };
-  if (!input.blastAddress) return { kind: "wait" };
+  if (!input.blastAddress) return { kind: "wait", connect: !input.sourceConnected };
   if (!input.sourceConnected) return { kind: "connect" };
   // Clearing a held EVM send needs no chain, so it comes before a switch.
   if (input.evmUnconfirmed && !input.busy) return { kind: "checkedWallet" };
@@ -353,72 +352,12 @@ function amountStep(input: ActionInput): BridgeAction {
   return { kind: "bridge" };
 }
 
-/** The button keeps its verb; a disabled one gets a reason line beside it. */
-export function actionLabel(action: BridgeAction, chain: ChainInfo, token: SourceToken): string {
-  switch (action.kind) {
-    case "signIn":
-      return "Sign in";
-    case "connect":
-      return `Connect ${chain.label} wallet`;
-    case "switch":
-      return `Switch to ${chain.label}`;
-    case "approve":
-      return `Approve ${token.symbol}`;
-    case "retry":
-      return "Try again";
-    case "checkSolana":
-      return "Check Solana transfer";
-    case "checkedWallet":
-      return "I checked, start over";
-    case "requote":
-      return "Bridge at new rate";
-    default:
-      return "Bridge";
-  }
-}
-
-/** Why the button is off, in one short line; null when something else on the card says it. */
-export function actionReason(action: BridgeAction, token: SourceToken): CardLine | null {
-  switch (action.kind) {
-    case "wait":
-      return { tone: "note", text: "Getting your Blast wallet ready…" };
-    case "enter":
-      return { tone: "note", text: "Enter an amount." };
-    case "short":
-      return { tone: "short", text: `Not enough ${token.symbol}.` };
-    default:
-      return null;
-  }
-}
-
-/** What the button waits on, as its spinner's name; null when it waits on nothing. A wallet's own wait has its own words. */
-export function actionPending(action: BridgeAction, balanceFailed: boolean): string | null {
-  switch (action.kind) {
-    case "wait":
-      return "Loading your account";
-    case "balance":
-      return balanceFailed ? null : "Loading your balance";
-    case "quoting":
-      return "Getting a price";
-    default:
-      return null;
-  }
-}
-
-/** Disabled states: the button only explains. */
-export function actionDisabled(action: BridgeAction): boolean {
-  return ["paused", "wait", "enter", "balance", "short", "quoting", "refused", "busy"].includes(action.kind);
-}
-
-/**
- * The card's one message line, above the button. `short` is red like an error,
- * and is read out politely: it comes and goes as the person types.
- */
-export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note"; text: string; /** The Solana transaction it speaks of. */ signature?: string }>;
+/** The card's one message line, above the button. */
+export type CardLine = Readonly<{ tone: "error" | "note"; text: string; /** The Solana transaction it speaks of. */ signature?: string }>;
 
 /** The Solana transaction a line links: its own, else the send still pending. */
 export function lineSignature(line: CardLine, pending: string | null): string | null {
-  return line.signature ?? (line.tone === "error" || line.tone === "note" ? pending : null);
+  return line.signature ?? pending;
 }
 
 export const solanaTransactionUrl = (signature: string) => `https://explorer.solana.com/tx/${encodeURIComponent(signature)}`;
@@ -426,14 +365,14 @@ export const solanaTransactionUrl = (signature: string) => `https://explorer.sol
 /** One line at a time, the most urgent first. */
 export function cardLine({ error, busy, held, note }: Readonly<{
   error: string | null;
-  /** What the person's wallet is asked to do. */
-  busy: string | null;
+  /** The button says what the person's wallet is asked to do. */
+  busy: boolean;
   /** A send that may have gone out holds the next one. */
   held: string | null;
   note: CardLine | null;
 }>): CardLine | null {
   if (error) return { tone: "error", text: error };
-  if (busy) return { tone: "busy", text: busy };
+  if (busy) return null;
   if (held) return { tone: "error", text: held };
   return note;
 }

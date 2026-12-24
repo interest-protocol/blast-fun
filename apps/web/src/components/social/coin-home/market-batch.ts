@@ -1,15 +1,13 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import type { AppHome } from "@blast/core/web/contracts/app-home.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { publicJson, publicReadSignal } from "../public-json.ts";
-import { z } from "zod";
-import { homeCoinsByIdsReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { socialAsOfSchema } from "@blast/core/web/contracts/items.ts";
+import { homeMarketBatchReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialHomeCoinsPath, withHomeMarketDetails, withHomeRowDetails, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
 /** Display lists only. The coin terminal and transaction paths still read their own exact snapshots. */
@@ -20,13 +18,6 @@ function marketBatchPath(ids: readonly string[], window: HomeV1Window, detail: M
     : withHomeMarketDetails(socialHomeCoinsPath(ids, window, 1));
 }
 
-// A combined list is only as current as its oldest row. Keep the actual source
-// clock too, so a newer row never accepts a tick from an older checkpoint.
-const clock = z.object({ as_of: socialAsOfSchema, clock_ms: z.number().int().nonnegative() });
-const marketBatchSchema = homeCoinsByIdsReadSchema.extend({
-  excluded: z.array(z.string()).max(50).optional(),
-  row_clocks: z.record(z.string(), clock).optional(),
-});
 type Clock = Pick<HomeCoinsByIds, "as_of" | "clock_ms">;
 export type MarketPage = HomeCoinsByIds & {
   readonly excluded?: readonly string[];
@@ -178,11 +169,47 @@ export function marketPoll(query: Parameters<typeof pollInterval>[1] & { state: 
   return age > 0 && age < MINUTE ? Math.min(interval, Math.max(5_000, spreadMs(MINUTE, dataUpdatedAt) - age)) : interval;
 }
 
+type Rows = ReadonlyMap<string, MarketSnapshot>;
+
+async function readMarkets(ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal?: AbortSignal): Promise<Rows> {
+  const page = await publicJson<MarketPage>(marketBatchPath(ids, window, detail) + "&by_coin=1&visibility=1",
+    "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
+  if (page.window !== window) throw new Error("Wrong market window");
+  return marketSnapshots(page);
+}
+
+type Asked = Readonly<{ by: QueryKey; answer: Promise<Rows> }>;
+const askedCoins = new WeakMap<QueryClient, Map<string, Asked>>();
+
+/**
+ * The strip's coins, each asked for once at a time. Opening another coin changes the strip by one, often before the
+ * strip it replaces has its answer. That answer is waited for, as it would be reused a moment later from the cache,
+ * unless its read was marked old or called off meanwhile.
+ */
+async function askOnce(client: QueryClient, key: QueryKey, ids: readonly string[], read: (ids: readonly string[]) => Promise<Rows>): Promise<Rows> {
+  const asked = askedCoins.get(client) ?? new Map<string, Asked>();
+  askedCoins.set(client, asked);
+  const onItsWay = (id: string) => {
+    const state = client.getQueryState(asked.get(id)?.by ?? []);
+    return state?.fetchStatus === "fetching" && !state.isInvalidated;
+  };
+  const unasked = ids.filter(id => !onItsWay(id));
+  if (unasked.length) {
+    const answer = read(unasked).finally(() => {
+      for (const id of unasked) if (asked.get(id)?.answer === answer) asked.delete(id);
+    });
+    for (const id of unasked) asked.set(id, { by: key, answer });
+  }
+  const answers = await Promise.all(new Set(ids.map(id => asked.get(id)?.answer)));
+  return new Map(answers.flatMap(rows => [...rows ?? []]));
+}
+
+/** Without a `signal` the read is the strip's (`recentCoinsQuery`): it outlives its page and shares its answers. */
 export async function readMarketList(
-  client: QueryClient, key: QueryKey, ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal: AbortSignal,
+  client: QueryClient, key: QueryKey, ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal?: AbortSignal,
 ): Promise<MarketPage> {
   // Only an explicit single-key read can resolve a pre-catalog market.
-  if (ids.length > 1 && ids.some(exactOnly)) return publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", marketBatchSchema, { signal: publicReadSignal(signal) });
+  if (ids.length > 1 && ids.some(exactOnly)) return publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
   const now = Date.now();
   const rows = client.getQueryState(key)?.isInvalidated ? new Map<string, MarketSnapshot>() : cachedMarkets(client, ids, window, detail, now);
   const misses = ids.filter(id => {
@@ -190,10 +217,8 @@ export async function readMarketList(
     return !row || row.as_of.timestamp_ms > now || expiresAt(row) <= now;
   });
   if (misses.length) {
-    const page = await publicJson<MarketPage>(marketBatchPath(misses, window, detail) + "&by_coin=1&visibility=1",
-      "Your followed coins", marketBatchSchema, { signal: publicReadSignal(signal) });
-    if (page.window !== window) throw new Error("Wrong market window");
-    const freshRows = marketSnapshots(page);
+    const read = (asked: readonly string[]) => readMarkets(asked, window, detail, signal);
+    const freshRows = await (signal ? read(misses) : askOnce(client, key, misses, read));
     for (const id of misses) {
       const row = freshRows.get(id);
       if (!row) throw new Error("Missing market result");

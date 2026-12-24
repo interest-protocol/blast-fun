@@ -13,10 +13,11 @@ test("opening two presale maps shares one distribution read despite a missing li
   const { createRoot } = await import("react-dom/client");
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const { confirmedNameQuery } = await import("#web/components/blast-ui/blocks/leaderboard/name-query.ts");
-  const fixture = JSON.parse(readFileSync(new URL(import.meta.resolve("@blast/core/modules/launchpad-contract/distributions.fixture.json")), "utf8"));
+  const fixture = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/distributions.fixture.json", import.meta.url), "utf8"));
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   for (const { address } of [...fixture.sources, ...fixture.positions]) client.setQueryData(confirmedNameQuery(address).queryKey, null);
   const urls: string[] = [];
+  const waits = t.mock.method(AbortSignal, "timeout");
   t.mock.method(globalThis, "fetch", async (input: string) => {
     urls.push(String(input));
     if (String(input).endsWith("/links")) return Response.json({ error: { code: "not_found", message: "No pool." } }, { status: 404 });
@@ -41,6 +42,7 @@ test("opening two presale maps shares one distribution read despite a missing li
   await waitFor(() => host.querySelectorAll('select[aria-label="Recipient"]').length === 2, "independent samples", 3000);
   assert.equal(urls.filter(u => u.endsWith("/distributions")).length, 1);
   assert.equal(urls.filter(u => u.endsWith("/links")).length, 1);
+  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]).sort((a, b) => b - a), [9_000, 9_000, 3_000], "the two reads outwait the relay, the status beside a refusal does not");
   assert.match(host.textContent!, /Aggregator partner fee/);
 });
 
@@ -48,7 +50,7 @@ test("a group stays open after a look at another tab while the distribution samp
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
-  const fixture = JSON.parse(readFileSync(new URL(import.meta.resolve("@blast/core/modules/launchpad-contract/links.fixture.json")), "utf8"));
+  const fixture = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/links.fixture.json", import.meta.url), "utf8"));
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   t.mock.method(globalThis, "fetch", (input: string) => {
     if (String(input).endsWith("/links")) return Promise.resolve(Response.json(fixture));

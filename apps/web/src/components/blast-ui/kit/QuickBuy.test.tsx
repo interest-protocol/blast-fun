@@ -23,9 +23,14 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   assert.match(signing, /data-wallet-pending="true"/);
   assert.match(signing, /aria-describedby="wallet-wait"/);
   assert.match(signing, /title="Loading your Blast wallet\. Quick buy 2 SUI of Cat"/);
+  assert.doesNotMatch(signing, /data-cursor/, "the plain hand until the wallet is known");
   const join = render(false);
-  assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
+  assert.doesNotMatch(join, /data-unavailable|aria-describedby|data-cursor/);
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
+  assert.match(renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" signs />), /data-cursor="buy"/);
+  for (const cannot of [{ busy: true }, { disabled: true }]) {
+    assert.doesNotMatch(renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" signs {...cannot} />), /data-cursor/, JSON.stringify(cannot));
+  }
 });
 
 /** A desktop ⚡ drops the browser's title, so only the kit tip shows; the phone, with no hover, keeps it. */

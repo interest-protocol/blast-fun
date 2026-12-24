@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { toast } from "sonner";
 
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showTrade } from "#web/components/blast-feel/trade-show.ts";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { quickBuyWaitText, showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
@@ -20,14 +20,16 @@ import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
+import { showBuyResult } from "./quick-buy-result";
 import { quickBuySwap } from "./quick-swap";
+import { showTapEnd } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
 import { amountWithSymbol } from "../coins/pay-route";
 import type { TradeKit } from "../trade/trade-kit";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
-import { useTradeReceiptToast } from "./use-trade-receipt-toast";
+import { buyReceipt, dismissLeftTrades, showTradeStarted } from "./trade-receipt-toast.tsx";
 
 /** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
 const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
@@ -38,6 +40,8 @@ const SIGN_IN_AFTER_FAILED_SIGN_OUT_MS = 1_000;
 function signInDeadline(ms: number): number {
   return Date.now() + ms;
 }
+
+const UNAVAILABLE = "Quick Buy unavailable. Use Swap.";
 
 type Runner = typeof QuickBuyRunner;
 const loadRunner = () => import("./QuickBuyRunner");
@@ -53,16 +57,26 @@ export function quickBuyPill(buy: RowBuy | null) {
 
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
-type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
+type TapCoin = Readonly<{
+  key: string; href: string; symbol: string; walletAddress?: string;
+  /** How the coin trades is still being read: the press shows and holds its lock at once, and buys with this answer. */
+  route?: Promise<RowBuy | null>;
+}>;
+
+/** The buys on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made. */
+const buying = new Set<string>();
+const buyLock = (wallet: string, buy: RowBuy) => `${wallet} ${lockKey(buy)}`;
+
+const LEFT = "Couldn’t follow the buy. See your activity before trying again.";
 
 /** A Home buy button, including the desktop shortcut for choosing a different amount. */
 export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
 
 export type QuickBuyTap = (buy: RowBuy, coin: TapCoin) => void;
 
-function quickBuyError(id: string, text: string, code: string) {
+function quickBuyError(id: string, text: string, code: string, onShown?: () => void) {
   const message = diagnosticMessage(text, { code });
-  kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { id });
+  showToast(message, { tone: "error", id, onShown });
 }
 
 /** A bolt the wallet cannot cover: say what is missing. */
@@ -88,15 +102,16 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
     const outcome = await quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms });
     return outcome.kind === "ok" ? { ...outcome, paid: amountWithSymbol(atoms, coin.decimals, coin.symbol) } : outcome;
   } catch {
-    return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again." };
+    return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again.", unsure: true };
   }
 }
 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
- * (the press explains and sends nothing). Otherwise the button goes busy in place and the
- * shared trade path buys, and the outcome is one kit toast.
+ * (the press explains and sends nothing). Otherwise the button goes busy in place, one toast says
+ * what is being bought, and the shared trade path buys. The outcome takes that toast's place, and
+ * only then is the button free: from the press to the outcome there is always a sign.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
 export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
@@ -107,7 +122,6 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
-  const showReceipt = useTradeReceiptToast();
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
   /**
    * Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a
@@ -123,46 +137,63 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   /** Taps made before the runner loaded. */
   const waiting = useRef<QuickBuyJob[]>([]);
   const next = useRef(0);
-  const active = useRef(new Set<string>());
+  /** Curve buys on their way: they run in `runner`, so they end with this page. */
+  const running = useRef(new Set<QuickBuyJob>());
+  const mounted = useRef(false);
+  useEffect(() => {
+    const jobs = running.current;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      for (const job of jobs) {
+        buying.delete(buyLock(job.walletAddress, job.buy));
+        job.show("unknown", LEFT);
+        if (job.isCurrentViewer()) quickBuyError(job.toast, LEFT, "quick_buy_left");
+        else dismissToast(job.toast);
+      }
+      jobs.clear();
+      setJobs([]);
+    };
+  }, []);
   const { buy: dispatch } = quickBuys;
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
-    active.current.delete(lockKey(job.buy));
-    dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
-    if (!job.isCurrentViewer()) return;
+    const currentViewer = job.isCurrentViewer();
+    // The lock against a second buy waits for no toast.
+    buying.delete(buyLock(job.walletAddress, job.buy));
+    running.current.delete(job);
+    const free = () => {
+      dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
+      showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
+    };
+    if (!currentViewer) {
+      dismissToast(job.toast);
+      free();
+      return;
+    }
     if (outcome.kind === "fallback") {
-      quickBuyError(`quick-buy:${job.key}`, "Quick Buy unavailable. Use Swap.", "quick_buy_unavailable");
+      quickBuyError(job.toast, UNAVAILABLE, "quick_buy_unavailable", free);
       return;
     }
     if (outcome.kind === "review") {
       // Only a coin a tap cannot route on its own could pay: the trade sheet shows the route first.
-      kitToast({ tone: "neutral", text: outcome.message, wrapText: true }, { id: `quick-buy:${job.key}` });
+      showToast(outcome.message, { tone: "neutral", id: job.toast, onShown: free });
       if (!run("openTrade", encodeTradeAction(outcome.action)) && job.href) router.push(job.href);
       return;
     }
-    if (outcome.kind === "failed" || outcome.kind === "cancelled") {
-      kitToast({ tone: outcome.kind === "failed" ? "err" : "neutral", text: outcome.message }, { id: `quick-buy:${job.key}` });
-      return;
-    }
-    const coin = job.buy.action.coin;
-    showReceipt({
-      id: `quick-buy:${job.key}`,
-      coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
-      side: "buy",
-      status: outcome.sent ? "pending" : "confirmed",
-      digest: outcome.digest,
-      paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
-    });
-  }, [dispatch, showReceipt, run, router]);
+    showBuyResult(job, outcome, free);
+  }, [dispatch, run, router]);
 
   // A wallet that checks out (a background recheck, or a link made elsewhere) retires any reconnect
   // or sign-in-again notice: it no longer describes the trader's wallet.
   useEffect(() => {
-    if (address) toast.dismiss("quick-buy-wallet");
+    if (address) dismissToast("quick-buy-wallet");
   }, [address]);
+  // Another viewer never sees the trades the last one left on their way.
+  useEffect(dismissLeftTrades, [viewer.signedIn, viewer.sessionIdentity, viewer.callsign]);
   // Signing out (from the menu, or a sign-out that threw after the session ended) retires them too.
   useEffect(() => {
-    if (!viewer.signedIn) toast.dismiss("quick-buy-wallet");
+    if (!viewer.signedIn) dismissToast("quick-buy-wallet");
   }, [viewer.signedIn]);
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
@@ -191,12 +222,11 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       if (!signedIn.current) return; // The session ended anyway: the effect below opened, or will open, sign-in.
       // Still signed in: a menu sign-out later must not pop sign-in unasked.
       signInBy.current = signInDeadline(SIGN_IN_AFTER_FAILED_SIGN_OUT_MS);
-      kitToast({
-        tone: "err",
-        text: <DiagnosticText message={diagnosticMessage("Sign-out didn’t finish. Try again.", { code: "sign_out_failed" })} />,
-        wrapText: true,
+      showToast(diagnosticMessage("Sign-out didn’t finish. Try again.", { code: "sign_out_failed" }), {
+        tone: "error",
+        id: "quick-buy-wallet",
         action: { label: "Try again", onClick: () => void signInAgain(isCurrentViewer) },
-      }, { id: "quick-buy-wallet", duration: Infinity });
+      });
       return;
     }
     if (signInBy.current === 0) return; // The signed-out render already opened sign-in.
@@ -217,12 +247,11 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   }, [viewer.signedIn, run]);
 
   const tap: QuickBuyTap = (buy, coin) => {
-    if (accountSwitchPending()) return;
-    const key = lockKey(buy);
     const walletAddress = coin.walletAddress ?? address;
-    const press = quickBuyPress({
+    const lock = buyLock(walletAddress ?? "", buy);
+    const press = accountSwitchPending() ? "wait" : quickBuyPress({
       signedIn: viewer.signedIn,
-      busy: quickBuys.read().busy.has(coin.key) || active.current.has(key),
+      busy: quickBuys.read().busy.has(coin.key) || buying.has(lock),
       enough: buy.pill.enough,
       routes: buy.pill.routes === true,
       join: buy.route === "join",
@@ -250,32 +279,46 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
         // The signer is not one the account lists, or its read failed: read both again. The ⚡
         // waits while they load, and the next tap buys once the wallet checks out.
         reconnect(() => quickBuyError("quick-buy-wallet", "Your Blast wallet couldn’t load. Tap ⚡ to try again.", "wallet_identity_unavailable"));
-        kitToast({ tone: "neutral", text: "Reconnecting your Blast wallet. Try again in a moment.", wrapText: true }, { id: "quick-buy-wallet" });
+        showToast("Reconnecting your Blast wallet. Try again in a moment.", { tone: "neutral", id: "quick-buy-wallet" });
         return;
       case "signInAgain": {
         const isCurrentViewer = captureViewer();
-        kitToast({
+        showToast(walletCount === 0
+          ? "Your Blast account has no wallet yet. Sign in again to trade."
+          : "This wallet isn’t on your Blast account. Sign in again to trade.", {
           tone: "neutral",
-          text: walletCount === 0
-            ? "Your Blast account has no wallet yet. Sign in again to trade."
-            : "This wallet isn’t on your Blast account. Sign in again to trade.",
-          wrapText: true,
+          id: "quick-buy-wallet",
           action: { label: "Sign in", onClick: () => void signInAgain(isCurrentViewer) },
-        }, { id: "quick-buy-wallet", duration: Infinity });
+        });
         return;
       }
       case "buy":
         break;
     }
     if (!walletAddress) return;
-    active.current.add(key);
+    buying.add(lock);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer(), href: coin.href };
+    const { pill } = buy;
+    const isCurrentViewer = captureViewer();
+    const job: QuickBuyJob = {
+      id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href,
+      toast: showTradeStarted(buyReceipt(buy), isCurrentViewer),
+      show: showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url }),
+    };
     dispatch({ type: "start", key: coin.key });
+    if (!coin.route) return submit(job);
+    void coin.route.then((routed) => routed && isCurrentViewer() ? submit({ ...job, buy: routed }) : onSettled(job, { kind: "fallback" }));
+  };
+
+  const submit = (job: QuickBuyJob) => {
+    const { buy } = job;
     if (buy.route === "swap") {
       void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress)).then((outcome) => onSettled(job, outcome));
       return;
     }
+    // The page that would run it is gone: nothing was sent.
+    if (!mounted.current) return onSettled(job, { kind: "failed", message: NOT_SENT });
+    running.current.add(job);
     setJobs((current) => [...current, job]);
     if (Runner) return;
     waiting.current.push(job);
@@ -283,12 +326,8 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     loading.current = true;
     loadRunner().then((module) => setRunner(() => module.QuickBuyRunner), () => {
       // Nothing was sent: every waiting tap stops.
-      for (const each of waiting.current) {
-        active.current.delete(lockKey(each.buy));
-        dispatch({ type: "failure", key: each.key });
-      }
+      for (const each of waiting.current) if (running.current.has(each)) onSettled(each, { kind: "failed", message: NOT_SENT });
       setJobs([]);
-      kitToast({ tone: "err", text: NOT_SENT });
     }).finally(() => {
       loading.current = false;
       waiting.current = [];

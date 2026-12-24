@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_QUOTES, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, type CreateAllowlistSummary, type CreateDraft } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, createQuotes, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, type CreateAllowlistSummary, type CreateDraft } from "@blast/core/modules/social/contracts/create.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, pctText, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { minimumPresaleTarget } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { createIssues, presaleArgs, quoteAtoms, tokenAtoms, usdcAtoms, vestingTerms } from "@blast/core/modules/social/create/presale-args.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+
+const BUCK = listedType("BUCK");
+const LEAF = listedType("LEAF");
 
 const fees = CREATE_DEFAULT_FEE_POLICY;
 const context = { fees, allowlist: null } as const;
@@ -449,8 +455,9 @@ test("R3-42: a SUI draft parses, checks and publishes in SUI: its issues name SU
   const wire = JSON.stringify(sui);
   assert.equal(parseDraft(JSON.parse(wire)).quote_type, CREATE_SUI_QUOTE_TYPE);
   assert.throws(() => parseDraft({ ...JSON.parse(wire), quote_type: "0x2::wal::WAL" }), DraftShapeError);
-  assert.deepEqual(draftQuote(sui), CREATE_QUOTES[0]);
+  assert.deepEqual(draftQuote(sui), createQuotes()[0]);
   assert.equal(draftShort(sui, 120_000), "120K SUI");
+  assert.deepEqual([0.27421, 2.4689, 99.5, 412.4].map((amount) => draftShort(sui, amount)), ["0.2742 SUI", "2.47 SUI", "99.5 SUI", "412 SUI"], "a small amount never rounds to 0 or loses half its worth");
   assert.deepEqual(messages(sui), ["join:reach:At the minimum, 10 wallets raise only 30 SUI"]);
   assert.deepEqual(messages({ ...sui, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most 10B SUI"]);
   const reaching = { ...sui, max_wallets: 40_000 };
@@ -483,14 +490,14 @@ test("an allowlist that cannot reach the target is refused, unless limits lift n
   assert.equal(messages({ ...draft, target: 1_000.02 }, { ...list, max_cap: 333.339999999, leaf_count: 3 }).length, 1, "a cap just under the cent falls short");
 });
 
-test("a USDC list carries over to USDsui and back: the same dollars in the same six decimals", () => {
+test("a USDC list carries over to another dollar coin and back: the same dollars in the same six decimals", () => {
   const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 1_000, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
   const draft = { ...filled(), eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
-  const usdsui = switchDraftQuote(draft, CREATE_USDSUI_QUOTE_TYPE, null)!;
-  assert.deepEqual(messages(usdsui, list), []);
-  assert.deepEqual(messages(draft, { ...list, quote_type: CREATE_USDSUI_QUOTE_TYPE }), []);
-  assert.deepEqual(messages({ ...draft, quote_type: CREATE_WAL_QUOTE_TYPE }, list), ["join:allowlist:Upload the allowlist again, in WAL"]);
-  assert.deepEqual(messages(usdsui, { ...list, quote_type: CREATE_WAL_QUOTE_TYPE }), ["join:allowlist:Upload the allowlist again, in USDsui"]);
+  const buck = switchDraftQuote(draft, BUCK, null)!;
+  assert.deepEqual(messages(buck, list), []);
+  assert.deepEqual(messages(draft, { ...list, quote_type: BUCK }), []);
+  assert.deepEqual(messages({ ...draft, quote_type: LEAF }, list), ["join:allowlist:Upload the allowlist again, in LEAF"]);
+  assert.deepEqual(messages(buck, { ...list, quote_type: LEAF }), ["join:allowlist:Upload the allowlist again, in BUCK"]);
 });
 
 
@@ -514,22 +521,22 @@ test("short description accepts its 120-character bound and refuses oversized sa
 });
 
 
-test("USDsui drafts parse and publish with six decimals, retaining explicit coin amounts on switches", () => {
+test("BUCK drafts parse and publish with six decimals, retaining explicit coin amounts on switches", () => {
   const original = { ...filled(), target: 400_000.25, wallet_cap: 25_000.25, min_commitment: 20.25 };
-  const draft = switchDraftQuote(original, CREATE_USDSUI_QUOTE_TYPE, null)!;
-  assert.equal(parseDraft(draft).quote_type, CREATE_USDSUI_QUOTE_TYPE);
-  assert.deepEqual(draft, { ...original, quote_type: CREATE_USDSUI_QUOTE_TYPE });
-  assert.equal(draftShort(draft, 400_000), "400K USDsui");
+  const draft = switchDraftQuote(original, BUCK, null)!;
+  assert.equal(parseDraft(draft).quote_type, BUCK);
+  assert.deepEqual(draft, { ...original, quote_type: BUCK });
+  assert.equal(draftShort(draft, 400_000), "400K BUCK");
   const args = presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null });
-  assert.equal(args.quoteType, CREATE_USDSUI_QUOTE_TYPE);
+  assert.equal(args.quoteType, BUCK);
   assert.equal(args.raiseTarget, 400_000_250_000n);
   assert.deepEqual(switchDraftQuote(draft, CREATE_QUOTE_TYPE, null), original);
   assert.equal(switchDraftQuote(draft, CREATE_SUI_QUOTE_TYPE, SUI_PRICE)!.target, draft.target);
-  assert.equal(switchDraftQuote({ ...original, quote_type: CREATE_SUI_QUOTE_TYPE }, CREATE_USDSUI_QUOTE_TYPE, SUI_PRICE)!.target, original.target);
+  assert.equal(switchDraftQuote({ ...original, quote_type: CREATE_SUI_QUOTE_TYPE }, BUCK, SUI_PRICE)!.target, original.target);
 });
 
-test("a hashiBTC target keeps four decimal places through the draft and transaction", () => {
-  const draft = { ...filled(), quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, target: 0.0105, wallet_cap: 0.01, min_commitment: 0.01 };
+test("a bitcoin target keeps four decimal places through the draft and transaction", () => {
+  const draft = { ...filled(), quote_type: listedType("vaultBTC"), target: 0.0105, wallet_cap: 0.01, min_commitment: 0.01 };
   const parsed = parseDraft(JSON.parse(JSON.stringify(draft)));
   assert.equal(parsed.target, 0.0105);
   assert.equal(presaleArgs(parsed, { ...context, creator: addr("c1"), logoUrl: null }).raiseTarget, 1_050_000n);
@@ -538,39 +545,53 @@ test("a hashiBTC target keeps four decimal places through the draft and transact
 });
 
 
-test("WAL drafts retain explicit amounts across coin switches and publish with nine decimals", () => {
+test("the least raise stays worth $1,000 on chain in a coin with two decimals", (t) => {
+  const VAULT = listedType("vaultBTC");
+  clearCoinCatalog();
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === VAULT ? { ...row, decimals: 2 } : row)));
+  t.after(() => {
+    clearCoinCatalog();
+    installCoinCatalog(LISTED_COIN_ROWS);
+  });
+  // $1,000 at $30,000 a coin is 0.0333… of it: three atoms are too few, four are enough.
+  assert.equal(minimumPresaleTarget(VAULT, "30000"), 0.04);
+  const draft = { ...filled(), quote_type: VAULT, target: 0.04, wallet_cap: 0.01, min_commitment: 0.01 };
+  assert.equal(presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null }).raiseTarget, 4n);
+});
+
+test("LEAF drafts retain explicit amounts across coin switches and publish with nine decimals", () => {
   const original = { ...filled(), target: 400_000.25, wallet_cap: 25_000.25, min_commitment: 20.25, lift_min: 12.34 };
-  const draft = switchDraftQuote(original, CREATE_WAL_QUOTE_TYPE, null)!;
-  assert.deepEqual(draft, { ...original, quote_type: CREATE_WAL_QUOTE_TYPE });
+  const draft = switchDraftQuote(original, LEAF, null)!;
+  assert.deepEqual(draft, { ...original, quote_type: LEAF });
   const wire = JSON.stringify(draft);
   assert.deepEqual(parseDraft(JSON.parse(wire)), draft);
   const validate = createSocialValidator();
   assert.equal(validate.validate("create-draft", draft).valid, true);
   assert.equal(draftQuote(draft).decimals, 9);
-  assert.equal(draftShort(draft, 400_000), "400K WAL");
+  assert.equal(draftShort(draft, 400_000), "400K LEAF");
   const args = presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null });
-  assert.equal(args.quoteType, CREATE_WAL_QUOTE_TYPE);
+  assert.equal(args.quoteType, LEAF);
   assert.equal(args.raiseTarget, 400_000_250_000_000n);
   assert.deepEqual(args.eligibility, { kind: "open", walletCap: 25_000_250_000_000n, maxParticipants: BigInt(draft.max_wallets), minCommitment: 20_250_000_000n });
-  for (const quoteType of [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE]) {
+  for (const quoteType of [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, BUCK]) {
     for (const price of [null, SUI_PRICE]) {
       const other = { ...original, quote_type: quoteType };
-      assert.deepEqual(switchDraftQuote(other, CREATE_WAL_QUOTE_TYPE, price), draft);
+      assert.deepEqual(switchDraftQuote(other, LEAF, price), draft);
       assert.deepEqual(switchDraftQuote(draft, quoteType, price), other);
     }
   }
   const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 1_000, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
-  assert.ok(messages({ ...draft, eligibility: "allowlist", allowlist_id: list.allowlist_id }, list).includes("join:allowlist:Upload the allowlist again, in WAL"));
+  assert.ok(messages({ ...draft, eligibility: "allowlist", allowlist_id: list.allowlist_id }, list).includes("join:allowlist:Upload the allowlist again, in LEAF"));
 });
 
 test("catalog presales keep the quote and exact raise target through save and transaction preparation", () => {
   for (const [symbol, target, atoms] of [
-    ["BLUB", 1_234_567_890_123.45, 123_456_789_012_345n],
-    ["LOFI", 1234.56, 1_234_560_000_000n],
-    ["MANIFEST", 1234.56, 1_234_560_000_000n],
-    ["ONE", 1234.56, 1_234_560_000n],
+    ["CENT", 1_234_567_890_123.45, 123_456_789_012_345n],
+    ["LEAF", 1234.56, 1_234_560_000_000n],
+    ["OLDIE", 1234.56, 1_234_560_000_000n],
+    ["SOLO", 1234.56, 1_234_560_000n],
   ] as const) {
-    const quote = CREATE_QUOTES.find((coin) => coin.symbol === symbol)!;
+    const quote = createQuotes().find((coin) => coin.symbol === symbol)!;
     const perWallet = Math.ceil(target / 30_000);
     const draft = parseDraft({ ...filled(), quote_type: quote.quote_type, target, min_commitment: perWallet, wallet_cap: perWallet });
     assert.equal(draftQuote(draft).symbol, symbol);
@@ -579,4 +600,11 @@ test("catalog presales keep the quote and exact raise target through save and tr
     assert.equal(args.quoteType, quote.quote_type);
     assert.equal(args.raiseTarget, atoms, symbol);
   }
+});
+
+test("a draft in a coin nobody can raise in is refused, never counted as USDC", () => {
+  const draft = { ...filled(), quote_type: listedType("HARBOR") };
+  assert.throws(() => draftQuote(draft), (error) => error instanceof DraftShapeError && error.field === "quote_type");
+  assert.throws(() => presaleArgs(draft, { ...context, creator: addr("c1"), logoUrl: null }), DraftShapeError);
+  assert.equal(draftQuote({ quote_type: undefined! }).symbol, "USDC", "a draft saved before there was a choice raises USDC");
 });

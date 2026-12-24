@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -8,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CLAIM_IDLE, claimSettled, type ClaimView } from "#web/components/social/claim/claims.ts";
 import type { Claims } from "#web/components/social/claim/use-claims.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureMine, fixtureViewer } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleAside, SideBox } from "./SaleAside";
@@ -80,18 +81,18 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
   assert.doesNotMatch(text(html), /you follow,? holds?/);
 });
 
-test("an open sale renders its purchase box without the trading form placeholder", () => {
+test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /Commit USDC/);
+  assert.match(text(html), /Commit USDC You pay .*Estimated tokens if closed now — Allocation — Tokens unlock At launch, no lockup Add a thesis Optional Blast .*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
-test("UI-10: the sale page shows the design's figures, backers and terms; a visitor signs in to blast in", () => {
+test("UI-10: the sale page shows the design's figures, backers and terms", () => {
   const mrdn = fixtureDetail("mrdn");
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
   // The Sale board: name, ticker and pills; the raise in its coin with its target beside its clock, then the facts.
-  assert.match(words, /Meridian \$MRDN Verified Live Audited Created by Luca Romano/);
+  assert.match(words, /Meridian \$MRDN \$MRDN Verified Live Audited Coin \S+ Dev Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
   assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
@@ -108,12 +109,8 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   assert.match(words, /Terms Opened 2 Oct ’26 Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
-  const visitor = renderToStaticMarkup(<SideBox detail={mrdn} entry={null} now={FIXTURE_NOW} />);
-  assert.match(text(visitor), /Commit USDC Sign in to commit/);
-  assert.match(visitor, /href="\/sign-in\?next=/);
   const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={FIXTURE_NOW} />));
-  assert.match(member, /<button[^>]*disabled=""[^>]*>Commit USDC<\/button>/);
-  assert.match(text(member), /Commits open here once the sale contract is live on Sui\. You've committed 100 USDC/);
+  assert.match(text(member), /You've committed 100 USDC/);
 });
 
 test("a delayed funding cap preserves the allocation and refund terms above target", () => {
@@ -148,14 +145,14 @@ test("the sale header names its creator and links their profile, with a wallet f
   const detail = fixtureDetail("mrdn");
   const render = (creator: typeof detail.creator) => renderToStaticMarkup(<SaleView detail={{ ...detail, creator }} nowMs={FIXTURE_NOW} viewerEntry={null} />).split('</section>')[0]!;
   const named = render(detail.creator);
-  assert.match(text(named), /Created by Luca Romano/);
+  assert.match(text(named), /Dev Luca Romano/);
   assert.match(named, /href="\/@lucaromano"/);
-  assert.match(text(render({ wallet: detail.creator!.wallet, account: { ...detail.creator!.account!, display_name: null } })), /Created by @lucaromano/);
+  assert.match(text(render({ wallet: detail.creator!.wallet, account: { ...detail.creator!.account!, display_name: null } })), /Dev @lucaromano/);
   const wallet = render({ wallet: detail.creator!.wallet, account: null });
-  assert.match(text(wallet), /Created by 0x/);
-  assert.match(wallet, /aria-label="Created by 0x[\da-f]{4}…[\da-f]{4}\. Copy creator wallet address"/);
+  assert.match(text(wallet), /Dev 0x/);
+  assert.match(wallet, /aria-label="Dev 0x[\da-f]{4}…[\da-f]{4}\. Copy dev wallet address"/);
   assert.doesNotMatch(wallet, /lucaromano|Luca Romano/);
-  assert.doesNotMatch(render(null), /Created by/);
+  assert.doesNotMatch(text(render(null)), /\bDev\b/);
 });
 
 test("operator badges stay on the sale and the graduated coin carries its verified mark", () => {
@@ -172,8 +169,8 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   // The page renders the pills from its own payload: Meridian is verified and audited in the dev fixture.
   const meridian = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const words = text(meridian);
-  assert.match(words, /Meridian \$MRDN Verified Live Audited/);
-  assert.match(meridian, /class="coinVerifiedPill"><svg aria-hidden="true" class="coinVerified lg"/, "the pill supplies the visible label and its check is decorative");
+  assert.match(words, /\$MRDN Verified Live Audited/);
+  assert.equal(new JSDOM(meridian).window.document.querySelectorAll("[data-coin-identity] h1 .coinVerified").length, 1, "one verified mark, beside the name as on a coin page");
   assert.doesNotMatch(words, /LP locked/, "a sale that has not launched has no pool to lock yet");
   const ondine = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("ondn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(text(ondine), /Project team unconfirmed/);
@@ -215,7 +212,7 @@ test("UI-10: each phase's side box says the design's words", () => {
     signed ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
-  assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
+  assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens.");
   assert.match(box("cblt"), /Allocation Everyone gets 80\.2% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
@@ -309,13 +306,13 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   const refund = box("hlcn");
   assert.match(refund, /class="coin-amount" title="USDC">250/);
   assert.match(refund, /<button data-claim="claim_refund" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
-  const usdSui = PREFERRED_COINS[2];
+  const buck = coreCoin(listedType("BUCK"))!;
   const detail = fixtureDetail("hlcn");
-  const usdSuiDetail = { ...detail, presale: { ...detail.presale, quote_symbol: usdSui.symbol, quote_type: usdSui.coinType } };
-  const usdSuiRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={usdSuiDetail} entry={fixtureViewer()[hlcn]} now={FIXTURE_NOW} />));
-  assert.match(usdSuiRefund, /class="coin-amount" title="USDsui">250/);
-  assert.ok(usdSuiRefund.includes(usdSui.logoUrl));
-  assert.match(text(usdSuiRefund), /Your refund 250 USDsui Claim refund/);
+  const buckDetail = { ...detail, presale: { ...detail.presale, quote_symbol: buck.symbol, quote_type: buck.coinType } };
+  const buckRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={buckDetail} entry={fixtureViewer()[hlcn]} now={FIXTURE_NOW} />));
+  assert.match(buckRefund, /class="coin-amount" title="BUCK">250/);
+  assert.ok(buckRefund.includes(buck.logoUrl));
+  assert.match(text(buckRefund), /Your refund 250 BUCK Claim refund/);
   assert.doesNotMatch(refund, /once the sale contract is live/, "a working claim carries no 'not yet' note");
   views[`refund:${hlcn}`] = { state: "claiming" };
   const claiming = JSDOM.fragment(box("hlcn")).querySelector('button[type="button"][data-claim="claim_refund"][aria-busy="true"][aria-disabled="true"]');

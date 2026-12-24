@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
 
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { VerifiedMark } from "../../kit/Tag.tsx";
-import { RocketIcon } from "../home/posts/post-icons.tsx";
+import { RocketIcon } from "../../Icons.tsx";
 import { PositionWell, type ThesisPosition } from "./PositionWell.tsx";
 import fadeCard from "../../FadeCard.module.css";
 import styles from "./ThesisPost.module.css";
@@ -22,9 +22,12 @@ export type ThesisAction = Readonly<{
   badgeTone?: "up" | "down";
 }>;
 
-/** Opens the thesis in place (Home): the action and words become the row's press target. */
+/** Opens the thesis in place, or a window about it (Home): the action and words become the row's press target. */
 export type ThesisOpen = Readonly<{
-  open: boolean;
+  /** Whether it is open in place. */
+  open?: boolean;
+  /** It opens a window instead. */
+  window?: boolean;
   onOpen: () => void;
   /** Home's two frames press with their own board surfaces. */
   frame: "desktop" | "phone";
@@ -100,7 +103,7 @@ export function ThesisPost({
   );
 }
 
-/** Who and when: the name, the check, the time; then the tags and the header's right side. */
+/** Who and when: the name, the check, the time; then the tags and the header's right side. Beside a stamp the tags go after the time. */
 function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Readonly<{
   author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; stamp?: ReactNode; heading: string;
 }>) {
@@ -109,9 +112,9 @@ function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Reado
       <h3 className={styles.who} id={heading}>
         <span className={styles.name}>{author}</span>
         {verified ? <VerifiedMark size="s" tip /> : null}
-        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
+        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}{stamp ? tags : null}</span></> : null}
       </h3>
-      {tags}
+      {stamp ? null : tags}
       {end ? <span className={styles.end}>{end}</span> : null}
       {stamp}
     </div>
@@ -156,7 +159,8 @@ function ThesisWords({ action, body, press }: Readonly<{ action?: ThesisAction |
   );
   if (!press) return <div className={styles.words}>{words}</div>;
   return (
-    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.open} onClick={press.onOpen}>
+    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.window ? undefined : press.open}
+      aria-haspopup={press.window ? "dialog" : undefined} onClick={press.onOpen}>
       {words}
     </BoardAction>
   );

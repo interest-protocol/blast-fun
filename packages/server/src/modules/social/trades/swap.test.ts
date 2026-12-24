@@ -5,7 +5,8 @@ import test from "node:test";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { QueryResult, QueryResultRow } from "pg";
 
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { COIN_METADATA_SQL } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
 import { SALE_B, SUI } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
@@ -113,20 +114,20 @@ test("the server's trade code holds no key and signs nothing: it builds bytes fo
 });
 
 test("verified ecosystem coin types can be quoted before their decimals are indexed", async () => {
-  const deep = CORE_COINS.find((coin) => coin.symbol === "DEEP")!;
-  const cetus = CORE_COINS.find((coin) => coin.symbol === "CETUS")!;
-  const lookalike = `0x${"8".repeat(64)}::deep::DEEP`;
+  const brook = coreCoin(listedType("BROOK"))!;
+  const harbor = coreCoin(listedType("HARBOR"))!;
+  const lookalike = `0x${"8".repeat(64)}::brook::BROOK`;
   const db = {
     async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
       const rows = sql === COIN_METADATA_SQL
-        ? [{ coin_type: cetus.coinType, decimals: null, is_presale: false }]
+        ? [{ coin_type: harbor.coinType, decimals: null, is_presale: false }]
         : [];
       return { rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
     },
   };
-  const coins = await readTradeCoins(db, [deep.coinType, cetus.coinType, lookalike], Date.now());
+  const coins = await readTradeCoins(db, [brook.coinType, harbor.coinType, lookalike], Date.now());
   assert.deepEqual([...coins.values()].map(({ coinType, symbol, decimals, usdPrice }) => [coinType, symbol, decimals, usdPrice]), [
-    [deep.coinType, "DEEP", 6, null],
-    [cetus.coinType, "CETUS", 9, null],
+    [brook.coinType, "BROOK", 6, null],
+    [harbor.coinType, "HARBOR", 9, null],
   ]);
 });

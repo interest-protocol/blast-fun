@@ -107,10 +107,10 @@
 
 .map[data-zoomed] {
   touch-action: none;
-  cursor: grab;
+  cursor: var(--blast-cursor-grab, grab);
 }
 
-.map[data-zoomed]:active { cursor: grabbing; }
+.map[data-zoomed]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
 
 
 .node { transition: opacity var(--t2) var(--ease-std); }
@@ -124,8 +124,8 @@
   vector-effect: non-scaling-stroke;
 }
 
-.map [data-wallet] { cursor: grab; }
-.map [data-wallet]:active { cursor: grabbing; }
+.map [data-wallet] { cursor: var(--blast-cursor-grab, grab); }
+.map [data-wallet]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
 
 /* A wallet with no tie steps back: only its outline shows, at 3:1 in both themes. */
 .node[data-series="none"] .bubble:not([data-hover], [data-dev], [data-selected]) { stroke: var(--muted); stroke-opacity: .8; }
@@ -135,7 +135,7 @@
 .node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .chips .chip[data-dev] { z-index: 1; font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
-.edge { cursor: pointer; }
+.edge { cursor: var(--blast-cursor-hand, pointer); }
 
 .hit {
   fill: none;
@@ -177,7 +177,7 @@
 @keyframes linked-run { to { stroke-dashoffset: -.375rem; } }
 
 /* The wallet two holders share: outside the top holders, often empty, so it has no size to show. */
-.shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: var(--blast-cursor-hand, pointer); }
 .shared:hover { stroke: var(--ink); }
 
 .arrow { fill: var(--ink-2); }
@@ -346,25 +346,6 @@
   display: grid;
   gap: .75rem;
 }
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
-  justify-self: start;
-  min-block-size: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: .875rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.back:hover { color: var(--ink); }
-.back svg { inline-size: 1rem; block-size: 1rem; flex: none; }
 
 .strength {
   display: block;
@@ -860,15 +841,6 @@
   align-items: center;
   gap: .25rem 1rem;
 }
-.trailHead .back {
-  color: var(--ink);
-  font-size: 1rem;
-  font-weight: 600;
-  padding-inline: .5rem;
-  border-radius: var(--rd-m);
-  background: var(--toolbar-well);
-}
-.trailHead .back:hover { background: var(--toolbar-hover); }
 .diagram {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -912,8 +884,6 @@
 .groupName { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0 .5rem; align-items: center; font-weight: 600; color: var(--ink); }
 @container (width < 47.5rem) {
   .trailHead { gap: .25rem .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .trailHead .back span { max-inline-size: 4.25rem; overflow: hidden; text-overflow: ellipsis; }
-  .trailHead .back { font-size: .9375rem; gap: .25rem; }
   .trailShare { font-size: .9375rem; }
   .trailShare > div { grid-template-columns: minmax(0, 1fr); align-self: end; }
   .trailShare > div:last-child { justify-self: stretch; justify-items: end; }
@@ -940,7 +910,6 @@
   .lists :is(.rowHead, .row), .lists[data-sales]:has(.rowHead) :is(.tieHead, .tieRow) { gap: .5rem; }
   .diagram button[aria-pressed] { padding-inline: .5rem; gap: .25rem; }
   .trailHead { grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr)); }
-  .trailHead .back { min-inline-size: 2.75rem; justify-content: center; }
   .trailHead .back span { display: none; }
 }
 .trailShare b {

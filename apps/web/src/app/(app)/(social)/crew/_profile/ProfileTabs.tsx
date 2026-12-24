@@ -3,7 +3,7 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
 import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
@@ -34,10 +34,9 @@ function useSection(callsign: string, own: boolean) {
 
 /** Your open orders. They belong to the wallet in the header, which is the one that can cancel them. */
 function Orders({ active, hidden, loading, selected }: Readonly<{ active?: string; hidden: boolean; loading: boolean; selected: string }>) {
-  if (hidden) return AMOUNTS_HIDDEN;
-  if (selected && selected !== active) return <EmptyState compact title={`Switch to ${shortAddress(selected)} to see its orders`} />;
-  const waiting = <SkeletonRows label="Loading orders" count={5} />;
-  return loading ? waiting : <Suspense fallback={waiting}><ProfileOrders /></Suspense>;
+  if (hidden) return <OrdersFrame empty={AMOUNTS_HIDDEN} />;
+  if (selected && selected !== active) return <OrdersFrame empty={<EmptyState compact title={`Switch to ${shortAddress(selected)} to see its orders`} />} />;
+  return loading ? <OrdersFrame /> : <Suspense fallback={<OrdersFrame />}><ProfileOrders /></Suspense>;
 }
 
 /** What they hold, traded, launched and called, for the wallets the page shows. */

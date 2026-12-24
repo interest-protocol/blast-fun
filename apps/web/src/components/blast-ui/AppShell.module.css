@@ -1,22 +1,14 @@
-/*
- * The app shell (FEATURE-MAP §1, tokens.md §7–8). The page root carries the
- * device's preferences (`data-aside`, see prefs.ts), so a collapsed right
- * column is right on the first paint.
- */
+/* The app shell: the rail, the one header on each width, the page and its right column. */
 
 /* ---------- frame ---------- */
 /* One rail and header on a 160rem workspace. A page is one of two widths inside it: a reading page
    (forms, lists, records) stops at 67.5rem and centres; Home and a coin's terminal use the whole workspace.
    A page with one short column can be narrower still. A new page is a reading page until it says otherwise. */
 .shell {
-  --t4: 240ms;
   --rail-track: calc(var(--rail) + .75rem);
   --lead: 0px;
   --shell-header-height: 4rem;
   --stick-top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height) + 0.75rem);
-  /* The picked place in the rail and the tab bar: a lit chip; the brand colour lives only in its icon. */
-  --nav-on: linear-gradient(180deg, color-mix(in srgb, var(--ink) 11%, transparent), color-mix(in srgb, var(--ink) 5%, transparent));
-  --nav-on-edge: inset 0 1px 0 var(--card-lit), 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent), 0 0.375rem 0.75rem -0.5rem rgba(0, 0, 0, .4);
   display: grid;
   grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);
   grid-template-rows: var(--shell-header-height) 1fr;
@@ -25,14 +17,11 @@
   margin: 0;
 }
 
-.shell[data-home] { --aside: 13.75rem; }
 /* Boards with a wider right column (the coin and sale pages draw 380px) name it on their page root. */
 .shell:has(:global([data-shell-aside="wide"])) { --aside: 23.75rem; }
 
-/* Home with its right column folded fills the width beside the rail. */
-:global([data-aside="collapsed"]) .shell[data-home] { --lead: 0px; grid-template-columns: var(--rail-track) minmax(0, 1fr) 2.75rem var(--page-gutter); }
 /* Without a sidebar the content spans the workspace between the header gutters. */
-.shell[data-no-aside], :global([data-aside="collapsed"]) .shell[data-no-aside] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+.shell[data-no-aside] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
 
 .main {
   grid-column: 2;
@@ -49,7 +38,6 @@
 /* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
 .homeHeaderPhone, .phoneChrome { display: none; }
-.shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 .shell[data-home-header] :global([data-phone-home]:not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media not all and (max-width: 760px) {
@@ -72,10 +60,8 @@
 }
 
 /*
- * The one desktop header (`social/ShellDesktopHeader.tsx`), in the slot the thin top bar used to
- * hold: from the rail to the right edge, over the page. The thin bar is the phone's alone now.
- */
-/*
+ * The one desktop header (`social/ShellDesktopHeader.tsx`), from the rail to the right edge, over the page.
+ *
  * The wrapper draws nothing: `display: contents` puts the header itself in the grid. A wrapper with
  * a box of its own would be the sticky header's containing block, and at 64px tall that is no room
  * to travel -- the bar scrolled away on every page, Home included, which is how this was found.
@@ -86,9 +72,6 @@
  */
 .deskHeader { display: contents; }
 .deskHeader > :global(.bar) { grid-column: 1 / -1; margin-inline-start: var(--rail-track); grid-row: 1 / -1; align-self: start; z-index: 40; }
-@media not all and (max-width: 760px) {
-  .shell > .topbar { display: none; }
-}
 @media (max-width: 760px) {
   .deskHeader { display: none; }
 }
@@ -114,14 +97,13 @@
   }
   .shell:has(:global([data-sale-page])) .main .view { width: 100%; grid-row: 2 / 4; }
   .shell:has(:global([data-sale-page])) .aside { grid-row: 4; }
-  .shell:has(:global([data-sale-page])) .asideFull { padding-top: 0; }
-  .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
+  .shell:has(:global([data-sale-page])) .asideCards { padding-top: 0; }
+  .shell:has(:global([data-sale-page])) .asideCards :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
 /* The page centres in the space beside the rail; the rail and the header stay where Home has them. */
 @media not all and (max-width: 760px) {
   .shell { --lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2); }
-  .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
 /*
@@ -165,7 +147,7 @@
  * starts under it (AppShell places it). A sale page's column starts beside its title.
  */
 @media (min-width: 1220px) {
-  .shell:not([data-no-aside]):has(.asideFull > *):not(:has(:global([data-sale-page]))) .view :global([data-page-head]) {
+  .shell:not([data-no-aside]):has(.asideCards > *):not(:has(:global([data-sale-page]))) .view :global([data-page-head]) {
     margin-right: calc(-1 * (var(--gap) + var(--aside)));
   }
 }
@@ -174,7 +156,6 @@
 .rail {
   --rail-row: 2.5rem;
   --nav-on: color-mix(in srgb, var(--ink) 10%, transparent);
-  --nav-on-edge: none;
   grid-column: 1;
   grid-row: 1 / 3;
   justify-self: start;
@@ -195,45 +176,33 @@
 .rail::-webkit-scrollbar { display: none; }
 .rail > * { flex-shrink: 0; }
 
-/* The brand: the helmet artwork at its 3:2 proportion, 34 x 23. */
-.mark {
-  display: block;
-  flex: none;
-  width: 2.125rem;
-  height: 1.4375rem;
-}
-
 .navItem {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: center;
   width: 100%;
   height: var(--rail-row, 3rem);
-  padding: 0 1rem;
+  padding: 0;
   border: 0;
   border-radius: var(--rd-l);
   background: none;
   color: inherit;
-  font: 500 0.875rem/1 var(--font);
-  text-align: left;
-  white-space: nowrap;
   cursor: pointer;
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
-.navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--pink); stroke-width: 2.2; }
-.rail .navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); }
+.navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); }
+.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); stroke-width: 2.2; }
 .navItem:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0; }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])),
-.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; box-shadow: none; }
+.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; }
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) > svg,
 .shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
-.rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
+.rail .navItem:has([data-pending]) { background: var(--nav-on); }
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
@@ -242,91 +211,36 @@
   .rail .places { flex-shrink:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
 }
 .rail .utilities { margin-top:auto; display:grid; gap:inherit; }
-.rail .utilities [aria-pressed="true"] > svg { color:var(--up); }
+.rail .utilities [data-sound-on] svg { color:var(--up); }
 
-/* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
-.menu {
-  width: 18.75rem;
-  padding: 0.25rem;
-  border-radius: var(--rd-l);
+/* ---------- the rail's More menu (`BlastMenu` places it): 232px, 40px rows, the item's icon in ink-2 ---------- */
+.moreMenu { width: 14.5rem; padding: 0.25rem; border-radius: var(--rd-l); }
+.moreMenu .mitem {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: var(--rd-m);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t1) var(--ease-std);
 }
-
-.accountMenu,
-.accountSubmenu {
-  max-height: var(--available-height, calc(100dvh - 1rem));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-:is(.accountMenu, .accountSubmenu) :is([role="menuitem"], [role="menuitemradio"]) {
-  touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-
-:is(.accountMenu, .accountSubmenu) .mitem:not([aria-disabled="true"], :disabled) { cursor: pointer; }
-:is(.accountMenu, .accountSubmenu) .mitem:focus-visible { transition: none; }
-
-@media (max-width: 760px) {
-  .accountMenu { max-height: calc(100dvh - 1rem - env(safe-area-inset-bottom, 0px)); }
-}
-
-.menu.accountSubmenu {
-  width: min(16.75rem, calc(100vw - 1rem));
-  padding: 0.25rem;
-  border-radius: var(--rd-l);
-}
-@media (max-width: 760px) {
-  .menu.accountSubmenu { width: min(24rem, calc(100vw - 2rem)); }
-}
-/* The rail's More menu (232px, 40px rows) and the phone's Profile menu: solid, with the item's icon in ink-2. */
-.menu.moreMenu { width: 14.5rem; padding: 0.25rem; }
-:is(.moreMenu, .tabMenu) .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
-.moreMenu .mitem { min-height: 2.5rem; border-radius: var(--rd-m); cursor: pointer; }
-:is(.moreMenu, .tabMenu) .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
+.moreMenu .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
 /* The page you are on reads as the rail's current row does: ink icon, heavier name. */
 .moreMenu .mitem[aria-current="page"] { font-weight: 600; }
 .moreMenu .mitem[aria-current="page"] > svg { color: var(--ink); stroke-width: 2.2; }
+.mitem:focus-visible { background: var(--chip); box-shadow: none !important; }
 @media (pointer: coarse) {
   .moreMenu .mitem { min-height: max(44px, 2.75rem); }
 }
 
-.mitem {
-  width: 100%;
-  min-height: max(44px, 2.75rem);
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--rd-m);
-  text-align: left;
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: background var(--t1) var(--ease-std);
-}
-
-.mitem:focus-visible { background: var(--chip); box-shadow: none !important; }
-.mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
-.mtext b { font-weight: 600; display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
-.mtext > span { font-size: 0.8125rem; color: var(--muted); font-weight: 400; }
-/* A focused or hovered row is a tint over glass, so its second line takes the full ink: over a white picture behind dark
-   glass, --ink-2 falls to 3.6:1 at the top sheen and --ink keeps 5:1 (theme.spec measures it). */
-.mitem:is(:focus-visible, :hover) .mtext > span { color: var(--ink); }
-.accountsTrigger[data-popup-open],
-.accountChoice[aria-checked="true"] { background: var(--track); }
-.accountMenu .mitem.accountsTrigger:focus-visible,
-.accountSubmenu .mitem.accountChoice:focus-visible { outline: 1px solid var(--focus-color); outline-offset: -0.125rem; }
-.accountChoice { min-height: 3.5rem; }
-.accountMenuDetails { display: flex; gap: 0.25rem; white-space: nowrap; }
-.accountChoiceStatus { display: grid; flex: none; width: 1.125rem; height: 1.125rem; place-items: center; }
-.accountChoiceStatus svg { display: block; width: 1rem; height: 1rem; }
-.acctMe .mtext > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.danger { color: var(--down); }
-/* OA-41: the viewer's row ends in a faint chevron (oa41 8140). */
-.mitem.acctMe > svg:last-child { width: 1.125rem; height: 1.125rem; color: var(--faint); flex: none; }
-
-/* ---------- right column (§1.6) ---------- */
+/* ---------- right column ---------- */
 .aside {
   grid-column: 3;
   grid-row: 2;
@@ -341,235 +255,19 @@
 
 /* A full trading form must remain reachable in short windows. */
 .aside:has(:global(.sale-trade-panel)) { position: static; }
-
-.asideLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: 1rem 0 2rem;
-  transition: opacity var(--t4) var(--ease-io), transform var(--t4) var(--ease-io), visibility 0s linear, position 0s linear;
-}
+/* Under a page title the shell lines the column up with the page's first card. Until it has, the column is not drawn, so it never drops into place. */
+.shell:has(.view :global([data-page-head])):not(:has(:global([data-sale-page]))) .aside:not([data-placed]) { visibility: hidden; }
 
 /* The column's cards sit 16px apart (the Portfolio and Profile boards); pages hand the shell their cards, not a wrapper. */
-.asideFull {
-  position: relative;
+.asideCards {
   width: var(--aside);
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  transition-behavior: allow-discrete;
+  padding: 1rem 0 2rem;
 }
 
-.asideMini {
-  width: max(44px, 2.75rem);
-  max-height: calc(100dvh - var(--shell-header-height) - 1.5rem);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(-0.5rem);
-  transition: opacity var(--t4) var(--ease-io), transform var(--t4) var(--ease-io), visibility 0s linear var(--t4);
-}
-
-.asideMini > :not(.asideExpand) { min-height: 0; overflow-y: auto; scrollbar-width: none; }
-.asideMini > :not(.asideExpand) > * { flex-shrink: 0; }
-
-/*
- * The columns move only while the viewer folds one (`data-shell-moving`, set
- * by `setShellPref`). Arriving on Home or leaving it, where a folded right
- * column changes the grid, snaps: animating the grid on a route change
- * reflows the page every frame and fades the column in late.
- */
-:global([data-blast-ui]:not([data-shell-moving])) .shell,
-:global([data-blast-ui]:not([data-shell-moving])) .asideLayer { transition: none !important; }
-
-:global(html[data-blast-input="keyboard"]) .shell,
-:global(html[data-blast-input="keyboard"]) .asideLayer { transition: none !important; }
-
-:global([data-aside="collapsed"]) .shell[data-home] .asideFull {
-  position: absolute;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(1rem);
-  transition-delay: 0s, 0s, var(--t4), var(--t4);
-}
-
-:global([data-aside="collapsed"]) .shell[data-home] .asideMini {
-  position: relative;
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition-delay: 0s;
-}
-
-.asideHead { display: flex; align-items: center; justify-content: space-between; height: max(44px, 2.75rem); }
-.asideHead h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.02em; }
-/* The header's buttons (OA-41 `.ah-acts`): "Choose cards", then collapse, with the last one's ring flush to the column's edge. */
-.asideActs { display: flex; gap: 0.125rem; margin-right: -0.5rem; }
-
-/* ---------- top bar (Topbar board) ---------- */
-/*
- * 64px with no divider: the helmet at the page's left edge, then the wallet
- * pill, Launch and the account ball at its right edge, 8px apart. The material
- * fades out where the page meets it, so content scrolls beneath it.
- */
-.topbar {
-  grid-column: 2 / -1;
-  grid-row: 1;
-  position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  height: var(--shell-header-height);
-  padding: 0 1.5rem;
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(180%) blur(1.25rem);
-  backdrop-filter: saturate(180%) blur(1.25rem);
-}
-.brand {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-height: max(44px, 2.75rem);
-  margin-left: -0.5rem;
-  padding: 0 0.5rem;
-  border-radius: var(--rd-l);
-  transition: background var(--t1) var(--ease-std);
-}
-@media (hover: hover) and (pointer: fine) {
-  .brand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-}
-.tabbar,
-.pageWallet { display: none; }
-@media not all and (max-width: 760px) {
-  .topbar {
-    align-items: flex-start;
-    padding: 0.75rem calc(var(--lead) + var(--page-gutter)) 0;
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .topbar::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 0 0 -1.5rem;
-    pointer-events: none;
-    background: color-mix(in srgb, var(--bg) 78%, transparent);
-    -webkit-backdrop-filter: blur(1.25rem) saturate(160%);
-    backdrop-filter: blur(1.25rem) saturate(160%);
-    -webkit-mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
-    mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
-  }
-  /* The helmet lives at the top of the rail on wider screens. */
-  .topbar .brand { display: none; }
-  /* The rail carries Search and the bell on wider screens. */
-  [data-blast-ui] .topbar :is(.searchTool, .nb) { display: none; }
-  /* A coin page's terminal fills the width, so its top bar spans it too. */
-  .shell:has(:global([data-coin-page=""])) .topbar { padding-inline: 1rem; }
-}
-@media not all and (max-width: 760px) {
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  }
-}
-.topbarTools { display: flex; align-items: center; }
-.topbarTool { flex: none; }
-.accountBalance { width: 14rem; flex: 0 0 14rem; justify-content: space-between; }
-.balanceCompact { display: none; }
-@media (max-width: 1200px) {
-  .accountBalance { width: auto; min-width: 10.5rem; flex: none; }
-  .balanceExact { display: none; }
-  .balanceCompact { display: inline; }
-}
-.accountBalance b { display: flex; gap: 0.25em; min-width: 0; font-weight: 600; white-space: nowrap; }
-.accountBalance b > span { flex: none; }
-.accountBalance b > .balanceExact { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.accountBalance[data-popup-open] { background: var(--chip); }
-.accountPlaceholder {
-  width: 4rem;
-  height: 0.75rem;
-  border-radius: 0.25rem;
-  background: var(--hair);
-}
-.balancePlaceholder { display: inline-block; width: 7rem; height: 0.875rem; border-radius: 0.25rem; vertical-align: middle; background: color-mix(in srgb, var(--hair-2), var(--hair)); }
-.accountMessage { margin: 0; font-size: 0.8125rem; color: var(--muted); }
-.balancePositioner { z-index: 70; }
-.balancePopup {
-  width: min(20rem, calc(100vw - 1.625rem));
-  padding: 1rem;
-  /* The menus' corner: every surface on the floating tier shares it. */
-  border-radius: var(--rd-l);
-  transform-origin: var(--transform-origin);
-  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
-}
-.balancePopup[data-starting-style],
-.balancePopup[data-ending-style] { opacity: 0; transform: translateY(-0.25rem) scale(.98); }
-.balanceTitle { margin: 0; font-size: 0.9375rem; font-weight: 600; }
-.balanceDescription { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--muted); }
-.balanceTotal { margin: 0.75rem 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.balanceTitle:has(+ .balanceTotal) { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.balanceTitle + .balanceTotal { margin: 0.25rem 0 0; font-size: 1.75rem; font-weight: 700; }
-.walletToday { margin: 0.125rem 0 0; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.walletToday[data-tone="up"] { color: var(--up); }
-.walletToday[data-tone="down"] { color: var(--down); }
-/* SUI and USDC: 48px rows, the coin's mark, its symbol, then coins over dollars on the right. */
-.walletCoins { margin: 0.75rem 0; padding: 0.25rem 0; list-style: none; border-block: 1px solid var(--hair); }
-.walletCoins li { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; }
-.walletSymbol { font-size: 0.9375rem; font-weight: 600; }
-.walletAmount { display: flex; flex-direction: column; align-items: flex-end; margin-inline-start: auto; font-size: 0.875rem; line-height: 1.25rem; }
-.walletAmount > span { font-size: 0.75rem; color: var(--muted); }
-/* Deposit, Withdraw and Bridge: 64px tiles, icon over word, on a light fill. */
-.walletMoves { display: grid; grid-template-columns: repeat(var(--moves, 3), minmax(0, 1fr)); gap: 0.5rem; }
-.walletMoves[data-count="2"] { --moves: 2; }
-.walletMove {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  min-height: 4rem;
-  border: 0;
-  border-radius: var(--rd-m);
-  background: var(--chip);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-.walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
-.walletMove:active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
-[data-blast-ui] .balanceDescription + .balanceAction { margin-top: 1rem; }
-/* On a phone the popover spans the screen with even 16px sides instead of hanging off the chip's right edge. */
-@media (max-width: 760px) { .balancePopup { width: calc(100vw - 2rem); } }
-/* The account ball: 36px, the trader's face on a lit ball. */
-.topbarAvatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 62.4375rem;
-  background: var(--ball);
-  box-shadow: var(--ball-edge);
-  color: var(--ink-2);
-  transition: transform var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
-}
-@media (max-width: 760px), (pointer: coarse) {
-  .topbarAvatar { width: max(44px, 2.75rem); height: max(44px, 2.75rem); }
-}
-.topbarAvatar[data-current],
-.topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
-.accountBalance:active { opacity: .7; }
+/* ---------- the bell ---------- */
 .notificationHalo {
   position: absolute;
   inset: -0.25rem;
@@ -609,46 +307,34 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .rail .navItem:is([aria-current="page"], [data-current]):hover { background-color: var(--ink-tint-16); }
-  .accountBalance:not([role="status"]):hover { background: var(--chip); }
-  .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
   .mitem:not([aria-disabled="true"], :disabled):hover { background: var(--chip); }
 }
 
 /*
- * Press response (OA-31, the gate's version 5): everything answers on the way
- * down. The helmet darkens; the top bar's avatar shrinks like the
- * gate's small icon buttons; rows that sit flush take `--hair`, and a row
- * that is already grey (keyboard focus, or a mouse's hover) a step deeper.
- * Only real controls press: the Create menu's "Bonding curve" row is a
- * disabled `div`, and stays still.
+ * Press response: everything answers on the way down. Rows that sit flush take `--hair`, and a row
+ * that is already grey (keyboard focus, or a mouse's hover) a step deeper. Only real controls press.
  */
-.brand:active { background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.topbarAvatar:not([role="status"]):active { transform: scale(.97); transition-duration: 0s; }
-:is(a, button, [role="menuitem"], [role="menuitemradio"]).mitem:not([aria-disabled="true"], :disabled):active {
+:is(a, button, [role="menuitem"]).mitem:not([aria-disabled="true"], :disabled):active {
   background: var(--hair);
   transition-duration: 0s;
 }
-:is(a, button, [role="menuitem"], [role="menuitemradio"]).mitem:not([aria-disabled="true"], :disabled):focus-visible:active { background: var(--hair-2); }
+:is(a, button, [role="menuitem"]).mitem:not([aria-disabled="true"], :disabled):focus-visible:active { background: var(--hair-2); }
 @media (hover: hover) {
-  :is(a, button, [role="menuitem"], [role="menuitemradio"]).mitem:not([aria-disabled="true"], :disabled):active { background: var(--hair-2); }
+  :is(a, button, [role="menuitem"]).mitem:not([aria-disabled="true"], :disabled):active { background: var(--hair-2); }
 }
 
 /* ---------- first paint (tokens.md §6) ---------- */
 @keyframes blast-shell-rail-in { from { opacity: 0; } }
 @keyframes blast-shell-aside-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes blast-shell-account-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes soften-edge { from { opacity: 0; } to { opacity: 1; } }
 
-.topbarAvatar:not([role="status"]), .topbarSignin, .accountBalance:not([aria-busy], [role="status"]) { animation: blast-shell-account-in var(--t2) var(--ease); }
-
 .rail > * { animation: blast-shell-rail-in .14s var(--ease); }
-.asideFull > * { animation: blast-shell-aside-in .14s var(--ease); }
-.shell[data-navigated] :is(.rail, .asideFull) > * { animation: none; }
+.asideCards > * { animation: blast-shell-aside-in .14s var(--ease); }
+.shell[data-navigated] :is(.rail, .asideCards) > * { animation: none; }
 
 /* ---------- breakpoints (tokens.md §8) ---------- */
 @media (max-width: 1219px) {
-  .shell,
-  :global([data-aside="collapsed"]) .shell[data-home] { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
+  .shell { grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .main { padding-right: var(--page-gutter); }
 
   .aside { display: none; }
@@ -659,8 +345,7 @@
  * gutter belongs to each page. The navigation clears the bottom safe area.
  */
 @media (max-width: 760px) {
-  .shell,
-  :global([data-aside="collapsed"]) .shell[data-home] {
+  .shell {
     display: block;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
     padding-top: env(safe-area-inset-top, 0px);
@@ -675,173 +360,45 @@
     --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }
-  .phoneChrome > :global([data-shell-topbar]) {
+  .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
     margin-inline: calc(-1 * var(--page-gutter));
   }
-  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line.
-     Presales scrolls inside the shell, and an opaque header has no soft edge: both keep the kit's. */
+  /* A coin page has its own row of recent coins, also at a graduated sale's address. */
+  .shell:has(:global([data-coin-page=""])) > .phoneChrome > :global([data-shell-strip]) { display: none; }
+  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line. */
   @supports (animation-timeline: scroll()) {
-    .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before {
+    .shell > .phoneChrome > :global([data-shell-topbar])::before {
+      content: "";
       opacity: 0;
       animation: soften-edge linear both;
       animation-timeline: scroll(root block);
       animation-range: 0 1.5rem;
     }
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-      .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before { opacity: 1; animation: none; }
+      .shell > .phoneChrome > :global([data-shell-topbar])::before { opacity: 1; animation: none; }
     }
   }
-  .shell:has(:global(.presale-discovery)) .phoneChrome > :global([data-shell-topbar]) { grid-column: 1; grid-row: 1; }
-  .shell:has(:global(.presale-discovery)) .phoneChrome ~ .main { padding-bottom: calc(var(--shell-phone-nav-height) + 1rem); }
-
-  /* Keep discovery content in a scrollport above the navigation, at every scroll position. */
-  .shell:has(:global(.presale-discovery)) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    height: 100dvh;
-  }
-  .shell:has(:global(.presale-discovery)) .topbar { grid-column: 1; grid-row: 1; position: static; }
-  .shell:has(:global(.presale-discovery)) .main { grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 0.75rem; }
-  .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
   /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
   .shell.shell.shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-inline: 0; }
-  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.topbar, .tabbar) { display: none; }
   .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding-bottom: 0; }
 
-  .topbar {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 0;
-    height: auto;
-    min-height: var(--shell-header-height);
-    margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px)));
-    padding: 0 max(1rem, env(safe-area-inset-right, 0px)) 0 max(1rem, env(safe-area-inset-left, 0px));
-    box-shadow: none;
-  }
-  .topbar .brand { margin: 0; padding: 0; }
-  .topbar .mark { width: 2.0625rem; height: 1.375rem; }
-  .topbarTools { margin-inline-start: auto; }
-  [data-blast-ui] .topbar .topbarTools .topbarTool { --s: max(44px, 2.75rem); --ic: 1.25rem; }
-  /* Keep the tap targets around the bare bell and avatar. */
-  [data-blast-ui] .topbar .nb.nb { --s: max(44px, 2.75rem); --ic: 1.25rem; margin-inline-start: 0.5rem; border-radius: 50%; }
-  .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
-  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
-     A coin page hides the tab bar, so its header keeps Search. */
-  .shell:not(:has([data-coin-page=""])) .topbar .searchTool { display: none; }
-  .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
-  .topbar .balancePlaceholder { width: 4.5rem; }
-  .shell:has([data-coin-page=""]) .topbar .accountBalance { display: none; }
-  .topbar .topbarSignin { margin-left: 0.5rem; }
-  .topbar .topbarSignin { min-height: max(44px, 2.75rem); }
-  .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }
-
-  .pageWallet { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; max-width: 100%; }
-  .pageWallet[inert] { visibility: hidden; }
-  .pageWallet .accountBalance { min-width: 8.5rem; }
-  .pageWallet .balancePlaceholder { width: 5.5rem; }
-  .pageWallet .accountBalance { min-height: max(44px, 2.75rem); }
-
-  /* Five icon cells on a floating glass bar 12px from the edges: Home, Swap, Launch, Search, Profile. */
-  .tabbar {
-    display: grid;
-    position: fixed;
-    z-index: 50;
-    left: max(0.75rem, env(safe-area-inset-left, 0px));
-    right: max(0.75rem, env(safe-area-inset-right, 0px));
-    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-    box-sizing: border-box;
-    height: 3.75rem;
-    padding: 0.25rem;
-    border-radius: var(--rd-l);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    align-items: center;
-    column-gap: 0.5rem;
-    transition: transform var(--t3) var(--ease-drawer);
-  }
   /* A page that reads long (useTabBarAutoHide) slides the bar away while the reader scrolls down; focus brings it back. */
   /* Keyboard focus in the bar brings it back, and docked page bars follow the same selector. */
   .phoneChrome :global([data-shell-tabbar]) { transition: transform var(--t3) var(--ease-drawer); }
   :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .shell :global([data-shell-tabbar]) {
     transform: translateY(calc(100% + 1.5rem + env(safe-area-inset-bottom, 0px)));
   }
-
-  /* Each cell is a 48px tile with a 24px icon; its name is the button's label. */
-  .tabbar .tabSwap,
-  .tabbar a {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-    height: 3rem;
-    border-radius: var(--rd-m);
-    color: var(--ink-2);
-    transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
-  }
-
-  .tabbar .tabSwap svg,
-  .tabbar a svg { width: 1.5rem; height: 1.5rem; transition: transform var(--t1) var(--ease-std); }
-  .tabbar .tabSwap:active svg,
-  .tabbar a:active svg { transform: scale(.94); transition-duration: 0s; }
-  /* Keep the kit's raised Launch tile and 24px account face in place across routes. */
-  .tabbar .tabLaunch svg, .tabbar .tabLaunch[aria-current="page"] svg { width: 1.625rem; height: 1.625rem; stroke-width: 2.4; color: var(--on-action, #fff); }
-  .tabbar .tabLaunch:active svg { transform: none; }
-  .tabAvatar { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
-  .tabbar .tabAvatar > svg { width: 0.9375rem; height: 0.9375rem; }
-  .tabbar :is(a[aria-current="page"], .tabSwap[data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
-  .tabbar a[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
-  .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) { background: none; box-shadow: none; color: var(--ink-2); }
-  .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) svg { color: inherit; }
-  .tabbar a:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
-  .shell:has([data-missing-page]) .tabbar a[aria-current="page"] { background: none; box-shadow: none; color: var(--ink-2); }
-  .shell:has([data-missing-page]) .tabbar a[aria-current="page"] svg { color: inherit; }
-  /* The raised tile is its own selection: no tile behind it in any state. */
-  .shell .tabbar a.tabLaunch:is(*, [aria-current="page"], :has([data-pending])) { background: none; box-shadow: none; }
-
-  /* Docked to the bottom edge as an action sheet (`BlastMenu.module.css` places it). */
-  .menu {
-    width: auto;
-    border-radius: var(--rd-f);
-    padding: 0.75rem;
-  }
-  /* The Profile tab's menu floats over the bar's right end. */
-  .menu.tabMenu { width: 14.75rem; padding: 0.25rem; border-radius: 1rem; }
-  .tabMenu .mitem { min-height: 3rem; border-radius: var(--rd-l); font-size: 1rem; font-weight: 600; }
-  .tabMenu .mitem > svg { width: 1.25rem; height: 1.25rem; }
 }
 
 /* Reduced motion: a press is `transform: none; opacity: .7` (OA-31), never a scale. */
 @media (prefers-reduced-motion: reduce) {
-  .asideLayer { transition-delay: 0s !important; transform: none !important; }
-  .tabbar, .phoneChrome :global([data-shell-tabbar]) { transition: none; }
-  .balancePopup { transition: opacity var(--t1) linear; }
-  .balancePopup[data-starting-style],
-  .balancePopup[data-ending-style] { transform: none; }
-  .navItem:active svg,
-  .tabbar .tabSwap:active svg,
-  .tabbar a:active svg,
-  .topbarAvatar:not([role="status"]):active,
-  .walletMove:active { transform: none; opacity: .7; }
+  .phoneChrome :global([data-shell-tabbar]) { transition: none; }
+  .navItem:active svg { transform: none; opacity: .7; }
 }
 
-@media (max-width: 360px) {
-  /* A visitor's row fits one line at 320px: Sign in takes the chip's 12px sides, flush after the bell. */
-  .shell .topbar .topbarSignin { margin-left: 0; }
-}
-
-/* Increase Contrast (OA-31): the menus and the tab bar get a defined edge (their glass is solid, blast-ui.css). */
-@media (prefers-contrast: more) { .balancePopup, .menu, .tabbar { outline: 1px solid var(--hair-2); outline-offset: -1px; } }
-
-/* Native snapshots animate pixels while the new column layout is computed once. */
-:global(html.blast-shell-changing) :is(.shell, .asideLayer) { transition: none !important; }
-:global(html[data-blast-input="keyboard"]) .balancePopup { transition: none !important; }
-
-@media (prefers-reduced-motion: reduce) {
-  .accountBalance > svg { transition: none; }
-}
-:global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
+/* Increase Contrast (OA-31): the menus get a defined edge (their glass is solid, blast-ui.css). */
+@media (prefers-contrast: more) { .moreMenu { outline: 1px solid var(--hair-2); outline-offset: -1px; } }
 
 /* A coin terminal gives the price chart Home's whole workspace, and stops where the header and the dock stop. */
 @media not all and (max-width: 760px) {
@@ -851,77 +408,8 @@
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page=""])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
-}
-
-.headerActions {
-  --header-action-height: 2.25rem;
-  --header-gap: 0.5rem;
-  --header-balance-width: 14rem;
-  display: flex;
-  align-items: center;
-  gap: var(--header-gap);
-  flex: none;
-  block-size: var(--header-action-height);
-}
-
-.headerAccount {
-  display: grid;
-  grid-template-columns: minmax(0, var(--header-balance-width)) var(--header-action-height);
-  grid-template-rows: var(--header-action-height);
-  align-items: center;
-  gap: var(--header-gap);
-}
-
-.headerAccount > span { display: grid; }
-
-.topbar .headerAccount .headerRetry {
-  font: inherit;
-  font-size: 0.75rem;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.topbar .headerAccount .accountBalance {
-  --control-height: var(--header-action-height);
-  inline-size: 100%;
-  min-inline-size: 0;
-  block-size: var(--header-action-height);
-  margin: 0;
-}
-
-.topbar .headerAccount .accountBalance :global([data-ui-label]) { overflow: hidden; }
-.topbar .headerAccount .accountBalance b { overflow: hidden; }
-.topbar .headerAccount .accountBalance b > span:first-child,
-.topbar .headerAccount .accountBalance b > .balanceCompact { min-inline-size: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
-
-.topbar .headerAccount .topbarAvatar {
-  inline-size: var(--header-action-height);
-  block-size: var(--header-action-height);
-}
-
-.topbar .headerAccount .topbarSignin { grid-column: 1 / -1; justify-self: end; margin: 0; }
-
-.topbar .headerActions :is(.topbarAvatar, .accountBalance, .topbarSignin) {
-  animation: none;
-  transform: none;
-}
-
-.balanceSwitching { position: absolute; inset-inline-end: 0.75rem; background: var(--chip); }
-
-@media (max-width: 1200px) {
-  .headerActions { --header-balance-width: 10.5rem; }
-}
-
-@media (max-width: 760px) {
-  .headerActions { --header-action-height: max(44px, 2.75rem); --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
-  .tabAvatar { --header-action-height: 1.5rem; }
-  .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
-}
-
-@media not all and (max-width: 760px) {
-  @media (pointer: coarse) {
-    .headerActions { --header-action-height: max(44px, 2.75rem); }
-  }
+  /* A graduated coin at its sale's address: the raise's side box, still loading, has no column here. */
+  .shell:has(:global([data-coin-page=""])) .aside { display: none; }
 }
 
 /* The rail and the account controls stay put while routes stream in. */

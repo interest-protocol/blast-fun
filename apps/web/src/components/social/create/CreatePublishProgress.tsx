@@ -1,16 +1,17 @@
 "use client";
 
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { useCallback, useEffect, useState } from "react";
 
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { CheckIcon } from "./create-icons";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { cx, createSlots } from "./cx";
-import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine } from "./create-review-model";
+import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine, publishOffReason } from "./create-review-model";
 import { SignLabelText } from "./fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
@@ -55,7 +56,7 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
             const complete = published || stage > index;
             const active = !published && stage === index;
             return <li aria-current={active ? "step" : undefined} data-complete={complete} data-active={active} key={step}>
-              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
+              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon strokeWidth={2.6} /> : index + 1}</span>
               <span><SignLabelText label={presaleSignLabel(step, state.draft.symbol)} /></span>
               <small>{complete ? (index === 3 ? "Saved" : "Confirmed") : active ? (paused ? "Paused" : "In progress") : "Up next"}</small>
             </li>;
@@ -86,24 +87,27 @@ function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigi
   return lines.join(" ");
 }
 
-function publishLabel(stage: number, waiting: boolean) {
-  if (waiting) return stage >= 3 ? "Finalizing coin" : "Publishing on Sui";
-  return stage === 3 ? "Retry finalization" : "Resume publishing";
-}
+const publishStep = (stage: number) => stage >= 3 ? "Finalizing coin…" : "Publishing on Sui…";
 
 function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState; stage: number; onRetry?: () => void }>) {
   if (state.publishedPresaleId) return <SheetCta className={cx(createSlots.launchAction)}>
     <KitButtonLink block href={`/presale/${state.publishedPresaleId}`} intent size="xl" variant="primary">View presale</KitButtonLink>
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
-  const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
+  const reasons = state.publish.available ? null : state.publish.reasons;
+  // Paused, the error above already says it in full.
+  const off = reasons && state.publishError === null ? publishOffLine(reasons) : null;
   const note = publishNote(waiting, stage, state.publishError !== null, shownPresaleFee(state));
   return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
     {note ? <p className={cx("snote")}>{note}</p> : null}
     {off ? <p className={cx("snote")}>{off}</p> : null}
-    <KitButton block disabled={waiting || !onRetry || off !== null} onClick={onRetry} size="xl" status={waiting ? "busy" : "idle"} variant="primary">
-      {publishLabel(stage, waiting)}
-    </KitButton>
+    <MainAction
+      block={reasons && { reason: publishOffReason(reasons) }}
+      onPress={() => onRetry?.()}
+      verb={stage === 3 ? "Retry finalization" : "Resume publishing"}
+      waiting={!onRetry}
+      working={waiting ? publishStep(stage) : null}
+    />
   </SheetCta>;
 }

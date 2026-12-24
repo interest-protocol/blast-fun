@@ -1,19 +1,14 @@
 "use client";
 
-import clsx from "clsx";
-import { useState, type MouseEvent, type ReactNode } from "react";
-// react-doctor-disable-next-line react-doctor/no-flush-sync -- A phone opens its keyboard only for a focus made during the press, so More options must be open by then.
-import { flushSync } from "react-dom";
+import type { MouseEvent, ReactNode } from "react";
 
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { FieldBox, FieldBoxInput, FieldGroup, Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBox, FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
+import { FormSetting, TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
-import { TradeFacts, type QuoteExtra } from "./CoinQuote.tsx";
 import { TradePair, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
 
@@ -51,30 +46,17 @@ export type LimitTicket = Readonly<{
 }>;
 
 export type DcaTicket = Readonly<{
+  /** Another wallet for every trade: what is typed of it, or undefined for the trader's own. */
   recipient?: string;
-  /** Another wallet is wanted, and what is typed is not one yet. */
-  recipientMissing?: boolean;
   onRecipient?: (value?: string) => void;
   /** "Buys" or "Sells". */
   countLabel: string;
   count: CountField;
   counts: readonly OrderChoice[];
   every: SpanField;
-  /** "Skip buys above a market cap". */
+  /** "Only below a market cap". */
   limitLabel: string;
   limit: TargetField & Optional;
-}>;
-
-/** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23). */
-export type OrderPlan = Readonly<{
-  /** A sentence: "If market cap drops 25% to about $10.3K," before it, "try to buy about 970K JOEY", and what it takes after. */
-  before?: string;
-  does: ReactNode;
-  after?: string;
-  /** Two ways out of one sale, a line each: when, and what it then gets. */
-  ways?: readonly Readonly<{ key: string; when: string; gets: ReactNode }>[];
-  /** How many trades a DCA draws on its line, first to last. */
-  trades?: number;
 }>;
 
 export type OrderTicketAction = Readonly<{
@@ -87,66 +69,56 @@ export type OrderTicketAction = Readonly<{
   /** The step under way after a press: "Placing order…". */
   working: string | null;
   /** Why it cannot go, on the action itself. A press goes to its `field` (`${id}-order-${field}`), or runs `fix`, which `reason` then names. */
-  block: Readonly<{ reason: string; field: string; wrong?: boolean; fix?: () => void }> | null;
+  block: Readonly<{ reason: string; field: string; wrong?: boolean; short?: true; fix?: () => void }> | null;
   onPress: () => void;
 }>;
 
 /**
- * Limit and DCA under Buy and Sell, in Market's own shape so switching never moves the eye: what you
- * pay, then what sets the order off at the same size, its settings, what all that will do, the same cost
- * rows, the action. The action says why it cannot go; nothing explains the form in small print.
+ * Limit and DCA under Buy and Sell: what you pay, then what sets the order off at the same size, its settings,
+ * and as rows what all that will do and cost. The form itself is every trade's own (`TransactionForm`).
  */
-export function OrderTicket({ id, amount, limit, dca, plan, facts, failure, action, dock }: Readonly<{
+export function OrderTicket({ id, amount, limit, dca, facts, failure, cancelled = null, action, dock }: Readonly<{
   id: string;
   /** The market ticket's amount panel, shared so both read the same. */
   amount: ReactNode;
   limit: LimitTicket | null;
   dca: DcaTicket | null;
-  plan: OrderPlan;
-  /** What it costs. */
-  facts: readonly QuoteExtra[];
+  /** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23), then what it costs. */
+  facts: readonly FormFact[];
   /** What a press came to, when it failed. */
   failure: string | null;
+  /** The trader said no in the wallet: that is no failure. */
+  cancelled?: string | null;
   action: OrderTicketAction;
   /** Wraps the action so it stays in reach (`TradeDock`). */
   dock?: (action: ReactNode) => ReactNode;
 }>) {
-  const [more, setMore] = useState(false);
+  return <TransactionForm
+    aria-label={limit ? "Limit order" : "DCA order"}
+    data-order-mode={limit ? "limit" : "dca"}
+    inputs={limit ? <TradePair>{amount}<TargetPanel id={id} limit={limit} /></TradePair> : amount}
+    settings={limit ? <LimitSettings id={id} limit={limit} /> : dca && <DcaSettings id={id} dca={dca} />}
+    facts={facts}
+    error={failure}
+    notice={cancelled}
+    locked={action.working !== null}
+    action={orderAction(id, action)}
+    dock={dock}
+  />;
+}
+
+function orderAction(id: string, { signIn, verb, waiting, working, block, onPress }: OrderTicketAction): MainActionProps | Readonly<{ link: ReactNode }> {
+  if (signIn) return { link: <KitButtonLink href={signIn.href} onClick={signIn.onClick} prefetch={false} variant="primary" size="xl" block>Sign in</KitButtonLink> };
   const goTo = (field: string) => {
-    const find = () => document.getElementById(`${id}-order-${field}`);
-    // A field under More options cannot take the focus while they are closed.
-    if (find()?.closest("[inert]")) flushSync(() => setMore(true));
-    const found = find();
+    const found = document.getElementById(`${id}-order-${field}`);
     // The coin is a button that opens its list; everything else is typed in.
     if (found?.tagName === "BUTTON") found.click();
     else found?.focus();
   };
-  const close = <div className={styles.close}>
-    {failure && <p role="alert" className={styles.failure}>{failure}</p>}
-    <OrderAction action={action} goTo={goTo} />
-  </div>;
-  return <div className={styles.ticket} data-order-mode={limit ? "limit" : "dca"}>
-    {/* What the wallet is signing cannot change under it. */}
-    <fieldset className={styles.form} disabled={action.working !== null}>
-      <TradePair>
-        {amount}
-        {limit && <TargetPanel id={id} limit={limit} />}
-        {dca && <Schedule id={id} dca={dca} />}
-      </TradePair>
-      {limit && <LimitSettings id={id} limit={limit} />}
-      {dca && <DcaOptions id={id} dca={dca} open={more} onOpen={setMore} />}
-      <Plan plan={plan} />
-    </fieldset>
-    <TradeFacts label="Order details" rows={facts} />
-    {dock ? dock(close) : close}
-  </div>;
-}
-
-function OrderAction({ action, goTo }: Readonly<{ action: OrderTicketAction; goTo: (field: string) => void }>) {
-  const { signIn, verb, waiting, working, block, onPress } = action;
-  if (signIn) return <KitButtonLink href={signIn.href} onClick={signIn.onClick} prefetch={false} variant="primary" size="xl" block>Sign in</KitButtonLink>;
-  return <MainAction asPressed data-trade="" verb={verb} waiting={waiting} working={working} onPress={onPress}
-    block={block && { reason: block.reason, tone: block.wrong ? "wrong" : "fill", fix: block.fix, goTo: () => goTo(block.field) }} />;
+  return {
+    asPressed: true, verb, waiting, working, onPress,
+    block: block && { reason: block.reason, tone: block.wrong ? "wrong" : "fill", fix: block.fix, goTo: () => goTo(block.field) },
+  };
 }
 
 /** The trigger at the amount's own size: the cap on the line, the percent in its box, quick picks under both. */
@@ -177,65 +149,56 @@ function PercentInput({ field }: Readonly<{ field: TargetField }>) {
   </FieldBox>;
 }
 
-/** A cap in a setting: its dollars, its percent from now, or a tap. The switch above it names it. */
-function CapInput({ id, label, field }: Readonly<{ id: string; label: string; field: TargetField }>) {
-  return <div className={styles.cap}>
-    <FieldBox surface="toolbar" num>
+/** A cap in a setting: its dollars, its percent from now, or a tap. */
+function CapSetting({ id, label, name, field }: Readonly<{ id: string; label: string; /** What the cap does, in full, for a screen reader. */ name: string; field: TargetField }>) {
+  return <FormSetting label={label} htmlFor={id}>
+    <FieldBox surface="toolbar" num className={styles.cap}>
       <span aria-hidden="true">$</span>
-      <FieldBoxInput id={id} aria-label={label} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap)} />
+      <FieldBoxInput id={id} aria-label={name} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap)} />
     </FieldBox>
     <PercentInput field={field} />
-    <Picks label={label} field={field} />
-  </div>;
+    <Picks label={name} field={field} />
+  </FormSetting>;
 }
 
-/** Past this many, dots would touch: the line alone says "many". */
-const MOST_DOTS = 24;
-
-/** What the order will do and when, then its ways out, or a DCA's trades, one dot each. */
-function Plan({ plan: { before, does, after, ways, trades } }: Readonly<{ plan: OrderPlan }>) {
-  return <div className={styles.plan}>
-    <p>{before && <span>{before} </span>}<b>{does}</b>{after && <span> {after}</span>}</p>
-    {ways && <dl>{ways.map(({ key, when, gets }) => <div key={key}><dt>{when}</dt><dd>{gets}</dd></div>)}</dl>}
-    {trades !== undefined && <Dots trades={trades} />}
-  </div>;
+/** A setting that is off until it is wanted: its name and its switch, then what it opens. */
+function SwitchSetting({ id, label, on, onToggle, children }: Readonly<{ id: string; label: string; children: ReactNode }> & Optional) {
+  return <FormSetting label={label} more={children} open={on}><Switch id={id} aria-label={label} checked={on} onCheckedChange={onToggle} /></FormSetting>;
 }
 
-function Dots({ trades }: Readonly<{ trades: number }>) {
-  const many = trades > MOST_DOTS;
-  const places = Array.from({ length: many ? 2 : trades }, (_, place) => place);
-  return <div className={styles.track} data-many={many || undefined} aria-hidden="true">{places.map((place) => <i key={place} />)}</div>;
+function LimitSettings({ id, limit: { stop, expiry } }: Readonly<{ id: string; limit: LimitTicket }>) {
+  return <>
+    {stop && <SwitchSetting id={`${id}-order-stop-on`} label="Sell if it drops (stop loss)" on={stop.on} onToggle={stop.onToggle}>
+      <CapSetting id={`${id}-order-stop`} label="Stop at" name="Sell when market cap falls to" field={stop} />
+    </SwitchSetting>}
+    <SpanSetting id={`${id}-order-expiry`} label="Expires in" unitLabel="Time until it expires" field={expiry} />
+  </>;
 }
 
-function LimitSettings({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>) {
-  const { stop } = limit;
-  return <div className={clsx(styles.settings, styles.terms)}>
-    {stop && <div className={styles.toggle}>
-      <span id={`${id}-order-stop-label`}>Also sell if it drops <b>(stop loss)</b></span>
-      <Switch aria-labelledby={`${id}-order-stop-label`} checked={stop.on} onCheckedChange={stop.onToggle} />
-      {stop.on && <CapInput id={`${id}-order-stop`} label="Sell when market cap falls to" field={stop} />}
-    </div>}
-    <SpanInput id={`${id}-order-expiry`} label="Expires in" unitLabel="Time until it expires" field={limit.expiry} />
-  </div>;
-}
-
-/** How many trades and how far apart: each typed in its box, or picked beside it. */
-function Schedule({ id, dca }: Readonly<{ id: string; dca: DcaTicket }>) {
-  return <div className={styles.spacing}>
-    <FieldGroup label={dca.countLabel} htmlFor={`${id}-order-count`} className={styles.setting}>
-      <CountInput id={`${id}-order-count`} field={dca.count} />
-      <Presets surface="toolbar" num aria-label={dca.countLabel} options={dca.counts} value={dca.count.value} onPick={dca.count.onChange} />
-    </FieldGroup>
-    <SpanInput id={`${id}-order-every`} label="One every" unitLabel="Time between trades" field={dca.every} />
-  </div>;
+/** How many trades and how far apart, then what few DCAs need: a market cap to stay within, another wallet to send to. */
+function DcaSettings({ id, dca: { countLabel, count, counts, every, limitLabel, limit, recipient, onRecipient } }: Readonly<{ id: string; dca: DcaTicket }>) {
+  return <>
+    <FormSetting label={countLabel} htmlFor={`${id}-order-count`}>
+      <CountInput id={`${id}-order-count`} field={count} />
+      <Presets surface="toolbar" num aria-label={countLabel} options={counts} value={count.value} onPick={count.onChange} />
+    </FormSetting>
+    <SpanSetting id={`${id}-order-every`} label="Every" unitLabel="Time between trades" field={every} />
+    <SwitchSetting id={`${id}-order-limit-on`} label={limitLabel} on={limit.on} onToggle={limit.onToggle}>
+      <CapSetting id={`${id}-order-limit`} label="Market cap" name={limitLabel} field={limit} />
+    </SwitchSetting>
+    {onRecipient && <SwitchSetting id={`${id}-order-recipient-on`} label="Send to another wallet" on={recipient !== undefined} onToggle={(on) => onRecipient(on ? "" : undefined)}>
+      <FieldBox surface="toolbar"><FieldBoxInput id={`${id}-order-recipient`} aria-label="Recipient for every trade" value={recipient ?? ""} placeholder="0x…" autoComplete="off" spellCheck={false}
+        onChange={(event) => onRecipient(event.target.value.trim())} /></FieldBox>
+    </SwitchSetting>}
+  </>;
 }
 
 /** "Expires in 7 days": the number typed, its unit picked right beside it. */
-function SpanInput({ id, label, unitLabel, field }: Readonly<{ id: string; label: string; unitLabel: string; field: SpanField }>) {
-  return <FieldGroup label={label} htmlFor={id} className={styles.setting}>
+function SpanSetting({ id, label, unitLabel, field }: Readonly<{ id: string; label: string; unitLabel: string; field: SpanField }>) {
+  return <FormSetting label={label} htmlFor={id}>
     <CountInput id={id} field={field} />
     <Presets surface="toolbar" aria-label={unitLabel} options={field.units} value={field.unit} onPick={field.onUnit} />
-  </FieldGroup>;
+  </FormSetting>;
 }
 
 /** Keeps what is typed as it is typed: "1.5" is refused on the button, never read as 15. */
@@ -243,41 +206,4 @@ function CountInput({ id, field }: Readonly<{ id: string; field: CountField }>) 
   return <FieldBox surface="toolbar" num className={styles.count}>
     <FieldBoxInput id={id} inputMode="numeric" autoComplete="off" placeholder="0" value={field.value} onChange={(event) => field.onChange(event.target.value)} />
   </FieldBox>;
-}
-
-/** What few DCAs need, one press away; closed, it still names what is on. */
-function DcaOptions({ id, dca, open, onOpen }: Readonly<{ id: string; dca: DcaTicket; open: boolean; onOpen: (open: boolean) => void }>) {
-  const { limit } = dca;
-  const wallet = dca.recipientMissing ? "recipient required" : "another wallet";
-  const used = [limit.on && "market cap limit", dca.recipient !== undefined && wallet].filter(Boolean).join(", ");
-  return <div>
-    <DisclosureButton variant="ghost" className={styles.more} aria-controls={`${id}-order-options`} aria-expanded={open} onClick={() => onOpen(!open)}>
-      {used && !open ? `More options: ${used}` : "More options"}
-    </DisclosureButton>
-    <Collapse id={`${id}-order-options`} open={open}>
-      <div className={styles.settings}>
-        <div className={styles.toggle}>
-          <span id={`${id}-order-limit-label`}>{dca.limitLabel}</span>
-          <Switch aria-labelledby={`${id}-order-limit-label`} checked={limit.on} onCheckedChange={limit.onToggle} />
-          {limit.on && <CapInput id={`${id}-order-limit`} label={dca.limitLabel} field={limit} />}
-        </div>
-        {dca.onRecipient && <Recipient id={id} value={dca.recipient} onChange={dca.onRecipient} />}
-      </div>
-    </Collapse>
-    {/* Outside the options, so closing them never hides where the money goes. */}
-    {dca.recipient && !dca.recipientMissing && <p className={styles.note}>All proceeds go to {dca.recipient}. This cannot be undone.</p>}
-  </div>;
-}
-
-function Recipient({ id, value, onChange }: Readonly<{ id: string; value?: string; onChange: (value?: string) => void }>) {
-  return <div className={styles.toggle}>
-    <span id={`${id}-order-recipient-label`}>Send to another wallet</span>
-    <Switch aria-labelledby={`${id}-order-recipient-label`} checked={value !== undefined} onCheckedChange={(on) => onChange(on ? "" : undefined)} />
-    {value !== undefined && <FieldGroup className={styles.wide} label="Recipient for every trade" htmlFor={`${id}-order-recipient`}>
-      <FieldBox surface="toolbar">
-        <FieldBoxInput id={`${id}-order-recipient`} value={value} placeholder="0x…" autoComplete="off" spellCheck={false}
-          onChange={(event) => onChange(event.target.value.trim())} />
-      </FieldBox>
-    </FieldGroup>}
-  </div>;
 }

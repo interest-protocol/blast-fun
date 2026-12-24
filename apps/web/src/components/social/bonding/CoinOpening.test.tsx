@@ -7,7 +7,7 @@ import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
 import { warmCoinPage } from "./coin-frame-code.ts";
-import { PressedCoin } from "./coin-opening.tsx";
+import { OpenedCoinLoading, PressedCoin } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
   symbol: "MOON", name: "Moonshot", address: `0x${"0".repeat(62)}c9::moon::MOON`, logo: null,
@@ -16,19 +16,24 @@ const MOON: OpeningCoin = {
 };
 const text = (coin: OpeningCoin) => renderToStaticMarkup(<CoinOpening coin={coin} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-test("the frame shows the row's own figures under the coin page's labels, and a dash for one the row does not know", () => {
+test("the frame shows the row's own figures under the coin page's labels, and a skeleton for one the row does not know", () => {
   const shown = text(MOON);
   assert.match(shown, /Moonshot \$MOON \$MOON/);
-  assert.match(shown, /Market cap \$9\.4K .*Liquidity — .*24h volume \$900 .*Holders 1,234 /);
+  assert.match(shown, /Market cap \$9\.4K .*Liquidity 00\.0K .*24h volume \$900 .*Holders 1,234 /);
   assert.doesNotMatch(shown, /\+5%/, "a launch coin's page has no move beside its cap");
 });
 
+test("a coin on its curve has no pool, so its frame promises no liquidity", () => {
+  assert.doesNotMatch(text({ ...MOON, kind: "bonding" }), /Liquidity/);
+  assert.match(text({ ...MOON, kind: "graduated" }), /Liquidity 00\.0K/);
+});
+
 test("a row on another window never lends its volume to the day's figure", () => {
-  assert.match(text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } }), /24h volume — /);
+  assert.match(text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } }), /24h volume 00\.0K /);
 });
 
 test("a volume of followed trades is not the coin's own", () => {
-  assert.match(text({ ...MOON, activity: { volume: { window: "24h", text: "$900", followed: true } } }), /24h volume — /);
+  assert.match(text({ ...MOON, activity: { volume: { window: "24h", text: "$900", followed: true } } }), /24h volume 00\.0K /);
 });
 
 test("the covered lists are out of the keyboard's reach, and get it back with its focus when the coin never opens", async (t) => {
@@ -39,17 +44,21 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
   const show = (opening: boolean) => act(async () => root.render(
-    <main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>));
+    <div><main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
+      <aside>Buy allocation</aside><div data-shell-strip="" /><div><div data-shell-strip=""><a href="#sui">SUI</a></div></div></div>));
   await show(false);
   const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;
   row.focus();
   await show(true);
   assert.equal(view.inert, true);
+  assert.equal(host.querySelector("aside")!.inert, true, "the side column is under the frame too");
+  assert.deepEqual([...host.querySelectorAll<HTMLElement>("[data-shell-strip]")].map((strip) => strip.inert), [true, true], "so is a phone's 24h strip");
   assert.equal(host.querySelector<HTMLElement>("nav")!.closest("[inert]"), null, "what stays in view stays in use");
   row.blur();
   await show(false);
   assert.equal(view.inert, false);
+  assert.equal(host.querySelector("aside")!.inert, false);
   assert.ok(document.activeElement === row, "focus is back on the pressed row");
 });
 
@@ -74,6 +83,8 @@ test("figures that were late at the press stay marked, though their list recover
   await act(async () => warmCoinPage());
   await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
   assert.ok(host.querySelector("[data-delayed]"));
+  await act(async () => root.render(<OpenedCoinLoading coin={MOON} />));
+  assert.ok(host.querySelector('[data-coin-page=""] [data-delayed]'), "and on the page's own loading screen");
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {

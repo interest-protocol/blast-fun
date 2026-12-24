@@ -1,4 +1,4 @@
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { currentProfileTool } from "./nav.ts";
@@ -10,7 +10,7 @@ import { currentProfileTool } from "./nav.ts";
  * without it the rail, which stays mounted, kept Home's empty fragment after opening Settings.
  */
 export function useProfileSection() {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const subscribe = useCallback((change: () => void) => {
     window.addEventListener("hashchange", change);
     window.addEventListener("popstate", change);

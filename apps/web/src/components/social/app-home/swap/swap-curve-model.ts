@@ -14,7 +14,8 @@ import { NO_PRICE, NOT_TRADING, tokenAmountAtoms, type TradeAmount, type TradeBl
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
-import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
 
@@ -80,7 +81,7 @@ export function curveRoute(input: Readonly<{
 
 /** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */
 export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]): WalletCoinView | null {
-  const base = sameType(quoteType, SUI_COIN_TYPE) ? SUI_COIN : sameType(quoteType, USDC_COIN_TYPE) ? USDC_COIN : null;
+  const base = sameType(quoteType, SUI_COIN_TYPE) ? suiCoin() : sameType(quoteType, USDC_COIN_TYPE) ? usdcCoin() : null;
   return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
 }
 
@@ -112,6 +113,11 @@ export function curveAmount(field: TradeAmount, pay: Readonly<{ atoms: bigint; d
   return atoms === null ? field.typed : atomsGrouped(atoms, pay.decimals);
 }
 
+/** Every digit of what goes in, when its field shows fewer than the curve trades (a Max); null when the field says it all. A buy that fills the curve gets part of it back, so it is sent, not paid. */
+export function curvePays(field: TradeAmount, amount: string, direction: CurveDirection, symbol: string): QuoteRows["pays"] {
+  return field.mode === "typed" || amount === field.typed ? null : { label: direction === "buy" ? "You send" : "You sell", exact: `${amount} ${symbol}` };
+}
+
 /** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; nothing without a rate (Home never draws a dash). */
 export function curveUsd(atoms: bigint | null, decimals: number, rate: string | null): string {
   if (atoms === null || rate === null || !Number.isFinite(Number(rate))) return "";
@@ -121,14 +127,13 @@ export function curveUsd(atoms: bigint | null, decimals: number, rate: string | 
 }
 
 /** The curve's figures for the typed amount: what you get and the fewest you accept (atoms), from the last curve read. */
-export type CurveEstimate = Readonly<{ out: bigint; min: bigint; outText: string; minText: string }>;
+export type CurveEstimate = Readonly<{ out: bigint; min: bigint; outText: string }>;
 
 export type CurveControlsInput = Readonly<{
   pair: SwapPair;
   direction: CurveDirection;
   signedIn: boolean;
-  /** The typed amount as text, and why the curve refuses it. */
-  typed: string;
+  /** Why the curve refuses the typed amount. */
   refusal: AmountRefusal | null;
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
@@ -138,11 +143,12 @@ export type CurveControlsInput = Readonly<{
   /** The curve, read and settled, gives no price for this amount. */
   unpriced: boolean;
   state: ActionState<unknown>;
-  /** A press the curve stopped before signing because its price moved. */
+  /** The curve stopped the last press before signing, because its price had moved; the figures are the new ones. */
   moved: boolean;
+  /** What the trade gives and costs (`curveQuoteRows`). */
+  rows: QuoteRows;
 }>;
 
-export const CURVE_MOVED = "The price moved. Press again. Nothing was sent.";
 const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling", "review"]);
 
 /** The curve controller's state as the dialog's `actionView` reads the swap controller's. */
@@ -155,17 +161,19 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const get = pair.get;
   const block = curveBlock(input);
   const label = input.direction === "buy" ? `Buy ${get?.symbol ?? ""}` : `Sell ${pay.symbol}`;
-  const cost = estimate === null || get === null || block !== undefined ? null
-    : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
+  const enabled = !busy && !successful && !pending && block === undefined && input.curve.status === "ok" && estimate !== null;
+  const priceChanged = input.moved && enabled;
   return {
-    cta: { label, enabled: !busy && !successful && !pending && block === undefined && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || block === NOT_TRADING ? "trade" : "sign-in", ...(block ? { block } : {}) },
+    cta: { label, enabled, busy, action: input.signedIn || block === NOT_TRADING ? "trade" : "sign-in", ...(block ? { block } : {}) },
     successful,
     pending,
     waiting: false,
-    review: null,
-    warning: null,
-    quoteError: curveError(input),
-    cost,
+    review: priceChanged ? { verb: `Price changed. Confirm ${input.direction}`, priceChanged } : null,
+    // The new price is on the button and in the rows, so what stopped the press has nothing left to say.
+    quoteError: priceChanged ? null : curveError(input),
+    cancelled: state.phase === "rejected",
+    rows: { ...input.rows, priceChanged },
+    reading: input.curve.status === "reading",
     locked: busy || successful || pending,
     out: estimate === null ? { text: "", muted: true } : { text: estimate.outText, muted: false },
   };
@@ -176,19 +184,19 @@ function curveBlock({ refusal, amountAtoms, balance, pair, curve, unpriced }: Cu
   // Signing in or another amount does not open a closed curve.
   if (curve.status === "ok" && !curve.live) return NOT_TRADING;
   if (refusal !== null) return amountBlock(refusal);
-  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" };
+  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay", short: true };
   return unpriced ? NO_PRICE : undefined;
 }
 
-/** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */
-function curveError({ curve, state, moved }: CurveControlsInput): string | null {
+/** What went wrong, said once: the curve read, or the press's refusal or failure. */
+function curveError({ curve, state }: CurveControlsInput): string | null {
   if (curve.status === "mismatch") return diagnosticMessage("This launch belongs to another coin.", { code: "trade_coin_mismatch" });
   if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
     case "rejected": return state.message;
     case "blocked": return state.block.message;
-    case "editing": return state.notice ? state.notice.message : moved ? CURVE_MOVED : null;
+    case "editing": return state.notice?.message ?? null;
     default: return null;
   }
 }

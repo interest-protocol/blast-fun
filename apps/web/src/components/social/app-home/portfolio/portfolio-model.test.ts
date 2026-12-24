@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { coinGain } from "../desktop/desktop-home-model.ts";
+import { coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -12,12 +12,14 @@ import {
   atomsDecimal,
   boardCoin,
   boardPlan,
+  keptPlans,
   heldBuy,
   holdingsDemand,
   liveCoin,
   liveSummary,
   nextTicks,
   NO_TICKS,
+  walletReadAt,
   portfolioPriceCoins,
   presaleFundsNote,
   sellAtoms,
@@ -89,6 +91,34 @@ test("a live mark without the exact cost proves neither a percent nor a flat res
   assert.equal(liveCoin(fraction, 0.2), fraction);
 });
 
+test("a holding somebody added to keeps the gain of its bought part, on the profile and the coin page", () => {
+  // 100 STONE bought for $50, and 25 more received. At $0.60 the 125 are worth $75 and the 100 made $10.
+  const cost = { basis_usd: "50.00", basis_usd_exact: "50", received_atoms: "25000000" };
+  const mixed = { ...COIN, balance: "125000000", value_usd: "75.00", value_usd_exact: "75", ...cost, pnl_usd: "10.00", pnl_multiple: "1.2000" };
+  const gain = { amount: "$10.00", dir: "up", pct: "+20.0%" };
+  assert.deepEqual(coinGain(mixed), gain);
+  assert.deepEqual(coinGain(liveCoin({ ...mixed, value_usd: "70.00", value_usd_exact: "70" }, 0.6)), gain);
+  const shown = portfolioCoinOf(mixed, false);
+  assert.deepEqual([shown.value, shown.amount, shown.received], ["$75.00", "125 STONE", "25 STONE"]);
+  assert.equal(portfolioCoinOf({ ...mixed, received_atoms: "1000000" }, false).received, null, "dust is not named");
+  assert.equal(portfolioCoinOf(mixed, true).received, null);
+  assert.equal(holderLine({ ...cost, tracked_balance: "100000000" }, "125000000", "75")?.percent, gain.pct);
+  const sent = portfolioCoinOf({ ...mixed, basis_usd: "0.00", basis_usd_exact: "0", received_atoms: mixed.balance, pnl_usd: null, pnl_multiple: null }, false);
+  assert.equal(portfolioCoinOf({ ...mixed, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, false).received, "25 STONE", "a reward's $0 cost still names the rest");
+  assert.deepEqual([sent.gain, sent.received, sent.gainMissing], [null, null, { text: "Received", note: "Received, not bought, so there is no gain to measure." }]);
+  const unpriced = { ...mixed, received_atoms: mixed.balance, value_usd: null, value_usd_exact: null };
+  assert.equal(portfolioCoinOf(unpriced, false).gainMissing?.text, "Received", "it needs no price to say so");
+  const phone = walletBalances(WALLET, [mixed, unpriced], false).slice(2);
+  assert.deepEqual(phone.map((row) => [row.amount, row.gain?.pct, row.note]), [["125 · 25 received", "+20.0%", undefined], ["125", undefined, "Received"]]);
+  assert.equal(walletBalances(WALLET, [unpriced], true)[2]?.note, undefined);
+});
+
+test("a live price moves a mixed holding by exactly its own digits", () => {
+  // One coin bought for $0.10, two more sent. In doubles, three of them at $0.10 are a hair over $0.30.
+  const held = { ...COIN, balance: "3000000", basis_usd: "0.10", basis_usd_exact: "0.1", received_atoms: "2000000", value_usd: "0.60", value_usd_exact: "0.6" };
+  assert.deepEqual([0.1, 0.3].map((price) => coinGain(liveCoin(held, price))?.pct), ["0.0%", "+200%"]);
+});
+
 test("the profile reads a small position's percent as the coin page does, before and after a live price", () => {
   // JOEY: $0.17357 paid, worth $0.17517. The cents' $0.17 would read +3%.
   const joey = { ...COIN, balance: "1000000", basis_usd: "0.17", basis_usd_exact: "0.17357", value_usd: "0.18", value_usd_exact: "0.17517", pnl_usd: "0.01", pnl_multiple: "1.0092" };
@@ -155,8 +185,11 @@ test("a sale right after another is cut from what is left until the balance read
 });
 
 test("a preset sells its share in atoms, and Max is the whole balance exactly", () => {
-  assert.equal(sellAtoms("1000000001", 100), 1000000001n);
-  assert.equal(sellAtoms("1000000001", 25), 250000000n);
+  const coin = "0xa::cat::CAT";
+  assert.equal(sellAtoms("1000000001", 100, coin), 1000000001n);
+  assert.equal(sellAtoms("1000000001", 25, coin), 250000000n);
+  assert.equal(sellAtoms("1000000001", 100, "0x2::sui::SUI"), 980000001n, "SUI keeps the network fee");
+  assert.equal(sellAtoms("1", 100, "0x2::sui::SUI"), 0n);
   assert.equal(atomsDecimal(250000000n, 6), "250");
   assert.equal(atomsDecimal(1000000001n, 6), "1000.000001");
   assert.equal(atomsDecimal(5n, 0), "5");
@@ -179,7 +212,7 @@ test("a holding's ⚡ spends like a board row's: the selected amount and currenc
   const curve = heldBuy(COIN, { route: "curve", launchId: "0x1" }, quick, null);
   assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true, signs: true });
   assert.equal(curve?.action.coin.launch_id, "0x1");
-  assert.equal(heldBuy(COIN, { route: "sheet" }, quick, null), null);
+  assert.equal(heldBuy(COIN, { route: "none", why: "No market." }, quick, null), null);
 });
 
 const WALLET: PortfolioSummary = {
@@ -199,6 +232,11 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
   // Hidden amounts hide every line, and there are no lines before the balances are read.
   assert.deepEqual([...new Set(walletBalances(WALLET, [COIN], true).map((row) => row.amount))], ["\u2022\u2022\u2022\u2022"]);
   assert.deepEqual(walletBalances({ total_usd: 1, today: null }, [COIN], false), []);
+});
+
+test("a holder still sees a coin that Home's lists leave out for its name", () => {
+  const rows = walletBalances(WALLET, [{ ...COIN, symbol: "FAGS", name: "Mysten Fags" }], false);
+  assert.deepEqual([rows.at(-1)?.symbol, rows.at(-1)?.usd], ["FAGS", "$1,000.00"]);
 });
 
 test("every holding keeps its gain in the scrollable phone sheet", () => {
@@ -222,7 +260,7 @@ test("the holdings list explains presale funds included in the headline, preserv
   const unpriced = { ...state, summary: { ...state.summary, total_usd: null, breakdown: { coins: null, committed: 850, claimable: null },
     known_breakdown: { coins: 10, committed: 850, claimable: 30 } } };
   assert.equal(presaleFundsNote(unpriced, false), "Presales · $850.00 committed");
-  assert.equal(presaleFundsNote(unpriced, true), undefined);
+  assert.equal(presaleFundsNote(unpriced, true), "Presales · ••••");
   const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
   const priced = liveCoin(unknown, 1.1);
   assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);
@@ -293,6 +331,20 @@ test("portfolio and coin gains use the same basis on a snapshot and a live mark"
   assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
   assert.equal(coinGain({ ...small, basis_complete: false }), null);
+});
+
+test("a pool or curve found for a holding is kept, and a coin without a market is asked for again", () => {
+  const swap = keptPlans(new Map(), STONE, { route: "swap" });
+  assert.deepEqual([...swap], [[STONE, { route: "swap" }]]);
+  assert.equal(keptPlans(swap, STONE, { route: "none", why: "STONE has no market yet." }).size, 0);
+});
+
+test("only a finished read says what the wallet does not hold, and a failed one takes that back", () => {
+  const read = { ...PORTFOLIO, coins: [] };
+  assert.equal(walletReadAt(null, undefined, false), undefined);
+  assert.equal(walletReadAt(read, read, false), read.wallet_sync?.as_of_ms ?? 0, "read to the end, and empty");
+  assert.equal(walletReadAt(read, read, true), undefined);
+  assert.equal(walletReadAt(read, { ...read, coins: null }, false), undefined, "an answer whose coins could not be read");
 });
 
 test("a migrated presale holding can use its matching Trending or Theses row outside Launches", () => {

@@ -11,9 +11,11 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { homeCoinHref } from "../coin-home/home-model";
 import { statKey } from "./app-home-live.ts";
+import { openingKind } from "./home-coin-view.ts";
 
 export type { TickerHintKind } from "#web/components/blast-ui/blocks/home/ticker-hint.ts";
 import type { TickerHintKind } from "#web/components/blast-ui/blocks/home/ticker-hint.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 
 /** One event the ticker can flash. `tier` is the mark crossed: bps, buys or dollars. */
 export type TickerHint = Readonly<{
@@ -22,7 +24,7 @@ export type TickerHint = Readonly<{
   kind: TickerHintKind;
   tier: number;
   atMs: number;
-  coin: Readonly<{ coinType: string; symbol: string; name: string; logo: string | null; href: string }>;
+  coin: Readonly<{ coinType: string; symbol: string; name: string; logo: string | null; href: string; kind?: OpeningCoin["kind"] }>;
 }>;
 
 /*
@@ -128,7 +130,8 @@ function seenOf(coin: HomeLaneCoin, now: number, launchOpen: boolean): Seen {
 
 function hintCoin(coin: HomeLaneCoin): TickerHint["coin"] {
   const href = homeCoinHref({ presale_id: coin.sale ?? null, launch_id: homeLaneLaunchId(coin), coin_type: coin.coin }) ?? coinPagePath(coin.coin);
-  return { coinType: coin.coin, symbol: coin.sym, name: coin.name, logo: coin.icon ?? null, href };
+  const kind = openingKind({ venue: coin.venue, lifecycle: coin.x, presale_id: coin.sale ?? null });
+  return { coinType: coin.coin, symbol: coin.sym, name: coin.name, logo: coin.icon ?? null, href, kind };
 }
 
 /** Where a coin stands after a frame that cannot raise hints: the marks already passed stay passed. */
@@ -198,7 +201,9 @@ export function tickerHintWatch() {
   }
   return (lane: AppHomeColumn, before: HomeLaneView | undefined, after: HomeLaneView, since: number | null, now: number): TickerHint[] => {
     const live = before !== undefined && since !== null;
-    return [...after.coins.values()].flatMap((coin) => step(lane, coin, live, since ?? 0, now));
+    const placed = new Set(Object.values(after.order).flat());
+    // A coin with no place in the lane is no news: a paid one stands there for its live figures.
+    return [...after.coins].flatMap(([i, coin]) => placed.has(i) ? step(lane, coin, live, since ?? 0, now) : []);
   };
 }
 

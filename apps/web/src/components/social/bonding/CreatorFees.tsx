@@ -13,10 +13,8 @@ import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx"
 import { CollectIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
@@ -130,21 +128,15 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
 function LinksEditor(gate: CreatorLinksGate) {
   const links = useCreatorLinks(gate);
   const [open, setOpen] = useState(false);
-  const phone = usePhoneLayout();
   if (!links) return null;
-  const body = open ? <LinksForm key={JSON.stringify(links)} launchId={gate.launchId} links={links} close={() => setOpen(false)} /> : null;
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger aria-label="Edit coin links" render={<KitButton variant="text" size="lg" />}>
+  return <KitWindow open={open} onOpenChange={setOpen}>
+    <KitWindowTrigger aria-label="Edit coin links" render={<KitButton variant="text" size="lg" />}>
       <GlobeIcon />Links
-    </KitSheetTrigger>
-    {phone ? <KitSheetPopup>
-      <KitSheetHeader title="Edit links" />
-      {body}
-    </KitSheetPopup> : <KitDialogPopup>
-      <KitDialogHeader title="Edit links" />
-      {body}
-    </KitDialogPopup>}
-  </KitSheet>;
+    </KitWindowTrigger>
+    <KitWindowPopup title="Edit links">
+      {open ? <LinksForm key={JSON.stringify(links)} launchId={gate.launchId} links={links} close={() => setOpen(false)} /> : null}
+    </KitWindowPopup>
+  </KitWindow>;
 }
 
 function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; links: CreatorLinks; close: () => void }>) {
@@ -174,7 +166,7 @@ function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; link
   }
 
   return <CoinLinksForm fields={LINK_FIELDS} values={values} errors={errors} saving={saving} message={message}
-    canSave={changed && !Object.values(errors).some(Boolean)}
+    changed={changed}
     onChange={(key, value) => {
       setValues((current) => ({ ...current, [key]: linkInputValue(key as LinkKey, value) }));
       setMessage("");

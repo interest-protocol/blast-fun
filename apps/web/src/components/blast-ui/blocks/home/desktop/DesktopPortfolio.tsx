@@ -12,13 +12,11 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
+import { CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
-import { BackIcon } from "../../../kit/icons-overlay.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
-import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -27,14 +25,16 @@ import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import toolbar from "../../../kit/Toolbar.module.css";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
+import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
+import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
-import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
+import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
-import type { WalletTab } from "../wallet/wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "../wallet/WalletDialog.tsx";
+import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
+import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -58,6 +58,8 @@ export type DesktopPortfolioCoin = Readonly<{
   tone?: TileTone;
   /** The coin type, so two coins with one ticker get their own tint. */
   toneKey?: string;
+  /** The presale it was sold in. */
+  presaleId?: string | null;
   /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
   href?: string;
   /** What it is worth now ("$1,234.50"). */
@@ -66,6 +68,8 @@ export type DesktopPortfolioCoin = Readonly<{
   cost?: string | null;
   /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
+  /** The part of it somebody sent ("40K JOEY"): in the value, not in the cost or the gain. Left out when there is none worth naming. */
+  received?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"), left out without the exact cost; null when unknown. */
   gain: (DesktopMove & Readonly<{ pct?: string }>) | null;
   /**
@@ -116,6 +120,9 @@ export type DesktopPortfolioProps = Readonly<{
   pageBody?: (live: boolean) => ReactNode;
   /** A cash row's Swap, starting from that coin. Left out: cash rows carry no action. */
   onSwap?: (key: string) => void;
+  /** The trader's Swap key ("S"), heard over the coins and never over a money page. */
+  swapHotkey?: string;
+  onSwapKey?: () => void;
   onSell: (key: string, pct: PortfolioSellPct) => void;
   onBuy: (key: string) => void;
   open?: boolean;
@@ -160,7 +167,6 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
   const pill = useRef<HTMLButtonElement>(null);
   const container = usePortalContainer();
   const isOpen = Boolean(portfolio && (portfolio.open ?? own));
-  useSideDrawerFlag(isOpen);
   usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
@@ -188,7 +194,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
       <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
         <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
-          className={clsx("k-chip num", styles.pill, toolbar.action)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
+          className={clsx("k-chip num", styles.pill, toolbar.action)} data-balance="" data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
           <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
           <PanelRightIcon className={styles.drawerIcon} />
         </Dialog.Trigger>
@@ -201,17 +207,15 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
   );
 }
 
-/**
- * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toast dock
- * (KitToast.module.css) centres receipts in the room left of the drawer: a sale's result never lands under it.
- */
-function useSideDrawerFlag(open: boolean): void {
-  useEffect(() => {
-    if (!open) return undefined;
-    const root = blastUiRoot();
-    root?.setAttribute("data-side-drawer", "");
-    return () => root?.removeAttribute("data-side-drawer");
-  }, [open]);
+/** The balance that came with the page, in the finished pill's look and place, while the wallet's own read is on its way. */
+export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBalanceProps, "header" | "tokens"> & Readonly<{ onOpen: () => void }>) {
+  return (
+    <Chip aria-expanded={false} aria-haspopup="dialog" aria-label={`${walletLabel(header)} ${holdingsLabel(header, tokens)} Open portfolio.`}
+      className={clsx(styles.pill, toolbar.action)} data-header-balance="loading" num onClick={onOpen}>
+      <BalanceFace header={header} tokens={tokens} />
+      <PanelRightIcon className={styles.drawerIcon} />
+    </Chip>
+  );
 }
 
 /** A reopen during the exit slide skips settled. Clear the previous page on that open. */
@@ -253,8 +257,8 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
           {header.today?.text ?? "—%"}
         </span>
         <span className={styles.tokens} aria-hidden="true">
-          {(["SUI", "USDC"] as const).map((coin) => (
-            <span className={styles.token} key={coin}>
+          {PAY_COINS.map((coin) => (
+            <span className={styles.token} data-balance={coin} key={coin}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Local pay coin mark. */}
               <img alt="" height={16} width={16} src={PAY_COIN_ICON[coin]} />{tokens[coin]}
             </span>
@@ -283,12 +287,11 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   );
 }
 
-const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
 /* The same three icons and words as the buttons on the drawer's home, so the head reads as one control. */
 const PAGES: readonly Readonly<{ value: WalletTab; label: string; icon: ReactNode; id: string; "aria-controls": string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: IO_ICON.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: IO_ICON.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: IO_ICON.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
+  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: <ActionGlyph tab="deposit" />, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
+  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: <ActionGlyph tab="withdraw" />, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
+  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: <ActionGlyph tab="bridge" />, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
 ];
 
 const typing = (target: HTMLElement) =>
@@ -342,26 +345,36 @@ function usePageExit(page: WalletTab | null, onPage: DesktopPortfolioProps["onPa
 function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: DesktopPortfolioProps; finalFocus: React.RefObject<HTMLButtonElement | null>; onClose: () => void }>) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const { hotkey, page } = portfolio;
+  const { hotkey, page, onSwap, swapHotkey, onSwapKey } = portfolio;
   const { shown, onPage } = usePageExit(page, portfolio.onPage);
   usePageFocus(root, shown);
-  // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented) return;
-    if (!hotkey || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
-    if (event.target instanceof HTMLElement && typing(event.target)) return;
-    event.preventDefault();
-    onClose();
-  };
-  // A cash row's Swap opens its own dialog: the drawer steps aside first, so one panel is open at a time,
-  // and leaves focus in the swap instead of pulling it back to the pill when its exit ends.
+  // Swap opens its own dialog: the drawer steps aside first, so one panel is open at a time, and
+  // leaves focus in the swap instead of pulling it back to the pill when its exit ends.
   const swapped = useRef(false);
-  const { onSwap } = portfolio;
-  const swap = onSwap && ((key: string) => {
+  const stepAside = () => {
     swapped.current = true;
     onClose();
+  };
+  const swap = onSwap && ((key: string) => {
+    stepAside();
     onSwap(key);
   });
+  // The page's own keys stay quiet while a dialog is open, so the drawer hears two of them itself: the
+  // key that opened it closes it, and the Swap key swaps from your coins.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.repeat || event.nativeEvent.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // A window opened from the drawer sends its keys through here too.
+    if (!(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target) || typing(event.target)) return;
+    const key = event.key.toUpperCase();
+    if (key === hotkey?.toUpperCase()) {
+      event.preventDefault();
+      onClose();
+    } else if (onSwapKey && !shown && key === swapHotkey?.toUpperCase()) {
+      event.preventDefault();
+      stepAside();
+      onSwapKey();
+    }
+  };
   const returnFocus = () => (swapped.current ? false : finalFocus.current);
   // The coins and the money page are two layers that only trade places: the coins keep their scroll, the
   // close button never moves, and a press partway through a slide turns it around where it is.
@@ -369,7 +382,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     <Dialog.Popup className={clsx("k-glass-thick", styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
       <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
       <Dialog.Close aria-label="Close portfolio" className={clsx("pf-x", styles.close)} ref={close}>
-        <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        <CloseIcon strokeWidth={2} />
       </Dialog.Close>
       <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
         <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />
@@ -388,7 +401,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
   return (
     <>
       <div className={styles.pageHead}>
-        <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} square tone="raised"><BackIcon weight="bold" /></IconButton>
+        <BackButton aria-label="Back to your coins" onClick={() => onPage(null)} />
         <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       </div>
       <div aria-labelledby={`pf-tab-${page}`} className={clsx("ws-pn", styles.pageBody)} id="pf-panel" ref={panel} role="tabpanel">
@@ -404,12 +417,12 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
-      <div className={styles.head}><Hero portfolio={portfolio} /></div>
+      <div className={styles.head}><Hero portfolio={portfolio} /><BalancesEye /></div>
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {PAGES.map((each) => (
-            <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+            <KitButton data-pf-io={each.value} icon={each.icon} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
@@ -457,13 +470,17 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
+/** Whose gain it is, when somebody sent part of the coin. */
+const boughtOnly = (received: string) => `Gain on the bought coins. ${received} received.`;
+
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
   const holding = `${coin.name}, ${amount}worth ${coin.value}`;
-  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.`;
+  const received = coin.received ? ` ${boughtOnly(coin.received)}` : "";
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.${received}`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
@@ -484,7 +501,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
@@ -499,9 +516,9 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Priced holdings can explain a missing gain, for example when cost is unknown. */
+/** Priced holdings can explain a missing gain, for example when cost is unknown. "Received" needs no price. */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
-  if (!coin.value) return <span />;
+  if (!coin.value && !missing.text) return <span />;
   const { gain } = coin;
   if (!gain) {
     const cell = (
@@ -511,11 +528,12 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
     );
     return missing.note ? <HoverTip say={missing.note}>{cell}</HoverTip> : cell;
   }
-  return (
+  const cell = (
     <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>
       <b>{SIGN[gain.dir]}{gain.amount}</b>{gain.pct && <span>{gain.pct}</span>}
     </span>
   );
+  return coin.received ? <HoverTip say={boughtOnly(coin.received)}>{cell}</HoverTip> : cell;
 }
 
 /** Sell and the one-tap buy; cash swaps instead. */

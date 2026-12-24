@@ -19,7 +19,7 @@ import { installTestDom, recordAnimations, testEvent, TestElement } from "../../
  *   closing sheet, and the coin sheet's own return target (the Deposit
  *   button) left with the commit sheet, so closing it dropped focus on the
  *   page.
- * - **A signed-out "Notify me"** opened sign-in beneath the sale dialog,
+ * - **A signed-out action** opened sign-in beneath the sale dialog,
  *   where Escape could not reach it.
  *
  * The rule is now the gate's: the sheet opened last is on top. These render
@@ -58,14 +58,14 @@ function ActionSheet({ action, title, focus }: Readonly<{ action: "openDeposit" 
 }
 
 /** A dialog the page opens (`CommitHost`'s commit or sale dialog), with one button that runs a shell action the way the host does. */
-function HostSheet({ open, onClose, title, label, then }: Readonly<{ open: boolean; onClose: () => void; title: string; label: string; then: "deposit" | "notify" }>) {
+function HostSheet({ open, onClose, title, label, then }: Readonly<{ open: boolean; onClose: () => void; title: string; label: string; then: "deposit" | "signIn" }>) {
   const run = useShellActions();
   const press = () => {
     if (then === "deposit") {
       // `CommitHost`'s `openDeposit`: the commit dialog closes and the coin sheet opens in the same tick.
       onClose();
       run("openDeposit", "usdc");
-    } else run("openSignIn"); // `NotifyingSaleDialog`, signed out: the sale dialog stays.
+    } else run("openSignIn"); // A signed-out action: the sale dialog stays.
   };
   return (
     <Sheet labelledBy={`${then}-host-title`} onRequestClose={onClose} open={open}>
@@ -89,11 +89,11 @@ function Page() {
           <ActionSheet action="openSignIn" focus="sign-in" title="Join Blast" />
           <ActionSheet action="openDeposit" focus="coin" title="Deposit USDC" />
           <HostSheet label="Add USDC" onClose={() => setCommit(false)} open={commit} then="deposit" title="Blast Meridian" />
-          <HostSheet label="Notify me" onClose={() => setSale(false)} open={sale} then="notify" title="Tidal" />
+          <HostSheet label="Claim" onClose={() => setSale(false)} open={sale} then="signIn" title="Tidal" />
         </>
       }
-      portfolio={{ status: "unavailable" }}
-      signInHref="/sign-in"
+      notificationsHref="/notifications"
+      phoneChrome={null}
       signedIn={false}
       viewer={null}
     >
@@ -200,11 +200,11 @@ test("OA-31: Escape during the handoff closes the coin sheet, the one on top", a
   assert.equal(document.body.style.overflow, "");
 });
 
-test("OA-31: a signed-out Notify me opens sign-in on top of the sale dialog, and Escape reaches it", async (t) => {
+test("OA-31: a signed-out action opens sign-in on top of the sale dialog, and Escape reaches it", async (t) => {
   await mount(t);
   await click($('[data-page="sale"]'));
   await settle();
-  await click($('[data-host="notify"]'));
+  await click($('[data-host="signIn"]'));
   await settle();
 
   assert.ok(z("Join Blast") > z("Tidal"), "sign-in, first in the overlays but opened last, is drawn above the sale dialog");
@@ -221,7 +221,7 @@ test("OA-31: a signed-out Notify me opens sign-in on top of the sale dialog, and
   assert.ok(!behindModal(dialog("Tidal")));
   assert.ok(behindModal($('[data-page="sale"]')));
   assert.ok(!dialog("Tidal").hasAttribute("inert"), "the revealed sheet is interactive again");
-  focused($('[data-host="notify"]'), "focus is back on Notify me, in the sale dialog");
+  focused($('[data-host="signIn"]'), "focus is back on the action, in the sale dialog");
   assert.equal(document.body.style.overflow, "hidden", "the sale dialog still holds the page");
 
   await key("Escape");

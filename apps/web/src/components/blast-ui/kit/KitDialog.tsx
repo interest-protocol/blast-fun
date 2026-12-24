@@ -8,7 +8,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
-import { BackIcon, CloseIcon } from "./icons-overlay.tsx";
+import { CloseIcon } from "../Icons.tsx";
+import styles from "./KitDialog.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
 /** A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape. Takes Base UI `Dialog.Root` props. */
@@ -63,7 +64,7 @@ type KitDialogHeaderProps = Readonly<{
   title?: ReactNode;
   /** A line under the title, e.g. the coin's price and change. */
   sub?: ReactNode;
-  /** A {@link KitDialogBack} before the title, for a step inside the dialog. */
+  /** A `BackButton` (`PageBack.tsx`) before the title, for a step inside the dialog. */
   back?: ReactNode;
   closeLabel?: string;
   /** Board head variants (`ws-hd`) or a screen's own spacing class. */
@@ -78,7 +79,7 @@ export function KitDialogHeader({ title, sub, back, closeLabel = "Close", classN
     <div className={clsx("k-head", className)}>
       {children ?? (
         <div className="sw-hd">
-          {back}
+          {back && <div className={styles.back}>{back}</div>}
           <div>
             <Dialog.Title className="k-title">{title}</Dialog.Title>
             {sub}
@@ -86,18 +87,9 @@ export function KitDialogHeader({ title, sub, back, closeLabel = "Close", classN
         </div>
       )}
       <Dialog.Close aria-label={closeLabel} className="k-x">
-        <CloseIcon />
+        <CloseIcon size={18} />
       </Dialog.Close>
     </div>
-  );
-}
-
-/** The back chevron (`.k-x.sw-back`) for {@link KitDialogHeader}'s `back`: returns to the dialog's previous step. */
-export function KitDialogBack({ label = "Back", onClick }: Readonly<{ label?: string; onClick?: () => void }>) {
-  return (
-    <button aria-label={label} className="k-x sw-back" onClick={onClick} type="button">
-      <BackIcon />
-    </button>
   );
 }
 

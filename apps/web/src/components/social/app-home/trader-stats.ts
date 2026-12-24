@@ -3,7 +3,7 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -124,17 +124,17 @@ function readNetOf(row: ReadTraderStats | undefined, window: HomeTrendingWindow,
   return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
 }
 
-/** The dev's share: the frame's when it carries one, else the read's last-known one. */
+/**
+ * The dev's share: the frame's when it carries one, else the read's last-known one. A frame without a figure never
+ * clears the read's: the frames of a coin whose launcher is no longer its dev carry no sale, and may carry no share.
+ */
 function devShare(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   const read = row?.trader_stats;
-  if (stat?.dev) {
-    if (stat.dev.bps !== null || stat.dev.sold !== null) return {
-      devBps: stat.dev.bps, devSold: stat.dev.sold,
-      ...(stat.dev.boughtBps !== undefined && { devBoughtBps: stat.dev.boughtBps, devSoldBps: stat.dev.soldBps }),
-    };
-    // Never re-use a cached launcher sale after the live feed invalidates the Dev.
-    if (row && (row.traderStatsAsOfMs ?? row.activity.to_ms) < (stat.holdersAtMs ?? stat.atMs)) return {};
-  }
+  const live = stat?.dev;
+  if (live && (live.bps !== null || live.sold !== null)) return {
+    devBps: live.bps ?? read?.dev?.bps ?? null, devSold: live.sold ?? read?.dev?.sold ?? null,
+    ...(live.boughtBps !== undefined && { devBoughtBps: live.boughtBps, devSoldBps: live.soldBps }),
+  };
   if (!read) return {};
   if (read.dev === null) return { noDev: true };
   return { devBps: read.dev.bps, devSold: read.dev.sold, fromRead: { dev: true } };
@@ -169,6 +169,16 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
 }
 
 /**
+ * The money in the curve as the feed has it. It leaves with graduation, which the feed says before the row's next
+ * read: null then, so the read's older figure never stands in. Absent while the feed does not know it.
+ */
+function curveMoney(stat: LiveStat): Pick<TraderHealth, "liquidityUsd"> {
+  if (stat.lifecycle === "migrated") return { liquidityUsd: null };
+  const liquidityUsd = usd(stat.liquidityUsd);
+  return liquidityUsd === null ? {} : { liquidityUsd };
+}
+
+/**
  * The one place trader stats enter Home: the lane feed's shares, liquidity, fees and each window's
  * net flow, already in dollars, over the read's last-known values (`trader_stats`), so a quiet coin
  * shows them before its next frame. A frame's figure always wins over the read's. Each field is
@@ -192,7 +202,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
     feesUsd: usd(stat.feesUsd),
-    liquidityUsd: usd(stat.liquidityUsd),
+    ...curveMoney(stat),
     ...(old && { old: true }),
   });
 }
@@ -207,6 +217,8 @@ export type StatFigures = Readonly<{
   health?: TraderHealth;
   /** The pool liquidity as shown, with its dollars for sorting. */
   liquidity?: Readonly<{ text: string; label: string; usd: number }>;
+  /** The real money in the bonding curve as the read had it, until the live feed sends its own. */
+  curveUsd?: number | null;
 }>;
 
 const counted = (count: number) => count.toLocaleString("en-US");
@@ -287,16 +299,20 @@ export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderH
   return top10ExcludesServices ? { ...stat, say: `${stat.say}, service wallets left out` } : stat;
 }
 
-/** Pool liquidity when the coin has a pool, else the launch curve's from the feed. */
-function liquidityStat(liquidity: StatFigures["liquidity"], health: TraderHealth): CoinStat | undefined {
+/**
+ * The real money a seller can sell into: the pool's when the coin has one, else what buyers paid into its
+ * bonding curve, from the feed or the read. A curve's virtual reserve is never counted.
+ */
+function liquidityStat({ liquidity, curveUsd, health = {} }: Pick<StatFigures, "liquidity" | "curveUsd" | "health">): CoinStat | undefined {
   if (liquidity && liquidity.usd > 0) return { text: liquidity.text, value: liquidity.usd, say: liquidity.label };
-  const curve = dollars(health.liquidityUsd);
-  if (curve === null || health.liquidityUsd == null || health.liquidityUsd <= 0) return undefined;
-  return held({ text: curve, value: health.liquidityUsd, say: `Curve liquidity: ${curve}` }, health.old);
+  const usd = health.liquidityUsd === undefined ? curveUsd : health.liquidityUsd;
+  const text = dollars(usd);
+  if (text === null || usd == null || usd <= 0) return undefined;
+  return held({ text, value: usd, say: `Real money in the bonding curve: ${text}` }, health.old && health.liquidityUsd != null);
 }
 
 /** The rest of the phone Stats list: risk shares, liquidity, fees and pros. */
-function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth, liquidity: StatFigures["liquidity"]): CoinStats {
+function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth, money: Pick<StatFigures, "liquidity" | "curveUsd">): CoinStats {
   const fees = dollars(health.feesUsd);
   const pros = row.pro_traders;
   const old = health.old;
@@ -304,7 +320,7 @@ function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth,
     snipers: held(share(health.sniperBps, (text) => `Snipers hold ${text}`), old),
     insiders: held(share(health.insiderBps, (text) => `Insiders hold ${text}`), old),
     bundled: held(share(health.bundledBps, (text) => `Wallets that got it from a sniper hold ${text}`), old),
-    liq: liquidityStat(liquidity, health),
+    liq: liquidityStat({ ...money, health }),
     fees: held(fees !== null && health.feesUsd != null && health.feesUsd > 0 ? { text: fees, value: health.feesUsd, say: `${fees} in trading fees` } : undefined, old),
     pros: pros != null && pros > 0 ? { text: countText(pros), value: pros, say: `${plural(pros, "top trader holds", "top traders hold")} it` } : undefined,
   };
@@ -316,7 +332,7 @@ function present(stats: CoinStats): CoinStats {
 }
 
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
-export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
+export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity, curveUsd }: StatFigures): CoinStats {
   const period = SPOKEN_WINDOW[window];
   // A sale not trading yet has none of these; a figure from the read is never "old".
   const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
@@ -325,7 +341,7 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
     net: shown(netStat(health.netUsd, period, trades, health.netUntracked, health.netRolled), health.fromRead?.net),
     top10: shown(top10Stat(health), health.fromRead?.top10),
     dev: shown(devStat(health), health.fromRead?.dev),
-    ...extraStats(row, health, liquidity),
+    ...extraStats(row, health, { liquidity, curveUsd }),
   });
 }
 

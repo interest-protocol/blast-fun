@@ -1,27 +1,24 @@
-import clsx from "clsx";
 import { useId, type ReactNode } from "react";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { FactRows, FormSection } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { venueName } from "@blast/core/lib/format.ts";
 import { ppmPct } from "@blast/core/web/format.ts";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import {
   LAUNCH_VENUES, launchCreatorFeeRecipient, launchFeeTotalBps, launchFigures, launchSplit,
-  launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchRecipient, type LaunchVenue,
+  launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchDraft, type LaunchRecipient, type LaunchRules, type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
 import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
-import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
+import { edit, launchAmountsFact, shown, supplyTotalBps, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
-import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
+import { advancedRowOfIssue, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
@@ -36,14 +33,25 @@ function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: stri
   });
 }
 
+/** Wallets a launch on its way already pays. Their addresses stay open to copy while the form is locked. */
+function PaidWallets({ rows, unnamed }: Readonly<{ rows: readonly LaunchRecipient[]; unnamed: string }>) {
+  return <div className={styles.group}>
+    {keyedRecipients(rows).map(({ key, recipient }) => (
+      <div className={styles.fact} key={key}>
+        <span>{recipient.label || unnamed} <CopyAddress copyLabel="Copy this address" inline value={recipient.address} /></span>
+        <b>{pct(recipient.bps)}</b>
+      </div>
+    ))}
+  </div>;
+}
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */
-function AdvancedRow({ aside, children, locked, name, note, open, onToggle, value, warning }: Readonly<{
+export function LaunchSection({ aside, children, icon, locked, name, open, onToggle, value, warning }: Readonly<{
   aside?: ReactNode;
   children: ReactNode;
+  icon?: ReactNode;
   locked: boolean;
   name: string;
-  note?: string | false;
   open: boolean;
   onToggle: () => void;
   value: ReactNode;
@@ -51,28 +59,17 @@ function AdvancedRow({ aside, children, locked, name, note, open, onToggle, valu
 }>) {
   const id = useId();
   return (
-    <div className={styles.advanced}>
-      <KitButton aria-controls={id} aria-expanded={open} className={styles.advToggle} block wrap size="xl" onClick={() => {
-        onToggle();
-        if (!open) revealControl(id);
-      }} variant="text">
-        <span className={styles.advName}>{name}</span>
-        <span className={styles.advValue} data-warning={warning || undefined}>
-          {warning ? <><AlertCircleIcon aria-hidden="true" />{warning}</> : value}
-        </span>
-        <ControlChevron />
-      </KitButton>
-      {note && <p className={clsx(styles.gas, styles.rowNote)}>{note}</p>}
-      <Collapse data-advanced-panel="" id={id} open={open}>
-        <div className={styles.advBody}>
-          <fieldset className={styles.settings} disabled={locked}>{children}</fieldset>
-          {aside}
-        </div>
-      </Collapse>
-    </div>
+    <FormSection data-advanced-panel="" icon={icon} id={id} label={name} open={open} value={value} warning={warning} onToggle={() => {
+      onToggle();
+      if (!open) revealControl(id);
+    }}>
+      <div className={styles.sectionBody}>
+        <fieldset className={styles.settings} disabled={locked}>{children}</fieldset>
+        {aside}
+      </div>
+    </FormSection>
   );
 }
-
 
 function Allocation({ parts }: Readonly<{ parts: readonly (readonly [string, number])[] }>) {
   const colors = splitShades(parts.map(([, bps]) => bps));
@@ -114,7 +111,7 @@ function PoolSplit({ form }: Readonly<{ form: Form }>) {
       </div>
       <CrErr message={form.state.reviewed ? message : ""} path="fee_total" />
       {message && remaining >= 0 && <KitButton variant="text" onClick={() => edit({ holders_fee_bps: remaining })}>Set holders to {pct(remaining)}</KitButton>}
-      {!launchFieldsLocked(form.state) && <RecipientRows add="Add fee wallet" color="var(--ink)" form={form} label="Pool fees" list="fee_recipients" />}
+      {!launchFieldsLocked(form.state) && <RecipientRows add="Add fee wallet" form={form} label="Pool fees" list="fee_recipients" />}
       <CrErr message={shown(form, "fee_recipients")} path="fee_recipients" />
     </div>
   );
@@ -144,33 +141,33 @@ function FixedFees({ form }: Readonly<{ form: Form }>) {
   </>;
 }
 
+function recipientFallback(kind: ReturnType<typeof launchCreatorFeeRecipient>["kind"]): string {
+  if (kind === "account") return "Your Blast account";
+  // An X account with no handle yet, or half an address, pays nobody.
+  return kind === "invalid" ? "No recipient yet" : "Your wallet";
+}
+
 export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   const { draft, recipientOpen, context, missingCreatorX, draftEpoch, editorEpoch } = form.state;
   const recipient = launchCreatorFeeRecipient(draft);
-  const fallback = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
+  const fallback = recipientFallback(recipient.kind);
   const total = launchFeeTotalBps(draft);
   const locked = launchFieldsLocked(form.state);
   const errors = form.state.reviewed ? form.issues : [];
-  const warning = missingCreatorX || errors.some(isCreatorRecipientIssue) ? "Check recipient"
+  // Closed over an X account with no handle, the row would otherwise read "Your wallet".
+  const unset = recipient.kind === "invalid" && !recipientOpen;
+  const warning = missingCreatorX || unset || errors.some(isCreatorRecipientIssue) ? "Check recipient"
     : total !== 10_000 ? pct(total) + " total" : errors.some(issue => issue.section === "fees") ? "Check fees" : undefined;
-  const saved = locked && draft.fee_recipients.length > 0 && <div className={styles.group}>
-    {keyedRecipients(draft.fee_recipients).map(({ key, recipient: row }) => (
-      <div className={styles.fact} key={key}>
-        <span>{row.label || "Fee wallet"} <CopyAddress copyLabel="Copy this address" inline value={row.address} /></span>
-        <b>{pct(row.bps)}</b>
-      </div>
-    ))}
-  </div>;
-  return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
-    note={recipient.kind === "publishing_wallet" && "Fees go to the wallet you launch with. Sign in the same way to claim them."}
+  const saved = locked && draft.fee_recipients.length > 0 && <PaidWallets rows={draft.fee_recipients} unnamed="Fee wallet" />;
+  return <LaunchSection aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">
-      <CreatorRecipientField form={form} key={[draftEpoch, editorEpoch, form.state.resetRevision].join(":")} segmented xAvailable={context.creator_x_available === true} />
+      <CreatorRecipientField form={form} key={[draftEpoch, editorEpoch, form.state.resetRevision].join(":")} xAvailable={context.creator_x_available === true} />
     </div>
     <PoolSplit form={form} />
     <FixedFees form={form} />
-  </AdvancedRow>;
+  </LaunchSection>;
 }
 
 function Curve({ form }: Readonly<{ form: Form }>) {
@@ -179,7 +176,7 @@ function Curve({ form }: Readonly<{ form: Form }>) {
   const unit = quoteLabel(draft.quote_type);
   const figures = launchFigures(draft, form.rules);
   const pool = poolQuoteBps(form.rules);
-  const note = launchAmountsNote(form, unit);
+  const amounts = launchAmountsFact(form, unit);
   return <>
     <div className={styles.group}>
       <div className={styles.fact}><h3>Graduation</h3><span>{figures ? compact(figures.terminal / figures.opening) + "×" : "—"}</span></div>
@@ -191,10 +188,7 @@ function Curve({ form }: Readonly<{ form: Form }>) {
         <Field form={form} id={`${ids}-t`} label={`Raise target in ${unit}`} path="graduation_target" suf={<Unit symbol={unit} />} type="money" />
       </CrField>
       </div>
-      <span className={styles.hint}>
-        {!amountsUnpriced(form.state) && "Starting liquidity is virtual. You don’t pay it."}
-        {note && <> {note}</>}
-      </span>
+      <FactRows rows={[{ label: "Starting liquidity", value: "Virtual, not paid" }, ...(amounts ? [amounts] : [])]} />
     </div>
     <div className={styles.group}>
       <h3>Raise allocation</h3>
@@ -203,9 +197,36 @@ function Curve({ form }: Readonly<{ form: Form }>) {
         <Fixed scope="Raise allocation" label="Pool" value={String(pool / 100)} />
         <Fixed scope="Raise allocation" label="Blast" value={String(form.rules.protocol_quote_bps / 100)} />
       </div>
-      <div className={styles.fact}>Opening pool liquidity <b>{figures ? <>{compact(figures.poolQuote)} <Unit symbol={unit} /></> : "—"}</b></div>
+      <FactRows rows={[{ label: "Pool opens with", value: figures ? <>{compact(figures.poolQuote)} <Unit symbol={unit} /></> : null }]} />
     </div>
   </>;
+}
+
+/** A supply over 100%: the curve that would fit, and where a press on "Reduce supply" lands. */
+function supplyFix(draft: LaunchDraft, rules: LaunchRules) {
+  const over = supplyTotalBps(draft, rules) - 10_000;
+  const curve = draft.curve_bps - over;
+  if (over <= 0) return { over, curve, lands: null } as const;
+  if (curve > 0) return { over, curve, lands: "curve" } as const;
+  return { over, curve, lands: sumBps(draft.recipients) > 0 ? "team" : "pool" } as const;
+}
+
+/** Wallets that get tokens at graduation, and what the whole supply adds up to. Nothing else changes until the creator says so. */
+function TeamWallets({ form }: Readonly<{ form: Form }>) {
+  const { draft } = form.state;
+  const split = launchSplit(draft, form.rules);
+  const { over, curve, lands } = supplyFix(draft, form.rules);
+  return <div className={styles.group} data-f={lands === "team" ? "recipients" : undefined}>
+    <div className={styles.fact}><h3>Team wallets</h3><b>{split.allocated_bps > 0 ? pct(split.allocated_bps) : "None"}</b></div>
+    {launchFieldsLocked(form.state) ? null : <RecipientRows add="Add team wallet" form={form} label="Team wallet" list="recipients" />}
+    <FactRows rows={[
+      ...(draft.recipients.length > 0 ? [{ label: "Tokens arrive", value: "At graduation" }] : []),
+      ...(split.unallocated_bps > 0 ? [{ label: "Locked forever", value: pct(split.unallocated_bps) }] : []),
+      { label: "Total supply", value: pct(10_000 + Math.max(over, 0)), total: true, ...(over > 0 && { tone: "down" as const }) },
+    ]} />
+    {lands === "curve" ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
+    <CrErr message={over > 0 ? "" : shown(form, "recipients")} path="recipients" />
+  </div>;
 }
 
 function Supply({ form }: Readonly<{ form: Form }>) {
@@ -215,25 +236,18 @@ function Supply({ form }: Readonly<{ form: Form }>) {
   return <>
     <div className={styles.group}>
       <div className={styles.fact}><h3>Token supply</h3><b>{compact(Number(memeAtomicSupply(draft.decimals)) / 10 ** draft.decimals)}</b></div>
-      <Allocation parts={[["Curve", split.curve_bps], ["Pool", split.pool_bps], ["Blast", split.protocol_bps], ["Allocated", split.allocated_bps], ["Locked", split.unallocated_bps]]} />
+      <Allocation parts={[["Curve", split.curve_bps], ["Pool", split.pool_bps], ["Blast", split.protocol_bps], ["Team", split.allocated_bps], ["Locked", split.unallocated_bps]]} />
       <div className={styles.allocationFields}>
         <Share form={form} path="curve_bps" label="Curve" />
-        <Share form={form} path="pool_bps" label="Pool" />
-        <Fixed label="Blast" scope="Supply" value={String(split.protocol_bps / 100)} />
-        {split.allocated_bps > 0 && <Fixed label="Allocated" scope="Supply" value={String(split.allocated_bps / 100)} />}
-        {split.unallocated_bps > 0 && <Fixed label="Locked" scope="Supply" value={String(split.unallocated_bps / 100)} />}
+        <div data-f={supplyFix(draft, form.rules).lands === "pool" ? "recipients" : undefined}><Share form={form} path="pool_bps" label="Pool" /></div>
       </div>
-      {draft.recipients.length > 0 && (launchFieldsLocked(form.state)
-        ? keyedRecipients(draft.recipients).map(({ key, recipient }) => (
-          <div className={styles.fact} key={key}><span>{recipient.address}</span><b>{pct(recipient.bps)}</b></div>
-        ))
-        : <RecipientRows color="var(--ink)" form={form} label="Saved allocation" list="recipients" />)}
-      <CrErr message={shown(form, "recipients")} path="recipients" />
+      <FactRows rows={[{ label: "Blast", value: pct(split.protocol_bps) }]} />
     </div>
+    <TeamWallets form={form} />
     <div className={styles.group}>
       <h3>Token settings</h3>
       <div className={styles.fields}>
-        <CrField label="Unsold tokens" htmlFor={id + "-unsold"}>
+        <CrField label="Unsold coins" htmlFor={id + "-unsold"}>
           <SelectField id={id + "-unsold"} size="lg" value={draft.burnable ? "burn" : "lock"} onChange={event => edit({ burnable: event.currentTarget.value === "burn" })}>
             <option value="burn">Burn</option><option value="lock">Lock forever</option>
           </SelectField>
@@ -305,9 +319,10 @@ function Pool({ form }: Readonly<{ form: Form }>) {
     </div>
     <div className={styles.group}>
       <h3>Pool opens with</h3>
-      <div className={styles.fact}>{unit}<b>{figures ? compact(figures.poolQuote) : "—"}</b></div>
-      <div className={styles.fact}>{draft.symbol || "Tokens"}<b>{figures ? compact(figures.poolTokens) : "—"}</b></div>
-      <div className={styles.fact}>Pool FDV<b>{figures ? <>{compact(figures.pool)} <Unit symbol={unit} /></> : "—"}</b></div>
+      <FactRows rows={[
+        { label: unit, value: figures ? compact(figures.poolQuote) : null },
+        { label: draft.symbol || "Tokens", value: figures ? compact(figures.poolTokens) : null },
+      ]} />
     </div>
   </>;
 }
@@ -319,7 +334,7 @@ export function AdvancedSection({ form }: Readonly<{ form: Form }>) {
   const errors = form.state.reviewed ? visibleIssues(form.state, form.issues).map(advancedRowOfIssue) : [];
   const problem = errors.find(row => row !== null);
   const value = <>{venueName(draft.venue)} · {ppmPct(draft.pool_fee)}{draft.graduation_target > 0 && <> · {compact(draft.graduation_target)} <Unit symbol={quoteLabel(draft.quote_type)} /></>}</>;
-  return <AdvancedRow locked={false} name="Advanced" onToggle={() => launchStore.set({ advancedOpen: !advancedOpen })}
+  return <LaunchSection locked={false} name="Advanced" onToggle={() => launchStore.set({ advancedOpen: !advancedOpen })}
     open={advancedOpen} warning={problem ? "Check " + names[problem].toLowerCase() : undefined} value={value}>
     <UnderlineTabs<LaunchAdvancedRow> label="Advanced" tabs={tabs} names={names} tab={advancedTab}
       className={styles.tabs} onTab={advancedTab => launchStore.set({ advancedTab })} />
@@ -328,5 +343,6 @@ export function AdvancedSection({ form }: Readonly<{ form: Form }>) {
       {advancedTab === "supply" && <Supply form={form} />}
       {advancedTab === "pool" && <Pool form={form} />}
     </fieldset>
-  </AdvancedRow>;
+    {advancedTab === "supply" && launchFieldsLocked(form.state) && draft.recipients.length > 0 ? <PaidWallets rows={draft.recipients} unnamed="Team wallet" /> : null}
+  </LaunchSection>;
 }

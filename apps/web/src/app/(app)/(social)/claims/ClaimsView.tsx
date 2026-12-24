@@ -2,9 +2,10 @@
 
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
-import { ContinueSetup } from "#web/components/social/SignInGate.tsx";
+import { ContinueSetup, SignInLink } from "#web/components/social/SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { ClaimRowsSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
+import { DataList } from "#web/components/blast-ui/DataList.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts";
 import { CreatorEarnings } from "#web/components/social/creator-earnings/CreatorEarnings.tsx";
@@ -18,7 +19,7 @@ import { projectClaimPosition, walletClaims } from "#web/components/social/claim
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { WalletLaunches } from "#web/components/launchpad/discovery/WalletLaunches.tsx";
 import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
-import { PositionsList, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
+import { ReadyPositions, VestingsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { claimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
 import { ClaimsSection, ClaimsSummary, ClaimsTallyProvider, WaitingAmounts } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Claims.module.css";
@@ -87,8 +88,11 @@ function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
-  if (data.mode === "visitor" || data.mode === "no-account") {
-    return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
+  if (data.mode === "visitor") {
+    return <EmptyState icon={<WalletIcon />} action={<SignInLink />} title="Sign in to see your claims" />;
+  }
+  if (data.mode === "no-account") {
+    return <EmptyState icon={<WalletIcon />} action={<ContinueSetup />} title="Finish setting up your account" />;
   }
   const launches = wallets === null || wallets.length > 0;
   const sections = <>
@@ -119,16 +123,16 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
   const phone = usePhoneLayout();
   const holdings = organize ? data.holdings : null;
   const positions = holdings?.positions.filter(position =>
-    positionView(projectClaimPosition(position, claims), data.hidden, nowMs).right.kind === "claim",
+    positionView(projectClaimPosition(position, claims), data.hidden, nowMs).claim !== null,
   ) ?? [];
   const ready = holdings?.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim") ?? [];
   const known = organize && holdings !== null && !data.holdingsFailed;
   const listClasses = { list: styles.pfList, row: styles.posRow };
   return <ClaimsSection id="presale" title="Presale claims" ready={known || data.holdingsFailed ? claimCount(positions.length + ready.length, known) : undefined}>
-    {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
+    {positions.length ? <ReadyPositions claims={claims} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
     {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
     {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Locked allocations unlock below.</EmptyState> : null}
-    {known ? null : <PendingHoldings classes={listClasses} compact={phone} failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
+    {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
   </ClaimsSection>;
 }
 
@@ -143,8 +147,8 @@ function ClaimsAllocations({ data, nowMs, claims }: Readonly<{ data: ClaimsViewD
   </ClaimsSection>;
 }
 
-function PendingHoldings({ classes, compact, failed, message, retry }: Readonly<{ classes: Readonly<{ list?: string; row?: string }>; compact: boolean; failed: boolean; message?: string; retry?: () => void }>) {
+function PendingHoldings({ failed, message, retry }: Readonly<{ failed: boolean; message?: string; retry?: () => void }>) {
   return failed ? (
     <ClaimsLoadError message={message} retry={retry} title="Your holdings could not load" />
-  ) : <ClaimRowsSkeleton classes={classes} compact={compact} />;
+  ) : <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={String} items={[]} label="Presales to claim" pending row={() => null} />;
 }

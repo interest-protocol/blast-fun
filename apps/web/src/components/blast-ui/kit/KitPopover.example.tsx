@@ -1,13 +1,6 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
-import {
-  FeedbackIcon,
-  HistoryIcon,
-  InvitesIcon,
-  LogOutIcon,
-  ProfileIcon,
-  SettingsIcon,
-} from "./icons-overlay.tsx";
+import { HistoryIcon, InvitesIcon, LogOutIcon, PencilIcon, SlidersIcon, UserIcon } from "../Icons.tsx";
 import styles from "./KitPopover.example.module.css";
 import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverNote, KitPopoverPanel, KitPopoverTrigger } from "./KitPopover.tsx";
 
@@ -59,10 +52,10 @@ const examples: KitExample[] = [
         <div className="am-host">
           <KitMenu defaultOpen>
             <KitMenuTrigger aria-label="Account" className={kitSlots.accountTrigger}>
-              <ProfileIcon />
+              <UserIcon />
             </KitMenuTrigger>
             <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id="acct-menu">
-              <KitMenuLinkItem href="/profile" icon={<ProfileIcon />}>
+              <KitMenuLinkItem href="/profile" icon={<UserIcon />}>
                 Profile
               </KitMenuLinkItem>
               <KitMenuLinkItem href="/profile" icon={<HistoryIcon />}>
@@ -71,10 +64,10 @@ const examples: KitExample[] = [
               <KitMenuLinkItem href="/invites" icon={<InvitesIcon />}>
                 Invites
               </KitMenuLinkItem>
-              <KitMenuLinkItem href="/settings" icon={<SettingsIcon />}>
+              <KitMenuLinkItem href="/settings" icon={<SlidersIcon />}>
                 Settings
               </KitMenuLinkItem>
-              <KitMenuLinkItem href="/feedback" icon={<FeedbackIcon />}>
+              <KitMenuLinkItem href="/feedback" icon={<PencilIcon />}>
                 Feedback
               </KitMenuLinkItem>
               <KitMenuSeparator />

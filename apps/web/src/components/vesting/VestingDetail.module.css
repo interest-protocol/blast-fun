@@ -467,8 +467,6 @@
 }
 
 .reviewSheet.reviewSheet { gap: 1.125rem; }
-.reviewSheet .reviewClose { position: absolute; inset-block-start: .875rem; inset-inline-end: 1rem; }
-.reviewSheet h2 { padding-inline-end: 3rem; }
 .review { display: grid; gap: 1.125rem; min-width: 0; overflow-wrap: anywhere; }
 .review > * { min-width: 0; }
 .payout { display: flex; gap: .75rem; align-items: center; }
