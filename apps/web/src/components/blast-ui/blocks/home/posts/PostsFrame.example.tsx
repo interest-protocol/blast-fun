@@ -3,7 +3,7 @@ import { PhoneStage, StageSection } from "../phone/example-phone-stage.tsx";
 import styles from "./example-posts.module.css";
 import { thesisSamples } from "../../coin/example-theses.tsx";
 import { PostedThesis } from "../../coin/PostedThesis.tsx";
-import { PostPlaceholders, PostRows, PostsFrame, PostsLoading, PostSurface, ThesesLoading } from "./PostsFrame.tsx";
+import { LatestTrades, PostPlaceholders, PostRows, PostsFrame, PostsLoading, PostSurface, ThesesLoading } from "./PostsFrame.tsx";
 
 /** People's theses over the trades still on their way. */
 const theses = (frame: "desktop" | "phone", grid: boolean) => (
@@ -21,6 +21,7 @@ const examples: KitExample[] = [
     render: () => <PhoneStage><StageSection><PostsLoading frame="phone" /></StageSection></PhoneStage> },
   { id: "posts-frame-theses", title: "Theses over the latest trades", frame: "desktop", height: 1200, render: () => <div className={styles.wide}>{theses("desktop", false)}</div> },
   { id: "posts-frame-theses-loading", title: "Theses on their way", frame: "desktop", height: 600, render: () => <div className={styles.wide}><ThesesLoading frame="desktop" grid={false} /></div> },
+  { id: "posts-frame-trades", title: "Over the trades", frame: "both", render: () => <LatestTrades level={3} /> },
   { id: "posts-frame-theses-grid", title: "Theses as cards of one height", frame: "desktop", height: 900, render: () => <div className={styles.wide}>{theses("desktop", true)}</div> },
   { id: "posts-frame-theses-phone", title: "Theses over the latest trades (phone)", frame: "phone", height: 844, render: () => <PhoneStage><StageSection>{theses("phone", false)}</StageSection></PhoneStage> },
   { id: "posts-frame-more", title: "Loading more alone in the tab's frame", frame: "desktop", height: 500,

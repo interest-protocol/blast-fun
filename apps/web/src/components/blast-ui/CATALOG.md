@@ -2641,6 +2641,7 @@ Where the Theses tab puts its parts.
 | `posts-frame-phone` | The Theses tab before its code (phone) | phone |
 | `posts-frame-theses` | Theses over the latest trades | desktop |
 | `posts-frame-theses-loading` | Theses on their way | desktop |
+| `posts-frame-trades` | Over the trades | both |
 | `posts-frame-theses-grid` | Theses as cards of one height | desktop |
 | `posts-frame-theses-phone` | Theses over the latest trades (phone) | phone |
 | `posts-frame-more` | Loading more alone in the tab's frame | desktop |

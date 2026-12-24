@@ -16,6 +16,6 @@ function words(feed: ThesisFeed) {
 
 test("an author's list says how all their theses did, the deleted ones too, and names each coin", () => {
   assert.match(words({ ...thesisFeed(THESES.slice(0, 1)), record: { theses: 12, up: 7, best: "8.04" } }), /^12 theses · 7 up · best 8\.0×.*Mika.*\$MANIFEST/);
-  assert.match(words({ ...thesisFeed([]), record: { theses: 1, up: 0, best: "0.4" } }), /^1 thesis · 0 up · best −60%No theses yet/);
+  assert.match(words({ ...thesisFeed([]), record: { theses: 1, up: 0, best: "0.4" } }), /^1 thesis · 0 up · best −60\.0%No theses yet/);
   assert.match(words({ ...thesisFeed([]), record: { theses: 0, up: 0, best: null } }), /^No theses yet/);
 });
