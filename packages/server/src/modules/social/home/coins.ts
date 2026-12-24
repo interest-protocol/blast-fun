@@ -2,7 +2,6 @@ import { isCommunityMarket } from "../community-trending.ts";
 import { readRecordedHigh } from "./recorded-high.ts";
 import { observedHomePrice, readCoinLiquidity } from "./pool-liquidity.ts";
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -1404,17 +1403,14 @@ export type HomeDiscoverBase = Readonly<{
  * bounded curves alone (`homeClosestCurveSources`), New its newest launches
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
-const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === FILLING_CURVES_BASE || stage === APP_GRADUATING_BASE ? stage : "all");
-/**
- * The app Home's Graduating column reads its own base: the curves at
- * `APP_HOME_PROGRESS_CUT_BPS` or more and those ready to migrate, fullest
- * first, at most `APP_HOME_COLUMN_ROWS` (`homeClosestCurveSources` with
- * `progress`), with Graduating's filters but not its traded-first order.
- */
-export const APP_GRADUATING_BASE = "app_graduating";
-/** Every curve still filling: the one base a filtered app Home picks New and Bonding from, whatever the filters. */
+const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || isFillingBase(stage) ? stage : "all");
+/** The curves the app Home picks New and Bonding from: the fullest of each (`HOME_LANE_CURVE_SOURCES`). */
+export const LANE_CURVES_BASE = "app_lanes";
+/** Every curve still filling: what a filtered app Home picks them from instead, whatever the filters. */
 export const FILLING_CURVES_BASE = "app_filling";
-export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | typeof FILLING_CURVES_BASE;
+type FillingBase = typeof LANE_CURVES_BASE | typeof FILLING_CURVES_BASE;
+export type HomeBaseStage = HomeStage | FillingBase;
+const isFillingBase = (stage: HomeBaseStage): stage is FillingBase => stage === LANE_CURVES_BASE || stage === FILLING_CURVES_BASE;
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
@@ -1441,11 +1437,9 @@ function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context
     kind: "discover",
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
-    // The app Home's Graduating: twice its rows, so the dust test after the facts read can drop some and leave 20.
-    ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { minBps: APP_HOME_PROGRESS_CUT_BPS, limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(stage === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
-    ...(stage === FILLING_CURVES_BASE ? { filling: true as const } : {}),
+    ...(isFillingBase(stage) ? { filling: stage === LANE_CURVES_BASE ? "lanes" as const : "all" as const } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
@@ -1512,7 +1506,7 @@ export async function readHomeDiscoverBase(
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
-    .filter((candidate) => ((stage === "new" || stage === FILLING_CURVES_BASE) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
+    .filter((candidate) => ((stage === "new" || isFillingBase(stage)) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
       || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),

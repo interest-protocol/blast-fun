@@ -11,7 +11,7 @@ import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-me
  * every Blast sale that has migrated to its pool (`lifecycle = 'migrated'`,
  * the product's "trading"), as `SHOWN_PRESALES` shows it, on a venue the app
  * trades (`SOCIAL_TRADE_VENUES`: Cetus, Bluefin, or an Aftermath DAO-fee pool
- * with its pool known), plus every curated ecosystem coin (`CORE_COINS`) and other coins with indexed decimals. The router
+ * with its pool known), plus every curated ecosystem coin (`listedCoins`) and other coins with indexed decimals. The router
  * decides whether those coins have liquidity; a USD price is optional.
  */
 

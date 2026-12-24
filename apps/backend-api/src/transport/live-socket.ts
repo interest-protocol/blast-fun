@@ -69,7 +69,7 @@ export const LIVE_SOCKET = Object.freeze({
     opensPerMinute: 20,
     /** Two app Home tabs' shown rows (24 each); Home's rows are the same for everyone, so tabs share most. */
     pools: 48,
-    /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
+    /** Distinct price coins; Create's quote coins (`createQuoteTypes`) do not count. */
     priceCoins: 40,
     /**
      * New pools an address adds on this instance in a minute, by `set` or by a socket's open URL; each

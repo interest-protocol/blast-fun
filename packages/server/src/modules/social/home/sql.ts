@@ -8,7 +8,7 @@ import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
-import { homeDiscoverCoinSources, homeExactCoinSources, HOME_FILLING_CURVE_SOURCES, homeListCoinSources, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
+import { homeDiscoverCoinSources, homeExactCoinSources, HOME_FILLING_CURVE_SOURCES, HOME_LANE_CURVE_SOURCES, homeListCoinSources, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -128,7 +128,7 @@ export function homeSpan(window: HomeTrendingWindow, bounds: HomeBounds): HomeSp
 /**
  * Which markets a read attributes: public Discover (`almost`: only its
  * Graduating curves, `homeClosestCurveSources`, the ones traded
- * in its span first; `progress`: the app Home's Graduating curves; `filling`: every curve still filling, for a filtered app Home; `launched`: only the coins launched after `fromMs`,
+ * in its span first; `filling`: the app Home's curves, the fullest of each lane or, for a filtered one, every curve still filling; `launched`: only the coins launched after `fromMs`,
  * `homeNewCoinSources`), all shown sales, or
  * specific markets. `includeStandalone` widens `all` and `ids` from shown
  * presales to every listed coin (`homeListCoinSources`: presales, launch
@@ -152,13 +152,10 @@ type SelectedSale = Readonly<{
 }>;
 
 export type SaleScope =
-  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; filling?: true; launched?: Readonly<{ fromMs: number }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
+  | Readonly<{ kind: "discover"; almost?: TradedCurves; filling?: "lanes" | "all"; launched?: Readonly<{ fromMs: number }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean; exact?: boolean; priceOnly?: boolean }>;
-
-/** The app Home's Graduating curves (`homeClosestCurveSources` with `progress`): at `minBps` or more, fullest first, at most `limit`. */
-export type CurveProgress = Readonly<{ minBps: number; limit: number }>;
 
 /** Specific markets keyed by presale id or coin type (a key with `::`); any coin type widens the source to every listed coin. */
 export const idsScope = (keys: readonly string[], exact = false): Extract<SaleScope, { kind: "ids" }> => ({ kind: "ids", exact: exact && keys.length === 1, presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
@@ -223,9 +220,8 @@ function tradedCurveSql(curves: TradedCurves, params: Params): string {
 }
 
 function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, params: Params): string {
-  if (scope.progress) return homeClosestCurveSources("FALSE", `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
-  if (scope.filling) return HOME_FILLING_CURVE_SOURCES;
+  if (scope.filling) return scope.filling === "lanes" ? HOME_LANE_CURVE_SOURCES : HOME_FILLING_CURVE_SOURCES;
   if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`);
   return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : homeDiscoverCoinSources();
 }
@@ -280,7 +276,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   const source = scopedHomeCoinsSql(sales, params);
   // A few coins: their own rows through the coin and sale indexes, not the whole window
   // (Graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
-  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.progress || sales.filling))
+  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.filling))
     ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
     : ((sales.kind === "discover" && sales.launched) || (sales.kind === "selected" && sales.restrictActivity))
       ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)

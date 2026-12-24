@@ -35,7 +35,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * open or migrated Blast sale as `SHOWN_PRESALES` shows it, on a venue the app trades
  * (`SOCIAL_TRADE_VENUES`: Cetus, Bluefin, an Aftermath DAO-fee pool), with R3-20's latest price
  * when it is fresh; a search's first page also leads with the curated ecosystem
- * coins (`CORE_COINS`) it names. The coins sheet's picker lists them under "More coins".
+ * coins (`listedCoins`) it names. The coins sheet's picker lists them under "More coins".
  *
  * Sales are read with one statement on the replica per page: the shown sales (blast-infra's
  * view; about two thousand rows at launch scale) joined to `prices` by its
@@ -226,7 +226,7 @@ const PRICE = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 /**
  * The curated ecosystem coins whose ticker or name contains a search, or whose
  * type starts with a `0x…` one: an exact ticker first, then a ticker prefix, then the rest in
- * `CORE_COINS` order. Each one routes through the aggregator, so it is tradable.
+ * `listedCoins` order. Each one routes through the aggregator, so it is tradable.
  */
 function ecosystemSearchCoins(q: string): readonly ListedCoin[] {
   if (q.startsWith("0x")) return listedCoins().filter((coin) => coinTypeStartsWith(coin.coinType, q));
