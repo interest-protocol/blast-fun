@@ -13,7 +13,7 @@ const { document, window } = installTestDom();
 
 type Fields = Record<string, unknown>;
 const FRAME_MS = 16;
-const SOLD_OUT = "You don’t hold this coin";
+const SOLD_OUT = "You hold no cat";
 const FINGER = { pointerType: "touch", button: 0, buttons: 1 };
 
 /** Two coins on the board, the real press behind the hand, and a clock that moves only when told. */
@@ -72,10 +72,10 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
   const events = new BoardHandEvents({
     scope, events: window as unknown as Window, now: () => now,
     hand: () => state.hand, side: () => state.side, onHand: (next) => { state.hand = next; },
-    trades: (target, on) => faceIn(faces, target)?.coin()[on].blocked === undefined,
+    faceOf: (target) => faceIn(faces, target),
   });
   // As the board starts it: the press hears the window through the hand.
-  const press = new BuyModePress({ scope, events, clicks: document, faces, taken: () => false, focused: () => true, now: () => now, tell: () => {}, leave: () => {} });
+  const press = new BuyModePress({ scope, events, clicks: document, faces, mac: false, taken: () => false, focused: () => true, now: () => now, tell: () => {}, leave: () => {} });
   wait(SETTLE_MS);
   return {
     cat, dog, fire, press, said, sent, state, wait,
@@ -98,10 +98,12 @@ test("a tap trades the side of the switch once, when the finger lifts, and the c
   }
 });
 
-test("a finger that stays climbs, and trades the amount on the square when it lifts", () => {
-  const { cat, down, up, said, sent, wait } = board();
+test("a finger that stays climbs, whatever menu the phone opens under it, and trades the amount on the square when it lifts", () => {
+  const { cat, down, up, fire, said, sent, wait } = board();
   down(cat);
-  wait(REST_MS + FEEL_HOLD_ARM_MS + 2 * FEEL_HOLD_STEP_MS + 2 * FRAME_MS + UNREAD_STEP_MS);
+  wait(500);
+  assert.equal(fire(cat, "contextmenu", { pointerType: "touch", button: 0, buttons: 1 }).defaultPrevented, true);
+  wait(REST_MS + FEEL_HOLD_ARM_MS + 2 * FEEL_HOLD_STEP_MS + 2 * FRAME_MS + UNREAD_STEP_MS - 500);
   assert.equal(said.at(-1), "Buy 3 SUI");
   up(cat);
   assert.deepEqual(sent, ["cat buy 3"]);

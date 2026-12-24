@@ -4,6 +4,7 @@
  * also swipes, so it presses only while it lies still, and it trades only when it lifts from where it came down.
  */
 import type { BoardHand, BoardSide } from "#web/components/blast-ui/blocks/home/board/BoardView.tsx";
+import type { BuyModeFaceHandle } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import type { FeelEventTarget, FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
 /** A finger that lies still this long is no swipe: the square may show what it would trade. */
@@ -25,8 +26,8 @@ export type BoardHandHost = Readonly<{
   side: () => BoardSide;
   /** The other hand came down. It only changes the board: that press trades nothing. */
   onHand: (hand: BoardHand) => void;
-  /** Whether a press there would trade. If not, the square says why only when the finger lifts, so a swipe says nothing. */
-  trades: (target: EventTarget | null, side: BoardSide) => boolean;
+  /** The square there. */
+  faceOf: (target: EventTarget | null) => BuyModeFaceHandle | null;
   now: () => number;
 }>;
 
@@ -55,6 +56,7 @@ export class BoardHandEvents implements FeelEventTarget {
     scope.on<PointerEvent>(events, "pointermove", (event) => this.#move(event));
     scope.on<PointerEvent>(events, "pointerup", (event) => this.#up(event));
     scope.on<PointerEvent>(events, "pointercancel", (event) => { if (this.#owns(event)) this.#drop(event); });
+    scope.on<MouseEvent>(events, "contextmenu", (event) => { if (host.hand() === "finger" && host.faceOf(event.target)) event.preventDefault(); });
     scope.on<Event>(events, "scroll", () => { this.#glidedAt = now(); }, { capture: true, passive: true });
   }
 
@@ -71,8 +73,12 @@ export class BoardHandEvents implements FeelEventTarget {
     this.#host.events.removeEventListener(type, gone.pass, options);
   }
 
-  /** The press hears the mouse as it is. Of a finger it hears only what `#give` makes of it. */
+  /**
+   * The press hears the mouse as it is. Of a finger it hears only what `#give` makes of it, and nothing of the menu a
+   * phone opens under one that stays: that is no right click, and the finger still holds its trade.
+   */
   #passes(event: Event): boolean {
+    if (event.type === "contextmenu") return this.#host.hand() === "mouse";
     return !("pointerType" in event) || !event.type.includes("pointer") || (handOf(event as PointerEvent) === "mouse" && event !== this.#change);
   }
 
@@ -86,7 +92,7 @@ export class BoardHandEvents implements FeelEventTarget {
   }
 
   #down(event: PointerEvent): void {
-    const { scope, side, trades, now } = this.#host;
+    const { scope, side, now } = this.#host;
     // Two fingers never trade.
     this.#drop(event);
     const hand = handOf(event);
@@ -97,9 +103,15 @@ export class BoardHandEvents implements FeelEventTarget {
     }
     if (hand === "mouse" || !event.isPrimary || now() - this.#glidedAt < GLIDE_MS) return;
     const { target } = event;
-    const timer = scope.after(() => { if (this.#finger && trades(target, this.#finger.side)) this.#press(this.#finger); }, REST_MS);
+    const timer = scope.after(() => { if (this.#finger && this.#trades(this.#finger)) this.#press(this.#finger); }, REST_MS);
     this.#finger = { down: event, target, side: side(), timer };
     this.#given = false;
+  }
+
+  /** Where nothing can be traded, the square says why only when the finger lifts, so a swipe says nothing. */
+  #trades({ target, side }: Finger): boolean {
+    const face = this.#host.faceOf(target);
+    return face !== null && face.coin()[side].blocked === undefined;
   }
 
   #move(event: PointerEvent): void {

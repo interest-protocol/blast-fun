@@ -214,8 +214,11 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 }
 
 /* Blast mode's bar is in the middle; only a window too narrow for both side by side lifts the message over it. Firefox
-   111 to 120 has no `:has()` and takes the dock's place from here. */
-@media (min-width: 761px) { :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
+   111 to 120 has no `:has()` and takes the dock's place from here, and that of the board's row of controls. */
+@media (min-width: 761px) {
+  :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster],
+  :global(html[data-board]) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
+}
 @media (761px <= width < 90rem) {
   :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
 }

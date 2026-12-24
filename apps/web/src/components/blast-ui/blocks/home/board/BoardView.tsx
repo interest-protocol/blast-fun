@@ -11,6 +11,7 @@ import { CloseIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitScreenPopup } from "../../../kit/KitDialog.tsx";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
+import { useIsMac } from "../../../platform.ts";
 import type { BuyModeNews } from "../desktop/buy-mode.ts";
 import { StageIcon, type StageIconStage } from "../StageIcon.tsx";
 import type { BoardFilter } from "./board-seats.ts";
@@ -95,21 +96,31 @@ export function BoardView({ open, popup, onShown, onGone, hand, side, onSide, am
   );
 }
 
+/** What the pressed square says, and which coin that is. */
+function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
+  const says = "note" in view ? view.note : view.text;
+  return says.endsWith(symbol) ? says : `${says} · ${symbol}`;
+}
+
 /** The top line: what a press does, and over it the trade being held or why nothing was sent. */
 export function BoardNews({ news, children }: Readonly<{ news: StoreApi<BuyModeNews>; children: ReactNode }>) {
   const now = useStore(news);
   return <>
     <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>
-    <span className={styles.news} role="status">{now && `${"note" in now.view ? now.view.note : now.view.text} · ${now.symbol}`}</span>
+    <span className={styles.news} role="status">{now && newsLine(now)}</span>
   </>;
 }
 
 /** What a press does, in words. */
 export function BoardHints({ hand, side, amounts }: Readonly<{ hand: BoardHand; side: BoardSide; amounts: BoardAmounts }>) {
+  const mac = useIsMac();
   return <>
     {hand === "finger"
       ? <b className={styles.tap}>Tap {side === "buy" ? "buys" : "sells"} {amounts[side]}</b>
-      : <><span><b>Click</b> buys {amounts.buy}</span><span><b>Right click</b> sells {amounts.sell}</span></>}
+      : <>
+        <span><b>Click</b> buys {amounts.buy}</span>
+        <span>{mac ? <><b>Two fingers</b> or <b>Control + click</b></> : <b>Right click</b>} sells {amounts.sell}</span>
+      </>}
     <span><b>Hold</b> for more</span>
   </>;
 }

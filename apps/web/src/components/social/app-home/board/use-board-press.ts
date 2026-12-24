@@ -7,6 +7,7 @@ import type { BoardHand, BoardSide } from "#web/components/blast-ui/blocks/home/
 import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle, BuyModeNews, BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
+import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
 import { BuyModePress, CLICK_AGAIN, faceIn, LEAVE_FIRST, NOTHING_SENT } from "../buy-mode/buy-mode-press.ts";
@@ -48,13 +49,10 @@ function startBoardPress(board: RefObject<Element | null>, faces: ReadonlyMap<El
     scope, events: window, hand, now,
     side: () => input.current.side,
     onHand: (next) => input.current.onHand(next),
-    trades: (target, side) => {
-      const face = faceIn(faces, target);
-      return face !== null && face.coin()[side].blocked === undefined;
-    },
+    faceOf: (target) => faceIn(faces, target),
   });
   const press = new BuyModePress({
-    scope, events, clicks: document, faces, taken, now, leave,
+    scope, events, clicks: document, faces, taken, now, leave, mac: isMac(),
     // A finger on the page has it in front, whatever Safari says about the keyboard.
     focused: () => !document.hidden && (hand() === "finger" || document.hasFocus()),
     tell: (told) => news.setState(told && { ...told, view: inBoardWords(told.view, hand()) }, true),
