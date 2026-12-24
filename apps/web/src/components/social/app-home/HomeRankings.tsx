@@ -169,7 +169,7 @@ function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; r
         </span>
       </span>
     </IntentLink>
-    {paid && <PaidMark className={styles.rankPaid} />}
+    {paid && <PaidMark coin={coin.name} className={styles.rankPaid} />}
     {children}
   </span>;
 }

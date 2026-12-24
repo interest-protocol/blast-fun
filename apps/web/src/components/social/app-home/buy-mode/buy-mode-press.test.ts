@@ -17,10 +17,10 @@ const FRAME_MS = 16;
 const READ_MS = 2 * FRAME_MS + UNREAD_STEP_MS;
 /** Words are gone once a frame without them was on screen. */
 const GONE_MS = 2 * FRAME_MS;
-const SOLD_OUT = "You don’t hold this coin";
+const SOLD_OUT = "You hold no CAT";
 
 /** Two coins on a page, a mouse, and a clock that moves only when told. */
-function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sellBlocked: string; rested: number }> = {}) {
+function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered: number; sellBlocked: string; rested: number; mac: boolean }> = {}) {
   let now = 0;
   let id = 0;
   const timers = new Map<number, { at: number; run: () => void }>();
@@ -82,7 +82,7 @@ function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sell
   };
   const scope = new FeelScope(clock);
   const press = new BuyModePress({
-    scope, events: window as unknown as Window, clicks: document, faces,
+    scope, events: window as unknown as Window, clicks: document, faces, mac,
     taken: () => state.taken, focused: () => state.focused, now: () => now,
     tell: (say) => { news.now = say; }, leave: () => { state.left += 1; },
   });
@@ -348,6 +348,52 @@ test("only a plain mouse press trades", () => {
     click(cat.element, fields);
     assert.deepEqual(sent, [], JSON.stringify(fields));
     assert.equal(cat.says(), words, JSON.stringify(fields));
+  }
+});
+
+/** Control and a click, as each Mac browser names its button: the menu comes at the press. */
+const CONTROL_CLICKS = [{ button: 0, buttons: 1, ctrlKey: true }, { button: 2, buttons: 1, ctrlKey: true }, { button: 2, buttons: 2, ctrlKey: true }];
+
+test("on a Mac Control and a click sells, two fingers sell, and neither ever buys", () => {
+  for (const pressed of [...CONTROL_CLICKS, RIGHT]) {
+    const { cat, down, up, fire, key, sent } = home({ mac: true });
+    key("Control", { ctrlKey: true });
+    down(cat.element, pressed);
+    assert.equal(cat.says(), "Sell 25%");
+    assert.equal(fire(cat.element, "contextmenu", pressed).defaultPrevented, true);
+    fire(cat.element, "pointermove", { ...pressed, clientX: 11 });
+    up(cat.element, pressed);
+    assert.deepEqual(sent, ["cat sell 25%"], JSON.stringify(pressed));
+  }
+});
+
+test("on a Mac Control can be let go before the button, and climbs like any hold", () => {
+  const { cat, down, up, fire, key, sent, wait } = home({ mac: true });
+  down(cat.element, CONTROL_CLICKS[0]!);
+  fire(cat.element, "contextmenu", CONTROL_CLICKS[0]);
+  wait(FEEL_HOLD_ARM_MS + FEEL_HOLD_STEP_MS + READ_MS);
+  key("Control", { ctrlKey: true, repeat: true });
+  assert.equal(cat.says(), "Sell 50%");
+  up(cat.element, LEFT);
+  assert.deepEqual(sent, ["cat sell 50%"]);
+});
+
+test("on a Mac Control pressed during a buy calls it off, and Control with another key trades nothing", () => {
+  const during = home({ mac: true });
+  during.down(during.cat.element, LEFT);
+  during.key("Control", { ctrlKey: true });
+  during.up(during.cat.element, LEFT, { ctrlKey: true });
+  assert.deepEqual(during.sent, []);
+  assert.equal(during.cat.says(), NOTHING_SENT);
+  // The release alone tells it too, should the key never be heard.
+  const unheard = home({ mac: true });
+  unheard.down(unheard.cat.element, LEFT);
+  unheard.up(unheard.cat.element, LEFT, { ctrlKey: true });
+  assert.deepEqual(unheard.sent, []);
+  for (const more of [{ shiftKey: true }, { metaKey: true }, { altKey: true }, { buttons: 3 }]) {
+    const { cat, click, sent } = home({ mac: true });
+    click(cat.element, { ...CONTROL_CLICKS[0], ...more });
+    assert.deepEqual(sent, [], JSON.stringify(more));
   }
 });
 

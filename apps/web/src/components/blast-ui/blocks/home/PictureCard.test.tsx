@@ -91,7 +91,7 @@ test("Sell shows to holders only", async () => {
   const cases = [
     { control: ready, shown: true },
     { control: { ...ready, busy: true, disabled: true }, shown: true },
-    { control: { ...ready, disabled: true, disabledReason: "No balance in your active wallet" }, shown: false },
+    { control: { ...ready, disabled: true, disabledReason: "You hold no BLUB" }, shown: false },
     { control: { ...ready, held: false, disabled: true, disabledReason: "Connect a wallet to sell" }, shown: false },
     // A holder whose Sell cannot run right now keeps it, disabled with its reason.
     { control: { ...ready, held: true, disabled: true, disabledReason: "Quick Sell unavailable" }, shown: true },

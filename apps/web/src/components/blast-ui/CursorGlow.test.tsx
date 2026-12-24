@@ -7,12 +7,14 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CursorGlow } = await import("./CursorGlow.tsx");
+const { setDevicePref } = await import("./device-prefs.ts");
 const { focusModal } = await import("../ui-libraries/modal-focus.ts");
 
 const MOUSE = "(hover: hover) and (pointer: fine)";
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
-async function page(t: test.TestContext, matching: readonly string[]) {
+async function page(t: test.TestContext, matching: readonly string[], wanted = true) {
+  setDevicePref("cursorGlow", wanted);
   t.mock.method(window, "matchMedia", (query: string) => ({ matches: matching.includes(query), addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
   const root = document.createElement("div");
   root.setAttribute("data-blast-ui", "");
@@ -57,4 +59,12 @@ test("the light starts under the mouse, trails it, and goes out when the mouse l
 test("a phone and a visitor who asked for less motion get no light", async (t) => {
   assert.equal(await page(t, []), null);
   assert.equal(await page(t, [MOUSE, REDUCED]), null);
+});
+
+test("the light is off until the visitor turns it on in Settings, and then nothing of it runs", async (t) => {
+  const heard = t.mock.method(window, "addEventListener");
+  assert.equal(await page(t, [MOUSE], false), null);
+  assert.ok(heard.mock.calls.every(({ arguments: [type] }) => type !== "pointermove"));
+  await act(async () => setDevicePref("cursorGlow", true));
+  assert.ok(document.querySelector("[data-cursor-glow]"));
 });

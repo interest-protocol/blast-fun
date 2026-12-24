@@ -26,11 +26,11 @@ function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], busy: boolean, read:
   return enough ? undefined : `Not enough ${coin}`;
 }
 
-function whyNoSell(sell: QuickSellControl | undefined, busy: boolean): string | undefined {
+function whyNoSell(symbol: string, sell: QuickSellControl | undefined, busy: boolean): string | undefined {
   // A press on a sale still settling would only check it, and sell again the moment it is done.
   if (busy || sell?.pending) return ON_ITS_WAY;
   if (sell?.disabled) return sell.disabledReason ?? "Can’t sell this now";
-  return sell?.held ? undefined : "You don’t hold this coin";
+  return sell?.held ? undefined : `You hold no ${symbol}`;
 }
 
 /**
@@ -72,7 +72,7 @@ export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trad
       steps: SELL_STEPS.map((pct) => `Sell ${pct}%`),
       into: sell?.out,
       covered: SELL_STEPS.length,
-      blocked: whyNoSell(sell, busy),
+      blocked: whyNoSell(symbol, sell, busy),
       send: (step) => { const pct = SELL_STEPS[step]; if (pct) sell?.onSell(pct); },
     } : nothing("Nothing to sell yet"),
   };

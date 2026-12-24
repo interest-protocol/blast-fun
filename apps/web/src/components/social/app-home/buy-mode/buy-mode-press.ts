@@ -1,6 +1,6 @@
 /*
- * Buy mode's mouse, with no React: a left press on a coin buys and a right press sells, both with the
- * site's one hold (`FeelHoldGesture`). The trade goes at the release, and it is exactly what the coin shows
+ * Buy mode's mouse, with no React: a left press on a coin buys and a right press sells (on a Mac: two fingers,
+ * or Control and a click), both with the site's one hold (`FeelHoldGesture`). The trade goes at the release, and it is exactly what the coin shows
  * then: this coin, this amount, this side. If anything changed since the press, or the mouse left the coin,
  * nothing is sent and the coin says so.
  */
@@ -31,10 +31,14 @@ export const MOUSE_ONLY = "Blast mode needs a mouse";
 export const LEAVE_FIRST = "Press Esc to open coins";
 
 type Side = "buy" | "sell";
-/** `MouseEvent.buttons` for the one button that trades each side. */
-const HELD: Readonly<Record<Side, number>> = { buy: 1, sell: 2 };
 
-type Press = Readonly<{ face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string }>;
+type Press = Readonly<{
+  face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string;
+  /** `MouseEvent.buttons` at the press: any other value later is a release or a second button. */
+  held: number;
+  /** Made with Control, the Mac's right click: that key is part of the press. */
+  control: boolean;
+}>;
 /** `trades` is the coin and what a trade there stands on. */
 type Place = Readonly<{ trades: string; left: number; top: number; since: number }>;
 /** News on a coin. `goneAt` is when the screen no longer showed it. */
@@ -51,6 +55,8 @@ export type BuyModePressHost = Readonly<{
   taken: (target: EventTarget | null) => boolean;
   /** The window has the keyboard and the page is on screen. */
   focused: () => boolean;
+  /** Control and a click is this computer's right click. */
+  mac: boolean;
   now: () => number;
   /** What the pressed coin shows, for the bar. */
   tell: (news: BuyModeNews) => void;
@@ -79,14 +85,22 @@ function crossed(event: PointerEvent, root: Element): boolean {
   return points.some(({ clientX, clientY }) => clientX < left || clientX >= right || clientY < top || clientY >= bottom);
 }
 
-function modified(event: MouseEvent): boolean {
-  return event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+/** A key is down that is no part of the press. */
+function modified(event: MouseEvent, control: boolean): boolean {
+  return (event.ctrlKey && !control) || event.metaKey || event.shiftKey || event.altKey;
 }
 
-function sideOf(event: PointerEvent): Side | null {
-  if (event.pointerType !== "mouse" || modified(event)) return null;
-  if (event.button === 0) return "buy";
+/** With Control a press never buys: on a Mac it is the right click, elsewhere it is nothing. */
+function sideOf(event: PointerEvent, mac: boolean): Side | null {
+  if (event.pointerType !== "mouse" || modified(event, mac)) return null;
+  if (event.button === 0) return event.ctrlKey ? "sell" : "buy";
   return event.button === 2 ? "sell" : null;
+}
+
+/** Nothing but the pressed button is down. A Mac browser may call Control and a click either button. */
+function alone({ button, buttons, ctrlKey }: PointerEvent): boolean {
+  if (ctrlKey) return buttons === 1 || buttons === 2;
+  return buttons === (button === 0 ? 1 : 2);
 }
 
 export class BuyModePress {
@@ -189,7 +203,7 @@ export class BuyModePress {
     const press = this.#press;
     if (press?.pointerId !== event.pointerId) return;
     // Only a real move knows the buttons: Chrome also makes up a `pointerover`, with none, when the page changes under a still mouse.
-    const released = event.type === "pointermove" && event.buttons !== HELD[press.side];
+    const released = event.type === "pointermove" && event.buttons !== press.held;
     if (released || this.#faceOf(event.target) !== press.face || crossed(event, press.root)) this.#callOff(NOTHING_SENT);
   }
 
@@ -206,7 +220,7 @@ export class BuyModePress {
   }
 
   #down(event: PointerEvent): void {
-    const { scope, events, clicks } = this.#host;
+    const { scope, events, clicks, mac } = this.#host;
     this.#callOff(NOTHING_SENT);
     const face = this.#faceOf(event.target);
     this.#menuIsOurs = face !== null && event.button === 2;
@@ -217,12 +231,15 @@ export class BuyModePress {
       if (shown.dismiss) this.#show(face, null);
       return;
     }
-    const side = sideOf(event);
+    const side = sideOf(event, mac);
     if (side === null) return this.#note(face, event.pointerType === "mouse" ? LEAVE_FIRST : MOUSE_ONLY);
     if (this.#refused(event, face, side)) return;
     const coin = face.coin();
     const root = (event.target as Element).closest(`[${BUY_MODE_COIN}]`)!;
-    const press: Press = { face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms };
+    const press: Press = {
+      face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms,
+      held: event.buttons, control: event.ctrlKey,
+    };
     const gesture = new FeelHoldGesture({
       scope, events, clicks,
       amounts: press.steps.map((_, at) => at + 1),
@@ -248,7 +265,7 @@ export class BuyModePress {
   /** Says why this press trades nothing, on the coin. False lets it through. */
   #refused(event: PointerEvent, face: BuyModeFaceHandle, side: Side): boolean {
     const { focused, taken, now } = this.#host;
-    if (event.buttons !== HELD[side]) return true;
+    if (!alone(event)) return true;
     const readyAt = this.#readyAt(face);
     if (this.#madeAt(event) < readyAt || taken(null) || !focused()) {
       // Gone as soon as the next press counts.
@@ -265,7 +282,7 @@ export class BuyModePress {
     const press = this.#press;
     if (press?.pointerId !== event.pointerId) return;
     this.#releasedAt = this.#madeAt(event);
-    if (modified(event) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff(NOTHING_SENT);
+    if (modified(event, press.control) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff(NOTHING_SENT);
   }
 
   /** The system counts a double click by the trader's own speed: its second click trades nothing, whatever the first one did. */
@@ -286,8 +303,9 @@ export class BuyModePress {
     this.#menuIsOurs = false;
   }
 
-  /** Any key drops the trade being held. With none, Escape leaves; an open menu, a toast or a field keeps its own. */
+  /** Any key drops the trade being held, except the Control it was made with. With none, Escape leaves; an open menu, a toast or a field keeps its own. */
   #key(event: KeyboardEvent): void {
+    if (this.#press?.control && event.key === "Control") return;
     if (this.#press) this.#callOff(NOTHING_SENT);
     else if (event.key === "Escape" && !event.repeat && !this.#host.taken(event.target)) this.#host.leave();
   }

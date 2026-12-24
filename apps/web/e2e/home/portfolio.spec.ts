@@ -746,7 +746,7 @@ test("desktop: board Quick Sell uses active holdings and the selected payout", a
   const unheld = page.getByRole("button", { name: "Sell Pico", exact: true });
   await assertEventually(() => held.isEnabled(), "the active wallet's holdings", 30_000);
   assert.equal(await unheld.isDisabled(), true);
-  assert.equal(await unheld.getAttribute("aria-description"), "No balance in your active wallet");
+  assert.match((await unheld.getAttribute("aria-description"))!, /^You hold no /);
 
   await page.getByRole("radio", { name: "Grid" }).click();
   await held.focus();

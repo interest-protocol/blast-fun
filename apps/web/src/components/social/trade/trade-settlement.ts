@@ -1,5 +1,6 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
+import type { TradeEnd } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 
 /** How long one look may take: one that hangs must not hold up the next. */
@@ -41,4 +42,15 @@ export async function followTrade(check: () => Promise<TradeSettlement>, wanted:
     const now = await check().catch(() => "pending" as const);
     if (now !== "pending") return now;
   }
+}
+
+/** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
+type TapOutcome = Readonly<{ kind: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true }>;
+
+/** How the coin's own words end (`showTrade`). Null while a sent trade is followed. */
+export function showEndOf({ kind, sent, recheck, unsure }: TapOutcome, currentViewer: boolean): TradeEnd | null {
+  if (!currentViewer || unsure) return "unknown";
+  if (kind !== "ok") return "failed";
+  if (!sent) return "confirmed";
+  return recheck ? null : "unknown";
 }
