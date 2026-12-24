@@ -13,7 +13,7 @@ import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import type { PostHandlers, PostView, RailCoin } from "./post.ts";
-import { UpArrowIcon } from "./post-icons.tsx";
+import { ArrowUpIcon } from "../../../Icons.tsx";
 import { PostsRail } from "./PostsRail.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
 import styles from "./PostsPanel.module.css";
@@ -49,7 +49,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
-      <UpArrowIcon form={frame} />
+      <ArrowUpIcon strokeWidth={2.2} />
       {newPosts}
     </BoardAction>
   ) : null;

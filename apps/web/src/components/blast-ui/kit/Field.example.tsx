@@ -4,7 +4,7 @@ import type { KitExample } from "./catalog/example.ts";
 import { SendExample, TradePresetsExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
 import { AmountOutput, FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
-import { CoinCaretIcon, SearchIcon } from "./icons.tsx";
+import { CoinCaretIcon, SearchIcon } from "../Icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import { KitButton } from "./KitButton.tsx";
 

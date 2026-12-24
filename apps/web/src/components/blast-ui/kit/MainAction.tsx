@@ -5,7 +5,7 @@ import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent
 
 import { useStateReveal } from "./form-motion.tsx";
 import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
-import { AlertIcon } from "./icons-overlay.tsx";
+import { AlertCircleIcon } from "../Icons.tsx";
 import { KitButton } from "./KitButton.tsx";
 import { Spinner } from "./Spinner.tsx";
 import styles from "./MainAction.module.css";
@@ -185,7 +185,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       wrap
     >
       <span className={clsx("num", styles.words)} ref={shown}>
-        {look === "wrong" ? <AlertIcon className={styles.warning} /> : null}
+        {look === "wrong" ? <AlertCircleIcon strokeWidth={2.2} className={styles.warning} /> : null}
         {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
         {words}
       </span>

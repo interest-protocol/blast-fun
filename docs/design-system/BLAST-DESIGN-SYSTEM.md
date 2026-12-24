@@ -89,6 +89,7 @@ to find existing patterns. Import the specific kit module directly.
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
 | A form that builds a transaction | `TransactionForm` from `kit/TransactionForm.tsx`: every place is a prop ([rule 30](#transaction-form)). `FactRows` shows the same rows alone, in a review or a receipt |
 | The main button of any other form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
+| An icon | `blast-ui/Icons.tsx` ([one picture per meaning](#one-icon-set)) |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
@@ -403,6 +404,14 @@ button on the bottom edge, with the free room above it.
   `DexIdentity` icon, with the name as accessible text, not as a word.
   Where the person picks a venue (a pool picker, a Raise-in choice), the
   name shows beside the icon (2026-11-14 design pass).
+- **One picture per meaning, one file.** <a id="one-icon-set"></a>
+  `blast-ui/Icons.tsx` draws every icon and every page imports it from there
+  (Jose, 2026-12-24). A drawing sits in the middle of its own box, so no page
+  nudges it. The bolt is Quick Buy, the helmet Blast, the check verified or done,
+  the megaphone a boost, the flame HOT, the plus a launch, the sliders filters and
+  settings, the tray something to claim, the arrow to a line a file saved, the gift rewards, the envelope invites
+  and the rising line trending. A picture for a new meaning goes in that file;
+  `Icons.test.tsx` checks that it is centred and new.
 - **One concept, one icon, one name.** <a id="one-concept-one-icon-one-name"></a>
   Each wallet or trade concept (Dev, Whale, Sniper, Smart Money, Vested) has one
   glyph, one name and one hue, all drawn from
@@ -542,7 +551,8 @@ hand-rolls them.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
-- no hand-drawn chevron path inside a trigger.
+- no hand-drawn chevron path inside a trigger;
+- no 24-unit drawing outside [`Icons.tsx`](#one-icon-set).
 
 `scripts/shared-patterns.test.mjs` enforces the CSS side:
 - keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.

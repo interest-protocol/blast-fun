@@ -15,7 +15,7 @@ import { HeaderExtrasProvider } from "../../../header-extras.tsx";
 import { DesktopHealth } from "../../../service-notices.ts";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
+import { SlidersIcon } from "../../../Icons.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
@@ -34,7 +34,7 @@ import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
 /** The board's account menu below the identity row (which links to the profile); Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
-  { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
+  { label: "Settings", href: "#settings", icon: <SlidersIcon /> },
 ];
 
 const EXAMPLE_VIEWER = { accountId: "kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: "/blast-star-eyes-logo.png", verified: true };

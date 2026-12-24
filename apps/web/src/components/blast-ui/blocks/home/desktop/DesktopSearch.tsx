@@ -12,7 +12,7 @@ import { SOCIAL_TRADE_COINS_MAX_QUERY } from "@blast/core/web/contracts/trades.t
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
+import { SearchIcon, SlidersIcon, SortIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../../kit/KitWindow.tsx";
 import { usePhoneLayout } from "../../../use-shell-prefs.ts";
@@ -172,7 +172,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
         }}>
         <KitPopoverTrigger render={
           <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters">
-            <FiltersIcon />
+            <SlidersIcon />
           </IconButton>
         } />
         <KitPopoverPopup className={styles.filterPanel}>

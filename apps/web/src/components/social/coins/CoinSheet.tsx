@@ -31,7 +31,7 @@ import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
-import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
@@ -56,7 +56,6 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
-import { KnowCheckIcon, PinIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
@@ -748,7 +747,7 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
       </div>
       <ul className={styles.know}>
         <li>
-          <KnowCheckIcon />
+          <CheckIcon strokeWidth={2.6} />
           <span>
             Send coins on the <b>Sui network</b> only.
           </span>

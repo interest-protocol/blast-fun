@@ -4,7 +4,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { useRef, useState } from "react";
 
 import { FieldBox, FieldBoxInput } from "./Field.tsx";
-import { SearchIcon } from "./icons.tsx";
+import { SearchIcon } from "../Icons.tsx";
 import { PasteChip } from "./PasteChip.tsx";
 
 /** The Withdraw recipient: Paste while empty, gone once an address is in. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDownIcon, CheckIcon } from "../Icons.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "./KitSheet.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -16,18 +17,12 @@ export function DepositSheetExample() {
         <KitSheetHeader
           back
           closeLabel="Back to wallet"
-          icon={
-            <svg aria-hidden="true" fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="20">
-              <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-            </svg>
-          }
+          icon={<ArrowDownIcon size={20} strokeWidth={2} />}
           title="Deposit"
         />
         <div className="k-actions">
           <KitSheetClose className={kitSlots.primaryAction}>
-            <svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="18">
-              <path d="m5 12.5 4.5 4.5L19 7.5" />
-            </svg>
+            <CheckIcon strokeWidth={2.2} />
             Done
           </KitSheetClose>
         </div>

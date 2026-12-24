@@ -15,8 +15,7 @@ import {
   brandPaint,
 } from "#web/components/blast-ui/artwork-colors";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton";
-import { SoundIcon } from "#web/components/blast-ui/kit/icons";
-import { SoundOffIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons";
+import { PauseIcon, PlayIcon, SoundIcon, SoundOffIcon } from "../../Icons.tsx";
 
 const StageSettings = createContext<{
   pause: boolean;
@@ -49,17 +48,7 @@ export function Effects({ children }: { children: React.ReactNode }) {
               }
               onClick={() => setPause(!pause)}
             >
-              <svg
-                width="18"
-                height="18"
-                aria-hidden="true"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path
-                  d={pause ? "M5 2L18 10 5 18Z" : "M4 3h4v14H4ZM12 3h4v14h-4Z"}
-                />
-              </svg>
+              {pause ? <PlayIcon size={18} /> : <PauseIcon size={18} />}
             </IconButton>
             {hydrated && typeof AudioContext !== "undefined" && (
               <IconButton
