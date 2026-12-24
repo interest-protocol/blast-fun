@@ -89,10 +89,10 @@ export function withLevelHistory(history: readonly Trade[], checkpoint: number, 
 }
 
 /**
- * The chart's newest-first tape, independent of candle zoom, marker visibility and Trades filters. Each group averages
- * its own trades, so a whale trade by a wallet of `smart` counts in both.
+ * Averages over a newest-first tape, independent of candle zoom, marker visibility and Trades filters: its newest
+ * `window` trades. Each group averages its own, so a whale trade by a wallet of `smart` counts in both.
  */
-export function tradeLevels(rows: readonly Trade[], market: LevelMarket, smart: ReadonlySet<string> = new Set()) {
+export function tradeLevels(rows: readonly Trade[], market: LevelMarket, smart: ReadonlySet<string> = new Set(), window = LEVEL_WINDOW) {
   const tape: Trade[] = [];
   const seen = new Set<string>();
   if (!canPriceLevels(market)) {
@@ -102,7 +102,7 @@ export function tradeLevels(rows: readonly Trade[], market: LevelMarket, smart: 
     if (!eligible(row) || seen.has(row.cursor)) continue;
     seen.add(row.cursor);
     tape.push(row);
-    if (seen.size === LEVEL_WINDOW) break;
+    if (seen.size === window) break;
   }
   const levels = GROUPS.flatMap(group => (["buy", "sell"] as const).flatMap(side =>
     average(side, group, tape.filter(row => row.side === side && inGroup(group, row, smart)), market)));

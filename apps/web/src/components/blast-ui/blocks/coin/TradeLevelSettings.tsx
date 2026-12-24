@@ -16,10 +16,15 @@ import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
+import { utcDay } from "./map-days.ts";
 import styles from "./TradeLevelSettings.module.css";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
-type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
+/**
+ * What the groups that are on found. `sample`: how many recent swaps Smart Money was looked up in. `whalesSince`: where
+ * the whales begin, null when they go back to the first trade. Each is missing while its own trades could not be read.
+ */
+type Summary = Readonly<{ sample?: number; whalesSince?: number | null; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 /** Smart Money's own list of wallets: how its read went, and the rule it states. */
@@ -63,51 +68,54 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
 }
 
 type AveragedGroup = Exclude<SignalName, "Dev">;
-type LevelStatus = { group: AveragedGroup; levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
+/**
+ * `reach`: which trades the group averages, in words, null while that is not known. Smart Money looks at the newest
+ * trades, `sample` of them; Whale at the coin's big trades back to `since`, or to its first trade without one.
+ */
+type LevelStatus = { group: AveragedGroup; levels: readonly Average[]; loading: boolean; ready: boolean; reach: string | null; sample?: number; since?: string | null };
 
-/** What a group that is on says when no trade in the sample has its label. */
-const NO_RECENT: Readonly<Record<AveragedGroup, string>> = {
-  "Smart Money": "No recent Smart Money",
-  Whale: "No recent whale trades",
-};
+/** The words when a group that is on found nothing: a search for whales that stopped says how far back it went. */
+function noneFound({ group, since }: LevelStatus) {
+  if (group === "Smart Money") return "No recent Smart Money";
+  return since ? `None since ${since}` : "No whale trades yet";
+}
 
-/** Both groups average the same newest trades. */
-const FROM_SAMPLE = "From the last 100 trades";
-
-function levelMessage({ group, levels, loading, ready }: LevelStatus) {
-  if (loading) return null;
-  if (!ready) return "Averages unavailable";
-  return levels.length ? null : NO_RECENT[group];
+function levelMessage(status: LevelStatus) {
+  if (status.loading) return null;
+  if (!status.ready) return "Averages unavailable";
+  return status.levels.length ? null : noneFound(status);
 }
 
 function tradeCount(count: number) {
   return count + (count === 1 ? " trade" : " trades");
 }
 
-function noneOf(sample?: number) {
+function noneOf(sample: number) {
   if (!sample) return "No trades yet";
   return sample === 1 ? "Not in the last trade" : "None of the last " + tradeCount(sample);
 }
 
-function describeLevels({ levels, loading, ready, sample }: LevelStatus) {
-  if (loading) return FROM_SAMPLE;
+function describeLevels(status: LevelStatus) {
+  const { levels, loading, ready, reach, sample } = status;
+  if (loading) return reach;
   if (!ready) return "Averages unavailable";
-  if (!levels.length) return noneOf(sample);
+  if (!levels.length) return sample === undefined ? noneFound(status) : noneOf(sample);
   const details = levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
-  if (sample) details.push("Last " + tradeCount(sample));
-  return details.join(" · ");
+  return [...details, sample ? "Last " + tradeCount(sample) : reach].join(" · ");
 }
 
 /** Why a group that is on draws nothing; null when it draws, or its trades are still loading. Short: it shares one line with the group's name and switch. */
-function emptyNote({ levels, loading, ready }: LevelStatus) {
+function emptyNote({ group, levels, loading, ready, since }: LevelStatus) {
   if (loading || levels.length) return null;
-  return ready ? "None recent" : "Unavailable";
+  if (!ready) return "Unavailable";
+  if (group === "Smart Money") return "None recent";
+  return since ? `None since ${since}` : "None yet";
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
-  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{status ? `${hint} ${FROM_SAMPLE}.` : hint}</span></div>;
-  const levels = status && (setting.on ? describeLevels(status) : FROM_SAMPLE);
+  if (info) return <div className={styles.definition}><strong>{title}</strong><span>{status?.reach ? `${hint} ${status.reach}.` : hint}</span></div>;
+  const levels = status && (setting.on ? describeLevels(status) : status.reach);
   const description = levels ? `${hint} · ${levels}` : hint;
   // The row draws its marks while it waits, so only the switch says that its averages are on their way.
   const spoken = setting.on && status?.loading ? `${description} · Loading averages` : description;
@@ -145,7 +153,7 @@ function SummaryRow(status: LevelStatus) {
 
 type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null; place?: TradePlace }>;
 
-/** One spoken wait for both groups, then how many trades the averages cover. */
+/** One spoken wait for both groups, then how many trades Smart Money's averages cover. */
 function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }) {
   if (pending) return <span role="status" className="sr-only">Loading averages</span>;
   return sample ? <span>Last {tradeCount(sample)}</span> : null;
@@ -154,16 +162,18 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, place, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
-  const status = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const found = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending });
   const { list, rule } = groups?.smart ?? {};
-  const smart = status("Smart Money");
-  const smartStatus = { ...smart, loading: smart.loading || list === "loading", ready: smart.ready && list !== "failed" };
+  const smartStatus = { ...found("Smart Money"), loading: pending || list === "loading", ready: result?.sample !== undefined && list !== "failed", reach: "From the last 100 trades", sample: result?.sample };
+  const since = result?.whalesSince ? utcDay(result.whalesSince) : null;
+  const allTrades = result?.whalesSince === null ? "From all trades" : null;
+  const whaleStatus = { ...found("Whale"), ready: result?.whalesSince !== undefined, reach: since ? `From trades since ${since}` : allTrades, since };
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
     {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />}
     {info && groups?.smart.on && <SummaryRow {...smartStatus} />}
-    <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={signalDetail("Whale", place)} />
-    {info && on && <SummaryRow {...status("Whale")} />}
+    <Choice info={info} title="Whale" status={whaleStatus} setting={whale} hint={signalDetail("Whale", place)} />
+    {info && on && <SummaryRow {...whaleStatus} />}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}
   </div>;
 }
