@@ -419,6 +419,16 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
 });
 
+test("lane board: a coin only the lane knows shows the day's volume the lane names", () => {
+  const read = laneCoin(4, 0, { s: stat({ k: 0, w: { "24h": ["125.00", null] } }) });
+  const row = laneRowOf(read, "24h")!;
+  const shown = liveFigures(row, { window: "24h", nowMs: NOW, stat: laneStat(read.s) ?? undefined }).volume;
+  assert.equal(shown.usd, "125.00");
+  assert.equal(shown.text, "$125");
+  const quiet = laneCoin(5, 0, { s: stat({ k: 0, w: { "24h": ["0.00", null] } }) });
+  assert.equal(liveFigures(laneRowOf(quiet, "24h")!, { window: "24h", nowMs: NOW }).volume.text, null, "no trades, no figure");
+});
+
 test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
   const read = coin(1, { hot: false });
   const lit = laneBoard({ new: [read], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0, { f: 1 })]) }, "1h");
