@@ -8,10 +8,13 @@ import { latestNews, useOwnTrades } from "#web/components/blast-feel/trade-show.
 import { AlertCircleIcon, ChevronDownIcon, CloseIcon, GridIcon, PieIcon } from "../../../Icons.tsx";
 import { KitDefs, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitScreenPopup } from "../../../kit/KitDialog.tsx";
+import { KitDialog } from "../../../kit/KitDialog.tsx";
+import { KitScreenPopup } from "../../../kit/KitScreenPopup.tsx";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import { useIsMac } from "../../../platform.ts";
-import { newsLine, ownTradeView, type BuyModeNews } from "../desktop/buy-mode.ts";
+import { newsLine, ownTradeView, tradeWords, type BuyModeNews } from "../desktop/buy-mode.ts";
+import { PayLogo } from "../desktop/BuyMode.tsx";
+import { MouseButton } from "../desktop/MouseButton.tsx";
 import { StageIcon, type StageIconStage } from "../StageIcon.tsx";
 import type { BoardFilter } from "./board-seats.ts";
 import styles from "./BoardView.module.css";
@@ -111,18 +114,24 @@ export function BoardNews({ news, wallet, children }: Readonly<{
   </>;
 }
 
-/** What a press does, in words. */
+/** What a press does. */
 export function BoardHints({ hand, side, amounts }: Readonly<{ hand: BoardHand; side: BoardSide; amounts: BoardAmounts }>) {
-  const mac = useIsMac();
   return <>
     {hand === "finger"
       ? <b className={styles.tap}>Tap {side === "buy" ? "buys" : "sells"} {amounts[side]}</b>
-      : <>
-        <span><b>Click</b> buys {amounts.buy}</span>
-        <span>{mac ? <><b>Two fingers</b> or <b>Control + click</b></> : <b>Right click</b>} sells {amounts.sell}</span>
-      </>}
+      : <><Click button="left" text={`Buy ${amounts.buy}`} /><Click button="right" text={`Sell ${amounts.sell}`} /></>}
     <span><b>Hold</b> for more</span>
   </>;
+}
+
+/** The mouse button and its trade, in the words a square says while it is held. */
+function Click({ button, text }: Readonly<{ button: "left" | "right"; text: string }>) {
+  const mac = useIsMac();
+  const { verb, pay, figure } = tradeWords({ text });
+  return <span className={styles.click} title={mac && button === "right" ? "Two fingers, or Control + click" : undefined}>
+    <MouseButton button={button} /><b>{verb}</b>
+    {pay && <><PayLogo coin={pay} /><b>{figure}</b><span className="vh">{pay}</span></>}
+  </span>;
 }
 
 /** In place of the hints while the board cannot be trusted, and trading waits. */

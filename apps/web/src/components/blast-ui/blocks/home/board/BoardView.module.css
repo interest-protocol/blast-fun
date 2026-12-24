@@ -20,10 +20,13 @@
 .board[data-side="sell"] { --tone: var(--down); --others: .22; --own-ground: var(--down); --own-ink: var(--bg); background: var(--down-on-bg-20); }
 
 /* The hints keep their room under the news, and one that finds none beside the total is left out. */
-.says { grid-area: top; justify-self: start; display: grid; min-inline-size: 0; max-inline-size: calc(100% - 18.5rem); padding: .5rem .75rem 0; overflow: hidden; color: var(--ink-2); font-size: .9375rem; line-height: 1.25rem; white-space: nowrap; }
+.says { grid-area: top; justify-self: start; display: grid; align-items: center; min-inline-size: 0; max-inline-size: calc(100% - 18.5rem); padding: .5rem .75rem 0; overflow: hidden; color: var(--ink-2); font-size: .9375rem; line-height: 1.25rem; white-space: nowrap; }
 .says > * { grid-area: 1 / 1; min-inline-size: 0; }
 .hints { display: flex; flex-wrap: wrap; gap: 1rem; block-size: 1.25rem; overflow: hidden; }
 .hints[data-covered] { visibility: hidden; }
+/* Beside the total there is room for the mouse pictures. */
+.board[data-hand="mouse"] .hints { align-items: center; column-gap: 1.5rem; block-size: 2.25rem; }
+.click { display: flex; align-items: center; gap: .5rem; }
 .news { overflow: hidden; color: var(--tone, var(--ink)); font-weight: 700; text-overflow: ellipsis; }
 .says b { color: var(--ink); font-weight: 700; }
 .says .tap { color: var(--tone); }

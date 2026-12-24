@@ -15,6 +15,12 @@ const square = (page: Page, symbol: string) => board(page).locator("[data-buy-mo
 const blastMode = (page: Page) => page.getByRole("group", { name: "Blast mode", exact: true });
 const scrollPlace = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
+/** Home's lists once took the way out of the board for a return, and moved Home two or three seconds after it. */
+async function staysAt(page: Page, place: number) {
+  await page.waitForTimeout(3_500);
+  assert.equal(await scrollPlace(page), place);
+}
+
 async function middleOf(target: ReturnType<typeof square>): Promise<Spot> {
   const box = await target.boundingBox();
   assert.ok(box);
@@ -69,7 +75,7 @@ test("desktop: * opens the board, each mouse button trades its own side, and Esc
   await page.keyboard.press("Escape");
   await board(page).waitFor({ state: "detached" });
   await blastMode(page).waitFor();
-  assert.equal(await scrollPlace(page), place);
+  await staysAt(page, place);
   assert.equal(wallet.requests().length, 2, "one for each press");
 });
 
@@ -104,6 +110,6 @@ test("phone: the held helmet opens the board, a swipe turns it and trades nothin
   await waitForToast(page, /bought/i);
   await board(page).getByRole("button", { name: "Exit" }).tap();
   await board(page).waitFor({ state: "detached" });
-  assert.equal(await scrollPlace(page), place);
+  await staysAt(page, place);
   assert.equal(wallet.requests().length, 1);
 });

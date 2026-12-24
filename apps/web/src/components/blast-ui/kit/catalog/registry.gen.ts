@@ -61,6 +61,7 @@ import kitKeyChip from "#web/components/blast-ui/kit/KeyChip.example.tsx";
 import kitKitButton from "#web/components/blast-ui/kit/KitButton.example.tsx";
 import kitKitDialog from "#web/components/blast-ui/kit/KitDialog.example.tsx";
 import kitKitPopover from "#web/components/blast-ui/kit/KitPopover.example.tsx";
+import kitKitScreenPopup from "#web/components/blast-ui/kit/KitScreenPopup.example.tsx";
 import kitKitSheet from "#web/components/blast-ui/kit/KitSheet.example.tsx";
 import kitKitSkeleton from "#web/components/blast-ui/kit/KitSkeleton.example.tsx";
 import kitKitWindow from "#web/components/blast-ui/kit/KitWindow.example.tsx";
@@ -179,6 +180,7 @@ import blocksHomeDesktopDesktopPreset from "#web/components/blast-ui/blocks/home
 import blocksHomeDesktopDesktopSearch from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.example.tsx";
 import blocksHomeDesktopDesktopTabs from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.example.tsx";
 import blocksHomeDesktopDesktopTrending from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.example.tsx";
+import blocksHomeDesktopMouseButton from "#web/components/blast-ui/blocks/home/desktop/MouseButton.example.tsx";
 import blocksHomePhoneLanePill from "#web/components/blast-ui/blocks/home/phone/LanePill.example.tsx";
 import blocksHomePhonePhoneCoinCard from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.example.tsx";
 import blocksHomePhonePhoneCoinRow from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.example.tsx";
@@ -319,6 +321,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitKitButton, { component: "KitButton", path: "src/components/blast-ui/kit/KitButton.tsx", layer: 2 }),
   ...withSource(kitKitDialog, { component: "KitDialog", path: "src/components/blast-ui/kit/KitDialog.tsx", layer: 2 }),
   ...withSource(kitKitPopover, { component: "KitPopover", path: "src/components/blast-ui/kit/KitPopover.tsx", layer: 2 }),
+  ...withSource(kitKitScreenPopup, { component: "KitScreenPopup", path: "src/components/blast-ui/kit/KitScreenPopup.tsx", layer: 2 }),
   ...withSource(kitKitSheet, { component: "KitSheet", path: "src/components/blast-ui/kit/KitSheet.tsx", layer: 2 }),
   ...withSource(kitKitSkeleton, { component: "KitSkeleton", path: "src/components/blast-ui/kit/KitSkeleton.tsx", layer: 2 }),
   ...withSource(kitKitWindow, { component: "KitWindow", path: "src/components/blast-ui/kit/KitWindow.tsx", layer: 2 }),
@@ -437,6 +440,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeDesktopDesktopSearch, { component: "DesktopSearch", path: "src/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTabs, { component: "DesktopTabs", path: "src/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTrending, { component: "DesktopTrending", path: "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopMouseButton, { component: "MouseButton", path: "src/components/blast-ui/blocks/home/desktop/MouseButton.tsx", layer: 3 }),
   ...withSource(blocksHomePhoneLanePill, { component: "LanePill", path: "src/components/blast-ui/blocks/home/phone/LanePill.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneCoinCard, { component: "PhoneCoinCard", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneCoinRow, { component: "PhoneCoinRow", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx", layer: 3 }),

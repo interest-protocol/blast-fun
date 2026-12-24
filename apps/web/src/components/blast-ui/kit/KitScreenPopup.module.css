@@ -1,0 +1,13 @@
+/* The whole window, in the place the kit gives every dialog (`.k-dialog`). */
+.screen {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  background: var(--bg);
+  color: var(--ink);
+  transition: opacity var(--t2) var(--ease-std);
+}
+.screen[data-ending-style] { opacity: 0; }
+@starting-style { .screen { opacity: 0; } }

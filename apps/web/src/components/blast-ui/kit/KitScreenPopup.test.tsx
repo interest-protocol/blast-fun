@@ -6,8 +6,9 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { KitDialog, KitScreenPopup } = await import("./KitDialog.tsx");
+const { KitDialog } = await import("./KitDialog.tsx");
 const { KitPopover, KitPopoverPopup, KitPopoverTrigger } = await import("./KitPopover.tsx");
+const { KitScreenPopup } = await import("./KitScreenPopup.tsx");
 const { KitSheet, KitSheetPopup } = await import("./KitSheet.tsx");
 
 /** A dialog over the whole window covers the layer popovers stand on: on 2026-12-24 the board's settings opened behind it, and its sheet dimmed nothing. */

@@ -81,11 +81,7 @@
 .acts { display: flex; align-items: center; justify-self: center; gap: clamp(1rem, 2.6cqw, 2rem); }
 .act, .hold { display: flex; align-items: center; gap: .5rem; }
 
-.mouse { flex: none; transition: transform .16s var(--ease-std); }
-.mouse .body { fill: var(--ink-tint-6); stroke: var(--ink-2); stroke-width: 1.5; }
-.mouse path { fill: var(--ink-tint-16); }
-.mouse path[data-on] { fill: var(--pink-accent); }
-.mouse .wheel { fill: var(--ink); stroke: var(--glass-solid); stroke-width: 1.4; }
+.mouse { transition: transform .16s var(--ease-std); }
 .bar[data-side="buy"] .act:not([data-sell]) .mouse, .bar[data-side="sell"] .act[data-sell] .mouse { transform: scale(.92); }
 .bar[data-side] .mouse path[data-on] { fill: var(--pink-text); }
 

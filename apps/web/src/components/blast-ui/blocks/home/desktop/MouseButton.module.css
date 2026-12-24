@@ -1,0 +1,5 @@
+.mouse { flex: none; }
+.body { fill: var(--ink-tint-6); stroke: var(--ink-2); stroke-width: 1.5; }
+.mouse path { fill: var(--ink-tint-16); }
+.mouse path[data-on] { fill: var(--pink-accent); }
+.wheel { fill: var(--ink); stroke: var(--glass-solid); stroke-width: 1.4; }

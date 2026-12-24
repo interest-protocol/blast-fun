@@ -3,9 +3,9 @@
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { PortalHost, usePortalContainer } from "#web/components/ui-libraries/portal.ts";
+import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import { CloseIcon } from "../Icons.tsx";
@@ -54,24 +54,6 @@ export function KitDialogPopup({ wide = false, solid = false, strongBackdrop = f
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       >
         {children}
-      </Dialog.Popup>
-    </Dialog.Portal>
-  );
-}
-
-/**
- * A dialog that takes the whole window: a view of its own over the page, such as the board. It has no scrim, for nothing of
- * the page is left to dim, and it only fades. The settings, menus and sheets it opens stand in it, so none of them can end
- * up behind it. Toasts stand above it all.
- */
-export function KitScreenPopup({ children, ...popup }: Pick<KitDialogPopupProps, "aria-label" | "children" | "initialFocus" | "ref">) {
-  const container = usePortalContainer();
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  return (
-    <Dialog.Portal container={container} ref={focusModal}>
-      <Dialog.Popup {...popup} className={styles.screen} data-kit="">
-        <PortalHost value={host}>{children}</PortalHost>
-        <div ref={setHost} />
       </Dialog.Popup>
     </Dialog.Portal>
   );

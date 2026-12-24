@@ -772,7 +772,6 @@ A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape.
 | --- | --- | --- |
 | `dialog-swap` | Desktop dialog | desktop |
 | `dialog-swap-back` | Desktop dialog, back | desktop |
-| `dialog-screen` | Whole-window dialog | both |
 
 ### KitPopover
 
@@ -786,6 +785,16 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 | `popover-beside` | Controls beside the trigger | desktop |
 | `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
+
+### KitScreenPopup
+
+[kit/KitScreenPopup.tsx](kit/KitScreenPopup.tsx) · examples [kit/KitScreenPopup.example.tsx](kit/KitScreenPopup.example.tsx) · `/dev/ui#kit/KitScreenPopup`
+
+A `KitDialog` that takes the whole window: a view of its own over the page, such as the board.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `dialog-screen` | Whole-window dialog | both |
 
 ### KitSheet
 
@@ -2399,6 +2408,16 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
+
+### MouseButton
+
+[blocks/home/desktop/MouseButton.tsx](blocks/home/desktop/MouseButton.tsx) · examples [blocks/home/desktop/MouseButton.example.tsx](blocks/home/desktop/MouseButton.example.tsx) · `/dev/ui#blocks/home/desktop/MouseButton`
+
+A mouse with the button to press in pink.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `mouse-button` | The mouse button to press, left and right | desktop |
 
 ### LanePill
 
