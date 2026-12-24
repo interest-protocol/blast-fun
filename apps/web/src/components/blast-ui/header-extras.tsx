@@ -22,6 +22,8 @@ export type HeaderExtras = Readonly<{
   /** The tape's naming state; the pill lets a pinned name go when it changes. */
   names?: unknown;
   railKeys?: HomeHotkeys["actions"];
+  /** The Swap key on a page that hears no other letter. */
+  swapKey?: string;
   payKey?: string;
   portfolioKey?: string;
   /** Opens the board’s Hotkeys sheet. */
@@ -46,7 +48,7 @@ const PublishContext = createContext<((extras: HeaderExtras | null) => void) | n
 
 export function HeaderExtrasProvider({ children, settings }: Readonly<{
   children?: ReactNode;
-  settings?: Pick<HeaderExtras, "onDisplay" | "onHotkeys">;
+  settings?: Pick<HeaderExtras, "onDisplay" | "onHotkeys" | "swapKey">;
 }>) {
   const [extras, setExtras] = useState<HeaderExtras | null>(null);
   const publish = useMemo(() => (next: HeaderExtras | null) => setExtras(next), []);
