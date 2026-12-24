@@ -506,7 +506,7 @@ test("launch timing can be changed independently of wallet limits", async () => 
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
     assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
-    const helpers = container.querySelectorAll(".cr-timing-help");
+    const helpers = container.querySelectorAll(":is(#cr-raise, #cr-launch) .cr-either");
     assert.equal(helpers.length, 3);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");

@@ -94,10 +94,12 @@
 /* A met condition reads in the neutral ink family, never green. */
 :global([data-blast-ui]) .cr-ok { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-ok svg { width: 0.75rem; height: 0.75rem; }
-/* Both timing descriptions size the same cell at the current width and text size. */
-:global([data-blast-ui]) .cr-timing-help { display: grid; grid-template-columns: minmax(0, 1fr); }
-:global([data-blast-ui]) .cr-timing-help > span { grid-area: 1 / 1; }
-:global([data-blast-ui]) .cr-timing-help > [aria-hidden="true"] { visibility: hidden; }
+/* Both texts size the same cell at the current width and text size. */
+:global([data-blast-ui]) .cr-either { display: grid; grid-template-columns: minmax(0, 1fr); }
+:global([data-blast-ui]) .cr-either > span { grid-area: 1 / 1; }
+:global([data-blast-ui]) .cr-either > [aria-hidden="true"] { visibility: hidden; }
+/* Alone beside a switch, the shorter text stands level with it. */
+:global([data-blast-ui]) .cr-toggle-text > .cr-either:only-child { align-items: center; }
 :global([data-blast-ui]) .cr-in { min-width: 0; }
 :global([data-blast-ui]) .cr-in.money input, :global([data-blast-ui]) .cr-in.int input, :global([data-blast-ui]) .cr-in.pct input { font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-in.pct input { text-align: right; }
@@ -220,7 +222,8 @@
 :global([data-blast-ui]) .cr-toggle-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 :global([data-blast-ui]) .cr-toggle-text b { font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-toggle-text span { font-size: 0.75rem; color: var(--muted); text-wrap: pretty; }
-:global([data-blast-ui]) .cr-sub { display: flex; flex-direction: column; gap: 1rem; padding-top: 1rem; }
+:global([data-blast-ui]) :is(.cr-sub, .cr-parts) { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+:global([data-blast-ui]) .cr-sub { padding-top: 1rem; }
 /* New optional fields fade in only after a pointer action; keyboard changes stay immediate. */
 :global([data-blast-ui]) .cr[data-pointer-reveal] :is(.cr-sub, .cr-vest) { transition: opacity var(--t2) var(--ease); }
 @starting-style {
@@ -268,7 +271,8 @@
 :global([data-blast-ui]) .cr-columns { font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-columns > span:first-child { grid-column: 1; }
 :global([data-blast-ui]) .cr-rec { min-height: 2.5rem; }
-:global([data-blast-ui]) .cr-rec-group { display: flex; flex-direction: column; gap: 0.5rem; }
+:global([data-blast-ui]) .cr-rec-group { display: flex; flex-direction: column; }
+:global([data-blast-ui]) .cr-rec-group .cr-vest { margin-top: 0.5rem; }
 :global([data-blast-ui]) .cr-me { min-width: 0; font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-wallet { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-fee-total { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
