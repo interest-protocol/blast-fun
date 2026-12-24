@@ -74,6 +74,8 @@ test("the portfolio's orders are one line from the first frame on, so the coins 
   const says = (text: string) => waitFor(() => said() === text, text);
   host.innerHTML = renderToStaticMarkup(portfolioOrders(true, "0xa", false));
   assert.equal(said(), "Orders", "before the orders' code is there");
+  host.innerHTML = renderToStaticMarkup(portfolioOrders(true, "0xa", true));
+  assert.equal(said(), "OrdersHidden", "while balances are hidden");
   host.replaceChildren();
   await act(async () => root.render(<QueryProvider client={client}><OrderBook address="0xa" drawer /></QueryProvider>));
   assert.equal(said(), "Orders", "while they are read");

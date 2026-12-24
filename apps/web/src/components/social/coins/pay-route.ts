@@ -9,6 +9,7 @@
  * fee. A path with no confirm screen refuses a routed quote that moves the price more than its
  * limit, or whose impact is unknown.
  */
+import { ownAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -243,7 +244,7 @@ export function reserveShortText(coin: Readonly<{ symbol: string; decimals: numb
 
 /** No single coin covers the payment: what it needed, and the most one coin could give. */
 export function nothingCoversText(need: PayNeed, most: Readonly<{ usd: number; symbol: string }> | null): string {
-  const tail = most ? ` Most: ${dollars(most.usd)} in ${most.symbol}.` : "";
+  const tail = most ? ` Most: ${ownAmount(dollars(most.usd))} in ${most.symbol}.` : "";
   return `No single coin covers ${neededText(need)}.${tail} Nothing was sent.`;
 }
 

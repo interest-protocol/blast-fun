@@ -4,6 +4,7 @@
 // `previewSell`), and builds with the SDK (`LaunchpadTransactions.buy`,
 // `sell`); success needs the completed `Bought` or `Sold` event.
 
+import { ownAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -235,13 +236,13 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       const paymentProblem = direction === "buy" ? routedPaymentProblem(input, fresh) : null;
       if (paymentProblem) return paymentProblem;
       if (direction === "buy" && !input.payment && amount.atomic > fresh.quote) {
-        return blocked("insufficient-balance", `Your wallet holds ${quoteAmount(fresh.quote, fresh.curve.quote)}, less than this buy.`);
+        return blocked("insufficient-balance", `Your wallet holds ${ownAmount(quoteAmount(fresh.quote, fresh.curve.quote))}, less than this buy.`);
       }
       if (direction === "sell" && fresh.meme === null) return blocked("ineligible", "Refresh your balance before selling.");
       if (direction === "sell" && fresh.meme !== null && amount.atomic > fresh.meme) {
         return blocked(
           "insufficient-balance",
-          `Your wallet holds ${atomsGrouped(fresh.meme, fresh.curve.decimals)} ${fresh.curve.symbol}, less than this sale.`,
+          `Your wallet holds ${ownAmount(atomsGrouped(fresh.meme, fresh.curve.decimals))} ${fresh.curve.symbol}, less than this sale.`,
         );
       }
       if (routedPayoutType(input, fresh.curve) && !fresh.payout) {

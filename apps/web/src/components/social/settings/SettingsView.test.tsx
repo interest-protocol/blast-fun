@@ -81,6 +81,10 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
+    ["Up since your call", "true"],
+    ["Ready to claim", "true"],
+    ["Last hour of a presale", "true"],
+    ["Token unlocks", "false"],
     ["Celebrations", "true"],
     ["Transaction delay", "false"],
   ]);
@@ -121,7 +125,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Mouse glow", "false"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 4);
+  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
   assert.match(loading, /class="k-sw settings"/);
   // The page's own answer says how many wallets are coming, so the groups below keep their place.
@@ -149,7 +153,7 @@ test("persisted settings appear independently of wallet balances, and known wall
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 6);
+  assert.equal(switches(html).length, 10);
   assert.ok(!switches(html).some(([name]) => name === "Private account"));
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
@@ -209,8 +213,8 @@ test("failed account settings never invent notification or privacy switch values
   const states = switches(html).map(([name]) => name);
   assert.deepEqual(states, ["Show trader names", "Mouse glow", "Celebrations"]);
   // Every switch whose stored value failed to load says so rather than
-  // showing a default: the three notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
+  // showing a default: the seven notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 4);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
   assert.match(html, /Copy full Blast wallet address/);
 });
