@@ -616,7 +616,7 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     const dollars = (atoms: number) => (3 * atoms / 10 ** decimals).toFixed(18);
     await seedChainRead(admin, { activity: [sale(W.maya, "1000", dollars(1_000)), sale(W.leo, "1000", dollars(1_000)), sale(W.kai, "400", dollars(400))] });
     for (const [owner, atoms] of [[W.nova, 1_000], [W.kai, 600]] as const) {
-      await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 90001, 1, $3, 'sent', $4, 0, $5, false)", [owner, COIN, at, hex("dead"), atoms]);
+      await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 90001, 1, $3, 'sent', $4, 0, $5, false)", [owner, COIN, at, hex("5e4d"), atoms]);
     }
     const [sold, moved, part] = [await positions()].flatMap((all) => [all.maya, all.nova, all.kai]);
     assert.deepEqual(sold, { state: "sold", sold_at_ms: at, sold_price_usd: "3" });

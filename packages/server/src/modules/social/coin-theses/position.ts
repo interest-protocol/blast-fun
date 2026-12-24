@@ -1,11 +1,11 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { COIN_THESIS_CHANGE_PCT_MAX, type CoinThesisSharedStamp, type ThesisPosition } from "@blast/core/modules/social/contracts/coin-theses.ts";
-import { EXCLUDE_BUY_FEE, SIGNED_TRADE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { SIGNED_TRADE, TRADE_PAYMENT_JOINS, TRADE_USD, WALLET_ACTIVITY } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
-/** Rows of each wallet's newest trades of the coin since the post. */
-const TRADES_PER_WALLET = 200;
+/** Rows of each wallet's trades of the coin since the post. A wallet with more has no answer, never part of one. */
+const TRADES_PER_WALLET = 1_000;
 const TRADE_KINDS = ["trade_buy", "trade_sell"];
 
 /**
@@ -15,10 +15,10 @@ const TRADE_KINDS = ["trade_buy", "trade_sell"];
  *
  * `early` is what they traded between the stamp's sync cut and the post, so a buy the index had not read yet when
  * its buyer wrote is part of the position they wrote from. After the post: a sale is one the wallet signed or was
- * paid for (`SIGNED_TRADE`, never what a route kept), and a plain send has one other wallet on its other side
- * (`counterparty`; a lock or a pool is none), outside the stamped ones.
+ * paid for (`SIGNED_TRADE`, never what a route kept or a vault it runs sold), and a plain send has one other wallet on its other side
+ * (`counterparty`; a lock or a pool is none), outside the stamped ones and not a burn address.
  */
-export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws.status IS NOT DISTINCT FROM 'ready') AS ready,
+export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws.status IS NOT DISTINCT FROM 'ready' AND t.trades < $9) AS ready,
     coalesce(sum(wb.balance), 0)::text AS held, coalesce(sum(t.early), 0)::text AS early,
     coalesce(sum(t.bought), 0)::text AS bought, coalesce(sum(t.sold), 0)::text AS sold, max(t.sold_at_ms)::text AS sold_at_ms,
     CASE WHEN bool_and(coalesce(t.sales_priced, true))
@@ -29,7 +29,7 @@ export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws
   LEFT JOIN chain_read_v1.wallet_sync ws ON ws.owner = k.owner
   LEFT JOIN chain_read_v1.wallet_balances wb ON wb.owner = k.owner AND wb.coin_type = k.coin_type
   CROSS JOIN LATERAL (
-    SELECT sum(CASE r.kind WHEN 'trade_buy' THEN r.atoms ELSE -r.atoms END) FILTER (WHERE r.at_ms <= k.posted_ms) AS early,
+    SELECT count(*) AS trades, sum(CASE r.kind WHEN 'trade_buy' THEN r.atoms ELSE -r.atoms END) FILTER (WHERE r.at_ms <= k.posted_ms) AS early,
       sum(r.atoms) FILTER (WHERE r.at_ms > k.posted_ms AND r.kind = 'trade_buy') AS bought,
       sum(r.atoms) FILTER (WHERE r.at_ms > k.posted_ms AND r.kind = 'trade_sell') AS sold,
       sum(r.usd) FILTER (WHERE r.at_ms > k.posted_ms AND r.kind = 'trade_sell') AS sold_usd,
@@ -41,7 +41,7 @@ export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws
       ${TRADE_PAYMENT_JOINS}
       WHERE a.actor = k.owner AND a.coin_type = k.coin_type AND a.kind = ANY($8::text[])
         AND a.timestamp_ms >= k.from_ms AND a.checkpoint > k.from_checkpoint
-        AND NOT ${UNSOLD_LEFTOVER} AND ${EXCLUDE_BUY_FEE}
+        AND NOT ${UNSOLD_LEFTOVER} AND ${WALLET_ACTIVITY}
         AND (a.kind = 'trade_buy' OR b.checkpoint IS NOT NULL OR s.checkpoint IS NOT NULL OR (${SIGNED_TRADE}) IS TRUE)
       ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC
       LIMIT $9
@@ -51,6 +51,7 @@ export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws
     SELECT sum(d.sent) AS sent FROM chain_read_v1.blast_pnl_receipt_movements d
     WHERE d.owner = k.owner AND d.coin_type = k.coin_type AND d.checkpoint > k.from_checkpoint AND d.timestamp_ms > k.posted_ms
       AND d.sent > 0 AND d.received = 0 AND d.counterparty IS NOT NULL AND d.counterparty <> d.owner AND NOT d.custody_ambiguous
+      AND d.counterparty NOT IN ('0x' || repeat('0', 64), '0x' || repeat('0', 60) || 'dead')
       AND NOT EXISTS (SELECT 1 FROM unnest($1::uuid[], $2::text[]) own(thesis_id, owner) WHERE own.thesis_id = k.thesis_id AND own.owner = d.counterparty)
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity traded WHERE traded.actor = d.owner AND traded.coin_type = d.coin_type
         AND traded.timestamp_ms = d.timestamp_ms AND traded.digest = d.digest AND traded.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved'))
@@ -95,8 +96,14 @@ export function thesisPositionOf(stamp: Pick<CoinThesisSharedStamp, "balance_ato
 
 export type PositionAsk = Readonly<{
   thesis_id: string; coin_type: string; posted_ms: number; wallets: readonly string[];
-  stamp: Pick<CoinThesisSharedStamp, "as_of_checkpoint" | "as_of_ms" | "decimals">;
+  stamp: Pick<CoinThesisSharedStamp, "as_of_checkpoint" | "as_of_ms" | "balance_atoms" | "decimals">;
 }>;
+
+/**
+ * Whether the trades between the stamp's cut and the post are missing from its balance. The cut is the lowest of its
+ * wallets', so with several wallets one that was ahead already has them: only an empty balance surely does not.
+ */
+const missesEarly = ({ wallets, stamp }: PositionAsk) => wallets.length === 1 || stamp.balance_atoms === "0";
 
 /** Each asked thesis's evidence (`POSITIONS_SQL`), by thesis id. Trades count for nothing while `hiddenKinds` hides them. */
 export async function readPositionEvidence(
@@ -117,5 +124,6 @@ export async function readPositionEvidence(
     TRADE_KINDS.filter((kind) => !hiddenKinds.includes(kind)),
     TRADES_PER_WALLET,
   ]);
-  return new Map(rows.map((row) => [row.thesis_id, row]));
+  const early = new Set(asked.filter(missesEarly).map((ask) => ask.thesis_id));
+  return new Map(rows.map((row) => [row.thesis_id, early.has(row.thesis_id) ? row : { ...row, early: "0" }]));
 }

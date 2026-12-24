@@ -140,6 +140,12 @@ function thesisOf(row: ThesisText, stamp: CoinThesisStamp, live: CoinThesis["liv
   };
 }
 
+/** The market cap at another price of the coin, over the coins in circulation now: for a thesis that did not keep its own. */
+function marketCapAt(price: string | null, coin: ThesisCoin): string | null {
+  if (price === null || coin.market_cap_usd === null || !Number(coin.price_usd)) return null;
+  return (Number(coin.market_cap_usd) * Number(price) / Number(coin.price_usd)).toFixed(2);
+}
+
 /** The thesis as a card. */
 function cardOf(
   row: Pick<ThesisCardRow, "thesis_id" | "text" | "created_ms" | "likes" | "posted_usd" | "posted_market_cap_usd"> & IdentityRow,
@@ -154,7 +160,7 @@ function cardOf(
     text: row.text,
     created_at_ms: Number(row.created_ms),
     coin,
-    posted: { price_usd: row.posted_usd, market_cap_usd: row.posted_market_cap_usd },
+    posted: { price_usd: row.posted_usd, market_cap_usd: row.posted_market_cap_usd ?? marketCapAt(row.posted_usd, coin) },
     likes: row.likes,
     position,
   };

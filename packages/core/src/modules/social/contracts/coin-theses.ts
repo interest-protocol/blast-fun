@@ -8,14 +8,14 @@ import { socialUuidSchema } from "./primitives.ts";
  * the position its author wrote it from, frozen at posting (migrations 0217 and 0223, `server/modules/social/coin-theses/`).
  * A position counts the author's shared wallets only: the ones the wallet page names. It is
  * `{ "position": "private" }` with none, and while the shared set is not the one it was stamped from.
- * Any other coin is `404 not_found` on every route.
+ * Any other coin is `404 not_found` on every route; a `feed` of it is empty.
  *
  * With `feed` the list answers thesis cards over every coin or one (`thesisFeedSchema`):
  *
  * - `GET /api/social/home/theses?feed=new|top&coin=&author=&before=`: no authentication, bucket `social_read`,
  *   cached 10 s at origin and edge. `new`: newest first, 20 a page, `before` as below. `top`: one page of at most
  *   `THESES_TOP_SIZE`, by likes plus how many times the coin's price has multiplied since the post (5 likes and 3x
- *   make 8), over the newest `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
+ *   make 8; the price counts up to `THESES_TOP_MAX_MULTIPLE`), over the newest `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
  * - `GET /api/social/me/home/theses?before=`: account required, bucket `social_read`, private: `new` from the
  *   accounts the caller follows.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never

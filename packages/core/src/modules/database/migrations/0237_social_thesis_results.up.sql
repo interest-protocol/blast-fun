@@ -16,10 +16,7 @@ ALTER TABLE social_coin_theses
   ADD CONSTRAINT social_coin_theses_ended CHECK ((state <> 'active') = (removed_at IS NOT NULL AND removed_by IS NOT NULL));
 
 -- Theses that stored a position stored the price beside it.
-UPDATE social_coin_theses SET
-  posted_price_usd = price_usd,
-  posted_market_cap_usd = round(price_usd * supply_atoms / 10::numeric ^ decimals, 2)
-WHERE price_usd > 0;
+UPDATE social_coin_theses SET posted_price_usd = price_usd WHERE price_usd > 0;
 
 -- Every coin's theses newest first, and one author's over every coin: the Home list, a profile and the
 -- one-thesis-every-6-hours check.

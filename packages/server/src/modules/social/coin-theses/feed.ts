@@ -21,6 +21,11 @@ export type ThesisFeedQuery = Readonly<{
 
 const accountOf = (callsign: string) => `(SELECT account_id FROM social_account_callsigns WHERE callsign = ${callsign})`;
 
+/** The coin's price when `thesis` was posted, as `old.usd_price`, for one from before that price was kept with it. */
+const oldPriceOf = (thesis: string) => `LEFT JOIN LATERAL (
+      SELECT q.usd_price FROM (${rollingPriceAtSql(`${thesis}.coin_type`, `(extract(epoch FROM ${thesis}.created_at) * 1000)::bigint`)}) q WHERE ${thesis}.posted_price_usd IS NULL
+    ) old ON TRUE`;
+
 /**
  * One page of active theses by live authors. `picked` takes the newest (`social_coin_theses_new_idx`, or the coin's or
  * the author's index): the page and one more for `new`, the last 30 days' `THESES_TOP_POOL` for `top`. A thesis
@@ -51,9 +56,7 @@ export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
     ORDER BY t.created_at DESC, t.thesis_id LIMIT ${top ? THESES_TOP_POOL : COIN_THESES_PAGE_SIZE + 1}
   ), posted AS MATERIALIZED (
     SELECT p.*, coalesce(p.posted_price_usd, old.usd_price) AS posted_usd
-    FROM picked p LEFT JOIN LATERAL (
-      SELECT q.usd_price FROM (${rollingPriceAtSql("p.coin_type", "(extract(epoch FROM p.created_at) * 1000)::bigint")}) q WHERE p.posted_price_usd IS NULL
-    ) old ON TRUE
+    FROM picked p ${oldPriceOf("p")}
   )
     ${top ? `SELECT p.*, p.likes + ${multiple} AS score
     FROM posted p LEFT JOIN ${displayPricesIn("ARRAY(SELECT DISTINCT listed.coin_type FROM posted listed)")} now_price ON now_price.coin_type = p.coin_type
@@ -76,10 +79,11 @@ const RECORD_THESES = 1_000;
 export const THESIS_RECORD_SQL = throughViews(`SELECT count(*)::int AS theses, count(*) FILTER (WHERE mine.multiple > 1)::int AS up,
     trim_scale(round(max(mine.multiple), 4))::text AS best
   FROM (
-    SELECT pr.usd_price / t.posted_price_usd AS multiple
+    SELECT pr.usd_price / nullif(coalesce(t.posted_price_usd, old.usd_price), 0) AS multiple
     FROM social_coin_theses t
     JOIN social_accounts a ON a.account_id = t.author_account_id AND a.deleted_at IS NULL
     LEFT JOIN ${displayPriceOf("t.coin_type")} pr ON TRUE
+    ${oldPriceOf("t")}
     WHERE t.author_account_id = ${accountOf("$1")} AND t.state IN ('active', 'deleted')
     ORDER BY t.created_at DESC LIMIT ${RECORD_THESES}
   ) mine`);
