@@ -2583,6 +2583,17 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 | `phone-post-pressed` | Rocketed, link copied, buying | phone |
 | `phone-post-edges` | Edges: no coin, price only, no replies, no buy, long text | phone |
 
+### PostBuy
+
+[blocks/home/posts/PostBuy.tsx](blocks/home/posts/PostBuy.tsx) · examples [blocks/home/posts/PostBuy.example.tsx](blocks/home/posts/PostBuy.example.tsx) · `/dev/ui#blocks/home/posts/PostBuy`
+
+The one-tap buy of the coin a thesis is about, after its Sell for a holder.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `post-buy-desktop` | A thesis's buy (desktop) | desktop |
+| `post-buy-phone` | A thesis's buy (phone) | phone |
+
 ### PostParts
 
 [blocks/home/posts/PostParts.tsx](blocks/home/posts/PostParts.tsx) · examples [blocks/home/posts/PostParts.example.tsx](blocks/home/posts/PostParts.example.tsx) · `/dev/ui#blocks/home/posts/PostParts`
@@ -2592,6 +2603,8 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 | `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
 | `post-coin-wells-phone` | Coin wells (phone) | phone |
 | `post-curve` | Curve: filling, nearly full | both |
+| `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
+| `post-parts-phone` | Headline and words, well, actions (phone) | phone |
 
 ### PostsPanel
 
@@ -2636,6 +2649,7 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 | --- | --- | --- |
 | `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least | desktop |
 | `trade-run-phone` | Runs of trades (phone) | phone |
+| `trade-run-deed` | A run's line alone | both |
 | `trade-run-window` | A run's trades in their window | both |
 
 ### SearchPanel

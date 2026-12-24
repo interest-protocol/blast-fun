@@ -192,6 +192,7 @@ import blocksHomePortfolioPortfolioSell from "#web/components/blast-ui/blocks/ho
 import blocksHomePortfolioPortfolioWallet from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.example.tsx";
 import blocksHomePostsDesktopPost from "#web/components/blast-ui/blocks/home/posts/DesktopPost.example.tsx";
 import blocksHomePostsPhonePost from "#web/components/blast-ui/blocks/home/posts/PhonePost.example.tsx";
+import blocksHomePostsPostBuy from "#web/components/blast-ui/blocks/home/posts/PostBuy.example.tsx";
 import blocksHomePostsPostParts from "#web/components/blast-ui/blocks/home/posts/PostParts.example.tsx";
 import blocksHomePostsPostsPanel from "#web/components/blast-ui/blocks/home/posts/PostsPanel.example.tsx";
 import blocksHomePostsPostsRail from "#web/components/blast-ui/blocks/home/posts/PostsRail.example.tsx";
@@ -446,6 +447,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomePortfolioPortfolioWallet, { component: "PortfolioWallet", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx", layer: 3 }),
   ...withSource(blocksHomePostsDesktopPost, { component: "DesktopPost", path: "src/components/blast-ui/blocks/home/posts/DesktopPost.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPhonePost, { component: "PhonePost", path: "src/components/blast-ui/blocks/home/posts/PhonePost.tsx", layer: 3 }),
+  ...withSource(blocksHomePostsPostBuy, { component: "PostBuy", path: "src/components/blast-ui/blocks/home/posts/PostBuy.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostParts, { component: "PostParts", path: "src/components/blast-ui/blocks/home/posts/PostParts.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostsPanel, { component: "PostsPanel", path: "src/components/blast-ui/blocks/home/posts/PostsPanel.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostsRail, { component: "PostsRail", path: "src/components/blast-ui/blocks/home/posts/PostsRail.tsx", layer: 3 }),

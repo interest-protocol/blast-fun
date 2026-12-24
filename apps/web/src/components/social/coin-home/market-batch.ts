@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { homeMarketBatchReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { socialHomeCoinsPath, withHomeMarketDetails, withHomeRowDetails, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
+import { HOME_COINS_MAX_IDS, socialHomeCoinsPath, withHomeMarketDetails, withHomeRowDetails, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
 /** Display lists only. The coin terminal and transaction paths still read their own exact snapshots. */
 type MarketDetail = "market" | "row";
@@ -171,7 +171,13 @@ export function marketPoll(query: Parameters<typeof pollInterval>[1] & { state: 
 
 type Rows = ReadonlyMap<string, MarketSnapshot>;
 
+/** One read answers a limited number of coins, so a longer list is asked for in parts. */
 async function readMarkets(ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal?: AbortSignal): Promise<Rows> {
+  const rest = ids.slice(HOME_COINS_MAX_IDS);
+  if (rest.length) {
+    const parts = await Promise.all([ids.slice(0, HOME_COINS_MAX_IDS), rest].map(part => readMarkets(part, window, detail, signal)));
+    return new Map(parts.flatMap(rows => [...rows]));
+  }
   const page = await publicJson<MarketPage>(marketBatchPath(ids, window, detail) + "&by_coin=1&visibility=1",
     "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
   if (page.window !== window) throw new Error("Wrong market window");

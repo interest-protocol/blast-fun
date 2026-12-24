@@ -15,7 +15,6 @@ import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import { PostsPanel, type PostsPanelProps } from "./PostsPanel.tsx";
 import { PostsRail } from "./PostsRail.tsx";
-import { TradesWindow } from "./TradeRun.tsx";
 
 type Local = Readonly<{
   open: string | null;
@@ -62,7 +61,7 @@ type Start = Readonly<{
 }>;
 
 /** The presses on sample posts, held locally, and the handlers that make them. */
-function usePresses(posts: readonly PostView[], { open = null, rocketed = [], shared = null, buying = null, draft, replies = true }: Start) {
+export function usePresses(posts: readonly PostView[], { open = null, rocketed = [], shared = null, buying = null, draft, replies = true }: Start) {
   const [local, setLocal] = useState<Local>(() => ({
     open, rocketed: new Set(rocketed), shared, buying, drafts: new Map(open && draft ? [[open, draft]] : []), sent: new Map(),
   }));
@@ -167,19 +166,6 @@ export function RailExample({ traded }: Readonly<{ traded: PostsPanelProps["trad
     <>
       <KitDefs />
       <PostsRail traded={traded ?? []} />
-    </>
-  );
-}
-
-/** A run's window, open; a press on the card opens it again. */
-export function TradesWindowExample({ post }: Readonly<{ post: PostView }>) {
-  const pressed = usePresses([post], {});
-  const [open, setOpen] = useState(true);
-  return (
-    <>
-      <KitDefs />
-      <DesktopPost handlers={pressed.handlers} onTrades={() => setOpen(true)} post={pressed.posts[0]!} />
-      <TradesWindow frame="desktop" handlers={pressed.handlers} now={EXAMPLE_NOW} onClose={() => setOpen(false)} open={open} post={pressed.posts[0]} />
     </>
   );
 }

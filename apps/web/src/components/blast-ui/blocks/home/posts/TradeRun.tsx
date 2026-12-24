@@ -16,10 +16,10 @@ import thesis from "../../coin/ThesisPost.module.css";
 import styles from "./TradeRun.module.css";
 
 /** What a run came to: "Bought $170" in green, "Sold $84" in red. While the next page may still add to it, its figures wait in place. */
-function RunTotals({ run, symbol }: Readonly<{ run: PostRun; symbol: string }>) {
+function RunTotals({ run }: Readonly<{ run: PostRun }>) {
   if (run.total === "waiting") {
     return <span className={styles.totals}>
-      <span className="sr-only">{`Counting $${symbol} trades`}</span>
+      <span className="sr-only">Counting</span>
       <SkeletonText>Bought $000 Sold $000</SkeletonText>
     </span>;
   }
@@ -33,7 +33,8 @@ function RunTotals({ run, symbol }: Readonly<{ run: PostRun; symbol: string }>) 
 /** A run on its card: what it came to, then who else is in it and how many trades, the sign that a press lists them. */
 export function RunDeed({ run, symbol }: Readonly<{ run: PostRun; symbol: string }>) {
   return <span className={styles.deed}>
-    <RunTotals run={run} symbol={symbol} />
+    <span className="sr-only">{`$${symbol} trades: `}</span>
+    <RunTotals run={run} />
     <span className={clsx(thesis.badge, styles.count)}>
       <AvatarStack people={run.people.slice(1).map(({ name, avatar, toneKey }) => ({ name, src: avatar, toneKey }))} />
       {run.total === "waiting" ? <SkeletonText>00 trades</SkeletonText> : runWords(run)}
@@ -65,7 +66,7 @@ export function TradesWindow({ post, open, onClose, handlers, frame, now }: Read
   return <KitWindow open={open && Boolean(run && coin)} onOpenChange={next => { if (!next) onClose(); }}>
     {post && run && coin ? <KitWindowPopup title={`$${coin.symbol} trades`}>
       <div className={styles.head}>
-        <RunTotals run={run} symbol={coin.symbol} />
+        <RunTotals run={run} />
         <span className={styles.buy}><PostBuy frame={frame} handlers={handlers} post={post} /></span>
       </div>
       <DataList action inset items={run.trades} itemKey={trade => trade.id} label={`$${coin.symbol} trades`}

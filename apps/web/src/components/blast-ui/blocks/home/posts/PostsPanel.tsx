@@ -12,7 +12,7 @@ import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
-import type { PostHandlers, PostView, RailCoin } from "./post.ts";
+import { pressedRun, type PostHandlers, type PostView, type RailCoin } from "./post.ts";
 import { UpArrowIcon } from "./post-icons.tsx";
 import { PostsRail } from "./PostsRail.tsx";
 import { TradesWindow } from "./TradeRun.tsx";
@@ -49,9 +49,8 @@ export type PostsPanelProps = Readonly<{
  */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, newPosts, onShowNew, posts, handlers, now } = props;
-  // A run grows at both ends, so its window follows the trade that was pressed. It keeps its rows while it closes.
-  const [trades, setTrades] = useState({ id: "", open: false });
-  const run = posts.find((post) => post.run?.trades.some(({ id }) => id === trades.id));
+  // The run that was pressed; it keeps its rows while its window closes.
+  const [trades, setTrades] = useState<Readonly<{ run?: PostView; open: boolean }>>({ open: false });
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
@@ -59,12 +58,12 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       {newPosts}
     </BoardAction>
   ) : null;
-  const list = <PostList {...props} grid={grid} onTrades={(id) => setTrades({ id, open: true })} />;
-  const tradesWindow = <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={run}
-    onClose={() => setTrades(({ id }) => ({ id, open: false }))} />;
+  const list = <PostList {...props} grid={grid} onTrades={(id) => setTrades({ run: posts.find((post) => post.id === id), open: true })} />;
+  const tradesWindow = <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={trades.run && pressedRun(posts, trades.run)}
+    onClose={() => setTrades(({ run }) => ({ run, open: false }))} />;
   const more = props.more ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
-      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
+      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" more ref={moreRef} />
   ) : null;
 
   if (frame === "phone") {
@@ -126,11 +125,14 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
   return <HomeEmpty title={empty} />;
 }
 
-function PostPlaceholders({ grid, count, label, ref }: Readonly<{
-  grid: boolean; count: number; label: string; ref?: Ref<HTMLDivElement>;
+function PostPlaceholders({ grid, count, label, more, ref }: Readonly<{
+  grid: boolean; count: number; label: string;
+  /** They follow the cards, in the same columns. */
+  more?: boolean;
+  ref?: Ref<HTMLDivElement>;
 }>) {
   return (
-    <div aria-busy="true" aria-label={label} ref={ref} role="status">
+    <div aria-busy="true" aria-label={label} className={clsx(more && styles.more)} ref={ref} role="status">
       <div aria-hidden="true" className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
         {Array.from({ length: count }, (_, index) => (
           <ThesisPost key={index}

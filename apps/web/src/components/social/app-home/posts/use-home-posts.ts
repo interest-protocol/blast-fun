@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema, type SocialFeedNewResponse } from "@blast/core/web/contracts/feed.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
-import { HOME_COINS_MAX_IDS, HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
@@ -89,7 +89,7 @@ function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
  */
 function usePostCoins(board: ReadonlyMap<string, BoardCoin>, items: readonly FeedItem[]): ReadonlyMap<string, BoardCoin> {
   // Sorted, so viewers of one feed send the same URL and share its cache entry.
-  const ids = board !== NO_ROWS ? salesOffBoard(board, items).slice(0, HOME_COINS_MAX_IDS).toSorted() : [];
+  const ids = board !== NO_ROWS ? salesOffBoard(board, items).toSorted() : [];
   const read = useQuery({ ...followedFiguresQuery(ids, HOME_DEFAULT_WINDOW), refetchInterval: marketPoll }, useAppQueryClient()).data;
   return useMemo(() => read ? withReadCoins(board, withoutTestCoins(read).coins) : board, [board, read]);
 }

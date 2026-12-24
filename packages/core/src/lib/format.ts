@@ -294,12 +294,15 @@ export function namesText(people: readonly Readonly<{ name: string }>[]): string
   return second ? `${first.name}, ${second.name}` : first.name;
 }
 
-/** What trades came to, as `write` says dollars. One without a price makes the total a floor, and says so: "$84+". */
-export function sumDollars(trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number) => string): string {
+/**
+ * What trades came to, as `write` says dollars. With one that has no price, or more to come (`open`), it is at least
+ * that: rounded down, "$84+", or `NO_VALUE` while that is under a cent.
+ */
+export function sumDollars(trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number) => string, open = false): string {
   const known = trades.filter(({ usd }) => usd !== null);
-  if (trades.length && !known.length) return NO_VALUE;
-  const total = write(known.reduce((sum, { usd }) => sum + Number(usd), 0));
-  return known.length === trades.length ? total : `${total}+`;
+  const total = known.reduce((sum, { usd }) => sum + Number(usd), 0);
+  if (!open && known.length === trades.length) return write(total);
+  return total < 0.01 ? NO_VALUE : `${write(flooredDollars(total))}+`;
 }
 
 /** An editable figure as the prototype shows it in a field: en-US grouping, at most two decimals (`fmtNum`). */

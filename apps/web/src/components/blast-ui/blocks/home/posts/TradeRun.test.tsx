@@ -33,7 +33,7 @@ test("a press on a run lists its trades in a window with the coin's buy, and lea
   const panel = await drawPanel();
   await panel.draw([RUN, OTHER]);
   const card = () => panel.host.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!;
-  assert.match(card().textContent!, /Bought \$985, Sold \$394.*14 trades$/);
+  assert.match(card().textContent!, /^\$NOGAS trades: Bought \$985, Sold \$394.*14 trades$/);
   await panel.press(card());
   await waitFor(panel.window, "the trades window");
   assert.equal(panel.host.querySelectorAll("article").length, 2);
@@ -46,6 +46,13 @@ test("a press on a run lists its trades in a window with the coin's buy, and lea
   assert.equal(panel.window()?.querySelectorAll("li").length, 15);
   await panel.press(panel.window()!.querySelector<HTMLElement>('[aria-label^="Quick buy"]')!);
   assert.deepEqual(panel.bought, ["newer"]);
+
+  // An older page puts another coin's trade between two of them: the window keeps the run that was pressed.
+  const rest = RUN.run!.trades.slice(1);
+  await panel.draw([{ ...RUN, run: undefined }, OTHER, { ...RUN, id: rest[0]!.id, run: { ...RUN.run!, trades: rest } }]);
+  assert.equal(panel.window()?.querySelectorAll("li").length, 14);
+  await panel.press(panel.window()!.querySelector<HTMLElement>('[aria-label^="Quick buy"]')!);
+  assert.deepEqual(panel.bought, ["newer", RUN.id]);
   await panel.end();
 });
 
@@ -53,7 +60,7 @@ test("a run's figures show only once known", async () => {
   const panel = await drawPanel();
   await panel.draw([{ ...RUN, run: { ...RUN.run!, total: "waiting" } }]);
   const said = () => [...panel.host.querySelectorAll('[aria-haspopup="dialog"] span')].filter((el) => !el.children.length && !el.closest("[aria-hidden]")).map((el) => el.textContent).join(" ");
-  assert.match(said(), /Counting \$NOGAS trades/);
+  assert.match(said(), /\$NOGAS trades:\s+Counting/);
   assert.doesNotMatch(said(), /\$985|14/);
   await panel.draw([{ ...RUN, run: { ...RUN.run!, bought: "Bought $985+", total: "floor" } }]);
   assert.match(panel.host.querySelector('[aria-haspopup="dialog"]')!.textContent!, /Bought \$985\+.*14\+ trades$/);

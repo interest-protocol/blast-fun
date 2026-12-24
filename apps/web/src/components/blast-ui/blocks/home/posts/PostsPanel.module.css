@@ -37,6 +37,9 @@
   margin-inline: 0;
 }
 
+/* Two loading cards under a row of three keep the cards' columns. */
+.panel .more .grid:global(.hp-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+
 /* Each grid card answers to its own width, even on a wide grid. */
 .grid :global(.hp) { container-type: inline-size; }
 

@@ -378,7 +378,8 @@
 [data-blast-ui] .tiles { align-items: stretch; }
 [data-blast-ui] .tiles > :global(.hp) { min-block-size: 15.25rem; }
 .tiles .action { flex-wrap: nowrap; }
-.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiles .deed,
+.tiles .leadText > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-blast-ui] .tiles .body { line-height: 1.25rem; }
 .tiles .clamp { -webkit-line-clamp: 2; }
 .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }

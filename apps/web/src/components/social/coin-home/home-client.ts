@@ -186,7 +186,7 @@ export function recentCoinsQuery(ids: readonly string[]) {
 }
 
 /**
- * The coins the traders you follow bought, by id (at most `HOME_COINS_MAX_IDS`), with every figure their
+ * These coins by id, however many (`readMarketList` asks in parts), with every figure their
  * Trending row shows. Public and keyed by the ids, so a coin's figures match its Trending row.
  */
 export function followedFiguresQuery(presaleIds: readonly string[], window: HomeV1Window) {

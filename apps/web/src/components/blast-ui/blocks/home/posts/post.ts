@@ -168,6 +168,19 @@ export function tradesWords(count: number, window?: string): string {
   return window ? `${words} · ${window}` : words;
 }
 
+/**
+ * The card that tells a pressed run now: it grows with its run. A page read since can deal the trades out to other
+ * cards; the run then stays as it was pressed, with its coin's buttons.
+ */
+export function pressedRun(posts: readonly PostView[], pressed: PostView): PostView {
+  const { id, run } = pressed;
+  if (!run) return pressed;
+  const card = posts.find((post) => post.id === id || post.run?.trades.some((trade) => trade.id === id));
+  const now = new Set(card?.run?.trades.map((trade) => trade.id));
+  if (card && run.trades.every((trade) => now.has(trade.id))) return card;
+  return { ...(card ?? { ...pressed, quickBuy: null, quickSell: undefined }), run: { ...run, ...(run.total ? { total: "floor" } : {}) } };
+}
+
 /** "35 trades", or "35+ trades" while older ones may join. */
 export function runWords({ trades, total }: Pick<PostRun, "trades" | "total">): string {
   return `${trades.length}${total ? "+" : ""} trades`;

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { boardCoins, groupTrades, homePost, mostTraded, newestAt, salesOffBoard, shownItems, withReadCoins, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { boardCoinOf, boardCoins, groupTrades, homePost, mostTraded, newestAt, salesOffBoard, shownItems, withReadCoins, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -175,12 +176,30 @@ test("a long run splits into cards of forty without losing a trade", () => {
 
 test("a coin the board does not list is read by its sale, so its card has figures and a Buy; a cancelled sale has none", () => {
   const sale = (digit: string, lifecycle: string, coin = digit) => fixturePresale({ presale_id: `0x${digit.repeat(64)}`, lifecycle, coin_type: `0x${coin}::c::C` });
-  const row = (digit: string) => ({ presale_id: `0x${digit.repeat(64)}`, coin_type: `0x${digit}::c::C` }) as unknown as AppHomeCoin;
-  const board = boardCoins({ new: [], graduating: [], graduated: [row("a")] });
-  const items = [sale("a", "migrated"), sale("b", "migrated"), sale("c", "cancelled"), sale("d", "open"), sale("b", "migrated"), sale("e", "migrated", "a")]
+  const id = (digit: string) => `0x${digit.repeat(64)}`;
+  const row = (digit: string, coin = digit) => ({ presale_id: id(digit), coin_type: `0x${coin}::c::C` }) as unknown as AppHomeCoin;
+  const launch = { presale_id: null, coin_type: "0xf::c::C" } as unknown as AppHomeCoin;
+  const board = boardCoins({ new: [], graduating: [], graduated: [row("a"), launch] });
+  const again = sale("e", "migrated", "a");
+  const items = [sale("a", "migrated"), sale("b", "migrated"), sale("c", "cancelled"), sale("d", "open"), sale("b", "migrated"), again, sale("9", "migrated", "f")]
     .map((presale) => feedItem({ kind: "presale_claim", why: null, presale }));
-  assert.deepEqual(salesOffBoard(board, items), [`0x${"b".repeat(64)}`, `0x${"d".repeat(64)}`]);
+  assert.deepEqual(salesOffBoard(board, items), [id("b"), id("d"), id("e")]);
   assert.equal(withReadCoins(board, []), board, "nothing read, nothing new to draw");
+
+  // A second sale of one coin trades as itself, not through the first; a launch's coin, which names no sale, answers for its type.
+  const read = { ...row("e", "a"), launch_id: null, curve: null, lifecycle: "migrated", sale: null, graduated_ms: 1, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
+  const coins = withReadCoins(board, [read]);
+  assert.equal(boardCoinOf(coins, again)?.row.presale_id, id("e"));
+  assert.equal(boardCoinOf(coins, sale("a", "migrated"))?.row, board.get(id("a"))?.row);
+  assert.equal(boardCoinOf(coins, sale("9", "migrated", "f"))?.row, launch);
+  assert.equal(boardCoinOf(coins, sale("e", "cancelled", "a")), undefined);
+});
+
+test("a sale read by its id keeps the bar its card stood with", () => {
+  const presale = fixturePresale({ lifecycle: "open", raised: "430", raise_target: "1000" });
+  const read = { presale_id: presale.presale_id, coin_type: presale.coin_type ?? "0x1::c::C", launch_id: null, curve: null, lifecycle: "open", graduated_ms: null,
+    sale: { start_ms: 0, end_ms: FIXTURE_NOW + MIN, raised: "430", raise_target: "1000", participants: 1 }, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
+  assert.equal(boardCoinOf(withReadCoins(new Map(), [read]), presale)?.row.progress_bps, 4_300);
 });
 
 test("a run an older page can lengthen never shows its figures as final", () => {
@@ -211,6 +230,10 @@ test("a run an older page can lengthen never shows its figures as final", () => 
   // The next page did not load: the count so far, never a wait without an end. No next page: the run is over.
   assert.deepEqual(totals(run(PAGE), { loading: false }), [[20, "floor"]]);
   assert.deepEqual(totals(run(PAGE), { more: false }), [[20, undefined]]);
+  // Forty large trades ranked over what came between them: the card is not final, and nothing says when the next page comes.
+  const raised = run(40).map((item) => post(item));
+  const first = (untilMs: number) => groupTrades(raised, { untilMs, lastPage: new Set(raised.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
+  assert.deepEqual([first(FIXTURE_NOW - 10 * MIN), first(Infinity)], ["waiting", "floor"]);
   // A floor says so in its figures.
   const floor = groupTrades(run(PAGE).map((item) => post(item)), { untilMs: 0, lastPage: new Set(), loading: false })[0]?.run;
   assert.match(floor?.bought ?? "", /^Bought \$.*\+$/);

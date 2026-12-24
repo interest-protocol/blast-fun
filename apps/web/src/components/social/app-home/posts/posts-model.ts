@@ -14,7 +14,7 @@ import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coi
 import type { PostAuthor, PostCoin, PostHeadKind, PostRun, PostTrade, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
 import { walletPagePath } from "@blast/core/modules/social/contracts/wallet-page.ts";
-import { discoverRows, followingColumn } from "../app-home-following";
+import { followingColumn, homeRow } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import { liveFigures } from "../app-home-model";
 import { windowTrades } from "../home-coin-view";
@@ -229,20 +229,21 @@ export type FeedTail = Readonly<{
 
 /**
  * Whether a run is all here, `next` being the post under it. An older page can add to the run while `next` is older than
- * that page: nothing yet, or a pinned or raised post. A full card is final.
+ * that page: nothing yet, or a pinned or raised post. A full card ends with its own last trade. With only raised posts
+ * loaded, nothing says how far the pages go, so no run waits for the next one.
  */
 function runEnd(trades: readonly PostTrade[], next: HomePost | undefined, tail: FeedTail | undefined): Pick<PostRun, "total"> {
-  if (!tail || trades.length === TRADES_PER_CARD || (next && next.atMs >= tail.untilMs)) return {};
-  return { total: tail.loading && trades.every(({ id }) => tail.lastPage.has(id)) ? "waiting" : "floor" };
+  const end = trades.length === TRADES_PER_CARD ? trades.at(-1)!.at : next?.atMs;
+  if (!tail || (end !== undefined && end >= tail.untilMs)) return {};
+  return { total: tail.loading && tail.untilMs < Infinity && trades.every(({ id }) => tail.lastPage.has(id)) ? "waiting" : "floor" };
 }
 
-/** What one side of a run came to: "Bought $170", or "14 buys" when none has a price. "+" while more may join it. */
+/** What one side of a run came to: "Bought $170", "Bought $170+" while more may join it, or "14 buys" when no price says it. */
 function sideTotal(trades: readonly PostTrade[], side: PostTrade["side"], open: boolean): string | null {
   const own = trades.filter((trade) => trade.side === side);
   if (!own.length) return null;
-  const total = sumDollars(own, dollarsText);
-  if (total === NO_VALUE) return countWords(own.length, side, `${side}s`);
-  return `${side === "buy" ? "Bought" : "Sold"} ${total}${open && !total.endsWith("+") ? "+" : ""}`;
+  const total = sumDollars(own, dollarsText, open);
+  return total === NO_VALUE ? countWords(own.length, side, `${side}s`) : `${side === "buy" ? "Bought" : "Sold"} ${total}`;
 }
 
 /** The newest trade's card, speaking for the whole run: who is in it, and what they bought and sold. */
@@ -281,37 +282,50 @@ export type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 /** The board's coins by coin type and, for a coin with a sale, by its sale too: one object under both names. */
 export function boardCoins(columns: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>): ReadonlyMap<string, BoardCoin> {
   const coins = new Map<string, BoardCoin>();
-  for (const column of ["new", "graduating", "graduated"] as const) for (const row of columns[column]) addCoin(coins, { row, column });
+  for (const column of ["new", "graduating", "graduated"] as const) {
+    for (const row of columns[column]) {
+      const coin = { row, column };
+      coins.set(statKey(row.coin_type), coin);
+      if (row.presale_id !== null) coins.set(row.presale_id, coin);
+    }
+  }
   return coins;
 }
 
-function addCoin(coins: Map<string, BoardCoin>, coin: BoardCoin): void {
-  coins.set(statKey(coin.row.coin_type), coin);
-  if (coin.row.presale_id !== null) coins.set(coin.row.presale_id, coin);
-}
-
 /**
- * A sale's coin on Home's board: by its sale, else by its coin type (a launch's coin has no sale).
+ * A sale's coin: by its sale, else by its coin type when that row names no sale. A row of another sale of the same coin
+ * trades through that sale, so it never answers here, and a cancelled sale has no coin to buy.
  * Coin types meet in their normalized form, as the live stream's do: the feed and the board can
  * spell one address differently, and a miss leaves the post with no market cap.
  */
 export function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresale | null | undefined): BoardCoin | undefined {
-  if (!sale) return undefined;
-  return coins.get(sale.presale_id) ?? (sale.coin_type ? coins.get(statKey(sale.coin_type)) : undefined);
+  if (!sale || sale.lifecycle === "cancelled") return undefined;
+  const byType = sale.coin_type ? coins.get(statKey(sale.coin_type)) : undefined;
+  return coins.get(sale.presale_id) ?? (byType?.row.presale_id === null ? byType : undefined);
 }
 
-/** The sales the posts are about whose coin the board does not list, once each, newest first. A cancelled sale has no coin to buy. */
+/** The sales the posts are about whose coin the board does not list, once each, newest first. */
 export function salesOffBoard(coins: ReadonlyMap<string, BoardCoin>, items: readonly FeedItem[]): readonly string[] {
   return [...new Set(items.flatMap(({ presale }) => presale && presale.lifecycle !== "cancelled" && !boardCoinOf(coins, presale) ? [presale.presale_id] : []))];
 }
 
-/** The board's coins and the ones read by id beside them. The board's own row stands. */
+/** The board's coins and the sales read by id beside them. The board's own row stands. */
 export function withReadCoins(board: ReadonlyMap<string, BoardCoin>, read: readonly HomeCoin[]): ReadonlyMap<string, BoardCoin> {
-  const rows = discoverRows(read).filter(({ coin_type }) => !board.has(statKey(coin_type)));
-  if (!rows.length) return board;
   const coins = new Map(board);
-  for (const row of rows) addCoin(coins, { row, column: followingColumn(row) });
-  return coins;
+  for (const coin of read) {
+    if (coin.presale_id === null || coins.has(coin.presale_id)) continue;
+    const row = saleRow(coin);
+    coins.set(coin.presale_id, { row, column: followingColumn(row) });
+  }
+  return coins.size === board.size ? board : coins;
+}
+
+/** A coin read by its sale as a Home row. The read gives a sale's fill as its amounts, where the board gives a share. */
+function saleRow(coin: HomeCoin): AppHomeCoin {
+  const row = homeRow(coin);
+  const { sale } = coin;
+  if (row.progress_bps !== null || !sale || sale.raise_target === "0") return row;
+  return { ...row, progress_bps: 100 * Math.min(100, fillPercent(Number(sale.raised), Number(sale.raise_target))) };
 }
 
 const TRADED_ROWS = 4;
