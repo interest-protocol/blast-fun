@@ -12,6 +12,7 @@ import {
   atomsDecimal,
   boardCoin,
   boardPlan,
+  keptPlans,
   heldBuy,
   holdingsDemand,
   liveCoin,
@@ -211,7 +212,7 @@ test("a holding's ⚡ spends like a board row's: the selected amount and currenc
   const curve = heldBuy(COIN, { route: "curve", launchId: "0x1" }, quick, null);
   assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true, signs: true });
   assert.equal(curve?.action.coin.launch_id, "0x1");
-  assert.equal(heldBuy(COIN, { route: "sheet" }, quick, null), null);
+  assert.equal(heldBuy(COIN, { route: "none", why: "No market." }, quick, null), null);
 });
 
 const WALLET: PortfolioSummary = {
@@ -330,6 +331,12 @@ test("portfolio and coin gains use the same basis on a snapshot and a live mark"
   assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
   assert.equal(coinGain({ ...small, basis_complete: false }), null);
+});
+
+test("a pool or curve found for a holding is kept, and a coin without a market is asked for again", () => {
+  const swap = keptPlans(new Map(), STONE, { route: "swap" });
+  assert.deepEqual([...swap], [[STONE, { route: "swap" }]]);
+  assert.equal(keptPlans(swap, STONE, { route: "none", why: "STONE has no market yet." }).size, 0);
 });
 
 test("only a finished read says what the wallet does not hold, and a failed one takes that back", () => {
