@@ -2,6 +2,20 @@
  * Keep the first historical price separate from the live indexer's checkpoint. */
 export const EXTERNAL_COINS = [
   {
+    symbol: "POP",
+    name: "POPULAR",
+    decimals: 6,
+    category: "Sui ecosystem",
+    coinType: "0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP",
+    logoUrl: "https://statics.noodles.fi/logo/11638760033470815880.png",
+    poolKey: "cetus:0xc2dcaf39fd9e34a6f5ec0df8db731b8050282a5622764b11edd7c17e215ee5df",
+    additionalTapePool: "cetus:0x69e18a8227bcb5638d6afd6f76349d2ae8ac21b48214f0f1d95c9d3ac01aad72",
+    trackingStartedAtMs: 1_789_976_654_287,
+    holderCoverage: "untracked",
+    verifiedCommunity: true,
+    indexFromCheckpoint: 358_309_130,
+  },
+  {
     symbol: "QCAT",
     name: "Schrödinger Cat",
     decimals: 6,
