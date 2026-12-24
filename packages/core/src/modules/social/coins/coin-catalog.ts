@@ -23,12 +23,14 @@ const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
+const usdCutoff = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/);
+
 /** What blast-infra's `whale` and `top_trader` labels mean now: the settings its writer runs with. */
 const labelCutoffsSchema = z.object({
-  /** A trade of at least this many dollars. */
-  whale_trade_usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/),
-  /** A trade whose wallet then holds at least this share of the supply. */
-  whale_holding_bps: z.number().int().min(1).max(10_000),
+  /** One trade of at least this many dollars, on a coin's curve. */
+  whale_curve_trade_usd: usdCutoff,
+  /** The same in a pool: a graduated or a listed coin. */
+  whale_pool_trade_usd: usdCutoff,
   /** The last all-time rank by realized profit that is a top trader's. */
   top_trader_rank_cutoff: z.number().int().positive().safe(),
 }).readonly();

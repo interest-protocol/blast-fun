@@ -100,12 +100,12 @@ test("the list decides coin by coin who wears a check, and a coin launched with 
 });
 
 test("the list says what a whale is, and a number we cannot read never costs the list", () => {
-  const cutoffs = { whale_trade_usd: "500", whale_holding_bps: 300, top_trader_rank_cutoff: 10 };
+  const cutoffs = { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000", top_trader_rank_cutoff: 10 };
   const rows = (label_cutoffs: unknown) => LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs }));
   assert.equal(labelCutoffs(), undefined, "a list from before the field");
   installCoinCatalog(rows(cutoffs));
   assert.deepEqual(labelCutoffs(), cutoffs);
-  for (const unread of [null, { ...cutoffs, whale_trade_usd: "a lot" }]) {
+  for (const unread of [null, { ...cutoffs, whale_pool_trade_usd: "a lot" }]) {
     installCoinCatalog(rows(unread));
     assert.equal(labelCutoffs(), undefined);
     assert.equal(coreCoin(SUI_COIN_TYPE)?.symbol, "SUI");
