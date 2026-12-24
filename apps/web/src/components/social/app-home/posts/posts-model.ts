@@ -6,12 +6,12 @@
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { countWords, lineDollars, namesText, NO_VALUE, sumDollars } from "@blast/core/web/format.ts";
+import { countWords, lineDollars, localDays, NO_VALUE, sumDollars } from "@blast/core/web/format.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { PostAuthor, PostCoin, PostHeadKind, PostRun, PostTrade, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import { isCoinCard, type PostAuthor, type PostCoin, type PostHeadKind, type PostRun, type PostTrade, type PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
 import { walletPagePath } from "@blast/core/modules/social/contracts/wallet-page.ts";
 import { followingColumn, homeRow } from "../app-home-following";
@@ -256,13 +256,32 @@ function sideTotal(trades: readonly PostTrade[], side: PostTrade["side"], open: 
   return total === NO_VALUE ? countWords(own.length, side, `${side}s`) : `${side === "buy" ? "Bought" : "Sold"} ${total}`;
 }
 
-/** The newest trade's card, speaking for the whole run: who is in it, and what they bought and sold. */
-function runView(view: PostView, trades: readonly PostTrade[], end: Pick<PostRun, "total">): PostView {
+/** The clock a feed is told by: now, and the zone of its days (the reader's own without one). */
+export type FeedClock = Readonly<{ nowMs: number; timeZone?: string }>;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** When a run happened: "last 20 min", "last 3 hours" while its first trade is under a day old, then its days, "Dec 19 – 24". */
+function runSpan(trades: readonly PostTrade[], { nowMs, timeZone }: FeedClock): string {
+  const [first, last] = [trades.at(-1)!.at, trades[0]!.at];
+  const minutes = Math.max(1, Math.ceil((nowMs - first) / MINUTE_MS));
+  const hours = Math.ceil((nowMs - first) / HOUR_MS);
+  if (minutes < 60) return `last ${minutes} min`;
+  if (hours <= 24) return hours === 1 ? "last hour" : `last ${hours} hours`;
+  return localDays(first, last, timeZone);
+}
+
+/** The newest trade's card, speaking for the whole run: when it was, who is in it, and what they bought and sold. With several people it is the coin's. */
+function runView(view: PostView, trades: readonly PostTrade[], end: Pick<PostRun, "total">, clock: FeedClock): PostView {
   const people = [...new Map(trades.map(({ who }) => [who.toneKey, who])).values()];
   const open = end.total !== undefined;
   const run: PostRun = { trades, people, bought: sideTotal(trades, "buy", open), sold: sideTotal(trades, "sell", open), ...end };
-  const author = people.length > 1 ? { ...people[0]!, name: namesText(people), handle: null, verified: false } : view.author;
-  return { ...view, author, run };
+  const { coin } = view;
+  const author: PostAuthor = coin && isCoinCard({ run })
+    ? { kind: "team", name: `$${coin.symbol} trades`, handle: null, verified: false, logo: coin.logo, symbol: coin.symbol, toneKey: coin.toneKey }
+    : view.author;
+  return { ...view, author, ago: runSpan(trades, clock), run };
 }
 
 /**
@@ -270,7 +289,7 @@ function runView(view: PostView, trades: readonly PostTrade[], end: Pick<PostRun
  * follow (`tail`), the run at the end can go on: its figures wait for the page after the one it began on, and are a
  * floor from then.
  */
-export function groupTrades(posts: readonly HomePost[], tail?: FeedTail): PostView[] {
+export function groupTrades(posts: readonly HomePost[], clock: FeedClock, tail?: FeedTail): PostView[] {
   const rows: PostView[] = [];
   for (let index = 0; index < posts.length;) {
     const first = posts[index++]!;
@@ -281,7 +300,7 @@ export function groupTrades(posts: readonly HomePost[], tail?: FeedTail): PostVi
       trades.push(next.trade);
       index++;
     }
-    rows.push(trades.length > 1 ? runView(first.view, trades, runEnd(trades, posts.slice(index), tail)) : first.view);
+    rows.push(trades.length > 1 ? runView(first.view, trades, runEnd(trades, posts.slice(index), tail), clock) : first.view);
   }
   return rows;
 }

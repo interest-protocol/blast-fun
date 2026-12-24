@@ -508,6 +508,27 @@ export function localAt(ms: number): string {
   return `${localDay(ms)}, ${localTime(ms)}`;
 }
 
+/** Under this long, a range over New Year is clear without its years. */
+const CLEAR_WITHOUT_YEARS_MS = 300 * 86_400_000;
+
+/** Two moments as one range. Browsers part the ends with different spaces, which here are plain ones. */
+function rangeText(fromMs: number, toMs: number, options: Intl.DateTimeFormatOptions): string {
+  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...options });
+  const yearOf = (ms: number) => new Date(ms).toLocaleDateString("en-US", { year: "numeric", timeZone: options.timeZone });
+  if (toMs - fromMs < CLEAR_WITHOUT_YEARS_MS && yearOf(fromMs) !== yearOf(toMs)) return `${format.format(fromMs)} – ${format.format(toMs)}`;
+  return format.formatRange(fromMs, toMs).replace(/\s/gu, " ");
+}
+
+/** The days from one moment to another: `Oct 14`, `Oct 14 – 19`, `Dec 28 – Jan 2`. In the reader's zone, or in `timeZone` when one is given. */
+export function localDays(fromMs: number, toMs: number, timeZone?: string): string {
+  return rangeText(fromMs, toMs, { timeZone });
+}
+
+/** `localDays` to the minute: `Oct 14, 19:14 – Oct 19, 08:02`, or `Oct 14, 19:14 – 21:30` within a day. */
+export function localSpan(fromMs: number, toMs: number): string {
+  return rangeText(fromMs, toMs, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
 /** `localFull` (`tlFull`): what a tooltip says — local first, UTC appended, `Oct 14, 19:14 · 18:14 UTC`. */
 export function localFull(ms: number): string {
   return `${localAt(ms)} · ${localTime(ms, "UTC")} UTC`;

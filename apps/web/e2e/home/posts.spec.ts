@@ -287,6 +287,13 @@ for (const frame of FRAMES) {
     await trades.waitFor({ state: "hidden" });
     assert.deepEqual(await posts.ids(), cards);
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
+
+    const run = posts.post(MOON_POST);
+    assert.equal(await run.getByRole("button", { name: /^Rocket/ }).count(), 0, "nobody wrote these trades");
+    const coin = await run.getByRole("link").first().getAttribute("href");
+    await run.getByRole("button", { name: "Share" }).click();
+    await run.getByRole("button", { name: "Link copied" }).waitFor();
+    assert.equal(new URL(await posts.readClipboard()).pathname, coin, "a run of trades is shared by its coin's page");
   });
 }
 

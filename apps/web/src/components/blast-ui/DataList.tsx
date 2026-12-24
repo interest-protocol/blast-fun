@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { ago } from "@blast/core/web/format.ts";
+import { ago, localTime } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -104,12 +104,17 @@ export function RowGain({ usd, pct }: Readonly<{ usd: ReactNode; pct?: ReactNode
   return pct ? <><span className={styles.wide}>{usd}{" · "}</span>{pct}</> : usd;
 }
 
-/** When a row happened: "now", "2m ago". The whole time shows on hover. */
-export function RowTime({ at, now }: Readonly<{ at: number; now: number }>) {
-  if (!Number.isFinite(at)) return null;
+/** "now", "2m ago". */
+function ageText(at: number, now: number): string {
   const age = ago(at, now);
+  return age === "now" ? age : age + " ago";
+}
+
+/** When a row happened: "now", "2m ago", or without `now` its time of day, "19:14", for rows whose day is said over them. The whole time shows on hover. */
+export function RowTime({ at, now }: Readonly<{ at: number; now?: number }>) {
+  if (!Number.isFinite(at)) return null;
   const iso = new Date(at).toISOString();
-  return <time dateTime={iso} title={iso.slice(0, 19).replace("T", " ") + " UTC"}>{age === "now" ? age : age + " ago"}</time>;
+  return <time dateTime={iso} title={iso.slice(0, 19).replace("T", " ") + " UTC"}>{now === undefined ? localTime(at) : ageText(at, now)}</time>;
 }
 
 /** The day the rows under it happened, in a list with no end. */

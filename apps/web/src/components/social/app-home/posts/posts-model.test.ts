@@ -4,6 +4,7 @@ import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
+import { localDays } from "@blast/core/web/format.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
@@ -11,6 +12,7 @@ import { boardCoinOf, boardCoins, groupTrades, homePost, mostTraded, newestAt, s
 
 const MIN = 60_000;
 const SALE = fixturePresale();
+const CLOCK = { nowMs: FIXTURE_NOW, timeZone: "UTC" };
 
 function ctx(extra: Partial<PostContext> = {}): PostContext {
   return {
@@ -144,7 +146,7 @@ test("only consecutive trades without words of the same sale are one card, in th
     trade(4), trade(5, { why: feedItem().why }), trade(6), trade(7, { pinned: true }),
     trade(8), trade(9, { kind: "presale_commit", call: true }), trade(10), trade(11),
   ].map((item) => post(item));
-  const cards = groupTrades(rows);
+  const cards = groupTrades(rows, CLOCK);
   assert.deepEqual(cards.map(({ id }) => id), rows.map(({ view }) => view.id).filter((_, n) => n !== 1 && n !== 10));
   assert.deepEqual(cards.map(({ run }) => run?.trades.map(({ id, side }) => [id, side])).filter(Boolean),
     [[["a:1:1:0:0", "buy"], ["a:2:1:0:0", "sell"]], [["a:10:1:0:0", "buy"], ["a:11:1:0:0", "buy"]]]);
@@ -155,21 +157,30 @@ test("a run's card says who is in it, each once, and what they bought and sold",
   const run = groupTrades([
     trade(1, { actor: trader("Mira"), amounts: dollars("120") }), trade(2, { actor: trader("Cussy"), kind: "trade_sell", amounts: dollars("84") }),
     trade(3, { actor: trader("Mira"), amounts: dollars("50") }), trade(4, { actor: trader("Fox"), amounts: dollars("0") }),
-  ].map((item) => post(item)))[0]!;
-  assert.deepEqual([run.author.name, run.run?.people.map(({ name }) => name)], ["Mira +2", ["Mira", "Cussy", "Fox"]]);
+  ].map((item) => post(item)), CLOCK)[0]!;
+  assert.deepEqual([run.author.kind, run.author.name, run.run?.people.map(({ name }) => name)], ["team", `$${SALE.symbol} trades`, ["Mira", "Cussy", "Fox"]]);
   assert.deepEqual([run.run?.bought, run.run?.sold, run.run?.total], ["Bought $170", "Sold $84", undefined]);
   assert.deepEqual(run.run?.trades[1], { id: "a:2:1:0:0", side: "sell", who: run.run?.people[1], href: "/@cussy", amount: "$84", usd: 84, at: trade(2).occurred_at_ms, digest: run.run?.trades[1]?.digest });
-  const alone = groupTrades([trade(1), trade(2)].map((item) => post(item)))[0]!;
+  const alone = groupTrades([trade(1), trade(2)].map((item) => post(item)), CLOCK)[0]!;
   assert.deepEqual([alone.author, alone.run?.sold], [post(trade(1)).view.author, null], "one trader keeps their name, handle and check");
 });
 
+test("a run says when it was: how long ago it began, and its days once that is over a day", () => {
+  const DAY = 24 * 60 * MIN;
+  const span = (last: number, first: number) => groupTrades([last, first].map((ago, n) => post(trade(n + 1, { occurred_at_ms: FIXTURE_NOW - ago }))), CLOCK)[0]!.ago;
+  assert.deepEqual([span(0, 0), span(0, 12.2 * MIN), span(MIN, 59.5 * MIN), span(MIN, 130 * MIN), span(MIN, DAY)],
+    ["last 1 min", "last 13 min", "last hour", "last 3 hours", "last 24 hours"]);
+  assert.equal(span(5 * DAY, 5 * DAY + 1), localDays(FIXTURE_NOW - 5 * DAY - 1, FIXTURE_NOW - 5 * DAY, "UTC"));
+  assert.match(span(0, 5 * DAY), /^[A-Z][a-z]{2} \d+ – /);
+});
+
 test("a run never claims a total it does not know: a missing price makes it a floor, none at all counts the trades", () => {
-  const sides = (...amounts: (string | null)[]) => groupTrades(amounts.map((usd, n) => post(trade(n + 1, { amounts: dollars(usd) }))))[0]!.run?.bought;
+  const sides = (...amounts: (string | null)[]) => groupTrades(amounts.map((usd, n) => post(trade(n + 1, { amounts: dollars(usd) }))), CLOCK)[0]!.run?.bought;
   assert.deepEqual([sides("10", "5"), sides("10", null), sides(null, null)], ["Bought $15", "Bought $10+", "2 buys"]);
 });
 
 test("a long run splits into cards of forty without losing a trade", () => {
-  const cards = groupTrades(Array.from({ length: 83 }, (_, n) => post(trade(n + 1))));
+  const cards = groupTrades(Array.from({ length: 83 }, (_, n) => post(trade(n + 1))), CLOCK);
   assert.deepEqual(cards.map(({ run }) => run?.trades.length), [40, 40, 3]);
   assert.equal(new Set(cards.flatMap(({ run }) => run!.trades.map(({ id }) => id))).size, 83);
 });
@@ -223,7 +234,7 @@ test("a run an older page can lengthen never shows its figures as final", () => 
     const lastPage = items.slice(Math.floor((items.length - 1) / PAGE) * PAGE);
     const tail = { untilMs: lastPage.at(-1)!.occurred_at_ms, lastPage: new Set(lastPage.map((item) => item.entry_id)), loading };
     const rows = shownItems(items, FIXTURE_NOW).map((item) => post(item));
-    return groupTrades(rows, more ? tail : undefined).flatMap(({ run }) => run ? [[run.trades.length, run.total]] : []);
+    return groupTrades(rows, CLOCK, more ? tail : undefined).flatMap(({ run }) => run ? [[run.trades.length, run.total]] : []);
   };
   // It ends on page 2: the count waits for that page, then stands.
   assert.deepEqual(totals(run(PAGE)), [[20, "waiting"]]);
@@ -243,10 +254,10 @@ test("a run an older page can lengthen never shows its figures as final", () => 
   // the next page is not on its way, so it says what it knows.
   const raised = (under: number) => {
     const rows = [...run(40), ...others(under, 40)].map((item) => post(item));
-    return groupTrades(rows, { untilMs: FIXTURE_NOW - 10 * MIN, lastPage: new Set(rows.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
+    return groupTrades(rows, CLOCK, { untilMs: FIXTURE_NOW - 10 * MIN, lastPage: new Set(rows.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
   };
   assert.deepEqual([raised(0), raised(2), raised(3)], ["waiting", "waiting", "floor"]);
   // A floor says so in its figures.
-  const floor = groupTrades(run(PAGE).map((item) => post(item)), { untilMs: 0, lastPage: new Set(), loading: false })[0]?.run;
+  const floor = groupTrades(run(PAGE).map((item) => post(item)), CLOCK, { untilMs: 0, lastPage: new Set(), loading: false })[0]?.run;
   assert.match(floor?.bought ?? "", /^Bought \$.*\+$/);
 });

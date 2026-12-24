@@ -20,6 +20,8 @@ import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { coinLink } from "#web/lib/coin-link.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
@@ -265,7 +267,9 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
   const { tail, failed: failedEnd } = useFeedTail(feed.data, feed.hasNextPage, feed.isFetchNextPageError, generation);
-  const shown = groupTrades(posts, tail);
+  // The server does not know the reader's zone: its days, and the browser's first ones over them, are UTC's.
+  const hydrated = useHydrated();
+  const shown = groupTrades(posts, hydrated ? { nowMs } : { nowMs, timeZone: "UTC" }, tail);
   const recent = feed.data?.recent;
   const stalled = failedEnd || feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
   const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
@@ -301,7 +305,9 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       });
     },
     onShare: (id) => {
-      const link = `${window.location.origin}${postPath(id)}`;
+      const card = shown.find((post) => post.id === id);
+      // Nobody wrote a run of trades: its link is its coin's.
+      const link = card?.run && card.coin ? coinLink(null, card.coin.href) : `${window.location.origin}${postPath(id)}`;
       navigator.clipboard.writeText(link).then(() => {
         setShared(id);
         window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
