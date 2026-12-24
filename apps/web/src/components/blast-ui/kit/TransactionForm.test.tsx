@@ -118,3 +118,35 @@ test("a form stays open to edits while its button prepares, unless its owner loc
   await render(form({ locked: true }));
   assert.equal(off(), true);
 });
+
+test("a message stands on the side that leaves the button where it was pressed, and never out of sight", async (t) => {
+  const { host, render } = mount(t);
+  const said = () => host.querySelector<HTMLElement>("[data-said]")?.dataset.said;
+  // The room a message takes over the button: it pushes the button down in a page, and up where the foot is held.
+  let foot = false;
+  let covered = false;
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    const place = this.closest<HTMLElement>("[data-said]")?.dataset.said;
+    const top = place === "over" && !foot ? 532 : place === "under" && foot ? 468 : 500;
+    return new window.DOMRect(0, top, 300, 44);
+  });
+  // jsdom has no `elementFromPoint` at all.
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => (covered ? document.body : host.querySelector("[role=alert]")) });
+  t.after(() => { Reflect.deleteProperty(document, "elementFromPoint"); });
+
+  await render(form());
+  assert.equal(said(), undefined, "a form with nothing to say measures nothing");
+  await render(form({ error: "The price moved." }));
+  assert.equal(said(), "under", "in a page the button stays over its message");
+  foot = true;
+  await render(form({ error: "Not enough SUI." }));
+  assert.equal(said(), "under", "new words keep the place of the last ones");
+  await render(form());
+  await render(form({ error: "The price moved." }));
+  assert.equal(said(), "over", "a sheet held at its foot grows upward");
+  foot = false;
+  covered = true;
+  await render(form());
+  await render(form({ error: "The price moved." }));
+  assert.equal(said(), "over", "a message under a floating bar would not be read");
+});

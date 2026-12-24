@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -85,20 +85,51 @@ function useClearDock(form: RefObject<HTMLElement | null>): void {
   }, [form]);
 }
 
+/** Whether all of it can be read here: inside the window, and under no bar that floats over the page. */
+function inSight(message: Element): boolean {
+  const { left, width, bottom } = message.getBoundingClientRect();
+  return message.contains(document.elementFromPoint?.(left + width / 2, bottom - 1) ?? null);
+}
+
+/**
+ * A message stands over or under the button, wherever the button moves least: a second tap must land on it again.
+ * In a page the button holds still over its message. Where the form is held at its foot (a phone's sheet, a card
+ * pinned in a low window) it holds still under it. Chosen as the message appears, and kept while it shows.
+ */
+function useStillButton(says: boolean): RefObject<HTMLDivElement | null> {
+  const end = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = end.current;
+    const [message, button] = box?.children ?? [];
+    if (!says || !box || !message || !button) return;
+    const buttonAt = (place: string) => {
+      box.dataset.said = place;
+      return button.getBoundingClientRect().top;
+    };
+    const before = buttonAt("none");
+    const over = Math.abs(buttonAt("over") - before);
+    const under = Math.abs(buttonAt("under") - before);
+    if (under >= over || !inSight(message)) box.dataset.said = "over";
+  }, [says]);
+  return end;
+}
+
 /**
  * The one layout of every form that builds a transaction. Its places never change order: what you set, its
- * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
+ * settings, the facts, the button. What went wrong stands at the button, on the side that leaves it where it was
+ * pressed. A trader who knows one form knows them all (Jose, 2026-12-23).
  * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
  */
 export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
   const form = useRef<HTMLElement>(null);
   useClearDock(form);
+  const foot = useStillButton(saidState(error, notice) !== "");
   const message = `${id}-message`;
   const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;
   const button = "link" in action ? null : action;
-  const end = <div>
+  const end = <div className={styles.end} ref={foot}>
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
     <SmoothHeight>
       <div className={clsx(styles.actions, second && styles.pair)}>
@@ -121,12 +152,18 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
   </section>;
 }
 
-/** What the last press came to: it rises from the button that was pressed, and fades when the next press clears it. */
+/** Names what the last press came to, "" for nothing. Words that only refresh keep one name. */
+function saidState(error: string | null, notice: ReactNode): string {
+  if (error !== null) return error;
+  if (typeof notice === "string") return notice;
+  return notice === null || notice === undefined || notice === false ? "" : "notice";
+}
+
+/** What the last press came to: it rises at the button that was pressed, and fades when the next press clears it. */
 function Message({ id, error, notice }: Readonly<{ id: string; error: string | null; notice: ReactNode }>) {
   const shown = useRef<HTMLDivElement>(null);
   const gone = useRef<HTMLDivElement>(null);
-  const told = notice !== null && notice !== undefined && notice !== false;
-  const state = error ?? (typeof notice === "string" ? notice : told ? "notice" : "");
+  const state = saidState(error, notice);
   useStateReveal(state, shown, 4);
   const left = useLeaving(state, error ?? notice, error !== null, gone);
   return <div className={styles.message} id={id}>

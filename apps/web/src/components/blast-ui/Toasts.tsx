@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -86,7 +86,7 @@ export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ ch
           className={styles.toasts}
           customAriaLabel="Notifications"
           expand
-          gap={8}
+          gap={GAP}
           hotkey={NO_HOTKEY}
           position="bottom-right"
           toastOptions={{ unstyled: true, className: styles.toast, classNames: TOAST_CLASSES }}
@@ -140,6 +140,27 @@ function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
   return null;
 }
 
+/** Between two toasts, and between the lowest one and the button it clears. */
+const GAP = 8;
+
+/**
+ * The messages keep their corner on a coin page, where Buy or Sell can stand in it: while they would cover that
+ * button they stand right over it. Measured, since the card's height and the window's decide where the button is.
+ */
+function clearTradeButton(list: HTMLElement): void {
+  list.style.removeProperty("--over-button");
+  const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
+  const stack = list.getBoundingClientRect();
+  const top = stack.bottom - toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
+  for (const button of document.querySelectorAll("#coin-trade [data-trade]")) {
+    const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
+    if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
+      list.style.setProperty("--over-button", `${Math.ceil(window.innerHeight - above) + GAP}px`);
+      return;
+    }
+  }
+}
+
 /** Shared feedback with an error icon and recovery action when requested. */
 export function ToastBody({
   id,
@@ -147,6 +168,12 @@ export function ToastBody({
   options,
   returnFocus,
 }: Readonly<{ id: number | string; title: string; options: ToastOptions; returnFocus?: HTMLElement | null }>) {
+  const words = useRef<HTMLSpanElement>(null);
+  // Every render: a message that grows, or a second one, can reach the button too.
+  useLayoutEffect(() => {
+    const list = words.current?.closest<HTMLElement>("[data-sonner-toaster]");
+    if (list) clearTradeButton(list);
+  });
   const dismiss = () => {
     sonner.dismiss(id);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -156,14 +183,14 @@ export function ToastBody({
     return <>
       {report}
       <LoadingIndicator label={title} />
-      <span aria-hidden="true" className={styles.text}><b>{title}</b></span>
+      <span aria-hidden="true" className={styles.text} ref={words}><b>{title}</b></span>
     </>;
   }
   return (
     <>
       {report}
       <ToastGlyph {...options} />
-      <span className={styles.text}>
+      <span className={styles.text} ref={words}>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
         {options.href ? <ToastFoot {...options} dismiss={dismiss} href={options.href} /> : null}
