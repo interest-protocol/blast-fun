@@ -23,6 +23,19 @@ const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
+const usdCutoff = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/);
+
+/** What blast-infra's `whale` and `top_trader` labels mean now: the settings its writer runs with. */
+const labelCutoffsSchema = z.object({
+  /** One trade of at least this many dollars, on a coin's curve. */
+  whale_curve_trade_usd: usdCutoff,
+  /** The same in a pool: a graduated or a listed coin. */
+  whale_pool_trade_usd: usdCutoff,
+  /** The last all-time rank by realized profit that is a top trader's. */
+  top_trader_rank_cutoff: z.number().int().positive().safe(),
+}).readonly();
+export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
+
 const listedPoolSchema = z.object({
   key: z.string().regex(MIGRATOR_POOL_KEY),
   quote_type: coinType,
@@ -63,6 +76,8 @@ export const listedCoinSchema = z.object({
   holders_tracked: z.boolean(),
   tracking_started_at_ms: z.number().int().positive().safe().nullable(),
   pools: z.array(listedPoolSchema).max(16).readonly(),
+  /** The same on every row. Only hints read it, so a value we cannot read is left out and never costs the list. */
+  label_cutoffs: labelCutoffsSchema.nullish().catch(undefined),
 }).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
@@ -365,6 +380,11 @@ export function installedCoinCatalog(): CoinCatalog | null {
   return rows === null ? null : installCoinCatalog(rows);
 }
 
+/** The numbers behind the Whale and Smart Money labels, or undefined where the list does not say them. */
+export function labelCutoffs(): LabelCutoffs | undefined {
+  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
+}
+
 /** Whether wrong coins were left out of this process's list. Such a list is never kept as a copy. */
 export const coinCatalogIsPartial = (): boolean => coinCatalogSlot.held?.partial ?? false;
 
@@ -447,6 +467,22 @@ export function coinPriority(coinType: string): number {
 
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
+
+/** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
+export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
+
+/**
+ * The one answer to "does this coin wear a check": our coin list's mark, or `verifiedTeam`, the server's word on a
+ * coin launched on Blast. Marks belong to the exact coin type, so a coin launched as "SUI" gets none of SUI's.
+ */
+export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
+  const coin = coreCoin(coinType);
+  return {
+    verified: verifiedTeam || coin?.verifiedTeam === true,
+    ...(coin?.verifiedCommunity && { verifiedCommunity: true as const }),
+    ...(coin?.postQuantum !== undefined && { postQuantum: coin.postQuantum }),
+  };
+}
 
 /** Community checks and external publication proofs belong to the exact mainnet type. */
 export function communityMarks(coinType: string) {

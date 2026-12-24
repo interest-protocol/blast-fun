@@ -9,6 +9,7 @@ import {
   buildCoinCatalog,
   clearCoinCatalog,
   coinCatalog,
+  coinMarks,
   coinNameMatches,
   coinPriority,
   communityMarks,
@@ -18,6 +19,7 @@ import {
   fromCatalog,
   indexedPoolCoin,
   installCoinCatalog,
+  labelCutoffs,
   isStandalonePool,
   trackedPoolCoins,
   withoutWrongCoins,
@@ -83,6 +85,33 @@ test("every listed pool, tapes included, is a pool with no launch behind it", ()
 
 test("a wallet's three coins come first, then other listed coins, then the rest", () => {
   assert.deepEqual([SUI_COIN_TYPE, USDC_COIN_TYPE, listedType("BUCK"), listedType("HARBOR"), "0x99::x::X"].map(coinPriority), [0, 1, 2, 3, 4]);
+});
+
+test("the list decides coin by coin who wears a check, and a coin launched with a listed ticker wears none", () => {
+  const launchedSui = `0x${"5a".repeat(32)}::sui::SUI`;
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: false }, "listed is not yet verified");
+  installCoinCatalog(withRow("SUI", { verified_team: true }));
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: true });
+  assert.deepEqual(coinMarks(USDC_COIN_TYPE), { verified: false }, "its neighbour's mark is not its own");
+  assert.deepEqual(coinMarks(launchedSui), { verified: false });
+  assert.deepEqual(coinMarks(launchedSui, true), { verified: true }, "the admin website can still verify a launched coin");
+  assert.deepEqual(coinMarks(listedType("BELL")), { verified: false, verifiedCommunity: true });
+  assert.deepEqual(coinMarks(listedType("MEOW")), { verified: false, verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
+});
+
+test("the list says what a whale is, and a number we cannot read never costs the list", () => {
+  const cutoffs = { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000", top_trader_rank_cutoff: 10 };
+  const rows = (label_cutoffs: unknown) => LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs }));
+  assert.equal(labelCutoffs(), undefined, "a list from before the field");
+  installCoinCatalog(rows(cutoffs));
+  assert.deepEqual(labelCutoffs(), cutoffs);
+  for (const unread of [null, { ...cutoffs, whale_pool_trade_usd: "a lot" }]) {
+    installCoinCatalog(rows(unread));
+    assert.equal(labelCutoffs(), undefined);
+    assert.equal(coreCoin(SUI_COIN_TYPE)?.symbol, "SUI");
+  }
+  clearCoinCatalog();
+  assert.equal(labelCutoffs(), undefined, "a page with no list yet still draws its hints");
 });
 
 test("names and marks belong to the exact coin", () => {
