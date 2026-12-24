@@ -156,13 +156,17 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
     await act(async () => { button().focus(); button().click(); });
   };
   const settle = () => act(async () => settleQueries(client));
+  const onlyBalancesPending = () => {
+    const busy = client.getQueryCache().findAll({ fetchStatus: "fetching" });
+    return busy.length > 0 && busy.every(({ queryKey }) => queryKey.includes("balance"));
+  };
   const press = async (verb: string) => {
     await click(verb);
     await settle();
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
-    signed, quotes, sent, gates, chain, dialog, amountField, pressable, enter, click, press, settle,
+    signed, quotes, sent, gates, chain, dialog, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
     trade: async (amount: string, verb: string) => {
       await enter(amount);
@@ -284,9 +288,11 @@ for (const [who, arrive] of TRADERS) {
 test("Swap waits for the next wallet's balance", async (t) => {
   const swap = await open(t, { to: tradeCoin(kestrel) }, false);
   await waitFor(() => swap.pressable("Buy KSTL"), "a button for the first wallet", 5_000);
+  const asked = swap.quotes.length;
   swap.gates.balance.hold();
   await swap.become(NEXT);
-  await swap.settle();
+  await waitFor(() => swap.quotes.length > asked && swap.onlyBalancesPending(), "everything but the next wallet's balance", 5_000);
+  assert.match(swap.dialog.textContent!, /Balance Checking balance/);
   assert.equal(swap.pressable("Buy KSTL"), false);
   swap.gates.balance.open();
   await waitFor(() => swap.pressable("Buy KSTL"), "a button for the next wallet", 5_000);
@@ -294,11 +300,12 @@ test("Swap waits for the next wallet's balance", async (t) => {
 
 test("on a curve, what the last wallet held is gone and Swap waits for the next one", async (t) => {
   const swap = await open(t, { to: toad }, true);
-  await waitFor(() => swap.pressable("Buy TOAD") && swap.dialog.textContent?.includes("100 SUI"), "the first wallet's balance", 5_000);
+  await waitFor(() => swap.pressable("Buy TOAD") && /100\sSUI/.test(swap.dialog.textContent!), "the first wallet's balance", 5_000);
   await act(async () => [...swap.dialog.querySelectorAll("button")].find((each) => each.textContent === "Max")!.click());
   assert.equal((await swap.amountField()).value, "100");
   await swap.become(NEXT, true);
   assert.equal(swap.pressable("Buy TOAD"), false);
-  assert.doesNotMatch(swap.dialog.textContent!, /1[02]0? SUI/, "neither the read balance nor the page's older one");
+  assert.doesNotMatch(swap.dialog.textContent!, /1[02]0?\sSUI/, "neither the read balance nor the page's older one");
   assert.equal((await swap.amountField()).value, "", "a Max of another wallet is no amount");
+  assert.match(swap.dialog.textContent!, /Balance Checking balance/);
 });
