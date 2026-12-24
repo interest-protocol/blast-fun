@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 
-import { FEEL_HOLD_AMOUNTS_USD, feelBarFor, holdAriaLabel, holdLabel, useFeelHold, type FeelHoldProps, type HoldTimers } from "#web/components/blast-feel/index.ts";
+import { FEEL_HOLD_AMOUNTS_USD, holdAriaLabel, holdLabel, useFeelHold, type FeelHoldProps, type HoldTimers } from "#web/components/blast-feel/index.ts";
+import { showTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { commitOffLine } from "@blast/core/web/contracts/commit.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
@@ -37,8 +38,8 @@ import { prepareCommitPayment, prepareLandingPayment, saleQuoteCoin } from "./co
  *  - **the quote at the release** is `quotes.fresh` (no older than the sale
  *    read's own lifetime) run through `commit/quote.ts`'s refusals: blasting
  *    off, a sale that closed while held, the allowlist, the minimum, the wallet
- *    cap with what is already in, the balance. A refusal shakes the ball, says
- *    the refusal in the gate's words and writes nothing;
+ *    cap with what is already in, the balance. A refusal says itself in the
+ *    gate's words and writes nothing;
  *  - **the coin** is the sale's own when it covers the amount; otherwise one
  *    wallet coin (SUI, then the base coins, then the largest holding; SUI
  *    keeps its gas reserve) swapped into it in the same transaction, sized so
@@ -64,8 +65,6 @@ export type HeldBlastTarget = Readonly<{
   name: string;
   /** The sale takes commitments (its lifecycle is `open` and its start has passed, `saleLifecycleAt`); the quote re-checks the clock at the release. */
   open: boolean;
-  /** How full (0..1), for where the ball lands; null when unknown. */
-  fill: number | null;
   /**
    * The post a "Blast" came through, read at the release: the intent
    * credits its entry (T-024, stored only if visible) and the toast names its
@@ -322,15 +321,14 @@ export function heldTargetOfItem(item: FeedItem, viewerCallsign: string | null, 
 
 /** A sale as the feed and Home's live reads carry it (Today on Blast, a post's chip), at `nowMs`: one scheduled to open later does not charge (#588). */
 export function heldTargetOfPresale(presale: FeedItemPresale, nowMs = Date.now()): HeldBlastTarget {
-  const raised = Number(presale.raised);
-  const target = Number(presale.raise_target);
   return {
     presaleId: presale.presale_id,
     name: presale.name,
     open: saleLifecycleAt(presale.lifecycle, presale.start_ms, nowMs) === "open",
-    fill: target > 0 && Number.isFinite(raised) ? Math.min(1, raised / target) : null,
   };
 }
+
+const SHOW_END: Readonly<Record<CommitSendResult["status"], TradeEnd>> = { sent: "confirmed", pending: "unknown", refused: "failed" };
 
 export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastOptions = {}): HeldBlast {
   const shellKit = useCommitKit();
@@ -355,8 +353,6 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       return now && sale ? heldAvailableUsd(now, sale.presaleId, Date.now()) : null;
     },
     saleName: target?.name ?? "",
-    fill: target?.fill ?? null,
-    bar: (button) => (target ? feelBarFor(button, target.presaleId) : null),
     onPress: () => {
       const { kit: now, target: sale } = latest.current;
       if (!now || !sale) return;
@@ -387,7 +383,12 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       const held = judged.current;
       judged.current = null;
       if (!now || !sale || !held || held.facts.sale?.presaleId !== sale.presaleId) throw new Error("nothing judged");
-      const result = await sendHeldBlast(now, held, sale.source?.() ?? null);
+      const show = showTrade({ side: "buy", coin: sale.presaleId, symbol: sale.name, wallet: held.facts.wallet?.address ?? "", amount: `${held.order.pay} ${held.order.paymentSymbol ?? held.order.payWith}` });
+      const result = await sendHeldBlast(now, held, sale.source?.() ?? null).catch((error: unknown) => {
+        show("failed");
+        throw error;
+      });
+      show(SHOW_END[result.status]);
       // The host played the outcome's sound and toasted a success; a refusal's sentence is ours to show.
       if (result.status === "pending") return;
       if (result.status === "sent") onSent?.(sale.presaleId);

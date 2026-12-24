@@ -195,20 +195,17 @@ test("R3-13: the refusal words are the gate's (commitErrorText), and the wall's 
   assert.equal(heldRefusalText(null), "That didn’t go through");
 });
 
-test("R3-13: a post's target credits that post at the release; a sale's carries no source; the fill is the raise's own", () => {
+test("R3-13: a post's target credits that post at the release; a sale's carries no source", () => {
   const presale = {
     presale_id: "0xabc",
     name: "Meridian",
     lifecycle: "open",
-    raised: "184221000000",
-    raise_target: "250000000000",
   } as unknown as NonNullable<FeedItem["presale"]>;
   const item = { entry_id: "a:entry", presale, actor: { type: "account", callsign: "mira", display_name: "Mira" } } as unknown as FeedItem;
   const target = heldTargetOfItem(item, "kai");
   assert.ok(target);
   assert.equal(target.presaleId, "0xabc");
   assert.equal(target.open, true);
-  assert.ok(Math.abs((target.fill ?? 0) - 0.736884) < 1e-6);
   assert.equal(target.source?.().entryId, "a:entry");
   const sale = heldTargetOfPresale({ ...presale, lifecycle: "funded" });
   assert.equal(sale.open, false, "only an open sale charges");

@@ -193,7 +193,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
       <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
         <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
-          className={clsx("k-chip num", styles.pill, toolbar.action)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
+          className={clsx("k-chip num", styles.pill, toolbar.action)} data-balance="" data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
           <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
           <PanelRightIcon className={styles.drawerIcon} />
         </Dialog.Trigger>
@@ -257,7 +257,7 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
         </span>
         <span className={styles.tokens} aria-hidden="true">
           {PAY_COINS.map((coin) => (
-            <span className={styles.token} key={coin}>
+            <span className={styles.token} data-balance={coin} key={coin}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Local pay coin mark. */}
               <img alt="" height={16} width={16} src={PAY_COIN_ICON[coin]} />{tokens[coin]}
             </span>

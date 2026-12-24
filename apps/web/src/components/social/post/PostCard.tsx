@@ -43,15 +43,9 @@ import { WhyComposer } from "./WhyComposer";
  * `FEEL-LAYER.md` §2): a press arms at 220 ms, the amount climbs
  * $50 → $100 → $500 → $1,000 every 650 ms but never past the viewer's USDC,
  * a 40 px drag, Escape or a `pointercancel` calls it off, and the release
- * commits that amount with no dialog while a pink ball flies into the sale's
- * raise bar. A quick tap is unchanged: it opens the dialog. It is
+ * commits that amount with no dialog. A quick tap is unchanged: it opens the dialog. It is
  * `useHeldBlast` (R3-13): the Feel layer's charge, and the one commit module's
  * quote, refusals and write, crediting this post as the source.
- *
- * The ball lands on whatever bar the page already draws for this sale
- * (`[data-bar="<presale id>"]`: the right column's "Fastest filling" rows,
- * Today on Blast). Without one there is no flight and the commit goes at
- * once, which is the reference's own fallback.
  *
  * A sale scheduled to open later charges from its start (#588): the card's
  * clock (`nowMs`) moves on once the start passes (`useBoundaryClock`).
@@ -75,7 +69,7 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
   }
   // The charge's level is a custom property: it reaches the button's glow through this box, which draws nothing itself.
   return (
-    <span className={styles.charge} style={held.style}>
+    <span className={styles.charge} data-trade-coin={presaleId} style={held.style}>
       <KitButton
         aria-busy={held.blasting || undefined}
         aria-haspopup="dialog"
