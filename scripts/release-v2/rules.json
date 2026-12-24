@@ -142,7 +142,7 @@
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/BlastModeBar.tsx": {
       "main": null,
-      "dev": "2801f65c7fc2e1fb0aaed48b1151c3bf20e906ce"
+      "dev": "c1a2a32def0d126f7b20b97fca6c0708a53c2f05"
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": {
       "main": null,
