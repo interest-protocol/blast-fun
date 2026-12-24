@@ -97,6 +97,8 @@ export type AppHomePrefs = Readonly<{
   following: boolean;
   /** Only the choice of list is saved on the device. Membership belongs to the account. */
   myCoins?: boolean;
+  /** The Theses tab's order; Top when it is left out. */
+  theses?: ThesisOrder;
 }>;
 
 /**
@@ -110,6 +112,10 @@ const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_
 
 export { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES };
 export type { QuickPay };
+
+/** Which theses Home lists: the best, the newest, or the ones by people the viewer follows. */
+export const THESIS_ORDERS = ["top", "new", "following"] as const;
+export type ThesisOrder = (typeof THESIS_ORDERS)[number];
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
 export const LAUNCHES_WINDOW = APP_HOME_LAUNCHES_WINDOW;
@@ -244,8 +250,12 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     tabFilters: tabFiltersOf(prefs.tabFilters),
     following: prefs.following === true || prefs.tab === "following",
     ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
 }
+
+/** Top is the default, which the cookie leaves out. */
+const savedOrder = (theses: ThesisOrder = "top") => theses === "top" ? {} : { theses };
 
 function tabFiltersOf(value: unknown): Readonly<Record<FilterTab, TabFilter>> {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTERS;
@@ -289,6 +299,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
+    ...savedOrder(prefs.theses),
   }));
 }
 

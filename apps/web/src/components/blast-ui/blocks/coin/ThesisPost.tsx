@@ -42,7 +42,7 @@ export type ThesisOpen = Readonly<{
  */
 export function ThesisPost({
   avatar, author, verified, time, tags, end, stamp,
-  action, body, press, extra, position, well,
+  action, body, words, press, extra, position, well,
   lead, actions, buy, rockets, aside, after,
   focusable, fresh, rowId, coin,
 }: Readonly<{
@@ -59,6 +59,8 @@ export function ThesisPost({
   action?: ThesisAction | null;
   /** The author's words; optional, as a trade can stand without them. */
   body?: string | null;
+  /** `lead`: the words are the thesis, at the size a trade's action has. */
+  words?: "lead";
   press?: ThesisOpen;
   /** Secondary facts between the words and the well (evidence, a composer). */
   extra?: ReactNode;
@@ -88,7 +90,7 @@ export function ThesisPost({
 }>) {
   const heading = useId();
   return (
-    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow)}
+    <article aria-labelledby={heading} className={clsx("hp hpp", fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, words && styles.leadWords)}
       data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>

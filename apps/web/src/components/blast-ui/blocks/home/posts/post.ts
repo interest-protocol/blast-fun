@@ -159,7 +159,7 @@ export function repliesWords(count: number): string {
 
 /** "1 new thesis", "4 new theses". */
 export function newPostsWords(count: number, more = false): string {
-  return `${count}${more ? "+" : ""} new ${count === 1 && !more ? "thesis" : "theses"}`;
+  return `${count}${more ? "+" : ""} new ${count === 1 && !more ? "trade" : "trades"}`;
 }
 
 /** "1 trade", "39 trades". */

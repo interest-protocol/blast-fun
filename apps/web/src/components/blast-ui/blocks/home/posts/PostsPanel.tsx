@@ -1,8 +1,7 @@
 "use client";
 
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import clsx from "clsx";
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { EmptyState } from "../../../EmptyState.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
@@ -11,20 +10,21 @@ import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import { ArrowUpIcon } from "../../../Icons.tsx";
 import { pressedRun, type PostHandlers, type PostView, type RailCoin } from "./post.ts";
-import { PostPlaceholders, PostsFrame } from "./PostsFrame.tsx";
+import { PostPlaceholders, PostRows, PostsFrame } from "./PostsFrame.tsx";
 import { TradesWindow } from "./TradeRun.tsx";
-import thesis from "../../coin/ThesisPost.module.css";
-import styles from "./PostsPanel.module.css";
 
 export type PostsPanelProps = Readonly<{
   frame: "desktop" | "phone";
   view?: "list" | "grid";
+  /** People's theses, over the trades; the trades wait for them (`ready`), so they never push down what is being read. */
+  theses?: Readonly<{ list: ReactNode; ready: boolean }>;
+  /** The trades, and the words people put on them. */
   posts: readonly PostView[];
   handlers: PostHandlers;
-  /** The new-theses pill's words ("4 new theses"); null hides it. */
+  /** The new-trades pill's words ("4 new trades"); null hides it. */
   newPosts: string | null;
   onShowNew: () => void;
-  /** Older theses exist: the "loading more" row shows under the list, and `moreRef` gets it to watch. */
+  /** Older trades exist: the "loading more" row shows under the list, and `moreRef` gets it to watch. */
   more: boolean;
   moreRef?: Ref<HTMLDivElement>;
   onLoadOlder?: (() => void) | null;
@@ -32,36 +32,37 @@ export type PostsPanelProps = Readonly<{
   now: number;
   /** The first page is on its way. */
   loading?: boolean;
-  /** Said in place of the list when it has no theses ("No theses yet", "Theses did not load"). */
+  /** Said in place of the list when it has no trades ("No trades yet", "Trades did not load"). */
   empty?: string | null;
   onRetry?: (() => void) | null;
   /** Desktop rail: the most traded coins on Launches. */
   traded?: readonly RailCoin[];
 }>;
 
-/** The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more. */
+/** The Theses tab's panel: people's theses, then the trades newest first, their new-trades pill and loading more. */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
-  const { frame, newPosts, onShowNew, posts, handlers, now } = props;
+  const { frame, newPosts, onShowNew, posts, handlers, now, theses } = props;
+  const waits = theses !== undefined && !theses.ready;
   // The run that was pressed, with every trade that joined it since; it keeps its rows while its window closes.
   const [trades, setTrades] = useState<Readonly<{ run?: PostView; open: boolean }>>({ open: false });
   const run = trades.run && pressedRun(posts, trades.run);
   if (run && lengthOf(run) > lengthOf(trades.run)) setTrades({ ...trades, run });
   const grid = frame === "desktop" && props.view === "grid";
-  const pill = newPosts ? (
+  const pill = newPosts && !waits ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
       <ArrowUpIcon strokeWidth={2.2} />
       {newPosts}
     </BoardAction>
   ) : null;
-  const more = props.more ? (
-    props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
-      : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
+  const more = props.more && !waits ? (
+    props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older trades</KitButton>
+      : <PostPlaceholders grid={grid} count={2} label="Loading more trades" ref={moreRef} />
   ) : null;
 
   return <>
-    <PostsFrame frame={frame} grid={grid} bare={!posts.length && !props.loading} more={more} pill={pill}
-      standalone={Boolean(props.empty && !posts.length && !props.traded?.length)} traded={props.traded}>
-      <PostList {...props} grid={grid} onTrades={(id) => setTrades({ run: posts.find((post) => post.id === id), open: true })} />
+    <PostsFrame frame={frame} grid={grid} bare={!posts.length && !props.loading} more={more} pill={pill} theses={theses?.list}
+      standalone={Boolean(!theses && props.empty && !posts.length && !props.traded?.length)} traded={props.traded}>
+      {waits ? null : <PostList {...props} grid={grid} onTrades={(id) => setTrades({ run: posts.find((post) => post.id === id), open: true })} />}
     </PostsFrame>
     <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={run}
       onClose={() => setTrades(({ run }) => ({ run, open: false }))} />
@@ -74,13 +75,13 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
   if (posts.length) {
     const Post = frame === "desktop" ? DesktopPost : PhonePost;
     return (
-      <div className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
+      <PostRows grid={grid}>
         {posts.map((post) => <Post handlers={handlers} key={post.id} onTrades={onTrades} post={post} />)}
-        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry theses</KitButton> : null}
-      </div>
+        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry trades</KitButton> : null}
+      </PostRows>
     );
   }
-  if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading theses" />;
+  if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading trades" />;
   if (!empty) return null;
   if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
   return <HomeEmpty title={empty} />;

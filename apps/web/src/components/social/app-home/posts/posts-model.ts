@@ -325,13 +325,19 @@ export function lastSaid(before: readonly HomeCoin[], now: readonly HomeCoin[], 
   return [...now, ...before.filter((coin) => !answered.has(homeCoinKey(coin)))];
 }
 
-/** The board's coins and the sales read by id beside them. The board's own row stands. */
+/** What a coin stands under in these maps: its sale, else its type. */
+export function boardCoinKey({ presale_id, coin_type }: Readonly<{ presale_id: string | null; coin_type: string }>): string {
+  return presale_id ?? statKey(coin_type);
+}
+
+/** The board's coins and those read by id beside them. The board's own row stands. */
 export function withReadCoins(board: ReadonlyMap<string, BoardCoin>, read: readonly HomeCoin[]): ReadonlyMap<string, BoardCoin> {
   const coins = new Map(board);
   for (const coin of read) {
-    if (coin.presale_id === null || coins.has(coin.presale_id)) continue;
+    const key = boardCoinKey(coin);
+    if (coins.has(key)) continue;
     const row = homeRow(coin);
-    coins.set(coin.presale_id, { row, column: followingColumn(row), ...(coin.sale ? { raise: { ...coin.sale, lifecycle: coin.lifecycle } } : {}) });
+    coins.set(key, { row, column: followingColumn(row), ...(coin.sale ? { raise: { ...coin.sale, lifecycle: coin.lifecycle } } : {}) });
   }
   return coins.size === board.size ? board : coins;
 }

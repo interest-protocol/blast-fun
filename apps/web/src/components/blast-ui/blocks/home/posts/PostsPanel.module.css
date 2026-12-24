@@ -18,7 +18,10 @@
   [data-blast-ui] .panel :global(.hp-wrap):not(.standalone) { grid-template-columns: minmax(0, 1fr) 21.25rem; }
 }
 
-/* The new-theses pill floats over the top of the feed, just under the sticky Home tabs. */
+/* The trades under people's theses are another list, about coins. */
+.part { margin: 2rem 0 .75rem; font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.0125rem; }
+
+/* The new-trades pill floats over the top of the feed, just under the sticky Home tabs. */
 [data-blast-ui] .deskDock:global(.np-dock) { top: calc(64px + var(--home-tabs-height, 0px) + 0.75rem); }
 
 [data-blast-ui] .panel :global(.hp-rail) {

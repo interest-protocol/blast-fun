@@ -166,6 +166,15 @@
   line-height: 1.5rem;
 }
 
+/* A person's thesis: the words are the first read, at the action line's size. */
+[data-blast-ui] .leadWords .body {
+  margin-block-start: .25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  letter-spacing: -0.0125rem;
+}
+
 /* A feed shows three lines until the thesis is open. */
 .clamp {
   display: -webkit-box;
@@ -189,8 +198,8 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
-  /* No well on a stamped row, so its last line starts with the words. */
-  .stampedRow .tail { margin-inline-start: 0; }
+  /* Without a well a stamped row's last line starts with the words. */
+  .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */

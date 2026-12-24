@@ -8,7 +8,7 @@ import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/The
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { OlderTheses } from "#web/components/social/bonding/ListedTheses.tsx";
 import { TradingCoinTheses } from "#web/components/social/bonding/PoolActivity.tsx";
-import { thesisAuthor, walletAuthor } from "#web/components/social/bonding/thesis-author.tsx";
+import { thesisAuthor, walletAuthor } from "#web/components/social/theses/thesis-author.tsx";
 import { stampAmount } from "#web/components/social/bonding/thesis-stamp.ts";
 import { discussionQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

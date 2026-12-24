@@ -44,6 +44,7 @@ import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts/HomePosts.tsx";
+import { ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
@@ -202,12 +203,13 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   /**
    * The tabs row's Filters slot. Trending: its Filters. Launches as a list: empty
    * (each lane's title has its own). Launches as a grid (one lane's cards, no titles): the chosen
-   * lane's own filters, the same ones its title opens. Posts: empty. An empty slot keeps its room.
+   * lane's own filters, the same ones its title opens. Theses: their order. An empty slot keeps its room.
    */
   const tabsRowFilters = () => {
     if (tab === "trending") {
       return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={shown} />;
     }
+    if (tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
     return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
