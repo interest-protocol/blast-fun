@@ -435,17 +435,19 @@ test("a page reloaded before the sponsor answers settles the withdrawal instead 
   t.after(() => clearWithdrawReceipt(key));
   const signed: Uint8Array[] = [];
   const executing = Promise.withResolvers<void>();
+  const page = new AbortController();
+  const confirmed = (body: Record<string, unknown>) => transfer("confirmed", String(body.digest))(body);
   const { fetch, calls } = routes({
-    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), (body) => transfer("confirmed", String(body.digest))(body)],
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), confirmed, confirmed],
     "POST /api/presale/sponsor": [sponsor()],
   });
   const unanswered: typeof globalThis.fetch = (path, init) => {
     if (!String(path).endsWith("/execute")) return fetch(path, init);
     executing.resolve();
-    return new Promise(() => {});
+    return new Promise((_resolve, reject) => page.signal.addEventListener("abort", () => reject(page.signal.reason), { once: true }));
   };
   const deps = { api: { getAccessToken: async () => "t", fetch: unanswered }, client, signer: sponsoredSigner(signed) };
-  void runWithdraw({ ...deps, onDigest: (digest) => digest && saveWithdrawReceipt(key, { requestId: REQUEST, digest }) }, request);
+  const left = runWithdraw({ ...deps, api: { ...deps.api, signal: page.signal }, onDigest: (digest) => digest && saveWithdrawReceipt(key, { requestId: REQUEST, digest }) }, request);
   await executing.promise;
 
   const reloaded = withdrawAttempt(key, null);
@@ -453,6 +455,8 @@ test("a page reloaded before the sponsor answers settles the withdrawal instead 
   assert.deepEqual(reloaded, { key, requestId: REQUEST, digest });
   const again = await runWithdraw({ ...deps, knownDigest: reloaded.digest }, { ...request, requestId: reloaded.requestId });
   assert.equal(again.status, "sent");
+  page.abort();
+  await left;
   assert.equal(signed.length, 1, "signed once, so sent once");
   assert.equal(calls.filter((call) => call.path === "/api/presale/sponsor").length, 1);
 });
@@ -486,7 +490,7 @@ test("a sponsored withdrawal that never left the browser is said not sent once i
   // The server cannot vouch for a digest it never saw.
   const unknown = () => [503, { error: { code: "service_unavailable" } }] as [number, unknown];
   const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": Array.from({ length: 4 }, () => unknown) });
-  let node: () => Promise<unknown> = async () => { throw new TransactionError("notFound", { digest: DIGEST } as never); };
+  let node: () => Promise<unknown> = async () => { throw new TransactionError("notFound", DIGEST); };
   const signed: Uint8Array[] = [];
   const press = () => {
     const saved = withdrawAttempt(key, null);
