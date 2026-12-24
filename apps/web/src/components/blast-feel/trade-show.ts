@@ -78,6 +78,7 @@ export function boughtAt(wallet: string, coin: string, coins: ReadonlyMap<string
   return coins.get(keyOf(wallet, coin)) ?? 0;
 }
 
+/** `boughtAt`, followed as it changes. */
 export function useBoughtAt(wallet: string, coin: string): number {
   return useStore(bought, (coins) => boughtAt(wallet, coin, coins));
 }

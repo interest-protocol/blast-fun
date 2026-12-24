@@ -261,4 +261,3 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
   }, [landed, read, session.curve, job, onDone]);
   return null;
 }
-
