@@ -205,11 +205,17 @@ export function LaunchCard({
   );
 }
 
+/** Past the whole target the exact figure says nothing more, and it would not fit beside the name. */
+function progressText(percent: number): string {
+  if (percent < 0.1) return "<0.1%";
+  if (percent > 100) return ">100%";
+  return `${Number(percent.toFixed(1))}%`;
+}
+
 function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: string }>) {
   const { state, issues } = form;
   const { first_buy: buy, graduation_target: target } = state.draft;
   const progress = buy > 0 && target > 0 && !issues.some(issue => issue.section === "buy" || issue.section === "curve");
-  const percent = progress ? buy / target * 100 : 0;
   return (
     <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
       <div className={styles.buy}>
@@ -218,7 +224,7 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
             <label htmlFor={id}>First buy</label>
             {/* On the name's own line, so typing an amount moves nothing. */}
             <span className={styles.progress} id={id + "-progress"} role="status">
-              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span> : "Optional"}
+              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{progressText(buy / target * 100)} of target</span> : "Optional"}
             </span>
           </div>
           <span id={id + "-balance"}>

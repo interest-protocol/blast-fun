@@ -112,7 +112,8 @@ for (const viewport of SIZES) {
     await walkFields(form, [
       ["name", "Northern Lights", [""]],
       ["symbol", "GLOW", ["", "1GLOW"]],
-      ["first_buy", "1", [["", null], "99999999"]],
+      // More than the wallet holds is said on the button.
+      ["first_buy", "1", [["", null], ["99999999", null]]],
     ]);
 
     await open(/^Description/);

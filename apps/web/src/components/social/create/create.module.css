@@ -81,8 +81,8 @@
 :global([data-blast-ui]) .cr-card.cr-token, :global([data-blast-ui]) .cr-card.cr-details { gap: 1.125rem; }
 :global([data-blast-ui]) .cr-card h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.45; }
 
-/* Fields: a 13/600 label over the control, 8px apart, then one 12px line for help or for what is wrong; side by side 12px apart. */
-:global([data-blast-ui]) .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
+/* Fields: a 13/600 label over the control, 8px apart, then one 12px line for help or for what is wrong; side by side 12px apart. The next label stands farther from that line than the line from its own field. */
+:global([data-blast-ui]) .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 0.75rem; align-items: start; }
 :global([data-blast-ui]) .cr-grid-supply { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, .7fr); }
 :global([data-blast-ui]) .cr-span { grid-column: 1 / -1; }
 :global([data-blast-ui]) .cr-field { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -100,7 +100,7 @@
 :global([data-blast-ui]) .cr-help { font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 :global([data-blast-ui]) .cr-err { font-size: 0.75rem; line-height: 1.45; color: var(--down); overflow-wrap: anywhere; }
 /* A met condition reads in the neutral ink family, never green. */
-:global([data-blast-ui]) .cr-ok { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); }
+:global([data-blast-ui]) .cr-ok { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-ok svg { width: 0.75rem; height: 0.75rem; }
 /* Two texts that take turns size the same cell at the current width and text size. */
 :global([data-blast-ui]) .cr-either { display: grid; grid-template-columns: minmax(0, 1fr); }
