@@ -72,10 +72,14 @@ async function buyInLine(t: import("node:test").TestContext) {
     : new Response("{}", { status: 503 }));
   fakes.asked = 0;
   let tap!: QuickBuyTap;
+  let walletRead = false;
   const store = createQuickBuys();
   function Home() {
     const quick = useQuickBuy(store, "page");
-    useLayoutEffect(() => { tap = quick.tap; });
+    useLayoutEffect(() => {
+      tap = quick.tap;
+      walletRead = quick.waitText === null;
+    });
     return quick.runner;
   }
   const client = createTestQueryClient();
@@ -92,6 +96,8 @@ async function buyInLine(t: import("node:test").TestContext) {
     </AppRouterContext>,
   ));
   await page(true);
+  // A press before that buys nothing.
+  await act(async () => { await waitFor(() => walletRead, "the wallet is read", 5_000); });
   const earlier = Promise.withResolvers<void>();
   const before = inTurn(WALLET, null, () => earlier.promise);
   await act(async () => tap(buy, { key: "toad", href: "/coin/toad", symbol: "TOAD", walletAddress: WALLET }));
