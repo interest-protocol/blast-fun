@@ -35,7 +35,6 @@ import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
 import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { PORTFOLIO_TREND_STATEMENTS, readPortfolioSnapshots } from "@blast/server/modules/social/portfolio/trend.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
 
 /**
  * Social-feed T-019: `GET /api/social/me/portfolio` over a disposable

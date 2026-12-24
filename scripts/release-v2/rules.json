@@ -1,7 +1,13 @@
 {
   "drop": [
     "apps/web/public/share/joey-x.jpg",
-    "scripts/git-env.mjs"
+    "scripts/git-env.mjs",
+    "packages/core/src/modules/social/portfolio/core-coins.ts",
+    "packages/core/src/modules/social/portfolio/core-coins.test.ts",
+    "packages/core/src/modules/social/portfolio/external-coins.ts",
+    "scripts/external-coins/",
+    "scripts/external-coins.test.mjs",
+    "apps/web/src/lib/listed-coins-from-code.ts"
   ],
   "main": [
     "packages/core/src/lib/web-security/rate-limits.ts",
@@ -40,7 +46,10 @@
     "apps/web/src/modules/social/trades/coin-list.test.ts",
     "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts",
     "apps/web/src/modules/social/portfolio/runtime.test.ts",
-    "packages/core/src/modules/social/trades/cetus-route.test.ts"
+    "packages/core/src/modules/social/trades/cetus-route.test.ts",
+    "packages/server/src/modules/social/home/home.integration.test.ts",
+    "packages/core/src/modules/social/prices/test-sui.ts",
+    "scripts/coin-list-programs.test.mjs"
   ],
   "dev": [
     "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
@@ -67,8 +76,6 @@
     "scripts/eslint/shared-patterns.mjs",
     "scripts/eslint/ssr-style-legacy.json",
     "scripts/eslint/ssr-style.mjs",
-    "scripts/external-coins.test.mjs",
-    "scripts/external-coins/",
     "scripts/guide-names.mjs",
     "scripts/guide-names.test.mjs",
     "scripts/install-contributor-hook.sh",
@@ -82,7 +89,11 @@
     "scripts/unused-css.mjs",
     "scripts/unused-css.test.mjs",
     "scripts/verify-home-responsive.mjs",
-    "packages/core/src/modules/social/launch/model.test.ts"
+    "packages/core/src/modules/social/launch/model.test.ts",
+    "packages/core/src/modules/social/coins/",
+    "packages/server/src/modules/social/coins/",
+    "packages/server/src/modules/social/create/test-quote.test.ts",
+    "packages/core/test/fixtures/modules/social/listed-coins.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
@@ -107,19 +118,19 @@
     },
     "README.md": {
       "main": "938761c3e8bb759f15629417b930822392bae905",
-      "dev": "e4ee6e980e62a3027308f8952a74c657c2b84f23"
+      "dev": "3075a3b82e8f24193512ee61f52a97ea2a41dfbd"
     },
     "apps/web/e2e/stub/server.ts": {
       "main": null,
-      "dev": "4bc44270778e101e6fa240f299fb133414ca57c0"
+      "dev": "22ff96120dea400a48fea6033f80660aff6d42a1"
     },
     "apps/web/next.config.ts": {
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
       "dev": "500bfb59b1fa3b50caa4082a608ef357590de2a9"
     },
     "apps/web/package.json": {
-      "main": "c45b8a807c5f4757fc31a92ab5024940fd855b6c",
-      "dev": "01c88b949ca7e58f74b062251a726d322cfaca3f"
+      "main": "194f609d5217c8346ff7693f053d1afea246b744",
+      "dev": "388d7f8ea93aff5fe780a190e5b269778183ef14"
     },
     "apps/web/src/app/telegram/owner-buy.ts": {
       "main": null,
@@ -135,7 +146,7 @@
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
       "main": null,
-      "dev": "5eba43ce5a399594f6478ed4b4ebefa2105626b9"
+      "dev": "5ed578fcb7d77e9c26ffb8115ec3dac5c383d8aa"
     },
     "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
       "main": null,
@@ -159,7 +170,7 @@
     },
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
-      "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
+      "dev": "44b0e1e864220c2da2a6f78411e7c960c9a05b84"
     },
     "apps/web/src/components/blast-ui/device-prefs.ts": {
       "main": "96f2111af8a5abe7f658cde228cae373ea03c200",
@@ -190,8 +201,8 @@
       "dev": "d01aa82ccc01a2b2cfb46a9da06f313d799e8d05"
     },
     "apps/web/src/components/launchpad/discovery/discovery-model.test.ts": {
-      "main": "e10d00f1a25f2d32dda6d5be010a110fdd7ea2bf",
-      "dev": "1ec496eed85dff2aadc4bc738bcb29fb0656ece8"
+      "main": "44246a2f1e70eb352f12f9a0f905bf0f8b44ac95",
+      "dev": "28a1306fa791f376ea2c25450e82ea556fe96023"
     },
     "apps/web/src/components/launchpad/discovery/discovery-model.ts": {
       "main": "1a5f786de0b1826502e887517858ea51911fd666",
@@ -291,11 +302,11 @@
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.test.tsx": {
       "main": "9f6424706c4edd2e5e37fa4d7450254bb06a8391",
-      "dev": "ee9495349022843284d36e9b212139ed57dfee72"
+      "dev": "e255a25d84eee76c48acc13b74f263a0a6837b0d"
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
       "main": "051d832f620ac489d194033ab621874478bdc0c8",
-      "dev": "26bd73ca7f27572512e0144f1437fe3f0f0d4a71"
+      "dev": "06c63866c2f8a79c439bddd39370c8547ba977c8"
     },
     "apps/web/src/components/social/bonding/coin-header-facts.tsx": {
       "main": null,
@@ -326,8 +337,8 @@
       "dev": "c16a13be446a516b6498e8b789819c2bad4e8162"
     },
     "apps/web/src/components/social/create/create.test.tsx": {
-      "main": "8dffee39988354481268d0e8e56d96af13e7cad9",
-      "dev": "0b3ecde776c6806817d370ce43cce7d20cac26f6"
+      "main": "75426179e7b3d5b1ae67dc522cca517e96357eab",
+      "dev": "367de64507ec0a4585a338b0fafe14ad3e0615e0"
     },
     "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx": {
       "main": "60b0264ee75cabf3ae05eda5590397dce5f3b549",
@@ -335,7 +346,7 @@
     },
     "apps/web/src/components/social/search/search-model.test.ts": {
       "main": "e827656cc769ba7ef9438f8a4d050e7d04d7c8cd",
-      "dev": "751405b13e40352722bdbb1b11ac397c53c03d30"
+      "dev": "d0692c97922aec84207eb869fc735af3432d3844"
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
@@ -363,7 +374,7 @@
     },
     "apps/web/src/lib/web-security/page-cache.test.ts": {
       "main": "b7d26a8ed11f0dcff06acba35e288cbc5a5a979c",
-      "dev": "b392d2f876858a03a28d01b2688863de98df90eb"
+      "dev": "044d38a835bd6e3deb23f90a901957b8cba8ce11"
     },
     "apps/web/src/lib/web-security/page-cache.ts": {
       "main": "a6b45d421ddc9507a42cebbdc9520b73fdcf4165",
@@ -379,18 +390,18 @@
     },
     "apps/web/src/modules/launchpad-coin/share.ts": {
       "main": "74de35ed00d53d32fede6d52521c57c6e770586b",
-      "dev": "8beb97cd66c96f4f853afb162d2a515ee0c5ee6e"
+      "dev": "70de43c04ae834239a066273342091be2f330ac8"
     },
     "apps/web/src/modules/social/commit/commits.integration.test.ts": {
-      "main": "40ad9712dc61f854e5d9d60910bc4d67e4443172",
+      "main": "1465103869dbf08f516c1b5de2275525416d8d40",
       "dev": "27339c23def8d3b4a1ef6e19535e57c794344d97"
     },
     "apps/web/src/modules/social/portfolio/portfolio.integration.test.ts": {
-      "main": "bb2115dfe6790a42159b0aed6a0ac0a0efca442f",
-      "dev": "c1f19f7a9bf7dd064c4775f3c0ce53fd819f4f3d"
+      "main": "76969e420d2872546c2152c01efd1ef15fa521af",
+      "dev": "4d2b55a612fdc7fbbe752f80aeaf285dae10e5c3"
     },
     "apps/web/src/modules/social/portfolio/summary.test.ts": {
-      "main": "f32b9f29d9f71dec5bc7315fdb3eb77f1bada96c",
+      "main": "011bc4719610456376f472d8dcc66080c96a4daa",
       "dev": "243901a7c54004cd0197b366d1fe75e5c5ccd921"
     },
     "docs/README.md": {
@@ -454,8 +465,8 @@
       "dev": "479a2abbb3ed81a60d51d93394fa3232d2300df0"
     },
     "packages/core/src/modules/launchpad-contract/venue-history.ts": {
-      "main": "0c0bb8b8c3d41482a2d90b409ac3c8f144a60cec",
-      "dev": "1e35f62ec6757f743beecc7092224546d701584b"
+      "main": "d58430a549a60bad149f9c7ec215713d1aaa4b75",
+      "dev": "aed270edbcb6bffac6281259edc548aac5761ed9"
     },
     "packages/core/src/modules/read-routing/market-data.ts": {
       "main": "12f66f108d6e87be2cee22375b64867b7ad002bb",
@@ -466,7 +477,7 @@
       "dev": "163c5e182c24c2aa511a5f9d78ec037907e5f662"
     },
     "packages/core/src/modules/social/contracts/app-home.ts": {
-      "main": "38aebab3982b3c3d885acd7ed3439c661779d131",
+      "main": "2d0be2a3077531e2dd18148c5d5a6cf949b27e5f",
       "dev": "110faed0f0d847ff479d289d58316bfb261f691c"
     },
     "packages/core/src/modules/social/contracts/buy-alerts.ts": {
@@ -478,8 +489,8 @@
       "dev": "57b0409b712ea4d9c4ca31cf7ad6ed1a8cbae4d9"
     },
     "packages/core/src/modules/social/contracts/create.ts": {
-      "main": "44195bd44fae8a38ec79d714f2c2fa6fb4b89191",
-      "dev": "f0c6fbb30ac7d62757ee41d130c5afb32e385e6d"
+      "main": "1e93dafc340658addde0ea032796d552936c00a5",
+      "dev": "69b9f079499039953e3618bf5cf3c1618c5de2de"
     },
     "packages/core/src/modules/social/contracts/happening.ts": {
       "main": "e0331e223c09442428ccc6a8d9d8e26d90211fe9",
@@ -490,7 +501,7 @@
       "dev": "dcd621358513c47f19bd3d119be9d8c8fa1f51a0"
     },
     "packages/core/src/modules/social/contracts/home-schemas.ts": {
-      "main": "d8576727f9b75df56e66a2fd8e8d6f77d47aaaee",
+      "main": "32085106b4b1acb1ac2245dff021599d84cb4e3c",
       "dev": "643c147f1192208c6316e9af4b904efa6bb0f4c0"
     },
     "packages/core/src/modules/social/contracts/home.ts": {
@@ -530,16 +541,16 @@
       "dev": "0cee37db2afa4fde7087f66465adc99703566cc7"
     },
     "packages/core/src/modules/social/contracts/trades.ts": {
-      "main": "2749ddb0e5120ac16f829d30b00f0551ac82857e",
-      "dev": "536d84a0e928af7ae8f03308dd052cb689d1059a"
+      "main": "07f05bf37b83d52390d118af9f5e45be8b614df1",
+      "dev": "bf079a21ee5002fc4739c06836f6063af8d2406f"
     },
     "packages/core/src/modules/social/contracts/wallet-page.ts": {
       "main": "6094b3af751782264bed3008fc93aa782b987f3e",
       "dev": "be1547637164461599dc979fbf4411f0321f6696"
     },
     "packages/core/src/modules/social/create/model.ts": {
-      "main": "b3f85670261298316dfa59f475ebc6210decfd52",
-      "dev": "bbae9881e5116fb96f7e949e361c8b7041206108"
+      "main": "f6f48efd474f2b0cb9c45a5e2b5c45f392ba8d76",
+      "dev": "14b709ae1c90ca0c410fd536dfa017f927d60c05"
     },
     "packages/core/src/modules/social/launch/model.ts": {
       "main": "ca940524f2354f69dc509242828097b6704eb53f",
@@ -547,15 +558,7 @@
     },
     "packages/core/src/modules/social/launch/quote-price.ts": {
       "main": null,
-      "dev": "f4dfbcdc32873690c5725f698964b9f1329c1c8e"
-    },
-    "packages/core/src/modules/social/portfolio/core-coins.test.ts": {
-      "main": "c55b37179e92275f2bb8e073ef7a539af9454ef2",
-      "dev": "36540a3f9b8f529b1cc27fc7c0cfb03f3407cdca"
-    },
-    "packages/core/src/modules/social/portfolio/core-coins.ts": {
-      "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",
-      "dev": "209de322fa0c5cd6ee955d7ca2b3c4ecf61755e7"
+      "dev": "2b5603e86b0e6acfd6c6a744bb94766aee0de52c"
     },
     "packages/core/src/modules/social/trades/cetus-route.ts": {
       "main": "e796027a5a79d845190b65bbe45c0593147c0607",
@@ -569,13 +572,13 @@
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
       "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
     },
-    "packages/server/src/modules/social/home/home.integration.test.ts": {
-      "main": "4edd5e8efc7895873e380e140d26469d5e50066b",
-      "dev": "6f6506364820b4260a46effe63af5c1eadc6ab9a"
-    },
     "scripts/check-page-cache.mjs": {
       "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",
       "dev": "e04703d5367128e8566a89d649524d114aa3a219"
+    },
+    "scripts/coin-list-load.test.mjs": {
+      "main": "5d572c2201266776262431326e6939cc4739b1bb",
+      "dev": "5ed6877f34401f0c9ca1bdda9a680212064ba146"
     },
     "scripts/contributor-checks.test.mjs": {
       "main": null,
@@ -586,7 +589,7 @@
       "dev": null
     },
     "scripts/eslint/asset-identity-legacy.json": {
-      "main": "e2536662e94bb134ddc5ffb2d6d3cb0ca666a12f",
+      "main": "90d595b7307b1f9cab41cba54ccc8a154145a649",
       "dev": null
     },
     "scripts/eslint/non-web.mjs": {
