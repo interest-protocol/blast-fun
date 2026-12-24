@@ -7,7 +7,6 @@
     "apps/web/loadtest/social-transactions-scale.ts": 1,
     "apps/web/scripts/live-probe/run.mjs": 1,
     "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
-    "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
     "packages/core/src/lib/sui/coin-types.ts": 2,
     "packages/core/src/modules/defillama/frontend-fees.ts": 2,
     "packages/core/src/modules/social/contracts/create.ts": 2,
