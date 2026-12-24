@@ -34,14 +34,18 @@ const FOLLOW_MAX_MS = 5 * 60_000;
 /**
  * Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. It never gives up
  * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
+ * A form that waits for the answer asks for `forMs` only, and the last look is at its end.
  */
-export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<TradeSettlement> {
-  for (let look = 0; ; look += 1) {
-    await new Promise((resolve) => setTimeout(resolve, Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS)));
+export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean, forMs = Infinity): Promise<TradeSettlement> {
+  const end = Date.now() + forMs;
+  for (let look = 0; Date.now() < end; look += 1) {
+    const wait = Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS, end - Date.now());
+    await new Promise((resolve) => setTimeout(resolve, wait));
     if (!wanted()) return "pending";
     const now = await check().catch(() => "pending" as const);
     if (now !== "pending") return now;
   }
+  return "pending";
 }
 
 /** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
@@ -58,5 +62,5 @@ export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsu
   else if (unsure) show("unknown", message);
   else if (kind !== "ok") show("failed", message ?? unavailable);
   else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
-  else if (!recheck) show("unknown");
+  else if (!recheck) show("unknown", "Sent. See your activity for how it ended.");
 }

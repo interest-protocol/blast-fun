@@ -10,6 +10,7 @@ import type { Portfolio } from "./use-portfolio.tsx";
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { toast } = await import("sonner");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ownTradeOf, ownTrades } = await import("#web/components/blast-feel/trade-show.ts");
 const { ShellPortfolioProvider } = await import("../../shell-portfolio-context.tsx");
@@ -61,4 +62,6 @@ test("a Sell button kept from an earlier update sells the way the page would sel
   await show("usdc");
   await act(async () => kept.onSell(50));
   assert.equal(ownTradeOf(ownTrades.getState(), WALLET, COIN)?.into, "USDC");
+  await act(async () => kept.onSell(50));
+  assert.ok(toast.getToasts().some((each) => "title" in each && each.id === "already-trading"), "a second press says why it sells nothing");
 });

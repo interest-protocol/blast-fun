@@ -13,6 +13,7 @@ import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from
 import type { LaunchpadSigner } from "../transaction/signer.ts";
 import type { CurveTradeInput } from "./curve-adapter.ts";
 
+import { inTurn } from "#web/components/social/trade/trade-turns.ts";
 import { createCurveTradeControllers, curveCompletionHandler, watchCurveTrades } from "./curve-trade-provider-model.ts";
 import { tradeLedger, type CurveDiagnostic } from "./diagnostics.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, type TradeFixtureChain, type TradeFixtureState } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
@@ -25,7 +26,9 @@ function rail({
   signer = fixtureWalletSigner(),
   fixture: overrides = {},
   commitOutcome = () => {},
+  onTurn,
 }: Readonly<{
+  onTurn?: (now: string) => void;
   signer?: LaunchpadSigner;
   fixture?: Partial<TradeFixtureState>;
   commitOutcome?: (outcome: OutcomeReport) => void;
@@ -33,7 +36,7 @@ function rail({
   const fixture = createTradeFixtureChain(overrides);
   const signers: SignerSource = { kinds: [signer.kind], current: () => signer, connect: async () => signer };
   const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
-  const controllers = createCurveTradeControllers({ chain, signers, launchId: TRADE_LAUNCH_ID, commitOutcome });
+  const controllers = createCurveTradeControllers({ chain, signers, launchId: TRADE_LAUNCH_ID, commitOutcome, onTurn });
   return { fixture, signer, controllers };
 }
 
@@ -295,4 +298,21 @@ test("the dev harness's landed Buy verifies as a buy of its launch for the walle
   assert.equal(verdict.status === "verified" && verdict.completion.eventSeq, 0);
   assert.deepEqual(await verify({ kind: "buy", launchId: TRADE_LAUNCH_ID, txDigest: digestOf(sold) }), { status: "refused", reason: "not-a-buy" });
   assert.equal(fixture.transactionOf("UnknownDigest1111111111111111111111111111111"), null);
+});
+
+test("a curve trade behind another of the wallet says that it waits, and that its turn has come", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const said: string[] = [];
+  const { controllers, signer } = rail({ onTurn: (now) => said.push(now) });
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(signer.address, null, () => earlier.promise);
+  controllers.buy.edit({ launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "10", slippageBps: 100n });
+  controllers.buy.submit({ confirmInWallet: true });
+  for (let count = 0; count < 20; count += 1) await turn();
+  t.mock.timers.tick(100);
+  assert.deepEqual(said, ["waiting"]);
+  earlier.resolve();
+  await before;
+  assert.equal((await until(controllers.buy, ["succeeded", "blocked", "failed"])).phase, "succeeded");
+  assert.deepEqual(said, ["waiting", "going"]);
 });

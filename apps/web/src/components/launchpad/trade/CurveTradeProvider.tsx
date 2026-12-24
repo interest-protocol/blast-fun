@@ -29,6 +29,7 @@ import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
+import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
@@ -111,6 +112,7 @@ export function CurveTradeProvider({
   commitOutcome,
   ledger,
   onInvalidate,
+  onTurn,
   showPendingReceipt = false,
   displayBalances = true,
   preflightOnly = false,
@@ -136,6 +138,8 @@ export function CurveTradeProvider({
   ledger?: TradeLedger;
   /** Called with the read keys a completed trade invalidates (launch, curve, chart, activity, balances). */
   onInvalidate?: (keys: readonly string[]) => void;
+  /** Hears that a trade waits for the wallet's trades before it, and that its turn has come; fixed for the provider's lifetime. */
+  onTurn?: (now: TurnNews) => void;
   /** A curve already read, for rendering without a node. */
   initialCurve?: CurveRead;
   /** Controllers already created (tests); by default the provider creates them. */
@@ -169,6 +173,7 @@ export function CurveTradeProvider({
     signers,
     launchId,
     commitOutcome,
+    onTurn,
     onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0, launch: value.launch }) : undefined,
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
