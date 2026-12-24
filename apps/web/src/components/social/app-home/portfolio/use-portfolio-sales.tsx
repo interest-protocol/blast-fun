@@ -8,7 +8,7 @@ import type { ShellPortfolio } from "#web/components/social/shell-portfolio-cont
 import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
 import { showFailedTrade, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { atomsGrouped } from "@blast/core/web/format.ts";
+import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
@@ -54,6 +54,12 @@ function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) =
   if (!unsentSell(job, outcome, replan, onShown)) showToast(UNAVAILABLE, { tone: "neutral", id: job.toast, onShown });
 }
 
+/** `1,180.13`, and every decimal of less than one coin, which would round to nothing. */
+function soldText({ atoms, coin: { decimals } }: SellJob): string {
+  const sold = atomsValue(atoms, decimals) ?? 0;
+  return sold < 1 ? atomsGrouped(atoms, decimals) : qty(sold);
+}
+
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
   const { coin } = job;
   return {
@@ -62,7 +68,7 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
     side: "sell",
     status,
     digest,
-    amount: atomsGrouped(job.atoms, job.coin.decimals),
+    amount: soldText(job),
   } as const;
 }
 
