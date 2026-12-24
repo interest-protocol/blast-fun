@@ -39,7 +39,7 @@ async function home(t: TestContext) {
   return {
     fire, helmet, page,
     screen: () => page.querySelector<HTMLButtonElement>("[data-board-screen]"),
-    opened: () => waitFor(() => page.querySelector("[data-board-screen]"), "the board"),
+    opened: () => waitFor(() => page.querySelector<HTMLButtonElement>("[data-board-screen]"), "the board"),
     /** The time of a full hold passes. */
     held: () => act(async () => { for (const run of holds.splice(0)) run?.(); }),
     key: (target: Element, key = "*") => fire(target, "keydown", { key }),
