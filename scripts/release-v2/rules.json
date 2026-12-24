@@ -585,10 +585,6 @@
       "main": "e2536662e94bb134ddc5ffb2d6d3cb0ca666a12f",
       "dev": null
     },
-    "scripts/eslint/docs-unreachable-ledger.json": {
-      "main": "23bb4b3484ccb9552c3ffed693c50c0afb003f7d",
-      "dev": null
-    },
     "scripts/eslint/non-web.mjs": {
       "main": "75f91a8020a0bf2b2149d073a987e19abd7bc2c0",
       "dev": "c930d641a99f6821467eee2d296080f45194c035"
