@@ -32,7 +32,7 @@ import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
-import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curvePays, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curvePays, curveUsd, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -91,8 +91,8 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const read = selectedCurveRead(session.curve, coin.coinType);
   const curve = read.status === "ok" ? read.curve : null;
   const bps = slippageBps === null ? null : BigInt(slippageBps);
-  const quote = activeQuoteCoin(curve);
-  const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
+  const quoteType = activeQuoteType(curve);
+  const matches = curve !== null && quoteType !== null && curvePairMatchesQuote(pair, direction, quoteType, curve.launch.memeType);
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;
   const paidDecimals = payDecimals(curve, direction, pair);
@@ -148,7 +148,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const controls: SwapControls = {
     ...base,
     curveMinimumOut: estimate?.min,
-    curveQuote: quote === null ? undefined : { side: direction === "buy" ? "pay" : "get", coinType: quote.coinType },
+    curveQuote: quoteType === null ? undefined : curveSide(pair, direction, quoteType),
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: walletPending,
@@ -253,8 +253,15 @@ function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => 
 type Session = ReturnType<typeof useCurveTrade>;
 
 /** The other side is constrained only while the matching launch still uses the curve. */
-function activeQuoteCoin(curve: Curve | null): WalletCoinView | null {
-  return curve === null || curve.launch.lifecycle === "Migrated" ? null : quoteCoinOf(curve.launch.quoteType, []);
+function activeQuoteType(curve: Curve | null): string | null {
+  return curve === null || curve.launch.lifecycle === "Migrated" ? null : curve.quote.coinType;
+}
+
+/** The pair coin's side, in the spelling the form holds it in: a coin type has a short and a long one. */
+function curveSide(pair: SwapPair, direction: CurveDirection, quoteType: string): NonNullable<SwapControls["curveQuote"]> {
+  const side = direction === "buy" ? "pay" : "get";
+  const shown = pair[side]?.coinType;
+  return { side, coinType: shown !== undefined && curveAssetMatches(shown, quoteType) ? shown : quoteType };
 }
 
 /** The paid coin's decimals: the curve's quote coin on a buy, the curve coin on a sell. */

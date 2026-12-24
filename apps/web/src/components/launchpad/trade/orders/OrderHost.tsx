@@ -16,7 +16,7 @@ type TicketProps = Omit<Parameters<typeof useOrderTicket>[0], "payUnit" | "iconU
 }>;
 
 /** Limit or DCA in place of the market ticket (`children`), keyed by mode and side so each starts fresh. */
-export function OrderHost({ orders, children, ...ticket }: Pick<TicketProps, "id" | "coin" | "balances" | "docked"> & Readonly<{ orders: Omit<ReturnType<typeof useHeldOrder>, "locked"> & Readonly<{ mode: TicketMode }>; children: ReactNode }>) {
+export function OrderHost({ orders, children, ...ticket }: Pick<TicketProps, "id" | "coin" | "balances" | "docked" | "amounts"> & Readonly<{ orders: Omit<ReturnType<typeof useHeldOrder>, "locked"> & Readonly<{ mode: TicketMode }>; children: ReactNode }>) {
   // The order's own market, which outlasts the page's live one while the wallet signs.
   const { mode, side, market, placing } = orders;
   if (mode === "market" || !market) return children;

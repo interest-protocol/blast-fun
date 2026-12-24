@@ -55,6 +55,17 @@
   }
 }
 
+/* In a card on a page, the card holds the sides. */
+[data-blast-ui] .dialog.dialog.panel {
+  --sheet-px: 0rem;
+  display: flex;
+  flex-direction: column;
+  inline-size: auto;
+  padding: 0;
+}
+.panelHead { display: flex; align-items: center; min-block-size: 2.75rem; }
+.panelHead h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; }
+
 .form { flex: none; outline: none; }
 
 [data-blast-ui] .dialog.picking {

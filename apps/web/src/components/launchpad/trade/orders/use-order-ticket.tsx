@@ -73,7 +73,8 @@ import { refreshWalletCoinBalance, useWalletCoinBalance, walletCoinBalanceReader
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
-import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
+import type { KeptAmount, KeptAmounts } from "#web/components/social/trade/kept-amounts.ts";
+import { BALANCE_FAILED, EMPTY_TRADE_AMOUNT } from "#web/components/social/trade/trade-ticket.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
@@ -328,8 +329,8 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
-    if (swapped !== null) onSwapped();
     clearAmount();
+    if (swapped !== null) onSwapped();
     reread();
   };
   const covers = (received: bigint) => orderFunded(mode, market, form, swappedOrderAmount(market, received, keeper));
@@ -407,7 +408,7 @@ const amountLabel = (mode: OrderMode, side: OrderSide) => (mode === "dca" ? (sid
  * (the first order also signs Aftermath's terms once, free); the wallet pays the network fee and the
  * order's keeper gas.
  */
-export function useOrderTicket({ id, mode, side, market, placing, balances: listed, payUnit, iconUrl }: Readonly<{
+export function useOrderTicket({ id, mode, side, market, placing, balances: listed, payUnit, iconUrl, amounts }: Readonly<{
   id: string;
   mode: OrderMode;
   side: OrderSide;
@@ -419,18 +420,25 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   payUnit: ReactNode;
   /** The traded coin's own logo, beside its amounts. */
   iconUrl: string | null;
+  /** What was typed, kept by a page that outlives this ticket. Without it an amount lives as long as the ticket. */
+  amounts?: KeptAmounts;
 }>): ComponentProps<typeof OrderTicket> {
-  const [typed, setTyped] = useState("");
+  const kept = amounts?.at(market.coinType, side);
+  const [typed, setTyped] = useState(() => keptText(kept, side === "sell" ? market.coinType : kept?.pay()?.coinType));
   const [last, setPhase] = useState<Phase>(IDLE);
+  const balances = useHeldCoins(market, side, listed);
+  const payChoice = usePayChoice(market, side, balances, typed.trim() !== "", kept?.pay() ?? null);
   // What came of the last press was about the amount before: once the trader changes it, nothing is held against the new one.
-  const setAmount = (amount: string) => {
+  const keepAmount = (amount: string, paid: WalletCoinView) => {
     setTyped(amount);
+    kept?.write(paid, { ...EMPTY_TRADE_AMOUNT, typed: amount });
+  };
+  const setAmount = (amount: string, paid = payChoice.view) => {
+    keepAmount(amount, paid);
     if (last.kind === "failed") setPhase(IDLE);
   };
-  const balances = useHeldCoins(market, side, listed);
-  const payChoice = usePayChoice(market, side, balances, typed.trim() !== "");
   const pay = payChoice.coin;
-  const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
+  const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, (amount) => setAmount(amount)]);
   // Another wallet was never refused, nor this one paying with another coin: its own default may change when the wallet is read again.
   const phase = last.kind === "failed" && last.short && last.short.payer !== form.payer ? IDLE : last;
   const showPressed = () => {
@@ -438,14 +446,14 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
     form.asPressed();
   };
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
-  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
+  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: () => keepAmount("", payChoice.reset()), clearAmount: () => keepAmount("", payChoice.view), showPressed });
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
   const refused = action.block?.field === "amount" && action.block.wrong === true;
   return {
     id,
     amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
+      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); setAmount(keptText(kept, coin.coinType), coin); }} /> : payUnit}
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
@@ -455,6 +463,8 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
     action,
   };
 }
+
+const keptText = (kept: KeptAmount | undefined, payType: string | undefined) => (payType ? kept?.read(payType)?.typed ?? "" : "");
 
 type OrderForm = ReturnType<typeof useOrderForm>;
 
@@ -701,9 +711,9 @@ function orderFailure(error: unknown, swapped: boolean): string {
  * buy whose quote coin has nothing to spend starts on the routing order's first wallet coin (SUI
  * above its gas reserve, USDC, then the largest balance); a pick always wins. A sell pays with the coin.
  */
-function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, editing: boolean) {
+function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, editing: boolean, last: WalletCoinView | null) {
   const own = legs(market, side).pay;
-  const [picked, setPicked] = useState<WalletCoinView | null>(null);
+  const [picked, setPicked] = useState(last);
   const wallet = useWalletCoins();
   const address = useActiveWallet().wallet?.address ?? "";
   // Short means no order at all can be placed from it: SUI keeps one order's keeper gas and the network fee.
@@ -714,7 +724,11 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const balance = usePayBalance(coin.type);
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
-  return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
+  const reset = () => {
+    setPicked(payView(own));
+    return payView(own);
+  };
+  return { coin, view: chosen ?? payView(own), balance, picker, reset, asPressed: () => setPicked(picked) };
 }
 
 /** Reads a coin's balance as the wallet holds it now, never a kept answer, for the check right before a swap. */

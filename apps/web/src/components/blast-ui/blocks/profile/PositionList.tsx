@@ -60,13 +60,16 @@ function Gain({ coin }: Readonly<{ coin: Position }>) {
   return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
 }
 
-function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: ReactNode; onOpen?: (coin: Position) => void }>) {
+/** `onPick`: the row takes its coin to the page's chart and form in place of its own page. */
+function OpenRow({ coin, action, onOpen, onPick, picked }: Readonly<{ coin: Position; action?: ReactNode; picked?: boolean } & Pick<ListProps, "onOpen" | "onPick">>) {
   return <CoinRow
     action={action}
     coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
-    href={coin.href}
+    href={onPick ? undefined : coin.href}
     note={<Gain coin={coin} />}
     onOpen={onOpen && (() => onOpen(coin))}
+    onSelect={onPick && (() => onPick(coin))}
+    selected={picked}
     sub={quantity(coin)}
     value={coin.value || NO_VALUE}
   />;
@@ -111,6 +114,10 @@ type ListProps = Readonly<{
   closedEmpty?: ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
+  /** On a page with a chart and a form of its own: a row takes its coin there, and the list keeps to what is held. */
+  onPick?: (coin: Position) => void;
+  /** The coin type that page is on. */
+  picked?: string;
   empty: ReactNode;
   hideSmallBalances: boolean;
   onHideSmallBalancesChange: (hidden: boolean) => void;
@@ -125,10 +132,10 @@ function End({ more, dust, folded, onFold }: Readonly<{ more?: () => void; dust:
 }
 
 /** What someone holds and what they sold out of, in one frame: the switch moves nothing under it. */
-export function PositionList({ coins, closed = [], pending = false, action, closedAction, closedPending = false, closedEmpty = NO_EXITS, onOpen, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+export function PositionList({ coins, closed = [], pending = false, action, closedAction, closedPending = false, closedEmpty = NO_EXITS, onOpen, onPick, picked, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
   const [{ view, query, shown }, set] = useState(START);
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
-  useListContent("profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
+  useListContent(onPick ? null : "profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
   const gone = useMemo(() => closed.filter(sold), [closed]);
@@ -141,7 +148,7 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
     action: Boolean(action),
     pending,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
-    filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
+    filter: onPick ? undefined : <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
     empty: searching && all.length ? <NoMatches what="positions" onClear={() => change({ query: "" })} /> : none,
     end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
   });
@@ -150,7 +157,7 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
   // A search looks through everything held, small balances too.
   const held = folded && !searching ? big : [...big, ...small];
   return <DataList {...list(coins, held.length, searching ? 0 : small.length, empty, pending)}
-    items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} />} />;
+    items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} onPick={onPick} picked={coin.coinType !== undefined && coin.coinType === picked} />} />;
 }
 
 /** The same frame before the first read. */

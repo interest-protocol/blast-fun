@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { sameCoin } from "./aftermath-orders.ts";

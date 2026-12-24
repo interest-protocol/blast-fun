@@ -9,7 +9,7 @@ import {
   curveAmount, curveCandidate, curveControls, curvePays, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
-import { actionView, suiCoin, usdcCoin } from "./swap-dialog-model.ts";
+import { actionView, suiCoin, swapTitle, usdcCoin } from "./swap-dialog-model.ts";
 import { exactMaxAmount, sellPresetAmount, typedAmount } from "../../trade/trade-ticket.ts";
 
 const MOON_TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -17,10 +17,13 @@ const LAUNCH = `0x${"b".repeat(64)}`;
 const tradeCoin = { coin_type: MOON_TYPE, symbol: "MOON", name: "Paper Moon", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 const MOON: WalletCoinView = tradableCoinView(tradeCoin);
 const SALE: WalletCoinView = tradableCoinView({ ...tradeCoin, presale_id: LAUNCH });
+const COMET: WalletCoinView = tradableCoinView({ ...tradeCoin, coin_type: `0x${"c".repeat(64)}::comet::COMET`, name: "Comet", symbol: "COMET" });
 
-test("the curve trades a token against a base coin and leaves token pairs to the aggregator", () => {
-  const comet = tradableCoinView({ ...tradeCoin, coin_type: `0x${"c".repeat(64)}::comet::COMET`, name: "Comet", symbol: "COMET" });
-  assert.equal(curveCandidate({ pay: comet, get: MOON }), null);
+test("a pair of two coins buys the second, or sells the one whose curve takes the other", () => {
+  assert.deepEqual(curveCandidate({ pay: COMET, get: MOON }), { direction: "buy", coin: MOON });
+  assert.deepEqual(curveCandidate({ pay: COMET, get: MOON, onCurve: MOON_TYPE }), { direction: "buy", coin: MOON });
+  assert.deepEqual(curveCandidate({ pay: MOON, get: COMET, onCurve: MOON_TYPE }), { direction: "sell", coin: MOON });
+  assert.equal(swapTitle({ pay: MOON, get: COMET, onCurve: MOON_TYPE }, null), "Sell MOON");
   assert.deepEqual(curveCandidate({ pay: suiCoin(), get: MOON }), { direction: "buy", coin: MOON });
   assert.deepEqual(curveCandidate({ pay: MOON, get: suiCoin() }), { direction: "sell", coin: MOON });
   assert.equal(curveCandidate({ pay: suiCoin(), get: SALE }), null);
@@ -87,14 +90,19 @@ test("live board and lookup changes cannot replace the route of the selected coi
 });
 
 test("the other side becomes the curve's quote coin; a fitting pair is left alone", () => {
-  assert.equal(quoteCoinOf("0x2::sui::SUI", []), suiCoin());
-  assert.equal(quoteCoinOf(USDC_COIN_TYPE, []), usdcCoin());
-  assert.equal(quoteCoinOf(MOON_TYPE, []), null);
+  const quote = { coinType: "0x2::sui::SUI", decimals: 9, symbol: "SUI", iconUrl: null };
+  assert.equal(quoteCoinOf(quote, []), suiCoin());
+  assert.equal(quoteCoinOf({ ...quote, coinType: USDC_COIN_TYPE, decimals: 6, symbol: "USDC" }, []), usdcCoin());
   const heldSui = { ...suiCoin(), atoms: 5n };
-  assert.equal(quoteCoinOf(SUI_COIN_TYPE, [heldSui]), heldSui);
+  assert.equal(quoteCoinOf(quote, [heldSui]), heldSui);
+  const comet = quoteCoinOf({ coinType: COMET.coinType, decimals: 6, symbol: "COMET", iconUrl: null }, []);
+  assert.deepEqual([comet.coinType, comet.symbol, comet.decimals, comet.atoms], [COMET.coinType, "COMET", 6, 0n], "any coin can be a curve's pair coin");
   assert.equal(withQuoteCoin({ pay: suiCoin(), get: MOON }, "buy", suiCoin()), null);
   assert.deepEqual(withQuoteCoin({ pay: usdcCoin(), get: MOON }, "buy", suiCoin()), { pay: suiCoin(), get: MOON });
   assert.deepEqual(withQuoteCoin({ pay: MOON, get: usdcCoin() }, "sell", suiCoin()), { pay: MOON, get: suiCoin() });
+  const sold = withQuoteCoin({ pay: MOON, get: suiCoin() }, "sell", COMET)!;
+  assert.deepEqual(sold, { pay: MOON, get: COMET, onCurve: MOON_TYPE });
+  assert.equal(withQuoteCoin(sold, "sell", COMET), null);
   assert.equal(switchedAmount({ pay: suiCoin(), get: MOON }, "buy"), "10");
   assert.equal(switchedAmount({ pay: usdcCoin(), get: MOON }, "buy"), "");
 });

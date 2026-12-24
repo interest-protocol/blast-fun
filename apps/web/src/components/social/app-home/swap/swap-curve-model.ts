@@ -13,21 +13,22 @@ import { amountBlock, type AmountRefusal } from "#web/components/launchpad/trade
 import { NO_PRICE, NOT_TRADING, tokenAmountAtoms, type TradeAmount, type TradeBlock } from "../../trade/trade-ticket.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
-import { usdText } from "../../coins/swap-model.ts";
+import { tradableCoinView, usdText } from "../../coins/swap-model.ts";
+import type { QuoteAsset } from "#web/components/launchpad/trade/quote-asset.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
-import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+import { isBaseCoin, OPEN_AMOUNT, suiCoin, tradedCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
 
-/** Curves trade against a base coin. Token-to-token pairs and presale coins use the aggregator. */
-export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: CurveDirection; coin: WalletCoinView }> | null {
-  if (get !== null && !isBaseCoin(get.coinType)) {
-    return isBaseCoin(pay.coinType) && get.presale === null ? { direction: "buy", coin: get } : null;
-  }
-  if (!isBaseCoin(pay.coinType) && pay.presale === null) return { direction: "sell", coin: pay };
-  return null;
+/**
+ * The side that may be on a curve: the coin the pair is about. A curve's own pair coin can be any coin, so a pair of two
+ * coins asks for the one bought. Presale coins use the aggregator.
+ */
+export function curveCandidate(pair: SwapPair): Readonly<{ direction: CurveDirection; coin: WalletCoinView }> | null {
+  const { coin, side: direction } = tradedCoin(pair);
+  return isBaseCoin(coin.coinType) || coin.presale !== null ? null : { direction, coin };
 }
 
 /** The opener can name the launch for its coin. Picks use the shared market summary to resolve their route. */
@@ -40,7 +41,7 @@ export type CurveRoute =
   | Readonly<{ kind: "swap" }>
   /** The launch is being looked up: nothing to quote yet. */
   | Readonly<{ kind: "pending" }>
-  /** Its curve is paid in a coin Swap cannot pay with. The coin's own page can. */
+  /** Its curve is paid in a coin the wallet does not hold. The coin's own page takes SUI for it. */
   | Readonly<{ kind: "page"; coin: WalletCoinView }>
   | Readonly<{ kind: "curve"; launchId: string; direction: CurveDirection; coin: WalletCoinView }>;
 
@@ -75,21 +76,30 @@ export function curveRoute(input: Readonly<{
   enabled: boolean;
   selection: CurveSelection | null;
   migrated: ReadonlySet<string>;
-  /** The coins whose curve was read and is paid in neither SUI nor USDC. */
+  /** The coins whose curve was read and is paid in a coin the wallet does not hold. */
   otherQuote: ReadonlySet<string>;
 }>): CurveRoute {
   const { candidate, selection } = input;
   if (candidate === null || !input.enabled || input.migrated.has(candidate.coin.coinType)) return { kind: "swap" };
-  if (input.otherQuote.has(candidate.coin.coinType)) return { kind: "page", coin: candidate.coin };
+  if (candidate.direction === "buy" && input.otherQuote.has(candidate.coin.coinType)) return { kind: "page", coin: candidate.coin };
   if (selection === null) return { kind: "pending" };
   if (selection.launchId === null) return { kind: "swap" };
   return { kind: "curve", launchId: selection.launchId, direction: candidate.direction, coin: candidate.coin };
 }
 
-/** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */
-export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]): WalletCoinView | null {
-  const base = sameType(quoteType, SUI_COIN_TYPE) ? suiCoin() : sameType(quoteType, USDC_COIN_TYPE) ? usdcCoin() : null;
-  return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
+/** Whether a buyer can pay a curve's pair coin here: SUI and USDC always (an empty wallet is told so), any other only once it is held. */
+export function canPayQuote(quoteType: string, held: readonly WalletCoinView[]): boolean {
+  if (sameType(quoteType, SUI_COIN_TYPE) || sameType(quoteType, USDC_COIN_TYPE)) return true;
+  return held.some((coin) => coin.atoms > 0n && sameType(coin.coinType, quoteType));
+}
+
+/** A curve's pair coin as the form shows it, with what the wallet holds of it: SUI or USDC as the coin list names them, any other as its curve's read does. */
+export function quoteCoinOf(quote: QuoteAsset, held: readonly WalletCoinView[]): WalletCoinView {
+  const mine = held.find((coin) => sameType(coin.coinType, quote.coinType));
+  if (mine) return mine;
+  if (sameType(quote.coinType, SUI_COIN_TYPE)) return suiCoin();
+  if (sameType(quote.coinType, USDC_COIN_TYPE)) return usdcCoin();
+  return tradableCoinView({ coin_type: quote.coinType, symbol: quote.symbol, name: quote.symbol, decimals: quote.decimals, icon_url: quote.iconUrl, usd_price: null, presale_id: null });
 }
 
 /** Curve quotes and execution must use the exact coin types displayed by the form. */
@@ -102,11 +112,15 @@ export function curvePairMatchesQuote(pair: SwapPair, direction: CurveDirection,
 
 /**
  * The pair with the curve coin's other side set to its quote coin: the curve takes only its own
- * quote, so a dialog opened paying USDC on a SUI curve pays SUI. Null when the pair already fits.
+ * quote, so a dialog opened paying USDC on a SUI curve pays SUI. A quote other than SUI and USDC also
+ * marks which of the two coins is on the curve. Null when the pair already fits.
  */
 export function withQuoteCoin(pair: SwapPair, direction: CurveDirection, quote: WalletCoinView): SwapPair | null {
-  if (direction === "buy") return pair.pay.coinType === quote.coinType ? null : { pay: quote, get: pair.get };
-  return pair.get?.coinType === quote.coinType ? null : { pay: pair.pay, get: quote };
+  const [other, traded] = direction === "buy" ? [pair.pay, pair.get] : [pair.get, pair.pay];
+  const onCurve = isBaseCoin(quote.coinType) ? pair.onCurve : traded?.coinType;
+  if (other !== null && sameType(other.coinType, quote.coinType) && pair.onCurve === onCurve) return null;
+  const mark = onCurve === undefined ? {} : { onCurve };
+  return { ...pair, ...mark, [direction === "buy" ? "pay" : "get"]: quote };
 }
 
 /** The amount a switched pay side opens with: the board's 10 SUI for a buy paying SUI, else empty. */

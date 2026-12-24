@@ -31,6 +31,7 @@ import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
+import { BackButton } from "../../../PageBack.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import { swapDock } from "./swap-dock.tsx";
@@ -222,6 +223,19 @@ export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }:
         <SwapStep {...steps} formRef={formRef} payRef={payRef} queryRef={queryRef} />
       </KitWindowPopup>
     </KitWindow>
+  );
+}
+
+/** The same steps in a card that stands on a page: no window, no close button, and the first field takes no focus by itself. */
+export function SwapPanel(steps: SwapSteps) {
+  const payRef = useRef<HTMLInputElement>(null);
+  const queryRef = useRef<HTMLInputElement>(null);
+  const picking = steps.view.picker !== null;
+  return (
+    <section aria-label={steps.view.title} className={clsx(kitSlots.swapDialog, styles.dialog, styles.panel, picking && styles.picking)}>
+      {picking ? <header className={styles.panelHead}><BackButton onClick={steps.onBack} /><h2>{steps.view.title}</h2></header> : null}
+      <SwapStep {...steps} payRef={payRef} queryRef={queryRef} />
+    </section>
   );
 }
 
