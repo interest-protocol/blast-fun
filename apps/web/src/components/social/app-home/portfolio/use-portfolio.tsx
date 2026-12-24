@@ -18,6 +18,7 @@ import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { showTrade } from "#web/components/blast-feel/trade-show.ts";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -27,7 +28,7 @@ import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
 import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
-import { usePortfolioSales } from "./use-portfolio-sales.tsx";
+import { UNAVAILABLE, usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -242,6 +243,12 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
+    const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
+    const stop = (why: string) => {
+      clearBusy(scopedKey);
+      show("failed", why);
+      if (isCurrentViewer()) showToast(why, { tone: "neutral", id: `sell:${key}` });
+    };
     // The button stands on the last finished read. The amount never does.
     // It is read last, so a trade that lands while the route resolves is counted.
     const readSale = async () => {
@@ -250,30 +257,17 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return from === null ? null : { plan, from };
     };
     const sale = await withinPress(readSale());
-    if (!sale || !isCurrentViewer()) {
-      clearBusy(scopedKey);
-      if (isCurrentViewer()) showToast("Could not read your balance in time. Nothing was sold. Try again.", { tone: "neutral", id: `sell:${key}` });
-      return;
-    }
+    if (!sale || !isCurrentViewer()) return stop("Could not read your balance in time. Nothing was sold. Try again.");
     const { plan, from } = sale;
-    if (plan.route === "sheet") {
-      clearBusy(scopedKey);
-      showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${key}` });
-      return;
-    }
+    if (plan.route === "sheet") return stop(UNAVAILABLE);
     const left = unsold(from, spent.get(scopedKey));
     if (left === "0") {
-      showToast(`No ${coin.symbol} available to sell. Check your activity.`, { tone: "neutral", id: `sell:${key}` });
-      clearBusy(scopedKey);
+      stop(`No ${coin.symbol} available to sell. Check your activity.`);
       refresh();
       return;
     }
     const atoms = sellAtoms(left, pct, coin.coin_type);
-    if (!atoms) {
-      clearBusy(scopedKey);
-      showToast("Amount too small to sell.", { tone: "neutral", id: `sell:${key}` });
-      return;
-    }
+    if (!atoms) return stop("Amount too small to sell.");
     const job: SellJob = {
       id: nextId(),
       key,
@@ -286,7 +280,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: quick.slippageBps,
-      from, readAt,
+      from, readAt, show,
     };
     if (plan.route === "swap") {
       void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
@@ -328,7 +322,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!owner) disabledReason = "Connect a wallet to sell";
     else if (!pending) {
       if (!holdingsReady && !held(coinType)) disabledReason = "Wallet balance unavailable";
-      else if (!available) disabledReason = "No balance in your active wallet";
+      else if (!available) disabledReason = `You hold no ${coin?.symbol ?? source?.symbol ?? "coin"}`;
       else if (!trading || typeof coin?.decimals !== "number") disabledReason = "Quick Sell unavailable";
       else if (payoutType && coinKey(coinType) === payoutType) disabledReason = "Choose a different payout currency";
     }

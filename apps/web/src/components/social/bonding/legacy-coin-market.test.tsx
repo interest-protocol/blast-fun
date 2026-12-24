@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { use } from "react";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { OwnTradeHistory } from "#web/components/charts/kline/chart-coin.ts";
 import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-model.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
@@ -913,6 +915,7 @@ test("a listed coin's desktop header names its volume and holders once, and no h
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
   const volume = { usd: "443.00", usd_complete: true };
+  const Chart = () => <p>{use(OwnTradeHistory) ? "Asks for own trades" : "Chart"}</p>;
   for (const [coin, legacy] of [[poolCoin("BELL"), false], [poolCoin("Visor"), true]] as const) {
     const client = createTestQueryClient();
     client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
@@ -922,7 +925,8 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     });
     const container = document.createElement("div");
     const root = createRoot(container);
-    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
+    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<Chart />} trade={null} legacy={legacy} />)));
+    assert.doesNotMatch(container.textContent!, /Asks for own trades/, "the server keeps none for a coin nobody launched here");
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
     assert.deepEqual(header.filter((label) => label !== "Liquidity"), ["24h volume", "Holders"]);

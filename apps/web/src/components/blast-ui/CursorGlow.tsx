@@ -5,11 +5,13 @@ import { useEffect, useRef } from "react";
 import { blastUiRoot, useHasMouse, useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import styles from "./CursorGlow.module.css";
 import { tintCursors } from "./cursor-tint.ts";
+import { useDevicePrefs } from "./device-prefs.ts";
 
-/** The mouse in the theme's colour: its pictures, and a soft light that trails it (Jose, 2026-12-23). */
+/** The mouse in the theme's colour: its pictures for everyone, and a soft light that trails it for who turned that on in Settings. */
 export function CursorGlow() {
   const hasMouse = useHasMouse();
   const still = useReducedMotion();
+  const { cursorGlow } = useDevicePrefs();
   useEffect(() => {
     const root = blastUiRoot();
     if (!root || !hasMouse) return;
@@ -18,10 +20,10 @@ export function CursorGlow() {
     theme.observe(root, { attributeFilter: ["data-applied-palette"] });
     return () => theme.disconnect();
   }, [hasMouse]);
-  return hasMouse && !still ? <Glow /> : null;
+  return cursorGlow && hasMouse && !still ? <MouseLight /> : null;
 }
 
-function Glow() {
+export function MouseLight() {
   const glow = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const light = glow.current!;

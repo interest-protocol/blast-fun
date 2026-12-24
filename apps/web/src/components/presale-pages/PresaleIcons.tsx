@@ -42,7 +42,6 @@ export const ShieldIcon = (p: P) => (
     <path d="m9 12 2 2 4-4" />
   </Line>
 );
-export { DocIcon } from "#web/components/blast-ui/Icons.tsx";
 export const RocketIcon = (p: P) => (
   <Line {...p}>
     <path d="M14.5 4.5c2.5-1 4.5-1 5-.5s.5 2.5-.5 5L13 15.5 8.5 11z" />
@@ -50,16 +49,6 @@ export const RocketIcon = (p: P) => (
     <path d="M8.5 11 6 10.5 8 8h3.5M13 15.5l.5 2.5L16 16v-3.5" />
   </Line>
 );
-export function XMark({ className }: P) {
-  return (
-    <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
-      <path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z" />
-    </svg>
-  );
-}
-/* R3-28: the sale's links and its cover (the gate's `I.link`, `I.tg`, `I.upload`; `I.doc` and `I.shield` are R3-23's above). */
-export const LinkIcon = (p: P) => <Line {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Line>;
-export { TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 /** The boards' share glyph: an arrow out of a tray. */
 export const UploadIcon = (p: P) => (
   <Line {...p}>

@@ -1,3 +1,4 @@
+import "./lib/zod-without-eval";
 import { coinCatalogSlot } from "@blast/core/modules/social/coins/coin-catalog-slot.ts";
 import { pageCoinsJson } from "./lib/page-coins";
 import { finishHomeStart, startHomeMarket } from "./lib/live-stream/home-start";

@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { VIEWER } from "./board.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_NAME } from "./header-account.ts";
 import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
@@ -59,9 +60,8 @@ class GrpcStatus extends Error {
 
 const sameType = (a: string, b: string) => normalizeStructTag(a) === normalizeStructTag(b);
 const digestOf = (seed: string) => toBase58(createHash("sha256").update(`digest:${seed}`).digest());
-const USDC_TYPE = normalizeStructTag("0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC");
 /** Coins held in the address balance rather than as coin objects. */
-const inAddressBalance = (coinType: string) => sameType(coinType, USDC_TYPE);
+const inAddressBalance = (coinType: string) => sameType(coinType, USDC_COIN_TYPE);
 
 /** An object as the gRPC `Object` message carries it. */
 const objectMessage = (o: NodeObject) => ({
@@ -150,7 +150,7 @@ const handlers: Record<string, Handler> = {
   "sui.rpc.v2.StateService/GetCoinInfo"(input: { coinType?: string }, live) {
     const type = input.coinType ?? "";
     const known = sameType(type, SUI_TYPE) ? { decimals: 9, name: "Sui", symbol: "SUI" }
-      : sameType(type, USDC_TYPE) ? { decimals: 6, name: "USDC", symbol: "USDC" }
+      : sameType(type, USDC_COIN_TYPE) ? { decimals: 6, name: "USDC", symbol: "USDC" }
       : [...live.board.coins.values()].filter((c) => sameType(c.coinType, type)).map((c) => ({ decimals: 9, name: c.name, symbol: c.symbol }))[0];
     if (!known) throw new GrpcStatus(STATUS.NOT_FOUND, "coin not found");
     return { coinType: type, metadata: { id: idOf(`metadata:${type}`), ...known, description: "", iconUrl: "" } };

@@ -17,7 +17,7 @@ import { COINS, openHome, waitForDesktopToolbar } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
-const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
+const SUI_TYPE = "0x2::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");

@@ -18,7 +18,7 @@ const { createRoot } = await import("react-dom/client");
 const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
-const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
+const { ChartCoin, OwnTradeHistory } = await import("#web/components/charts/kline/chart-coin.ts");
 const { KeyLevels } = await import("#web/components/charts/kline/key-levels.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
@@ -183,10 +183,10 @@ test("with other traders off, the viewer's own $1 buy is marked by name and stay
   for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
     t.mock.getter(window.HTMLElement.prototype, side, () => size);
   }
-  // The history read hangs while the feed moves on, then a listed coin refuses it.
+  // The history read hangs while the feed moves on, then the server refuses it.
   let refuse = () => {};
   const refused = new Promise<void>(resolve => { refuse = resolve; });
-  t.mock.method(globalThis, "fetch", () => refused.then(() => Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 })));
+  const read = t.mock.method(globalThis, "fetch", () => refused.then(() => Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 })));
   const start = FIXTURE_NOW - 3_600_000;
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
@@ -202,21 +202,23 @@ test("with other traders off, the viewer's own $1 buy is marked by name and stay
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const show = (trades: readonly PersonTrade[]) => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn sessionIdentity="did:maralin" callsign="maralin" getAccessToken={async () => "token"}>
+  const show = (trades: readonly PersonTrade[], recorded = true) => act(async () => root.render(withQueryClient(client,
+    <OwnTradeHistory value={recorded}><SocialViewerProvider signedIn sessionIdentity="did:maralin" callsign="maralin" getAccessToken={async () => "token"}>
       <SocialAccountContext value={{ status: "ready", account, refresh() {} }}><ChartCoin value="0x2::sui::SUI"><ChartPeopleTrades value={trades}>
         <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={false} />
       </ChartPeopleTrades></ChartCoin></SocialAccountContext>
-    </SocialViewerProvider>,
+    </SocialViewerProvider></OwnTradeHistory>,
   )));
   const markers = () => container.querySelectorAll("[data-side=buy][aria-label]").length;
   // The live row carries the wallet; the feed's next read carries the name in its place.
-  await show([{ ...mine, address: wallet, profile: undefined }, other]);
+  await show([{ ...mine, address: wallet, profile: undefined }, other], false);
   await waitFor(() => markers() === 1, "only the viewer's marker", 2_000);
+  assert.equal(read.mock.callCount(), 0, "a listed coin has no history to ask for");
   await show([mine, other]);
   assert.equal(markers(), 1, "the named row");
   await show([other]);
   assert.equal(markers(), 1, "off the feed, with the history read still open");
+  assert.ok(read.mock.callCount() > 0);
   refuse();
   await waitFor(() => client.isFetching() === 0, "the history read to settle", 5_000);
   assert.equal(markers(), 1, "and once it is refused");

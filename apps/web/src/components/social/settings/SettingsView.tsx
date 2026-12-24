@@ -63,11 +63,14 @@ export type SettingsViewProps = Readonly<{
   celebrate: boolean;
   /** Whether this device names people the viewer follows on the live tape (`buyAlerts`). */
   buyAlerts: boolean;
+  /** Whether a light trails the mouse on this device. */
+  cursorGlow: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
+  onCursorGlow(on: boolean): void;
   onTransactionDelay(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
   onLinkWallet(): void;
@@ -266,6 +269,15 @@ export function SettingsView(input: SettingsViewProps) {
           onChange={props.onBuyAlerts}
           title={COPY.buyAlerts.title}
         />
+        {/* Only a mouse has a light. The style sheet hides the row on a touch screen, so the server's first frame is right there too. */}
+        <div className={styles.mouse}>
+          <SwitchRow
+            busy={false}
+            on={props.cursorGlow}
+            onChange={props.onCursorGlow}
+            title={COPY.cursorGlow.title}
+          />
+        </div>
       </Group>
 
       <PhoneSoundSettings />

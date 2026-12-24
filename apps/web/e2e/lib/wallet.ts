@@ -5,10 +5,9 @@
  * holds nothing); nothing is ever executed on a chain. Personal messages (sign-in) are approved automatically
  * unless the spec asks otherwise.
  */
-import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import type { BrowserContext } from "playwright-core";
 
-import { VIEWER } from "../stub/board.ts";
+import { VIEWER, VIEWER_KEY } from "../stub/board.ts";
 
 export type SignKind = "signTransaction" | "signAndExecuteTransaction" | "signPersonalMessage";
 export type SignRequest = Readonly<{ id: number; kind: SignKind; bytes: string; at: number }>;
@@ -40,20 +39,16 @@ export const rememberedWalletStorage = (): Record<string, string> => ({
   [`${STORAGE_KEY}:wallet:${VIEWER.address}`]: VIEWER.walletName,
 });
 
-const keypair = () => Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(VIEWER.secretByte));
-
 export async function installStubWallet(context: BrowserContext): Promise<StubWallet> {
   const log: SignRequest[] = [];
   const queue: Pending[] = [];
   const waiters: ((request: SignRequest) => void)[] = [];
   let seq = 0;
-  const key = keypair();
-  if (key.getPublicKey().toSuiAddress() !== VIEWER.address) throw new Error("stub wallet key does not match VIEWER.address");
 
   const sign = async (request: SignRequest) => {
     const bytes = Uint8Array.from(Buffer.from(request.bytes, "base64"));
-    if (request.kind === "signPersonalMessage") return key.signPersonalMessage(bytes);
-    const signed = await key.signTransaction(bytes);
+    if (request.kind === "signPersonalMessage") return VIEWER_KEY.signPersonalMessage(bytes);
+    const signed = await VIEWER_KEY.signTransaction(bytes);
     return request.kind === "signAndExecuteTransaction" ? { ...signed, digest: `e2e${request.id}` } : signed;
   };
 

@@ -84,7 +84,6 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   const age = coin.presale?.clock ?? coin.age;
-  const paid = usePaidCoin(coin.key);
   const firstBuy: FirstBuyPress | undefined = bolt
     ? { label: `First buy: ${quickBuyLabel(bolt, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: bolt.signs, busy }
     : undefined;
@@ -98,7 +97,6 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
           <span className={styles.heading}>
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
-              {paid && <PaidMark />}
               {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /> : null}
               {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
@@ -160,6 +158,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   busy: boolean;
   onQuickBuy: QuickBuyPress;
 }>) {
+  const paid = usePaidCoin(coin.key);
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   const face = tileFace(coin.key);
@@ -179,6 +178,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       {spark ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>

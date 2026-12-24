@@ -11,7 +11,7 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 
 const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
@@ -31,6 +31,9 @@ function releaseSale(current: ReadonlyMap<string, Reservation>, job: SellJob): R
 
 type Runner = typeof SellRunner;
 
+export const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
+const SALE_FAILED = "Sale failed on Sui. You can try again.";
+
 /**
  * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
  * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
@@ -47,7 +50,7 @@ function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) =>
 }
 
 function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void) {
-  if (!unsentSell(job, outcome, replan)) showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${job.key}` });
+  if (!unsentSell(job, outcome, replan)) showToast(UNAVAILABLE, { tone: "neutral", id: `sell:${job.key}` });
 }
 
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
@@ -89,7 +92,10 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (loading.current) return;
     loading.current = true;
     importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
-      for (const queued of waiting.current) clearBusy(saleKey(queued.owner, queued.key));
+      for (const queued of waiting.current) {
+        clearBusy(saleKey(queued.owner, queued.key));
+        queued.show("failed", NOT_SOLD);
+      }
       setJobs([]);
       showToast(NOT_SOLD, { tone: "error" });
     }).finally(() => {
@@ -102,16 +108,18 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (pendingSales.current.get(key) !== pending) return;
     const { job, digest } = pending;
     pendingSales.current.delete(key);
+    job.show(status, SALE_FAILED);
     setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
     refresh();
     if (status === "confirmed") showTradeReceipt(saleReceipt(job, "confirmed", digest));
-    else showFailedTrade(`sell:${job.key}`, digest, diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }));
+    else showFailedTrade(`sell:${job.key}`, digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }));
   }, [refresh]);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
     const key = saleKey(job.owner, job.key);
     const currentViewer = job.isCurrentViewer();
     clearBusy(key);
+    showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
     if (outcome.kind !== "ok") {
       if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin));
       return;
@@ -122,7 +130,10 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       pendingSales.current.set(key, pending);
       const waiting = () => job.isCurrentViewer() && pendingSales.current.get(key) === pending;
       if (outcome.recheck) void followTrade(outcome.recheck, waiting).then((status) => {
-        if (status !== "pending" && waiting()) settlePending(key, pending, status);
+        // Settled from the drawer meanwhile: its words have ended.
+        if (pendingSales.current.get(key) !== pending) return;
+        if (status !== "pending" && job.isCurrentViewer()) settlePending(key, pending, status);
+        else job.show("unknown");
       });
     }
     setSpent((current) => new Map(current).set(key, {

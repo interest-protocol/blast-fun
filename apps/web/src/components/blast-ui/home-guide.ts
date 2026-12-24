@@ -29,26 +29,33 @@ export const steps = [
     text: "Once signed in, select your balance to see your holdings and how they’ve changed.",
     targets: ['[data-header-account] button[aria-label^="Portfolio"]', signIn, profile],
   },
+  {
+    title: "Boosted coins",
+    text: "A gold megaphone on a coin’s picture means someone paid for its place. First place is always earned.",
+    targets: ['button[aria-label^="Boosted"]'],
+  },
 ];
 
-// Only point to a Buy that is clear of the sticky toolbar and lane switcher.
-function buyBounds(root: Element) {
-  const toolbar = root.querySelector("[data-phone-home] [data-has-view]");
-  const lanes = root.querySelector('[aria-label="Launch stage"]') ?? root.querySelector("[data-shell-tabbar]");
-  return { top: toolbar?.getBoundingClientRect().bottom ?? 0, bottom: lanes?.getBoundingClientRect().top ?? innerHeight };
+// The bars that stay while the page scrolls under them.
+const bars = '[data-shell-desk-header] header, .hm-lhd, .tr-hd, [data-shell-dock], [data-shell-topbar], [data-phone-home] [data-has-view], [aria-label="Launch stage"], [data-shell-tabbar]';
+
+function underBar(root: Element, node: Element, { left, right, top, bottom }: Pick<DOMRect, "left" | "right" | "top" | "bottom">) {
+  return Array.from(root.querySelectorAll(bars)).some((bar) => {
+    const box = bar.getBoundingClientRect();
+    return !bar.contains(node) && left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+  });
 }
 
 function findTarget(root: Element, selectors: string[]) {
   for (const selector of selectors) {
-    const bounds = selector === buy ? buyBounds(root) : { top: 0, bottom: innerHeight };
     for (const element of root.querySelectorAll<HTMLElement>(selector)) {
       // The phone's filter group uses display: contents. Enclose both buttons.
       const nodes = element.matches('[aria-label="Filter launches"]') ? Array.from(element.children) : [element];
       const first = nodes[0]?.getBoundingClientRect();
       const last = nodes.at(-1)?.getBoundingClientRect();
-      if (!first?.width || !last?.width || first.left < 0 || last.right > innerWidth ||
-        first.top < bounds.top || first.bottom > bounds.bottom) continue;
-      return { nodes, left: first.left, right: last.right, top: first.top, bottom: first.bottom };
+      if (!first?.width || !last?.width || first.left < 0 || last.right > innerWidth || first.top < 0 || first.bottom > innerHeight) continue;
+      const place = { left: first.left, right: last.right, top: first.top, bottom: first.bottom };
+      if (!underBar(root, nodes[0]!, place)) return { nodes, ...place };
     }
   }
 }
@@ -83,6 +90,7 @@ export function bindSpotlight(popup: HTMLElement, spot: HTMLElement, selectors: 
   function position() {
     const target = findTarget(root, selectors);
     spot.hidden = !target;
+    spot.parentElement!.toggleAttribute("data-empty", !target);
     if (!target) {
       popup.style.left = popup.style.top = popup.style.maxHeight = "";
       return;

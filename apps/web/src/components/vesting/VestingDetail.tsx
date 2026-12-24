@@ -130,7 +130,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         vestingEligibilitySchema,
       );
       if (response.status === "refused" && response.reasons?.includes("vesting_authority_unavailable"))
-        throw new VestingCapabilityUnavailable("Cancellation-key indexing is unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
+        throw new VestingCapabilityUnavailable("We can’t check who can cancel this schedule yet. Try again later.");
       if (response.status !== "ok")
         throw new Error("Unable to check cancellation capability");
       return response.body.can_cancel;
@@ -732,13 +732,12 @@ function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; ca
 function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
   const { wallet, submitted, checking, attempt, confirm } = view;
   const { viewer } = wallet;
-  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
-  const step = wallet.busy ? wallet.phase : "Checking transaction status…";
+  const step = wallet.busy ? wallet.phase : null;
   return (
     <SheetCta>
       <MainAction
         verb={submitted ? "Check transaction status" : "Confirm in wallet"}
-        working={wallet.busy || checking ? step : null}
+        working={checking && !wallet.busy ? "Checking transaction status…" : step}
         block={submitted || viewer.sessionPending ? null : walletBlock(wallet)}
         waiting={viewer.sessionPending || !viewer.signedIn || (!submitted && wallet.walletLoading)}
         terms={attempt?.digest}

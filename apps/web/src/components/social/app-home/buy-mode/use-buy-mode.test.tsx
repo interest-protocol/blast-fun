@@ -22,7 +22,7 @@ function List({ coins, side }: Readonly<{ coins: readonly string[]; side: { step
   const { rows, inactive, controls } = useRankHold(coins, (key) => key, "list");
   return <ol {...controls}>{rows.map((key) => <li data-list-row={key} inert={inactive.has(key)} key={key}>
     <button data-copy={key} type="button">Copy</button>
-    <BuyModeFace coin={{ key, symbol: key.toUpperCase(), href: `/coin/${key}`, terms: "", buy: side, sell: { ...side, blocked: "You don’t hold this coin" } }} />
+    <BuyModeFace coin={{ key, symbol: key.toUpperCase(), href: `/coin/${key}`, terms: "", buy: side, sell: { ...side, blocked: "You hold no CAT" } }} />
   </li>)}</ol>;
 }
 
@@ -98,7 +98,8 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   await quiet();
   assert.equal(copy.hasAttribute("inert"), false);
   await act(async () => mouse(row("cat"), "pointerdown", 2, 2));
-  assert.equal(notes.at(-1), "You don’t hold this coin · CAT");
+  assert.equal(notes.at(-1), "You hold no CAT · CAT");
+  assert.equal(status(), "You hold no CAT", "the bar names the coin once");
   assert.equal(await toggle(), "Blast mode off");
   assert.equal(on(), false);
   assert.equal(face(), null);
@@ -108,7 +109,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
 
 test("the frame and the bar hold to the window, so the mode shows at every scroll position", () => {
   const css = readFileSync(new URL("../../../blast-ui/blocks/home/desktop/BuyMode.module.css", import.meta.url), "utf8");
-  for (const part of ["frame", "bar"]) assert.match(css, new RegExp(`^\\.${part} \\{\\s+position: fixed;`, "m"), part);
+  for (const part of ["frame", "place"]) assert.match(css, new RegExp(`^\\.${part} \\{\\s+position: fixed;`, "m"), part);
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {

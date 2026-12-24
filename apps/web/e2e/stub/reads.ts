@@ -27,7 +27,7 @@ import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from 
 
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
-import { COINS, LANES, launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
+import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -259,7 +259,7 @@ export function readRoutes(): Route[] {
         const { board } = r.live;
         const data = request.data;
         const base = { mode: data.mode, window: data.window, clock_ms: Date.now(), as_of: asOf() };
-        const coins = ["MOON", "SNOW", "AUG"].map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
+        const coins = Object.values(ONE_OF_EACH_KIND).map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
         const totals = Object.fromEntries(Object.entries(coins[0]!.activity as object).filter(([key]) => key !== "preview"));
         const body = data.mode === "coins" ? { ...base, following: PEOPLE.length, coins, next_cursor: null, page: 1, pages: 1, total: coins.length }
           : data.mode === "preview" ? { ...base, previews: Object.fromEntries(coins.filter((c) => data.presale_ids.includes(String(c.coin_type))).map((c) => [c.coin_type, c.activity])) }

@@ -781,6 +781,30 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
 });
 
+test("phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await row("MOON").first().waitFor();
+  const profile = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Your profile/ });
+  const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
+  await profile.tap();
+  for (const [item, title] of [
+    ["Quick buy settings", "Quick Buy Settings"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
+  ] as const) {
+    const sheet = page.getByRole("dialog", { name: title, exact: true });
+    await menu.getByRole("menuitem", { name: item, exact: true }).tap();
+    await sheet.getByRole("button", { name: "Back", exact: true }).tap();
+    await sheet.waitFor({ state: "detached" });
+    // The leaving sheet hands focus back; the menu it opened keeps it and stays.
+    await menu.and(page.locator(":focus-within")).waitFor();
+    await menu.getByRole("menuitem", { name: item, exact: true }).tap();
+    await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await menu.count(), 0);
+    await profile.tap();
+  }
+});
+
 test("phone: guests can check a price delay in Profile and see it recover in the same sheet", async (t) => {
   const { page } = await openHome(t, { frame: "phone", laneMode: "stale", reducedMotion: true });
   await page.getByRole("button", { name: /Service status: .*Prices may be delayed/ }).waitFor();

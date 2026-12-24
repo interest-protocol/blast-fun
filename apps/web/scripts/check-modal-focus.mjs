@@ -8,15 +8,8 @@ export async function checkModalFocus(page, id) {
     assert.equal(await trigger.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
     assert.equal(await menu.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
     assert.match(await page.locator('.k-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
-    const icons = await menu.locator('.m-pm-i > svg').evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
-    const accent = await menu.evaluate(el => {
-      const probe = el.appendChild(document.createElement('i'));
-      probe.style.color = 'var(--pink-accent)';
-      const { color } = getComputedStyle(probe);
-      probe.remove();
-      return color;
-    });
-    assert.deepEqual([...new Set(icons)], [accent], 'Every menu icon takes the accent');
+    const plain = await menu.locator('.m-pm-i > svg').evaluateAll(nodes => nodes.every(el => getComputedStyle(el).color === getComputedStyle(el.parentElement).color));
+    assert.ok(plain, 'Every menu icon takes the color of its word');
     await atRest(menu);
     const sheet = await menu.evaluate(el => {
       const { left, right, bottom } = el.getBoundingClientRect();
@@ -44,19 +37,30 @@ export async function checkModalFocus(page, id) {
     await atRest(menu);
     assert.ok(await menu.evaluate(el => el.contains(document.activeElement)), 'Reopening on the way out puts focus back in the menu');
   }
+  if (id === 'phone-profile-menu-full' || id === 'phone-profile-menu-guest') {
+    const menu = page.getByRole('menu', { name: 'Profile menu' });
+    const { width, height } = page.viewportSize();
+    for (const size of [320, 390, 430]) {
+      await page.setViewportSize({ width: size, height });
+      await atRest(menu);
+      assert.deepEqual(await menu.evaluate(profileMenuShape), { small: [], faint: [], cut: [], uneven: [], statusGap: 2, columns: 3, hole: false }, `Profile menu at ${size}px`);
+    }
+    await page.setViewportSize({ width, height });
+  }
   if (id === 'phone-profile-menu-full') {
     const menu = page.getByRole('menu', { name: 'Profile menu' });
-    const wallets = menu.getByRole('menuitem', { name: /^Wallets/ });
+    const wallets = menu.getByRole('menuitem', { name: /^Switch wallet/ });
     await wallets.waitFor();
+    assert.match(await wallets.innerText(), /0x7a3f…7a3f/, 'The wallet row names the wallet in use');
     await atRest(menu);
     const fits = await menu.evaluate(el => el.scrollHeight <= el.clientHeight && [...el.querySelectorAll('.t')].every(name => name.scrollWidth <= name.clientWidth));
     assert.ok(fits, 'Every row shows whole without scrolling');
     const before = (await wallets.boundingBox()).y;
     await wallets.click();
     await menu.getByRole('menuitem', { name: /^Copy .+ address$/ }).first().waitFor();
-    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Opening Wallets leaves its row where it was tapped');
+    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Opening the wallets leaves its row where it was tapped');
     await wallets.click();
-    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Folding Wallets leaves its row there too');
+    assert.ok(Math.abs((await wallets.boundingBox()).y - before) < 1, 'Folding the wallets leaves its row there too');
   }
   if (id === 'sheet-stack') {
     await page.getByRole('button', { name: 'Filter activity' }).click();
@@ -106,4 +110,27 @@ export async function checkModalFocus(page, id) {
 /** The sheet slides up from below: measure it once it stands on the bottom edge. */
 async function atRest(sheet) {
   await sheet.page().waitForFunction(el => Math.abs(innerHeight - el.getBoundingClientRect().bottom - 8) < 0.5, await sheet.elementHandle());
+}
+
+/** What a one-second read of the tiles and the strip rests on. Runs in the page. */
+function profileMenuShape(menu) {
+  const box = el => el.getBoundingClientRect();
+  const word = item => item.querySelector('.t');
+  const name = item => item.textContent;
+  const items = [...menu.querySelectorAll('[role="menuitem"]')].filter(item => box(item).height > 0);
+  const status = items.find(item => item.getAttribute('aria-label')?.startsWith('Service status'));
+  const strip = [...status.parentElement.children];
+  const tiles = [...strip[0].parentElement.previousElementSibling.children];
+  const middle = el => (box(el).left + box(el).right) / 2;
+  return {
+    small: items.filter(item => box(item).width < 44 || box(item).height < 44).map(name),
+    faint: [...tiles, ...strip].filter(item => parseFloat(getComputedStyle(word(item)).fontSize) < 13).map(name),
+    cut: [...tiles, ...strip].filter(item => box(word(item)).width > box(item).width).map(name),
+    // A mark beside a word must not move the word out of line with its neighbours.
+    uneven: [...tiles, ...strip].filter(item => Math.abs(middle(word(item)) - middle(item)) > 0.5).map(name)
+      .concat(strip.filter(item => Math.abs(box(word(item)).top - box(word(strip[0])).top) > 0.5).map(name)),
+    statusGap: Math.round(box(word(status).nextElementSibling).left - box(word(status)).right),
+    columns: new Set(tiles.map(item => Math.round(box(item).left))).size,
+    hole: Math.abs(box(menu).right - box(tiles.at(-1)).right - (box(tiles[0]).left - box(menu).left)) > 1,
+  };
 }

@@ -39,11 +39,11 @@ export function PaidDesktopRows() {
 
 export function PaidPhoneRows() {
   return <PaidTrending {...placements(phone.map((coin) => coin.key))}>
-    <PhoneListCard heading="Trending" view="list" pages={[{
+    <div data-phone-home=""><PhoneListCard heading="Trending" view="list" pages={[{
       key: "trending",
       label: "Trending",
       rows: phone.map((coin, index) => <PhoneCoinRow key={coin.key} coin={coin} lane="graduating"
         trending={{ rank: index + 1, blast: true }} quickBuy={null} onQuickBuy={noop} />),
-    }]} />
+    }]} /></div>
   </PaidTrending>;
 }

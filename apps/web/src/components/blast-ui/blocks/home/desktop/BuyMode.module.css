@@ -49,25 +49,29 @@
 .steps i { flex: none; inline-size: 1.25rem; block-size: .25rem; border-radius: var(--rd-xs); background: var(--ink-tint-16); }
 .steps i[data-on] { background: currentcolor; }
 
-.frame {
-  position: fixed;
-  z-index: 26;
-  inset: 0;
-  box-shadow: inset 0 0 0 .1875rem var(--pink-accent), inset 0 0 2.5rem var(--pink-soft-2);
-  pointer-events: none;
-}
-/* The dock is 3.25rem tall, .75rem off the bottom edge. */
-.bar {
+.glow,
+.frame { position: fixed; inset: 0; pointer-events: none; }
+.glow { z-index: 26; box-shadow: inset 0 0 2.5rem var(--pink-soft-2); }
+/* Over the header and the menu, so the line runs all the way round; under everything that opens (48 and up). */
+.frame { z-index: 46; box-shadow: inset 0 0 0 .1875rem var(--pink-accent); }
+/* The dock is 3.25rem tall, .75rem off the bottom edge. The bar stands in the middle; from 90rem it gives way to the
+   message about the trader's own trade in the right corner (`Toasts.module.css`), below that the message stands higher. */
+.place {
   position: fixed;
   z-index: 27;
   inset-block-end: 4.75rem;
   inset-inline: var(--rail-track, 0px) 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  padding-inline: .75rem;
+  pointer-events: none;
+}
+@media (width >= 90rem) { .place { grid-template-columns: 1fr auto minmax(22.75rem, 1fr); } }
+.bar {
+  grid-column: 2;
   display: flex;
   align-items: center;
   gap: 1rem;
-  inline-size: fit-content;
-  max-inline-size: calc(100% - var(--rail-track, 0px) - 1.5rem);
-  margin-inline: auto;
   padding: .5rem .5rem .5rem 1rem;
   border-radius: var(--rd-toolbar);
   background: var(--glass-solid);
@@ -75,6 +79,7 @@
   color: var(--ink-2);
   font-size: .875rem;
   white-space: nowrap;
+  pointer-events: auto;
 }
 .bar b { color: var(--ink); font-weight: 650; }
 .name { display: inline-flex; align-items: center; gap: .5rem; color: var(--pink-text); font-size: 1rem; font-weight: 700; }
@@ -84,4 +89,4 @@
 .hints[data-covered] { visibility: hidden; }
 .news { overflow: hidden; color: var(--ink); font-weight: 650; text-overflow: ellipsis; }
 @media (width < 970px) { .more { display: none; } }
-@media (width <= 760px) { .frame, .bar { display: none; } }
+@media (width <= 760px) { .glow, .frame, .place { display: none; } }
