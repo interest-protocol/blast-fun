@@ -178,16 +178,17 @@ test("a press on what is wrong goes to that field, and a ready button sends once
 
 test("a name that did not load is looked up again from the button, and only a press begun after it answers sends", async (t) => {
   const { button, form, press, send } = await ready(t);
+  const asked = lookups.length;
   await act(async () => form().onTo("pal.sui"));
   assert.ok(isOff(button()));
-  await waitFor(() => lookups.length === 1, "the first lookup");
-  await act(async () => lookups[0]!.fail());
+  await waitFor(() => lookups.length === asked + 1, "the first lookup");
+  await act(async () => lookups[asked]!.fail());
   assert.equal(button().textContent, "That name didn’t load. Try again");
   await press();
   assert.equal(button().textContent, "Withdraw 2 SUI");
   assert.ok(isOff(button()));
-  await waitFor(() => lookups.length === 2, "the second lookup");
-  await pressDuring(button(), () => act(async () => lookups[1]!.answer("0x" + "c".repeat(64))));
+  await waitFor(() => lookups.length === asked + 2, "the second lookup");
+  await pressDuring(button(), () => act(async () => lookups[asked + 1]!.answer("0x" + "c".repeat(64))));
   assert.ok(!isOff(button()));
   assert.equal(send.mock.callCount(), 0, "a press that began while the name was looked up");
   await press();
