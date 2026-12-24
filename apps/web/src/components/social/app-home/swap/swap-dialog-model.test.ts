@@ -79,7 +79,7 @@ test("the picker checks the original community coin, not a copy of its ticker", 
   const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
   const label = "BELL, BELL, market cap $40.6K";
   const said = [[true, `${label}, +3% 3h, Verified community`], [false, `${label}, +9%`]];
-  assert.deepEqual(view.groups[0]!.rows.map((row) => [!!row.coin.verifiedCommunity, row.label]), said);
+  assert.deepEqual(view.groups[0]!.rows.map((row) => [row.coin.verifiedCommunity, row.coin.twinOf, row.label]), [[true, undefined, said[0]![1]], [false, "BELL", `${said[1]![1]}, unverified`]]);
   assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), said);
   assert.deepEqual(view.groups[0]!.rows.map((row) => row.sub), ["+3% 3h", "+9%"], "a move that covers less than a day says so");
 });

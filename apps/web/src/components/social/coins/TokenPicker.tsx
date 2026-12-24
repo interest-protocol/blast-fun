@@ -2,12 +2,7 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
-import {
-  coinPriority,
-  coinMarks,
-  listedTwin,
-  preferredCoins,
-} from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -21,10 +16,9 @@ import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
-import { HIDDEN_AMOUNT, shortCoinType } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { CoinLine, useCopiedCoin } from "#web/components/blast-ui/CoinLine.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CopyControl } from "#web/components/blast-ui/kit/CopyControl.tsx";
-import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -32,12 +26,13 @@ import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balan
 import type { CoinSheetTrading } from "./SwapForm";
 import type { HoldingsLoader, HoldingsPage } from "./CoinBrowser";
 import {
+  rowMarks,
   withPreferredCoins,
   type WalletCoinCatalogPage,
   type WalletCoinView,
 } from "./coin-model";
 import styles from "./coins.module.css";
-import { AlertCircleIcon, CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   canTrade,
   fullName,
@@ -582,7 +577,7 @@ function PickerCoin({
       }}
       value={coin}
     >
-      <PickerIdentity coin={coin} note={purpose === "vesting" ? null : pickerNote(coin, allowPresales)} />
+      <CoinLine coin={{ ...coin, name: fullName(coin) }} marks={rowMarks(coin)} note={purpose === "vesting" ? null : pickerNote(coin, allowPresales)} presale={coin.presale?.inPresale} />
       <span className={styles.v}>
         {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
           {figures.value === null ? null : <b className="num">{figures.value}</b>}
@@ -594,40 +589,6 @@ function PickerCoin({
       </span>
     </Combobox.Item>
   );
-}
-
-/**
- * One shape for every coin: its ticker with the check and the copy, and its name under it. An unverified coin that wears
- * a listed coin's ticker says so before its name; its address shows on the copy's hover and once copied.
- */
-function PickerIdentity({ coin, note }: Readonly<{ coin: WalletCoinView; note: string | null }>) {
-  const { coinType, symbol } = coin;
-  const { verified, verifiedCommunity } = coinMarks(coinType, coin.verifiedTeam);
-  const checked = verified || verifiedCommunity === true;
-  const twin = checked ? undefined : listedTwin(coinType, symbol);
-  const copied = useCopiedCoin();
-  const name = fullName(coin);
-  return <span className={clsx(styles.pickerIdentity, styles.identity)}>
-    <CoinMark coin={coin} size={28} />
-    <span className={styles.identityText}>
-      <b>
-        <span className={styles.cut} title={symbol}>{symbol}</span>
-        {checked ? <VerifiedMark community={verifiedCommunity} /> : null}
-        <CopyControl aria-label={`Copy ${symbol} address ${shortCoinType(coinType)}`} className={styles.tpCopy} onCopied={() => copied(coin)} size="row" tabIndex={-1} value={coinType} />
-        {coin.presale?.inPresale ? <em className={styles.presaleBadge}>Presale</em> : null}
-      </b>
-      <span className={styles.cut} title={name}>
-        {twin ? <span className={styles.tpTwin} title={`This is not the ${twin.symbol} listed on Blast`}><AlertCircleIcon strokeWidth={2.2} />Unverified · </span> : null}
-        {note === null ? null : `${note} · `}{name}
-      </span>
-    </span>
-  </span>;
-}
-
-/** Says which coin was copied: two coins can share a ticker, and a phone has no hover to tell them apart. */
-function useCopiedCoin() {
-  const toast = useToast();
-  return ({ symbol, coinType }: WalletCoinView) => toast(`Copied ${symbol} address`, { sub: shortCoinType(coinType) });
 }
 
 /**

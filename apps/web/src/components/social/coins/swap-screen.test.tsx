@@ -284,8 +284,8 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
   // The route's coins arrive after the first render; held coins are listed at once.
   const rows = [...container.querySelectorAll('[role="option"]')];
   assert.deepEqual(rows.map((row) => [
-    row.querySelector(".identityText b")?.textContent,
-    row.querySelector(".identityText > span")?.textContent,
+    row.querySelector(".text > b")?.textContent,
+    row.querySelector(".text > span")?.textContent,
     row.querySelector(".v b")?.textContent,
     row.querySelector(".v > span")?.textContent,
   ]), [
@@ -296,14 +296,14 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
   ]);
   assert.equal(container.querySelector(".srH")?.textContent, "Your coins");
   for (const row of rows) {
-    const symbol = row.querySelector(".identityText b")?.textContent;
+    const symbol = row.querySelector(".text > b")?.textContent;
     const coin = FIXTURE_COINS.find((entry) => entry.symbol === symbol)!;
     // One shape: the core coins carry the same copy as every other coin, and no row has a line of its own under the name.
     const copies = row.querySelectorAll("button");
     assert.equal(copies.length, 1);
     assert.equal(copies[0]!.title, coin.coinType);
     assert.equal(copies[0]!.tabIndex, -1);
-    assert.deepEqual([...row.children].map((part) => part.className), ["pickerIdentity identity", "v", "qtick"]);
+    assert.deepEqual([...row.children].map((part) => part.className), ["line", "v", "qtick"]);
     assert.equal(row.getAttribute("aria-selected"), String(coin.coinType === USDC.coinType));
   }
   assert.equal(container.querySelectorAll(".qtick svg").length, 1);

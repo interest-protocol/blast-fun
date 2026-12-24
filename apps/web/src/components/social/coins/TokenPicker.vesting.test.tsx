@@ -135,9 +135,9 @@ test("a verified coin wears the check, and a coin that only wears its ticker say
   });
   const mine = [...container.querySelectorAll('[role="option"]')].slice(0, 6);
   assert.deepEqual(mine.map((row) => [
-    row.querySelector(".identityText b")!.textContent,
+    row.querySelector(".text > b")!.textContent,
     row.querySelector("svg[role='img']")?.getAttribute("aria-label"),
-    row.querySelector(".identityText > span")!.textContent,
+    row.querySelector(".text > span")!.textContent,
   ]), [
     ["OLDIE", "Verified", "Oldie"],
     ["BELL", "Verified community", "Bell"],
