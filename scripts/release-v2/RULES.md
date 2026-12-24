@@ -40,6 +40,20 @@ Edit a file in `hand/` freely while neither side moved. After a side moved, also
 - Money screens may not pick a signer from the list of linked wallets (#341): `scripts/eslint/non-web.mjs`. Two
   signer adapters and four files that only check or list addresses are named there as exceptions.
 
+- Two sentences that still named our own systems, on the trading box and under the highest market cap:
+  `CoinExecution.tsx`, `coin-view.ts`, `coin-header-facts.tsx`.
+
+Fixed here so that `main`'s code rules hold without an exception:
+
+- A coin's behaviour comes from its list, not from its name: the native coin's picture on the Bridge
+  (`bridge-model.ts`), and which coins count as one dollar (`quote-price.ts`, now every listed stable).
+- Three of the four comments that switched a design rule off are gone: `CreateVesting.tsx`, `VestingDetail.tsx`,
+  `Tag.example.tsx`. `HoldersTape.tsx` keeps its one: its arrow points right or down by row, and the shared
+  button only points down.
+
+The branch may be built from a commit on top of `dev`: `release.sh claude/pop-off-the-site` leaves POP out,
+`release.sh origin/dev` keeps it. After switching, write the new blob hashes in `rules.json`.
+
 Already right on `dev`, so not carried: #600 (the menu never offers "Add Blast account"), #325 (the launch page was
 rebuilt), #783 (main wallet), #1098 (its search is not used by a trader search), #1534 (the switch is gone),
 #354, #611 and #333 (launch recovery and reset), #498 (unlink), #511 (fee split), #512 (post-quantum), #603 (Cetus

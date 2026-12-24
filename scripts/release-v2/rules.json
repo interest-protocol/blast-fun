@@ -103,13 +103,25 @@
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
       "dev": "500bfb59b1fa3b50caa4082a608ef357590de2a9"
     },
+    "apps/web/src/app/(app)/vesting/new/CreateVesting.tsx": {
+      "main": null,
+      "dev": "b6a3f2fc14ba071d95f2a9114f1b6244a5f997ef"
+    },
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
       "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
     },
+    "apps/web/src/components/blast-ui/kit/Tag.example.tsx": {
+      "main": null,
+      "dev": "1982ab2283963de99fa89e059cd9895fbb740cc6"
+    },
     "apps/web/src/components/launchpad/chart/chart-live-price.ts": {
       "main": "e6a3d37d9d5d4c5707fdb3e21344a076bcf73628",
       "dev": "affc6f279677c0e5352b0d43496077603bed25c3"
+    },
+    "apps/web/src/components/launchpad/coin/CoinExecution.tsx": {
+      "main": "5081a12d2721c75a234b365e1ed114beb0d9f3e5",
+      "dev": "c02f323c5c0e88d59d7a68d8be96b2a3c32e89e3"
     },
     "apps/web/src/components/launchpad/coin/CoinSlots.tsx": {
       "main": "8df7c35a48582c45490b64c83268fa066279667f",
@@ -210,6 +222,14 @@
     "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
       "main": "051d832f620ac489d194033ab621874478bdc0c8",
       "dev": "f070da1804f0ed5e82126d20a0d1751b02f0b192"
+    },
+    "apps/web/src/components/social/bonding/coin-header-facts.tsx": {
+      "main": null,
+      "dev": "7d89d831af75fea29e432ed700523d1d26cad613"
+    },
+    "apps/web/src/components/social/bridge/bridge-model.ts": {
+      "main": null,
+      "dev": "7db221297d6957c658e003e3572251d8a9c9688e"
     },
     "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx": {
       "main": "60b0264ee75cabf3ae05eda5590397dce5f3b549",
@@ -363,9 +383,13 @@
       "main": "ca940524f2354f69dc509242828097b6704eb53f",
       "dev": "bfa966f1633a5ae540908115c2e840f2cf2b4d73"
     },
+    "packages/core/src/modules/social/launch/quote-price.ts": {
+      "main": null,
+      "dev": "f4dfbcdc32873690c5725f698964b9f1329c1c8e"
+    },
     "packages/core/src/modules/social/portfolio/core-coins.test.ts": {
       "main": "c55b37179e92275f2bb8e073ef7a539af9454ef2",
-      "dev": "36540a3f9b8f529b1cc27fc7c0cfb03f3407cdca"
+      "dev": "7c4241a331c236b4d2527cf0dbda869235425af6"
     },
     "packages/core/src/modules/social/portfolio/core-coins.ts": {
       "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",
