@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
@@ -95,6 +96,15 @@ test("each filter keeps the matching coins of every kind, bounds included, and n
   }
   const verified = appHomeColumns(bases, "24h", { graduated: { verified: 1 } }).graduated.map((candidate) => candidate.coinType);
   assert.ok(verified.includes("grad-on") && !verified.includes("grad-short"));
+});
+
+test("the verified filter keeps a coin our list verified and drops a coin launched with its ticker", (t) => {
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row)));
+  const copy = `0x${"5a".repeat(32)}::leaf::LEAF`;
+  const all = base([graduate(copy, { volume: 90 }), graduate(listedType("LEAF"), { volume: 10 }), graduate("joey", { volume: 5, verified: true })]);
+  const { graduated } = appHomeColumns({ ...bases, all }, "24h", { graduated: { verified: 1 } });
+  assert.deepEqual(graduated.map(({ coinType }) => coinType).toSorted(), [listedType("LEAF"), "joey"].toSorted());
 });
 
 test("a lane is filtered before it is cut to 20, runs fullest first, and a filter on one lane leaves the others whole", () => {
