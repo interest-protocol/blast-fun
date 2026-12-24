@@ -16,7 +16,7 @@ const symbols = (rows: readonly Readonly<{ symbol: string }>[]) => rows.map(({ s
 
 test("a Trending page leaves out slurs and test coins, and Show more still reaches the coins after them", () => {
   const listed = cleanTrending(page(coin("A"), coin("FAGS"), coin("B", { name: "Mysten Fags" }), coin("T", { quote: { type: CREATE_TEST_SUI_QUOTE_TYPE } }), coin("C")));
-  assert.deepEqual([symbols(listed.coins), listed.total], [["A", "C"], 39], "only the test coin is off the count: the server still counts the other two");
+  assert.deepEqual([symbols(listed.coins), listed.total], [["A", "C"], 40], "the server still counts the three it sent");
 });
 
 test("Trending's first place stays earned when its coin drops out, and the paid coins keep the places under it", () => {

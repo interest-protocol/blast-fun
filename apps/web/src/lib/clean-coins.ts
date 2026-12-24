@@ -27,8 +27,7 @@ export function rankedWithoutSlurs<Row extends Named & Readonly<{ promoted_until
 
 /** A Trending page as Home lists it: no test coins, no slurs. `total` still counts what the server can send, so "Show more" reaches the last coin. */
 export function cleanTrending(page: HomeCoinsPage): HomeCoinsPage {
-  const listed = withoutTestCoins(page);
-  return { ...listed, coins: rankedWithoutSlurs(listed.coins) };
+  return { ...page, coins: rankedWithoutSlurs(withoutTestCoins(page).coins) };
 }
 
 /** Launches' columns and paid coins as Home lists them. */
