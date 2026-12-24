@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/presale/contracts/errors/payment_pending.schema.json",
   "title": "payment_pending error",
-  "description": "HTTP 409; route-specific fields sit inside error (CL-10), and the body never carries retryAfterSeconds (CL-23).",
+  "description": "HTTP 409 with a Retry-After header; route-specific fields sit inside error (CL-10), and the body never carries retryAfterSeconds (CL-23).",
   "type": "object",
   "properties": {
     "error": {

@@ -102,7 +102,7 @@ function sponsorRefusal(error: unknown): unknown {
     case "dry_run_failed":
       return unavailable(["swap_unavailable"]);
     case "payment_pending":
-      return new SocialRouteError("payment_pending");
+      return new SocialRouteError("payment_pending", { retryAfterSeconds: error.retryAfterSeconds ?? undefined });
     case "not_embedded_wallet":
       return new SocialRouteError("blast_wallet_missing");
     default:

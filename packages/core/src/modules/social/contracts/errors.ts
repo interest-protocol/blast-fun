@@ -2,8 +2,8 @@ import { z } from "zod";
 
 /**
  * Every error code a social route can answer, with its fixed HTTP status.
- * `retryAfter` marks the codes sent with a `Retry-After` header: `rate_limited`
- * and every 503. Bodies are `{ error: { code, message, ...extra } }`; the
+ * `retryAfter` marks the codes sent with a `Retry-After` header: `rate_limited`,
+ * `payment_pending` and every 503. Bodies are `{ error: { code, message, ...extra } }`; the
  * header is the only carrier of the retry time. A client treats an unknown
  * code with its generic failure copy. Later social routes add their own codes
  * here.
@@ -85,7 +85,7 @@ export const SOCIAL_ERRORS = {
   // The commit transaction, built on the server: the Blast wallet holds less than the commitment.
   insufficient_balance: { status: 409, retryAfter: false },
   // This wallet's last buy of the same sale was sent and may still land.
-  payment_pending: { status: 409, retryAfter: false },
+  payment_pending: { status: 409, retryAfter: true },
   // Trades (R3-31): a key reused for another quote; Blast will not pay this trade's fee.
   trade_conflict: { status: 409, retryAfter: false },
   sponsorship_unavailable: { status: 409, retryAfter: false },
@@ -210,7 +210,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   digest_taken: "That transaction is already registered to another account.",
   commit_unavailable: "Blasting is not available yet.",
   insufficient_balance: "Your Blast wallet holds less than this commitment.",
-  payment_pending: "Your last buy of this sale is still confirming.",
+  payment_pending: "Your last buy is not confirmed yet.",
   trade_conflict: "This trade was already sent with another quote. The recorded one stands.",
   sponsorship_unavailable: "Blast can’t pay this trade’s network fee right now. You can pay it from your SUI.",
   nothing_to_claim: "There is nothing to claim from this sale for your Blast wallet.",

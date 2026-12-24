@@ -1,5 +1,7 @@
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer, type AddressInfo, type Server } from "node:net";
 import test from "node:test";
 
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
@@ -32,6 +34,7 @@ import {
   gasPoolSettings,
   parsePoolEffects,
 } from "./pool-execute.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 
 /**
@@ -46,6 +49,21 @@ const otherKey = Ed25519Keypair.generate();
 
 async function signed(bytes: Uint8Array, key = wallet): Promise<string> {
   return (await key.signTransaction(bytes)).signature;
+}
+
+async function listening(server: Server): Promise<string> {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** An address on this machine where nobody listens. */
+async function closedPort(): Promise<string> {
+  const server = createServer();
+  const url = await listening(server);
+  server.close();
+  await once(server, "close");
+  return url;
 }
 
 /** One reserved commit of the test wallet and its signature, for a harness the test builds itself. */
@@ -551,14 +569,59 @@ test("T-018-AC-5: a pool timeout with no digest on chain is execution_unconfirme
 
 test("row 249: a buy prepared in a second tab is not sent while the first may still land", async () => {
   const { h, reservation, signature } = await reserved();
-  const first = reservedRow({ privyDid: DID, sender: WALLET, txBytes: await sponsoredBytes(WALLET), digest: "9".repeat(44), state: "unconfirmed" });
+  // Sent by the wallet's own session, held back for the account that owns the wallet.
+  const first = reservedRow({ privyDid: `sui:${WALLET}`, sender: WALLET, txBytes: await sponsoredBytes(WALLET), digest: "9".repeat(44), state: "unconfirmed" });
   h.executions.rows.push(first);
   const send = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
-  await assertError(await send(), "payment_pending");
+  const held = await send();
+  const until = first.expiresAt.getTime() + PAYMENT_SETTLES_WITHIN_MS;
+  assert.equal(held.headers.get("retry-after"), String(Math.ceil((until - h.time.clock().getTime()) / 1_000)), "it says when");
+  await assertError(held, "payment_pending");
   assert.equal(h.pool.state.submissions.length, 0, "nothing was sent");
   assert.equal(h.executions.rows[0]?.state, "reserved");
   h.pool.state.chain.set(first.digest, { digest: first.digest, status: "failure", gasUsed: 1n });
   assert.equal((await successBody(await send())).digest, reservation.digest, "the first one failed on Sui, so this one may go");
+  assert.equal(h.pool.state.submissions.length, 1);
+});
+
+test("row 249: a node that cannot answer about the first buy holds the second one back", async () => {
+  const { reservation, signature } = await signedReservation();
+  const h = executeHarness({
+    transactions: { effects: async () => { throw new DOMException("The operation timed out.", "TimeoutError"); } },
+  });
+  const first = reservedRow({ privyDid: DID, sender: WALLET, txBytes: await sponsoredBytes(WALLET), digest: "9".repeat(44), state: "submitted" });
+  h.executions.rows.push(reservation, first);
+  await assertError(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()), "payment_pending");
+  assert.equal(h.pool.state.submissions.length, 0);
+  assert.equal(h.executions.rows[0]?.state, "reserved");
+});
+
+test("row 249: of two buys of one sale sent in the same moment, one goes", async () => {
+  const { h, reservation, signature } = await reserved({ delayMs: 30, time: scaledClock(100) });
+  // Another sale's bytes in a row of this one: only the two digests have to differ.
+  const txBytes = await sponsoredBytes(WALLET, `0x${"d5".repeat(32)}`);
+  const second = reservedRow({ privyDid: DID, sender: WALLET, txBytes });
+  h.executions.rows.push(second);
+  const answers = await Promise.all([[reservation.id, signature], [second.id, await signed(txBytes)]].map(([id, own]) =>
+    h.route(executeRequest(id!, { user_signature: own }), testClient())));
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
+  await assertError(answers.find(({ status }) => status === 409)!, "payment_pending");
+  assert.equal(h.pool.state.submissions.length, 1);
+  assert.deepEqual(h.executions.rows.map(({ state }) => state).sort(), ["executed", "reserved"]);
+});
+
+test("a pool that was never reached sent nothing: the reservation goes back and the same signature may go again", async () => {
+  const { reservation, signature } = await signedReservation();
+  let up = false;
+  const down = createSuiGasPoolExecutor({ url: await closedPort(), token: "pool-fixture-token" });
+  const h = executeHarness({ pool: () => (up ? h.pool.executor : down) });
+  h.executions.rows.push(reservation);
+  const send = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+  await assertError(await send(), "service_unavailable");
+  assert.deepEqual([h.executions.rows[0]?.state, h.executions.rows[0]?.submittedAt], ["reserved", null]);
+  assert.equal(h.pool.state.lookups, 0, "there is nothing to look for on Sui");
+  up = true;
+  assert.equal((await successBody(await send())).digest, reservation.digest);
   assert.equal(h.pool.state.submissions.length, 1);
 });
 
@@ -947,6 +1010,21 @@ test("a pool without settings is service_unavailable before anything is submitte
       PRESALE_GAS_POOL_TOKEN: "t",
     })),
   );
+});
+
+test("the pool execute client calls only a call that never connected unsent", async () => {
+  const input = { txBytes: Uint8Array.from([1, 2, 3]), userSignature: "AAEC" };
+  const execute = (url: string) => createSuiGasPoolExecutor({ url, token: "t", timeoutMs: 2_000 }).execute(input);
+  assert.deepEqual(await execute(await closedPort()), { status: "unsent" });
+  assert.deepEqual(await execute((await closedPort()).replace("127.0.0.1", "localhost")), { status: "unsent" });
+  const noSuchName = new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND", syscall: "getaddrinfo" }) });
+  assert.deepEqual(await createSuiGasPoolExecutor({ url: "http://gas-pool.test", token: "t", fetch: async () => { throw noSuchName; } }).execute(input), { status: "unsent" });
+  const cut = createServer((socket) => socket.once("data", () => socket.resetAndDestroy()));
+  try {
+    assert.deepEqual(await execute(await listening(cut)), { status: "unknown", reason: "transport", httpStatus: null });
+  } finally {
+    cut.close();
+  }
 });
 
 test("the pool execute client trusts only a 2xx carrying effects and no error", async () => {

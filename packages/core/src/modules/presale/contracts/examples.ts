@@ -163,7 +163,7 @@ const errors: PresaleErrorBodies = {
   deployment_mismatch: { error: { code: "deployment_mismatch", message: "The configured deployment is on another chain." } },
   invalid_signature: { error: { code: "invalid_signature", message: "The signature does not match the transaction." } },
   reservation_expired: { error: { code: "reservation_expired", message: "The sponsorship expired; try again." } },
-  payment_pending: { error: { code: "payment_pending", message: "Your last buy of this sale is still confirming." } },
+  payment_pending: { error: { code: "payment_pending", message: "Your last buy is not confirmed yet." } },
   execution_unconfirmed: {
     error: { code: "execution_unconfirmed", message: "The transaction may have executed.", digest: DIGEST },
   },

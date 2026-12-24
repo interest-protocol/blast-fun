@@ -4,10 +4,15 @@
 -- buys (`settle-unanswered-buys.ts`). Without this index both would scan every
 -- sponsored transaction. With it, both read only the buys still open.
 --
--- Lock impact: plain CREATE INDEX, since the runner wraps each migration in a
--- transaction. It holds a SHARE lock on presale_sponsor_reservations while it
--- builds, so sponsored sends wait; the build reads the table once and stores
--- almost none of its rows. Additive: code before and after it runs unchanged.
-CREATE INDEX presale_sponsor_reservations_unanswered_buys
+-- Runs before the API that reads through it. Lock impact: plain CREATE INDEX,
+-- since the runner wraps each migration in a transaction. It holds a SHARE lock
+-- on presale_sponsor_reservations while it builds, so sponsored sends wait: for
+-- at most 5 seconds, then it stops by itself and changes nothing. If it stops,
+-- build the same index by hand with CREATE INDEX CONCURRENTLY and run the
+-- migrations again; drop the index first if that build was cut short, because
+-- IF NOT EXISTS also accepts an unfinished one.
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '5s';
+CREATE INDEX IF NOT EXISTS presale_sponsor_reservations_unanswered_buys
   ON presale_sponsor_reservations (sender, presale_id)
   WHERE intent = 'commit' AND state IN ('submitted', 'unconfirmed');

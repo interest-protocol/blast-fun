@@ -11,7 +11,7 @@ import {
   type ReplaceableSponsorIntent,
   type SponsorIntent,
 } from "@blast/core/modules/sponsor/intents.ts";
-import { readUnansweredBuys, type UnansweredBuysStore } from "./unanswered-buys.ts";
+import { readUnansweredBuys, type UnansweredBuy, type UnansweredBuysStore } from "./unanswered-buys.ts";
 
 /** Unexpired, unexecuted reservations one Privy account may hold at once. */
 export const MAX_OPEN_SPONSOR_RESERVATIONS = 2;
@@ -299,7 +299,7 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
     return { count: row?.count ?? 0, nextExpiry: row?.next_expiry ?? null };
   }
 
-  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly string[]> {
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly UnansweredBuy[]> {
     return readUnansweredBuys(this.#pool, sender, presaleId, now);
   }
 

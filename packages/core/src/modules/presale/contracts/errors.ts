@@ -5,7 +5,8 @@ import type { Count, TransactionDigest } from "./wire.ts";
 /**
  * Every error code a presale route can return, with its fixed HTTP status.
  * `retryAfter` marks the codes sent with a `Retry-After` header (CL-23): every
- * 503, `rate_limited`, and `budget_exceeded` (until its budget frees up, CL-25). The
+ * 503, `rate_limited`, `budget_exceeded` (until its budget frees up, CL-25) and
+ * `payment_pending` (until the earlier buy can no longer land). The
  * header is the only carrier: bodies are `{ error: { code, message } }` with no
  * `retryAfterSeconds`, and route-specific fields sit inside `error` (CL-10). A
  * client treats an unknown code with its generic failure copy.
@@ -27,7 +28,7 @@ export const PRESALE_ERRORS = {
   deployment_mismatch: { status: 503, retryAfter: true },
   invalid_signature: { status: 400, retryAfter: false },
   reservation_expired: { status: 410, retryAfter: false },
-  payment_pending: { status: 409, retryAfter: false },
+  payment_pending: { status: 409, retryAfter: true },
   execution_unconfirmed: { status: 504, retryAfter: false },
   invalid_allowlist: { status: 422, retryAfter: false },
   allowlist_too_large: { status: 413, retryAfter: false },
@@ -158,7 +159,7 @@ export const PRESALE_ERROR_MESSAGES: Readonly<Record<PresaleErrorCode, string>> 
   deployment_mismatch: "The presale deployment does not match the network.",
   invalid_signature: "The signature is invalid.",
   reservation_expired: "The sponsorship reservation expired.",
-  payment_pending: "Your last buy of this sale is still confirming.",
+  payment_pending: "Your last buy is not confirmed yet.",
   execution_unconfirmed: "The transaction outcome could not be confirmed.",
   invalid_allowlist: "The allowlist is invalid.",
   allowlist_too_large: "The allowlist is too large.",

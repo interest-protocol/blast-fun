@@ -154,6 +154,7 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
         find: (...args) => store().find(...args),
         unansweredBuys: (...args) => store().unansweredBuys(...args),
         submit: (...args) => store().submit(...args),
+        putBack: (...args) => store().putBack(...args),
         expire: (...args) => store().expire(...args),
         revoke: (...args) => store().revoke(...args),
         settle: (...args) => store().settle(...args),

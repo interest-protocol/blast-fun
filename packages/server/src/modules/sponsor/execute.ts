@@ -127,10 +127,11 @@ const unconfirmed = (digest: string) =>
  *    calls the pool's `execute_tx` (20 s), and the pool signs as sponsor.
  * 6. Effects for the stored digest settle the row (`executed` or
  *    `failed_execution`), count one `presale_sponsor_exec` unit for capped intents, and link an
- *    executed commit to the account. Any other pool outcome looks the digest
+ *    executed commit to the account. A pool that was never reached puts the row back to
+ *    `reserved`, 503, and the same signature may try again. Any other pool outcome looks the digest
  *    up on chain for 15 s; without it the row is `unconfirmed`, 504 with the digest.
  *
- * After step 5 the route answers only 200 or `execution_unconfirmed`: a
+ * Once the pool was reached the route answers only 200 or `execution_unconfirmed`: a
  * submission's fate is never reported as a refusal.
  */
 export function createPresaleSponsorExecuteRoute(
@@ -344,12 +345,63 @@ export function createPresaleSponsorExecuteRoute(
     }
   }
 
+  /** The pool was never reached. A row that cannot be put back keeps its unknown fate. */
+  async function putBack(
+    context: PresaleRequestContext,
+    work: ExecutionWork,
+    row: SponsorExecutionRow,
+  ): Promise<Response> {
+    recordPresaleMetric(METRIC, {
+      outcome: "pool_not_reached",
+      intent: row.intent,
+    });
+    if (await executions.putBack(row.id).catch(() => false))
+      throw new PresaleRouteError("service_unavailable");
+    return confirm(context, work, row, clock().getTime() + confirmWindowMs);
+  }
+
   function reserve(row: SponsorExecutionRow, work: ExecutionWork) {
     if (!recordsCommit(row.intent) || row.presaleId === null || work.background)
       return;
     const reservation = dependencies.reserveBackground();
     if (!reservation) throw new PresaleRouteError("service_unavailable");
     work.background = reservation;
+  }
+
+  /** The pool call of step 5 for the row this request moved to `submitted`, then step 6. */
+  async function send(
+    context: PresaleRequestContext,
+    work: ExecutionWork,
+    row: SponsorExecutionRow,
+    pool: PresaleGasPoolExecutor,
+    userSignature: string,
+  ): Promise<Response> {
+    // The client never throws; any failure of another executor is an unknown fate all the same.
+    const execution: GasPoolExecution = await pool
+      .execute({ txBytes: row.txBytes, userSignature })
+      .catch(
+        () =>
+          ({
+            status: "unknown",
+            reason: "transport",
+            httpStatus: null,
+          }) as const,
+      );
+    if (
+      execution.status === "executed" &&
+      execution.effects.digest === row.digest
+    )
+      return settle(context, work, row, execution.effects);
+    if (execution.status === "unsent") return putBack(context, work, row);
+    recordPresaleMetric(METRIC, {
+      outcome: "pool_unsettled",
+      reason:
+        execution.status === "executed" ? "digest_mismatch" : execution.reason,
+      ...(execution.status === "unknown" && execution.httpStatus !== null
+        ? { status: execution.httpStatus }
+        : {}),
+    });
+    return confirm(context, work, row, clock().getTime() + confirmWindowMs);
   }
 
   /** Steps 3 to 6 for a `reserved` row. */
@@ -379,7 +431,7 @@ export function createPresaleSponsorExecuteRoute(
       throw new PresaleRouteError("invalid_signature");
     }
     await dependencies.authorizeSubmission?.(row, context.request.signal);
-    await requireAnsweredBuys(executions, dependencies.transactions, row, now);
+    const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
     reserve(row, work);
     // Only capped intents consume the platform daily budget, after signature verification.
     if (hasDailySponsorshipLimit(row.intent)) {
@@ -391,7 +443,7 @@ export function createPresaleSponsorExecuteRoute(
       }
     }
     const pool = dependencies.pool();
-    if (!(await executions.submit(row.id, row.privyDid, clock()))) {
+    if (!(await executions.submit(row.id, row.privyDid, clock(), buy))) {
       // Another request won the row, or it expired in between: answer from its current state.
       const current = await executions.find(row.id, row.privyDid);
       if (!current) throw new PresaleRouteError("not_found");
@@ -399,38 +451,15 @@ export function createPresaleSponsorExecuteRoute(
         return expired(context, work, current, clock());
       return answer(context, work, current);
     }
-    // The client never throws; any failure of another executor is an unknown fate all the same.
-    const execution: GasPoolExecution = await pool
-      .execute({ txBytes: row.txBytes, userSignature })
-      .catch(
-        () =>
-          ({
-            status: "unknown",
-            reason: "transport",
-            httpStatus: null,
-          }) as const,
-      );
-    if (
-      execution.status === "executed" &&
-      execution.effects.digest === row.digest
-    )
-      return settle(context, work, row, execution.effects);
-    recordPresaleMetric(METRIC, {
-      outcome: "pool_unsettled",
-      reason:
-        execution.status === "executed" ? "digest_mismatch" : execution.reason,
-      ...(execution.status === "unknown" && execution.httpStatus !== null
-        ? { status: execution.httpStatus }
-        : {}),
-    });
-    return confirm(context, work, row, clock().getTime() + confirmWindowMs);
+    return send(context, work, row, pool, userSignature);
   }
 
   /**
-   * Step 2 for a row that is not `reserved`:
+   * Step 2 for a row that was not `reserved` when this request came:
    * - `submitted`: settle it without resubmitting (step 6);
    * - `unconfirmed`: not settled. One bounded digest lookup; effects settle it
    *   as step 6 does (count once, link), else the stored 504 (B-001);
+   * - `reserved`: another request sent it and never reached the pool;
    * - `executed`, `failed_execution`, `expired`: the stored outcome.
    */
   async function answer(
@@ -445,6 +474,7 @@ export function createPresaleSponsorExecuteRoute(
       if (effects) return settle(context, work, row, effects);
       throw unconfirmed(row.digest);
     }
+    if (row.state === "reserved") throw new PresaleRouteError("service_unavailable");
     if (row.state !== "submitted") return stored(context, row);
     // Wait at least as long as the submitter itself may (its overhead, its pool call, its window and
     // its last lookup), so a waiter never declares `unconfirmed` while the submitter can still settle.

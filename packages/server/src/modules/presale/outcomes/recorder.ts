@@ -216,7 +216,17 @@ export function createPresaleOutcomeRecorder(
           (outcome.status === "not_found" &&
             (outcome.reason === "unknown-transaction" ||
               outcome.reason === "not-checkpointed"));
-        if (!pending || attempt >= retryDelays.length) return outcome;
+        if (!pending || attempt >= retryDelays.length) {
+          // The buy counts for nobody until it is recorded again (docs/presale/outcomes.md finds it).
+          if (outcome.status === "not_found" || outcome.status === "unavailable") {
+            recordPresaleMetric(METRIC, {
+              event: "sponsored_commit",
+              result: "lost",
+              reason: outcome.reason,
+            });
+          }
+          return outcome;
+        }
         await sleep(retryDelays[attempt]!);
       }
     },
