@@ -21,9 +21,12 @@ const { act, useContext, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const noop = () => {};
 
-/** Every page the phone's Profile menu opens, and two more windows whose parts stand closer or further apart. */
+/**
+ * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
+ * a step that draws its own head, and the coin page's trade sheet, which is the older `Sheet`.
+ */
 async function loadSheets() {
-  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review] = await Promise.all([
+  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet] = await Promise.all([
     import("../src/components/blast-ui/Appearance.tsx"),
     import("../src/components/blast-ui/AudioMenu.tsx"),
     import("../src/components/blast-ui/controls.ts"),
@@ -35,6 +38,10 @@ async function loadSheets() {
     import("../src/components/blast-ui/example-service-health.ts"),
     import("../src/components/blast-ui/blocks/home/swap/SwapDialog.module.css"),
     import("../src/components/blast-ui/blocks/vesting/CreationReview.module.css"),
+    import("../src/components/blast-ui/kit/KitButton.tsx"),
+    import("../src/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx"),
+    import("../src/components/launchpad/trade/TradeSheet.tsx"),
+    import("../src/components/blast-ui/blocks/home/wallet/example-wallet.tsx"),
   ]);
   const { HomeAppearanceMenu } = controls;
   const { KitWindow, KitWindowPopup } = kitWindow;
@@ -51,12 +58,25 @@ async function loadSheets() {
     Status: <sheet.KitSheet open><sheet.KitSheetPopup>
       <sheet.KitSheetHeader icon={<status.StatusIcon pending={health.online.pending} tone={health.online.tone} />} onBack={noop} title="Service status" /><status.StatusDetails status={health.online} />
     </sheet.KitSheetPopup></sheet.KitSheet>,
-    Swap: <KitWindow open><KitWindowPopup className={swap.default.dialog} title="Swap">Pay</KitWindowPopup></KitWindow>,
-    Review: <KitWindow open><KitWindowPopup className={review.default.modal} title="Review">Schedule</KitWindowPopup></KitWindow>,
+    Swap: <KitWindow open><KitWindowPopup className={swap.default.dialog} sub="$0.0042 +2.9%" title="Swap">Pay</KitWindowPopup></KitWindow>,
+    Review: <KitWindow open><KitWindowPopup className={review.default.modal} sub="Nothing leaves yet" title="Review">Schedule</KitWindowPopup></KitWindow>,
+    Overlays: <sheet.KitSheet open><sheet.KitSheetPopup>
+      <sheet.KitSheetHeader end={<button.KitButton size="lg" variant="text">Info</button.KitButton>} title="Overlays" />Rows
+    </sheet.KitSheetPopup></sheet.KitSheet>,
+    "Bridge coins": bridge.default.find(({ id }) => id === "bridge-phone-pick")!.render(),
+    Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
+    Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
 }
 
-test("the handle, the title and its buttons stand in one place in every phone sheet", { timeout: 120_000 }, async (t) => {
+/** What each head offers: Close, one way back, or both on a step inside a window. */
+const BUTTONS: Readonly<Record<string, readonly string[]>> = {
+  "Quick buy": ["Back", "Close"], Theme: ["Back", "Close"], Sound: ["Back", "Close"], Status: ["Back", "Close"],
+  Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"], Trade: ["Close"],
+  "Bridge coins": ["Back"], Withdraw: ["Back"],
+};
+
+test("every phone sheet has its handle, title and buttons in one place, and Withdraw keeps its button above the keyboard", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const { parts: sheets, styles } = await withStyles(loadSheets);
@@ -70,40 +90,50 @@ test("the handle, the title and its buttons stand in one place in every phone sh
     await act(async () => root.unmount());
     mount.remove();
   }
-  const page = await browser.newPage();
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
   for (const css of cssOrders(styles)) for (const [width, height] of [[390, 844], [320, 560]] as const) {
     await page.setViewportSize({ width, height });
-    const heads: Record<string, Awaited<ReturnType<typeof readHead>>> = {};
     for (const [name, html] of drawn) {
       await showMarkup(page, html, css);
-      heads[name] = await readHead(page);
+      const head = await readHead(page);
+      // The middles, from the sheet's top: the handle at 8 px, then 24 px to a 36 px row.
+      assert.deepEqual(head, {
+        handle: 11, title: 42,
+        buttons: BUTTONS[name]!.map(button => ({ button, y: 42, side: button === "Back" ? 12 : 16, answers: true })),
+      }, `${name} at ${width} px`);
     }
-    const { handle, title, Close } = heads.Status!;
-    const Back = { ...heads.Status!.Back!, y: title };
-    assert.equal(Close!.y, title, `the buttons stand on the title's line at ${width} px`);
-    for (const [name, head] of Object.entries(heads)) {
-      assert.deepEqual(head, { handle, title, Close, ...(head.Back && { Back }) }, `${name} at ${width} px`);
-    }
+    // What a keyboard leaves of each phone.
+    await page.setViewportSize({ width, height: width === 390 ? 400 : 270 });
+    await showMarkup(page, drawn.get("Withdraw")!, css);
+    assert.ok(await page.evaluate(() => {
+      const send = document.querySelector(".ws-go button")!;
+      const { left, right, bottom } = send.getBoundingClientRect();
+      return bottom < innerHeight && send.contains(document.elementFromPoint((left + right) / 2, bottom - 2));
+    }), `Withdraw's button stays above the keyboard at ${width} px`);
   }
 });
 
-/** From the sheet's top to the middle of its handle, title and buttons, and from each button to the sheet's nearer side. */
+/** From the sheet's top to the middle of its handle, title and buttons, and whether each button answers over 44 px. */
 function readHead(page: Page) {
   return page.evaluate(() => {
     const sheet = document.querySelector('[role="dialog"]')!;
     const box = sheet.getBoundingClientRect();
+    const middle = ({ top, height }: DOMRect) => Math.round(top + height / 2 - box.top);
+    const grab = sheet.querySelector(".k-grab");
+    const drawnGrab = getComputedStyle(sheet, "::before");
+    const title = [...sheet.querySelectorAll("h2, .ws-pkt")].find(node => node.checkVisibility())!;
     const line = document.createRange();
-    line.selectNodeContents([...sheet.querySelector(".k-head h2")!.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!);
-    const y = ({ top, height }: DOMRect) => Math.round(top + height / 2 - box.top);
-    const x = ({ left, right }: DOMRect) => Math.round(Math.min(left - box.left, box.right - right));
-    const buttons = [...sheet.querySelectorAll(".k-head button")].map((button) => {
-      const at = button.getBoundingClientRect();
-      return [button.getAttribute("aria-label"), { x: x(at), y: y(at) }];
-    });
+    line.selectNodeContents([...title.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!);
+    const buttons = [...sheet.querySelectorAll("button")].filter(button => /^(Back|Close)\b/.test(button.ariaLabel ?? "") && button.checkVisibility());
     return {
-      handle: y(sheet.querySelector(".k-grab")!.getBoundingClientRect()),
-      title: y(line.getClientRects()[0]!),
-      ...Object.fromEntries(buttons) as { Back?: { x: number; y: number }; Close?: { x: number; y: number } },
+      handle: grab ? middle(grab.getBoundingClientRect()) : Math.round(parseFloat(drawnGrab.top) + parseFloat(drawnGrab.height) / 2),
+      title: middle(line.getClientRects()[0]!),
+      buttons: buttons.map((button) => {
+        const { left, right, top, width, height } = button.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + height / 2];
+        const answers = [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest("button") === button);
+        return { button: button.ariaLabel!.split(" ")[0]!, y: middle(button.getBoundingClientRect()), side: Math.round(Math.min(left - box.left, box.right - right)), answers };
+      }),
     };
   });
 }

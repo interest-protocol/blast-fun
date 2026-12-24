@@ -29,20 +29,20 @@
   margin-inline: auto;
 }
 
-/* A phone on its side with the keyboard open: the sheet takes the strip that is left. */
-@container (height < 24rem) {
+/* With the keyboard open the sheet takes the strip that is left, so a form keeps its next field above its button. */
+@container (height < 30rem) {
   .viewport > :global(.k-sheet.k-sheet) { max-height: calc(100% - 1rem); }
 }
 
 /* The head stays as tall as with Close, whose touch area hangs out the same way. */
-.back { margin-block: -.25rem; }
+.back, [data-blast-ui] :global(.k-head.rf-hd > .k-btn) { margin-block: -.25rem; }
 
 /* A step with its own way back keeps Close at the other end. */
 [data-blast-ui] :global(.k-head.rf-hd) > .endClose.endClose { justify-self: end; }
 
-/* With a line under the title, the buttons stay on the title's line. */
+/* With a line under the title, the title takes the buttons' height, so they stay on one line. */
 [data-blast-ui] :global(.k-head.rf-hd).tall { align-items: start; }
-[data-blast-ui] .tall > div { padding-block-start: 0.5rem; }
+[data-blast-ui] .tall :global(.k-title) { display: flex; align-items: center; min-block-size: 2.25rem; margin-block-end: -.25rem; }
 
 /* The narrowest phones: "Quick Buy Settings" keeps its one line. Each button's touch area already holds it off. */
 @media (max-width: 374px) {

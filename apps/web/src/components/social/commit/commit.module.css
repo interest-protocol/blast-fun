@@ -339,10 +339,10 @@
 
 /* The summary and form scroll together under the coin's head; the action and refund terms own their space. With
    no room left for the form between them (a small phone with its keyboard open) the whole sheet scrolls instead. */
-.trade.trade:has(.dialogPanel) { height: min(56.25rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden auto; padding-bottom: 0; }
+.trade.trade:has(.dialogPanel) { height: min(56.25rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden auto; padding-bottom: 0; scroll-padding-block-end: 10rem; }
 .trade.trade.trade > .dialogPanel { flex: 1 0 22rem; min-height: 0; margin-bottom: 0; }
 .dialogPanel .purchaseBody { gap: 1.0625rem; padding-top: 0.25rem; scroll-padding-block: 0.5rem; }
-.dialogPanel > :last-child { position: static; flex-shrink: 0; gap: 0.75rem; margin-top: 0; }
+.dialogPanel > :last-child { flex-shrink: 0; gap: 0.75rem; margin-top: 0; }
 @media (max-width: 760px) {
   .trade.trade:has(.dialogPanel) { height: calc(var(--sheet-viewport-height, 100dvh) * .92); }
 }
