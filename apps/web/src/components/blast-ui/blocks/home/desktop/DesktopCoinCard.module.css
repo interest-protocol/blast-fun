@@ -63,12 +63,13 @@
    pink, which the kit's link hover would turn to ink, and its round ends under keyboard focus. */
 [data-blast-ui] .art.art > :global(.gc-hot) { position: absolute; z-index: 2; inset: .5rem auto auto .5rem; color: var(--art-pink); border-radius: 62.4375rem; }
 
-/* The Boosted tag stands on the picture, one line under HOT and the trade buttons, so no amount on Buy and no Sell can reach it. */
-[data-blast-ui] .art.art > .paid { position: absolute; inset: 2.5rem auto auto .5rem; padding-inline: .5rem; border-radius: 62.4375rem; color: var(--on-art-warn); background: var(--art-85); }
+/* The Boosted mark stands on the picture's edge under HOT, clear of the trade buttons and the price line. */
+[data-blast-ui] .art.art > .paid { inset: 2.5rem auto auto .5rem; }
+[data-blast-ui] .art.art > .paid > svg { inline-size: 1.5rem; block-size: 1.5rem; padding: .25rem; }
 @media (pointer: coarse) {
   /* The trade buttons stand lower here, and a finger reaches 8px past them. */
   [data-blast-ui] .art.art > .paid { inset-block-start: 3.5rem; }
-  [data-blast-ui] .art.art > .paid::after { inset-block-start: -.25rem; }
+  [data-blast-ui] .art.art > .paid::after { content: ""; position: absolute; inset: -.25rem -.5rem -1rem; }
 }
 
 /* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */

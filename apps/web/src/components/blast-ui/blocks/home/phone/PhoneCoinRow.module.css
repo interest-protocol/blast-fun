@@ -259,28 +259,8 @@
   align-items:flex-start; gap:.5rem; border-radius: var(--rd-toolbar);
 }
 [data-phone-home] .wrap .row :global(.k-row-main) {
-  position:relative; align-self:stretch;
   min-width:0; flex:1 1 0; margin-inline-end:7rem; display:block;
 }
-/* The Boosted tag stands at the end of the third line, clear of Sell. Only the small chart shares that line. */
-[data-phone-home] .wrap .row .paid { position:absolute; inset:auto .5rem .0625rem auto; }
-[data-phone-home] .row .paid::after { inset:0 -.25rem -.25rem 0; }
-/* The words of a First buy run on further than on other rows. The tag stays in the column of every other row. */
-[data-phone-home] .wrap .row :global(.k-row-main):not([data-copy]) > .paid { right:calc(var(--trade-width) - 6.5rem); }
-/* A ticker on two lines or the lower Focus row leaves less below the facts. */
-[data-phone-home] .wrap .row [data-long] ~ .paid,
-[data-density="focus"] [data-phone-home] .wrap .row .paid { inset-block-end:-.25rem; block-size:1.25rem; }
-/* The trade count is a little taller than the other facts: they keep their height whether it is there or steps out. */
-[data-phone-home] .row [data-part="turn"] { margin-block:-.0625rem; }
-/* The Focus row has no third line. The links make the room there, and beside a ticker on two lines the facts do. */
-[data-density="focus"] [data-phone-home] .row [data-paid] > [data-one-line] > [data-part="trail"] { display:none; }
-[data-density="focus"] [data-phone-home] .row [data-paid] > [data-long] ~ [data-one-line] { padding-inline-end:4rem; }
-[data-density="focus"] [data-phone-home] .row [data-paid] > [data-long] ~ [data-one-line]:not([data-press]) > [data-part="age"] { display:inline-flex; }
-/* The chart makes the room: it gets shorter, then goes whole. The widest counts go too on the narrowest phone. */
-[data-phone-home] .row [data-paid] > [data-signals] { flex-wrap:wrap; overflow:hidden; padding-inline-end:4.5rem; }
-[data-phone-home] .row [data-paid] > [data-signals]::before { content:""; height:1.125rem; margin-inline-end:-.5rem; }
-[data-phone-home] .row [data-paid] > [data-signals] > span { align-items:center; height:1.125rem; }
-[data-phone-home] .row [data-paid] > [data-signals] > svg { flex:1 1 1.5rem; max-width:3.25rem; }
 [data-phone-home] .wrap .row .figures:global(.lr-end) {
   position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
   align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
@@ -294,6 +274,10 @@
 }
 [data-phone-home] .row .tile :global(.k-tile) { --k-s:2rem; --k-r:20%; width:2rem; height:2rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
+/* The Boosted mark stands on the picture's other lower corner. A finger gets 44px that run down to the row's edge,
+   so the middle of the picture still opens the coin. */
+[data-phone-home] .row .paid { inset:auto auto 0 .5rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.125rem .25rem; }
+[data-density="focus"] [data-phone-home] .row .paid { block-size:2.25rem; }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
@@ -302,7 +286,7 @@
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap .row :global(.k-row-main)[data-copy] { margin-inline-end:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
@@ -335,7 +319,6 @@
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
   [data-phone-home] .wrap .row :global(.k-row-main) { margin-inline-end:6rem; }
-  [data-phone-home] .wrap .row :global(.k-row-main):not([data-copy]) > .paid { right:calc(var(--trade-width) - 5.5rem); }
 }
 [data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
 [data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
@@ -344,11 +327,11 @@
 [data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
 /* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
-[data-phone-home] .wrap .row :global(.lr-l1)[data-long] {
+[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
   height:auto;
   align-items:flex-start;
 }
-[data-phone-home] .wrap .row [data-long] > :global(.lr-tk) :global(.ticker) {
+[data-phone-home] .wrap .row :global(.lr-tk)[data-long] :global(.ticker) {
   display:-webkit-box;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:2;
@@ -357,7 +340,7 @@
   overflow-wrap:anywhere;
   white-space:normal;
 }
-[data-phone-home] .wrap .row [data-long] ~ [data-signals] { display:none; }
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */

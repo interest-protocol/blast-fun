@@ -243,6 +243,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `coin-creator-icons` | Claim | both |
 | `my-coins-icon` | My coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
+| `boosted-icon` | Boosted: someone paid for the place | both |
 | `coin-sell-burn-icon` | Sell burn | both |
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
@@ -2065,11 +2066,11 @@ Independent filters for coins in this wallet and recent buys by followed traders
 
 [blocks/home/PaidMark.tsx](blocks/home/PaidMark.tsx) · examples [blocks/home/PaidMark.example.tsx](blocks/home/PaidMark.example.tsx) · `/dev/ui#blocks/home/PaidMark`
 
-The tag on a boosted coin, a sibling of the stretched link.
+The gold mark on a boosted coin, a sibling of the stretched link: the mouse over it, or a tap, says the place is paid for without opening the coin.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `paid-mark` | Tap Boosted to explain the placement | both |
+| `paid-mark` | Tap the megaphone to explain the placement | both |
 | `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
 | `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
 

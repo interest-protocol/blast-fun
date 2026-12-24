@@ -20,7 +20,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.waitForFunction(() => document.activeElement?.matches("button[data-header-profile]"));
     };
     const check = async (step: number, selector: string) => {
-      await guide.getByText(`${step} / 5`, { exact: true }).waitFor();
+      await guide.getByText(`${step} / 6`, { exact: true }).waitFor();
       const ring = await page.locator("[data-home-spotlight]").boundingBox();
       const card = await guide.boundingBox();
       const action = await guide.getByRole("button", { name: /^(Next|Done)$/ }).boundingBox();
@@ -62,6 +62,8 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     await next.click();
     await check(5, '[data-header-account] button[aria-label^="Portfolio"]');
+    await next.click();
+    await guide.getByText("6 / 6", { exact: true }).waitFor();
     await guide.getByRole("button", { name: "Done" }).click();
     await closed();
     await open();

@@ -44,8 +44,8 @@ function phoneRows(places: Places, on: boolean, focus: boolean) {
   const { BOARD_NEW, BOARD_GRADUATED, BOARD_TRENDING, BUSY_ACTIVITY, HEAVY_ACTIVITY, FIRST_BUY_ACTIVITY, PhoneCoinRow, density } = places;
   const { spark } = BOARD_TRENDING[0]!.coin;
   const coins = [
-    { ...BOARD_NEW[0]!, activity: BUSY_ACTIVITY, holders: 43, spark },
-    { ...BOARD_NEW[4]!, symbol: "ELEVENCHARS", activity: HEAVY_ACTIVITY, spark, hot: true },
+    { ...BOARD_NEW[0]!, activity: BUSY_ACTIVITY, holders: 43, spark, verified: true, progress: 82 },
+    { ...BOARD_NEW[4]!, symbol: "ELEVENCHARS", activity: HEAVY_ACTIVITY, spark, hot: true, verified: true, progress: 64 },
     { ...BOARD_NEW[2]!, activity: FIRST_BUY_ACTIVITY },
     { ...BOARD_GRADUATED[0]!, activity: BUSY_ACTIVITY, holders: 310, spark },
     { ...BOARD_GRADUATED[1]!, symbol: LONG, activity: HEAVY_ACTIVITY, spark },
@@ -100,8 +100,8 @@ function strip(places: Places, on: boolean) {
   return <QueryClientProvider client={client}><HomeStrip live={false} nowMs={NOW} trading={false} /></QueryClientProvider>;
 }
 
-/** What a person sees and presses, the tag apart, in document order: the same list with and without the tag. */
-function readPlaces(tagged: [number, number][] | null) {
+/** What a person sees and presses, the mark apart, in document order: the same list with and without the mark. */
+function readPlaces(marked: [number, number][] | null) {
   // What hides or cuts each element: asked once, as every word on the page needs its whole line of parents.
   const edges = new Map<Element, { hidden: boolean; box: DOMRect | null }>();
   const edge = (at: Element) => {
@@ -123,63 +123,68 @@ function readPlaces(tagged: [number, number][] | null) {
     }
     return right - left > 1 && bottom - top > 3 ? { left, right, top, bottom } : null;
   };
+  const plate = (mark: Element) => mark.querySelector("svg")!.getBoundingClientRect();
   // A name that runs on may break onto a hidden second line: its first line is where it stands.
   const words = (node: Node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects()[0] ?? range.getBoundingClientRect(); };
-  const inTag = (node: Element | null) => node?.closest('[aria-label="Boosted"]') ?? null;
-  const parts: { what: string; seen: ReturnType<typeof clip>; cut: boolean; start: { x: number; y: number } }[] = [];
+  const inMark = (node: Element | null) => node?.closest('[aria-label="Boosted"]') ?? null;
+  const parts: { what: string; art: boolean; seen: ReturnType<typeof clip>; cut: boolean; start: { x: number; y: number } }[] = [];
   const walk = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const element = node instanceof Element ? node : null;
     const holder = element ?? node.parentElement!;
     const text = node.textContent!.trim();
-    if (inTag(holder) || holder.closest(".vh, .k-roll, noscript, style")) continue;
+    if (inMark(holder) || holder.closest(".vh, .k-roll, noscript, style")) continue;
     if (element ? !element.matches("svg, img, button") : !text) continue;
     const box = element?.getBoundingClientRect() ?? words(node);
     const seen = clip(holder, box);
     // A figure is read whole or not at all, so one with a digit out of sight is cut too.
     const figure = element ? null : holder.closest(".num, [data-holder-count]") ?? holder;
     const cut = figure !== null && /^[−+$]?[\d.,]+[KMB%]?$/.test(figure.textContent!.trim()) && (!seen || seen.right - seen.left < box.width - 1) && clip(figure, figure.getBoundingClientRect()) !== null;
-    parts.push({ what: element ? element.getAttribute("aria-label") ?? element.tagName : text, seen, cut, start: { x: box.left, y: box.top + box.height / 2 } });
+    parts.push({ art: element?.matches("svg, img") || holder.closest(".k-tile, .gc-img > span") !== null, what: element ? element.getAttribute("aria-label") ?? element.tagName : text, seen, cut, start: { x: box.left, y: box.top + box.height / 2 } });
   }
-  const tags = [...document.querySelectorAll('[aria-label="Boosted"]')].map((tag) => {
-    const { width } = words(tag);
-    const { left, right, top, bottom } = tag.getBoundingClientRect();
-    // Two pixels in from the top and bottom, clear of the round ends.
-    const corners = [[left + 8, top + 2], [right - 8, top + 2], [left + 8, bottom - 2], [right - 8, bottom - 2]] as const;
+  const marks = [...document.querySelectorAll('[aria-label="Boosted"]')].map((mark) => {
+    const { left, right, top, bottom, width } = plate(mark);
+    // Three pixels in from each corner of its square is still on the round plate.
+    const corners = [[left + 3, top + 3], [right - 3, top + 3], [left + 3, bottom - 3], [right - 3, bottom - 3]] as const;
+    const target = mark.getBoundingClientRect();
     return {
       width,
+      target: { width: target.width, height: target.height },
       right: Math.round(right),
-      seen: clip(tag, words(tag)),
+      seen: clip(mark, plate(mark)),
       offscreen: left >= innerWidth || top >= innerHeight,
-      pressed: corners.every(([x, y]) => inTag(document.elementFromPoint(x, y)) === tag),
+      pressed: corners.every(([x, y]) => inMark(document.elementFromPoint(x, y)) === mark),
     };
   });
-  // Every button and small link beside the coin's own link, and the places where a press now reaches the tag.
-  const controls = [...document.querySelectorAll("main :is(button, a)")].filter((control) => !inTag(control));
+  const pictures = [...document.querySelectorAll("main :is(.k-tile, .gc-img)")].map((picture) => picture.getBoundingClientRect())
+    .filter(({ left, right, top, bottom }) => left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight)
+    .map(({ left, right, top, bottom }) => inMark(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) === null);
+  // Every button and small link beside the coin's own link, and the places where a press now reaches the mark.
+  const controls = [...document.querySelectorAll("main :is(button, a)")].filter((control) => !inMark(control));
   const shown = controls.map((control) => clip(control, control.getBoundingClientRect()) !== null);
-  const pressed = tagged ?? [...document.querySelectorAll('[aria-label="Boosted"]')].flatMap((tag) => {
-    const { left, right, top, bottom } = tag.getBoundingClientRect();
+  const pressed = marked ?? [...document.querySelectorAll('[aria-label="Boosted"]')].flatMap((mark) => {
+    const { left, right, top, bottom } = mark.getBoundingClientRect();
     const spots: [number, number][] = [];
-    for (let y = top - 14; y < bottom + 14; y += 5) for (let x = left - 14; x < right + 14; x += 5) {
-      if (inTag(document.elementFromPoint(x, y))) spots.push([x, y]);
+    for (let y = top - 18; y < bottom + 18; y += 5) for (let x = left - 18; x < right + 18; x += 5) {
+      if (inMark(document.elementFromPoint(x, y))) spots.push([x, y]);
     }
     return spots;
   });
   const answers = pressed.map(([x, y]) => controls.indexOf(document.elementFromPoint(x, y)?.closest("button, a") as Element));
   const names = controls.map((control) => control.getAttribute("aria-label") ?? control.textContent!.trim());
-  // The coin's own link lies under the whole card or row, so the tag stands on it by design.
+  // The coin's own link lies under the whole card or row, so the mark stands on it by design.
   const coinLink = controls.map((control) => control.matches(".gc-a, .tr-a") || control.matches("a") && control.getBoundingClientRect().height > 50);
-  return { tags, parts, pressed, answers, names, shown, coinLink };
+  return { marks, pictures, parts, pressed, answers, names, shown, coinLink };
 }
 
-/** Returns where each tag ends. */
-async function assertTagKeepsItsPlace(page: Page, css: string, plain: string, boosted: string, where: string) {
+/** Returns the marks it saw. */
+async function assertMarkKeepsItsPlace(page: Page, css: string, plain: string, boosted: string, where: string) {
   await showMarkup(page, boosted, css);
   const after = await page.evaluate(readPlaces, null);
   await showMarkup(page, plain, css);
   const before = await page.evaluate(readPlaces, after.pressed);
-  assert.equal(before.tags.length, 0);
-  assert.equal(after.parts.length, before.parts.length, `${where}: a boost adds only its tag`);
+  assert.equal(before.marks.length, 0);
+  assert.equal(after.parts.length, before.parts.length, `${where}: a boost adds only its mark`);
   const pairs = after.parts.map((part, at) => ({ part, was: before.parts[at]! }));
   const moved = pairs.flatMap(({ part, was }) => {
     const by = [part.start.x - was.start.x, part.start.y - was.start.y] as const;
@@ -188,33 +193,41 @@ async function assertTagKeepsItsPlace(page: Page, css: string, plain: string, bo
   assert.deepEqual(moved, [], `${where}: nothing moves when a boost begins or ends`);
   assert.deepEqual(pairs.filter(({ part, was }) => part.cut && !was.cut).map(({ part }) => part.what), [], `${where}: a figure is whole or not there`);
 
-  const words = after.parts.filter(({ what, seen }) => seen && !/^(svg|img)$/i.test(what));
-  const tags = after.tags.filter(({ offscreen }) => !offscreen);
-  assert.ok(tags.length > 0, `${where}: the coins carry the tag`);
-  for (const { seen, width, pressed } of tags) {
-    assert.ok(seen && seen.right - seen.left >= width - 1, `${where}: the tag is never cut`);
-    assert.ok(pressed, `${where}: a press anywhere on the tag reaches the tag`);
+  const words = after.parts.filter(({ seen, art }) => seen && !art);
+  const marks = after.marks.filter(({ offscreen }) => !offscreen);
+  assert.ok(marks.length > 0, `${where}: the coins carry the mark`);
+  for (const { seen, width, pressed } of marks) {
+    assert.ok(seen && seen.right - seen.left >= width - 1, `${where}: the mark is never cut`);
+    assert.ok(pressed, `${where}: a press anywhere on the mark reaches the mark`);
     const under = words.filter(({ seen: box }) => Math.min(box!.right, seen.right) - Math.max(box!.left, seen.left) > 1
       && Math.min(box!.bottom, seen.bottom) - Math.max(box!.top, seen.top) > 5);
-    assert.deepEqual(under.map(({ what }) => what), [], `${where}: the tag covers no words`);
+    assert.deepEqual(under.map(({ what }) => what), [], `${where}: the mark covers no words`);
   }
+  assert.ok(after.pictures.length > 0 && after.pictures.every(Boolean), `${where}: the middle of the picture still opens the coin`);
   const opened = words.filter(({ seen }) => after.pressed.some(([x, y]) => x > seen!.left && x < seen!.right && y > seen!.top + 3 && y < seen!.bottom - 3));
-  assert.deepEqual(opened.map(({ what }) => what), [], `${where}: a press on other words does not open the tag`);
+  assert.deepEqual(opened.map(({ what }) => what), [], `${where}: a press on words does not open the mark's note`);
   const taken = before.answers.filter((control) => control >= 0 && !before.coinLink[control] && after.shown[control]).map((control) => before.names[control]);
-  assert.deepEqual([...new Set(taken)], [], `${where}: the tag takes no press from another control`);
-  return tags.map(({ right }) => right);
+  assert.deepEqual([...new Set(taken)], [], `${where}: the mark takes no press from another control`);
+  return marks;
 }
 
-test("the Boosted tag has its own place: no words under it, and nothing moves when a boost begins or ends", async (t) => {
+/** In a phone list every mark stands in one column, big enough for a finger. */
+function assertFingerFinds(marks: Awaited<ReturnType<typeof assertMarkKeepsItsPlace>>, height: number, where: string) {
+  assert.equal(new Set(marks.map(({ right }) => right)).size, 1, `${where}: the marks of a list share one column`);
+  const { target } = marks[0]!;
+  assert.ok(target.width >= 44 && target.height >= height, `${where}: a finger finds it, not ${target.width} by ${target.height}`);
+}
+
+test("the Boosted mark stands on the picture: no words under it, the picture still opens the coin, and nothing moves when a boost begins or ends", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const phone = await browser.newPage({ isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const desktop = await browser.newPage({ reducedMotion: "reduce" });
   const tablet = await browser.newPage({ hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   for (const page of [phone, desktop, tablet]) await page.route("**/*", route => route.abort());
-  const cases: readonly (readonly [string, Page, readonly number[], (places: Places, on: boolean) => ReactNode])[] = [
-    ["phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, false)],
-    ["Focus phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, true)],
+  const cases: readonly (readonly [string, Page, readonly number[], (places: Places, on: boolean) => ReactNode, finger?: number])[] = [
+    ["phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, false), 44],
+    ["Focus phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, true), 36],
     ["phone strip", phone, [320, 390], strip],
     ["strip", desktop, [768, 1440], strip],
     ["cards", desktop, [768, 1440], cards],
@@ -223,19 +236,20 @@ test("the Boosted tag has its own place: no words under it, and nothing moves wh
     ["touch table", tablet, [924], table],
   ];
   const { parts, styles } = await withStyles(loadPlaces);
-  const failures: string[] = [];
-  // The other order can only change which of two equal rules wins, so its narrowest width is enough.
-  for (const [name, page, widths, draw] of cases) {
+  const runs = cases.flatMap(([name, page, widths, draw, finger]) => {
     const [plain, boosted] = [false, true].map((on) => renderToStaticMarkup(draw(parts, on)));
-    for (const [order, css] of cssOrders(styles + POINTED).entries()) for (const width of order ? widths.slice(0, 1) : widths) {
-      await page.setViewportSize({ width, height: 1200 });
-      const where = `${name} at ${width}px, order ${order + 1}`;
-      try {
-        const ends = await assertTagKeepsItsPlace(page, css, plain!, boosted!, where);
-        if (page === phone && draw !== strip) assert.equal(new Set(ends).size, 1, `${where}: the tags of a list share one column, not ${ends.join(", ")}`);
-      } catch (error) {
-        failures.push(String((error as Error).message).slice(0, 420));
-      }
+    // The other order can only change which of two equal rules wins, so its narrowest width is enough.
+    return cssOrders(styles + POINTED).flatMap((css, order) => (order ? widths.slice(0, 1) : widths).map((width) =>
+      ({ page, css, width, plain: plain!, boosted: boosted!, finger, where: `${name} at ${width}px, order ${order + 1}` })));
+  });
+  const failures: string[] = [];
+  for (const { page, css, width, plain, boosted, finger, where } of runs) {
+    await page.setViewportSize({ width, height: 1200 });
+    try {
+      const marks = await assertMarkKeepsItsPlace(page, css, plain, boosted, where);
+      if (finger) assertFingerFinds(marks, finger, where);
+    } catch (error) {
+      failures.push(String((error as Error).message).slice(0, 420));
     }
   }
   assert.deepEqual(failures, []);

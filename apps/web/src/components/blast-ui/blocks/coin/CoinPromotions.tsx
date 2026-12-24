@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { ChartLineIcon, LinkIcon } from "../../Icons.tsx";
+import { BoostedIcon, LinkIcon } from "../../Icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
@@ -62,7 +62,7 @@ function BoostRow({ symbol, boost: { until, terms, more, opens, check, sale } }:
   const action = check && !sale?.open
     ? <KitButton size="md" className={styles.buy} disabled={check.busy} onClick={check.onCheck}>Check payment</KitButton>
     : sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} title={`Boost $${symbol}`} />;
-  return <Row icon={<ChartLineIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
+  return <Row icon={<BoostedIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
     detail={check ? checkDetail(check.busy) : boostDetail({ until, terms, opens })} action={action} />;
 }
 

@@ -121,11 +121,6 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trend
   return [price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
-/** What stands beside or below the words: the stylesheet makes room for it. Attributes, as Firefox 111 to 120 has no `:has()`. */
-function roomFor({ address }: PhoneCoin, paid: boolean, firstBuy?: FirstBuyPress) {
-  return { "data-copy": address && !firstBuy ? "" : undefined, "data-paid": paid || undefined };
-}
-
 type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
 
 /**
@@ -150,9 +145,10 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
-      <span className="k-row-main" {...roomFor(coin, paid, firstBuy)} id={id + "-main"}>
-        <span className="lr-l1" data-long={coin.symbol.length > 14 || undefined}>
-          <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
+      {paid && <PaidMark className={styles.paid} />}
+      <span className="k-row-main" id={id + "-main"}>
+        <span className="lr-l1">
+          <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
@@ -160,7 +156,6 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         </span>
         <RichByline coin={coin} firstBuy={firstBuy} held={held} pop={pop} showAge={showAge} />
         {!coin.presale && <RowSignals coin={coin} phone />}
-        {paid && <PaidMark className={styles.paid} />}
       </span>
       {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
@@ -190,7 +185,8 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
-      <span className="k-row-main" {...roomFor(coin, paid)} id={id + "-main"}>
+      {paid && <PaidMark className={styles.paid} />}
+      <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
@@ -201,7 +197,6 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta board pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
         <RowSignals coin={coin} phone />
-        {paid && <PaidMark className={styles.paid} />}
       </span>
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (

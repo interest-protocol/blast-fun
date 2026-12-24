@@ -18,7 +18,7 @@ import styles from "./BuyMode.module.css";
 export function BuyModeFace({ coin }: Readonly<{ coin: BuyModeCoin | undefined }>) {
   const register = use(BuyModeFaces);
   const paid = usePaidCoin(coin?.key ?? "");
-  // Another coin starts clean. So does this one the moment its Boosted tag comes or goes: a press meant for the tag must not land on the coin.
+  // Another coin starts clean. So does this one the moment its Boosted mark comes or goes: a press meant for the mark must not land on the coin.
   return coin && register ? <Face coin={coin} key={`${coin.key},${paid}`} register={register} /> : null;
 }
 
