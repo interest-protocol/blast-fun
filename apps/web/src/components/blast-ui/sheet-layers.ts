@@ -1,9 +1,9 @@
 /**
  * The page's modal sheets as one stack, in the order they opened (OA-31).
- * Every sheet — the shared `Sheet` and the settings page's link-a-wallet
- * sheet — opens, closes and leaves through here, so that with two on the
- * page at once (one still closing as the next opens, or sign-in over a
- * sale):
+ * Every sheet — the shared `Sheet`, the settings page's link-a-wallet
+ * sheet and a kit window that stands over others (`onTop`) — opens, closes
+ * and leaves through here, so that with two on the page at once (one still
+ * closing as the next opens, or sign-in over a sale):
  *
  * - the newest is drawn on top and is the one Escape and Tab belong to; a
  *   closing sheet keeps its place in the stack but is no longer a layer;
@@ -21,6 +21,8 @@ const TOP_Z = 89;
 
 export type SheetLayer = Readonly<{
   scrim: HTMLElement;
+  /** A kit window's own dimming, which is no parent of its sheet: drawn right under it. */
+  backdrop?: HTMLElement;
   sheet: HTMLElement;
   /** Where focus goes back, first choice first. */
   returns: readonly HTMLElement[];
@@ -34,12 +36,19 @@ function restack(): void {
   const top = stack.findLastIndex((entry) => entry.open);
   stack.forEach((entry, index) => {
     entry.scrim.style.zIndex = String(Math.min(BASE_Z + index, TOP_Z));
+    if (entry.backdrop) entry.backdrop.style.zIndex = entry.scrim.style.zIndex;
     entry.sheet.toggleAttribute("inert", entry.open && index < top);
   });
 }
 
+let locked = false;
+
+/** A kit window locks the page by itself: here it only keeps the lock of a sheet that was open before it. */
 function lockScroll(): void {
-  document.body.style.overflow = stack.some((entry) => entry.open) ? "hidden" : "";
+  const lock = stack.some((entry) => entry.open && (locked || !entry.backdrop));
+  if (!lock && !locked) return;
+  locked = lock;
+  document.body.style.overflow = lock ? "hidden" : "";
 }
 
 /** Where focus goes back when a sheet opening now closes: the focused control, then its own sheet's targets. */

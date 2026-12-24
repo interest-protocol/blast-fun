@@ -48,6 +48,19 @@ export function postThesis(options: SocialApiOptions, coinType: string, text: st
   return callSocialApi(options, SOCIAL_COIN_THESIS_CREATE_PATH, { method: "POST", body: { coin_type: coinType, text, card: true } }, thesisPostedSchema);
 }
 
+/** The server may not have seen the buy yet: it is asked again a few times before that is the answer. */
+const ASK_AGAIN_MS = [1_500, 3_000, 6_000] as const;
+
+/** Posts a thesis on a coin bought a moment ago. */
+export async function postBoughtThesis(options: SocialApiOptions, coinType: string, text: string): Promise<ApiResult<ThesisPosted>> {
+  for (const wait of ASK_AGAIN_MS) {
+    const result = await postThesis(options, coinType, text);
+    if (result.status !== "refused" || (result.code !== "not_eligible" && result.code !== "position_syncing")) return result;
+    await new Promise((resolve) => { setTimeout(resolve, wait); });
+  }
+  return postThesis(options, coinType, text);
+}
+
 /** Takes the viewer's own words down (204); the result stays on their record. */
 export function deleteThesis(options: SocialApiOptions, thesisId: string): Promise<ApiResult<null>> {
   return callSocialApi(options, socialThesisPath(thesisId), { method: "DELETE" }, z.null());

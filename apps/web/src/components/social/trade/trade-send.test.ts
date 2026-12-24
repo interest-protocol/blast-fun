@@ -145,7 +145,7 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell" },
+    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell", coin: { coinType: quote.in_coin, ...COINS_SELL.in } },
   });
   assert.deepEqual(h.played, [], "the toast sounds, not the trade");
   assert.equal(h.moved(), 1, "the balances read again");

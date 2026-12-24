@@ -15,7 +15,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { playFeel } from "#web/components/blast-feel/feel-play.ts";
-import { hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
+import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
+import type { ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -150,7 +151,7 @@ export function CurveTradeProvider({
   const walletIdentity = wallet?.identity ?? "standalone";
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
   // The coin as last read, for a receipt that arrives after this render.
-  const [tradedCoins] = useState(() => new Map<string, Readonly<{ coinType: string; symbol: string }>>());
+  const [tradedCoins] = useState(() => new Map<string, ToastCoin>());
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
   // `launch`: the coin as last read. A later read that fails says nothing new about which coins to count.
   const [{ curve, generation: curveGeneration, launch }, setCurveRead] = useState<Readonly<{
@@ -190,12 +191,12 @@ export function CurveTradeProvider({
           followPendingTrade(chain.client, controller, digest, show.sameViewer);
         }
         const coin = tradedCoins.get(launchId);
-        const words = coin ? tradeWords(direction, status, { ...coin, iconUrl: coinIconUrl }) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
+        const words = coin ? tradeWords(direction, status, coin) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
         const delivered = show(words.title, {
           ...words,
           id: tradeToastId(digest),
           href: explorerUrl ?? undefined,
-          transaction: { digest, status, side: direction },
+          transaction: { digest, status, side: direction, coin },
         });
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
@@ -228,8 +229,8 @@ export function CurveTradeProvider({
   useEffect(() => {
     if (curve.status !== "ok") return;
     curveRef.current = curve;
-    tradedCoins.set(launchId, { coinType: curve.curve.launch.memeType, symbol: curve.curve.symbol });
-  }, [curve, launchId, tradedCoins]);
+    tradedCoins.set(launchId, { coinType: curve.curve.launch.memeType, symbol: curve.curve.symbol, iconUrl: coinIconUrl });
+  }, [coinIconUrl, curve, launchId, tradedCoins]);
 
   /*
    * Coming back to the tab re-reads the wallet balances.
@@ -380,8 +381,7 @@ export function CurveTradeProvider({
             id,
             href: explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined,
             titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} />,
-            transaction: { digest, status: "confirmed", side: read.kind === "Bought" ? "buy" : "sell" },
-            life: lifeOfToast(id),
+            transaction: { digest, status: "confirmed", side: read.kind === "Bought" ? "buy" : "sell", coin: tradedCoins.get(launchId) },
           });
         }
       },
@@ -392,7 +392,7 @@ export function CurveTradeProvider({
       refresh,
       onCompleted: readCompletion,
     });
-  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades]);
+  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades, tradedCoins]);
 
   return (
     <Session

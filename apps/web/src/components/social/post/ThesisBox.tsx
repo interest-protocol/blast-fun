@@ -37,7 +37,7 @@ export function ThesisCardTitle({ children }: Readonly<{ children: ReactNode }>)
 const COUNT_FROM = WHY_MAX_CODE_POINTS - 40;
 
 /** The words, with one line kept under them for a failure or the count, beside the button that posts them. */
-export function ThesisField({ text, onText, label, placeholder, describedBy, disabled, failure = null, onSubmit, onEscape, action, fieldId, fieldRef }: Readonly<{
+export function ThesisField({ text, onText, label, placeholder, describedBy, disabled, failure = null, onSubmit, onEscape, action, fieldId, fieldRef, tall = false }: Readonly<{
   text: string;
   onText: (text: string) => void;
   label: string;
@@ -52,6 +52,8 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
   action?: ReactNode;
   fieldId?: string;
   fieldRef?: Ref<HTMLTextAreaElement>;
+  /** Room for several lines from the start, with the button under them. */
+  tall?: boolean;
 }>) {
   const said = useId();
   const { problem } = checkThesis(text);
@@ -71,7 +73,7 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
   }
 
   return (
-    <div className={styles.write}>
+    <div className={clsx(styles.write, tall && styles.tall)}>
       {/* The label makes the line under the words part of the field's touch target. */}
       <label className={styles.words}>
         <TextArea aria-describedby={describedBy ? `${describedBy} ${said}` : said} aria-invalid={problem || failure ? true : undefined} aria-label={label}

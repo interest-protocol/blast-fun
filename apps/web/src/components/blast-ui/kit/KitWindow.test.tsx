@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 import postcss from "postcss";
+import type { ReactNode } from "react";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 let phone = false;
@@ -20,6 +21,8 @@ Object.assign(globalThis, { matchMedia: query });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { KitWindow, KitWindowPopup } = await import("./KitWindow.tsx");
+const { Sheet } = await import("../Sheet.tsx");
+const { isTopSheet } = await import("../sheet-layers.ts");
 
 const turn = (to: "phone" | "desktop") => act(async () => {
   phone = to === "phone";
@@ -76,6 +79,61 @@ for (const on of ["phone", "desktop"] as const) {
     assert.ok(page.popup(), "the window stays open");
   });
 }
+
+/** A window over whatever the page has open already, in a tree of its own, as a message opens one. */
+async function openOver(t: test.TestContext, under: (close: () => void) => ReactNode, onTop = true) {
+  phone = true;
+  const mount = document.body.appendChild(document.createElement("div"));
+  mount.dataset.blastUi = "";
+  const root = createRoot(mount);
+  t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
+  const closed: string[] = [];
+  const show = (open: boolean) => act(async () => root.render(<>
+    {under(() => { closed.push("under"); })}
+    <KitWindow open={open} onOpenChange={(next) => { if (!next) { closed.push("over"); void show(false); } }}><KitWindowPopup onTop={onTop} title="Your thesis"><input /></KitWindowPopup></KitWindow>
+  </>));
+  await show(false);
+  const below = document.querySelector<HTMLElement>('[role="dialog"]');
+  await show(true);
+  const over = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+  return {
+    below, over, closed, viewport: over.parentElement!, backdrop: [...document.querySelectorAll<HTMLElement>(".k-scrim.fixed")].at(-1)!,
+    escape: () => act(async () => { document.activeElement!.dispatchEvent(testEvent("keydown", { key: "Escape" })); }),
+    height: (element: HTMLElement) => Number(getComputedStyle(element).zIndex),
+    gone: () => waitFor(() => !over.isConnected, "the window to close"),
+  };
+}
+
+test("over an open trade sheet a window stands on top and closes alone", async (t) => {
+  const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <Sheet labelledBy="trade" onRequestClose={close} open><h2 id="trade">Trade</h2></Sheet>);
+  assert.ok(height(viewport) > height(below!.parentElement!));
+  assert.equal(height(backdrop), height(viewport));
+  assert.ok(below!.hasAttribute("inert"));
+  await escape();
+  await gone();
+  assert.deepEqual(closed, ["over"], "the sheet under it stays open");
+  assert.ok(!below!.hasAttribute("inert"), "and answers again");
+  assert.equal(document.body.style.overflow, "hidden", "with the page behind it still held");
+});
+
+test("over an open Swap a window dims it and closes alone", async (t) => {
+  const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <KitWindow open onOpenChange={close}><KitWindowPopup title="Swap"><input /></KitWindowPopup></KitWindow>);
+  const swap = below!.parentElement!.style.zIndex;
+  assert.equal(swap, "", "Swap keeps the kit's own place");
+  assert.ok(height(viewport) >= 80 && height(backdrop) >= 80);
+  await escape();
+  await gone();
+  assert.deepEqual(closed, ["over"], "Swap stays open");
+  assert.ok(below!.isConnected);
+});
+
+test("any other window keeps its own place and is no part of the sheets' stack", async (t) => {
+  const { below, viewport, backdrop, over, escape, gone } = await openOver(t, () => null, false);
+  assert.equal(below, null);
+  assert.deepEqual([viewport.style.zIndex, backdrop.style.zIndex, isTopSheet(over)], ["", "", false]);
+  await escape();
+  await gone();
+});
 
 test("no screen builds its own pair of a sheet and a dialog", () => {
   const src = new URL("../../../", import.meta.url).pathname;

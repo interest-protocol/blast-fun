@@ -23,5 +23,10 @@
 /* Wide enough for every label Post takes. */
 .action { display: grid; grid-area: 1 / 2 / span 2; align-self: end; min-width: 6.25rem; }
 
+/* The words take the whole width, and the button stands under them beside the line. */
+[data-blast-ui] .tall .words .field.field { grid-area: 1 / 1 / auto / span 2; min-height: 7.5rem; }
+.tall .line { grid-area: 2 / 1; align-self: start; }
+.tall .action { grid-area: 2 / 2 / span 2; margin-top: 0.5rem; }
+
 /* The words start under the name, as on a posted thesis; a phone gives them the whole line. */
 @media (min-width: 761px) { .open .row { margin-inline-start: 3.25rem; } }

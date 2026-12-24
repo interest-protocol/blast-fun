@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { onlineManager } from "@tanstack/react-query";
+import { toast as sonner } from "sonner";
+
+import { LISTED_COIN, thesisCard, thesisEligibility } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { ThesisWindow } = await import("./ThesisWindow.tsx");
+const { closeThesisWindow, openThesisWindow } = await import("./thesis-window.ts");
+
+const HOUR = 3_600_000;
+const notSeen = () => Response.json({ error: { code: "not_eligible", message: "no", reason: "not_found_trade" } }, { status: 409 });
+const busy = () => Response.json({ error: { code: "coin_busy", message: "no" } }, { status: 429 });
+const field = () => document.querySelector("textarea");
+const toasts = () => sonner.getToasts().flatMap((entry) => "jsx" in entry ? [(entry.jsx as { props: { title: string } }).props.title] : []);
+
+/** The page of somebody who just bought a coin the server knows no trade of yet, their window open. `posts` are its answers, in order. */
+async function bought(t: TestContext, person: string, posts: readonly Response[]) {
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+    if (init?.method !== "POST") return Response.json(thesisEligibility("not_found_trade"));
+    bodies.push(JSON.parse(String(init.body)));
+    return posts[bodies.length - 1] ?? Response.json(null, { status: 503 });
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  t.after(async () => {
+    await act(async () => { closeThesisWindow(); root.unmount(); });
+    client.clear();
+    container.remove();
+    sonner.dismiss();
+  });
+  const render = (viewer: string) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={viewer} sessionIdentity={`did:${viewer}`} getAccessToken={async () => viewer}>
+      <ToastProvider><ThesisWindow /></ToastProvider>
+    </SocialViewerProvider>)));
+  const open = () => act(async () => openThesisWindow(`did:${person}`, { coinType: LISTED_COIN, symbol: "MANIFEST" }));
+  const type = async (words: string) => {
+    await act(async () => { setInputValue(field()!, words); field()!.dispatchEvent(testEvent("input")); });
+  };
+  const press = (key: string) => act(async () => { field()!.dispatchEvent(testEvent("keydown", { key })); });
+  await render(person);
+  await open();
+  return { bodies, render, open, type, press, idle: () => client.isMutating() === 0 };
+}
+
+test("the words can be written before the server knows the buy, outlive the window, and go out from it", async (t) => {
+  const thesis = thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." });
+  const { bodies, open, type, press } = await bought(t, "jose", [notSeen(), Response.json({ thesis, next_at_ms: Date.now() + 6 * HOUR }, { status: 201 })]);
+  assert.match(document.querySelector('[role="dialog"]')!.textContent, /Your thesis on.*MANIFEST/);
+  assert.doesNotMatch(document.body.textContent, /find a trade/);
+  await type("Adding here.");
+  await press("Escape");
+  await waitFor(() => field() === null, "the window to close");
+  await open();
+  assert.equal(field()!.value, "Adding here.");
+  await press("Enter");
+  await waitFor(() => field() === null, "the window to close", 5_000);
+  const body = { coin_type: LISTED_COIN, text: "Adding here.", card: true };
+  assert.deepEqual(bodies, [body, body]);
+  assert.deepEqual(toasts(), ["Your thesis is posted"]);
+  await open();
+  assert.equal(field()!.value, "");
+});
+
+test("a post refused after its window was closed says so, and the words are kept", async (t) => {
+  const { type, press, open } = await bought(t, "ana", [notSeen(), busy()]);
+  await type("Adding here.");
+  await press("Enter");
+  await act(async () => closeThesisWindow());
+  await waitFor(() => toasts().length === 1, "the refusal", 5_000);
+  assert.match(toasts()[0]!, /Busy now/);
+  await open();
+  assert.equal(field()!.value, "Adding here.");
+});
+
+test("a thesis goes out only as the person who pressed Post, and nobody else sees their window", async (t) => {
+  const { bodies, render, type, press, idle } = await bought(t, "leo", [notSeen()]);
+  await type("Mine alone.");
+  // A press that waited for the connection would go out as whoever is signed in once it is back.
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  await press("Enter");
+  await waitFor(() => bodies.length === 1, "the first try");
+  await render("mika");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  await render("leo");
+  assert.equal(document.querySelector('[role="dialog"]'), null, "nor does it come back by itself");
+  await render("mika");
+  await waitFor(idle, "the end of the tries", 5_000);
+  assert.equal(bodies.length, 1, "the next try is never sent as them");
+  assert.deepEqual(toasts(), []);
+});
