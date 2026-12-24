@@ -7,7 +7,7 @@ import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/templat
 
 import { launchMaxAmount } from "../contracts/launch-amount.ts";
 import { launchDraftSchema } from "../contracts/launch.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
   LAUNCH_CURVE_SHAPE,
@@ -25,6 +25,7 @@ import {
   type LaunchDraft,
   type LaunchRules,
 } from "./model.ts";
+import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
 
 /** The mainnet LaunchConfig, RuntimeConfig and LpFeePolicy as read on 2026-10-29. */
 const RULES: LaunchRules = {
@@ -84,13 +85,13 @@ test("the default split is the largest curve share whose pool opens at the curve
 test("each raise coin defaults to $3,000 at its price, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
-    quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
-    cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
+    quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, listedType("vaultBTC")],
+    cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [listedType("vaultBTC")]: [[200, 10_000]] },
   };
   const cases = [
     [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
     [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
-    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
+    [listedType("vaultBTC"), 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
     [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
   ] as const;
   for (const [quote, usd, expected] of cases) {
@@ -261,14 +262,14 @@ test("a first buy that rounds to no token units is a field issue", () => {
 });
 
 /**
- * A flat billion was SUI's headroom spent on every coin. BLUB holds two
+ * A flat billion was SUI's headroom spent on every coin. CENT holds two
  * decimals and trades near a billionth of a cent, so a billion of them is a
  * few dollars: the default $3,000 raise did not fit, and a creator could not
  * type one that did. The cap comes from the coin now.
  */
 test("the largest amount comes from the coin's decimals, not from a flat number", () => {
   const u64 = 2n ** 64n - 1n;
-  for (const quote of CREATE_QUOTES) {
+  for (const quote of createQuotes()) {
     const cap = launchMaxAmount(quote.quote_type);
     assert.ok(cap > 0, quote.symbol);
     assert.ok(toAtomic(cap, quote.decimals) <= u64, `${quote.symbol} overflows u64 at its own cap`);
@@ -278,13 +279,13 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
   // Nine-decimal coins keep exactly what they had.
   assert.equal(launchMaxAmount(CREATE_SUI_QUOTE_TYPE), 1_000_000_000);
   // A two-decimal coin was never near u64, and now says so.
-  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
-  assert.equal(launchMaxAmount(blub.quote_type), 10_000_000_000_000);
+  const cent = createQuotes().find((quote) => quote.symbol === "CENT")!;
+  assert.equal(launchMaxAmount(cent.quote_type), 10_000_000_000_000);
 
-  // The $3,000 default at BLUB's price fits, which is the bug this fixes.
-  const amounts = launchDefaultAmounts(blub.quote_type, 0.00000000265);
+  // The $3,000 default at CENT's price fits, which is the bug this fixes.
+  const amounts = launchDefaultAmounts(cent.quote_type, 0.00000000265);
   assert.ok(amounts, "no default amounts for a coin worth a billionth of a cent");
-  assert.ok(amounts.graduation_target <= launchMaxAmount(blub.quote_type));
+  assert.ok(amounts.graduation_target <= launchMaxAmount(cent.quote_type));
   assert.ok(amounts.graduation_target > 1_000_000_000, "the old flat cap would have refused this");
 
   // A coin the registry does not know falls back rather than throwing.
@@ -292,11 +293,11 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
 });
 
 test("two-decimal launch amounts survive storage, response validation and conversion to atoms", () => {
-  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
-  const draft = finished({ quote_type: blub.quote_type, graduation_target: 1_100_000_000_000.01, first_buy: 0.01 });
+  const cent = createQuotes().find((quote) => quote.symbol === "CENT")!;
+  const draft = finished({ quote_type: cent.quote_type, graduation_target: 1_100_000_000_000.01, first_buy: 0.01 });
   const stored = parseStoredLaunchDraft(JSON.parse(JSON.stringify(draft)), RULES);
   assert.deepEqual(launchDraftSchema.parse(stored), draft);
-  const args = launchArguments(stored, { ...RULES, quotes: [blub.quote_type] });
+  const args = launchArguments(stored, { ...RULES, quotes: [cent.quote_type] });
   assert.equal(args.graduationTarget, 110_000_000_000_001n);
   assert.equal(args.firstBuy, 1n);
   for (const bad of [{ first_buy: 0.001 }, { virtual_quote: 10_000_000_000_001 }, { quote_type: CREATE_SUI_QUOTE_TYPE }]) {

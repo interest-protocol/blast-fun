@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "test": "npm run contracts:check && node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --test --experimental-strip-types 'src/**/!(*.integration|*.external).test.ts' 'test/**/!(*.integration|*.external).test.ts'",
+    "test": "npm run contracts:check && node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --import ../../scripts/register-listed-coins.mjs --test --experimental-strip-types 'src/**/!(*.integration|*.external).test.ts' 'test/**/!(*.integration|*.external).test.ts'",
     "contracts:generate": "node scripts/generate-contract-schemas.ts",
     "contracts:check": "node scripts/generate-contract-schemas.ts --check",
     "test:integration": "node ../../scripts/test-integration.mjs",

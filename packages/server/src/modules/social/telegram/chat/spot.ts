@@ -1,7 +1,7 @@
 import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import type { BotReply } from "../bot.ts";
 import type { Venues } from "../venues/index.ts";
@@ -23,7 +23,7 @@ export function spotRequest(text: string): Request | null {
 // decimals from the token name, a language model or a routing provider.
 function resolve(query: string) {
   const exact = COIN_TYPE.test(query);
-  const known = CORE_COINS.filter((coin) =>
+  const known = listedCoins().filter((coin) =>
     exact ? coin.coinType === query : coin.symbol.toLowerCase() === query.toLowerCase(),
   );
   if (known.length === 1) return known[0];
@@ -34,13 +34,13 @@ export async function spotCard(
   venues: Pick<Venues, "aftermath" | "read">,
   { query, amount }: Request,
 ): Promise<BotReply> {
-  const asset = resolve(query);
-  if (!asset || asset.coinType === SUI_COIN_TYPE)
-    return {
-      text: "Try /quote WAL 1 or use the full mainnet coin type and an amount in SUI.",
-      buttons: [home],
-    };
   try {
+    const asset = resolve(query);
+    if (!asset || asset.coinType === SUI_COIN_TYPE)
+      return {
+        text: "Try /quote WAL 1 or use the full mainnet coin type and an amount in SUI.",
+        buttons: [home],
+      };
     const route = await venues.aftermath(asset.coinType, amount);
     if (route.coinType !== asset.coinType || route.blastPools.length > 1) return unavailable;
     let decimals: number | null = asset.decimals;

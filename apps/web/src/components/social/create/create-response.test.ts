@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { deleteDraft, fetchDraft, fetchLatestDraftId, recordPublished, removeCover, requestPublish, saveDraft, uploadCover, uploadLogo } from "./create-client.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -43,7 +43,7 @@ test("published metadata must satisfy the shared response contract", async () =>
 
 test("every presale draft operation opts in to catalog quotes and keeps resume filters", async () => {
   const urls: URL[] = [];
-  const blub = CREATE_QUOTES.find((coin) => coin.symbol === "BLUB")!;
+  const blub = createQuotes().find((coin) => coin.symbol === "BLUB")!;
   const saved = { ...draft, quotes: [blub.quote_type], draft: { ...blankDraft(blub.quote_type), target: 1_234_567_890_123.45 } };
   const client = {
     getAccessToken: async () => "token",

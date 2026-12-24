@@ -3,7 +3,7 @@ import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import {
   readBondingPage,
   type BondingSelection,

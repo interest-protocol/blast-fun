@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { valueCommitments, type ValuedPosition } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { valuePortfolio } from "#workers/modules/social/portfolio/snapshot-value.ts";
@@ -84,29 +84,29 @@ test("R3-40-AC-6: no total adds two units — without a fresh SUI price a part h
   assert.deepEqual(valueCommitments([{ commitment: "1", status: "open", quote_symbol: "TSUI", quote_decimals: 9 }], {}, NOW).commitments.committed_usd, null);
 });
 
-test("suiUSDT counts at par by coin type and other quote coins use a fresh indexed price", () => {
-  const suiUsdt = {
+test("a listed dollar coin counts at par by coin type and other quote coins use a fresh indexed price", () => {
+  const tether = {
     commitment: "7000000",
     status: "open",
     quote_symbol: "USDT",
-    quote_type: "0x375f70cf2ae4c00bf37117d0c85a2c71545e6ee05c4a5c7d282cd66a4504b068::usdt::USDT",
+    quote_type: listedType("suiTETHER"),
     quote_decimals: 6,
   } satisfies ValuedPosition;
-  const lookalike = { ...suiUsdt, quote_type: "0x1::usdt::USDT" };
-  const wal = {
-    ...suiUsdt,
+  const lookalike = { ...tether, quote_type: "0x1::usdt::USDT" };
+  const leaf = {
+    ...tether,
     commitment: "2000000000",
-    quote_symbol: "WAL",
-    quote_type: CREATE_WAL_QUOTE_TYPE,
+    quote_symbol: "LEAF",
+    quote_type: listedType("LEAF"),
     quote_decimals: 9,
     quote_price: { usd_price: "0.50", as_of_ms: NOW - 1_000 },
   };
-  assert.deepEqual(valued([suiUsdt, lookalike, wal], {}, NOW), {
+  assert.deepEqual(valued([tether, lookalike, leaf], {}, NOW), {
     commitments: { committed_usd: null, known_committed_usd: "8.00", claimable_usd: "0.00" },
     pricesAsOfMs: NOW - 1_000,
   });
-  const stale = { ...wal, quote_price: { usd_price: "0.50", as_of_ms: NOW - 121_000 } };
-  assert.deepEqual(valued([suiUsdt, stale], {}, NOW), {
+  const stale = { ...leaf, quote_price: { usd_price: "0.50", as_of_ms: NOW - 121_000 } };
+  assert.deepEqual(valued([tether, stale], {}, NOW), {
     commitments: { committed_usd: null, known_committed_usd: "7.00", claimable_usd: "0.00" },
     pricesAsOfMs: null,
   });

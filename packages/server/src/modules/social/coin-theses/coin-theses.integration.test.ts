@@ -21,7 +21,7 @@ import {
   type CoinThesisSharedStamp,
   type CoinThesisStamp,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -35,7 +35,7 @@ import { walletsDigest } from "./stamp.ts";
 /**
  * Theses on a listed coin over a disposable database with the fixture `chain_read_v1`: posts through the kit as
  * `blast_web` on the primary, the list and eligibility as `blast_replica`, as in production. The coin is a tracked
- * pool's (`INDEXED_POOL_COINS[0]`), so it is listed without any seeded sale.
+ * pool's (`trackedPoolCoins`), so it is listed without any seeded sale.
  */
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -46,7 +46,7 @@ const PEPPER = "social-coin-theses-fixture-pepper-0123456789";
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const POOL = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 8, statementTimeoutMs: 10_000 };
 const NOW = Date.now();
-const COIN = INDEXED_POOL_COINS[0]!.coinType;
+const COIN = trackedPoolCoins()[0]!.coinType;
 const OTHER_COIN = `${hex("0e7")}::coin::OTHER`;
 const QUOTE = `${hex("2")}::usdc::USDC`;
 const A = { maya: uuid(0xa01), nova: uuid(0xa02), kai: uuid(0xa03), leo: uuid(0xa04) } as const;

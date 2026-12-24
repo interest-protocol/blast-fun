@@ -11,7 +11,7 @@ import { nameSuiError, withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts"
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { LAUNCH_FEE_CAPABILITY, launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules, LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -52,7 +52,7 @@ export function launchRules(): Promise<LaunchRules> {
   const client = createNode();
   const deployment = launchDeployment();
   if (!client || !deployment) return Promise.reject(new LaunchStepError("launch_launchpad_unreachable"));
-  cache.pending = readLaunchRules({ client, deployment, cetusTiers: () => createCetusTiers(CREATE_QUOTES), bluefinOptions: createBluefinOptions })
+  cache.pending = readLaunchRules({ client, deployment, cetusTiers: () => createCetusTiers(createQuotes()), bluefinOptions: createBluefinOptions })
     .then((rules) => {
       cache.rules = rules;
       cache.at = Date.now();

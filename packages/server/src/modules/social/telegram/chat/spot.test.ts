@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { shortcut } from "./commands.ts";
 import { spotCard, spotRequest } from "./spot.ts";
 
@@ -31,6 +33,13 @@ test("exact Sui spot requests bind the canonical asset and use verified decimal 
   assert.match(card.text, /1 SUI → 1\.234567 USDC/);
   assert.match(card.text, /Cetus, Bluefin/);
   assert.match(card.text, /No order placed/);
+});
+
+test("a quote asked before the coin list is read answers that there is no route", async (t) => {
+  clearCoinCatalog();
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const card = await spotCard({ read: denied, aftermath: denied }, { query: "USDC", amount: "1" });
+  assert.match(card.text, /No verified route.*No order placed/);
 });
 
 test("unknown tickers, extra terms, unverifiable decimals and wrong-pool routes cannot invent a quote", async () => {

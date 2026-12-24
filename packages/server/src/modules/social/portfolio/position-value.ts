@@ -2,7 +2,7 @@ import { match, P } from "ts-pattern";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioBalanceCoin, type PortfolioCommitments, type PortfolioPositionStatus } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
-import { PRESALE_PAR_QUOTE_TYPES, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 
 /** Commitments at their quote price; remaining claim tokens and refunds at their own prices. */
 
@@ -62,7 +62,7 @@ function positionQuote(position: ValuedPosition, prices: Partial<Record<Portfoli
       () => ({ usd_price: "0", as_of_ms: null }),
     )
     .with(
-      { coinType: P.when((coinType) => typeof coinType === "string" && PRESALE_PAR_QUOTE_TYPES.includes(coinType)) },
+      { coinType: P.when((coinType) => typeof coinType === "string" && parQuoteTypes().includes(coinType)) },
       { coinType: undefined, symbol: "USDC" },
       () => ({ usd_price: "1", as_of_ms: null }),
     )

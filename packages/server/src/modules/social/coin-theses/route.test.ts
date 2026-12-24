@@ -6,7 +6,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinThesesPageSchema, coinThesisEligibilitySchema, socialCoinThesesPath, socialCoinThesisEligibilityPath, type CoinThesesPage } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
-import { COIN_SQL } from "@blast/server/modules/social/home/holders.ts";
+import { coinSql } from "@blast/server/modules/social/home/holders.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -51,7 +51,7 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
   const result = <Row extends QueryResultRow>(rows: readonly unknown[]) => ({ rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] });
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string) {
-      if (sql === COIN_SQL) {
+      if (sql === coinSql()) {
         statements.push("coin");
         return result<Row>(chain.tracked === false ? [] : [{
           presale_id: null, coin_type: COIN, sale_decimals: 9, pool_id: "0x1", lifecycle: "migrated", price_usd: "0.5", price_as_of_ms: String(NOW - 1_000),

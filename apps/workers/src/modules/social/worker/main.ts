@@ -20,6 +20,7 @@ import { redactingLog, workerSecrets, type WorkerLog } from "#workers/modules/wo
 import { mainnetNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { parseReferralAccountingProfile, referralRevenueStep } from "#workers/modules/social/referrals/collect.ts";
 import { claimSteps } from "#workers/modules/social/claims/settle.ts";
+import { createListedCoins, startListedCoins } from "@blast/core/modules/social/coins/listed-coins.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
 import { intentSteps } from "#workers/modules/social/intents/resolve.ts";
 import { milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
@@ -63,7 +64,7 @@ function launchpadPackageOf(selection: ReturnType<typeof socialWorkerConfigFromE
 export function openSocialWorker(
   environment: Environment,
   overrides: SocialWorkerOverrides = {},
-): Readonly<{ worker: SocialWorker; log: WorkerLog; close(): Promise<void> }> {
+): Readonly<{ worker: SocialWorker; log: WorkerLog; startCoins(): ReturnType<typeof startListedCoins>; close(): Promise<void> }> {
   const secrets = socialWorkerSecrets(environment);
   const log = overrides.log ?? redactingLog(secrets, undefined, environment);
   const config = socialWorkerConfigFromEnvironment(environment);
@@ -138,7 +139,8 @@ export function openSocialWorker(
     now,
     alerts: createSocialAlerts({ webhookUrl: config.alertWebhookUrl, log, secrets, now, fetcher: overrides.fetcher }),
   });
-  return Object.freeze({ worker, log, close: () => pool.end() });
+  const startCoins = () => startListedCoins(createListedCoins({ database: () => autocommitReader(pool, "social", { label: "social.listed_coins" }) }));
+  return Object.freeze({ worker, log, startCoins, close: () => pool.end() });
 }
 
 /**
@@ -153,13 +155,24 @@ export async function runSocialWorker(
   overrides: SocialWorkerOverrides = {},
 ): Promise<"disabled" | "stopped"> {
   if (!isSocialWorkerEnabled(environment)) return "disabled";
-  const { worker, log, close } = openSocialWorker(environment, overrides);
+  const { worker, log, startCoins, close } = openSocialWorker(environment, overrides);
+  const coins = startCoins();
   try {
+    // A step that values or names a coin needs the list, so none runs before it.
+    await Promise.race([coins.ready, aborted(signal)]);
     log("social.worker.started", { holder: worker.holder, steps: worker.steps.join(",") });
     await worker.run(signal);
     log("social.worker.stopped", { holder: worker.holder });
     return "stopped";
   } finally {
+    coins.stop();
     await close();
   }
+}
+
+function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
 }

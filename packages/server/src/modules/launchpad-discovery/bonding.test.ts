@@ -6,7 +6,7 @@ import { createPublicPresaleReader } from "@blast/server/modules/social/presales
 import { discoveryFixtureEngine } from "../../../test/fixtures/modules/launchpad-discovery/fixture-engine.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { GRADUATED_MARKET_CAP_CATALOG } from "@blast/core/modules/launchpad-discovery/bonding.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import {
   parseDiscoveryResponse,
   parseWalletLaunchesResponse,
@@ -92,7 +92,7 @@ test("invalid requests fail locally; empty and unavailable remain distinct", asy
 
 test("Home selects the highest market caps across pages and shares only complete rankings", async () => {
   const fixture = engine();
-  const legacyCoin = BLAST_V1_COINS[0].coinType;
+  const legacyCoin = listedType("OLDIE");
   const caps = new Map([
     ["Lofi the Yeti", "9007199254740992.0001"],
     ["Comet 8", "9007199254740992.0000"],

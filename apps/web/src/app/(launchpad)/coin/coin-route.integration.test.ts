@@ -19,7 +19,7 @@ import { JSDOM } from "jsdom";
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+
 
 import { FIXTURE_FINGERPRINT, FIXTURE_NETWORK } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 
@@ -32,6 +32,7 @@ import { COIN_FIXTURE } from "../../../../../../packages/core/test/fixtures/modu
 import { capacityFixture } from "../../../../../backend-api/test/capacity-fixture.ts";
 import { partnerVerifierFixture, runtimeRoleFixture } from "../../../../../backend-api/test/partner-verifier-fixture.ts";
 import { RUNTIME_TEST_ENVIRONMENT } from "../../../../../../packages/server/test/fixtures/config/runtime-config.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 const WEB = new URL("../../../../", import.meta.url);
 let origin = process.env.COIN_ROUTE_ORIGIN;
@@ -331,7 +332,7 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, Sui, and H
   assert.equal(sui.status, 200);
   assert.equal(JSDOM.fragment(sui.html).querySelector("h1 .ticker")?.textContent, "$SUI");
 
-  const hashi = await get(`/coin/${encodeURIComponent(CREATE_HASHI_BTC_QUOTE_TYPE)}`);
+  const hashi = await get(`/coin/${encodeURIComponent(raiseType("hashiBTC"))}`);
   assert.equal(hashi.status, 200);
   assert.equal(JSDOM.fragment(hashi.html).querySelector("h1 .ticker")?.textContent, "$hashiBTC");
 });

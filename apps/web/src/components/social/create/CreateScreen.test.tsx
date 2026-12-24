@@ -8,6 +8,7 @@ import { CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/mod
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, SOCIAL_CREATE_DRAFTS_PATH, type CreateDraftResponse } from "@blast/core/modules/social/contracts/create.ts";
 import { socialPricesPath } from "@blast/core/modules/social/contracts/prices.ts";
 import { GUEST_DRAFT_KEY, RETAINED_GUEST_DRAFT_KEY, GUEST_DRAFT_SCHEMA, GUEST_DRAFT_ACKNOWLEDGED_KEY, guestSourceDigest } from "./guest-draft-storage.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 const dom = installTestDom();
 Object.defineProperty(dom.window.HTMLCanvasElement.prototype, "getContext", { value: () => null });
@@ -1410,7 +1411,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
 test("venue controls refuse unsupported choices and expose only live pool tiers", async (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
+  const { CREATE_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
   const { useCreateState, issuesOf } = await import("./create-store");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
@@ -1419,7 +1420,7 @@ test("venue controls refuse unsupported choices and expose only live pool tiers"
     const state = useCreateState();
     return <CreateForm state={state} issues={issuesOf(state)} onLogo={() => undefined} onList={() => undefined} />;
   }
-  createStore.reset({ phase: "ready", draft: { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, step: "raise" });
+  createStore.reset({ phase: "ready", draft: { ...filledSample(), quote_type: raiseType("USDsui") }, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, step: "raise" });
   try {
     await act(async () => root.render(<ShellActionsProvider><Form /></ShellActionsProvider>));
     const cetus = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Pool venue"] button')].find((button) => button.textContent === "Cetus")!;
@@ -1529,8 +1530,8 @@ test("the quote picker commits a checked pending row at zero ms under reduced mo
 });
 
 test("the production Raise picker accepts all four catalog coins on Bluefin", async (t) => {
-  const { CREATE_QUOTES } = await import("@blast/core/modules/social/contracts/create.ts");
-  const quotes = CREATE_QUOTES.filter((coin) => coin.symbol !== "TEST_SUI");
+  const { createQuotes } = await import("@blast/core/modules/social/contracts/create.ts");
+  const quotes = createQuotes().filter((coin) => coin.symbol !== "TEST_SUI");
   t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) {
     const page = await quotePickerHarness();
@@ -1549,20 +1550,20 @@ test("the production Raise picker accepts all four catalog coins on Bluefin", as
 });
 
 async function quotePickerHarness() {
-  const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
+  const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
   const { QuotePicker } = await import("./QuotePicker");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
-  createStore.reset({ phase: "ready", draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quoteOpen: true, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], suiPrice: { usd_price: "3.42", as_of_ms: 1 }, cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quoteOpen: true, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui")], suiPrice: { usd_price: "3.42", as_of_ms: 1 }, cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   function Picker() {
     return <QuotePicker state={useCreateState()} />;
   }
   return {
     originalQuote: CREATE_QUOTE_TYPE,
-    pickedQuote: CREATE_USDSUI_QUOTE_TYPE,
+    pickedQuote: raiseType("USDsui"),
     mount: () => act(async () => root.render(<Picker />)),
     row(symbol: string) {
       const group = dom.document.querySelector('[role="radiogroup"][aria-label="Raise in"]');
@@ -1581,7 +1582,7 @@ async function quotePickerHarness() {
 test("the quote picker offers coins across DEXs and rechecks pending picks", async (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
+  const { CREATE_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
   const { QuotePicker } = await import("./QuotePicker");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
@@ -1589,7 +1590,7 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
   dom.document.body.append(container);
   const root = createRoot(container);
   const draft = { ...filledSample(), venue: "cetus" as const, pool_fee: 10_000 };
-  const options = { phase: "ready" as const, draft, quoteOpen: true, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 } };
+  const options = { phase: "ready" as const, draft, quoteOpen: true, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 } };
   function Picker() {
     return <QuotePicker state={useCreateState()} />;
   }
@@ -1603,7 +1604,7 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
     assert.equal(row().getAttribute("aria-disabled"), "false");
     await act(async () => row().click());
     await settle();
-    assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
+    assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
     assert.equal(createStore.get().draft.venue, "bluefin");
     assert.equal(createStore.get().draft.target, draft.target);
 

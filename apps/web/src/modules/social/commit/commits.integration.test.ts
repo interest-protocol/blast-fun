@@ -1,4 +1,4 @@
-import { CREATE_WAL_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
@@ -46,6 +46,7 @@ import { balanceKey, offlineTradeChain, replayRouter, TEST_BLAST_FEE } from "../
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 /**
  * The server-built commit over the real route: `POST /api/social/me/commits`
@@ -606,7 +607,7 @@ test("commit refuses test quotes even if the chain accepts them", { skip }, asyn
 test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
   await withFixture(async ({ build, story, core, swapQuote, fetch, executed, admin }) => {
     const id = story.presaleIds.MRDN!;
-    const quote = CREATE_WAL_QUOTE_TYPE;
+    const quote = raiseType("WAL");
     core.presales.set(id, { ...core.presales.get(id)!, quote });
     holdCoins(core, KAI_WALLET, quote, [stubCoin(11, 50_000_000_001n)]);
     const body = { presale_id: id, pay_with: "QUOTE", amount: "25000000001" };

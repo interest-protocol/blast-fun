@@ -31,7 +31,7 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  * cohort.
  *
  * **Candidate universe.** Shown migrated presales, standalone launch vault
- * coins and the tracked pool catalog (`HOME_DISCOVER_COIN_SOURCES`); on
+ * coins and the tracked pool catalog (`homeDiscoverCoinSources`); on
  * `stage=almost` (Graduating), only the live bonding curves and
  * those ready to migrate, the ones traded in the last 24 hours first, then
  * nearest their target, at most `HOME_CLOSEST_CURVES`

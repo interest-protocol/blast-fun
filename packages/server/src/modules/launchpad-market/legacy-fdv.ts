@@ -8,16 +8,14 @@ import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { LegacyCoinMarket, LegacyDiscoveryMarket } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { fromCatalog, suiPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
-import { exactPool, marketPools } from "@blast/server/config/exact-pool.ts";
-
-type IndexedPoolCoin = (typeof marketPools)[number] | NonNullable<typeof exactPool>;
+import { exactPool, marketPools, type MarketPool } from "@blast/server/config/exact-pool.ts";
 
 type UsdObservation = Readonly<{
   priceUsd: string;
@@ -51,19 +49,23 @@ const POOL_TYPES = {
   bluefin: "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267::pool::Pool",
 };
 
-function poolDescriptor(coin: IndexedPoolCoin) {
+function poolDescriptor(coin: MarketPool) {
   const [venue, objectId] = coin.poolKey.split(":");
   const poolType = POOL_TYPES[venue as keyof typeof POOL_TYPES];
   return { coin, objectId, type: `${poolType}<${coin.coinType},${coin.quote.coinType}>` };
 }
 
-const pools = marketPools.map(poolDescriptor);
-const POOL_QUOTE_TYPES = [...new Set(pools.map(({ coin }) => coin.quote.coinType))];
+/** A coin that is not on the list yet: its metadata and its pool are checked on chain before it has a price. */
+const isRegistered = (coin: MarketPool): boolean => "preview" in coin || coin.coinType === exactPool()?.coinType;
+
+const pools = fromCatalog(() => marketPools().map(poolDescriptor));
+// SUI also for the pool this server registers itself, which is not among these.
+const poolQuoteTypes = fromCatalog(() => [...new Set([suiPoolQuote().coinType, ...pools().map(({ coin }) => coin.quote.coinType)])]);
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
 const CACHE_MS = 10_000;
 const SUPPLY_KEEP_MS = 600_000;
 // A service running an older catalog or shape must not overwrite this batch with fewer markets or figures.
-const CACHE_KEY = JSON.stringify(["legacy-market-v4", pools.map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]);
+const cacheKey = fromCatalog(() => JSON.stringify(["legacy-market-v4", pools().map(({ coin }) => [coin.coinType, coin.poolKey, coin.decimals])]));
 
 /** Pool price is quote atoms per coin atom, stored as a Q64.64 square root.
  * Dividing its square by 2^128 is exactly multiplying by 5^128 / 10^128.
@@ -76,7 +78,7 @@ function legacyPoolPrice(sqrtPrice: unknown) {
 }
 
 export function legacyFdvUsd(sqrtPrice: unknown, supply: bigint, quoteUsd: string): string | null {
-  const value = valuationUsd(legacyPoolPrice(sqrtPrice), supply, quoteUsd, SUI_POOL_QUOTE.decimals);
+  const value = valuationUsd(legacyPoolPrice(sqrtPrice), supply, quoteUsd, suiPoolQuote().decimals);
   return value && fixedExact(value, 2);
 }
 
@@ -85,7 +87,7 @@ export function trackedPoolPriceUsd(
   quoteAtomPrice: string | undefined,
   quoteUsd: string | null,
   coinDecimals: number,
-  quoteDecimals = SUI_POOL_QUOTE.decimals,
+  quoteDecimals = suiPoolQuote().decimals,
 ): string | undefined {
   const price = exactDecimal(quoteAtomPrice);
   const rate = exactDecimal(quoteUsd);
@@ -98,7 +100,7 @@ export function trackedPoolMarketOf(
   coinDecimals: number,
   quoteUsd: UsdObservation | null,
   poolObservedAtMs: number | undefined,
-  quoteDecimals = SUI_POOL_QUOTE.decimals,
+  quoteDecimals = suiPoolQuote().decimals,
 ): TrackedPoolMarket | undefined {
   const { totalSupplyAtoms, circulatingSupplyAtoms } = market;
   const priceUsd = trackedPoolPriceUsd(market.price, quoteUsd?.priceUsd ?? null, coinDecimals, quoteDecimals);
@@ -115,7 +117,7 @@ export function trackedPoolMarketOf(
  */
 export function trackedPoolLiquidity(
   fields: Readonly<Record<string, unknown>> | null,
-  coin: Pick<IndexedPoolCoin, "poolKey" | "decimals" | "quote">,
+  coin: Pick<MarketPool, "poolKey" | "decimals" | "quote">,
   priceUsd: string | undefined,
   quoteUsd: string | undefined,
   asOfMs: number | undefined,
@@ -146,7 +148,7 @@ async function readQuoteUsd(): Promise<ReadonlyMap<string, UsdObservation>> {
     `SELECT coin_type, usd_price::text AS usd, as_of_ms::text FROM chain_read_v1.prices
      WHERE coin_type = ANY($1::text[]) AND usd_price > 0 AND ${PRICE_TIP_READY}
        AND as_of_ms BETWEEN $2 AND $3`,
-    [POOL_QUOTE_TYPES, now - PORTFOLIO_PRICE_MAX_AGE_MS + CACHE_MS, now],
+    [poolQuoteTypes(), now - PORTFOLIO_PRICE_MAX_AGE_MS + CACHE_MS, now],
   );
   const quotes = new Map<string, UsdObservation>();
   for (const row of rows) {
@@ -158,11 +160,11 @@ async function readQuoteUsd(): Promise<ReadonlyMap<string, UsdObservation>> {
   return quotes;
 }
 
-async function readCoinInfo(coin: IndexedPoolCoin, signal: AbortSignal) {
+async function readCoinInfo(coin: MarketPool, signal: AbortSignal) {
   const node = socialMainnetClient("legacy-fdv");
   const { response } = await node.stateService.getCoinInfo({ coinType: coin.coinType }, { abort: signal });
   if (!response.coinType || normalizeStructTag(response.coinType) !== coin.coinType) return null;
-  if ((coin === exactPool || "preview" in coin) && response.metadata?.decimals !== coin.decimals) return null;
+  if (isRegistered(coin) && response.metadata?.decimals !== coin.decimals) return null;
   const description = response.metadata?.description?.trim();
   return {
     supply: response.treasury?.totalSupply,
@@ -170,7 +172,7 @@ async function readCoinInfo(coin: IndexedPoolCoin, signal: AbortSignal) {
   };
 }
 
-async function readBurnBalance({ coinType }: IndexedPoolCoin, signal: AbortSignal) {
+async function readBurnBalance({ coinType }: MarketPool, signal: AbortSignal) {
   const node = socialMainnetClient("legacy-fdv");
   const { response: { balance } } = await node.stateService.getBalance({ owner: BURN_ADDRESS, coinType }, { abort: signal });
   if (!balance?.coinType || normalizeStructTag(balance.coinType) !== coinType) return undefined;
@@ -202,7 +204,7 @@ export function legacyCoinMarket(
   info: Awaited<ReturnType<typeof readCoinInfo>> | undefined,
   zeroBalance: string | undefined,
   quoteUsd: string | null,
-  quoteDecimals = SUI_POOL_QUOTE.decimals,
+  quoteDecimals = suiPoolQuote().decimals,
 ) {
   // Cetus and Bluefin leave the last swap's closing price in the pool.
   const price = legacyPoolPrice(fields?.current_sqrt_price);
@@ -246,7 +248,7 @@ export function activeCetusPool(fields: Readonly<Record<string, unknown>> | null
   return fields?.is_pause === false && typeof fields.liquidity === "string" && /^[1-9]\d{0,38}$/.test(fields.liquidity);
 }
 
-async function loadLegacyMarket(batch: typeof pools, last: SupplyObservations): Promise<PoolMarketSnapshot> {
+async function loadLegacyMarket(batch: ReturnType<typeof pools>, last: SupplyObservations): Promise<PoolMarketSnapshot> {
   const readAtMs = Date.now();
   const signal = AbortSignal.timeout(2_000);
   const node = socialMainnetClient("legacy-fdv");
@@ -266,7 +268,7 @@ async function loadLegacyMarket(batch: typeof pools, last: SupplyObservations): 
   for (const [index, descriptor] of batch.entries()) {
     const { coin } = descriptor;
     const fields = poolFields(poolsRead?.objects[index], descriptor);
-    if ((coin === exactPool || "preview" in coin) && (!infos[index] || !activeCetusPool(fields))) continue;
+    if (isRegistered(coin) && (!infos[index] || !activeCetusPool(fields))) continue;
     const quoteUsd = quotes?.get(coin.quote.coinType) ?? null;
     const { supply, info, burned } = withKeptSupply(infos[index], zeroBalances[index], readAtMs, last[coin.coinType]);
     if (supply) supplies[coin.coinType] = supply;
@@ -289,7 +291,7 @@ async function loadLegacyMarket(batch: typeof pools, last: SupplyObservations): 
  * One fixed pool batch shared by Discover and launchpad market readers. Every process remembers the supplies of
  * each answer it gets, its own or another's, so whichever loads next can fill in a supply Sui did not give.
  */
-function readPoolMarket(key = CACHE_KEY, batch = pools): Promise<PoolMarketSnapshot> {
+function readPoolMarket(key = cacheKey(), batch = pools()): Promise<PoolMarketSnapshot> {
   const local = processSingleton("launchpad.legacy-market", () => createPublicPresaleReader());
   const lastSupplies = processSingleton("launchpad.legacy-supplies", () => new Map<string, SupplyObservations>());
   return local(key, async () => {
@@ -305,9 +307,10 @@ export async function readLegacyMarket(): Promise<LegacyDiscoveryMarket> {
 }
 
 export async function readTrackedPoolMarket(coinType?: string): Promise<TrackedPoolMarkets> {
-  if (exactPool && coinType === exactPool.coinType) {
-    const key = ["exact-pool-v2", coinType, exactPool.poolKey, exactPool.decimals].join(":");
-    return (await readPoolMarket(key, [poolDescriptor(exactPool)])).tracked ?? {};
+  const exact = exactPool();
+  if (exact && coinType === exact.coinType) {
+    const key = ["exact-pool-v2", coinType, exact.poolKey, exact.decimals].join(":");
+    return (await readPoolMarket(key, [poolDescriptor(exact)])).tracked ?? {};
   }
   return (await readPoolMarket()).tracked ?? {};
 }
