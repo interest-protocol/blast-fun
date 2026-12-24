@@ -89,13 +89,15 @@ export function useLaunchFollows(active: boolean) {
     return [followingKeys(coins, own.ids), presaleIdsOf(coins)];
   }, [data, own.ids]);
   const shown = launchKeys(members, { settled: enabled && settled, answered, gap: followingGap(read.isError, coinsFailed) });
-  const noAccount = active && !enabled && !viewer.sessionPending;
+  const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, enabled || !active);
   return {
-    ...shown, presaleIds, failed: noAccount || shown.failed,
+    ...shown, presaleIds, failed: account.missing || shown.failed,
     limit: shown.keys && followingTruncated(data?.pages ?? []) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null,
     following: data?.pages[0]?.following, viewer: viewer.callsign,
-    fetching: read.fetchStatus !== "idle" || own.status === "loading",
-    refetch: () => Promise.all([read.isError && read.refetch(), coinsFailed && retryOwn()]),
+    ...retryFirst(account, {
+      fetching: read.fetchStatus !== "idle" || own.status === "loading",
+      refetch: () => Promise.all([read.isError && read.refetch(), coinsFailed && retryOwn()]),
+    }),
   };
 }
 
@@ -166,6 +168,13 @@ function useAccountRetry(signedIn: boolean, pending: boolean, enabled: boolean) 
   return { missing: signedIn && !pending && !enabled, reading, message: account.message, retry: async () => account.refresh() };
 }
 
+type Retry = Readonly<{ fetching: boolean; refetch: () => Promise<unknown> }>;
+
+/** With no account there is nothing to read the list for, so Retry reads the account. */
+function retryFirst(account: ReturnType<typeof useAccountRetry>, list: Retry): Retry {
+  return account.missing ? { fetching: account.reading, refetch: account.retry } : list;
+}
+
 /** Trending's two personal lists: My coins, and Following, which holds those coins too. Both hooks stay mounted. */
 export function useFollowingRows(window: HomeV1Window, myCoins = false) {
   const pages = useFollowingPages(window, !myCoins);
@@ -231,8 +240,10 @@ function followingList(
     pending: read.isFetchingNextPage,
     // With none of their rows in yet, a failed page is that half's failure: its Retry answers, not a second one at the end.
     retryMore: read.isFetchNextPageError && peopleShown ? () => read.fetchNextPage() : undefined,
-    fetching: account.missing ? account.reading : read.fetchStatus !== "idle" || saved.fetching,
-    refetch: account.missing ? account.retry : () => Promise.all([peopleFailed && read.refetch(), saved.failed && saved.refetch()]),
+    ...retryFirst(account, {
+      fetching: read.fetchStatus !== "idle" || saved.fetching,
+      refetch: () => Promise.all([peopleFailed && read.refetch(), saved.failed && saved.refetch()]),
+    }),
   };
 }
 
