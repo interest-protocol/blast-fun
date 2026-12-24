@@ -39,6 +39,11 @@ export function useListTraversal(matchesPath: (pathname: string) => boolean): vo
   }, [matchesPath]);
 }
 
+/** For a layer that is a step of its own over the page: its way back is no return to a list, because the list never went away. */
+export function keepLists(until: Pick<AddEventListenerOptions, "once" | "signal">): void {
+  window.addEventListener(LIST_TRAVERSAL_EVENT, (event) => event.stopImmediatePropagation(), { ...until, capture: true });
+}
+
 function currentTraversal() {
   if (traversedEntry?.href === window.location.href && traversedEntry.entry === window.navigation?.currentEntry?.key) return traversedEntry;
   traversedEntry = undefined;

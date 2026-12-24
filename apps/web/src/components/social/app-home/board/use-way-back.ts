@@ -2,11 +2,13 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { keepLists } from "#web/components/blast-ui/list-restoration.ts";
+
 const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
 
 /**
  * The board lies on top of Home in the browser's history, so the phone's Back leaves it. Every other way out takes that
- * same step back, and Home is where it was.
+ * same step back, and Home is where it was: it stays on the page under the board, so nothing of it is restored.
  */
 export function useWayBack(onCover: (covered: boolean) => void, onGone: () => void) {
   const [open, setOpen] = useState(true);
@@ -25,12 +27,15 @@ export function useWayBack(onCover: (covered: boolean) => void, onGone: () => vo
     if (navigator.userActivation?.isActive) step();
     else for (const press of ["pointerup", "keyup"]) window.addEventListener(press, step, { capture: true, once: true, signal });
     window.addEventListener("popstate", () => { if (!onTop()) left(); }, { signal });
+    keepLists({ signal });
     return () => listening.abort();
   }, [open]);
   const leave = () => {
     if (!open) return;
     close();
-    if (onTop()) window.history.back();
+    if (!onTop()) return;
+    keepLists({ once: true });
+    window.history.back();
   };
   return {
     open, leave,

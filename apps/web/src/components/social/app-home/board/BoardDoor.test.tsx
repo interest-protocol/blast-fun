@@ -32,7 +32,7 @@ async function home(t: TestContext) {
   await act(async () => root.render(<BoardDoor {...{} as Parameters<typeof Door>[0]} />));
   const helmet = page.querySelector("svg")!;
   const fire = async (target: Element, type: string, fields: Record<string, unknown> = {}) => {
-    const event = testEvent(type, { isPrimary: true, button: 0, clientX: 20, clientY: 20, detail: 1, ...fields });
+    const event = testEvent(type, { isPrimary: true, button: 0, clientX: 20, clientY: 20, detail: 1, timeStamp: 0, ...fields });
     await act(async () => { target.dispatchEvent(event); });
     return event;
   };
@@ -71,6 +71,17 @@ test("holding the helmet opens the board, and letting go of it is no click on it
   // Some phones give the click of a finger the detail of a key.
   assert.equal((await fire(helmet, "click", { detail: 0 })).defaultPrevented, true);
   assert.equal((await fire(helmet, "click")).defaultPrevented, false, "the next click is one");
+});
+
+test("a full hold opens the board also when a busy page hears of the lift before its timer", async (t) => {
+  const { fire, helmet, opened, screen } = await home(t);
+  await fire(helmet, "pointerdown", { timeStamp: 1_000 });
+  await fire(helmet, "pointerup", { timeStamp: 1_740 });
+  assert.equal(screen(), null, "too short");
+  await fire(helmet, "pointerdown", { timeStamp: 3_000 });
+  await fire(helmet, "pointerup", { timeStamp: 3_760 });
+  await opened();
+  assert.equal((await fire(helmet, "click")).defaultPrevented, true);
 });
 
 test("a key opens the helmet's link after a hold that no click followed", async (t) => {

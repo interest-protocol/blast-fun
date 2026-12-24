@@ -35,11 +35,17 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
   useEffect(() => {
     const listening = new AbortController();
     const options = { capture: true, signal: listening.signal };
-    let hold: Readonly<{ timer: number; x: number; y: number }> | null = null;
+    let hold: Readonly<{ timer: number; at: number; x: number; y: number }> | null = null;
     let held = false;
     const drop = () => {
       if (hold) window.clearTimeout(hold.timer);
       hold = null;
+    };
+    const full = () => {
+      drop();
+      held = true;
+      navigator.vibrate?.(16);
+      enter();
     };
     const onDoor = (event: Event) => event.target instanceof Element && event.target.closest("[data-board-door]") !== null;
 
@@ -51,18 +57,17 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
       drop();
       held = false;
       if (!event.isPrimary || event.button !== 0 || !onDoor(event)) return;
-      const timer = window.setTimeout(() => {
-        hold = null;
-        held = true;
-        navigator.vibrate?.(16);
-        enter();
-      }, HOLD_MS);
-      hold = { timer, x: event.clientX, y: event.clientY };
+      hold = { timer: window.setTimeout(full, HOLD_MS), at: event.timeStamp, x: event.clientX, y: event.clientY };
     }, options);
     window.addEventListener("pointermove", (event) => {
       if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > STILL_PX) drop();
     }, options);
-    for (const end of ["pointerup", "pointercancel", "blur"]) window.addEventListener(end, drop, options);
+    window.addEventListener("pointerup", (event) => {
+      // A busy phone hears of the finger's lift before the timer, which was due first.
+      if (hold && event.timeStamp - hold.at >= HOLD_MS) full();
+      else drop();
+    }, options);
+    for (const end of ["pointercancel", "blur"]) window.addEventListener(end, drop, options);
     // The browser's own menu for a held link would take the finger away.
     window.addEventListener("contextmenu", (event) => {
       if ((hold || held) && onDoor(event)) event.preventDefault();

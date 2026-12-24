@@ -73,6 +73,7 @@
   .balance { font-size: .8125rem; }
   .unit { display: none; }
   [data-blast-ui] .exit.exit { --fs: .75rem; --ic: 1rem; flex-direction: column; gap: 0; inline-size: 3.25rem; margin: .5rem 0 .5rem .5rem; padding: 0; line-height: 1rem; }
+  .exit > :global(.k-key) { display: none; }
 }
 /* The longest word stays inside its fill. */
 @media (width <= 370px) { [data-blast-ui] .filter.filter { letter-spacing: -.035em; } }

@@ -105,8 +105,8 @@ export function BoardSquares({ filter, coins, nowMs, keep, label, empty, square 
   const [shown, setShown] = useState(0);
   const boards = arranged?.groups ?? [];
   useLift(list, boards.length > 1 && shown === 0, busyUntil);
-  // Another filter starts at its best coins.
-  useLayoutEffect(() => scroller.current?.scrollTo({ top: 0, behavior: "instant" }), [filter]);
+  // Another filter starts at its best coins. In braces, because the newest Chrome returns a promise here and React would take it for a cleanup.
+  useLayoutEffect(() => { scroller.current?.scrollTo({ top: 0, behavior: "instant" }); }, [filter]);
 
   const busy = (ms: number) => { busyUntil.current = performance.now() + ms; };
   const scrolled = () => {

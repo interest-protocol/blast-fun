@@ -6,10 +6,12 @@ import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures
 const { document, window } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { useListTraversal } = await import("#web/components/blast-ui/list-restoration.ts");
 const { useWayBack } = await import("./use-way-back.ts");
 
 type Way = ReturnType<typeof useWayBack>;
 const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
+const everywhere = () => true;
 
 /** Opens the board on a page of its own. `pressed`: the browser counts a press right now, as after a key. */
 async function open(t: TestContext, { pressed = true, state = {} } = {}) {
@@ -20,6 +22,8 @@ async function open(t: TestContext, { pressed = true, state = {} } = {}) {
   let way!: Way;
   const keep = (next: Way) => { way = next; };
   function Board() {
+    // As in the site's shell, which tells the lists of every step back to them.
+    useListTraversal(everywhere);
     const next = useWayBack((covered) => { said.push(covered ? "covers" : "uncovers"); }, () => { said.push("gone"); });
     useLayoutEffect(() => keep(next));
     return null;
@@ -50,6 +54,21 @@ test("Exit takes the same step back, once, and what comes after waits until the 
   assert.deepEqual(said, ["uncovers"], "a board that leaves covers nothing any more");
   way().gone();
   assert.deepEqual(said, ["uncovers", "gone", "sign in"]);
+});
+
+const waysOut: Readonly<Record<string, (way: Way) => void>> = { Back: () => window.history.back(), Exit: (way) => way.leave() };
+for (const [name, go] of Object.entries(waysOut)) test(`Home never went away under the board: ${name} restores none of its lists, the next return does`, async (t) => {
+  let restored = 0;
+  const count = () => { restored += 1; };
+  window.addEventListener("blast:list-traversal", count);
+  t.after(() => window.removeEventListener("blast:list-traversal", count));
+  const { way } = await open(t);
+  await act(async () => go(way()));
+  await waitFor(() => !onTop() && !way().open, "the board to close");
+  assert.equal(restored, 0);
+  window.history.pushState({ __NA: true }, "");
+  window.history.back();
+  await waitFor(() => restored === 1, "the lists of a real return");
 });
 
 test("after a hold the step waits for the finger to lift: without a press Safari's Back would leave the site", async (t) => {
