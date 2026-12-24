@@ -4,7 +4,7 @@ import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { ownTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { dismissToast, hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
+import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -180,9 +180,7 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   }
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid: paidInstead.get(digest ?? "") ?? paid, amount });
-  // The same trade told again, by what it really paid or by a late check: words being written in its message keep it.
-  const life = digest ? lifeOfToast(receiptId) : undefined;
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown, life });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side, coin }, onShown });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */

@@ -17,29 +17,25 @@ type Props = { loading: true } | {
 
 /** The market caps a launch goes through, in order: its first trade, its graduation, and its pool. The form supplies the amounts and their units. */
 export function LaunchOverview(props: Readonly<Props>) {
-  const move = props.loading ? null : props.poolPrice;
-  return (
-    <div className={styles.path}>
-      {props.loading
-        ? <OverviewFigures loading path figures={[["Start MCap", null], ["Graduates at", null], ["Pool opens at", null]]} />
-        : <OverviewFigures label="Market cap" path figures={[["Start MCap", props.opening], ["Graduates at", props.graduation], ["Pool opens at", props.pool]]} />}
-      <FactRows rows={[{ label: "Pool price", value: move?.price, tone: move?.lower ? "warn" : undefined }]} waiting={props.loading} />
-    </div>
-  );
+  if (props.loading) return <MarketCapPath loading figures={[["Start MCap", null], ["Graduates at", null], ["Pool opens at", null]]} poolPrice={null} />;
+  return <MarketCapPath figures={[["Start MCap", props.opening], ["Graduates at", props.graduation], ["Pool opens at", props.pool]]} poolPrice={props.poolPrice} />;
 }
 
 type Figure = readonly [label: string, value: ReactNode];
 
-/** The three figures at the top of a creation form: a coin launch's or a presale's. `path` draws them as steps, one after another. */
-export function OverviewFigures({ label, figures, loading, path }: Readonly<{ label?: string; figures: readonly [Figure, Figure, Figure]; loading?: boolean; path?: boolean }>) {
+/** The largest figures of a creation form, a coin's or a presale's: its market caps as steps, one after another, then how the price itself moves into the pool. */
+export function MarketCapPath({ figures, poolPrice, loading }: Readonly<{ figures: readonly Figure[]; poolPrice: PoolPrice | null; loading?: boolean }>) {
   return (
-    <dl className={styles.summary} aria-label={label} data-path={path}>
-      {figures.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{loading ? <SkeletonText>000.00</SkeletonText> : value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className={styles.path}>
+      <dl className={styles.summary} aria-label={loading ? undefined : "Market cap"}>
+        {figures.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{loading ? <SkeletonText>000.00</SkeletonText> : value}</dd>
+          </div>
+        ))}
+      </dl>
+      <FactRows rows={[{ label: "Pool price", value: poolPrice?.price, tone: poolPrice?.lower ? "warn" : undefined }]} waiting={loading} />
+    </div>
   );
 }

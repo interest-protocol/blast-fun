@@ -4,36 +4,35 @@
   grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   gap: .25rem .5rem;
   margin: 0;
-  padding-block-end: 1rem;
+  padding-block-end: .5rem;
   color: var(--muted);
   font-size: .8125rem;
   font-weight: 500;
 }
+/* A presale has two. */
+.summary:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .summary > div {
   display: grid;
   min-width: 0;
-  /* Keep the other two amounts level with the first when a second currency wraps. */
+  /* Keep the other amounts level with the first when a second currency wraps. */
   grid-row: span 2;
   grid-template-rows: subgrid;
   overflow-wrap: anywhere;
 }
 .summary > div:nth-child(2) { text-align: center; }
 .summary > div:last-child { text-align: end; }
-.summary[data-path] > div:not(:first-child) > dt::before { content: "\2192\20" / ""; }
-/* Use Home’s figure hierarchy. Settings and payment keep their own boundaries. */
+.summary > div:not(:first-child) > dt::before { content: "\2192\20" / ""; }
+/* What a trader looks at first: the largest text after the page's title. */
 .summary dd {
   margin: 0;
-  font-size: 1.125rem;
-  line-height: 1.5rem;
-  font-weight: 550;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 650;
   letter-spacing: -.025em;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
-/* A launch's own path is what a trader looks at first: the largest text after the page's title. */
 .path { display: grid; grid-template-columns: minmax(0, 1fr); padding-block-end: 1rem; }
-.summary[data-path] { padding-block-end: .5rem; }
-.summary[data-path] dd { font-size: 1.5rem; line-height: 2rem; font-weight: 650; }
 /* A coin amount says its coin: smaller than the figure, and on its line where there is room. */
 .coin { color: var(--muted); font-size: .8125rem; font-weight: 500; letter-spacing: normal; }
 .summary dd > span[title] {
@@ -48,13 +47,7 @@
 }
 @container (max-width: 32rem) {
   .summary { font-size: .75rem; }
-  .summary dd { font-size: .9375rem; font-weight: 550; line-height: 1.25rem; }
-}
-@container (max-width: 32rem) {
-  .summary[data-path] dd { font-size: 1.25rem; line-height: 1.75rem; }
-}
-@container (width < 18.5rem) {
-  .summary:not([data-path]) dd { font-size: .875rem; }
+  .summary dd { font-size: 1.25rem; line-height: 1.75rem; }
 }
 @container (max-width: 18rem) {
   .summary { column-gap: .25rem; }
