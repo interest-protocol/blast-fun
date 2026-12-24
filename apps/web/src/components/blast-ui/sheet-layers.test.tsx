@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { useState } from "react";
 import { behindModal, modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 
-import { installTestDom, recordAnimations, testEvent, TestElement } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, testEvent, TestElement } from "../../../test/fixtures/social/test-dom.ts";
 
 /**
  * OA-31: two sheets on the page at once. The shell's overlays are in a fixed
@@ -126,7 +126,7 @@ async function mount(t: TestContext): Promise<void> {
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
     assert.equal(modalOpen(), false, "leaving the page releases every background hold");
-    assert.equal(document.body.style.overflow, "", "leaving the page leaves it unlocked");
+    assert.ok(!pageHeld(), "leaving the page leaves it unlocked");
   });
 }
 
@@ -167,7 +167,7 @@ test("OA-31: Commit → Deposit: the closing commit sheet is no longer a layer, 
   assert.equal(scrim("Deposit USDC").getAttribute("data-closing"), null);
   assert.deepEqual(modal(), ["Deposit USDC"], "only the coin sheet is a modal layer");
   focused($('[data-focus="coin"]'), "the coin sheet takes focus");
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHeld());
 
   // Tab is trapped in the coin sheet, not handed to the closing one.
   await key("Tab");
@@ -175,7 +175,7 @@ test("OA-31: Commit → Deposit: the closing commit sheet is no longer a layer, 
 
   await settle();
   assert.equal([...document.querySelectorAll<HTMLElement>('[role="dialog"]')].length, 1, "the commit sheet is gone");
-  assert.equal(document.body.style.overflow, "hidden", "its end does not unlock the page under the coin sheet");
+  assert.ok(pageHeld(), "its end does not unlock the page under the coin sheet");
   assert.ok(behindModal($('[data-page="commit"]')), "a handoff never wakes the page");
   assert.ok(!behindModal(dialog("Deposit USDC")), "the incoming dialog keeps live feedback");
   assert.ok(dialog("Deposit USDC").contains(document.activeElement), "nor take focus back to the page");
@@ -183,7 +183,7 @@ test("OA-31: Commit → Deposit: the closing commit sheet is no longer a layer, 
   await key("Escape");
   await settle();
   assert.equal([...document.querySelectorAll<HTMLElement>('[role="dialog"]')].length, 0);
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
   focused($('[data-page="commit"]'), "the Deposit button left with the commit sheet: focus goes to what opened that sheet, not to <body>");
 });
 
@@ -197,7 +197,7 @@ test("OA-31: Escape during the handoff closes the coin sheet, the one on top", a
   assert.equal(scrim("Deposit USDC").getAttribute("data-closing"), "");
   await settle();
   focused($('[data-page="commit"]'), "both gone, focus is back where the commit sheet was opened");
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 });
 
 test("OA-31: a signed-out action opens sign-in on top of the sale dialog, and Escape reaches it", async (t) => {
@@ -222,13 +222,13 @@ test("OA-31: a signed-out action opens sign-in on top of the sale dialog, and Es
   assert.ok(behindModal($('[data-page="sale"]')));
   assert.ok(!dialog("Tidal").hasAttribute("inert"), "the revealed sheet is interactive again");
   focused($('[data-host="signIn"]'), "focus is back on the action, in the sale dialog");
-  assert.equal(document.body.style.overflow, "hidden", "the sale dialog still holds the page");
+  assert.ok(pageHeld(), "the sale dialog still holds the page");
 
   await key("Escape");
   await settle();
   assert.equal(modalOpen(), false);
   focused($('[data-page="sale"]'), "and then on the page's button");
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 });
 
 test("OA-31: a closing sheet takes no presses (the scrim and the sheet are pinned to `pointer-events: none`)", () => {

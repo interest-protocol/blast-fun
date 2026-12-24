@@ -41,14 +41,13 @@ function restack(): void {
   });
 }
 
-let locked = false;
-
-/** For the sheets only: a kit window locks the page by itself, also from the moment a sheet under it closes first. */
+/**
+ * For the sheets only, as a mark `blast-ui.css` holds the page by: a kit window (Base UI) holds it with the body's own
+ * style and puts back what it found there, so in one shared style the first of the two to close would free the page
+ * under the other.
+ */
 function lockScroll(): void {
-  const lock = stack.some((entry) => entry.open && !entry.backdrop);
-  if (!lock && !locked) return;
-  locked = lock;
-  document.body.style.overflow = lock ? "hidden" : "";
+  document.body.toggleAttribute("data-sheet-open", stack.some((entry) => entry.open && !entry.backdrop));
 }
 
 /** Where focus goes back when a sheet opening now closes: the focused control, then its own sheet's targets. */
