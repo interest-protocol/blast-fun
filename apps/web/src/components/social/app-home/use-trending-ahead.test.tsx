@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -18,14 +20,20 @@ const { shownTrendingPage, trendingPageOptions } = await import("./use-trending-
 
 const page = (total: number) => ({ coins: [], total, page: 1, pages: 1, next_cursor: null, window: "1h", clock_ms: 0,
   as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } });
-const board = { window: LAUNCHES_WINDOW } as unknown as AppHome;
+const board: AppHome = { window: LAUNCHES_WINDOW, clock_ms: 0, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, columns: { new: [], graduating: [], graduated: [] } };
+const TRENDING = /[?&]sort=trending&/;
 const LIMIT = SHOW_MORE.trending.first;
 const saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, trendingWindow: "1h" };
 
-/** Desktop Home, reduced to its tab and the Trending list the tab mounts. The test says when the browser is idle. */
-async function openHome(t: TestContext, prefs = saved, rows = true) {
+/** The rows the board mounts with: the server's, or none, and then it reads them itself. */
+type Rows = "server" | "none";
+
+/**
+ * Desktop Home, reduced to its tab, the board and the Trending list the tab mounts. With `rows` null the board's code
+ * has not come yet, as on a cold opening. The test says when the browser is idle.
+ */
+async function openHome(t: TestContext, prefs = saved, rows: Rows | null = "server") {
   const client = createTestQueryClient({ queries: { gcTime: 120_000 } });
-  if (rows) client.setQueryData(appHomeQuery(LAUNCHES_WINDOW).queryKey, board);
   const asked: string[] = [];
   const answers: PromiseWithResolvers<Response>[] = [];
   t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
@@ -49,9 +57,13 @@ async function openHome(t: TestContext, prefs = saved, rows = true) {
     const shown = shownTrendingPage(client, trendingWindow, sort, LIMIT, policy.read, policy);
     return <p>{shown.loading ? "loading" : shown.data?.total ?? "failed"}</p>;
   }
-  function Home({ prefs }: { prefs: AppHomePrefs }) {
+  function Board({ rows }: { rows: Rows }) {
+    useQuery({ ...appHomeQuery(LAUNCHES_WINDOW), initialData: rows === "server" ? board : undefined }, client);
+    return null;
+  }
+  function Home({ prefs, rows }: { prefs: AppHomePrefs; rows: Rows | null }) {
     useTrendingAhead(prefs, true);
-    return prefs.tab === "trending" ? <List prefs={prefs} /> : null;
+    return <>{rows && <Board rows={rows} />}{prefs.tab === "trending" ? <List prefs={prefs} /> : null}</>;
   }
   const container = document.createElement("div");
   document.body.append(container);
@@ -61,11 +73,7 @@ async function openHome(t: TestContext, prefs = saved, rows = true) {
     container.remove();
     client.clear();
   });
-  const show = async (prefs: AppHomePrefs) => {
-    await act(async () => root.render(withQueryClient(client, <Home prefs={prefs} />)));
-    // Rows Home already has are answered in this turn, so an early read is waiting for its idle moment by now.
-    await act(async () => new Promise((resolve) => setImmediate(resolve)));
-  };
+  const show = (prefs: AppHomePrefs, now = rows) => act(async () => root.render(withQueryClient(client, <Home prefs={prefs} rows={now} />)));
   await show(prefs);
   return {
     client, asked, answers, waiting, show,
@@ -114,12 +122,41 @@ test("a failed early read is not repeated, and the press asks again", async (t) 
   assert.equal(home.text(), "7");
 });
 
-test("nothing is read ahead without Home's rows, when Trending opens on another list, or when it has rows", async (t) => {
-  const empty = await openHome(t, saved, false);
-  assert.equal(empty.asked.length, 1, "only Home's own read");
-  assert.equal(empty.waiting.size, 0);
-  t.mock.restoreAll();
+test("a board that comes later brings the server's rows, and only Trending is read", async (t) => {
+  const home = await openHome(t, saved, null);
+  assert.deepEqual(home.asked, [], "waiting for the board asks for nothing");
+  assert.equal(home.waiting.size, 0);
+  await home.show(saved, "server");
+  assert.equal(home.waiting.size, 1);
+  await home.goIdle();
+  assert.equal(home.asked.length, 1);
+  assert.match(home.asked[0]!, TRENDING);
+});
 
+test("a board that reads its own rows is read once, and Trending after it", async (t) => {
+  const home = await openHome(t, saved, "none");
+  assert.equal(home.asked.length, 1);
+  assert.doesNotMatch(home.asked[0]!, TRENDING);
+  assert.equal(home.waiting.size, 0, "Trending waits for the board's rows");
+  await act(async () => { home.answers[0]!.resolve(Response.json(board)); await settleQueries(home.client); });
+  assert.equal(home.waiting.size, 1);
+  await home.goIdle();
+  assert.equal(home.asked.length, 2);
+  assert.match(home.asked[1]!, TRENDING);
+});
+
+test("a board that failed is not read again by a visit to Trending", async (t) => {
+  const home = await openHome(t, saved, "none");
+  await act(async () => { home.answers[0]!.resolve(Response.json({}, { status: 503 })); await settleQueries(home.client); });
+  const reads = () => home.asked.filter((path) => !TRENDING.test(path)).length;
+  assert.equal(reads(), 1);
+  await home.show({ ...saved, tab: "trending" });
+  await home.show(saved);
+  assert.equal(reads(), 1);
+  assert.equal(home.waiting.size, 0);
+});
+
+test("nothing is read ahead when Trending opens on another list, or when it has rows", async (t) => {
   for (const other of [{ following: true }, { myCoins: true }, { tab: "trending" }] as const) {
     const home = await openHome(t, { ...saved, ...other });
     assert.equal(home.waiting.size, 0, JSON.stringify(other));

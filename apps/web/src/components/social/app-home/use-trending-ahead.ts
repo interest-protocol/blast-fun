@@ -3,9 +3,9 @@
 import { useEffect, useEffectEvent } from "react";
 
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { appHomeQuery } from "./app-home-client";
 import { LAUNCHES_WINDOW, type AppHomePrefs } from "./app-home-model";
 import { readTrendingAhead } from "./home-seeds";
 import { phoneNow } from "./use-home-board";
@@ -25,14 +25,17 @@ export function useTrendingAhead(prefs: AppHomePrefs | null, widthKnown: boolean
   const wanted = widthKnown && prefs !== null && pressShowsList(prefs);
   useEffect(() => {
     if (!wanted) return;
-    let left = false;
     let cancel: ReturnType<typeof idleCode>;
-    // The board's own read: rows it already has answer at once, and a read on its way is joined.
-    void client.ensureQueryData(appHomeQuery(LAUNCHES_WINDOW)).then(() => {
-      if (!left) cancel = idleCode(() => read());
-    }, () => undefined);
+    // Watches the cache and never starts the query: the board brings the server's rows, or reads them itself.
+    const stop = client.getQueryCache().subscribe(waitForRows);
+    function waitForRows() {
+      if (client.getQueryData(queryKeys.appHome(LAUNCHES_WINDOW)) === undefined) return;
+      stop();
+      cancel = idleCode(() => read());
+    }
+    waitForRows();
     return () => {
-      left = true;
+      stop();
       cancel?.();
     };
   }, [client, wanted]);
