@@ -24,8 +24,8 @@ const PLAIN = {
 type Entry = Partial<ListedCoinRow> & Pick<ListedCoinRow, "coin_type" | "symbol" | "name">;
 
 const ENTRIES: readonly Entry[] = [
-  { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", site_icon_url: "/blast-ui/coins/sui.svg", raise_order: 0, wallet_order: 0, price_source: "pyth", pools: [inUsdc(cetus("a1")), inUsdc(bluefin("a2"), "tape")] },
-  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", site_icon_url: "/blast-ui/coins/usdc.svg", metadata_id: id("92"), raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
+  { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", site_icon_url: "/blast-ui/coins/sui.svg", metadata_id: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3", raise_order: 0, wallet_order: 0, price_source: "pyth", pools: [inUsdc(cetus("a1")), inUsdc(bluefin("a2"), "tape")] },
+  { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", site_icon_url: "/blast-ui/coins/usdc.svg", metadata_id: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6", raise_order: 1, wallet_order: 1, usd_stable: true, price_source: "pyth" },
   /** A second dollar coin a creator may raise in. */
   { coin_type: `${coin("d1")}::buck::BUCK`, symbol: "BUCK", name: "Buck", decimals: 6, category: "Stablecoin", raise_order: 2, wallet_order: 2, usd_stable: true, price_source: "pyth" },
   /** Six decimals, two pools, holders not counted. This site draws it with a picture of its own. */
