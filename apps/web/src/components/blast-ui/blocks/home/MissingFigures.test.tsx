@@ -1171,12 +1171,12 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
   const selector = 'button[aria-label="Boosted"]';
   const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
   assert.equal(marks.length, 4);
-  assert.ok(marks.every((mark) => mark.textContent === "Boosted"));
+  assert.ok(marks.every((mark) => mark.textContent === "" && mark.querySelector("svg")));
   assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
   assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
   assert.ok(marks.every((mark) => !mark.closest("a")));
   await act(() => marks[2]!.click());
-  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid to boost"]'), "boost explanation");
+  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid for this place"]'), "boost explanation");
   assert.match(popup.textContent!, /First place is always earned/);
   await render(end);
   assert.equal(container.querySelector(selector), null);

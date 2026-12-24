@@ -1,7 +1,7 @@
 # Boosted coins
 
 Someone pays SUI and a coin holds one of Trending's paid spots for a day. Traders
-see the word **Boosted**; the code says promotion. It has nothing to do with the
+see a gold megaphone named **Boosted**; the code says promotion. It has nothing to do with the
 leverage product called Boosts: nothing is borrowed. It is an ordinary purchase
 of an ordinary row in an ordinary list.
 
@@ -11,10 +11,20 @@ Spot 1 on Trending is never for sale. The coin at the top is always the one
 that earned it. Money reaches spots 2, 3, 4 and 5, and four coins can hold a
 paid spot at once.
 
-A boosted coin is the same card every other coin gets, with a **Boosted** tag.
-Tapping the tag says that someone paid for the spot and that first place is
-always earned (Jose, 2026-12-22). There is no separate card. The rows a paid
-coin passes each move down one, in their own order.
+A boosted coin is the same card every other coin gets, with a gold megaphone on
+its picture (Jose, 2026-12-24: an icon, not the word). The mouse over it, or a tap,
+says "Boosted. Someone paid for this place. First place is always earned." A screen
+reader gets the same words, and Home's guide explains the icon too. There is no
+separate card. The rows a paid coin passes each move down one, in their own order.
+
+The megaphone means a paid place and nothing else. The rocket is the like on a
+thesis and the Graduated mark, and the bolt means buy.
+
+It stands on the picture on every surface: the lower right corner in the Top 10
+strip, the phone rows and the table, and the left edge under HOT on the picture
+cards, where the price line has that corner. So nothing moves when a boost begins or
+ends, no figure gives up its room, and the middle of the picture still opens the
+coin. `apps/web/test/boosted-mark.test.tsx` checks every place.
 
 A paid coin goes straight to the best free spot: 2, then 3, 4 and 5, earliest
 payer first. Paying never costs a coin its place: one that earned third keeps
@@ -26,7 +36,7 @@ boost and the coin's own link ([coin names](coin-names.md)). It tells everyone
 whether the coin is boosted and until when, what a day costs, and lets anyone pay.
 
 A client asks for paid spots with `promoted=1` (`HOME_PROMOTED_PARAM`), and only
-one that shows the tag may send it. A client that does not send it, like the old
+one that shows the megaphone may send it. A client that does not send it, like the old
 site, gets Trending with no paid coin in it, so a paid row never shows up
 unmarked.
 

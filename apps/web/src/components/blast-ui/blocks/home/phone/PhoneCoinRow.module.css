@@ -113,7 +113,7 @@
   overflow: visible;
 }
 
-[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span)) {
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span):not(.rank)) {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
@@ -274,6 +274,10 @@
 }
 [data-phone-home] .row .tile :global(.k-tile) { --k-s:2rem; --k-r:20%; width:2rem; height:2rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
+/* The Boosted mark stands on the picture's other lower corner. A finger gets 44px that run down to the row's edge,
+   so the middle of the picture still opens the coin. */
+[data-phone-home] .row .paid { inset:auto auto 0 .5rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.125rem .25rem; }
+[data-density="focus"] [data-phone-home] .row .paid { block-size:2.25rem; }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
@@ -290,9 +294,8 @@
   [data-phone-home] .row .copy { right:1px; }
 }
 @container phone-coin (width < 24rem) {
-  /* Keep the symbol, Copy and Boosted in place before and after wallet verification. */
-  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
-  [data-phone-home] .wrap .row :global(.k-row-main):has(.copy):has([aria-label="Boosted"]) .rank { display:none; }
+  /* Keep the symbol and Copy in place before and after wallet verification. */
+  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)) { display:none; }
 }
 /* The reserved Sell column has no control until the trader owns the coin. */
 [data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
@@ -340,6 +343,8 @@
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
+/* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
+[data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(1px); }

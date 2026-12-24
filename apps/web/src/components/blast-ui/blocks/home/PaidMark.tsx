@@ -1,7 +1,9 @@
 "use client";
 
+import clsx from "clsx";
 import { createContext, use, useMemo, type ReactNode } from "react";
 
+import { BoostedIcon } from "../../Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useBoundaryClock } from "../../use-boundary-clock.ts";
 import styles from "./PaidMark.module.css";
@@ -33,12 +35,18 @@ export function useTrendingPosition(key: string, fallback: number | undefined) {
   return { rank, paid: paid && rank !== 1 };
 }
 
-/** The tag on a boosted coin, a sibling of the stretched link. Tapping it explains the mark without navigating. */
-export function PaidMark() {
+const PAID_PLACE = "Someone paid for this place. First place is always earned.";
+
+/**
+ * The gold mark on a boosted coin, a sibling of the stretched link: the mouse over it, or a tap, says the place is
+ * paid for without opening the coin. It comes and goes while people read and tap, so each host sets it on the edge
+ * of the coin's picture: nothing moves, no figure gives up its room, and the middle of the picture still opens the coin.
+ */
+export function PaidMark({ className }: Readonly<{ className?: string }>) {
   return <KitPopover>
-    <KitPopoverTrigger aria-label="Boosted" className={styles.mark}>
-      Boosted
+    <KitPopoverTrigger openOnHover aria-label="Boosted" aria-description={PAID_PLACE} className={clsx(styles.mark, className)}>
+      <BoostedIcon />
     </KitPopoverTrigger>
-    <KitPopoverNote align="start">Someone paid to boost this coin on Trending. First place is always earned.</KitPopoverNote>
+    <KitPopoverNote align="start" label={`Boosted. ${PAID_PLACE}`}><b className={styles.title}>Boosted</b>{PAID_PLACE}</KitPopoverNote>
   </KitPopover>;
 }
