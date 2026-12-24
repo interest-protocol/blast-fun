@@ -14,7 +14,8 @@ function stands(before: BoardArrangement | null, { filter, room }: BoardStep): b
 
 /**
  * Where every square is now. Another filter or another size of board counts at once. The market moves squares only every
- * few seconds, and only after `busyUntil` (`performance.now()`): never under a hand that is using the board.
+ * few seconds, and only after `busyUntil` (`performance.now()`): never under a hand that is using the board. Null while
+ * the coins of a filter are still being read, so none of the last filter's squares stay.
  */
 export function useBoardArrangement(step: BoardStep | null, busyUntil: RefObject<number>): BoardArrangement | null {
   const [arranged, setArranged] = useState<BoardArrangement | null>(null);
@@ -42,5 +43,5 @@ export function useBoardArrangement(step: BoardStep | null, busyUntil: RefObject
     const timer = window.setInterval(look, LOOK_MS);
     return () => window.clearInterval(timer);
   }, []);
-  return now;
+  return step && now;
 }

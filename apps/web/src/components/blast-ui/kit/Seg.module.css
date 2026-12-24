@@ -84,10 +84,10 @@
     --h: 2.25rem;
   }
 
-  /* The gap between two segments answers a press too. */
+  /* The gap between two segments answers a press too: each half belongs to its nearer segment. */
   [data-blast-ui] .seg.seg.touch > button::after {
-    right: -.25rem;
-    left: -.25rem;
+    right: calc(var(--gap) / -2);
+    left: calc(var(--gap) / -2);
   }
 }
 

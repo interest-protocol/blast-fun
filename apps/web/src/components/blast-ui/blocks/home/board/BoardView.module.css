@@ -57,8 +57,9 @@
 .half[aria-checked="false"] .up { visibility: hidden; }
 
 /* Room for the words beside the icons, and for the amounts in the very middle. */
-@media (width >= 64rem) {
+@media (width >= 80rem) {
   .board { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .filters { margin-inline-end: .75rem; }
   [data-blast-ui] .filter.filter { flex-direction: row; gap: .5rem; padding-inline: .75rem; font-size: .8125rem; }
 }
 

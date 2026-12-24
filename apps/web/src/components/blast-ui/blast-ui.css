@@ -1607,7 +1607,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 [data-blast-ui] [data-phone-home] .k-seg[aria-label="View"] { --gap: 0px; }
 /* The board has five words in one row: on a phone the room between them goes first, then the edge around them. */
 @media (width <= 760px) { html[data-board] [data-blast-ui] .k-seg.k-seg[data-n="5"] { --gap: .125rem; } }
-@media (width <= 350px) { html[data-board] [data-blast-ui] .k-seg.k-seg[data-n="5"] { --gap: 0px; --pad: .125rem; } }
+@media (width <= 350px) { html[data-board] [data-blast-ui] .k-seg.k-seg[data-n="5"] { --gap: 0px; --pad: .125rem; --h: 2.5rem; } }
 
 [data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
   box-shadow: none;
