@@ -168,6 +168,17 @@ test("an auction order must sign the chosen coin's own id", () => {
   }
 });
 
+test("an order that signs a coin id we do not know is refused, never let through unchecked", () => {
+  const [fast, mctp] = live("base-usdc-sui");
+  for (const metadataId of [undefined, null, ""]) {
+    const ask = { ...BASE_USDC, to: { ...BASE_USDC.to, metadataId } };
+    assert.equal(reason(mctp, ask, LIVE_NOW), "unknown destination coin id", `metadata id ${metadataId}`);
+    // Mayan leaving the id out as well must not make two empty values equal.
+    assert.equal(reason({ ...mctp, toToken: { ...mctp.toToken, verifiedAddress: metadataId } } as Quote, ask, LIVE_NOW), "unknown destination coin id");
+    assert.equal(reason(fast, ask, LIVE_NOW), null, "Fast MCTP signs the currency id, which follows from the coin type");
+  }
+});
+
 test("the fee adds Mayan's three parts, and a missing part shows no figure", () => {
   const usdc = CHAINS.base.tokens[1];
   const [direct] = live("base-usdc-usdc");

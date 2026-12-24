@@ -72,7 +72,7 @@ export type DestinationToken = Readonly<{
   /** Mayan's request names the coin by this spelling, so SUI stays short. */
   coinType: string;
   /** The coin's `CoinMetadata` object, which an MCTP auction order signs as the coin to deliver. Without it that route is refused. */
-  metadataId?: string;
+  metadataId?: string | null;
   /** The coin's `Currency` object, which a Fast MCTP auction order signs. */
   currencyId: string;
   logo: string;

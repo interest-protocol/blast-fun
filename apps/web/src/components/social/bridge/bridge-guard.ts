@@ -74,11 +74,13 @@ const DEADLINE_HEADROOM_MS = 60_000;
 /**
  * Our check that an auction order signs the chosen coin. `toToken.contract`
  * is not what the SDK signs for Sui: MCTP signs the coin's metadata id and
- * Fast MCTP its currency id.
+ * Fast MCTP its currency id. An id we do not know refuses the order: a check
+ * we cannot make is never a check that passed.
  */
-function signsChosenCoin(quote: Quote, to: DestinationToken): boolean {
+function signedCoinRefusal(quote: Quote, to: DestinationToken): string | null {
   const [signed, expected] = quote.type === "MCTP" ? [quote.toToken.verifiedAddress, to.metadataId] : [quote.toToken.currencyId, to.currencyId];
-  return typeof signed === "string" && signed !== "" && normalizeSuiAddress(signed) === expected;
+  if (!expected) return "unknown destination coin id";
+  return typeof signed === "string" && signed !== "" && normalizeSuiAddress(signed) === expected ? null : "wrong destination coin";
 }
 
 /** An amount from the quote as the SDK encodes it, cut to `decimals` places (at most eight), or null. */
@@ -156,7 +158,8 @@ function coversShownMinimum(quote: Quote, to: DestinationToken): boolean {
 function mctpRefusal(quote: Quote, to: DestinationToken, now: number): string | null {
   // On EVM the SDK can take this in the source chain's own coin, and the card's fee leaves it out.
   if (quote.bridgeFee !== 0) return "unexpected bridge fee";
-  if (quote.hasAuction && !signsChosenCoin(quote, to)) return "wrong destination coin";
+  const wrongCoin = quote.hasAuction ? signedCoinRefusal(quote, to) : null;
+  if (wrongCoin) return wrongCoin;
   if (!(Number(quote.deadline64) * 1000 > now + DEADLINE_HEADROOM_MS)) return "expired";
   return coversShownMinimum(quote, to) ? null : "unsigned minimum output";
 }
