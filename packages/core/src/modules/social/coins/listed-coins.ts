@@ -101,7 +101,7 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
       try {
         const { rows, wrong } = withoutWrongCoins(refused);
         // As from a copy: it fixes no number, and the next good answer replaces it.
-        installCoinCatalog(rows, { fromCopy: true });
+        installCoinCatalog(rows, { fromCopy: true, partial: true });
         observeMetric("social.listed_coins", { source: "refused_list", outcome: "coins_left_out", count: wrong.length, reason: wrong.join("; ").slice(0, 500) });
       } catch (error) {
         failed("refused_list", error);

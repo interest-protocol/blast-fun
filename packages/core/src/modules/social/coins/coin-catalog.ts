@@ -66,8 +66,8 @@ export const listedCoinSchema = z.object({
 }).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
-/** The answer of `LISTED_COINS_PATH`, and the copy kept in Redis. */
-export type ListedCoinsResponse = Readonly<{ coins: readonly ListedCoinRow[] }>;
+/** The answer of `LISTED_COINS_PATH`. `partial`: this list lacks coins that were wrong, so it takes no good list's place. */
+export type ListedCoinsResponse = Readonly<{ coins: readonly ListedCoinRow[]; partial?: true }>;
 
 /** The coin a pool page prices against. */
 export type PoolQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
@@ -199,15 +199,17 @@ function catalogOf(unsorted: readonly ListedCoinRow[]): CoinCatalog {
   const nameless = listed.find((row) => row.category === null);
   if (nameless) throw new CoinCatalogInvalid(`${nameless.symbol} has no category`, nameless);
   const poolCoins = new Map<string, ListedPoolCoin>();
-  const poolKeys = new Set<string>();
   for (const row of listed) {
     const coin = poolCoinOf(row, byRowType);
-    if (!coin) continue;
-    for (const key of coin.poolKeys) {
+    if (coin) poolCoins.set(row.coin_type, coin);
+  }
+  // After each coin's own pools: a coin that is wrong by itself must not cost another one its place.
+  const poolKeys = new Set<string>();
+  for (const row of olderFirst(listed)) {
+    for (const { key } of row.pools) {
       if (poolKeys.has(key)) throw new CoinCatalogInvalid(`${row.symbol} shares a pool`, row);
       poolKeys.add(key);
     }
-    poolCoins.set(row.coin_type, coin);
   }
   const coins = listed.map(listedCoinOf);
   return Object.freeze({
@@ -223,10 +225,12 @@ function catalogOf(unsorted: readonly ListedCoinRow[]): CoinCatalog {
 }
 
 function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<string, ListedCoinRow>): void {
-  // Every page needs these two: gas is paid in SUI, and a draft without a pay coin raises USDC. Their decimals are fixed on chain.
+  // Every page needs these two: gas is paid in SUI, and a draft without a pay coin raises USDC. Their tickers name the pay
+  // buttons and their decimals are fixed on chain.
   for (const [symbol, type, decimals] of [["SUI", SUI_COIN_TYPE, 9], ["USDC", USDC_COIN_TYPE, 6]] as const) {
     const row = byType.get(type);
     if (row?.kind !== "ecosystem" || row.raise_order === null) throw new CoinCatalogInvalid(`${symbol} is missing`);
+    if (row.symbol !== symbol) throw new CoinCatalogInvalid(`${symbol} has another ticker`);
     if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
   }
   // Create shows a raise coin by its ticker, with a dollar sign for USDC.
@@ -242,11 +246,16 @@ function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position
   if (twice) throw new CoinCatalogInvalid(`${field} is there twice`, twice);
 }
 
-/** The first coin that has what a coin before it already has. SUI and USDC keep theirs, then the older raise coin does. */
+/** Where two coins claim one thing, the first of these keeps it: SUI and USDC, then the older raise coin. */
+function olderFirst(rows: readonly ListedCoinRow[]): readonly ListedCoinRow[] {
+  const age = (row: ListedCoinRow) => (isPayCoin(row) ? -1 : row.raise_order ?? Infinity);
+  return rows.toSorted((left, right) => age(left) - age(right) || left.position - right.position);
+}
+
+/** The first coin that has what a coin before it already has. */
 function secondOf(rows: readonly ListedCoinRow[], valueOf: (row: ListedCoinRow) => unknown): ListedCoinRow | undefined {
   const seen = new Set<unknown>();
-  const age = (row: ListedCoinRow) => (isPayCoin(row) ? -1 : row.raise_order ?? Infinity);
-  return rows.toSorted((left, right) => age(left) - age(right) || left.position - right.position).find((row) => {
+  return olderFirst(rows).find((row) => {
     if (seen.has(valueOf(row))) return true;
     seen.add(valueOf(row));
     return false;
@@ -311,14 +320,14 @@ function canonical(type: string): string | null {
  * A coin's decimals and raise number never change while a process runs, also when the coin leaves the list and comes
  * back: a payment that was checked with one number must not be built with another. A correction of either reaches a
  * process when it starts. Rows `fromCopy` fix no number, as a copy may be older than a correction: the database's first
- * answer corrects it, and in a process without a database the next copy does.
+ * answer corrects it, and in a process without a database the next copy does. `partial`: the rows of `withoutWrongCoins`.
  */
-export function installCoinCatalog(rows: unknown, { fromCopy = false } = {}): CoinCatalog {
+export function installCoinCatalog(rows: unknown, { fromCopy = false, partial = false } = {}): CoinCatalog {
   const source = JSON.stringify(rows) ?? "";
   const { held } = coinCatalogSlot;
   const catalog = held?.source === source ? held.catalog : buildCoinCatalog(rows);
   const numbers = fromCopy ? held?.numbers : moneyNumbers(catalog.rows, held?.numbers);
-  coinCatalogSlot.held = { source, catalog, numbers };
+  coinCatalogSlot.held = { source, catalog, numbers, partial };
   return catalog;
 }
 
@@ -352,6 +361,9 @@ export function installedCoinCatalog(): CoinCatalog | null {
   const rows = coinCatalogSlot.read?.() ?? null;
   return rows === null ? null : installCoinCatalog(rows);
 }
+
+/** Whether wrong coins were left out of this process's list. Such a list is never kept as a copy. */
+export const coinCatalogIsPartial = (): boolean => coinCatalogSlot.held?.partial ?? false;
 
 /** Tests only: back to a process that has read no list. */
 export function clearCoinCatalog(): void {

@@ -121,6 +121,7 @@ for (const [reason, why, rows] of [
   ["a short coin type", /coin_type invalid_format/, withRow("LEAF", { coin_type: "0xc4::leaf::LEAF" })],
   ["a list without SUI", /SUI is missing/, LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI")],
   ["a list that does not raise in USDC", /USDC is missing/, withRow("USDC", { raise_order: null })],
+  ["USDC under SUI's name", /SUI has another ticker/, withRow("SUI", { symbol: "USDC" }).map((row) => (row.coin_type === USDC_COIN_TYPE ? { ...row, symbol: "SUI" } : row))],
   ["SUI with six decimals", /SUI has other decimals/, withRow("SUI", { decimals: 6 })],
 ] as const) {
   test(`${reason} is refused, with or without a good list`, () => {
@@ -138,6 +139,7 @@ for (const [what, rows, out, wrong] of [
   ["the newer raise coin, when it wears USDC's ticker and stands before USDC", centFirst({ symbol: "usdc" }), ["CENT"], /^two raise coins are called USDC$/],
   ["the other coin, when it has USDC's raise number and stands before USDC", centFirst({ raise_order: 1 }), ["CENT"], /^raise_order is there twice$/],
   ["the newer of two raise coins under one ticker", withRow("BROOK", { symbol: "Cent" }), ["CENT"], /^two raise coins are called CENT$/],
+  ["the other coin, when it claims SUI's pool and stands before SUI", centFirst({ pools: LISTED_COIN_ROWS[0]!.pools }), ["CENT"], /^CENT shares a pool$/],
   ["a coin with broken decimals", withRow("LEAF", { decimals: "9" }), ["LEAF"], /decimals invalid_type$/],
   ["a coin without a category", withRow("LEAF", { category: null }), ["LEAF"], /^LEAF has no category$/],
   ["a raise coin that cannot be paid", withRow("CENT", { decimals: 1 }), ["CENT"], /^CENT cannot be raised in/],

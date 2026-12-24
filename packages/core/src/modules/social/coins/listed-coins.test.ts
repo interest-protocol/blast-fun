@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { clearCoinCatalog, coreCoin, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { clearCoinCatalog, coinCatalogIsPartial, coreCoin, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
 import { createListedCoins, LISTED_COINS_REFRESH_MS, listedCoinsCopyKey, startListedCoins } from "./listed-coins.ts";
 
@@ -115,10 +115,12 @@ test("a new process with no good list anywhere leaves out only the wrong coin, a
   await coins.refresh();
   assert.equal(coreCoin(LEAF), undefined);
   assert.equal(coreCoin(CENT)?.decimals, 2);
+  assert.equal(coinCatalogIsPartial(), true);
   assert.equal(state.store.has(KEY), false, "a refused list never becomes the copy");
   state.answer = LISTED_COIN_ROWS;
   await coins.refresh();
   assert.equal(coreCoin(LEAF)?.symbol, "LEAF");
+  assert.equal(coinCatalogIsPartial(), false);
 });
 
 test("a copy that cannot be written does not lose the list", async () => {

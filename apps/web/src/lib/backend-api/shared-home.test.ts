@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const fixture = "blast.test.sharedHome";
 type Read = { path: string; headers: number; relay: string; bounded: boolean };
-const state = { reads: [] as Read[], status: 200, body: "{}", kept: null as unknown };
+const state = { reads: [] as Read[], next: [] as number[], pause: undefined as Promise<void> | undefined, status: 200, body: "{}", kept: null as unknown };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -19,7 +19,7 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
       if (specifier === "next/cache") {
         return localModule(`export const unstable_cache = (read) => async () => {
           const state = globalThis[${JSON.stringify(fixture)}];
-          try { state.kept = JSON.stringify(await read()); } catch (error) { if (state.kept === null) throw error; }
+          try { state.kept = JSON.stringify(await read()); } catch (error) { if (state.kept === null) throw error; await state.pause; }
           return JSON.parse(state.kept);
         };`);
       }
@@ -28,7 +28,7 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
         return localModule(`const relay = (name) => async (request) => {
           const state = globalThis[${JSON.stringify(fixture)}];
           state.reads.push({ path: new URL(request.url).pathname, headers: [...request.headers.keys()].length, relay: name, bounded: !request.signal.aborted });
-          return new Response(state.body, { status: state.status });
+          return new Response(state.body, { status: state.next.shift() ?? state.status });
         };
         export const backendSharedPageServerRead = relay("shared");
         export const backendPrivateServerRead = relay("visitor");`);
@@ -67,6 +67,13 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
     state.status = 503;
     const kept = await readSharedHomeBoard(9_000);
     assert.deepEqual([kept.home?.columns, kept.readAtMs], [board.columns, 2_000], "the last good board, with the time it was read");
+    const pause = Promise.withResolvers<void>();
+    state.pause = pause.promise;
+    state.next = [503, 200];
+    const phone = readSharedHomeBoard(10_000);
+    assert.equal((await readSharedHomeBoard(11_000)).readAtMs, 11_000);
+    pause.resolve();
+    assert.deepEqual((await phone).home?.columns, board.columns, "a read of the other layout meanwhile does not empty this one");
     state.kept = JSON.stringify({ home: { columns: "an older build's" }, readAtMs: 3_000 });
     assert.deepEqual(await readSharedHomeBoard(9_000), { home: null, readAtMs: 9_000 });
   } finally {

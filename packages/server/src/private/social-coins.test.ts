@@ -34,4 +34,7 @@ test("the coin list is not there before it is read, then it is sent whole", asyn
   const response = await ask();
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { coins: LISTED_COIN_ROWS });
+  const rest = LISTED_COIN_ROWS.filter((row) => row.symbol !== "LEAF");
+  installCoinCatalog(rest, { partial: true });
+  assert.deepEqual(await (await ask()).json(), { coins: rest, partial: true }, "a list that lacks wrong coins says so");
 });

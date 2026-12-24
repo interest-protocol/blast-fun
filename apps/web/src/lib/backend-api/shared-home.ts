@@ -28,9 +28,11 @@ const keptBoard = unstable_cache(async () => {
  */
 export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
   const home = await readSharedAppHome();
-  lastRead = home && { home, readAtMs: nowMs };
+  // Another layout's read may change `lastRead` while this one waits below.
+  const read = { home, readAtMs: nowMs };
+  lastRead = home && read;
   const kept = await keptBoard().catch(() => null);
-  if (lastRead || !kept) return { home, readAtMs: nowMs };
+  if (home || !kept) return read;
   // An older build may have kept it.
   const checked = appHomeSchema.safeParse(kept.home);
   return checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : { home: null, readAtMs: nowMs };

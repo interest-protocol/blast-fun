@@ -63,6 +63,20 @@ test("the first page of an instance keeps the list of its start for the region, 
   assert.equal(site.reads, 2);
 });
 
+test("a read that ends a second late does not cost the next minute's read", async () => {
+  await startListedCoins();
+  await keepListedCoins();
+  await site.later[0]!();
+  mock.timers.tick(60_000);
+  await keepListedCoins();
+  mock.timers.tick(1_000);
+  await site.later[1]!();
+  mock.timers.tick(59_000);
+  await keepListedCoins();
+  await site.later[2]!();
+  assert.equal(site.reads, 3);
+});
+
 test("a busy instance reads the list once a minute", async () => {
   installCoinCatalog(LISTED_COIN_ROWS);
   await Promise.all(Array.from({ length: 50 }, keepListedCoins));
@@ -117,6 +131,30 @@ test("a list with a wrong coin takes no good list's place, on a running instance
   await startListedCoins();
   await keepListedCoins();
   assert.equal(coreCoin(LEAF)?.name, "Leaf");
+});
+
+test("a list the API already took a wrong coin out of takes no good list's place either", async () => {
+  const partial = () => Response.json({ coins: LISTED_COIN_ROWS.filter((row) => row.coin_type !== LEAF), partial: true });
+  await startListedCoins();
+  await keepListedCoins();
+  await site.later[0]!();
+  site.answer = partial;
+  mock.timers.tick(60_000);
+  await keepListedCoins();
+  await site.later[1]!();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf");
+  assert.equal((site.region as unknown[]).length, LISTED_COIN_ROWS.length);
+
+  site.region = undefined;
+  clearCoinCatalog();
+  await startListedCoins();
+  await keepListedCoins();
+  assert.equal(coreCoin(LEAF), undefined);
+  assert.equal(listedCoins().length, SHOWN - 1);
+  mock.timers.tick(60_000);
+  await keepListedCoins();
+  await site.later[2]!();
+  assert.equal(site.region, undefined, "nor is it kept for the region");
 });
 
 test("with no good list anywhere the site opens without the wrong coin, and takes the corrected list", async () => {
