@@ -7,7 +7,7 @@ import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
-import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { memo, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { phoneHomeLanes } from "#web/lib/live-stream/home-start.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -56,6 +56,7 @@ import { useHomeBoard, useLaneHold, useVisibleArrivals, type HomeTradeHistory } 
 import { useAnnounceTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
+import { sameCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
@@ -260,7 +261,7 @@ function coinNode(row: AppHomeCoin, context: RowContext) {
   return <PhoneBuyCoin key={homeCoinKey(row)} row={row} {...context} />;
 }
 
-function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, arrival, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
+const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, arrival, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
   const { busy, bought } = useCoinBuy(quickBuys, homeCoinKey(row));
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
@@ -268,7 +269,10 @@ function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quic
   return view === "grid"
     ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
-}
+}, sameCoin);
+
+/** A held place whose coin left: its buttons stay and do nothing. */
+const nothing = () => {};
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
 /** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
@@ -360,8 +364,8 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, quickBuys: home.quickBuys,
-            pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
-            pop: pops.get(key) ?? null, onBuy: inactive ? () => {} : tap,
+            pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: nothing } : sell,
+            pop: pops.get(key) ?? null, onBuy: inactive ? nothing : tap,
           })}</div>;
         })}
       </RankMotion> : null,
@@ -565,9 +569,9 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
     return coinNode(row, {
       column: followingColumn(row), figures: figures.changeWindow === window ? figures : { ...figures, changeWindow: window, changeBps: null, readChangeBps: null }, hot: false, nowMs, view: "list",
       trending: { rank, blast: row.launch_id !== null || row.presale_id !== null },
-      pinned: anchor?.key === key, quickSell: inactive.has(key) && sell ? { ...sell, onSell: () => {} } : sell,
+      pinned: anchor?.key === key, quickSell: inactive.has(key) && sell ? { ...sell, onSell: nothing } : sell,
       buy, quickBuys: home.quickBuys,
-      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? nothing : onBuy, standout: standouts.get(key),
     });
   }
   const nodes = shown.map((row, index) => {
