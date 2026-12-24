@@ -118,6 +118,11 @@ export const HOME_DEX_SIDES_PARAM = "dex_sides";
 export const HOME_DEX_HOUR_PARAM = "dex_hour";
 export const HOME_LIVE_METRICS_PARAM = "live_metrics";
 /**
+ * Opts a Discover or by-ids read into `HomeCoin.volume_5m`, the last five minutes' volume. A tab loaded before the
+ * field shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_RECENT_VOLUME_PARAM = "recent_volume";
+/**
  * Opts a Discover read into `HomeCoin.trader_stats`. A tab loaded before the field shipped rejects
  * a field it does not know, so only a client that sends this receives it.
  */
@@ -200,9 +205,12 @@ export function withHomeRowDetails(path: string): string {
   return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1&${HOME_PAST_LINE_PARAM}=1&${HOME_CURVE_LIQUIDITY_PARAM}=1`;
 }
 
-/** Opt into a Trending row's figures and confirmed buy details on the Discover read. */
+/**
+ * Opt into a Trending row's figures, confirmed buy details and the last five minutes' volume on the Discover read. Only
+ * the list asks for that volume: a server process reads it for one page at a time, so coin pages would queue behind it.
+ */
 export function withHomeDiscoverDetails(path: string): string {
-  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
+  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}&${HOME_RECENT_VOLUME_PARAM}=1`;
 }
 
 /**
