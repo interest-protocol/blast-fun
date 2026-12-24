@@ -41,7 +41,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameRow, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
@@ -52,7 +52,6 @@ import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRo
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
-import { sameCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "../MyCoins";
 import { useFollowingRows } from "../use-following-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
@@ -130,7 +129,7 @@ const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, tr
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
       holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} live={figures} />} />;
-}, sameCoin);
+}, sameRow);
 
 type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "symbol" | "logo" | "href" | "row" | "buying" | "tap"> & Readonly<{ inactive?: boolean }>;
 

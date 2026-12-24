@@ -45,7 +45,7 @@ import {
 } from "./app-home-model";
 import { useTrendingFreshness } from "./use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameRow } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, rowBuy, rowSell, trendingRows,
@@ -56,7 +56,6 @@ import { useHomeBoard, useLaneHold, useVisibleArrivals, type HomeTradeHistory } 
 import { useAnnounceTickerHint } from "./use-ticker-hint.ts";
 import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-controller";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
-import { sameCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
@@ -269,7 +268,7 @@ const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, now
   return view === "grid"
     ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
-}, sameCoin);
+}, sameRow);
 
 /** A held place whose coin left: its buttons stay and do nothing. */
 const nothing = () => {};

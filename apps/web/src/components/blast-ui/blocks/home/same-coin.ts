@@ -1,5 +1,8 @@
 import { replaceEqualDeep } from "@tanstack/react-query";
 
+import { readableUsdPrice } from "#web/lib/market-format.ts";
+
+import type { DesktopCoin } from "./desktop/coin.ts";
 import type { QuickSellControl } from "./portfolio/PortfolioSell.tsx";
 
 type Sells = Readonly<{ quickSell?: QuickSellControl }>;
@@ -16,4 +19,12 @@ function compared<Props extends object>({ quickSell, ...props }: Props & Sells) 
 export function sameCoin<Props extends object>(before: Props & Sells, after: Props & Sells): boolean {
   const known = compared(before);
   return replaceEqualDeep(known, compared(after)) === known;
+}
+
+/**
+ * A coin by what it writes of its live price. One price message carries every graduated coin, most with only a newer
+ * time or a move too small to write: that is no news to a row. The line ends at the live price, so its last point is out.
+ */
+export function writtenCoin(coin: DesktopCoin): DesktopCoin {
+  return { ...coin, tick: 0, priceUsd: coin.priceUsd && readableUsdPrice(coin.priceUsd), spark: coin.spark?.slice(0, -1), change: coin.change && { ...coin.change, bps: 0 } as DesktopCoin["change"] };
 }

@@ -24,7 +24,7 @@ import { launchStage } from "../RowProgress.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { useRankHold } from "../use-rank-hold.ts";
-import { sameCoin } from "../same-coin.ts";
+import { sameCoin, writtenCoin } from "../same-coin.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -273,7 +273,8 @@ const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, time
       <BuyModeFace coin={row.buyMode} />
     </div>
   );
-}, ({ row: before, ...table }, { row: after, ...next }) => sameCoin(before, after) && sameCoin(table, next));
+}, ({ row: before, ...table }, { row: after, ...next }) =>
+  sameCoin({ ...before, coin: writtenCoin(before.coin) }, { ...after, coin: writtenCoin(after.coin) }) && sameCoin(table, next));
 
 function SparkCell({ row, usual }: Readonly<{ row: DesktopTrendingRow; usual: string }>) {
   const { spark, sparkPeriod, sparkSpan = sparkPeriod } = row.coin;

@@ -7,6 +7,7 @@ import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DesktopListContext } from "./desktop/DesktopHomeLists.tsx";
+import type { QuickBuyTap } from "./use-quick-buy.ts";
 import type { ComponentProps, ReactNode } from "react";
 
 const { document } = installTestDom();
@@ -55,12 +56,12 @@ const PERSONAL = {
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
 
 type Tab = "launches" | "trending";
-type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; view: "list" | "grid" }>;
+type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid" }>;
 
 /** The desktop lists under a page that makes every figure, Sell and coin again on each update, as Home does. */
-function Desktop({ coins, tab, view }: Shown) {
+function Desktop({ coins, tab, tap = noop, view }: Shown) {
   const ctx: DesktopListContext = {
-    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs: NOW, tap: noop, trading: true,
+    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs: NOW, tap, trading: true,
     quickSell: () => ({ held: true, onSell: () => {} }),
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
@@ -71,9 +72,9 @@ function Desktop({ coins, tab, view }: Shown) {
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;
 }
 
-function Phone({ tab, view }: Omit<Shown, "coins">) {
+function Phone({ tab, tap = noop, view }: Omit<Shown, "coins">) {
   const home = useHomeController({ ...APP_HOME_DEFAULT_PREFS, tab, trendingWindow: "24h", view }, noop);
-  return <PhoneHome home={home} initial={null} initialAt={NOW} live={false} nowMs={NOW} tap={noop} trading unreadPosts={false} />;
+  return <PhoneHome home={home} initial={null} initialAt={NOW} live={false} nowMs={NOW} tap={tap} trading unreadPosts={false} />;
 }
 
 /** React hands an element new props each time its component draws, changed or not. */
@@ -95,6 +96,7 @@ function page(t: TestContext) {
     client.clear();
   });
   const rows = () => [...container.querySelectorAll("[data-list-row]")].map((row) => [row.getAttribute("data-list-row")!.split("::")[2]!, row.firstElementChild!] as const);
+  const row = (symbol: string) => container.querySelector(`[data-list-row$="::${symbol}"]`)!;
   let last = new Map<string, unknown>();
   return {
     client,
@@ -102,7 +104,10 @@ function page(t: TestContext) {
       <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}>{children}</ShellPortfolioProvider></PresetPrefsProvider>
     </AppRouterContext>))),
     order: () => rows().map(([symbol]) => symbol),
-    text: (symbol: string) => container.querySelector(`[data-list-row$="::${symbol}"]`)?.textContent ?? "",
+    text: (symbol: string) => row(symbol).textContent ?? "",
+    /** The class that rolls a changed digit in. */
+    digits: (symbol: string) => row(symbol).querySelector(".rl")?.className,
+    buy: (symbol: string) => act(async () => { row(symbol).querySelector<HTMLElement>('button[aria-label^="Quick buy"]')!.click(); }),
     /** The coins drawn since the last call. */
     drawn: () => {
       const now = new Map(rows().map(([symbol, element]) => [symbol, drawnProps(element)]));
@@ -134,25 +139,78 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
 }
 
 for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"]] as const) {
-  test(`${screen} Trending ${view}: a live price draws only its own coin`, async (t) => {
+  /** Trending with CAT, DOG and OWL. `prices` sends one message for all three, as the live site does. */
+  const trending = async (t: TestContext, tap?: QuickBuyTap) => {
     const listeners: MarketStreamListener[] = [];
     t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
       listeners.push(listener);
       return { state: () => "live", ready: () => true, stop: noop };
     });
-    const { client, drawn, show, text } = page(t);
+    const shown = page(t);
     const coins = [coin("CAT", 0.000025, NOW, "migrated"), coin("DOG", 0.00002, NOW, "migrated"), coin("OWL", 0.000015, NOW, "migrated")];
     const limit = screen === "desktop" ? shownRows("trending", 0) : HOME_PAGE_DEFAULT;
-    client.setQueryData(trendingPageOptions("24h", "trending", limit).queryKey, {
+    shown.client.setQueryData(trendingPageOptions("24h", "trending", limit).queryKey, {
       coins, total: 3, page: 1, pages: 1, next_cursor: null, clock_ms: NOW, window: "24h", as_of: asOf,
     } as unknown as HomeCoinsPage);
-    await show(screen === "desktop" ? <Desktop coins={coins} tab="trending" view={view} /> : <Phone tab="trending" view={view} />);
+    await shown.show(screen === "desktop" ? <Desktop coins={coins} tab="trending" tap={tap} view={view} /> : <Phone tab="trending" tap={tap} view={view} />);
+    let sent = 1;
+    const send = (frame: object) => act(async () => { sent += 1; listeners.forEach((listener) => listener.prices?.({ checkpoint: sent, prices: [], ...frame })); });
+    const type = (index: number) => coinKey(coins[index]!.coin_type)!;
+    return {
+      ...shown,
+      prices: (...prices: readonly [number, number, number]) => send({
+        prices: prices.map((price, index) => ({ coin_type: type(index), usd_price: String(price), as_of_ms: NOW + sent * 1_000, fresh_until_ms: NOW + 600_000 })),
+      }),
+      dogHasNoPrice: () => send({ removed: [type(1)] }),
+    };
+  };
+
+  test(`${screen} Trending ${view}: a price message for every coin draws only the one that moved`, async (t) => {
+    const { drawn, dogHasNoPrice, prices, text } = await trending(t);
     assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"]);
     assert.match(text("DOG"), /\$4K/);
-    await act(async () => listeners.forEach((listener) => listener.prices?.({
-      checkpoint: 2, prices: [{ coin_type: coinKey(coins[1]!.coin_type)!, usd_price: "0.000045", as_of_ms: NOW + 1_000, fresh_until_ms: NOW + 60_000 }],
-    })));
+    await prices(0.000025, 0.00002, 0.000015);
+    await prices(0.000025, 0.00002, 0.000015);
+    assert.deepEqual(drawn(), [], "only the time is newer");
+    await prices(0.000025005, 0.000020004, 0.000015003);
+    assert.deepEqual(drawn(), [], "0.02% is too small to write");
+    await prices(0.000025005, 0.000045, 0.000015003);
     assert.match(text("DOG"), /\$9K/);
     assert.deepEqual(drawn(), ["DOG"]);
+    await dogHasNoPrice();
+    assert.doesNotMatch(text("DOG"), /\$9K/);
+    assert.deepEqual(drawn(), ["DOG"]);
+  });
+
+  test(`${screen} Trending ${view}: moves too small to write add up, and each new figure rolls`, async (t) => {
+    const { digits, drawn, prices, text } = await trending(t);
+    drawn();
+    let quiet = 0;
+    // 0.1% at a time, 60 times: $4K to $4.2K.
+    for (let step = 1; step <= 60; step += 1) {
+      await prices(0.000025, 0.00002 * 1.001 ** step, 0.000015);
+      if (drawn().length === 0) quiet += 1;
+    }
+    assert.match(text("DOG"), /\$4\.2K/);
+    assert.ok(quiet > 20, `${quiet} of 60 messages drew nothing`);
+    await prices(0.000025, 0.000045, 0.000015);
+    const first = digits("DOG");
+    await prices(0.000025, 0.000045, 0.000015);
+    await prices(0.000025, 0.000025, 0.000015);
+    assert.match(text("DOG"), /\$5K/);
+    assert.notEqual(digits("DOG"), first, "the same class twice would not play again");
+  });
+
+  test(`${screen} Trending ${view}: a Buy press is the same whatever the live price says`, async (t) => {
+    const buys: unknown[] = [];
+    const { buy, prices } = await trending(t, (pressed) => { buys.push(pressed); });
+    await buy("DOG");
+    await prices(0.000025, 0.000020004, 0.000015);
+    await buy("DOG");
+    await prices(0.000025, 0.000045, 0.000015);
+    await buy("DOG");
+    assert.equal(buys.length, 3);
+    assert.deepEqual(buys[1], buys[0], "from a row kept as it was");
+    assert.deepEqual(buys[2], buys[0], "from a row drawn again");
   });
 }
