@@ -14,7 +14,7 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { readSummaries, summaryOf } from "../presales/summary.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 type Social = ModuleTransaction<"social">;
 /**
  * A page cursor: the row's time in microseconds (exact, unlike a JS date),

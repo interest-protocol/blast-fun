@@ -1,22 +1,43 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
-import type { RedisCommands } from "@blast/core/lib/redis.ts";
+import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { installCoinCatalog, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
-/** A coin added to blast-infra's list reaches every process within this time. */
+/** How often a process asks. A process on the copy (`database: null`) hears of a new coin up to two such times later. */
 export const LISTED_COINS_REFRESH_MS = 60_000;
 /** A process with no list yet asks again soon, then less often, up to once a minute. */
 const FIRST_RETRY_MS = 2_000;
 /** About forty times today's list. */
 const COPY_MAX_BYTES = 1_000_000;
 
-/** The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read. */
-const LISTED_COINS_SQL = "SELECT to_jsonb(l) AS coin FROM chain_read_v1.listed_coins l";
+/**
+ * The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read.
+ *
+ * `revision` puts the answers of one database in order. It grows with the first transaction an answer does not know;
+ * between two answers with the same one, the later has fewer unfinished transactions before it. Read it on the primary: a
+ * replica does not name its unfinished transactions. The order holds below 10,000 of them, more than a server has room for.
+ */
+const LISTED_COINS_SQL = `SELECT to_jsonb(l) AS coin, seen.revision
+  FROM chain_read_v1.listed_coins l CROSS JOIN (
+    SELECT (pg_snapshot_xmax(answer)::text::numeric * 10000 - least((SELECT count(*) FROM pg_snapshot_xip(answer)), 9999))::text AS revision
+    FROM pg_current_snapshot() AS answer) seen`;
 
 export const listedCoinsCopyKey = (namespace: string) => `${namespace}:coins:listed:v1`;
 
+/** A database that took another one's place may count from a lower number. Its writers wait this long, then the old number is gone. */
+const REVISION_KEPT_SECONDS = 3_600;
+
+/** A process that read the list, stalled, and writes only now must not put its old list over a corrected one. */
+const writeUnlessOlder = redisScript(`
+  local held = redis.call('GET', KEYS[2])
+  if held and tonumber(held) > tonumber(ARGV[1]) then return 0 end
+  redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+  redis.call('SET', KEYS[1], ARGV[3])
+  return 1
+`);
+
 export type ListedCoinsDependencies = Readonly<{
-  /** blast-infra's published views; null in a process without a database, which then lives on the copy. */
+  /** blast-infra's published views, on the primary; null in a process without a database, which then lives on the copy. */
   database: (() => ReadableDatabase) | null;
   /** The last good list, for a process that starts while the database does not answer. */
   copy?: Readonly<{ redis: RedisCommands; namespace: string }>;
@@ -27,18 +48,28 @@ export type ListedCoinsDependencies = Readonly<{
  * whatever its age; an empty answer is such a pass. There is no list in the code to fall back to.
  */
 export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
+  let databaseAnswered = false;
+
   async function readDatabase(source: () => ReadableDatabase): Promise<void> {
-    const { rows } = await source().read<{ coin: unknown }>(LISTED_COINS_SQL);
+    const { rows } = await source().read<{ coin: unknown; revision: string }>(LISTED_COINS_SQL);
     const list = rows.map((row) => row.coin);
     installCoinCatalog(list);
-    if (!copy) return;
-    await copy.redis.execute(["SET", listedCoinsCopyKey(copy.namespace), JSON.stringify(list)])
-      .catch((error: unknown) => failed("copy_write", error));
+    databaseAnswered = true;
+    // An empty answer was refused above, so there is a first row.
+    if (copy) await writeCopy(copy, JSON.stringify(list), rows[0]!.revision).catch((error: unknown) => failed("copy_write", error));
+  }
+
+  async function writeCopy({ redis, namespace }: NonNullable<typeof copy>, json: string, revision: string): Promise<void> {
+    // A reader takes no more than this, so a longer copy would replace a good one with half a list.
+    if (Buffer.byteLength(json) > COPY_MAX_BYTES) throw new Error("The coin list is too long for its copy.");
+    const key = listedCoinsCopyKey(namespace);
+    const written = await writeUnlessOlder(redis, [key, `${key}:revision`], [revision, String(REVISION_KEPT_SECONDS), json]);
+    if (written === 0) observeMetric("social.listed_coins", { source: "copy_write", outcome: "older" });
   }
 
   async function readCopy({ redis, namespace }: NonNullable<typeof copy>): Promise<void> {
-    const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES)]);
-    installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : []);
+    const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES - 1)]);
+    installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : [], { fromCopy: true });
   }
 
   return {
@@ -48,7 +79,8 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
           return await readDatabase(database);
         } catch (error) {
           failed("database", error);
-          if (installedCoinCatalog()) return;
+          // The copy may be older than what the database has said. Until then this process follows the copy.
+          if (databaseAnswered) return;
         }
       }
       if (copy) await readCopy(copy).catch((error: unknown) => failed("copy", error));
@@ -56,7 +88,7 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
   };
 }
 
-function failed(source: "database" | "copy" | "copy_write", error: unknown): void {
+function failed(source: "database" | "copy" | "copy_write" | "pass", error: unknown): void {
   observeMetric("social.listed_coins", { source, outcome: "failed", held: installedCoinCatalog() !== null, error: errorLabel(error) });
 }
 
@@ -67,7 +99,8 @@ export function startListedCoins(coins: Pick<ReturnType<typeof createListedCoins
   let retryMs = FIRST_RETRY_MS;
   let stopped = false;
   const pass = async () => {
-    await coins.refresh();
+    // `refresh` reports its own failures; whatever else goes wrong must not end the loop.
+    await coins.refresh().catch((error: unknown) => failed("pass", error));
     if (stopped) return;
     let waitMs = LISTED_COINS_REFRESH_MS;
     if (installedCoinCatalog()) {

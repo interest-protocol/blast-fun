@@ -9,7 +9,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";

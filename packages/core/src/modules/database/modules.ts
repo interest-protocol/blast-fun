@@ -429,6 +429,12 @@ const RELATIONS = new RegExp(String.raw`\b(?:from|join)\s+([\w."]+)${ALIAS}((?:\
  * `FROM ONLY`, parenthesised or spaced-out names, `LATERAL` and partitions
  * (the grants refuse those), and it refuses a CTE named like a chain table.
  */
+/** The statement itself, checked by `assertChainReadThroughViews`: for one that is built when it is first read. */
+export function throughViews(text: string): string {
+  assertChainReadThroughViews(text);
+  return text;
+}
+
 export function assertChainReadThroughViews(text: string): void {
   const relations = [...text.matchAll(RELATIONS)].flatMap((match) => [
     match[1],

@@ -8,6 +8,7 @@ import {
   blankDraft,
   parseDraft,
 } from "@blast/core/modules/social/create/model.ts";
+import "../../register-listed-coins.mjs";
 import { vestingTerms } from "@blast/core/modules/social/create/presale-args.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {

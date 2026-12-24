@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
 import { PRICE_MAX_POINTS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
@@ -16,6 +16,10 @@ import { LaunchSheet } from "./LaunchReview";
 import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { launchBlockedReason } from "./launch-review-model";
 import { admittedLaunchDraft, compatibleLaunchPool, initialLaunchState, issuesOf, LAUNCH_STEPS, minimumQuoteTarget, stepOfIssue, type LaunchState, type LaunchStep } from "./launch-store";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+
+const BUCK = listedType("BUCK");
+const BROOK = listedType("BROOK");
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 const RULES: LaunchRules = {
@@ -81,10 +85,10 @@ test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => 
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 });
 
-test("a WAL launch requires the current SUI-equivalent target and the same pool share", () => {
-  const rules = { ...RULES, quotes: [...RULES.quotes, CREATE_WAL_QUOTE_TYPE], protocol_quote_bps: 3_000 };
+test("a BROOK launch requires the current SUI-equivalent target and the same pool share", () => {
+  const rules = { ...RULES, quotes: [...RULES.quotes, BROOK], protocol_quote_bps: 3_000 };
   const state = ready({ rules, reviewed: true, step: "curve" });
-  const quote_type = CREATE_WAL_QUOTE_TYPE;
+  const quote_type = BROOK;
   const draft = { ...state.draft, ...compatibleLaunchPool(state.draft, rules, quote_type), quote_type, graduation_target: 785.72 };
   const amount = minimumQuoteTarget("1.1", "0.7", 2);
   assert.strictEqual(amount, 785.72);
@@ -96,8 +100,8 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
 
   const below = { ...minimum, rules: { ...rules, protocol_quote_bps: 3_001 }, draft: { ...draft, graduation_target: 785.71 } };
   const curve = text(launchCard({ ...below, advancedOpen: true }));
-  assert.match(curve, /Set a raise target of at least 785\.72 WAL/);
-  assert.match(curve, /At least 70% of the WAL raise must go to the pool/);
+  assert.match(curve, /Set a raise target of at least 785\.72 BROOK/);
+  assert.match(curve, /At least 70% of the BROOK raise must go to the pool/);
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 
   // No price is not a problem the creator has to solve (Jose, 2026-12-13). The floor is checked only where a
@@ -113,9 +117,9 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   assert.doesNotMatch(text(launchCard(oldPrice)), /price is needed|Wait(ing)? for (a )?price|another pair/i);
 });
 
-test("Launch uses par for both dollars, fresh Pyth for WAL and no spot fallback for a thin pool", () => {
+test("Launch uses par for both dollars, fresh Pyth for a coin and no spot fallback for a thin pool", () => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  const one = CREATE_QUOTES.find(q => q.symbol === "ONE")!.quote_type;
+  const one = listedType("SOLO");
   const seed = (id: string, age: number) => {
     const pool = id === one;
     client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id, window: pool ? "7d" : "1h", points: pool ? PRICE_MAX_POINTS : undefined }).queryKey, {
@@ -128,13 +132,13 @@ test("Launch uses par for both dollars, fresh Pyth for WAL and no spot fallback 
     return <>{rate ?? "none"}</>;
   }
   const read = (type: string) => text(renderToStaticMarkup(withQueryClient(client, <Rate type={type} />)));
-  for (const type of [USDC, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, one]) seed(type, 500);
+  for (const type of [USDC, BUCK, BROOK, one]) seed(type, 500);
   assert.equal(read(USDC), "1");
-  assert.equal(read(CREATE_USDSUI_QUOTE_TYPE), "1");
-  assert.equal(read(CREATE_WAL_QUOTE_TYPE), "5");
+  assert.equal(read(BUCK), "1");
+  assert.equal(read(BROOK), "5");
   assert.equal(read(one), "none");
-  seed(CREATE_WAL_QUOTE_TYPE, 180_000);
-  assert.equal(read(CREATE_WAL_QUOTE_TYPE), "none");
+  seed(BROOK, 180_000);
+  assert.equal(read(BROOK), "none");
 });
 
 /** The sheet Launch opens: its words, tags dropped. */

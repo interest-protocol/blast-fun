@@ -23,7 +23,7 @@ import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, CREATE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateFeePolicy, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, createQuotes, CREATE_QUOTE_TYPE, createQuoteOf, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateFeePolicy, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -113,7 +113,7 @@ export function allowlistCapRange(found: Readonly<{ root: string; leafCount: num
 /** Quotes admitted by the deployed policy, with a conversion price when required. */
 export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return CREATE_QUOTES.filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
+  return createQuotes().filter((quote) => (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.quote_type !== SUI_COIN_TYPE || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;

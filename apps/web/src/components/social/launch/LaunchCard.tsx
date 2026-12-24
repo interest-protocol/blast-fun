@@ -1,5 +1,5 @@
 "use client";
-import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";

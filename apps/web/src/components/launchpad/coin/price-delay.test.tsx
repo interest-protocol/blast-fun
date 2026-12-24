@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { ChartPriceRead } from "../chart/chart-live-price.ts";
 
-const COIN = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
-const SECOND: string = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy" && item !== COIN)!.poolKey;
+const COIN = trackedPoolCoins().find((item) => item.category !== "Legacy")!;
+const SECOND: string = trackedPoolCoins().find((item) => item.category !== "Legacy" && item !== COIN)!.poolKey;
 const provenance = (checkpoint: number) => ({ network: "mainnet", deployment_fingerprint: null, checkpoint, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
 const price = { price: "2", poolKey: COIN.poolKey, cursor: null, provenance: {} } as unknown as ChartPriceRead;
 

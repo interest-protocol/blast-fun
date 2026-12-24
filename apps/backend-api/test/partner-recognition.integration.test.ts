@@ -37,6 +37,7 @@ import { createPartnerKeyReader } from "@blast/server/modules/partner-api-keys/r
 import { syntheticCapacity } from "@blast/server/modules/partner-api-keys/capacity.test.ts";
 import { createBackendApi } from "../src/app/api/routing.ts";
 import { testClient } from "../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { LISTED_COINS_VIEW } from "../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import {
   localReplicaUrl,
   RUNTIME_TEST_ENVIRONMENT,
@@ -86,6 +87,7 @@ test(
     await pool.query(
       "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='blast_web') THEN CREATE ROLE blast_web NOLOGIN; END IF; END $$",
     );
+    await pool.query(LISTED_COINS_VIEW);
     for (const migration of [
       "0124_partner_api_keys",
       "0127_partner_key_tiers",

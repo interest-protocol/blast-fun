@@ -1,4 +1,4 @@
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 /** Catalog coins small enough that a trade in one is news: community coins, and Blast's own V1 coins. */
 const TICKER_CATEGORIES: ReadonlySet<string> = new Set(["Community", "Legacy"]);

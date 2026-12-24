@@ -1,9 +1,17 @@
+import { coinCatalogSlot } from "@blast/core/modules/social/coins/coin-catalog-slot.ts";
+import { pageCoinsJson } from "./lib/page-coins";
 import { finishHomeStart, startHomeMarket } from "./lib/live-stream/home-start";
 import { showProgress } from "./lib/first-tap-progress";
 import { watchFirstTap } from "./lib/first-tap";
 import { commitPageView, restorePageView, startPageTransition } from "./lib/live-stream/page-timing-browser";
 
 if (typeof window !== "undefined") {
+  coinCatalogSlot.read = () => JSON.parse(pageCoinsJson() ?? "null");
+  // A page that was built ahead (Terms, Privacy, 404) has no coins. There the browser follows a link by itself, so the
+  // next page loads in full and brings them.
+  window.addEventListener("click", (event) => {
+    if (pageCoinsJson() === null && event.target instanceof Element && event.target.closest("a[href]")) event.stopPropagation();
+  }, { capture: true });
   watchFirstTap(showProgress);
   startHomeMarket();
   commitPageView(window.location.pathname);

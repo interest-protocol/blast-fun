@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, us
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { displayPriceCoinSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoin, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";

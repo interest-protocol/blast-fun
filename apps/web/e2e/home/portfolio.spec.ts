@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
@@ -843,9 +844,9 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
   await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To SUI/ }).waitFor();
 });
 
-const BLAST = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
+const OLDIE = coreCoin(listedType("OLDIE"))!;
 
-async function addBlastDust(page: Page) {
+async function addDust(page: Page) {
   await page.route(/\/api\/social\/me\/portfolio(?:\?|$)/, async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("view") === "summary") return route.fallback();
@@ -854,43 +855,43 @@ async function addBlastDust(page: Page) {
     });
     const data = await response.json();
     data.coins.push({
-      coin_type: BLAST.coinType, name: BLAST.name, symbol: BLAST.symbol, decimals: BLAST.decimals,
-      icon_url: "https://example.test/outdated-BLAST.png", presale_id: null, balance: "1",
+      coin_type: OLDIE.coinType, name: OLDIE.name, symbol: OLDIE.symbol, decimals: OLDIE.decimals,
+      icon_url: "https://example.test/outdated.png", presale_id: null, balance: "1",
       basis_usd: "0.00", basis_complete: true, value_usd: "0.00", value_usd_exact: "0.000001", pnl_usd: null, pnl_multiple: null,
     });
     return route.fulfill({ status: response.status, json: data });
   });
 }
 
-test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visible", async (t) => {
+test("desktop: Portfolio All uses a listed coin's own artwork and keeps positive dust visible", async (t) => {
   const { page } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "0.01" })) },
   });
-  await addBlastDust(page);
+  await addDust(page);
   await page.reload({ waitUntil: "domcontentloaded" });
   await openSheet(page);
-  const row = holding(page, "BLAST");
-  const mark = row.locator("img[data-ready][src$='v1-ourblastbot.jpg']");
+  const row = holding(page, "OLDIE");
+  const mark = row.locator("img[data-ready][src$='v1-manifest.jpg']");
   await mark.waitFor();
-  assert.equal(await mark.getAttribute("src"), BLAST.logoUrl);
+  assert.equal(await mark.getAttribute("src"), OLDIE.logoUrl);
   assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
-  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 BLAST");
-  const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${BLAST.name}` });
+  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 OLDIE");
+  const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${OLDIE.name}` });
   assert.equal((await buy.innerText()).trim(), "Buy with");
   assert.equal(await buy.locator("img").getAttribute("src"), "/blast-ui/coins/usdc.svg");
-  await row.getByRole("button", { name: `Sell ${BLAST.name}` }).click();
-  await page.getByRole("menuitem", { name: /Sell 25% of OurBlastBot.*To USDC/ }).waitFor();
+  await row.getByRole("button", { name: `Sell ${OLDIE.name}` }).click();
+  await page.getByRole("menuitem", { name: /Sell 25% of Oldie.*To USDC/ }).waitFor();
 });
 
-test("phone: BLAST dust and its curated artwork fit the wallet at 320px", async (t) => {
+test("phone: a coin's dust and its own artwork fit the wallet at 320px", async (t) => {
   const { page } = await openHome(t, { frame: "phone", signedIn: true });
-  await addBlastDust(page);
+  await addDust(page);
   await page.setViewportSize({ width: 320, height: 844 });
   await page.locator("header .mp").click();
-  const row = page.locator(".wl-bal").filter({ hasText: "BLAST" });
-  await row.locator("img[data-ready][src$='v1-ourblastbot.jpg']").waitFor();
+  const row = page.locator(".wl-bal").filter({ hasText: "OLDIE" });
+  await row.locator("img[data-ready][src$='v1-manifest.jpg']").waitFor();
   await row.scrollIntoViewIfNeeded();
   assert.match(await row.innerText(), /<0.01/);
   assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth));

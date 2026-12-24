@@ -53,7 +53,7 @@ test("withdraw picker lists holdings with their balances", () => {
     wallet: { ...READY, coins: FIXTURE_COINS.map((coin) => (coin.key === "lumn" ? { ...coin, atoms: 0n, amount: 0 } : coin)) } as CoinSheetWallet,
   });
   assert.match(text(withdraw), /Withdraw/);
-  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "USDsui"]);
+  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "Buck"]);
 });
 
 test("R3-10: the All-coins screen is one of the sheet's screens, with its own head and a way back", () => {

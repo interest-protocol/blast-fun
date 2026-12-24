@@ -3,7 +3,7 @@ import { decodeLaunchConfigObject, decodeRuntimeConfigObject } from "@interest-p
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -62,7 +62,7 @@ export async function readLaunchRules(sources: LaunchRulesSources): Promise<Laun
     protocol_fee_share_bps: Number(runtime.protocolFeeShareBps),
     pool_fee_meme_bps: Number(config.protocolLpFees.memeBps),
     pool_fee_quote_bps: Number(config.protocolLpFees.quoteBps),
-    quotes: CREATE_QUOTES.map((quote) => quote.quote_type).filter((quote) => admitted.has(normalizeStructTag(quote))),
+    quotes: createQuotes().map((quote) => quote.quote_type).filter((quote) => admitted.has(normalizeStructTag(quote))),
     cetus_tiers: cetusTiers,
     bluefin_options: bluefinOptions,
   };

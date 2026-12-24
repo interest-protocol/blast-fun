@@ -22,7 +22,8 @@ import type { CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.t
 import { isRedirectError } from "next/dist/client/components/redirect-error.js";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect.js";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COIN_FIXTURE } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FOREIGN_OBJECT_ID, startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
 import { BLAST_INFRA_KEY_HEADER } from "@blast/core/modules/read-routing/blast-infra.ts";
@@ -44,9 +45,9 @@ const shareRate = import.meta.resolve("#web/modules/launchpad-coin/share-rate.ts
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 // In the coin catalog, with no pool Blast tracks.
 const OUTSIDE_TYPE = `0x${"34".repeat(32)}::outside::OUTSIDE`;
-const MARKED_TYPE = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType;
+const MARKED_TYPE = listedType("BROOK");
 const MARK = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
-const UNTRACKED_TYPE = "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL";
+const UNTRACKED_TYPE = listedType("HARBOR");
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
 registerHooks({
@@ -63,6 +64,8 @@ registerHooks({
             : []);
         `)}`,
       };
+    // The list is installed as the process starts; a refresh needs a running Next server.
+    if (specifier === "#web/lib/listed-coins.server.ts") return { shortCircuit: true, url: "data:text/javascript,export const keepListedCoins = async () => {}" };
     if (specifier === "server-only") return { shortCircuit: true, url: "data:text/javascript,export {}" };
     if (specifier === "#web/lib/server-config.ts" && context.parentURL === coinPageUrl)
       return {
@@ -92,8 +95,8 @@ registerHooks({
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
               if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)} };
-              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Walrus", symbol: "WAL", postQuantum: ${JSON.stringify(MARK)} };
-              if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "Haedal", symbol: "HAEDAL" };
+              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Brook", symbol: "BROOK", postQuantum: ${JSON.stringify(MARK)} };
+              if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "Harbor Token", symbol: "HARBOR" };
               return { kind: "not-found", coinType };
             },
           });
@@ -323,10 +326,10 @@ test("a known coin without a tracked market says it has no chart yet and offers 
     for (const [flag, buttons] of [["true", 1], ["false", 0]] as const) {
       process.env.BLAST_TRADING_ENABLED = flag;
       const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(UNTRACKED_TYPE)))));
-      assert.equal(dom.querySelector("h1")?.textContent, "$HAEDAL");
-      assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x3a30…62ea::HAEDAL");
+      assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$HARBOR");
+      assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0xfc00…00c3::HARBOR");
       assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
-      assert.equal(dom.querySelectorAll('button[aria-label="Buy HAEDAL"]').length, buttons, `trading ${flag}`);
+      assert.equal(dom.querySelectorAll('button[aria-label="Buy HARBOR"]').length, buttons, `trading ${flag}`);
     }
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
@@ -450,8 +453,8 @@ async function settledMarkup(element: ReactNode) {
   return JSDOM.fragment(await settledHtml(element));
 }
 
-test("OurBlastBot renders the inline swap with no open sheet before market data arrives", async () => {
-  const coinType = "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST";
+test("a coin of the first Blast renders the inline swap with no open sheet before market data arrives", async () => {
+  const coinType = listedType("Visor");
   const previous = process.env.BLAST_TRADING_ENABLED;
   process.env.BLAST_TRADING_ENABLED = "true";
   try {
@@ -466,14 +469,14 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     const { trade } = page.props;
     assert.ok(isValidElement<ComponentProps<typeof TradeBoundary>>(trade) && trade.type === TradeBoundary);
     const dom = await settledMarkup(cloneElement(page, { trade: trade.props.children }));
-    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Copy the full name");
-    assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
+    assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$Visor. Blast Visor. Copy the full name");
+    assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$Visor");
     // How Blast built the coin is not something a trader decides on: no version badge.
     assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
     assert.deepEqual([...dom.querySelectorAll(".stage")].map(label => label.textContent), ["Graduated"], "said once, in the row the loading picture has too");
     assert.equal(dom.querySelector('.status[data-tone="live"]'), null);
-    assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
-    assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
+    assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$Visor.*You pay.*You get/);
+    assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXCetus/);
     assert.equal(dom.querySelector('[role="dialog"]'), null);
     const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
     assert.deepEqual([...tabs].map(tab => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
@@ -487,7 +490,7 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     ]);
     assert.equal(costs.querySelector("dd")?.textContent, "—", "reserve the minimum without inventing a quote");
     assert.equal(dom.querySelector("#coin-trade [data-trade]")?.textContent, "Sign in");
-    assert.deepEqual((await generateMetadata(input)).title, { absolute: "BLAST | Blast" });
+    assert.deepEqual((await generateMetadata(input)).title, { absolute: "Visor | Blast" });
   } finally {
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
     else process.env.BLAST_TRADING_ENABLED = previous;
@@ -499,9 +502,9 @@ function marketDexName(dom: DocumentFragment) {
   return Array.from(labels).find(label => label.textContent === "DEX")?.nextElementSibling?.textContent;
 }
 
-test("all four legacy coin pages show the verified check, shared chart and their DEX", async () => {
-  const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
-  const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol, dev }) => {
+test("every legacy coin page show the verified check, shared chart and their DEX", async () => {
+  const expected = ["Oldie/Bluefin", "Blast Visor/Cetus"];
+  const actual = await Promise.all(listedCoins().filter((coin) => coin.kind === "blast_v1").map(async ({ coinType, name, symbol, dev = "" }) => {
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     assert.ok(dom.querySelector(`[data-coin-chart-header] .addresses > .coinAddress + .creator button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
@@ -525,11 +528,11 @@ test("all four legacy coin pages show the verified check, shared chart and their
   assert.deepEqual(actual, expected);
 });
 
-test("FAITH shows the community mark and a Cetus chart without a deployer badge", async () => {
-  const coinType = "0x965c6cb391f2e240cea5f43a10de3495004c78c057d4c233159205c40c7e03e3::faith::FAITH";
+test("a community coin shows its mark and a Cetus chart without a deployer badge", async () => {
+  const coinType = listedType("BELL");
   const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
-  assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
+  assert.equal(heading?.querySelector(".ticker")?.textContent, "$BELL");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
   assert.equal(dom.querySelector('button[aria-label$="Copy dev wallet address"]'), null);
   assert.equal(dom.querySelector('[aria-label="Verified"]'), null);
@@ -542,29 +545,26 @@ test("a tracked coin's quantum mark is in the first markup, before any market re
   assert.equal(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href")?.endsWith(MARK), true);
 });
 
-test("POP and QCAT show community checks and QCAT links to its publication", async () => {
-  for (const [symbol, coinType] of [
-    ["POP", "0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP"],
-    ["QCAT", "0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT"],
-  ] as const) {
-    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
+test("a community coin links to its post-quantum publication, when it has one", async () => {
+  for (const symbol of ["BELL", "MEOW"]) {
+    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(listedType(symbol)))));
     const heading = dom.querySelector("h1");
     assert.equal(heading?.querySelector(".ticker")?.textContent, `$${symbol}`);
     assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
     assert.equal(dom.querySelector('[aria-label="Verified"]'), null);
     const publication = heading?.querySelector(".coinPostQuantumLink");
-    if (symbol === "POP") assert.equal(publication, null);
-    else assert.match(publication?.getAttribute("href") ?? "", /ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq$/);
+    if (symbol === "BELL") assert.equal(publication, null);
+    else assert.match(publication?.getAttribute("href") ?? "", /MeowProof1+$/);
     assert.equal(marketDexName(dom), "Cetus");
   }
 });
 
-test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {
-  const coinType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+test("a coin with another name on chain has a Cetus chart and is marked as a verified community", async () => {
+  const coinType = listedType("SOLO");
   const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
   const heading = dom.querySelector("h1");
-  assert.match(heading?.textContent ?? "", /Just One Sui\$ONE/);
-  assert.ok(dom.querySelector('button[aria-label="Coin ONE · 0xaaff…2cb5. Copy full coin address"]'));
+  assert.match(heading?.textContent ?? "", /Just One Coin\$SOLO/);
+  assert.ok(dom.querySelector('button[aria-label="Coin SOLO · 0xfc00…00c6. Copy full coin address"]'));
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
   assert.equal(heading?.querySelector('[aria-label="Verified"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));

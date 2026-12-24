@@ -4,6 +4,7 @@ import {
   partnerVerifierPool,
   primaryPool,
 } from "@blast/core/modules/database/pool.ts";
+import { coinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
@@ -98,6 +99,8 @@ export function startBackend() {
         privateReplayRedis.execute(["PING"]),
         partnerVerifierPool().query("SELECT 1"),
       ]);
+      // Throws while there is no coin list, so no request is answered.
+      coinCatalog();
       return true;
     },
   });
@@ -109,24 +112,32 @@ export function startBackend() {
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* Effect.acquireRelease(
+      const coins = yield* Effect.acquireRelease(
         Effect.sync(() => startApiListedCoins({ redis, namespace: config.namespace })),
         (coins) => Effect.sync(() => coins.stop()),
       );
-      yield* startHomeRankPublisher(
-        redis,
-        config.namespace,
-        config.homeRankEnabled,
-        config.homeRankWindow,
-        devHomeSource?.readRank,
-        devHomeSource ? 5_000 : undefined,
-      );
-      yield* startHomeLanesPublisher(
-        redis,
-        config.namespace,
-        config.homeLanesEnabled,
-        devHomeSource?.readLanes,
-        devHomeSource !== undefined,
+      // What these publish is shared by every process, so they start with the coin list in hand.
+      yield* Effect.promise(() => coins.ready).pipe(
+        Effect.andThen(
+          startHomeRankPublisher(
+            redis,
+            config.namespace,
+            config.homeRankEnabled,
+            config.homeRankWindow,
+            devHomeSource?.readRank,
+            devHomeSource ? 5_000 : undefined,
+          ),
+        ),
+        Effect.andThen(
+          startHomeLanesPublisher(
+            redis,
+            config.namespace,
+            config.homeLanesEnabled,
+            devHomeSource?.readLanes,
+            devHomeSource !== undefined,
+          ),
+        ),
+        Effect.forkScoped,
       );
     }).pipe(Scope.provide(workerScope)),
   );

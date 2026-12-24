@@ -1,13 +1,14 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { z } from "zod";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import type { RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { coinCatalogSlot } from "./coin-catalog-slot.ts";
 
 /**
- * The coins Blast lists. There is no coin in this file, or in any other file of this repository: blast-infra keeps
- * the one list (`deploy/coins.mainnet.toml`) and publishes it as `chain_read_v1.listed_coins`, one row per coin.
+ * The coins Blast lists. There is no coin in this file: blast-infra keeps the one list (`deploy/coins.mainnet.toml`) and
+ * publishes it as `chain_read_v1.listed_coins`, one row per coin.
  *
  * Each process holds one catalog. The API and the workers read it from the database, the website gets it from the
  * API and hands it to the browser inside the page. Everything here answers from that catalog, and throws
@@ -27,7 +28,7 @@ const listedPoolSchema = z.object({
   quote_type: coinType,
   /** `chart`: the pool the price and the chart come from. `tape`: its trades are shown too. */
   role: z.enum(["chart", "tape"]),
-});
+}).readonly();
 
 /** One row of `chain_read_v1.listed_coins`. A field this build does not know is ignored, so the list can grow first. */
 export const listedCoinSchema = z.object({
@@ -35,7 +36,8 @@ export const listedCoinSchema = z.object({
   position: orderNumber,
   /** `test`: play money. It can be raised in where a deployment allows it, and is never shown as a listed coin. */
   kind: z.enum(["ecosystem", "blast_v1", "test"]),
-  category: z.string().min(1).max(64),
+  /** Null for a test coin only. */
+  category: z.string().min(1).max(64).nullable(),
   symbol: z.string().min(1).max(32),
   name: z.string().min(1).max(64),
   chain_name: z.string().min(1).max(64).nullable(),
@@ -50,15 +52,18 @@ export const listedCoinSchema = z.object({
   verified_team: z.boolean(),
   verified_community: z.boolean(),
   post_quantum: z.string().min(1).max(64).nullable(),
-  /** A coin a creator may raise in. Home sends this number for a coin's quote, so it is never reused. */
+  /**
+   * A coin a creator may raise in. Home sends this number for a coin's quote, so it is never reused; and a saved draft in
+   * a coin without one cannot be opened, so a coin keeps it. The launch policy on chain is what stops new raises.
+   */
   raise_order: orderNumber.nullable(),
   wallet_order: orderNumber.nullable(),
   usd_stable: z.boolean(),
   price_source: z.enum(["pyth", "pool"]).nullable(),
   holders_tracked: z.boolean(),
   tracking_started_at_ms: z.number().int().positive().safe().nullable(),
-  pools: z.array(listedPoolSchema).max(16),
-});
+  pools: z.array(listedPoolSchema).max(16).readonly(),
+}).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
 /** The answer of `LISTED_COINS_PATH`, and the copy kept in Redis. */
@@ -78,8 +83,6 @@ export type ListedCoin = Readonly<{
   onChainName?: string;
   decimals: number;
   logoUrl: string;
-  /** The website's own copy of the picture, where it has one. */
-  siteLogoUrl?: string;
   /** Its `CoinMetadata` object on chain. */
   metadataId?: string;
   /** The wallet that launched a Blast V1 coin. */
@@ -115,7 +118,6 @@ export type CoinCatalog = Readonly<{
   raise: readonly (ListedCoin & Readonly<{ raiseOrder: number }>)[];
   /** The coins a wallet always shows, first to last. */
   preferred: readonly ListedCoin[];
-  testTypes: readonly string[];
   byType: ReadonlyMap<string, ListedCoin>;
   poolCoins: ReadonlyMap<string, ListedPoolCoin>;
   poolKeys: ReadonlySet<string>;
@@ -154,9 +156,11 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
   onlyOnce(rows, "raise_order");
   onlyOnce(rows, "wallet_order");
   const byRowType = new Map(rows.map((row) => [row.coin_type, row]));
-  if (byRowType.get(SUI_COIN_TYPE)?.kind !== "ecosystem") throw new CoinCatalogInvalid("SUI is missing");
+  checkPayCoins(rows, byRowType);
 
   const listed = rows.filter((row) => row.kind !== "test");
+  const nameless = listed.find((row) => row.category === null);
+  if (nameless) throw new CoinCatalogInvalid(`${nameless.symbol} has no category`);
   const poolCoins = new Map<string, ListedPoolCoin>();
   const poolKeys = new Set<string>();
   for (const row of listed) {
@@ -175,11 +179,22 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
     tracked: [...poolCoins.values()].filter((coin) => coin.coinType !== SUI_COIN_TYPE),
     raise: rows.filter((row) => row.raise_order !== null).map((row) => ({ ...listedCoinOf(row), raiseOrder: row.raise_order! })).sort((left, right) => left.raiseOrder - right.raiseOrder),
     preferred: listed.filter((row) => row.wallet_order !== null).sort((left, right) => left.wallet_order! - right.wallet_order!).map(listedCoinOf),
-    testTypes: rows.filter((row) => row.kind === "test").map((row) => row.coin_type),
     byType: new Map(coins.map((coin) => [coin.coinType, coin])),
     poolCoins,
     poolKeys,
   });
+}
+
+function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<string, ListedCoinRow>): void {
+  // Every page needs these two: gas is paid in SUI, and a draft without a pay coin raises USDC. Their decimals are fixed on chain.
+  for (const [symbol, type, decimals] of [["SUI", SUI_COIN_TYPE, 9], ["USDC", USDC_COIN_TYPE, 6]] as const) {
+    const row = byType.get(type);
+    if (row?.kind !== "ecosystem" || row.raise_order === null) throw new CoinCatalogInvalid(`${symbol} is missing`);
+    if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
+  }
+  // A raise is cut to cents and paid in 64-bit atoms, up to a billion coins.
+  const unpayable = rows.find((row) => row.raise_order !== null && (row.decimals < 2 || row.decimals > 9));
+  if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`);
 }
 
 function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position" | "raise_order" | "wallet_order"): void {
@@ -194,13 +209,12 @@ function listedCoinOf(row: ListedCoinRow): ListedCoin {
   return {
     coinType: row.coin_type,
     kind: row.kind,
-    category: row.category,
+    category: row.category ?? "",
     symbol: row.symbol,
     name: row.name,
     ...(row.chain_name !== null && { onChainName: row.chain_name }),
     decimals: row.decimals,
     logoUrl: row.icon_url ?? "",
-    ...(row.site_icon_url !== null && { siteLogoUrl: row.site_icon_url }),
     ...(row.metadata_id !== null && { metadataId: row.metadata_id }),
     ...(row.dev !== null && { dev: row.dev }),
     ...(row.verified_team && { verifiedTeam: true as const }),
@@ -239,46 +253,57 @@ function canonical(type: string): string | null {
 }
 
 /**
- * The catalog lives on globalThis: Next.js loads this module once per bundle layer, and a list one layer has read must
- * be there for the others.
- */
-const SLOT = Symbol.for("blast.coin-catalog");
-type Slot = { [SLOT]?: Readonly<{ source: string; catalog: CoinCatalog }> };
-const slot = globalThis as unknown as Slot;
-
-/**
  * Makes `rows` this process's catalog and returns it. An unusable list throws `CoinCatalogInvalid` and changes nothing.
  * The same list again keeps the same object, so what was computed from it stays computed.
  *
- * A coin's decimals and raise number never change while a process runs: a payment that was checked with one number must
- * not be built with another. A correction of either reaches a process when it starts.
+ * A coin's decimals and raise number never change while a process runs, also when the coin leaves the list and comes
+ * back: a payment that was checked with one number must not be built with another. A correction of either reaches a
+ * process when it starts. Rows `fromCopy` fix no number, as a copy may be older than a correction: the database's first
+ * answer corrects it, and in a process without a database the next copy does.
  */
-export function installCoinCatalog(rows: unknown): CoinCatalog {
+export function installCoinCatalog(rows: unknown, { fromCopy = false } = {}): CoinCatalog {
   const source = JSON.stringify(rows) ?? "";
-  const held = slot[SLOT];
-  if (held?.source === source) return held.catalog;
-  const catalog = buildCoinCatalog(rows);
-  if (held) refuseChangedNumbers(held.catalog.rows, catalog.rows);
-  slot[SLOT] = { source, catalog };
+  const { held } = coinCatalogSlot;
+  const catalog = held?.source === source ? held.catalog : buildCoinCatalog(rows);
+  const numbers = fromCopy ? held?.numbers : moneyNumbers(catalog.rows, held?.numbers);
+  coinCatalogSlot.held = { source, catalog, numbers };
   return catalog;
 }
 
-function refuseChangedNumbers(before: readonly ListedCoinRow[], after: readonly ListedCoinRow[]): void {
-  const known = new Map(before.map((row) => [row.coin_type, row]));
-  for (const row of after) {
-    const held = known.get(row.coin_type);
-    if (held && (held.decimals !== row.decimals || (held.raise_order !== null && row.raise_order !== null && held.raise_order !== row.raise_order))) {
-      throw new CoinCatalogInvalid(`${row.symbol} has another decimals or raise number than before`);
-    }
+/** The rows as the website installs them: a coin wears the site's own copy of its picture, where there is one. */
+export function withSitePictures(rows: readonly ListedCoinRow[]): readonly ListedCoinRow[] {
+  return rows.map((row) => ({ ...row, icon_url: row.site_icon_url ?? row.icon_url }));
+}
+
+/** What the database has said about money so far: each coin's decimals and raise number, and whose number each one is. */
+export type MoneyNumbers = Readonly<{ decimals: ReadonlyMap<string, number>; raise: ReadonlyMap<string, number>; raiseCoin: ReadonlyMap<number, string> }>;
+
+function moneyNumbers(rows: readonly ListedCoinRow[], held?: MoneyNumbers): MoneyNumbers {
+  const decimals = new Map(held?.decimals);
+  const raise = new Map(held?.raise);
+  const raiseCoin = new Map(held?.raiseCoin);
+  for (const { coin_type: type, symbol, decimals: places, raise_order: number } of rows) {
+    if ((decimals.get(type) ?? places) !== places) throw new CoinCatalogInvalid(`${symbol} has other decimals than before`);
+    decimals.set(type, places);
+    if (number === null) continue;
+    if ((raise.get(type) ?? number) !== number) throw new CoinCatalogInvalid(`${symbol} has another raise number than before`);
+    if ((raiseCoin.get(number) ?? type) !== type) throw new CoinCatalogInvalid(`${symbol} has the raise number of another coin`);
+    raise.set(type, number);
+    raiseCoin.set(number, type);
   }
+  return { decimals, raise, raiseCoin };
 }
 
 /** This process's catalog, or null before the first good list. */
-export const installedCoinCatalog = (): CoinCatalog | null => slot[SLOT]?.catalog ?? null;
+export function installedCoinCatalog(): CoinCatalog | null {
+  if (coinCatalogSlot.held) return coinCatalogSlot.held.catalog;
+  const rows = coinCatalogSlot.read?.() ?? null;
+  return rows === null ? null : installCoinCatalog(rows);
+}
 
 /** Tests only: back to a process that has read no list. */
 export function clearCoinCatalog(): void {
-  delete slot[SLOT];
+  delete coinCatalogSlot.held;
 }
 
 export function coinCatalog(): CoinCatalog {
@@ -325,6 +350,15 @@ function byWrittenType<Coin>(coins: ReadonlyMap<string, Coin>, type: string): Co
   if (exact) return exact;
   const long = canonical(type);
   return long === null ? undefined : coins.get(long);
+}
+
+/** The two coins a pool is priced in. Every list has both. */
+export const suiPoolQuote = fromCatalog(({ byType }) => poolQuoteOf(byType, SUI_COIN_TYPE));
+export const usdcPoolQuote = fromCatalog(({ byType }) => poolQuoteOf(byType, USDC_COIN_TYPE));
+
+function poolQuoteOf(coins: ReadonlyMap<string, ListedCoin>, coinType: string): PoolQuote {
+  const { symbol, decimals } = coins.get(coinType)!;
+  return { coinType, symbol, decimals };
 }
 
 /** Every listed coin, in its fixed order. */

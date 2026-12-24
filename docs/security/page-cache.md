@@ -67,9 +67,10 @@ Rules for twins (also in `apps/web/AGENTS.md`):
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
   hand-over page; needed before a coin, profile or post family goes on). A
   twin throws when its backend read fails or answers "unavailable", so a
-  rebuild keeps the last good copy; only the build itself stores an empty
-  copy, so an outage never fails a deploy. With no stored copy at all (evicted
-  during an outage), that visitor gets an error page until the backend is back;
+  rebuild keeps the last good copy. The build itself stores no copy, as it has no
+  coin list, so an outage never fails a deploy. The first visitor after a deploy
+  waits for the copy. With no stored copy at all during an outage, that visitor
+  gets an error page until the backend is back;
 - share the page body with the strict route; only the input differs.
 
 A stored copy can be up to `revalidate` seconds old, and older for the first

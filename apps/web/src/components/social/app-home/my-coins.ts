@@ -1,5 +1,5 @@
 import { HOME_COINS_MAX_IDS, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import { discoverRows } from "./app-home-following.ts";

@@ -9,8 +9,6 @@
  * `<checkpoint>:<tx_slot>:<event_slot>:<part>`.
  */
 
-import type { ListedCoinRow } from "@blast/core/modules/social/coins/coin-catalog.ts";
-
 export type ChainActivityRow = Readonly<{
   checkpoint: number;
   tx_slot: number;
@@ -215,8 +213,6 @@ export type ChainReadRows = Readonly<{
   coin_balances?: readonly ChainCoinBalanceRow[];
   coin_holder_history?: readonly ChainCoinHolderHistoryRow[];
   prices?: readonly ChainPriceRow[];
-  /** The coin list; `test/fixtures/modules/social/listed-coins.ts` has the made-up one. */
-  listed_coins?: readonly ListedCoinRow[];
   vesting_schedules?: readonly ChainVestingScheduleRow[];
   price_history?: readonly ChainPriceHistoryRow[];
   pool_reserves?: readonly ChainPoolReservesRow[];
@@ -224,7 +220,7 @@ export type ChainReadRows = Readonly<{
 
 const CHAIN_READ_TABLES = [
   "activity", "presale_lifecycle", "presales", "presale_positions", "coin_balances", "coin_holder_history",
-  "prices", "listed_coins", "vesting_schedules", "price_history", "coin_metadata", "pool_reserves",
+  "prices", "vesting_schedules", "price_history", "coin_metadata", "pool_reserves",
 ] as const satisfies readonly (keyof ChainReadRows)[];
 
 type Queryable = { query(text: string, values?: unknown[]): Promise<unknown> };

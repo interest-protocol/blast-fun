@@ -1,4 +1,4 @@
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import type { ReactNode } from "react";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
@@ -7,9 +7,6 @@ import { DataList, DataRow, RowTime } from "../../DataList.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { HistoryRow } from "./HistoryRow.tsx";
 import { HISTORY_COLUMNS } from "./tool-tabs.ts";
-
-const rewardType = CORE_COINS.find(coin => coin.symbol === "ONE")?.coinType;
-if (!rewardType) throw new Error("Missing ONE reward example coin");
 
 const trade = {
   id: "1", digest: "9mRqxKcV3eXyBPsGvN4kU7Lq2DtWfAhZoJ8cY5nT1aE", kind: "trade_buy", venue: "Curve", wallet: "0x" + "a".repeat(64), timestamp_ms: "1789448400000",
@@ -41,7 +38,7 @@ const examples: KitExample[] = [
   { id: "history-trades", title: "Trading activity", frame: "both", height: 440, render: () => list([trade, { ...trade, id: "2", kind: "trade_sell" }]) },
   { id: "history-movement", title: "Sent and received", frame: "both", height: 440, render: () => list([{ ...moved, kind: "transfer_out" }, { ...moved, id: "2", kind: "transfer_in" }]) },
   { id: "history-rewards", title: "Rewards and presales", frame: "both", height: 440, render: () => list([
-    { ...trade, kind: "reward_paid", coin_atoms: null, quote_type: rewardType, quote_symbol: null, venue: null, usd_value: null },
+    { ...trade, kind: "reward_paid", coin_atoms: null, quote_type: SUI_COIN_TYPE, quote_symbol: null, venue: null, usd_value: null },
     { ...trade, id: "2", kind: "presale_claim", refund_atoms: "4000000", venue: null },
     { ...trade, id: "3", kind: "presale_commit", coin_atoms: "0", usd_value: null, venue: null },
   ]) },

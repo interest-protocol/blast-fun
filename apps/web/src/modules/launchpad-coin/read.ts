@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { parseCoinPageKey, type CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import {
   readCoinObjectPageFromBackend,
   readCoinTypePageFromBackend,

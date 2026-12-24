@@ -10,7 +10,8 @@ import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
-import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -236,8 +237,8 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   client.clear();
 });
 
-for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
-  const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
+for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
+  const coin = indexedPoolCoin(listedType(symbol))!;
   const row = (offer: PromotionRead["offer"], home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | "pending" | null = null) => {
     const client = createTestQueryClient();
     if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
@@ -251,7 +252,7 @@ for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promo
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
   // Only a first-launchpad coin names its dev.
-  const dev = symbol === "MANIFEST";
+  const dev = symbol === "OLDIE";
   const date = (cells: string[]) => cells.slice(dev ? 2 : 1).join(" ");
   assert.equal(row(offer).some((cell) => cell.startsWith("Dev 0x")), dev);
   assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
@@ -573,12 +574,13 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   assert.equal(shown[0]!.querySelector('[aria-label="Holders view"] [aria-pressed="true"], [aria-label="Holders view"] [aria-checked="true"]')?.textContent, "List");
 });
 
-test("QSUI bonding progress labels both amounts in ONE", () => {
+test("bonding progress labels both amounts with the listed ticker", () => {
   const page = coinScreenFixture("live");
   assert.ok(page.curve.state === "available" && page.coin.state === "available");
   const curve = page.curve.data;
   const economics = curve.launch.economics;
-  const quoteType = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
+  // Its name on chain is TETHERED.
+  const quoteType = listedType("suiTETHER");
   const inputs = { ...economics.inputs, quoteDecimals: 6n, quoteReserve: 4_688_518_706_588n, graduationTarget: 20_000_000_000_000n };
   const doc = render({ ...page,
     coin: { ...page.coin, data: { ...page.coin.data, quoteDecimals: 6 } },
@@ -586,8 +588,8 @@ test("QSUI bonding progress labels both amounts in ONE", () => {
   });
   doc.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
   // From 10,000 up the line reads short, rounded down: never more left than there is.
-  assert.match(doc.body.textContent!, /15\.31MONE leftof 20MONE/);
-  assert.doesNotMatch(doc.body.textContent!, /SUIPUMP/);
+  assert.match(doc.body.textContent!, /15\.31MsuiTETHER leftof 20MsuiTETHER/);
+  assert.doesNotMatch(doc.body.textContent!, /TETHERED/);
 });
 
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {

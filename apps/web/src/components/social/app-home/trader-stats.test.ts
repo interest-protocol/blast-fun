@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { BLAST_V1_COINS, CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { CARD_STAT_KEYS, shareText, shownStats, statLabel, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
@@ -263,7 +263,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(stats.top10?.none, true);
   // A Blast curve coin, a sale's coin or a Blast V1 coin (pool only, no curve row) with no share yet keeps "yet": its share is coming.
   const unread = { top10_bps: null, dev: { bps: 100, sold: false }, net_usd: null, net_as_of_ms: null };
-  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: BLAST_V1_COINS[0].coinType, trader_stats: unread });
+  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: listedType("OLDIE"), trader_stats: unread });
   for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread }), v1]) {
     assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, blast) }).top10?.say, "No Top 10 share for this coin yet");
   }
@@ -305,11 +305,8 @@ test("Top 10 explains explicit holder coverage while preserving any measured sha
   assert.ok(frame);
   const top10Of = (row: AppHomeCoin, live?: typeof frame) =>
     coinStatsOf({}, { window: "24h", health: traderHealthOf(live, "24h", NOW, false, row) }).top10;
-  const excluded = CORE_COINS.filter((entry) => "holderCoverage" in entry && entry.holderCoverage === "untracked");
-  assert.deepEqual(excluded.filter(coin => !("indexFromCheckpoint" in coin)).map(({ symbol }) => symbol).sort(),
-    ["BLUB", "BRAT", "CETUS", "DEEP", "LOFI", "NAVX", "WAL", "hashiBTC"]);
-  for (const coin of CORE_COINS) if ("indexFromCheckpoint" in coin) assert.ok(excluded.includes(coin));
-  for (const { coinType, symbol } of excluded) {
+  for (const symbol of ["BROOK", "MEOW", "vaultBTC"]) {
+    const coinType = listedType(symbol);
     const row = coin("outside", { coin_type: coinType, venue: "cetus", launch_id: null });
     assert.equal(top10Of(row)?.say, "Top 10 shows for coins launched on Blast", symbol);
     assert.equal(top10Of({ ...row, trader_stats: withMissingShare })?.say, "Top 10 shows for coins launched on Blast", symbol);
@@ -318,9 +315,7 @@ test("Top 10 explains explicit holder coverage while preserving any measured sha
     assert.equal(top10Of(measured, frame)?.text, "25%", symbol);
   }
 
-  const one = CORE_COINS.find((entry) => entry.symbol === "ONE");
-  assert.ok(one);
-  const community = coin("community", { coin_type: one.coinType, venue: "cetus", launch_id: null, trader_stats: withMissingShare });
+  const community = coin("community", { coin_type: listedType("SOLO"), venue: "cetus", launch_id: null, trader_stats: withMissingShare });
   assert.equal(top10Of(community)?.say, "No Top 10 share for this coin yet");
   assert.equal(top10Of({ ...community, trader_stats: { ...withMissingShare, top10_bps: 3_000 } })?.text, "30%");
 });

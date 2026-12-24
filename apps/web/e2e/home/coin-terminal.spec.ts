@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -110,7 +110,7 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
-  // The stub has no QCAT position. Stand in for the same two cards on both
+  // The stub has no position in a pool coin. Stand in for the same two cards on both
   // visits so the fallback for a closed position cannot expire mid-test.
   const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
   const showCards = async () => {
@@ -161,12 +161,12 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
   return { slot, resume };
 }
 
-const poolType = INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType;
+const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
 test("phone coin history clears both the market cap and the daily move", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
-  // Supply and a daily move select the three-row quote seen on live QCAT.
+  // Supply and a daily move select the three-row quote seen on a live pool coin.
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("presale") !== poolType) return route.fallback();

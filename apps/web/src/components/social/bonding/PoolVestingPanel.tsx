@@ -1,6 +1,6 @@
 "use client";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReactNode } from "react";
 import { useDirectory, useReleaseClock } from "../../vesting/use-directory.ts";
 import { useActiveWallet } from "../use-active-wallet.ts";

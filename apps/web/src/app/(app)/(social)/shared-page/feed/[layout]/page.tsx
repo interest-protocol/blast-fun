@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { SharedCopyMark } from "#web/components/shared-copy/SharedCopy.tsx";
@@ -20,12 +21,12 @@ import { SHARED_PAGE_LAYOUTS } from "#web/lib/web-security/shared-page-path.ts";
  */
 export const dynamic = "force-static";
 export const revalidate = 30;
-export const dynamicParams = false;
 
 export const metadata: Metadata = { title: { absolute: "Blast" }, alternates: { canonical: "/" } };
 
+/** None ahead of time: a build has no coin list. The first visitor after a deploy waits for the copy, as on the strict page. */
 export function generateStaticParams() {
-  return SHARED_PAGE_LAYOUTS.map((layout) => ({ layout }));
+  return [];
 }
 
 /** When this copy was built. One value for the whole render. */
@@ -34,10 +35,10 @@ const buildTime = cache((): number => Date.now());
 export default async function SharedHomePage({ params }: Readonly<{ params: Promise<{ layout: string }> }>) {
   const nowMs = buildTime();
   const [{ layout }, { trading }, initial] = await Promise.all([params, requestLaunchFlags(), readSharedAppHome()]);
+  if (!SHARED_PAGE_LAYOUTS.some((each) => each === layout)) notFound();
   // A failed read on a rebuild keeps the last good copy instead of storing an
-  // empty board for every visitor. The build (and `next dev`) still renders
-  // one, so a backend outage never fails a deploy; the next rebuild replaces it.
-  if (initial === null && !webConfig().building && !webConfig().development) {
+  // empty board for every visitor.
+  if (initial === null && !webConfig().development) {
     throw new Error("The shared Home copy kept its last good version: the Launches read failed.");
   }
   return (

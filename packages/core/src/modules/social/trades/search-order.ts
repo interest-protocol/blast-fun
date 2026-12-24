@@ -1,4 +1,4 @@
-import { coreCoin } from "../portfolio/core-coins.ts";
+import { coreCoin, type ListedCoin } from "../coins/coin-catalog.ts";
 
 /** What a search result is ranked by. `verified`: the search service says its team was checked. */
 export type RankedCoin = Readonly<{ symbol: string; name: string; coinType: string; verified?: boolean }>;
@@ -50,6 +50,6 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
 }
 
 /** The catalog's own checks: a team or a community Blast verified. */
-function wearsCheck(coin: NonNullable<ReturnType<typeof coreCoin>>): boolean {
-  return ("verifiedTeam" in coin && coin.verifiedTeam) || ("verifiedCommunity" in coin && coin.verifiedCommunity);
+function wearsCheck(coin: ListedCoin): boolean {
+  return Boolean(coin.verifiedTeam || coin.verifiedCommunity);
 }

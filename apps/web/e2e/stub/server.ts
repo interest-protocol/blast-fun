@@ -9,6 +9,7 @@ import { parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/so
  * STUB_SITE_ORIGIN (the app origin, http://localhost:3918: Next reports a loopback host as localhost), STUB_MODE=walk|freeze (default walk; STUB_FREEZE=1 = freeze).
  * Loopback only: it binds 127.0.0.1.
  */
+import "../../../../scripts/register-listed-coins.mjs";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { encodeHomeRankSnapshot, homeRankSnapshotKey } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
