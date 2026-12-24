@@ -1,3 +1,4 @@
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
   SOCIAL_DRAFT_COVER_PATH,
