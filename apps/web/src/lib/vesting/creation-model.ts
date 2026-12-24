@@ -9,6 +9,7 @@ import {
   parseVestingAmount,
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
+import { NOT_A_WALLET, wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { isValidSuiNSName } from "@mysten/sui/utils";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
@@ -212,6 +213,11 @@ function addressAction(field: keyof typeof ADDRESS_ACTIONS, address: string): [a
   return ["Use a 0x address or name.sui", false];
 }
 
+function addressMessage(address: string): string {
+  if (!address || isValidSuiNSName(address)) return "Enter a full Sui address: 0x followed by 64 hexadecimal characters.";
+  return wholeSuiAddressProblem(address) ?? NOT_A_WALLET;
+}
+
 export function createIntent(
   input: CreationInput,
   now = BigInt(Date.now()),
@@ -226,7 +232,7 @@ export function createIntent(
     )
       throw new CreationFieldError(
         field,
-        "Enter a full Sui address: 0x followed by 64 hexadecimal characters.",
+        addressMessage(address),
         ...addressAction(field, address),
       );
   }

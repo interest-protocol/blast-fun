@@ -1,6 +1,5 @@
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { readSuiAddress, suiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { parseVestingAmount } from "@blast/core/modules/vesting/model.ts";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 /**
  * Recipients per transaction. Every recipient is one amount in the batch's single split
@@ -19,21 +18,31 @@ export type Recipient = Readonly<{ address: string; atoms: bigint }>;
 /** One editable row: what the trader typed or pasted, kept as text until it reads. */
 export type DraftRow = Readonly<{ id: number; address: string; amount: string }>;
 
-/** `field`: which input of the row is wrong, for an issue. */
-export type RowNote = Readonly<{ kind: "issue" | "repeat"; text: string; field?: "address" | "amount" }>;
+/** `field`: which input of the row is wrong, for an issue. A caution is sent as it is. */
+export type RowNote = Readonly<{ kind: "issue" | "caution" | "repeat"; text: string; field?: "address" | "amount" }>;
 
 export type RecipientList = Readonly<{
   recipients: readonly Recipient[];
   /** Rows that cannot be sent as they are, by row id, in row order. */
   issues: readonly Readonly<{ id: number; reason: string }>[];
-  /** What each row needs fixing, or that it repeats an earlier wallet. */
+  /** What each row needs fixing, that it pays no wallet, or that it repeats an earlier one. */
   notes: ReadonlyMap<number, RowNote>;
   /** Rows whose wallet appeared earlier: sent once (same amount) or added together (amounts per wallet). */
   repeated: number;
+  /** Rows that pay one of Sui's own addresses, where coins are lost. */
+  notWallets: number;
+  /** A system address still stands in its short form, as while it is typed: nothing is sent before it is written out. */
+  unwritten: boolean;
 }>;
 
 const SEPARATOR = /[\s,;]+/;
 const HEADER = /^(address|wallet|recipient)\b/i;
+
+/** A short system address (0x2) in full, so the trader sees where the coins go; any other text stays as typed. */
+export function writtenOut(address: string): string {
+  const read = readSuiAddress(address);
+  return read.kind === "system" ? read.address : address;
+}
 
 /**
  * Turns pasted or uploaded text into rows: one wallet per line, optionally followed by an
@@ -46,7 +55,7 @@ export function rowsFromText(text: string, firstId: number): Readonly<{ rows: Dr
     const line = raw.trim();
     if (!line || line.startsWith("#") || (index === 0 && HEADER.test(line))) continue;
     const [address = "", ...rest] = line.split(SEPARATOR);
-    rows.push({ id: firstId + rows.length, address, amount: rest.join(" ") });
+    rows.push({ id: firstId + rows.length, address: writtenOut(address), amount: rest.join(" ") });
   }
   return { rows, amounts: rows.length > 0 && rows.every((row) => row.amount !== "") };
 }
@@ -129,6 +138,8 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
   const issues: { id: number; reason: string }[] = [];
   const notes = new Map<number, RowNote>();
   let repeated = 0;
+  let notWallets = 0;
+  let unwritten = false;
   for (const row of rows) {
     if (!row.address.trim() && (mode === "same" || !row.amount.trim())) continue;
     const read = readRow(row, mode, decimals, sameAtoms);
@@ -137,15 +148,19 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
       notes.set(row.id, { kind: "issue", text: read.reason, field: read.field });
       continue;
     }
+    unwritten ||= writtenOut(row.address) !== row.address;
     const before = totals.get(read.address);
     if (before !== undefined) {
       repeated += 1;
       notes.set(row.id, { kind: "repeat", text: mode === "same" ? "Repeat, sent once" : "Repeat, amounts added together" });
+    } else if (readSuiAddress(read.address).kind === "system") {
+      notWallets += 1;
+      notes.set(row.id, { kind: "caution", text: "Not a wallet. Coins sent here can’t come back." });
     }
     totals.set(read.address, mode === "listed" ? (before ?? 0n) + read.atoms : read.atoms);
   }
   const recipients = [...totals].map(([address, atoms]) => ({ address, atoms }));
-  return { recipients, issues, notes, repeated };
+  return { recipients, issues, notes, repeated, notWallets, unwritten };
 }
 
 /**
@@ -155,8 +170,10 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
 function readRow(row: DraftRow, mode: AirdropMode, decimals: number | null, sameAtoms: bigint | null): Recipient | Readonly<{ reason: string; field: "address" | "amount" }> {
   const address = row.address.trim();
   if (!address) return { reason: "Add the wallet address", field: "address" };
-  if (!isWholeSuiAddressInput(address)) return { reason: address.toLowerCase().endsWith(".sui") ? "Use the 0x address, not a .sui name" : "Not a Sui address", field: "address" };
-  const wallet = normalizeSuiAddress(address);
+  if (address.toLowerCase().endsWith(".sui")) return { reason: "Use the 0x address, not a .sui name", field: "address" };
+  const read = readSuiAddress(address);
+  if (!("address" in read)) return { reason: suiAddressProblem(address)!, field: "address" };
+  const wallet = read.address;
   if (mode === "same") return { address: wallet, atoms: sameAtoms ?? 0n };
   const amount = row.amount.trim();
   if (!amount) return { reason: "Add an amount", field: "amount" };
@@ -186,6 +203,7 @@ export type AirdropDraftIssue =
   | "recipients"
   | "too_many"
   | "list"
+  | "unwritten"
   | "balance";
 
 /** What the Send button waits for, in the order a trader fixes them. */
@@ -199,6 +217,7 @@ export function draftIssue(input: Readonly<{
   if (!input.coinChosen) return "coin";
   if (input.mode === "same" && (input.sameAtoms === null || input.sameAtoms <= 0n)) return "amount";
   if (input.list.issues.length > 0) return "list";
+  if (input.list.unwritten) return "unwritten";
   if (input.list.recipients.length === 0) return "recipients";
   if (input.list.recipients.length > AIRDROP_MAX_RECIPIENTS) return "too_many";
   if (input.balanceAtoms !== null && totalAtoms(input.list.recipients) > input.balanceAtoms) return "balance";

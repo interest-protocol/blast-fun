@@ -2,7 +2,7 @@
 
 import { useState, type ClipboardEvent, type KeyboardEvent } from "react";
 
-import { largestFirst, listedRows, type RowsView } from "#web/lib/airdrop/airdrop-model.ts";
+import { largestFirst, listedRows, writtenOut, type RowsView } from "#web/lib/airdrop/airdrop-model.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { AlertCircleIcon, CloseIcon, NextIcon, PlusIcon, PreviousIcon, SearchIcon } from "../../Icons.tsx";
@@ -14,7 +14,7 @@ import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import styles from "./Airdrop.module.css";
 
 export type WalletRow = Readonly<{ id: number; address: string; amount: string }>;
-export type WalletRowNote = Readonly<{ kind: "issue" | "repeat"; text: string; field?: "address" | "amount" }>;
+export type WalletRowNote = Readonly<{ kind: "issue" | "caution" | "repeat"; text: string; field?: "address" | "amount" }>;
 
 /** A page of rows: an airdrop can hold thousands, and 50 is a list a trader can check by eye. */
 const PAGE = 50;
@@ -257,6 +257,10 @@ function Row({ row, number, note, amounts, each, unit, disabled, autoFocus, plac
         autoFocus={autoFocus}
         className={styles.address}
         readOnly={disabled}
+        onBlur={() => {
+          const address = writtenOut(row.address);
+          if (!disabled && address !== row.address) onChange(row.id, { address });
+        }}
         onChange={(event) => {
           setEditing("typed");
           onChange(row.id, { address: event.currentTarget.value });
@@ -290,17 +294,21 @@ function Row({ row, number, note, amounts, each, unit, disabled, autoFocus, plac
       </IconButton>
       {shownNote ? (
         <p className={styles.rowNote} data-kind={shownNote.kind} id={noteId}>
-          {shownNote.kind === "issue" ? <AlertCircleIcon /> : null}
-          {shownNote.text}
+          {shownNote.kind === "repeat" ? null : <AlertCircleIcon />}
+          <span>
+            {shownNote.text}
+            {/* The phone's field shows only its start and end, and this address is read in full before it is paid. */}
+            {phone && shownNote.kind === "caution" ? <span className={styles.rowFullAddress}>{row.address}</span> : null}
+          </span>
         </p>
       ) : null}
     </li>
   );
 }
 
-/** A row being typed into keeps its problem to itself until the trader moves on, so rows below never jump. */
+/** A row being typed into keeps its problem or caution to itself until the trader moves on, so rows below never jump. */
 function noteState(id: number, note: WalletRowNote | undefined, typing: boolean) {
-  const shownNote = typing && note?.kind === "issue" ? undefined : note;
+  const shownNote = typing && note?.kind !== "repeat" ? undefined : note;
   const invalid = shownNote?.kind === "issue" ? shownNote.field ?? "address" : null;
   return { shownNote, noteId: shownNote ? `airdrop-row-${id}-note` : undefined, invalid };
 }

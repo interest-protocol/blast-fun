@@ -48,8 +48,13 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
   function goTo(target: IssueTarget) {
     const land = () => landOnField(document.querySelector<HTMLElement>(TARGETS[target]));
     if (target === "fix") setFixRequest((count) => count + 1);
-    // The rows to fix, or the next list, have to be drawn first.
-    if (target === "fix" || form.finished) requestAnimationFrame(land);
+    if (target === "address") {
+      // Safari leaves the focus in the field when a button is pressed, and a row being typed into keeps its caution back.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      form.rows.writeOut();
+    }
+    // The rows to fix, an address in full, or the next list, have to be drawn first.
+    if (target === "fix" || target === "address" || form.finished) requestAnimationFrame(land);
     else land();
   }
   return (
@@ -79,6 +84,7 @@ const TARGETS: Readonly<Record<IssueTarget, string>> = {
   amount: "#airdrop-amount",
   rows: `#${WALLETS_ID} input[aria-label^="Wallet address"]`,
   fix: `#${WALLETS_ID} [aria-invalid="true"]`,
+  address: `#${WALLETS_ID} [data-kind="caution"]`,
 };
 
 function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boolean }>) {
@@ -157,6 +163,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
               {parsed.issues.length.toLocaleString("en-US")} to fix
             </KitButton>
           ) : null}
+          {parsed.notWallets ? <span className={styles.caution}>{parsed.notWallets.toLocaleString("en-US")} not {parsed.notWallets === 1 ? "a wallet" : "wallets"}</span> : null}
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
         <KitButton disabled={locked} size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>

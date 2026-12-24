@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -130,7 +130,7 @@ test("withdraw: the design's button and address lines in order; OA-13 own-addres
   assert.equal(check({ amountText: "1,000", touched: true }).label, "More than you have");
   assert.equal(check({ amountText: "100", touched: true }).label, "Enter an address");
   const bad = check({ amountText: "100", to: "0x12", touched: true });
-  assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", WITHDRAW_BAD_ADDRESS, true, false]);
+  assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", "Not a wallet", true, false]);
   const ok = check({ amountText: "100", to: A3, touched: true });
   assert.deepEqual([ok.label, ok.message, ok.bad, ok.ready, ok.atoms], ["Withdraw 100\u00a0USDC", WITHDRAW_HINT, false, true, 100_000_000n]);
   assert.equal(check({ amountText: "100", to: ` ${A3.toUpperCase().replace("0X", "0x")} `, touched: true }).ready, true, "either case, trimmed");

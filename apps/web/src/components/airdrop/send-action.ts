@@ -4,14 +4,15 @@ import { AIRDROP_MAX_RECIPIENTS, type AirdropDraftIssue } from "#web/lib/airdrop
 
 import type { AirdropForm } from "./use-airdrop.tsx";
 
-/** What Send waits for: the coin, the amount, the first wallet, or the rows to fix. */
-export type IssueTarget = "coin" | "amount" | "rows" | "fix";
+/** What Send waits for: the coin, the amount, the first wallet, the rows to fix, or a short address to read in full. */
+export type IssueTarget = "coin" | "amount" | "rows" | "fix" | "address";
 
 const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropForm) => string; tone?: ActionBlock["tone"]; target?: IssueTarget }>>> = {
   coin: { text: () => "Choose a coin", target: "coin" },
   amount: { text: () => "Enter an amount", target: "amount" },
   recipients: { text: () => "Add a wallet", target: "rows" },
   list: { text: (form) => `Fix ${form.parsed.issues.length.toLocaleString("en-US")} ${form.parsed.issues.length === 1 ? "row" : "rows"}`, tone: "wrong", target: "fix" },
+  unwritten: { text: () => "Check the address", tone: "wrong", target: "address" },
   too_many: { text: () => `Up to ${AIRDROP_MAX_RECIPIENTS.toLocaleString("en-US")} wallets at a time`, tone: "wrong" },
   balance: { text: (form) => `Not enough ${form.coin?.symbol ?? "coins"}`, tone: "wrong", target: "coin" },
 };

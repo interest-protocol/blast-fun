@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
 import { VESTING_UNITS, vestingDurationMs } from "@blast/core/modules/social/contracts/vesting.ts";
@@ -429,7 +429,9 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
   }
 
   function recipientAddressIssue(address: string, label: string, name: string, whose: string, seen: ReadonlySet<string>): string | null {
-    if (!isWholeSuiAddressInput(address)) return address ? `${whose} address isn't a Sui address` : `Add ${label ? whose : "a"} Sui address`;
+    if (!address) return `Add ${label ? whose : "a"} Sui address`;
+    const problem = wholeSuiAddressProblem(address);
+    if (problem) return `${whose} address: ${problem}`;
     else if (ZERO_ADDRESS.test(address)) return `${whose} address can't be zero`;
     else if (seen.has(address)) return `${name} repeats another address`;
     return null;

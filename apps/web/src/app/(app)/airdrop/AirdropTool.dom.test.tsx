@@ -14,7 +14,7 @@ const { document } = window;
 
 const SENDER = `0x${"5".repeat(64)}`;
 const PIP = `0x${"7".repeat(64)}::pip::PIP`;
-const wallet = (n: number) => `0x${String(n).padStart(64, "0")}`;
+const wallet = (n: number) => `0x${String(n).padStart(64, "a")}`;
 
 /** The wallet and the node, as the page sees them. `signs` false declines; `sameViewer` false: another account signed in since the press. */
 const air = {
@@ -155,6 +155,31 @@ test("a file that finishes loading after the airdrop is paid cannot bring the pa
   await finishLoading();
   assert.deepEqual(page.shown(), [wallet(2)]);
   assert.ok(page.button("Undo") === undefined, "Undo would offer the paid wallets");
+});
+
+test("a short address is read in full before it is sent, also where a press leaves the focus in its field", async (t) => {
+  const page = await open(t);
+  const framework = `0x${"2".padStart(64, "0")}`;
+  const field = page.container.querySelector<HTMLInputElement>('input[aria-label="Wallet address 1"]')!;
+  await act(async () => field.focus());
+  await page.draft("0x2");
+  assert.doesNotMatch(page.container.textContent!, /Not a wallet/, "nothing moves while it is typed");
+  await page.press("Check the address");
+  assert.deepEqual([page.shown(), air.paid], [[framework], []]);
+  assert.match(page.container.textContent!, /Not a wallet\. Coins sent here can’t come back\./);
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.deepEqual(air.paid.map((inputs) => inputs.includes(framework)), [true]);
+});
+
+test("on the phone, where a field shows only its two ends, the caution shows the address in full", async (t) => {
+  const desktop = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...desktop(query), matches: query.includes("max-width: 760px") }));
+  const page = await open(t);
+  await page.draft("0x2");
+  await page.press("Check the address");
+  assert.deepEqual(page.shown(), ["0x0000…000002"]);
+  assert.ok(page.container.textContent!.includes(`0x${"2".padStart(64, "0")}`));
 });
 
 test("wallets pasted during the countdown before Send are the next list, without the ones just paid", async (t) => {

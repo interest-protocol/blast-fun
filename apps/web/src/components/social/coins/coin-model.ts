@@ -1,5 +1,5 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -310,7 +310,6 @@ export function canonicalRecipient(value: string): string {
 export const WITHDRAW_HINT = "Double-check it. Transfers can’t be reversed.";
 /** The hint before the first keystroke (the same words; curly apostrophe, SH-7). */
 export const WITHDRAW_HINT_INITIAL = "Double-check it. Transfers can’t be reversed.";
-export const WITHDRAW_BAD_ADDRESS = "Enter a full Sui address or a SuiNS name.";
 /** OA-13: the Blast wallet itself as the recipient. */
 export const WITHDRAW_OWN_ADDRESS = "That’s your Blast wallet. Send to another address.";
 
@@ -348,10 +347,12 @@ export function withdrawCheck(input: Readonly<{
   const atoms = parseAtoms(input.amountText, coin.decimals);
   const v = numIn(input.amountText);
   const address = input.to.trim();
-  const ok = isWholeSuiAddressInput(address);
+  const problem = wholeSuiAddressProblem(address);
+  const ok = problem === null;
   const own = ok && input.own !== null && canonicalRecipient(address) === input.own;
-  const bad = (address !== "" && !ok) || own;
-  const message = own ? WITHDRAW_OWN_ADDRESS : bad ? WITHDRAW_BAD_ADDRESS : input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL;
+  const error = own ? WITHDRAW_OWN_ADDRESS : address && problem;
+  const bad = Boolean(error);
+  const message = error || (input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL);
   const value = coin.key === "usdc" ? "USDC" : coin.price === null ? "≈ —" : `≈ ${usd(v * coin.price, 2)}`;
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;

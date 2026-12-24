@@ -19,6 +19,7 @@ test("the button says what an airdrop waits for, and a press goes there", () => 
     [{ issue: "recipients" }, "Add a wallet", "rows"],
     [{ issue: "list", parsed: { recipients: [], issues: [1] } }, "Fix 1 row", "fix"],
     [{ issue: "list", parsed: { recipients: [], issues: Array(1_200) } }, "Fix 1,200 rows", "fix"],
+    [{ issue: "unwritten" }, "Check the address", "address"],
     [{ issue: "too_many" }, "Up to 10,000 wallets at a time", null],
     [{ issue: "balance" }, "Not enough SUI", "coin"],
     [{ sender: null }, "Your Blast wallet isn’t ready yet", null],

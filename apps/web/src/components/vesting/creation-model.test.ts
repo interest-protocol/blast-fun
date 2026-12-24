@@ -314,6 +314,13 @@ test("unqualified creation dates default to UTC independently of the browser tim
   }
 });
 
+test("a bad address says what is wrong with it", () => {
+  const wallet = `0x${"ab".repeat(32)}`;
+  for (const [beneficiary, message] of [["0x2", "Not a wallet"], [`0x${"0".repeat(64)}`, "Not a wallet"], [wallet.slice(0, -2), "2 characters missing"], [`${wallet}0`, "Not a Sui address"]] as const) {
+    assert.throws(() => createIntent({ ...draft, beneficiary }, NOW), { message }, beneficiary);
+  }
+});
+
 test("each refusal has a few words for the button, and only a filled-in value is called wrong", () => {
   const checkpoints = (releases: CreationInput["releases"]) => ({ kind: "checkpoints" as const, releases });
   const cancelable = { cancelable: true, refund: draft.beneficiary, capRecipient: draft.beneficiary };

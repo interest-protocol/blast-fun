@@ -33,6 +33,11 @@ test("invalid addresses, normalized duplicates and malformed columns identify th
   assert.equal(parsed.csv, "");
 });
 
+test("a wallet that lost characters is refused, never filled up to somebody else's", () => {
+  const parsed = parseAllowlist(`${wallet("ab").replace("0x00", "0xcd").slice(0, -2)},5`);
+  assert.deepEqual([parsed.errors.map((row) => row.reason), parsed.csv], [["2 characters missing"], ""]);
+});
+
 test("amounts must be complete plain decimal numbers, positive and within coin precision", () => {
   for (const amount of ["100abc", "1e3", "$100", "-1", "0", "0.000000", "NaN", "Infinity", "1 000", "1.0000001", "", '"1,000"']) {
     const parsed = parseAllowlist(`${wallet("a")},${amount}`);
