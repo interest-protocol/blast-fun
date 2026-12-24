@@ -5,7 +5,7 @@ import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-b
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { traderHoldingsOf, traderPortfolioOf } from "./traders.ts";
 import { namedResults, parseTraderResults, resultCoins, traderResults } from "./trader-results.ts";
-import { salesOf } from "./trader-sales.ts";
+import { salesOf, shownSales } from "./trader-sales.ts";
 
 const NOW = Date.UTC(2026, 11, 24, 12);
 const day = (date: number) => String(Date.UTC(2026, 11, date, 9));
@@ -112,7 +112,7 @@ test("one coin's sales are the ones its line counts, and make its result", () =>
     row("pnl_transfer_in", "HALO", "10", null, 6), row("trade_sell", "HALO", "5", "9", 7),
     row("trade_buy", "HALO", "5", "20", 8), row("trade_sell", "HALO", "10", "60", 9),
   ] };
-  const sales = salesOf(ledger, idOf("HALO"));
+  const sales = salesOf(ledger).get(idOf("HALO"))!;
   const line = pnlHistory(ledger).sold.get(idOf("HALO"))!;
 
   assert.deepEqual(sales.map(({ at }) => at), [day(2), day(4), day(5), day(9)]);
@@ -124,7 +124,13 @@ test("one coin's sales are the ones its line counts, and make its result", () =>
 
 test("no sales are listed when one of them made something nobody knows", () => {
   const rows = [row("trade_buy", "HALO", "10", "10", 1), row("trade_sell", "HALO", "5", "9", 2), row("trade_sell", "HALO", "5", null, 3)];
-  assert.deepEqual(salesOf({ truncated: false, rows }, idOf("HALO")), []);
+  assert.equal(salesOf({ truncated: false, rows }).has(idOf("HALO")), false);
+});
+
+test("a long list keeps its newest fifty sales, and counts them all", () => {
+  const sales = Array.from({ length: 60 }, (_, n) => ({ wallet: "wallet", at: String(n + 1), atoms: 1n, cost: 1n, gain: 1n }));
+  const { total, newest } = shownSales(sales, ["wallet"]);
+  assert.deepEqual([total, newest.length, newest[0]!.at, newest[49]!.at], [60, 50, "60", "11"]);
 });
 
 test("the read takes a callsign, with or without a coin, and nothing else", () => {

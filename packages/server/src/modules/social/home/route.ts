@@ -2,11 +2,11 @@ import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type { TraderCoinSales } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { readListedTrader, type ListedTrader } from "./trader-pnl.ts";
 import { parseTraderResults } from "./trader-results.ts";
-import { readTraderSales } from "./trader-sales.ts";
+import { readCoinSales, type TraderSales } from "./trader-sales.ts";
 import { readSaleReplay } from "./sale-replay.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
@@ -149,8 +149,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     saleReplay?: ReadCache<SmartMoneySale>;
     /** One listed account's lists. A miss is kept too. */
     traderResults?: ReadCache<ListedTrader | null>;
-    /** The sales behind one coin of those lists. */
-    traderSales?: ReadCache<TraderCoinSales | null>;
+    /** The sales behind those lists. */
+    traderSales?: ReadCache<TraderSales>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -403,12 +403,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const trader = parseTraderResults(params);
       if (trader?.coin) {
         const { callsign, coin } = trader;
-        return cachedResponse(ctx, dependencies.caches?.traderSales, callsign + " " + coin,
-          () => readTraderSales(database(), ledgerDatabase(), wallets, callsign, coin), { fresh: true, project: listed });
+        const { traderResults: results, traderSales: sales } = dependencies.caches ?? {};
+        return cachedResponse(ctx, undefined, callsign, (readAt) =>
+          readCoinSales({ replica: database(), primary: ledgerDatabase(), wallets, results, sales }, callsign, coin, readAt), { fresh: true, now });
       }
       if (trader) {
         return cachedResponse(ctx, dependencies.caches?.traderResults, trader.callsign,
-          () => readListedTrader(database(), ledgerDatabase(), trader.callsign), { fresh: true, project: (found) => listed(found).results });
+          () => readListedTrader(database(), ledgerDatabase(), trader.callsign), { fresh: true, project: listedResults });
       }
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
@@ -565,10 +566,9 @@ export async function cachedResponse<T>(
   return response;
 }
 
-/** What a listed trader's read found. */
-function listed<Found>(found: Found | null): Found {
-  if (found === null) throw new SocialRouteError("not_found");
-  return found;
+function listedResults(trader: ListedTrader | null): HomeTraderResults {
+  if (!trader) throw new SocialRouteError("not_found");
+  return trader.results;
 }
 
 /** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and the splits only with `dex_sides=1` too. */

@@ -58,7 +58,8 @@ import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
-import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type ListedTrader, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import type { TraderSales } from "@blast/server/modules/social/home/trader-sales.ts";
 import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 import { sum } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
@@ -356,6 +357,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
       marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
+      traderResults: createReadCache<ListedTrader | null>(10_000, 64, readNow),
+      traderSales: createReadCache<TraderSales>(10_000, 64, readNow),
     } : undefined;
     const { trackedPoolMarket, trackedPoolLaunches } = options;
     const shared = options.cached ? createPublicPresaleReader(readNow) : undefined;
@@ -1852,6 +1855,29 @@ test("Traders: the window's most recently active named accounts are the candidat
     console.log(`Traders leaderboard, 100 of 121 active candidates: cold ${Math.round(coldMs)}ms, warm page ${Math.round(warmMs)}ms (local disposable PostgreSQL)`);
   }, { cached: true }));
 
+test("Traders: one read of a history answers the sales of all its coins, and one that cannot be read is no empty list", { skip }, () =>
+  withFixture(async ({ admin, traders, traderPnl, forget, now }) => {
+    const quiet = coinOf(P.quiet, "QUIET");
+    await seedChainRead(admin, {
+      activity: [buy(W.mayaA, QUIET, 2, now - 60_000), sell(W.mayaA, QUIET, 1, now - 30_000, { usd_value: "3.00" }),
+        buy(W.mayaB, CROWD, 1, now - 50_000), sell(W.mayaB, CROWD, 1, now - 20_000, { usd_value: "0.50" })],
+      coin_balances: [{ coin_type: quiet, owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: quiet, usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    await traderPnl(() => now).tick();
+    const salesOf = async (coin: string) => {
+      const answer = await traders("?" + new URLSearchParams({ results: "maya", coin }));
+      return answer.status === 200 ? (await answer.json() as TraderCoinSales).sales.map(({ pnl_usd }) => pnl_usd) : answer.status;
+    };
+    assert.deepEqual(await salesOf(quiet), ["2.00"]);
+    // From here on the history cannot be read.
+    await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [W.mayaA]);
+    assert.deepEqual(await salesOf(coinOf(P.crowd, "CROWD")), ["-0.50"], "read with the other coin's");
+    forget();
+    assert.equal(await salesOf(quiet), 503);
+  }, { cached: true }));
+
 test("Traders: default and explicit scopes exclude test markets even when the previous ranking still has them", { skip }, () =>
   withFixture(async ({ admin, traders, marketBoard, traderPnl, now }) => {
     const quiet = coinOf(P.quiet, "QUIET");
@@ -1881,6 +1907,10 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.deepEqual([line.cost_usd, line.sold_usd, line.pnl_usd], ["1.00", "3.00", "2.00"]);
     assert.equal((await salesOf("maya", coinOf(P.quiet, "OTHER"))).status, 404);
     assert.equal((await salesOf("nobody", quiet)).status, 404);
+    // A transaction names its wallet, so an account that shows none lists no sale.
+    await admin.query("UPDATE social_accounts SET sharing_since = NULL WHERE callsign='maya'");
+    assert.deepEqual(await (await salesOf("maya", quiet)).json(), { total: 1, sales: [] });
+    await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE callsign='maya'", [new Date(now - DAY)]);
     assert.equal((await traders("?results=nobody")).status, 404);
     // Lists of an earlier pass would add up to an earlier figure.
     await admin.query("UPDATE social_trader_pnl SET live_results = jsonb_set(live_results, '{as_of_ms}', '1')");

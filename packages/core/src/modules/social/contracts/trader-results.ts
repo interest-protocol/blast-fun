@@ -51,7 +51,10 @@ export type HomeTraderResults = {
 export const traderResultsPath = (callsign: string) =>
   `${SOCIAL_HOME_TRADERS_PATH}?${new URLSearchParams({ results: callsign })}`;
 
-/** One sale of a listed account. Its amounts are the bought part's: coins somebody sent have no cost and no result. */
+/**
+ * One sale of a listed account. Its amounts are the bought part's: coins somebody sent have no cost and no result. Sales
+ * of the coin at the same moment are one, as its line counts them, and name one transaction.
+ */
 export type TraderSale = {
   /** Its place on chain, which `?sale=` of the Smart Money read takes, and its transaction. */
   position: string;
