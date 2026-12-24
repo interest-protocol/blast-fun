@@ -10,7 +10,7 @@ installTestDom();
 const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, namesFrom, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { signalDetail } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -100,6 +100,8 @@ test("a key level's name chip is blocked space at the plot's right edge, so an a
   const names = [{ value: 100, label: "ATH", text: "$21K" }, { value: 50, label: "Your entry", text: "$8.6K" }];
   const pixel = (value: number) => 300 - value * 2;
   const boxes = keyNameBoxes(names, pixel, 300, 400, text => text.length * 6);
+  assert.equal(namesFrom(boxes, 24, 52), null, "no name in the last trade's rows");
+  assert.equal(namesFrom(boxes, 80, 100), boxes[0]!.left, "it ends before the name in them");
   // ATH's line at y 100: its chip rides the line, against the price axis.
   assert.deepEqual(boxes[0], { top: 92, bottom: 108, left: 370, right: 398 });
   const close = keyNameBoxes([...names, { value: 99, label: "Graduation", text: "$21K" }], pixel, 300, 400, text => text.length * 6);

@@ -1,14 +1,12 @@
 "use client";
 
-import clsx from "clsx";
-import { useId } from "react";
-
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
-import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
-import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import { useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
@@ -17,9 +15,12 @@ import { useSocialViewer } from "../SignInGate";
 import { useActiveWallet } from "../use-active-wallet";
 import { review } from "./create-navigation";
 import { fixLabel, presaleFeeText } from "./create-review-model";
-import { createStore, shownPresaleFee, type CreateState } from "./create-store";
+import { presaleFeeRow, presaleReviewGroups } from "./create-review-rows.tsx";
+import { allowlistForChecks, createStore, shownPresaleFee, type CreateState } from "./create-store";
 import { cx } from "./cx";
-import styles from "./create-panel.module.css";
+import { PresaleMarketCaps } from "./PresaleMarketCaps.tsx";
+import { ReviewGroups, ReviewHead } from "./ReviewParts.tsx";
+import parts from "./review-parts.module.css";
 
 type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPublish?: () => void }>;
 type PublishAction = Readonly<{ verb: string; onPress: () => void; block?: ActionBlock; waiting?: boolean; working?: string }>;
@@ -32,22 +33,11 @@ function useFeeBalance(state: CreateState, enabled: boolean) {
   const held = balance.status === "loading" ? balance.lastAtoms ?? null : balance.status === "ready" ? balance.atoms : null;
   // One that could not be read stops nothing: the server checks it before any signature.
   return {
+    asked: enabled,
     held,
     checking: enabled && held === null && balance.status === "loading" && !balance.retrying,
     short: enabled && held !== null && fee !== null && held < fee ? fee - held : null,
   };
-}
-
-function Payment({ fee, held }: Readonly<{ fee: bigint | null; held: bigint | null | undefined }>) {
-  const { amountsHidden } = useShellPrefs();
-  const { number } = paymentAmounts(null);
-  return (
-    <PaymentLines aria-label="Presale payment">
-      <PaymentLine label="Network fees">Paid by Blast</PaymentLine>
-      <PaymentLine label="Presale fee" total>{number(fee)}</PaymentLine>
-      {held === undefined ? null : <PaymentLine label="Available balance">{amountsHidden ? "Hidden" : number(held, 9, "SUI", true)}</PaymentLine>}
-    </PaymentLines>
-  );
 }
 
 /** What the draft itself still waits for, first thing first; null once it can publish. */
@@ -72,7 +62,7 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
   const wallet = useActiveWallet();
   const { amountsHidden } = useShellPrefs();
   const fee = shownPresaleFee(state);
-  // The button names the fee: on a phone it is pinned over the lines that do.
+  // The button names the fee: on a phone it is pinned over the row that does.
   const publish = { verb: fee === null ? "Publish" : `Publish for ${presaleFeeText(fee)}`, onPress: onPublish ?? (() => undefined) };
   const wait = draftWait(state, issues);
 
@@ -90,22 +80,39 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
   return publish;
 }
 
-/** Review's end: what the presale costs, the balance that pays it, and Publish. */
-export function CreatePublish({ state, issues, onPublish }: Props) {
-  const costId = useId();
+/** What publishing costs and fixes, right above the button that does it. */
+function presaleTerms(fee: bigint | null): readonly FormFact[] {
+  return [
+    presaleFeeRow(fee),
+    { label: "Fee refund", value: "None" },
+    { label: "After publishing", value: "You can’t edit it" },
+  ];
+}
+
+/** Few need these: what is held, once there is a fee to pay from it, and who pays the network. */
+function finePrint({ asked, held, checking }: ReturnType<typeof useFeeBalance>, amountsHidden: boolean): readonly FormFact[] {
+  const network = { label: "Network fees", value: "Paid by Blast" };
+  if (!asked) return [network];
+  if (amountsHidden) return [{ label: "Available", value: "Hidden" }, network];
+  return [{ label: "Available", value: checking ? null : paymentAmounts(null).number(held, 9, "SUI", true) }, network];
+}
+
+/** The last step: the coin, its market caps, every term the presale locks, what it costs, and Publish. */
+export function CreateReviewForm({ state, issues, onPublish }: Props) {
+  const { draft, fees } = state;
+  const { amountsHidden } = useShellPrefs();
   const viewer = useSocialViewer();
-  const paying = viewer.signedIn && state.publish.available;
-  const funds = useFeeBalance(state, paying && !state.publishLocked);
+  const funds = useFeeBalance(state, viewer.signedIn && state.publish.available && !state.publishLocked);
   const action = usePublishAction({ state, issues, onPublish }, funds);
+  const groups = presaleReviewGroups({ ...state, allowlistWallets: allowlistForChecks(state)?.leaf_count ?? null }, issues);
   return (
-    <section aria-label="Publishing" className={styles.publishing}>
-      <div className={styles.finish}>
-        <Payment fee={shownPresaleFee(state)} held={paying ? funds.held : undefined} />
-        <p className={styles.gas} id={costId}>The fee is not refunded. Publishing locks these terms.</p>
-      </div>
-      <div className={clsx(cx("cr-sticky-action"), styles.action)}>
-        <MainAction aria-describedby={costId} {...action} />
-      </div>
-    </section>
+    <div aria-label="Presale terms to review" className={parts.review} id="cr-review" role="region" tabIndex={-1}>
+      <ReviewHead banner={state.coverPreview ?? state.cover?.url} draft={draft} logo={state.logoPreview ?? state.logoUrl}
+        sub={draft.symbol ? <><Ticker symbol={draft.symbol} /> · Presale on Blast</> : "Presale on Blast"} />
+      <div className={parts.caps}><PresaleMarketCaps draft={draft} fees={fees} /></div>
+      <TransactionForm aria-label="Publish presale" action={action} details={finePrint(funds, amountsHidden)} facts={presaleTerms(shownPresaleFee(state))} locked={false}
+        dock={(end) => <div className={cx("cr-sticky-action")}>{end}</div>}
+        settings={<ReviewGroups groups={groups} />} />
+    </div>
   );
 }
