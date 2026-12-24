@@ -10,43 +10,37 @@ async function controls(page: Page) {
   await stages.getByRole("radio", { name: "Bonding", checked: true }).waitFor();
 
   return [
-    { control: page.getByRole("link", { name: "Signals" }), overlay: true },
-    { control: page.getByRole("button", { name: "Sign in", exact: true }), overlay: false },
-    { control: stages.getByRole("radio", { name: "New", exact: true }), overlay: false },
+    page.getByRole("button", { name: "Sign in", exact: true }),
+    stages.getByRole("radio", { name: "New", exact: true }),
   ];
 }
 
-function appearance(control: Locator, overlay: boolean) {
-  return control.evaluate(async (element, overlay) => {
+function appearance(control: Locator) {
+  return control.evaluate(async (element) => {
     const transitions = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
     await Promise.allSettled(transitions.map((animation) => animation.finished));
     const style = getComputedStyle(element);
-    const surface = overlay ? getComputedStyle(element, "::before") : style;
     return {
-      fill: surface.backgroundColor,
-      surfaceOpacity: surface.opacity,
+      fill: style.backgroundColor,
       opacity: style.opacity,
       transform: style.transform,
     };
-  }, overlay);
+  });
 }
 
-test("phone layout: pointer hover tints the full Signals, Sign in, and New controls", async (t) => {
+test("phone layout: pointer hover tints the Sign in and New controls", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "about:blank" });
   page.setDefaultTimeout(30_000);
   await page.setViewportSize({ width: 407, height: 844 });
   await page.goto("/");
 
-  for (const { control, overlay } of await controls(page)) {
+  for (const control of await controls(page)) {
     await page.mouse.move(0, 0);
-    const rest = await appearance(control, overlay);
+    const rest = await appearance(control);
     const bounds = await control.boundingBox();
     assert.ok(bounds);
-    if (overlay) {
-      assert.ok(bounds.width >= 44 && bounds.height >= 44, "the Signals surface is the tap target");
-    }
     await control.hover({ position: { x: 2, y: bounds.height / 2 } });
-    const hover = await appearance(control, overlay);
+    const hover = await appearance(control);
     assert.notDeepEqual(hover, rest);
     assert.equal(hover.transform, "none");
   }
@@ -58,8 +52,8 @@ test("phone: touch down tints each control without shifting it or leaving hover 
   const { context, page } = await openHome(t, { frame: "phone", reducedMotion: true });
   const touch = await context.newCDPSession(page);
 
-  for (const { control, overlay } of await controls(page)) {
-    const rest = await appearance(control, overlay);
+  for (const control of await controls(page)) {
+    const rest = await appearance(control);
     const bounds = await control.boundingBox();
     assert.ok(bounds);
     await touch.send("Input.dispatchTouchEvent", {
@@ -67,13 +61,13 @@ test("phone: touch down tints each control without shifting it or leaving hover 
       touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }],
     });
     try {
-      const pressed = await appearance(control, overlay);
+      const pressed = await appearance(control);
       assert.notDeepEqual(pressed, rest);
       assert.equal(pressed.transform, "none");
       assert.equal(pressed.opacity, rest.opacity);
     } finally {
       await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
     }
-    assert.deepEqual(await appearance(control, overlay), rest);
+    assert.deepEqual(await appearance(control), rest);
   }
 });

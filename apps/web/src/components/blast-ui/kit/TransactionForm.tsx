@@ -100,14 +100,16 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
   const button = "link" in action ? null : action;
   const end = <div>
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
-    <SmoothHeight className={clsx(styles.actions, second && styles.pair)}>
-      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], costs, message)} /> : null}</div>
-      {second}
+    <SmoothHeight>
+      <div className={clsx(styles.actions, second && styles.pair)}>
+        <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], costs, message)} /> : null}</div>
+        {second}
+      </div>
     </SmoothHeight>
   </div>;
   return <section {...props} className={styles.form} data-transaction-form="" onFocus={(event) => clearDock(event.target)} ref={form}>
     {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)}>
-      {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
+      {inputs ? <SmoothHeight><div className={styles.inputs}>{inputs}</div></SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
     <div className={styles.rows}>

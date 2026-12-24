@@ -3,6 +3,7 @@
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { HOLDER_HISTORY_WAIT_MS } from "@blast/core/modules/backend-api/holder-history.ts";
 import { readCoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { readCoinLinks, type CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
@@ -29,6 +30,10 @@ const LINKS_MS = 60_000;
 const NAME_MS = 300_000;
 /** At most this many SuiNS lookups per map: the four coloured groups' wallets, then the dev. */
 const NAMED_MAX = 16;
+
+function historyDependencies(expected: ExpectedDeployment | null): ReturnType<typeof browserMarketDependencies> {
+  return { ...browserMarketDependencies(expected), timeoutMs: HOLDER_HISTORY_WAIT_MS.page };
+}
 
 /** The creator in the holders' canonical form (`0x` and 64 lowercase hex digits), so the DEV tag matches. */
 function canonicalAddress(value: string | null): string | null {
@@ -84,7 +89,7 @@ function useMapDays(coinType: string, expected: ExpectedDeployment | null, live:
   const before = offered?.coin === coinType ? offered.range : null;
   const range = keptDays(before, live && pastDays(live));
   if (range && range !== before) offer({ coin: coinType, range });
-  const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
+  const dependencies = useMemo(() => historyDependencies(expected), [expected]);
   const read = useQuery({
     enabled: shown && day !== null,
     queryKey: ["blast", "public", "past-coin-links", expected?.network ?? null, coinType, day] as const,
@@ -115,7 +120,7 @@ function firstRead(read: Pick<UseQueryResult, "isPending" | "isPaused" | "isFetc
 }
 
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
-  const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
+  const dependencies = useMemo(() => historyDependencies(expected), [expected]);
   const read = useQuery({
     enabled,
     queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,

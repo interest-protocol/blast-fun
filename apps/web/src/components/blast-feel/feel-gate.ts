@@ -44,6 +44,11 @@ export class FeelGate {
     this.#pressed = true;
   }
 
+  /** The reader has pressed something, and is looking at the page. */
+  get open(): boolean {
+    return this.#pressed && this.#visible();
+  }
+
   /** Whether a result with this id sounded already. */
   sounded(id: string): boolean {
     return this.#ids.has(id);

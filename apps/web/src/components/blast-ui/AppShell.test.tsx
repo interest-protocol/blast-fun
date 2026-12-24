@@ -11,6 +11,7 @@ import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
 import { AppShell } from "./AppShell";
 import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
+import { HeaderExtrasProvider } from "./header-extras";
 import type { ShellViewer } from "./shell-viewer";
 import { shellViewerOf } from "./shell-viewer";
 
@@ -61,6 +62,21 @@ test("Home and the app share a fixed five-place rail and palette", () => {
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
   assert.equal(document.querySelector("audio"), null, "the player is created only after opt-in");
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
+});
+
+/** On 2026-12-23 Search named its key on hover and Swap did not, though S opens it on every page. */
+test("the rail's Swap names the trader's own key on a page that hears no other letter", () => {
+  const places = (swapKey: string) => {
+    const html = at("/leaderboard", <HeaderExtrasProvider settings={{ swapKey }}><FeelProvider>
+      <AppShell notificationsHref="/notifications" phoneChrome={null} signedIn viewer={KAI}>page</AppShell>
+    </FeelProvider></HeaderExtrasProvider>);
+    return [...new JSDOM(html).window.document.querySelectorAll("[data-shell-rail] > :first-child > :is(a, button)")];
+  };
+  const names = (swapKey: string) => places(swapKey).map((item) => item.getAttribute("title"));
+  assert.deepEqual(names("J"), ["Home", "Swap (J)", "Leaderboard", "More", "Search (/)"]);
+  assert.equal(places("J")[1]!.getAttribute("aria-keyshortcuts"), "J");
+  // Swap took Search's key, so Search names none.
+  assert.deepEqual(names("/"), ["Home", "Swap (/)", "Leaderboard", "More", "Search"]);
 });
 
 test("the shell draws one header per width, the ones it is given", () => {

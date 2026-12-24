@@ -38,6 +38,8 @@
 button.move { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 button.move::after { content: ""; position: absolute; inset: -.75rem -.5rem; }
 button.move:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
+/* A coin amount says its coin: smaller than the figure, and on its line where there is room. */
+.coin { color: var(--muted); font-size: .8125rem; font-weight: 500; letter-spacing: normal; }
 .summary dd > span[title] {
   display: inline-flex;
   align-items: center;

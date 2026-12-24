@@ -1,0 +1,79 @@
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
+import type { BuyModeCoin, BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+
+import type { QuickBuy, QuickPay } from "../app-home-model";
+import { rowBuy, rowSell, type RowBuy } from "../phone-home-model";
+
+/** A hold climbs through these: the preset times 1 to 4, then the shares of the balance. */
+const BUY_TIMES = ["1", "2", "3", "4"] as const;
+const SELL_STEPS: readonly PortfolioSellPct[] = [25, 50, 75, 100];
+
+const ON_ITS_WAY = "Trade on its way";
+const nothing = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => {} });
+
+function times(amount: string, by: string): string {
+  const value = exactDecimal(amount);
+  return value ? exactText(multiplyExact(value, exactDecimal(by)!)) : amount;
+}
+
+function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], busy: boolean, read: boolean): string | undefined {
+  if (busy) return ON_ITS_WAY;
+  if (!read) return "Reading your balance";
+  if (!amount) return "Set a Buy preset first";
+  // The ⚡ may pay a short buy from another coin. Here the coin says "Buy 2 SUI", so a wallet known to be short is told.
+  return enough ? undefined : `Not enough ${coin}`;
+}
+
+function whyNoSell(sell: QuickSellControl | undefined, busy: boolean): string | undefined {
+  // A press on a sale still settling would only check it, and sell again the moment it is done.
+  if (busy || sell?.pending) return ON_ITS_WAY;
+  if (sell?.disabled) return sell.disabledReason ?? "Can’t sell this now";
+  return sell?.held ? undefined : "You don’t hold this coin";
+}
+
+/**
+ * One coin's two buttons in Buy mode, on the paths its own ⚡ and Sell use (`tap`, `sell.onSell`). `row` is null
+ * for a coin the list can only show: it trades nothing and says so, rather than opening under a click meant to buy.
+ */
+export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
+  key: string;
+  symbol: string;
+  href: string;
+  /** The wallet that signs. */
+  wallet: string;
+  row: AppHomeCoin | null;
+  quick: QuickBuy;
+  nowMs: number;
+  trading: boolean;
+  balances: Readonly<Record<QuickPay, string>> | null;
+  buying: boolean;
+  sell: QuickSellControl | undefined;
+  tap: (buy: RowBuy) => void;
+}>): BuyModeCoin {
+  const buyOf = (by: string) => row && rowBuy(row, by === "1" ? quick : { ...quick, amount: times(quick.amount, by) }, nowMs, trading, balances);
+  const first = buyOf("1");
+  const coin = { key, symbol, href, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
+  if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
+  const busy = buying || Boolean(sell?.busy);
+  // A sale still raising opens its own sheet, where the amount is typed; there is nothing to climb.
+  const join = first.route === "join";
+  const buys = join ? [first] : BUY_TIMES.map((by) => buyOf(by) ?? first);
+  return {
+    ...coin,
+    buy: {
+      steps: join ? ["Join presale"] : buys.map(({ pill }) => `Buy ${pill.amount} ${pill.coin}`),
+      covered: buys.filter(({ pill }) => pill.enough).length,
+      blocked: whyNoBuy(first.pill, busy, balances !== null),
+      send: (step) => { const buy = buys[step]; if (buy) tap(buy); },
+    },
+    sell: rowSell(first) ? {
+      steps: SELL_STEPS.map((pct) => `Sell ${pct}%`),
+      into: sell?.out,
+      covered: SELL_STEPS.length,
+      blocked: whyNoSell(sell, busy),
+      send: (step) => { const pct = SELL_STEPS[step]; if (pct) sell?.onSell(pct); },
+    } : nothing("Nothing to sell yet"),
+  };
+}

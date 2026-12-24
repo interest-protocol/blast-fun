@@ -22,7 +22,7 @@ import { useActiveWallet } from "../use-active-wallet";
 import { cx } from "../create/cx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useLaunchQuote } from "../prices/use-quote-usd";
+import { useLaunchQuote, useQuoteUsd } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard, type LaunchImageActions } from "./LaunchCard";
@@ -51,8 +51,7 @@ export function StepBody({ state, payment, ...images }: LaunchImageActions & Rea
       </EmptyState>
     );
   }
-  if (state.phase === "loading") return <LaunchLoadingFields />;
-  if (!state.rules) return <LaunchLoadingFields />;
+  if (state.phase === "loading" || !state.rules) return <LoadingFields />;
   return <LaunchCard form={{ state, issues, rules: state.rules }} payment={payment} {...images} />;
 }
 
@@ -231,7 +230,17 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
 
 /** `/launch` with its rules still on their way: the frame streams first and the form follows. */
 export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
-  return <Suspense fallback={<LaunchLoading />}><LaunchContext context={context} /></Suspense>;
+  return <Suspense fallback={<><LaunchRate /><LaunchLoading /></>}><LaunchContext context={context} /></Suspense>;
+}
+
+function LoadingFields() {
+  return <><LaunchRate /><LaunchLoadingFields /></>;
+}
+
+/** The market caps' dollar rate, asked for while the form loads: its first figures are in dollars. */
+function LaunchRate() {
+  useQuoteUsd(useLaunchState().draft.quote_type);
+  return null;
 }
 
 function LaunchContext({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
@@ -264,7 +273,7 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
       <EmptyState action={<KitButton onClick={accountState.refresh} size="sm">Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
       </EmptyState>
-    ) : <LaunchLoadingFields />}
+    ) : <LoadingFields />}
   </LaunchPageFrame>;
 }
 

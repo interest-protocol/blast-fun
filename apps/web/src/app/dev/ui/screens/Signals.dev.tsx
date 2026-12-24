@@ -86,7 +86,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
   const person = people.find(({ callsign }) => callsign === chosen) ?? null;
   const term = search.trim().toLowerCase();
   const matches = (...words: readonly (string | null | undefined)[]) => words.some(word => word?.toLowerCase().includes(term));
-  const groups = signalGroups(itemsOf(items, chosen).filter(item => matches(...signalWords(item))), { kind, limit });
+  const groups = signalGroups(itemsOf(items, chosen).filter(item => matches(...signalWords(item))), { kind, limit, you: person || term ? null : you });
   const todo = toDoOf(items, claims, trades);
   return <><KitDefs /><SignalsView
     act={({ act, name, mark }) => act.kind === "buy" ? <DoButton buy label="Buy" name={`Buy ${mark.symbol}`} /> : <DoButton busy={busy} label={act.kind === "sell" ? "Sell" : "Claim"} name={`${name}, ${mark.symbol}`} />}
@@ -106,7 +106,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
     people={people}
     person={person}
     search={{ value: search, onChange: setSearch, clear: () => setSearch("") }}
-    sections={groups.map(group => ({ group: group.group, fresh: group.fresh, rows: group.items.map(item => signalRow(item, { ...facts, person: chosen })) }))}
+    sections={groups.map(group => ({ group: group.group, fresh: group.fresh, more: group.total > group.items.length, rows: group.items.map(item => signalRow(item, { ...facts, person: chosen })) }))}
     signIn={<SignInLink />}
     toClaim={claimTotal(claims) || null}
     todo={chosen ? [] : todo.filter(({ name, mark }) => matches(name, mark.symbol))}

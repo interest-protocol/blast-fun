@@ -345,7 +345,8 @@ test("rapid typing reads only the settled term and unmounting aborts both endpoi
   globalThis.fetch = (input, init) => new Promise((_resolve, reject) => {
     const signal = init?.signal;
     assert.ok(signal);
-    requests.push({ url: String(input), signal });
+    // The open sheet's SUI price is read once whatever is typed.
+    if (!String(input).startsWith("/api/social/prices")) requests.push({ url: String(input), signal });
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   });
   try {

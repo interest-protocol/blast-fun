@@ -323,12 +323,15 @@
 }
 [data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
-/* Never crop the tail of a long ticker. Let it use the chart line. */
+/* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
 [data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
   height:auto;
   align-items:flex-start;
 }
 [data-phone-home] .wrap .row :global(.lr-tk)[data-long] :global(.ticker) {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
   font-size:.75rem;
   line-height:1rem;
   overflow-wrap:anywhere;

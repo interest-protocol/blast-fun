@@ -451,6 +451,7 @@ test("R3-42: a SUI draft parses, checks and publishes in SUI: its issues name SU
   assert.throws(() => parseDraft({ ...JSON.parse(wire), quote_type: "0x2::wal::WAL" }), DraftShapeError);
   assert.deepEqual(draftQuote(sui), CREATE_QUOTES[0]);
   assert.equal(draftShort(sui, 120_000), "120K SUI");
+  assert.deepEqual([0.27421, 2.4689, 99.5, 412.4].map((amount) => draftShort(sui, amount)), ["0.2742 SUI", "2.47 SUI", "99.5 SUI", "412 SUI"], "a small amount never rounds to 0 or loses half its worth");
   assert.deepEqual(messages(sui), ["join:reach:At the minimum, 10 wallets raise only 30 SUI"]);
   assert.deepEqual(messages({ ...sui, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most 10B SUI"]);
   const reaching = { ...sui, max_wallets: 40_000 };

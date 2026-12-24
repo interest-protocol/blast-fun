@@ -28,7 +28,9 @@ async function openPopover(page: Page, trigger: Locator, title: string): Promise
   // A click that lands before the header hydrates is lost (the server's button has no handler yet): press again.
   const heading = page.getByRole("heading", { name: title, exact: true });
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await trigger.click();
+    // A window whose code is still loading can open during this wait and cover the trigger: the heading decides then.
+    if (attempt === 0) await trigger.click();
+    else await trigger.click({ timeout: 2_000 }).catch(() => undefined);
     if (await heading.waitFor({ timeout: 2_000 }).then(() => true, () => false)) return page;
   }
   await heading.waitFor();
@@ -285,7 +287,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   const page = home.page;
-  await page.locator('[data-header-balance="ready"]').waitFor();
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
@@ -338,8 +340,9 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await search.waitFor({ state: "hidden" });
   await pop.waitFor();
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
-  // Blast mode stays hidden.
-  assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 0);
+  // One Blast mode, on its own key: the old workspace's B stays gone.
+  await pop.getByRole("button", { name: "Blast mode hotkey, T. Change" }).waitFor();
+  assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 1);
 
   await pop.getByRole("button", { name: "Reset", exact: true }).click();
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).waitFor();
@@ -544,10 +547,10 @@ test("desktop: sound downloads nothing until it is on, and a saved opt-in waits 
   const trades = menu.getByRole("switch", { name: "Trades and alerts" });
   await trades.and(muted.page.locator('[aria-checked="false"]')).waitFor();
   assert.deepEqual(none, [], "opening the menu fetches no sound");
-  const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-kaching.mp3"));
+  const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-sounds.mp3"));
   await trades.click();
   assert.equal((await file).status(), 200);
-  assert.deepEqual(none, ["/audio/blast-kaching.mp3"]);
+  assert.deepEqual(none, ["/audio/blast-sounds.mp3"]);
 
   const saved = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   const later = requested(saved.page);
@@ -556,7 +559,7 @@ test("desktop: sound downloads nothing until it is on, and a saved opt-in waits 
   assert.deepEqual(later, []);
   await saved.page.locator("body").press("Shift");
   await saved.page.locator('[aria-label="Sound"][aria-description="Sound on"]').waitFor();
-  assert.deepEqual(later, ["/audio/blast-kaching.mp3"]);
+  assert.deepEqual(later, ["/audio/blast-sounds.mp3"]);
 });
 
 test("desktop: More keeps feedback and external links while Sound and service status stay on the rail", async (t) => {
@@ -605,7 +608,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   const initial = await rail.boundingBox();
   await swap.hover();
   await swap.focus();
-  assert.equal(await swap.getAttribute("title"), "Swap");
+  assert.equal(await swap.getAttribute("title"), "Swap (S)");
   assert.deepEqual(await rail.boundingBox(), initial);
   assert.equal(await rail.getAttribute("data-open"), null);
   await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();

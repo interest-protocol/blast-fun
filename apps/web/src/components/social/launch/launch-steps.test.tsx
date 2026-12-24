@@ -153,7 +153,7 @@ test("the review sheet has everything the launch sends, a line for each group an
     "Same · 21% burned", "Description &amp; links None", "Fees This wallet · 50%", "Curve Raise 4.8K SUI", "Supply Curve 81.94% · pool 15.56%", "Pool Bluefin · 1%", "Details",
   ]);
   const words = text(html);
-  assert.match(words, /Pool opens at 23\.9K SUI Pool price Same · \d+% burned/, "a lower market cap at the same price is explained where it is read");
+  assert.match(words, /Pool opens at \$00\.0K Pool price Same · \d+% burned/, "a lower market cap at the same price is explained where it is read");
   assert.match(words, /Review launch: Pip \$PIP \/ SUI/);
   assert.match(words, /Creator fees to This wallet Curve fee/, "the wallet the fees go to is named in full inside Fees");
   assert.match(words, /First buy None Creation fee 0 SUI Gas reserve 2 SUI Required balance 2 SUI After launch Curve and pool locked/, "what cannot be undone stands right above the button");

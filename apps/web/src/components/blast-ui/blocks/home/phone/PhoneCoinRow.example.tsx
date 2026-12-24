@@ -29,7 +29,7 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "bots", symbol: "AUTOBOTS", name: "Autobots", postQuantum: publication }, lane: "new" },
   { coin: { ...EMBER, key: "long-held", symbol: "LONG", name: "Long", postQuantum: publication, change: null }, lane: "new", held: true },
   { coin: { ...MOON, key: "held" }, lane: "new", held: true },
-  { coin: { ...EMBER, key: "held-long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new", held: true },
+  { coin: { ...EMBER, key: "held-long", address: "0x4", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new", held: true },
   { coin: { ...RAD, key: "held-busy" }, lane: "new", busy: true, held: true },
   // Held but unsellable (no decimals yet): touch hides Sell and the bolt keeps its usual place.
   { coin: { ...MOON, key: "held-off" }, lane: "new", held: "disabled" },

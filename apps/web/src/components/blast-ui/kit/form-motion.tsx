@@ -1,6 +1,5 @@
 "use client";
 
-import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { EASE_IN_OUT, EASE_OUT, T1, T2, T3 } from "../motion-tokens.ts";
@@ -50,9 +49,10 @@ export function useLeaving(state: string, shown: ReactNode, failed: boolean, tar
 /**
  * Its content sets its height, and a new height is reached in one short move, so what stands below slides
  * instead of jumping. A change on the way starts from where the box is. A new width lands at once: that is the
- * window, not the form. Keep a `Collapse` outside it, since that already moves its own height.
+ * window, not the form. Keep a `Collapse` outside it, since that already moves its own height. A layout goes on an
+ * element inside it: a class on its own box would fight with that box's `display`, and the later stylesheet wins.
  */
-export function SmoothHeight({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
+export function SmoothHeight({ children }: Readonly<{ children: ReactNode }>) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -88,5 +88,5 @@ export function SmoothHeight({ className, children }: Readonly<{ className?: str
       stop();
     };
   }, []);
-  return <div className={styles.box} ref={box}><div className={clsx(styles.content, className)} ref={content}>{children}</div></div>;
+  return <div className={styles.box} ref={box}><div className={styles.content} ref={content}>{children}</div></div>;
 }
