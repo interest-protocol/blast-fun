@@ -203,10 +203,10 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
 
 /**
  * A coin page's Buy opens on USDC. A wallet with none, and SUI to spend, starts on SUI, as Limit and DCA do. Decided
- * once, and never under an amount or a coin the trader chose.
+ * once, and never under an amount or a coin the trader chose. A presale's ticket (`purchase`) picks its own coin.
  */
-function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | "open" | "trading">, opening: SwapPair, chosen: boolean): string | null {
-  const asks = Boolean(inline && open && trading.signedIn && !trading.sessionPending) && opening.in === "usdc" && opening.out !== "sui";
+function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | "open" | "trading">, opening: SwapPair, chosen: boolean, purchase: boolean): string | null {
+  const asks = Boolean(inline && open && trading.signedIn && !trading.sessionPending && !purchase) && opening.in === "usdc" && opening.out !== "sui";
   const usdc = useWalletCoinBalance(trading.walletAddress, USDC_COIN_TYPE, asks);
   const none = usdc.status === "ready" && usdc.atoms === ZERO_ATOMS;
   const read = useWalletCoinBalance(trading.walletAddress, SUI_COIN_TYPE, asks && none);
@@ -231,7 +231,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       : initial;
   });
   const [opening] = useState(trade.pair);
-  const start = useBuyStart(props, opening, trade.pair !== opening || trade.field.typed !== "");
+  const start = useBuyStart(props, opening, trade.pair !== opening || trade.field.typed !== "", firstIsPurchase);
   const startPair = (pair: SwapPair): SwapPair => start !== null && pair.in === opening.in ? { ...pair, in: start } : pair;
   if (start !== null && trade.pair === opening) setTrade({ ...trade, pair: startPair(opening) });
   /** Coins picked from the picker's list that the wallet does not hold: the trade names them by key. */

@@ -150,7 +150,6 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { by: "percent", text: side === "buy" ? "25" : "100" }, stopOn: false, stop: { by: "percent", text: "30" }, expiry: { count: "7", unit: String(DAY) } }));
   const { dca, setDca, customRecipient } = useDcaSettings(side);
   const balance = spentBalance(side, swapping, payBalance.atoms, balances);
-  const paysSui = sameCoin(market.quoteType, SUI_TYPE);
   const parsed = parseTradeAmount(amount, pay.decimals);
   const amountAtoms = typedAtoms(parsed);
   const trades = wholeNumber(dca.trades);
@@ -163,8 +162,8 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const reserve = sameCoin(pay.type, SUI_TYPE) ? keeper : null;
   const funds: OrderFunds = {
     pay, swapping, balance, spendable: orderSpendable(side, balance, reserve), keeper, feeBps: orderFee()?.feeBps ?? 0,
-    // Paid in SUI, the amount already keeps the gas back; swapped into SUI, what the swap brings pays it.
-    sui: reserve !== null || (swapping && paysSui) ? null : balances.sui ?? null,
+    // Paid in SUI, the amount already keeps the gas back.
+    sui: reserve !== null ? null : balances.sui ?? null,
   };
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
@@ -464,7 +463,7 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
   const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
   // A DCA puts 0.05 SUI aside per trade, of which its keeper uses about a hundredth: the rest comes back when the order ends.
   const network = mode === "dca"
-    ? [{ label: "Network fee", value: sui(`Up to ${suiFigure(ORDER_NETWORK_FEE_ATOMS)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
+    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(ORDER_NETWORK_FEE_ATOMS)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
     : [{ label: "Network fee", value: sui(`≈ ${suiFigure(orderGas(funds.keeper))}`) }];
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
   if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), ...network];

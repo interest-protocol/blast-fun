@@ -127,7 +127,7 @@ test("SUI keeps its gas back: one press takes the amount down to what can go", (
   assert.equal(over?.reason, "Use 19.92\u00a0SUI, keep the rest for gas");
   assert.equal(limitBlock(market, { ...buy, amount: over!.fix! }, held), null);
   assert.equal(limitBlock(market, { ...buy, amount: 21n * SUI }, held)?.reason, "Not enough SUI");
-  assert.equal(dcaBlock(market, { ...dca, amount: 10_000_000n }, funds(20_000_000n))?.reason, "Not enough SUI for gas");
+  assert.equal(dcaBlock({ ...market, quoteUsd: null }, { ...dca, amount: 10_000_000n }, funds(20_000_000n))?.reason, "Not enough SUI for gas");
 });
 
 test("a fix never leads to a second refusal: what gas leaves is checked against the minimum first", () => {
@@ -150,7 +150,7 @@ test("a DCA runs as often as every minute, in the counts Aftermath's contract ta
   const asks = (over: Partial<typeof dca>) => dcaBlock(market, { ...dca, ...over }, funds(null))?.reason ?? null;
   assert.equal(asks({ everyMs: 60_000 }), null);
   assert.equal(asks({ everyMs: 0 }), "Set how often to buy");
-  assert.equal(asks({ trades: 255 }), null);
+  assert.equal(asks({ trades: 255, amount: 100n * SUI }), null);
   assert.equal(asks({ everyMs: Number.NaN }), "Time between buys needs a whole number");
   assert.equal(asks({ everyMs: 400 * 86_400_000 }), "Set a year or less");
   for (const trades of [0, 1, 256, Number.NaN]) assert.equal(asks({ trades }), "Set 2 to 255 buys");
@@ -228,7 +228,7 @@ test("a DCA limit too small to hold blocks the order; it never leaves the reques
   const draft = { side: "sell" as const, amount: 1_000_000n, trades: 255, everyMs: 60_000, limit: 6_850, limitOn: true };
   const held = funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: 5_000_000n, spendable: 5_000_000n });
   assert.equal(dcaBlock(market, draft, held)?.reason, "Each sell is too small");
-  assert.equal(dcaBlock(market, { ...draft, limit: null, limitOn: false }, held)?.reason, "Each sell needs at least $0.10");
+  assert.equal(dcaBlock(market, { ...draft, limit: null, limitOn: false }, held)?.reason, "Not enough JOEY for $0.10 a sell");
   const enough = { ...draft, amount: 100_000_000_000_000n };
   assert.equal(dcaBlock(market, enough, { ...held, balance: enough.amount, spendable: enough.amount }), null);
   assert.ok(dcaRequest(market, enough, wallet, null).strategy, "a limit that passes is in the request");
@@ -236,7 +236,7 @@ test("a DCA limit too small to hold blocks the order; it never leaves the reques
 
 test("each trade of a DCA is worth at least $0.10, on both sides, once its price is known", () => {
   const says = (side: "buy" | "sell", amount: bigint, on = market) => {
-    const held = side === "buy" ? funds(20n * SUI) : funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: amount, spendable: amount });
+    const held = side === "buy" ? funds(20n * SUI) : funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: sell.amount, spendable: sell.amount });
     return dcaBlock(on, { ...dca, side, amount }, held)?.reason ?? null;
   };
   // Five trades of $0.10 are 0.892857… SUI at $0.56, or 1,785,714.3 JOEY.
@@ -245,12 +245,32 @@ test("each trade of a DCA is worth at least $0.10, on both sides, once its price
   assert.equal(says("buy", 1_000_000n, { ...market, quoteUsd: null }), null, "no price, no claim");
 });
 
+test("a wallet too small for its DCA says so whatever is typed, never to enter more", () => {
+  // Five buys keep 0.28 SUI back: 1 SUI leaves 0.72, $0.08 a buy at $0.56, where all of it would be $0.11.
+  const says = (held: bigint, amount: bigint) => dcaBlock(market, { ...dca, amount }, funds(held, { keeper: keeperSui(5) }))?.reason ?? null;
+  for (const amount of [SUI, SUI / 2n]) assert.equal(says(SUI, amount), "Not enough SUI for $0.10 a buy and gas");
+  assert.equal(says(800_000_000n, SUI / 2n), "Not enough SUI for $0.10 a buy", "$0.09 a buy with all of it");
+  assert.equal(says(1_300_000_000n, 1_300_000_000n), "Use 1.02\u00a0SUI, keep the rest for gas", "$0.11 a buy after gas");
+  const none = funds(null, { pay: { symbol: "SUI", decimals: 9, price: 0.56 }, swapping: true, balance: 0n, spendable: 0n });
+  assert.equal(dcaBlock(usdcMarket, { ...dca, amount: SUI / 10n }, none)?.reason, "Not enough SUI for $0.10 a buy", "none of the coin that is swapped first");
+});
+
 test("an order that spends no SUI still needs SUI for its gas, and says so before the press", () => {
   const paid = (sui: bigint | null) => funds(null, { pay: { symbol: "USDC", decimals: 6, price: 1 }, balance: 90_000_000n, spendable: 90_000_000n, sui });
   assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(79_999_999n))?.reason, "You need 0.08\u00a0SUI for gas");
   assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(80_000_000n)), null);
   assert.equal(dcaBlock(usdcMarket, { ...dca, amount: 10_000_000n }, { ...paid(279_999_999n), keeper: keeperSui(5) })?.reason, "You need 0.28\u00a0SUI for gas");
   assert.equal(limitBlock(usdcMarket, { ...buy, amount: 10_000_000n }, paid(null)), null, "a balance nobody could read refuses nothing");
+  // First of all: an amount the button fills in would only lead to this.
+  assert.equal(limitBlock(usdcMarket, { ...buy, amount: 1_000_000n }, paid(0n))?.reason, "You need 0.08\u00a0SUI for gas");
+  assert.equal(dcaBlock(usdcMarket, { ...dca, amount: 100_000n }, paid(0n))?.reason, "You need 0.08\u00a0SUI for gas");
+});
+
+test("a swap into SUI pays the order's gas, never its own fee", () => {
+  const paid = (sui: bigint) => funds(null, { pay: { symbol: "USDC", decimals: 6, price: 1 }, swapping: true, balance: 90_000_000n, spendable: 90_000_000n, sui });
+  assert.equal(limitBlock(market, { ...buy, amount: 10_000_000n }, paid(19_999_999n))?.reason, "You need 0.02\u00a0SUI for gas");
+  assert.equal(limitBlock(market, { ...buy, amount: 10_000_000n }, paid(20_000_000n)), null);
+  assert.equal(dcaBlock(market, { ...dca, amount: 10_000_000n }, paid(0n))?.reason, "You need 0.02\u00a0SUI for gas");
 });
 
 test("what a swap brings must place the order: $5 for a limit, an atom a trade for a DCA", () => {
