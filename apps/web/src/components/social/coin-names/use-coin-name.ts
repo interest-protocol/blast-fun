@@ -31,8 +31,8 @@ export function useCoinNameRead(coinKey: string | null) {
     queryKey: ["coin-name", coinKey],
     queryFn: coinKey === null ? skipToken : async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
     staleTime: NAME_STALE_MS,
-    // Another of the coin's names may take over when this one ends.
-    refetchInterval: ({ state }) => state.status === "success" && untilNextName(state.data),
+    // Another of the coin's names may take over when this one ends. A failed read keeps the name it had, and the next is due as before.
+    refetchInterval: ({ state }) => untilNextName(state.data),
   }, useAppQueryClient());
   const name = read.data?.name ?? null;
   const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);

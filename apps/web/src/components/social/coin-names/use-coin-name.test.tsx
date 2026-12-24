@@ -13,6 +13,7 @@ const { onlineManager } = await import("@tanstack/react-query");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { useCoinNameRead } = await import("./use-coin-name.ts");
 const { LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 
@@ -220,6 +221,35 @@ for (const [outcome, settle, button, says] of [
     assert.equal(sold(), undefined);
   });
 }
+
+test("an open page's next read of a live name is an hour away, also after one that failed, and a coin without a name has none", async (t) => {
+  const named = (left: number): CoinNameRead => ({ sale: null, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + left } });
+  let answer: CoinNameRead | null = named(1e10);
+  t.mock.method(globalThis, "fetch", async () => answer ? Response.json(answer) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+  let live: string | undefined;
+  function Page() {
+    live = useCoinNameRead(key).live?.name;
+    return null;
+  }
+  const client = createTestQueryClient();
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(() => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <Page />)));
+  await waitFor(() => live, "the name");
+  /** How long the page waits after reading `next`. */
+  const read = async (next: CoinNameRead | null) => {
+    answer = next;
+    await act(() => client.invalidateQueries({ queryKey: ["coin-name", key] }));
+    const query = client.getQueryCache().find({ queryKey: ["coin-name", key] })!;
+    const { refetchInterval } = query.observers[0]!.options;
+    return typeof refetchInterval === "function" ? refetchInterval(query) : refetchInterval;
+  };
+  assert.equal(await read(named(1e10)), 3_600_000);
+  assert.equal(await read(null), 3_600_000, "a failed read keeps the wait");
+  assert.equal(live, "x69");
+  assert.equal(await read({ sale: null, offer: null, name: null }), false, "an operator took it back");
+  await waitFor(() => live === undefined || null, "the name to leave");
+});
 
 test("a bought name stays when a read from before the purchase answers after it", async (t) => {
   let answer: () => CoinNameRead | Promise<CoinNameRead> = () => ({ sale: offer, offer: null, name: null });
