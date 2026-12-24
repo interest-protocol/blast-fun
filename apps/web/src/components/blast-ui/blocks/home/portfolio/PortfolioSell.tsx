@@ -19,6 +19,8 @@ const shareOf = (pct: PortfolioSellPct, name: string) => pct === 100 ? `max, all
 export type QuickSellControl = Readonly<{
   /** The active wallet holds the coin; false or absent while it does not (or is unknown). */
   held?: boolean;
+  /** The wallet was read to the end at least once, so a coin not `held` is one it does not hold. */
+  known?: boolean;
   busy?: boolean;
   /** A sale of it was sent and has not settled: a press checks that one instead of selling. */
   pending?: boolean;

@@ -37,6 +37,7 @@
 .lines > span { width:55%; height:.75rem; }
 .lines > span + span { width:85%; height:.625rem; }
 .rankStrip a:is(:hover,:focus-visible) { background:var(--raised); box-shadow:inset 0 0 0 1px var(--pink-line); }
+.rankPicture { display:inline-flex; flex:none; }
 .rankInfo { display:grid; min-width:0; gap:.125rem; }
 .rankInfo b, .rankInfo > span > span { overflow:hidden; text-overflow:ellipsis; }
 .rankInfo b { color:var(--ink); font-size:.875rem; font-weight:600; }

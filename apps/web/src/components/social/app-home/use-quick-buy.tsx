@@ -290,7 +290,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const { pill } = buy;
     const job: QuickBuyJob = {
       id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer(), href: coin.href,
-      show: showTrade({ side: "buy", coin: key, symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}` }),
+      show: showTrade({ side: "buy", coin: key, symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, iconUrl: buy.action.coin.icon_url }),
     };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
