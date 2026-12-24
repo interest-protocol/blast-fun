@@ -33,7 +33,10 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 
+// The line for trades is the browser's own locks, which the pretend page does not have.
+const { locks } = navigator;
 const { document } = installTestDom();
+Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");

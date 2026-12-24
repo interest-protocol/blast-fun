@@ -135,11 +135,15 @@ test("a pool buy that still waits when Home is left is not sent and says so; the
       return { status: "refused", code: "not_sent", message: (left?.reason as NotSent).message };
     },
   });
-  taps.home!(buy, at);
-  taps.portfolio!({ ...buy, action: { ...buy.action, coin: { ...buy.action.coin, coin_type: "0xc02::cat::CAT", symbol: "CAT" } } }, { ...at, key: "cat", symbol: "CAT" });
+  const press = (where: string, symbol: string) => {
+    const key = symbol.toLowerCase();
+    taps[where]!({ ...buy, action: { ...buy.action, coin: { ...buy.action.coin, coin_type: `0xc02::${key}::${symbol}`, symbol } } }, { ...at, key, symbol });
+  };
+  press("home", "DOG");
+  press("portfolio", "CAT");
   await waitFor(() => lefts.length === 2, "both buys in line");
   await page(false);
-  await waitFor(() => words().includes("NOVA not bought. You left the page before its turn. Nothing was sent."), "the words of the page that was left");
+  await waitFor(() => words().includes("DOG not bought. You left the page before its turn. Nothing was sent."), "the words of the page that was left");
   assert.deepEqual(lefts.map((left) => left?.aborted), [true, false]);
   assert.ok(lefts[0]!.reason instanceof NotSent);
   await page(false, "first", false);

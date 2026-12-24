@@ -385,8 +385,8 @@ test("a curve trade says which coin it takes from the wallet, and an outside wal
 
 const pause = async () => { for (let turn = 0; turn < 60; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** A trade behind an earlier one of the same wallet, pressed at the fixture's price. */
-async function behind(t: import("node:test").TestContext, h: Harness) {
+/** A trade behind an earlier one of the same wallet, pressed at the fixture's price, or `blocked` before its turn. */
+async function behind(t: import("node:test").TestContext, h: Harness, phase: "preflighting" | "blocked" = "preflighting") {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const earlier = Promise.withResolvers<void>();
   const before = inTurn(fixtureWalletSigner().address, null, () => earlier.promise);
@@ -395,7 +395,7 @@ async function behind(t: import("node:test").TestContext, h: Harness) {
   await pause();
   t.mock.timers.tick(100);
   await pause();
-  assert.equal(h.controller.getState().phase, "preflighting");
+  assert.equal(h.controller.getState().phase, phase);
   assert.equal(h.fixture.calls.simulate, 0);
   return async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); };
 }
@@ -441,7 +441,7 @@ test("a quick buy that waited is not sent when the price of its press could not 
     if (down && input.objectId === TRADE_LAUNCH_ID) throw new Error("offline");
     return getObject(input);
   } });
-  const go = await behind(t, h);
+  const go = await behind(t, h, "blocked");
   down = false;
   const done = await go();
   assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again. Code: ineligible.");

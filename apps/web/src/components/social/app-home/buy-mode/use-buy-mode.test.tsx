@@ -285,7 +285,7 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   for (const symbol of ["CAT", "DOG", "FOX", "OWL"]) await act(async () => { ends.push(showTrade({ side: "buy", coin: symbol, symbol, wallet: "0xme", amount: "2 SUI" })); });
   assert.deepEqual(shown(), ["F wait", "O wait"]);
   assert.match(bar()!.textContent, /\+2/);
-  await act(async () => { ends[0]!("confirmed"); ends[2]!("unknown"); ends[3]!("failed", "Price moved"); });
+  await act(async () => { ends[0]!("confirmed"); ends[2]!("unknown", "Couldn’t check the buy"); ends[3]!("failed", "Price moved"); });
   assert.deepEqual(shown(), ["F unknown", "O failed"]);
   const marked = [...bar()!.querySelectorAll("[data-end]")].map((trade) => trade.querySelector("svg") !== null);
   assert.deepEqual(marked, [false, true], "a cross only for the one that failed");

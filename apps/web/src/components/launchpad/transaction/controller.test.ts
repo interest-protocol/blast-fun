@@ -443,8 +443,8 @@ test("wallet-confirmed repeated clicks and an expired simulation never sign twic
 const spendsSui: typeof fixtureBuyAdapter = { ...fixtureBuyAdapter, spends: () => ["0x2::sui::SUI"] };
 const pause = async () => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** An action that stands in line behind an earlier trade of the same wallet. */
-async function behind(t: import("node:test").TestContext, options: Parameters<typeof harness>[1]) {
+/** An action that stands in line behind an earlier trade of the same wallet, or is `blocked` before its turn. */
+async function behind(t: import("node:test").TestContext, options: Parameters<typeof harness>[1], phase: "preflighting" | "blocked" = "preflighting") {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const earlier = Promise.withResolvers<void>();
   const before = inTurn(fixturePrivySigner().address, ["0x2::sui::SUI"], () => earlier.promise);
@@ -454,7 +454,7 @@ async function behind(t: import("node:test").TestContext, options: Parameters<ty
   await pause();
   t.mock.timers.tick(100);
   await pause();
-  assert.equal(h.controller.getState().phase, "preflighting");
+  assert.equal(h.controller.getState().phase, phase);
   return { h, go: async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); } };
 }
 
@@ -483,8 +483,8 @@ test("an action that waited is held to the price of its press, renewed when its 
   assert.equal(h.counts.signatures, 1);
 });
 
-test("an action whose price at the press cannot be read is not sent", async (t) => {
-  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async () => { throw new NotSent("Could not read the price."); } } });
+test("an action whose price at the press cannot be read is not sent, and says so before its turn", async (t) => {
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async () => { throw new NotSent("Could not read the price."); } } }, "blocked");
   const state = await go();
   assert.equal(state.phase === "blocked" && state.block.message, "Could not read the price. Code: ineligible.");
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
@@ -492,10 +492,10 @@ test("an action whose price at the press cannot be read is not sent", async (t) 
 
 test("an action whose price is answered more than two seconds after it was asked is not sent", async (t) => {
   const clock = t.mock.method(Date, "now", Date.now);
-  for (const [took, phase] of [[2_000, "succeeded"], [2_001, "blocked"]] as const) {
+  for (const [took, meanwhile, phase] of [[2_000, "preflighting", "succeeded"], [2_001, "blocked", "blocked"]] as const) {
     const asked = 1_800_000_000_000;
     clock.mock.mockImplementation(() => asked);
-    const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { clock.mock.mockImplementation(() => asked + took); return input; } } });
+    const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { clock.mock.mockImplementation(() => asked + took); return input; } } }, meanwhile);
     const state = await go();
     assert.equal(state.phase, phase, `${took} ms`);
     if (state.phase === "blocked") assert.equal(state.block.message, "The price took too long. Nothing was sent. Try again. Code: ineligible.");
