@@ -479,6 +479,7 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | Example | Title | Frame |
 | --- | --- | --- |
 | `toast-transaction` | Transaction toast | both |
+| `toast-transaction-after-buy` | Transaction toast of a buy, with a second link | both |
 | `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
 | `toast-transaction-failed` | Transaction toast, failed on Sui | both |
 | `toast-transaction-long` | Transaction toast, long coin name | both |

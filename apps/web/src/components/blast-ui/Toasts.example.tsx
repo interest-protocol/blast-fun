@@ -22,6 +22,23 @@ const examples: KitExample[] = [
     ),
   },
   {
+    // A buy whose viewer may write why: one more link in the same row.
+    id: "toast-transaction-after-buy",
+    title: "Transaction toast of a buy, with a second link",
+    frame: "both",
+    height: 300,
+    render: () => (
+      <LiveToast
+        afterBuy="Add thesis"
+        title="Bought 47,566 MOON for 10 SUI"
+        options={{
+          titleContent: <TradeFill verb="Bought" first={{ amount: "47,566", symbol: "MOON" }} second={{ amount: "10", symbol: "SUI", coinType: "0x2::sui::SUI" }} />,
+          transaction: { digest, status: "confirmed", side: "buy" },
+        }}
+      />
+    ),
+  },
+  {
     id: "toast-transaction-pending",
     title: "Transaction toast, sent and not confirmed yet",
     frame: "both",
