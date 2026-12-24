@@ -127,13 +127,18 @@ test("a verified coin wears the check, and a coin that only wears its ticker say
       { ...sent("a", "LEAF", "Checked by Blast"), value: 30, verifiedTeam: true },
       { ...sent("b", "$usdc", "USD Coin"), value: 20 },
       { ...sent("c", "FROG", "Frog"), value: 10 },
+      { ...sent("d", "USD\u0421", "USD Coin"), value: 9 },
+      { ...sent("e", "SUl", "Sui"), value: 8 },
     ],
     pins: [],
     hidden: false,
     listCoins: async () => [],
     onPick: () => {},
   });
-  const mine = [...container.querySelectorAll('[role="option"]')].slice(0, 6);
+  const mine = [...container.querySelectorAll('[role="option"]')].slice(0, 8);
+  assert.deepEqual(mine.map((row) => row.querySelector(".unverified")?.getAttribute("title")).slice(4), [
+    "This is not the USDC listed on Blast", undefined, "This ticker has a character that is not A to Z or a number", "This is not the SUI listed on Blast",
+  ]);
   assert.deepEqual(mine.map((row) => [
     row.querySelector(".text > b")!.textContent,
     row.querySelector("svg[role='img']")?.getAttribute("aria-label"),
@@ -145,7 +150,30 @@ test("a verified coin wears the check, and a coin that only wears its ticker say
     ["LEAF", "Verified", "Checked by Blast"],
     ["$usdc", undefined, "Unverified · USD Coin"],
     ["FROG", undefined, "Frog"],
+    ["USD\u0421", undefined, "Unverified · USD Coin"],
+    ["SUl", undefined, "Unverified · Sui"],
   ]);
+});
+test("a held coin keeps the check the coin list gave it until a later answer takes it back", async (t) => {
+  const held: WalletCoinView = { ...UNLISTED, coinType: `0x${"d".repeat(64)}::coin::MOSS`, symbol: "MOSS", name: "Moss", metadataAvailable: true, presale: null };
+  const next = Promise.withResolvers<readonly WalletCoinView[]>();
+  const container = await mount(t, {
+    current: null,
+    wallet: [held],
+    pins: [],
+    hidden: false,
+    listCoins: async (query) => query === null ? [{ ...held, atoms: 0n, verifiedTeam: true }] : query === "mos" ? [{ ...held, atoms: 0n }] : next.promise,
+    onPick: () => {},
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  const check = () => [...container.querySelectorAll('[role="option"]')].find((row) => row.textContent?.includes("Moss"))?.querySelector("svg[role='img']")?.getAttribute("aria-label");
+  assert.equal(check(), "Verified");
+  await search(container, "moss");
+  assert.equal(check(), "Verified", "the search is still out");
+  await act(async () => next.resolve([]));
+  assert.equal(check(), "Verified", "an answer that does not name the coin takes nothing back");
+  await search(container, "mos");
+  assert.equal(check(), undefined, "a later answer that names it without the check takes the check back");
 });
 test("swap keeps its eligibility restrictions for the same coin", async (t) => {
   const container = await mount(t, {

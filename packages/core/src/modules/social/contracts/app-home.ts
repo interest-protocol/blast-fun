@@ -19,8 +19,9 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * columns of Blast coins picked by bonding progress (Jose's ruling,
  * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each, whatever a coin's age.
  *
- * - `new`: live curves under `APP_HOME_BONDING_MIN_BPS`, fullest first, then
- *   newest launch (`compareNewProgress`).
+ * - `new`: open presales first, at most `APP_HOME_NEW_PRESALES` (Jose,
+ *   2026-12-24), then every coin under `APP_HOME_BONDING_MIN_BPS`; each part
+ *   fullest first, then newest launch (`appHomeNewRows`).
  * - `graduating` (Bonding): live curves from that line, and curves ready to
  *   migrate, fullest first (`compareBondingProgress`).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
@@ -117,6 +118,15 @@ export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) 
   const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
   const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
   return ranked.filter((row) => shown.has(row));
+}
+
+/** The open presales that stand first in New: a fresh one is the emptiest coin of the lane, and only Home lists it. */
+export const APP_HOME_NEW_PRESALES = 3;
+
+/** New's rows from its ranked ones (`compareNewProgress`): its fullest open presales first, then every other row in its order. */
+export function appHomeNewRows<Row>(ranked: readonly Row[], isOpenSale: (row: Row) => boolean): Row[] {
+  const first = ranked.filter(isOpenSale).slice(0, APP_HOME_NEW_PRESALES);
+  return appHomeLaneRows([...new Set([...first, ...ranked])], isOpenSale);
 }
 
 /** The column a row belongs to, by its own read. */

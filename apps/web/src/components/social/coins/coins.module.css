@@ -232,7 +232,9 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .tpRow.kb { background: var(--raised); }
 /* OA-31: a row greys as it is pressed (the gate's `.lrow:active`). */
 .tpRow:active { background: var(--hair); transform: none; }
-.tpRow .v { flex: none; max-width: 40%; overflow-wrap: anywhere; text-align: right; }
+/* A figure keeps its one line: the name gives way first, down to its least width, and then the figure ends in dots. */
+.tpRow .v { min-width: 0; white-space: nowrap; text-align: right; }
+.tpRow .v > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tpRow .t span { font-size: 0.75rem; color: var(--muted); }
 .qtick { flex: none; width: 1.375rem; height: 1.375rem; border-radius: 62.4375rem; display: grid; place-items: center; color: var(--ink); }
 .qtick svg { width: 1.25rem; height: 1.25rem; stroke-width: 2.6; }
@@ -247,8 +249,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
  * must come after them.
  */
 @media (prefers-reduced-motion: reduce) { .coinFav:active, .coinRow:active, button.tpChip:active, .swapFlip:active { transform: none; scale: none; opacity: .7; } .swapFlip:active { transition-duration: 0s; } }
-
-.skeleton:global([data-coin-mark]) { height: 2.125rem; }
 
 @media (prefers-reduced-motion: reduce) { .tpRow { transition: none; } .tpRow:active { opacity: 1; } }
 

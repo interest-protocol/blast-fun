@@ -44,8 +44,8 @@ export type SwapCoin = Readonly<{
   logo: string | null;
   verified?: boolean;
   verifiedCommunity?: boolean;
-  /** The listed coin whose ticker this unverified one wears. */
-  twinOf?: string;
+  /** Why its ticker cannot be trusted: it looks like a listed coin's. */
+  warning?: string;
   /** No logo: the generated art (desktop rows' look) unless a tint is given. */
   tone?: TileTone;
 }>;
@@ -417,9 +417,9 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
 }
 
 function PickRow({ row, onPress }: Readonly<{ row: SwapPickRow; onPress: () => void }>) {
-  const { key, symbol, name, logo, verified = false, verifiedCommunity = false, twinOf } = row.coin;
+  const { key, symbol, name, logo, verified = false, verifiedCommunity = false, warning } = row.coin;
   return <div className={clsx("k-row sw-row", styles.pickRow)} data-current={row.current || undefined}>
-    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, twin: twinOf }} presale={row.presale}
+    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, warning }} presale={row.presale}
       press={{ label: row.label, current: row.current, onPress }} />
     <span className="sw-rv num">
       <span>{row.top}</span>

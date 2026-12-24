@@ -163,7 +163,7 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
           {coin.hot ? <HotTag form="desktop" href={coin.href} tip /> : null}
           <RowLinks coin={coin} />
         </span>
-        <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
+        <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
         <BuyModeWords coin={buyMode} />
       </span>

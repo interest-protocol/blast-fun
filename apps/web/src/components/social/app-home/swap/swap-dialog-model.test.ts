@@ -79,9 +79,9 @@ test("the picker checks the original community coin, not a copy of its ticker", 
   const copy = { ...market("BELL", "+9%"), coin: { ...tradeCoin("BELL"), coin_type: type.replace(/^0x[^:]+/, "0x1") } };
   const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
   const label = "BELL, BELL, market cap $40.6K";
-  const said = [[true, `${label}, +3% 3h, Verified community`], [false, `${label}, +9%`]];
-  assert.deepEqual(view.groups[0]!.rows.map((row) => [row.coin.verifiedCommunity, row.coin.twinOf, row.label]), [[true, undefined, said[0]![1]], [false, "BELL", `${said[1]![1]}, unverified`]]);
-  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), said);
+  const said = [[true, undefined, `${label}, +3% 3h, Verified community`], [false, "This is not the BELL listed on Blast", `${label}, +9%, unverified`]];
+  assert.deepEqual(view.groups[0]!.rows.map((row) => [row.coin.verifiedCommunity, row.coin.warning, row.label]), said);
+  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.warning, card.label]), said, "a Hot card says what its row says");
   assert.deepEqual(view.groups[0]!.rows.map((row) => row.sub), ["+3% 3h", "+9%"], "a move that covers less than a day says so");
 });
 

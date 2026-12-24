@@ -1,7 +1,10 @@
-/* One line each, however long the ticker and the name, so every row is one height. */
-.line { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.875rem; line-height: 1rem; }
+/*
+ * One line each, however long the ticker and the name, so every row is one height. It never gets narrower than
+ * "Unverified" needs: whoever sends a fake coin picks its amount, so the figure beside it gives way instead.
+ */
+.line { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 9rem; font-size: 0.875rem; line-height: 1.25rem; }
 .mark { flex: none; width: 1.75rem; height: 1.75rem; }
-.text { flex: 1; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .text > b { display: flex; align-items: center; gap: 0.25rem; font-weight: 600; }
 .text > span { color: var(--muted); }
 .cut, .open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15,10 +18,10 @@
 /* The copy is taller than its line and must not grow it. */
 [data-blast-ui] button.copy.copy { z-index: 1; margin-block: -0.25rem; }
 @media (pointer: coarse) {
-  /* 44px, reaching down over the name: above it is the next row. */
-  [data-blast-ui] button.copy.copy::after { inset: -0.25rem -1rem -1rem -0.25rem; }
+  /* 44px wide, but no taller than its own line: the name under it and the row above it pick a coin. */
+  [data-blast-ui] button.copy.copy::after { inset: -0.25rem -1rem 0 -0.25rem; }
 }
 
 .badge { flex: none; margin-block: -0.125rem; padding: 0.125rem 0.5rem; border-radius: var(--rd-s); background: var(--chip); color: var(--ink); font-size: var(--text-2xs); font-weight: 600; font-style: normal; line-height: 1rem; }
-.twin { color: var(--warn); }
-.twin svg { width: 0.875rem; height: 0.875rem; margin-inline-end: 0.25rem; vertical-align: -0.125rem; }
+.unverified { color: var(--warn); }
+.unverified svg { width: 0.875rem; height: 0.875rem; margin-inline-end: 0.25rem; vertical-align: -0.125rem; }

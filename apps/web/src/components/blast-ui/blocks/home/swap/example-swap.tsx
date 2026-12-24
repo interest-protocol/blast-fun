@@ -24,7 +24,7 @@ export const SWAP_COINS = {
   VELA: coin("VELA", "Vela", "cyan", true),
   SUN: coin("SUN", "Sun", "warn"),
   DRIFT: coin("DRIFT", "Drift", "neutral"),
-  CLOUD: { ...coin("CLOUD", "Cloudline", "warn"), twinOf: "CLOUD" },
+  CLOUD: { ...coin("CLOUD", "Cloudline", "warn"), warning: "This is not the CLOUD listed on Blast" },
   PRISM: coin("PRISM", "Prism"),
   MOON: coin("MOON", "Paper Moon"),
   MINT: coin("MINT", "Mint"),
