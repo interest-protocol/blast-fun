@@ -1,4 +1,8 @@
+/** Slurs, each a whole word or its plural, so an ordinary word that only holds the letters stays ("Chinkapin"). */
 const BLOCKED_COIN_TERMS = new Set([
+  "chink",
+  "fag",
+  "faggot",
   "gook",
   "kike",
   "nigga",
@@ -8,9 +12,13 @@ const BLOCKED_COIN_TERMS = new Set([
   "spic",
   "spick",
   "towelhead",
+  "tranny",
   "wetback",
   "zipperhead",
 ]);
+
+/** Slurs no ordinary word holds, so they also count inside a word ("Niggaonsui"). */
+const BLOCKED_COIN_FRAGMENTS = ["faggot", "nigga"];
 
 const COIN_TEXT_FIELDS = [
   ["name", "name"],
@@ -23,13 +31,19 @@ type CoinTextField = (typeof COIN_TEXT_FIELDS)[number][0];
 type CoinText = Readonly<{ name: string; symbol: string; description?: string; tagline: string }>;
 
 export function coinTextIssues(text: CoinText): { path: CoinTextField; message: string }[] {
-  return COIN_TEXT_FIELDS.flatMap(([path, label]) => {
-    const value = normalizeCoinText(text[path] ?? "");
-    if (!hasBlockedWord(value) && !hasBlockedWord(value.replace(/[.*_·-]/gu, ""))) {
-      return [];
-    }
-    return [{ path, message: `Remove the slur from the ${label}.` }];
-  });
+  return COIN_TEXT_FIELDS.flatMap(([path, label]) =>
+    holdsSlur(text[path]) ? [{ path, message: `Remove the slur from the ${label}.` }] : []);
+}
+
+/** Whether a coin's name or ticker is one the launch form refuses. Home's lists leave such a coin out. */
+export function hasSlur(coin: Readonly<{ name: string | null; symbol: string | null }>): boolean {
+  return holdsSlur(coin.name) || holdsSlur(coin.symbol);
+}
+
+function holdsSlur(text: string | null | undefined): boolean {
+  const value = normalizeCoinText(text ?? "");
+  // Dropping separators glues real words, so that pass looks at whole words only.
+  return hasBlockedWord(value, true) || hasBlockedWord(value.replace(/[.*_·-]/gu, ""), false);
 }
 
 /*
@@ -97,7 +111,7 @@ function hasSplitFragment(joinedWord: string): boolean {
 }
 
 function isHiddenFromHighlight(text: string, checkFragments: boolean): boolean {
-  if (hasBlockedWord(text)) return true;
+  if (hasBlockedWord(text, checkFragments)) return true;
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
   const joined = words.join("");
   // Runs of single letters joined ("p o r n" → "porn"), so a fragment never spans two real words ("Tamil Finance").
@@ -116,9 +130,14 @@ function pluralForms(word: string): string[] {
   return [word, word.replace(/s$/u, ""), word.replace(/es$/u, ""), word.replace(/ies$/u, "y")];
 }
 
-function hasBlockedWord(text: string): boolean {
+function hasBlockedWord(text: string, checkFragments: boolean): boolean {
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.some((word) => BLOCKED_COIN_TERMS.has(word.replace(/s$/u, "")));
+  return words.some((word) => {
+    // A letter typed many times is still that letter ("NIGGGGA").
+    const plain = word.replace(/(.)\1{2,}/gu, "$1$1");
+    return BLOCKED_COIN_TERMS.has(plain.replace(/s$/u, ""))
+      || (checkFragments && BLOCKED_COIN_FRAGMENTS.some((fragment) => plain.includes(fragment)));
+  });
 }
 
 function normalizeCoinText(text: string): string {

@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { APP_HOME_LAUNCHES_WINDOW, appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { listedLaunches } from "#web/lib/clean-coins.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { PUBLIC_STALE_MS, QueryTransientError } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -29,12 +30,12 @@ export function appHomeQuery(window: HomeWindow) {
       const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
       for (const path of [preferred, ...fallbacks]) {
         try {
-          return await publicJson(path, "Home", contract, options);
+          return listedLaunches(await publicJson(path, "Home", contract, options));
         } catch (error) {
           if (!(error instanceof PublicError) || error.httpStatus !== 400) throw error;
         }
       }
-      return publicJson(legacy, "Home", contract, options);
+      return listedLaunches(await publicJson(legacy, "Home", contract, options));
     },
     staleTime: PUBLIC_STALE_MS,
     placeholderData: keepPreviousData,
@@ -46,10 +47,10 @@ export function appHomeQuery(window: HomeWindow) {
 export function filteredLaunchesQuery(path: string) {
   return queryOptions({
     queryKey: [...queryKeys.appHome(APP_HOME_LAUNCHES_WINDOW), path] as const,
-    queryFn: ({ signal }) => publicJson(path, "Launches", contract, {
+    queryFn: async ({ signal }) => listedLaunches(await publicJson(path, "Launches", contract, {
       signal: publicReadSignal(signal),
       networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
-    }),
+    })),
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: 30_000,
   });

@@ -37,7 +37,7 @@ import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCool
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
-import { withoutTestCoins } from "#web/lib/test-launches.ts";
+import { listedCoins } from "#web/lib/clean-coins.ts";
 
 /**
  * Home's browser reads as TanStack Query options (OA-38): the public ones
@@ -128,7 +128,7 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
       const seed = pendingSeed && client.getQueryData(queryKey) === undefined ? await pendingSeed : null;
       if (seed) return seed;
       const entry = client.getQueryCache().find({ queryKey, exact: true });
-      return readMarketWithCooldown(entry, async () => withoutTestCoins(await fetchHomePage(query, null, signal, marketDetails)));
+      return readMarketWithCooldown(entry, async () => listedCoins(await fetchHomePage(query, null, signal, marketDetails)));
     },
     placeholderData: keepPreviousData,
     staleTime: "static",

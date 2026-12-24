@@ -69,7 +69,7 @@ type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url"
 
 
 /** The indexed markets Home listens to for its ticker alone, wherever the tab is. */
-const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin.coinType) && indexedPoolCoin(coin.coinType))
+const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => homeTickerCoin(coin) && indexedPoolCoin(coin.coinType))
   .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
   .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
     coin_type: coinType, symbol, name, decimals, icon_url: logoUrl, presale_id: null, launch_id: null,
@@ -486,7 +486,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (homeTickerCoin(row.coin_type) && (noted.own || tickerTrade || trader || tradeVenue)) {
+    if (homeTickerCoin({ coinType: row.coin_type, name: row.name, symbol: row.symbol }) && (noted.own || tickerTrade || trader || tradeVenue)) {
       updateHomeTape(tapeHistory, { id, side, coin: row }, tickerTrade, noted);
     }
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
