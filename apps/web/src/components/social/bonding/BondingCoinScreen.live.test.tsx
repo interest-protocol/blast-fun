@@ -706,9 +706,13 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {
-  const page = { ...coinScreenFixture("live"), launchId: "market-cap-launch" };
-  assert.ok(page.curve.state === "available");
-  const curve = page.curve;
+  const fixture = coinScreenFixture("live");
+  assert.ok(fixture.curve.state === "available");
+  const { launch } = fixture.curve.data;
+  // The indexer's count of the coins that can be owned. The page never works it out from the burns, which would leave 999,998,000.
+  const economics = { ...launch.economics, supply: 750_000_000_000_000n };
+  const curve = { ...fixture.curve, data: { ...fixture.curve.data, launch: { ...launch, economics } } };
+  const page = { ...fixture, launchId: "market-cap-launch", curve };
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const ask = { kind: "coin", id: quotePriceType(curve.data.launch.quoteType), window: "1h" } as const;
   const container = document.createElement("div");
@@ -726,6 +730,8 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
     price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
     change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
+  // The chart's high: $0.004 a coin.
+  client.setQueryData(["coin-all-time-high", launch.coinType], { price: "2", usd: 4e-9, firstUsd: null });
   const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
   // 1 quote atom per meme atom is 0.001 SUI a coin (6 and 9 decimals).
@@ -734,17 +740,18 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   const label = () => row().querySelector("span")?.textContent;
   const lead = () => row().querySelector("strong")?.textContent;
   const small = () => row().querySelector("[data-cap-price]")?.textContent;
-  // $0.002 a coin times 999,998,000 coins live (the supply less the pending burn).
+  // $0.002 a coin, and the live supply. FDV counts all 1B.
   assert.equal(label(), "Market cap");
-  assert.equal(lead(), "$2M");
+  assert.equal(lead(), "$1.5M");
   assert.equal(small(), "Price $0.002");
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "$3M", "the high counts the same supply");
   const fdv = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "FDV")?.nextElementSibling?.textContent;
   assert.equal(fdv(), "$2M", "the chart close also prices total supply");
   await priceCurrency(container).choose("quote");
-  assert.equal(lead(), "$2M");
+  assert.equal(lead(), "$1.5M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.5" }));
-  assert.equal(lead(), "$3M");
+  assert.equal(lead(), "$2.25M");
   assert.equal(fdv(), "$3M", "FDV stays in dollars and follows the chart while the unit price is in SUI");
 });
 
