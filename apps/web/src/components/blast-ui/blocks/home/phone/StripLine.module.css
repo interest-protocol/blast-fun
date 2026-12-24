@@ -1,0 +1,44 @@
+/* Two lines of text fit the strip's height, so nothing under it moves whatever the message says. */
+[data-blast-ui] .line.line {
+  gap: .5rem;
+  inline-size: 100%;
+  padding: 0 .75rem 0 .5rem;
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+
+[data-blast-ui] .line.line > .picture.picture {
+  --k-s: 1.75rem;
+  margin: 0;
+}
+
+/* What does not fit beside the rest takes the second line before anything is cut. */
+.words {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: .25rem;
+  min-inline-size: 0;
+}
+
+/* The coin's symbol is never cut: one too long for a line breaks into lines of even length. */
+[data-blast-ui] .symbol {
+  min-inline-size: 0;
+  white-space: normal;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+/* The trader and two lines of symbol: three lines in the same height. */
+.line[data-long-symbol] .words {
+  font-size: .75rem;
+  line-height: .75rem;
+}
+
+.end {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}

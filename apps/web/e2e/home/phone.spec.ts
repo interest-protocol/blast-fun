@@ -769,12 +769,12 @@ test("phone: the shared header offers guest Sound on narrow screens with a mouse
   await speaker.waitFor();
 });
 
-test("phone: the 24h movers scroll between the wallet and tabs, then scroll away", async (t) => {
+test("phone: the Top 10 scrolls between the wallet and tabs, then scrolls away", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", signedIn: true, autoTicker: false, reducedMotion: true });
   const home = page.locator("[data-phone-home]");
-  const movers = home.getByRole("list", { name: "Coins moving, last 24h" });
+  const topTen = home.getByRole("list", { name: "Top 10 trending coins" });
   await row("MOON").first().waitFor();
-  await movers.waitFor();
+  await topTen.waitFor();
   const bar = home.locator("header.bar");
   const tabs = home.getByRole("tablist", { name: "Home lists" });
   for (const width of [320, 393, 430]) {
@@ -786,12 +786,12 @@ test("phone: the 24h movers scroll between the wallet and tabs, then scroll away
     assert.ok(header && wallet && market && lists && wallet.height >= 44);
     assert.ok(market.y >= header.y + header.height + 3 && market.width > width * 0.9);
     assert.ok(lists.y >= market.y + market.height + 3);
-    const first = movers.getByRole("link").first();
+    const first = topTen.getByRole("link").first();
     assert.ok(await first.locator(".ticker").evaluate(symbol => symbol.scrollWidth <= symbol.clientWidth + 1));
-    assert.ok(await movers.evaluate(strip => strip.scrollWidth > strip.clientWidth));
+    assert.ok(await topTen.evaluate(strip => strip.scrollWidth > strip.clientWidth));
   }
-  await movers.evaluate(strip => { strip.scrollLeft = strip.scrollWidth; });
-  assert.ok(await movers.evaluate(strip => strip.scrollLeft > 0));
+  await topTen.evaluate(strip => { strip.scrollLeft = strip.scrollWidth; });
+  assert.ok(await topTen.evaluate(strip => strip.scrollLeft > 0));
   await page.evaluate(() => window.scrollBy(0, 160));
   await page.waitForFunction(() => window.scrollY > 120);
   const pinned = await tabs.boundingBox();

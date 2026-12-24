@@ -21,6 +21,7 @@ const { followedFiguresQuery, followingCoinPagesQuery } = await import("../coin-
 const { useWatchStar, WatchlistProvider } = await import("../watchlist/Watchlist");
 const { statKey } = await import("./app-home-live.ts");
 const { useFollowingRows, useLaunchFollows } = await import("./use-following-rows");
+const { useLaunchFilters } = await import("./LaunchFilters.tsx");
 
 // TanStack tells a list about its answer on a later task; here `act` sees it.
 notifyManager.setScheduler(queueMicrotask);
@@ -35,15 +36,18 @@ const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRe
 const token = async () => "token";
 const asOf = () => ({ checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 });
 
-/** Both lists for one signed-in viewer. A read stays open until the test lands it, or fails if its path is in `down`. */
-async function open(t: TestContext, { keys, down = [] }: Readonly<{ keys: readonly string[] | "down"; down?: ("people" | "coins")[] }>) {
+/** What can fail: the coins your people bought, those coins' figures, and the list of coins you follow. */
+type Read = "people" | "coins" | "keys";
+
+/** Both lists for one signed-in viewer. A read stays open until the test lands it, or fails while its name is in `down`. */
+async function open(t: TestContext, { keys, down = [] }: Readonly<{ keys: readonly string[]; down?: Read[] }>) {
   t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
     const path = String(input instanceof Request ? input.url : input);
     const failed = path.includes("/me/home/following") ? down.includes("people") : path.includes("/home/coins") && down.includes("coins");
     return failed ? Promise.resolve(new Response("{}", { status: 503 })) : new Promise<Response>(() => {});
   });
   const calls: WatchlistCalls = {
-    keys: async () => keys === "down" ? { status: "error", code: "unavailable" } as never : { status: "ok", body: { keys: [...keys] }, httpStatus: 200 },
+    keys: async () => down.includes("keys") ? { status: "error", code: "unavailable" } as never : { status: "ok", body: { keys: [...keys] }, httpStatus: 200 },
     page: async () => ({ status: "error", code: "unavailable" }) as never,
     set: async () => ({ status: "ok", body: null, httpStatus: 204 }),
   };
@@ -52,10 +56,11 @@ async function open(t: TestContext, { keys, down = [] }: Readonly<{ keys: readon
   function Lists() {
     const trending = useFollowingRows("24h");
     const launches = useLaunchFollows(true);
+    const filters = useLaunchFilters({ signedOut: false, onlyHeld: false, onlyFollowed: true }, { positions: "pending", positionOwner: null, positionPresales: new Map() }, () => {});
     const own = useWatchStar({ presale_id: OWN, name: "own" });
     const later = useWatchStar({ presale_id: LATER, name: "later" });
     useLayoutEffect(() => { Object.assign(now, { trending, launches, toggle: { [OWN]: own.toggle, [LATER]: later.toggle } }); });
-    return null;
+    return filters.notice;
   }
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => {
@@ -67,7 +72,11 @@ async function open(t: TestContext, { keys, down = [] }: Readonly<{ keys: readon
       <WatchlistProvider signedIn viewerKey="viewer" getAccessToken={token} calls={calls}><ToastProvider><Lists /></ToastProvider></WatchlistProvider>
     </SocialAccountContext></SocialViewerProvider>
   </AppRouterContext></QueryProvider>));
-  const land = (key: readonly unknown[], data: unknown) => act(async () => { client.setQueryData(key, data); });
+  // The answer ends the read that was open for it.
+  const land = (key: readonly unknown[], data: unknown) => act(async () => {
+    await client.cancelQueries({ queryKey: key });
+    client.setQueryData(key, data);
+  });
   return {
     now,
     rows: () => now.trending.all.map((row) => row.symbol),
@@ -99,7 +108,7 @@ test("Launches shows nothing until both halves are known", async (t) => {
 });
 
 test("when the people read fails your coins stay up, through a retry too, and the line names what is missing", async (t) => {
-  const down: ("people" | "coins")[] = ["people"];
+  const down: Read[] = ["people"];
   const list = await open(t, { keys: [OWN], down });
   await list.coins([OWN]);
   await waitFor(() => list.now.trending.failed, "the people read to fail");
@@ -113,14 +122,14 @@ test("when the people read fails your coins stay up, through a retry too, and th
 });
 
 test("when your followed coins fail to load, what your people bought stays up", async (t) => {
-  const list = await open(t, { keys: "down" });
+  const list = await open(t, { keys: [OWN], down: ["keys"] });
   await list.people(1, [THEIRS]);
   assert.deepEqual([list.rows(), list.now.trending.gap, list.now.trending.failed], [["theirs"], "Some coins you follow didn’t load.", true]);
   assert.deepEqual([names(list.now.launches.keys), list.now.launches.gap], [["theirs"], "Some coins you follow didn’t load."]);
 });
 
 test("a failed half with nothing in the other is a failure, never an empty list", async (t) => {
-  const down: ("people" | "coins")[] = ["people"];
+  const down: Read[] = ["people"];
   const list = await open(t, { keys: [], down });
   await waitFor(() => list.now.trending.failed, "the people read to fail");
   assert.equal(list.now.trending.state, "failed");
@@ -128,6 +137,18 @@ test("a failed half with nothing in the other is a failure, never an empty list"
   down.length = 0;
   await act(async () => { void list.now.launches.refetch(); });
   assert.deepEqual([list.now.trending.state, list.now.launches.keys, list.now.launches.failed], ["loading", null, false], "a retry under way says nothing yet");
+});
+
+test("Launches offers Retry when your followed coins did not load and your people bought nothing", async (t) => {
+  const down: Read[] = ["keys"];
+  const list = await open(t, { keys: [OWN], down });
+  await list.people(1, []);
+  const alert = () => document.querySelector('[role="alert"]')?.textContent;
+  assert.match(alert() ?? "", /Following unavailable.*Retry.*Clear filters/);
+  down.length = 0;
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Retry Following"]')!.click());
+  assert.equal(alert(), undefined);
+  assert.deepEqual(names(list.now.launches.keys), ["own"], "the coins you follow are read again");
 });
 
 test("Following is empty for nobody and no coin, and quiet only when no coin is followed", async (t) => {

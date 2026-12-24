@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { IntentLink, RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useState, type FocusEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type TouchEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
@@ -10,16 +10,19 @@ import { tickerAmount } from "#web/lib/market-format.ts";
 
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import { SkeletonBox } from "../../../Skeleton.tsx";
-import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
-import type { Move } from "../../../kit/Delta.tsx";
+import { Delta, type Move } from "../../../kit/Delta.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
+import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { hintSentence, type TickerHintView } from "../ticker-hint.ts";
 import { TickerHintLine } from "../TickerHintLine.tsx";
+import { StripLine } from "./StripLine.tsx";
 import styles from "./PhoneTicker.module.css";
 
 /** The latest trade or presale commitment. A new `id` rolls the pill to it. */
@@ -43,15 +46,19 @@ export type PhoneTickerBuy = Readonly<{
   coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone; kind?: OpeningCoin["kind"] }>;
 }>;
 
-/** A coin the slot names while no trade has landed: the board's order, its own move. */
-export type PhoneTickerMover = Readonly<{
+/** One coin of Home's Top 10, as the strip names it while no trade shows. */
+export type PhoneTickerLeader = Readonly<{
   key: string;
+  rank: number;
   symbol: string;
+  name: string;
   href: string;
   logo: string | null;
+  toneKey?: string;
   tone?: TileTone;
+  /** The day's move, or the shorter time the coin is recorded for. */
   change: Move | null;
-  /** What the board knows of it: its page's frame draws this the moment the name is pressed. */
+  /** What Home knows of it: its page's frame draws this the moment the name is pressed. */
   opening?: OpeningCoin;
 }>;
 
@@ -80,19 +87,20 @@ export type PhoneTickerProps = Readonly<{
   fresh?: boolean;
   /** The clock for that age. */
   nowMs?: number;
-  /**
-   * With no trade to show, the coins moving now instead. The slot never reports its own
-   * emptiness: a board with trades shows them, a quiet board shows what is moving.
-   */
-  movers?: readonly PhoneTickerMover[];
+  /** With no trade to show, Home's Top 10 instead: the slot never reports its own emptiness. */
+  leaders?: readonly PhoneTickerLeader[];
   pending?: boolean;
+  /** The Top 10 did not load: reads it again. */
+  onRetry?: () => void;
+  /** That read is on its way, or the server asked for a pause first. */
+  retrying?: boolean;
   /**
-   * With no trade and no mover, where "Launch a coin" goes. Left out until the board has
-   * answered, so a late read keeps the empty slot instead of asking for a coin that exists.
+   * With no trade and no Top 10, where "Launch a coin" goes. Left out until the read has
+   * answered, so a late one keeps the empty slot instead of asking for a coin that exists.
    */
   startHref?: string;
-  /** The window those moves are measured over, named on the row ("24h") so no figure reads as "now". */
-  moversWindow?: string;
+  /** A finger, the keyboard or a moving scroll came on the Top 10 or left it: its order must hold meanwhile. */
+  onHold?: (held: boolean) => void;
 }>;
 
 type Seen = Readonly<{ id: string | null; current: Shown | null; previous: Shown | null; count: number }>;
@@ -137,11 +145,11 @@ function useRoll(buy: Shown | null, names?: unknown): Seen {
 /**
  * The phone Home ticker links to the traded coin. Each new trade slides in,
  * and buys flash green or gold. kit.css respects reduced motion. With no trade
- * to show, the same slot carries the coins moving now, or the one thing to do on
- * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
+ * to show, the same slot carries Home's Top 10, or the one thing to do on an
+ * empty board (`Quiet`); it keeps the pill's height either way, so the tabs
  * never move.
  */
-export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, movers, pending, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, names, onHold, ...quiet }: PhoneTickerProps) {
   // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
   const latest: Shown | null = hint ?? latestTrade;
   const latestFresh = hint !== null || tradeFresh;
@@ -149,11 +157,15 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
   const [held, setHeld] = useState(false);
+  const hold = (on: boolean) => {
+    setHeld(on);
+    onHold?.(on);
+  };
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
   const roll = useRoll(buy, names);
   return (
-    <div className={clsx(styles.wrap, styles.live)} data-home-live-trade="">
+    <div className={styles.wrap} data-home-live-trade="">
       {buy && roll.current && !held ? (
         <IntentLink
           {...pillLabels(buy, fresh, nowMs)}
@@ -165,62 +177,91 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
         >
           <Pill buy={buy} fresh={fresh} roll={roll} />
         </IntentLink>
-      ) : <Quiet movers={movers} pending={pending} onHold={setHeld} startHref={startHref} window={moversWindow} />}
+      ) : <Quiet {...quiet} onHold={hold} />}
     </div>
   );
 }
 
+/** How long the row stays held after the last finger or the last step of its scroll. */
+const SETTLE_MS = 200;
+
+/** Reports when a finger, the keyboard or a moving scroll is on the row, and when the last of them has left. */
+function useRowHold(onHold: (held: boolean) => void) {
+  const on = useRef(false);
+  const touching = useRef(false);
+  const timer = useRef<number>(undefined);
+  // A row that leaves the screen lets go too: the order it held lives above it, and another tab's row shows that order.
+  const leave = useEffectEvent(() => {
+    window.clearTimeout(timer.current);
+    if (on.current) onHold(false);
+  });
+  useEffect(() => leave, []);
+  const report = (held: boolean) => {
+    window.clearTimeout(timer.current);
+    if (on.current === held) return;
+    on.current = held;
+    onHold(held);
+  };
+  // The browser takes the pointer away once a swipe scrolls the row, so a finger is over only when the touch says so.
+  const settle = () => {
+    window.clearTimeout(timer.current);
+    if (!touching.current) timer.current = window.setTimeout(() => report(false), SETTLE_MS);
+  };
+  const lift = (event: TouchEvent) => {
+    const row = event.currentTarget;
+    touching.current = Array.from(event.touches).some(({ target }) => row.contains(target as Node));
+    settle();
+  };
+  return {
+    onBlur: (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); },
+    onFocus: (event: FocusEvent<HTMLElement>) => { if (event.target.matches(":focus-visible")) report(true); },
+    onPointerCancel: settle,
+    onPointerDown: () => report(true),
+    onPointerUp: settle,
+    // Scroll events do not bubble; React hands this one over in the capture phase.
+    onScrollCapture: () => {
+      report(true);
+      settle();
+    },
+    onTouchCancel: lift,
+    onTouchEnd: lift,
+    onTouchStart: () => {
+      touching.current = true;
+      report(true);
+    },
+  };
+}
+
 /**
- * The slot with no trade in it: the coins moving now, else the one thing to do on a board
- * with nothing on it, else the empty slot at the pill's height (the board has not answered
- * yet). It never says that nothing happened.
+ * The slot with no trade in it: Home's Top 10, else the one thing to do on a board with nothing
+ * on it, else the empty slot at the pill's height (the read has not answered yet). It never says
+ * that nothing happened.
  */
-function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<{
-  movers: readonly PhoneTickerMover[] | undefined;
-  pending?: boolean;
-  startHref: string | undefined;
-  window: string;
+function Quiet({ leaders, pending, startHref, onRetry, retrying, onHold }: Pick<PhoneTickerProps, "leaders" | "pending" | "startHref" | "onRetry" | "retrying"> & Readonly<{
   onHold: (held: boolean) => void;
 }>) {
-  // The row is held while a link inside it has keyboard focus or a finger on it (`held` above).
-  const hold = {
-    onBlur: (event: FocusEvent<HTMLDivElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) onHold(false); },
-    onFocus: (event: FocusEvent<HTMLDivElement>) => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible")) onHold(true); },
-    onPointerCancel: () => onHold(false),
-    onPointerDown: () => onHold(true),
-    onPointerUp: () => onHold(false),
-  };
-  if (movers && movers.length > 0) {
-    const name = `Coins moving, last ${period}`;
+  // On every state of the slot: content can run out while the row is held, and without a release the
+  // hold would never end and the slot would stay empty through every later trade.
+  const hold = useRowHold(onHold);
+  if (leaders && leaders.length > 0) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...hold}>
-        <span className={styles.quietLabel}>{period}</span>
-        <ul aria-label={name} className={styles.movers} role="list">
-          {movers.map((mover) => (
-            <li key={mover.key}>
-              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${[mover.change.text, mover.change.period].filter(Boolean).join(" ")}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} destinationCoin={mover.opening} href={mover.href}>
-                <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
-                <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
-                {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
-                {mover.change?.period ? <span className={clsx("num", styles.period)}>{mover.change.period}</span> : null}
-              </IntentLink>
-            </li>
-          ))}
+        <span className={styles.quietLabel}>Top 10</span>
+        <ul aria-label="Top 10 trending coins" className={styles.leaders} role="list">
+          {leaders.map((leader) => <Leader coin={leader} key={leader.key} />)}
         </ul>
       </div>
     );
   }
-  if (startHref) {
+  if (onRetry || startHref) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...hold}>
-        <Link className={clsx(kitSlots.press, styles.start)} href={startHref}>Launch a coin</Link>
+        {onRetry ? <KitButton disabled={retrying} onClick={onRetry} size="lg" variant="text">Retry Top 10</KitButton>
+          : <Link className={clsx(kitSlots.press, styles.start)} href={startHref!}>Launch a coin</Link>}
       </div>
     );
   }
-  // The same release handlers on the empty slot: content can run out while the row is held (the
-  // movers went stale under a finger), and without them the hold would never end and the slot would
-  // stay empty through every later trade.
-  return <div aria-hidden="true" className={clsx("tk-hit", styles.pending)} {...hold}>
+  return <div aria-hidden="true" className={clsx("tk-hit", styles.quiet, styles.pending)} {...hold}>
     {pending && <>
       <SkeletonBox className={styles.mark} />
       <SkeletonBox className={styles.quote} />
@@ -228,6 +269,24 @@ function Quiet({ movers, pending, startHref, window: period, onHold }: Readonly<
       <SkeletonBox className={styles.quote} />
     </>}
   </div>;
+}
+
+/** One coin of the Top 10. The Boosted mark stands on the corner of its picture, beside the link and not in it. */
+function Leader({ coin }: Readonly<{ coin: PhoneTickerLeader }>) {
+  const { key, rank, symbol, name, href, logo, tone, toneKey, change, opening } = coin;
+  const paid = usePaidCoin(key);
+  const move = change && [change.text, change.period].filter(Boolean).join(" ");
+  return (
+    <li>
+      <IntentLink aria-label={`#${rank} ${[symbol, move].filter(Boolean).join(", ")}. Open ${symbol}`} className={clsx(kitSlots.press, styles.leader)} destinationCoin={opening} href={href}>
+        <span className={styles.rank}>#{rank}</span>
+        <Tile className={styles.picture} size="xs" src={logo} symbol={symbol} tone={tone} toneKey={toneKey} />
+        <b className={clsx("ticker", styles.leaderSymbol)} dir="auto">{symbol}</b>
+        {change && <Delta {...change} num />}
+      </IntentLink>
+      {paid && <PaidMark className={styles.paid} coin={name} />}
+    </li>
+  );
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */
@@ -247,7 +306,7 @@ function Pill({ buy, fresh, roll: { current, previous, count } }: Readonly<{ buy
 /** One line of the pill: a trade, or an event. */
 function Item({ buy, roll, leaving = false }: Readonly<{ buy: Shown; roll: "a" | "b" | null; leaving?: boolean }>) {
   if (isHint(buy)) return <TickerHintLine hint={buy} leaving={leaving} place="phone" roll={roll} />;
-  return <Line buy={buy} className={clsx("tk-in", leaving && "tk-out", roll && `tk-${roll}`)} />;
+  return <TradeLine buy={buy} leaving={leaving} roll={roll} />;
 }
 
 /** A rolled-in buy or event flashes green, or gold when big; a sell and the first frame stay plain. */
@@ -281,22 +340,19 @@ function tradeAction(buy: PhoneTickerBuy) {
   return `${buy.who.name} ${buy.verb} ${amount} of ${buy.coin.name}`;
 }
 
-function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: string }>) {
+/** Who bought or sold which coin, and at the right end for how much, with a sale's result under it. */
+function TradeLine({ buy, roll, leaving }: Readonly<{ buy: PhoneTickerBuy; roll: "a" | "b" | null; leaving: boolean }>) {
   const sell = buy.verb === "sold";
-  const token = <>
-    <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.toneKey} />
-    <b className={clsx("ticker", styles.symbol)} dir="auto">{buy.coin.symbol}</b>
-  </>;
-  return (
-    <span aria-hidden="true" className={className} data-sale={sell || undefined} data-long-symbol={buy.coin.symbol.length > 16 || undefined} data-return={sell && buy.sellReturn ? "" : undefined}>
-      {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
-      {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
-      {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}
-      <span className={clsx("tk-who", styles.who)} dir="auto" key={buy.who.name}>{buy.who.name}</span>
-      <span>{buy.verb}</span>
-      {sell ? <>{token}<span>for</span></> : null}
-      <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay, "compact")}</b>
-      {sell ? <SellReturn value={buy.sellReturn} /> : token}
-    </span>
-  );
+  return <StripLine
+    // Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`).
+    before={<span className={styles.lead}><span className={clsx("tk-who", styles.who)} dir="auto" key={buy.who.name}>{buy.who.name}</span><span className={styles.verb}>{buy.verb}</span></span>}
+    coin={buy.coin}
+    data-sale={sell || undefined}
+    end={<>
+      <b className={clsx("num", styles.amount)}>{tickerAmount(buy.amount, buy.pay, "compact")}</b>
+      {sell ? <SellReturn value={buy.sellReturn} /> : null}
+    </>}
+    leaving={leaving}
+    roll={roll}
+  />;
 }

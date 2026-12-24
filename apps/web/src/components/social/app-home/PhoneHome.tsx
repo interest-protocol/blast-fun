@@ -58,6 +58,7 @@ import { useCoinBuy, type HomeController, type QuickBuys } from "./use-home-cont
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
+import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
 import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "./MyCoins";
@@ -102,8 +103,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
   const { refresh: traded } = useShellPortfolioContext();
-  const { markets, ticker, tradeHistory } = usePhoneTicker({ initial, initialAt, nowMs, board, live,
-    enabled: (live || swap.host.request !== null) && home.tab !== "launches" });
+  const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live });
+  // Off Launches, Swap reads its own rows while the reader picks a coin.
+  const markets = useMemo(() => board?.board ? boardCoins(board.board, board.figuresOf, nowMs).markets : undefined, [board, nowMs]);
   const onSwap = () => swap.open();
   const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({
