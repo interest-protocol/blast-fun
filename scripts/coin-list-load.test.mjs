@@ -9,9 +9,11 @@ const ENTRIES = [
   'apps/backend-api/src/app/api/start.ts',
   'apps/backend-api/src/app/hints/start.ts',
   'apps/workers/src/modules/social/worker/main.ts',
+  'scripts/telegram-bot.ts',
+  'scripts/telegram-owner.ts',
 ];
 
-test('the API, live prices and the social worker load before there is a coin list', () => {
+test('the API, live prices, the social worker and the bots load before there is a coin list', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const load = ENTRIES.map((entry) => `await import(${JSON.stringify(`${root}${entry}`)});`).join('\n');
   const { status, stderr } = spawnSync(process.execPath, [

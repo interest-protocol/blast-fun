@@ -37,8 +37,12 @@ the helper never mutates its input. Callers must not mutate shared values while
 using either body. JSON whitespace, key formatting and an original raw string
 are outside this decoded-body API; retain those separately when needed.
 
-A draft names the coin it raises, and the code holds no coin list. First save the answer of
-`https://blast.fun/api/social/coins/listed` as a file: the CLI makes no request itself.
+A draft names the coin it raises, and the code holds no coin list. First save the list from
+blast-infra's database as a file, as the CLI makes no request itself:
+
+```sql
+SELECT json_build_object('coins', json_agg(coin ORDER BY coin.position)) FROM chain_read_v1.listed_coins coin;
+```
 
 To prepare a retained guest export for canonical import, run from the repository
 root with a **new** output path:

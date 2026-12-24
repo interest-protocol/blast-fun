@@ -30,6 +30,7 @@ import {
   parQuoteTypes,
   CREATE_SALE_DAYS,
   CREATE_START_MAX_AHEAD_MS,
+  CREATE_SUI_QUOTE_TYPE,
   CREATE_SYMBOL_MAX,
   CREATE_TAGLINE_MAX,
   CREATE_TOKEN_DECIMALS,
@@ -251,8 +252,8 @@ export function switchDraftQuote(draft: CreateDraft, to: string, price: CreateQu
   const from = draftQuote(draft);
   const target = createQuotes().find((quote) => quote.quote_type === to);
   if (!target || target.quote_type === from.quote_type) return null;
-  // Only SUI/USDC have a conversion price. Keep other coin amounts explicit.
-  if (![from.symbol, target.symbol].every((symbol) => symbol === "SUI" || symbol === "USDC")) {
+  // Only SUI/USDC have a conversion price, by address, as another coin may wear the ticker. Keep other coin amounts explicit.
+  if (![from, target].every((quote) => quote.quote_type === CREATE_SUI_QUOTE_TYPE || quote.quote_type === CREATE_QUOTE_TYPE)) {
     return { ...draft, quote_type: target.quote_type, target: Number(draft.target.toFixed(presaleTargetDecimals(target.quote_type))) };
   }
   if (price === null) return null;
@@ -263,7 +264,7 @@ export function switchDraftQuote(draft: CreateDraft, to: string, price: CreateQu
     const amount = ratioOf(draft[key].toFixed(2));
     if (amount === null || amount.n === 0n) continue;
     // To SUI: dollars ÷ (USD per SUI); to USDC: SUI × (USD per SUI).
-    const converted = target.symbol === "SUI"
+    const converted = target.quote_type === CREATE_SUI_QUOTE_TYPE
       ? { n: amount.n * rate.d, d: amount.d * rate.n }
       : { n: amount.n * rate.n, d: amount.d * rate.d };
     next[key] = niceRound(converted);

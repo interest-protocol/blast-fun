@@ -86,7 +86,7 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
   z.number().int().min(0).max(ORIGINAL_QUOTES - 1),
-  z.strictObject({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+  z.strictObject({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**

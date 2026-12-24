@@ -1,6 +1,8 @@
 // Dedicated owner poller. Do not run alongside another consumer of this bot.
 import { withScanner } from "@blast/server/modules/social/telegram/scanner/index.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { createListedCoins, startListedCoins } from "@blast/core/modules/social/coins/listed-coins.ts";
 import { pollTelegramOwner } from "@blast/server/modules/social/telegram/owner-bot.ts";
 import { runWorkerProcess } from "../apps/workers/src/lib/worker-process.ts";
 
@@ -20,9 +22,16 @@ if (import.meta.main) {
   await runWorkerProcess("social.worker", secrets, async (signal) => {
     try {
       const pool = primaryPool();
+      // Private messages do not wait for the list; the scanner answers once it is here.
+      const coins = startListedCoins(
+        createListedCoins({
+          database: () => autocommitReader(pool, "social", { label: "telegram.listed_coins" }),
+        }),
+      );
       try {
         await withScanner(signal, process.env, () => pollTelegramOwner(pool, signal, process.env));
       } finally {
+        coins.stop();
         await pool.end();
       }
     } catch {

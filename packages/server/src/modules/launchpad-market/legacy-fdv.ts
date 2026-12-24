@@ -59,7 +59,8 @@ function poolDescriptor(coin: MarketPool) {
 const isRegistered = (coin: MarketPool): boolean => "preview" in coin || coin.coinType === exactPool()?.coinType;
 
 const pools = fromCatalog(() => marketPools().map(poolDescriptor));
-const poolQuoteTypes = fromCatalog(() => [...new Set(pools().map(({ coin }) => coin.quote.coinType))]);
+// SUI also for the pool this server registers itself, which is not among these.
+const poolQuoteTypes = fromCatalog(() => [...new Set([suiPoolQuote().coinType, ...pools().map(({ coin }) => coin.quote.coinType)])]);
 const BURN_ADDRESS = `0x${"0".repeat(64)}`;
 const CACHE_MS = 10_000;
 const SUPPLY_KEEP_MS = 600_000;

@@ -1,3 +1,4 @@
+import "../../../../register-listed-coins.mjs";
 import { useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";

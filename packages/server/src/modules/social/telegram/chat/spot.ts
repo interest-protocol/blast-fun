@@ -34,13 +34,13 @@ export async function spotCard(
   venues: Pick<Venues, "aftermath" | "read">,
   { query, amount }: Request,
 ): Promise<BotReply> {
-  const asset = resolve(query);
-  if (!asset || asset.coinType === SUI_COIN_TYPE)
-    return {
-      text: "Try /quote WAL 1 or use the full mainnet coin type and an amount in SUI.",
-      buttons: [home],
-    };
   try {
+    const asset = resolve(query);
+    if (!asset || asset.coinType === SUI_COIN_TYPE)
+      return {
+        text: "Try /quote WAL 1 or use the full mainnet coin type and an amount in SUI.",
+        buttons: [home],
+      };
     const route = await venues.aftermath(asset.coinType, amount);
     if (route.coinType !== asset.coinType || route.blastPools.length > 1) return unavailable;
     let decimals: number | null = asset.decimals;

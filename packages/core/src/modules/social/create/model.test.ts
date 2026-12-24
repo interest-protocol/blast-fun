@@ -528,6 +528,13 @@ test("a bitcoin target keeps four decimal places through the draft and transacti
   assert.equal(parseDraft(usdc).target, 0.01);
 });
 
+test("a listed coin that wears the USDC ticker keeps the entered amounts", (t) => {
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === LEAF ? { ...row, symbol: "USDC" } : row)));
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const draft = { ...filled(), quote_type: CREATE_SUI_QUOTE_TYPE };
+  assert.equal(switchDraftQuote(draft, LEAF, SUI_PRICE)!.target, draft.target);
+});
+
 test("the least raise stays worth $1,000 on chain in a coin with two decimals", (t) => {
   const VAULT = listedType("vaultBTC");
   clearCoinCatalog();

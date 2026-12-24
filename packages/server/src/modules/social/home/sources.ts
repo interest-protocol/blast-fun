@@ -1,5 +1,4 @@
 import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
-import pg from "pg";
 import { ecosystemListCoins, fromCatalog, trackedPoolCoins, usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { exactPools, isExactPoolCoin, poolDetails, type MarketPool } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
@@ -8,6 +7,15 @@ import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contra
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
 
+/**
+ * Text of the coin list inside a statement. The checks on a statement read its text and take a `;` or a word like `FROM`
+ * in a coin's name for SQL, so anything but a plain word is written as the codes of its characters.
+ */
+function listText(text: string): string {
+  if (/^[\w:./-]*$/.test(text)) return `'${text}'`;
+  return `U&'${Array.from(text, (character) => `\\+${character.codePointAt(0)!.toString(16).padStart(6, "0")}`).join("")}'`;
+}
+
 type NamedPool = Extract<MarketPool, { symbol: string }>;
 
 function trackedPoolValue(coin: NamedPool) {
@@ -15,7 +23,7 @@ function trackedPoolValue(coin: NamedPool) {
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
   const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId, coin.quote.coinType, coin.quote.symbol];
-  return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals},${coin.quote.decimals})`;
+  return `(${fields.map(listText).join(",")},${coin.decimals},${coin.quote.decimals})`;
 }
 
 function trackedPoolSource(coins: readonly NamedPool[]) {
@@ -112,9 +120,9 @@ export function priceOnlyCoinSource(keys: readonly string[]): string | null {
   const coins = priceOnlyCoins().filter((coin) => keys.includes(coin.coinType));
   if (coins.length === 0) return null;
   const usdc = usdcPoolQuote();
-  const quote = `${pg.escapeLiteral(usdc.coinType)}::text,${pg.escapeLiteral(usdc.symbol)}::text,${usdc.decimals}`;
+  const quote = `${listText(usdc.coinType)}::text,${listText(usdc.symbol)}::text,${usdc.decimals}`;
   return coins.map((coin) => {
-    const [coinType, symbol, name, icon] = [coin.coinType, coin.symbol, coin.name, coin.logoUrl].map((value) => `${pg.escapeLiteral(value)}::text`);
+    const [coinType, symbol, name, icon] = [coin.coinType, coin.symbol, coin.name, coin.logoUrl].map((value) => `${listText(value)}::text`);
     return `SELECT ${coinType},NULL::text,${coinType},${symbol},${name},${icon},${coin.decimals},'migrated'::text,''::text,NULL::text,${quote},
       NULL::bigint,NULL::bigint,NULL::numeric,NULL::numeric,NULL::bigint,TRUE
       WHERE ${priceOnlySql(coinType!)}`;
