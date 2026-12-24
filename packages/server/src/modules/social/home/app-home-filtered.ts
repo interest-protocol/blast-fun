@@ -7,6 +7,7 @@ import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
   appHomeLaneRows,
+  appHomeNewRows,
   compareBondingProgress,
   compareNewProgress,
   type AppHomeColumn,
@@ -121,7 +122,7 @@ export function appHomeColumns(
     lastTradeMs: lastTrades?.get(candidate.coinType) ?? null,
   }, bounds.clockMs));
   return {
-    new: appHomeLaneRows(lanes.new.toSorted(compareNewProgress), isSale),
+    new: appHomeNewRows(lanes.new.toSorted(compareNewProgress), isSale),
     graduating: appHomeLaneRows(lanes.graduating.toSorted(compareBondingProgress), isSale),
     graduated: selectHomeDiscoverPage({ ...bases.all, candidates: lanes.graduated }, {
       ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
