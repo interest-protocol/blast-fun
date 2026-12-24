@@ -9,6 +9,7 @@ import {
   buildCoinCatalog,
   clearCoinCatalog,
   coinCatalog,
+  coinMarks,
   coinNameMatches,
   coinPriority,
   communityMarks,
@@ -83,6 +84,18 @@ test("every listed pool, tapes included, is a pool with no launch behind it", ()
 
 test("a wallet's three coins come first, then other listed coins, then the rest", () => {
   assert.deepEqual([SUI_COIN_TYPE, USDC_COIN_TYPE, listedType("BUCK"), listedType("HARBOR"), "0x99::x::X"].map(coinPriority), [0, 1, 2, 3, 4]);
+});
+
+test("the list decides coin by coin who wears a check, and a coin launched with a listed ticker wears none", () => {
+  const launchedSui = `0x${"5a".repeat(32)}::sui::SUI`;
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: false }, "listed is not yet verified");
+  installCoinCatalog(withRow("SUI", { verified_team: true }));
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: true });
+  assert.deepEqual(coinMarks(USDC_COIN_TYPE), { verified: false }, "its neighbour's mark is not its own");
+  assert.deepEqual(coinMarks(launchedSui), { verified: false });
+  assert.deepEqual(coinMarks(launchedSui, true), { verified: true }, "the admin website can still verify a launched coin");
+  assert.deepEqual(coinMarks(listedType("BELL")), { verified: false, verifiedCommunity: true });
+  assert.deepEqual(coinMarks(listedType("MEOW")), { verified: false, verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
 });
 
 test("names and marks belong to the exact coin", () => {

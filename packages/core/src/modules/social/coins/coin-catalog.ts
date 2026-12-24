@@ -448,6 +448,22 @@ export function coinPriority(coinType: string): number {
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
 
+/** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
+export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
+
+/**
+ * The one answer to "does this coin wear a check": our coin list's mark, or `verifiedTeam`, the server's word on a
+ * coin launched on Blast. Marks belong to the exact coin type, so a coin launched as "SUI" gets none of SUI's.
+ */
+export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
+  const coin = coreCoin(coinType);
+  return {
+    verified: verifiedTeam || coin?.verifiedTeam === true,
+    ...(coin?.verifiedCommunity && { verifiedCommunity: true as const }),
+    ...(coin?.postQuantum !== undefined && { postQuantum: coin.postQuantum }),
+  };
+}
+
 /** Community checks and external publication proofs belong to the exact mainnet type. */
 export function communityMarks(coinType: string) {
   const coin = coreCoin(coinType);

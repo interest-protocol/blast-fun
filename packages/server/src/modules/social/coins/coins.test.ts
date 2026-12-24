@@ -7,8 +7,8 @@ import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits
 import { SOCIAL_WALLET_PATH, socialWalletCoinSchema } from "@blast/core/modules/social/contracts/coins.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { socialTradeCoinSchema } from "@blast/core/modules/social/contracts/trades.ts";
-import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { installCoinCatalog, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialCoinsRoutes } from "@blast/server/modules/social/coins/route.ts";
 import { transferVerdict, type TransferRow } from "@blast/server/modules/social/coins/transfers.ts";
@@ -238,6 +238,25 @@ test("any coin metadata keeps the wallet readable: long logos dropped, text cut 
   assert.equal(coins.find((coin) => coin.coin_type === brook)?.icon_url, "https://i.blast.test/brook.png");
   // A curated coin falls back to its curated logo.
   assert.equal(coins.find((coin) => coin.coin_type === buck.coinType)?.icon_url, buck.logoUrl);
+});
+
+test("the wallet marks a coin our list or the admin website verified, only for a page that asks, and never a coin launched as SUI", async () => {
+  const launchedSui = `0x${"5a".repeat(32)}::sui::SUI`;
+  const joey = `0x${"70".repeat(32)}::joey::JOEY`;
+  const db = {
+    read: async (sql: string) => ({ rows: sql.includes("social_coin_trust") ? [{ presale_id: null, sale_token: joey, verified: true }] : [] }),
+  } as unknown as ReadableDatabase;
+  const held = new Map([[PORTFOLIO_COIN_TYPES.sui, 1n], [launchedSui, 1n], [joey, 1n]]);
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "SUI" ? { ...row, verified_team: true } : row)));
+    const coins = await walletCoins(db, held, 0, { marks: true });
+    assert.deepEqual(coins.filter((coin) => coin.verified_team).map((coin) => coin.coin_type), [PORTFOLIO_COIN_TYPES.sui, joey]);
+    assert.ok(coins.some((coin) => coin.coin_type === launchedSui));
+    // An open page from before the field refuses the whole wallet over a key it does not know.
+    assert.equal((await walletCoins(db, held, 0)).some((coin) => "verified_team" in coin), false);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+  }
 });
 
 test("a held coin type the wire cannot carry is left out instead of failing the wallet read", async () => {
