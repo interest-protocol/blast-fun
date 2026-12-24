@@ -13,11 +13,11 @@ import { feelActive, FeelScope, type FeelEventTarget, type FeelScopeHost } from 
  * and exits leave 0 timers, 0 frames and the same listener count".
  *
  * The Feel lab is the one part of the gate outside that discipline: bare
- * `setTimeout`, nine permanent capture listeners, a ball appended to
+ * `setTimeout`, nine permanent capture listeners, a coin appended to
  * `document.body`, nothing registered anywhere. This is that discipline put
  * back, and this file is the gate's own leak check run against it — the same 20
  * cycles, over the real mount path, with a pending timer, a pending frame, a
- * live listener and a ball still on the page in every one of them.
+ * live listener and a coin still on the page in every one of them.
  */
 
 type Harness = Readonly<{
@@ -158,7 +158,7 @@ test("a stopped scope takes everything with it and refuses new work", () => {
   assert.deepEqual(scope.active(), { timers: 0, frames: 0, listeners: 0, nodes: 0 });
   assert.deepEqual(harness.pending(), { timeouts: 0, intervals: 0, frames: 0 });
   assert.equal(listening.count(), 0);
-  assert.equal(removed, 1, "a ball still in flight leaves with the surface");
+  assert.equal(removed, 1, "a coin still in flight leaves with the surface");
 
   // A callback that lands after the stop cannot resurrect anything.
   assert.equal(scope.after(() => undefined, 1), 0);
@@ -231,7 +231,7 @@ test("the gate's own leak check: 20 mounts and unmounts leave 0 timers, 0 frames
     // The click swallow's fallback, and a frame.
     scope.after(() => undefined, 400);
     scope.raf(() => undefined);
-    // A ball mid-flight.
+    // A coin mid-flight.
     scope.own({
       remove() {
         nodesRemoved += 1;
@@ -257,7 +257,7 @@ test("the gate's own leak check: 20 mounts and unmounts leave 0 timers, 0 frames
   );
   assert.deepEqual(harness.pending(), { timeouts: 0, intervals: 0, frames: 0 }, "the host has nothing left scheduled");
   assert.equal(listening.count(), listenersBefore, "the same listener count as before the 20 cycles");
-  assert.equal(nodesRemoved, 20, "every ball left with its surface");
+  assert.equal(nodesRemoved, 20, "every coin left with its surface");
 });
 
 test("feelActive counts across every live scope and forgets the stopped ones", () => {

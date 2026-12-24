@@ -328,6 +328,8 @@ function useSignInFlow(
   // Only answer Privy wallet logins this sheet started.
   const walletLoginOpen = useRef(false);
   const attemptGeneration = useRef(0);
+  // Closing the sheet, or starting again, ends the open attempt: a late signature must not sign in.
+  const proofAttempt = useRef<AbortController | null>(null);
   // Answers the wallet's open question about which shared address signs in.
   const addressChoice = useRef<((address: string | null) => void) | null>(null);
   const answerAddress = useCallback((address: string | null) => {
@@ -336,6 +338,7 @@ function useSignInFlow(
   }, []);
   useEffect(() => () => {
     attemptGeneration.current += 1;
+    proofAttempt.current?.abort();
     answerAddress(null);
   }, [answerAddress]);
   usePrivyLoginEvents((event) => {
@@ -382,6 +385,7 @@ function useSignInFlow(
   const start = useCallback(
     (method: SignInMethod) => {
       const generation = ++attemptGeneration.current;
+      proofAttempt.current?.abort();
       answerAddress(null);
       setState({ status: "waiting", method });
       void (async () => {
@@ -394,12 +398,16 @@ function useSignInFlow(
             addressChoice.current = resolve;
             setState({ status: "choose-address", method, addresses });
           });
-          const result = signers ? await wallet.signIn(signers.suiWalletSigner(method.wallet, choose)) : "failed";
-          if (generation !== attemptGeneration.current) {
+          const proof = new AbortController();
+          proofAttempt.current = proof;
+          const result = signers ? await wallet.signIn(signers.suiWalletSigner(method.wallet, choose), proof.signal) : "failed";
+          const target = wallet.selection === "privy" ? "wallet" : undefined;
+          // A proof the server accepted before the sheet closed did sign in. It never switches a live account, though.
+          if (generation !== attemptGeneration.current && (result !== "signed-in" || target)) {
             return;
           }
           if (result === "signed-in") {
-            finish(method, wallet.selection === "privy" ? "wallet" : undefined);
+            finish(method, target);
           } else {
             setState({ status: result, method });
           }
@@ -440,6 +448,7 @@ function useSignInFlow(
 
   const reset = useCallback(() => {
     attemptGeneration.current += 1;
+    proofAttempt.current?.abort();
     answerAddress(null);
     walletLoginOpen.current = false;
     writeAttempt(null);

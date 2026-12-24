@@ -22,7 +22,7 @@ const FAMILY_PATHS = {
 // The twin routes of a public path; `sharedPageTwin` in apps/web/src/lib/web-security/page-cache.ts
 // is the source. Home has one twin per layout. A family with no twin yet gets `/shared-page<path>`,
 // which must answer 404 like any unknown twin.
-const twinPaths = (publicPath) => publicPath === "/" ? ["/shared-page/feed/wide", "/shared-page/feed/phone"] : [`/shared-page${publicPath}`];
+const twinPaths = (publicPath) => publicPath === "/" || publicPath === "/feed" ? ["/shared-page/feed/wide", "/shared-page/feed/phone"] : [`/shared-page${publicPath}`];
 const PHONE = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148" };
 
 const { values } = parseArgs({

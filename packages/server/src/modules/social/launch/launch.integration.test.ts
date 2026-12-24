@@ -25,7 +25,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_FEE_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, LAUNCH_RECOVERY_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_FEE_CAPABILITY, LAUNCH_PROGRESS_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, LAUNCH_RECOVERY_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -1006,6 +1006,25 @@ test("wallet fee recipients are pinned in the coin package without changing the 
       assert.deepEqual(transaction.commands[0]?.Publish?.modules, [expected]);
       assert.deepEqual(await ok(await publish()), plan);
     }
+  }));
+
+test("another device can find what a draft already signed, only when it asks and until the launch is recorded", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make({});
+    const id = uuid(0x146);
+    const draft = await finishedDraft(routes, png, id);
+    const progress = async (asks = true) => (await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, `${path(id)}${asks ? `&${LAUNCH_PROGRESS_CAPABILITY}=1` : ""}`), testClient()))).launch_progress;
+    assert.equal(await progress(), undefined, "nothing prepared yet");
+    const plan = await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient()));
+    assert.equal(await progress(false), undefined);
+    assert.deepEqual(await progress(), {
+      creator: KAI.wallet,
+      publish_coin: { digest: DIGEST, package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id },
+    });
+    await admin.query("UPDATE social_launch_drafts SET published_launch_id=$2 WHERE draft_id=$1", [id, OBJECT("9a")]);
+    assert.equal(await progress(), undefined);
   }));
 
 test("reset cannot abandon a draft whose coin is already on chain", { skip }, () =>
@@ -2801,15 +2820,23 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.ok(sponsored.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
     assert.ok(!JSON.stringify(sponsored.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
     assert.ok(chain.log.some((entry) => entry.kind === "simulate"), "the whole step was dry-run before it was sponsored");
-    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; plan: LaunchPublishPlan } }>(
+    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; payCoins?: unknown; plan: LaunchPublishPlan } }>(
       "SELECT publication->'steps'->'create_launch' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
     assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
 
-    // Before its quote expires the plan is the answer, with or without a quote, and nothing is revoked.
+    // Before its quote expires the plan is the answer to another quote from the same coin, and nothing is revoked.
     statusAsks.length = 0;
-    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })), first);
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() })), first);
-    assert.deepEqual(statusAsks, [false, false]);
+    assert.deepEqual(statusAsks, [false]);
+
+    // A request that pays another way is never handed it: refused while it may still be sent, in either direction.
+    revocable = false;
+    for (const other of [{}, { first_buy_quote_id: await quoteId(sui) }]) {
+      const swapped = await refusal(await publish({ step: "create_launch", coin, ...other }), 400, "invalid_request");
+      assert.deepEqual([swapped.field, swapped.reason], ["first_buy_quote_id", "plan_already_built"]);
+    }
+    revocable = true;
+    assert.deepEqual((await storedStep()).payCoins, [null, wal]);
 
     // After it, the unsubmitted plan is revoked and a fresh quote builds the next one.
     now += 21_000;
@@ -2865,6 +2892,10 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget;
     const paid = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }));
     assert.equal(paid.steps[0].sponsorship, undefined);
+    // Paid directly instead, the unsubmitted swap is replaced: the creator signs what they reviewed.
+    const direct = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin }));
+    assert.notDeepEqual(direct, paid);
+    assert.deepEqual(await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin })), direct);
 
     // A wallet-paid launch whose fees go to an X account keeps its creation digest, so it cannot route.
     const xId = uuid(0x143);

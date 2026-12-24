@@ -1,5 +1,6 @@
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
@@ -30,6 +31,7 @@ import {
   LAUNCH_COIN_PUBLISHED_CAPABILITY,
   LAUNCH_FEE_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
+  LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_RECOVERY_CAPABILITY,
   launchFeeSchema,
   launchPostQuantumDeliverySchema,
@@ -58,7 +60,6 @@ import {
   type LaunchPostQuantumTerms,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
-  type LaunchPublishQuoteField,
   type LaunchPublishStep,
 } from "@blast/core/modules/social/contracts/launch.ts";
 import { launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
@@ -83,6 +84,7 @@ import {
   launchSpendSui,
   openLaunchRouting,
   routedCoins,
+  routedPayCoins,
   routesSui,
   routingExpiresAtMs,
   type LaunchPaymentQuoteIds,
@@ -320,14 +322,33 @@ function unsignedReplacement(plan: Readonly<{ venueLeft: boolean; unrouted: bool
 
 /**
  * Refuses the plan a publish stored, or found stored first by another tab, when
- * this request must not sign it: one built for another deployment, or one built
- * without the quotes it names (`routedField`), which spends other coins.
+ * this request must not sign it: one built for another deployment, or one that
+ * spends other coins than the request's own quotes (`paysOtherwise`).
  */
-function assertStoredPlan(stored: LaunchStepPlan, fingerprint: string, routedField: string | null): void {
+function assertStoredPlan(stored: LaunchStepPlan, fingerprint: string, routing: LaunchRouting | null): void {
   if (stored.plan.deployment_fingerprint !== fingerprint) {
     throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
   }
-  if (routedField && stored.routeExpiresAtMs === undefined) throw new SocialRouteError("invalid_request", { extra: { field: routedField, reason: "plan_already_built" } });
+  if (paysOtherwise(stored, routing)) throw planAlreadyBuilt(stored, routing);
+}
+
+/** Whether a stored step spends other coins than this request's quotes, or their absence, say: the creator reviewed something else. */
+function paysOtherwise(stored: LaunchStepPlan, routing: LaunchRouting | null): boolean {
+  return !isDeepStrictEqual(stored.payCoins, routedPayCoins(routing));
+}
+
+/** Names the leg a stored step pays another way, by its quote field. */
+function planAlreadyBuilt(stored: LaunchStepPlan, routing: LaunchRouting | null): SocialRouteError {
+  const [, firstBuy] = routedPayCoins(routing) ?? stored.payCoins ?? [null, null];
+  return new SocialRouteError("invalid_request", { extra: { field: firstBuy === null ? "fee_quote_id" : "first_buy_quote_id", reason: "plan_already_built" } });
+}
+
+/** The saved steps' digests, so another device of the account can find a launch that landed but was never recorded. No bytes to sign. */
+function launchProgress({ creator, steps }: LaunchPublication): NonNullable<LaunchDraftResponse["launch_progress"]> {
+  const step = (saved: LaunchStepPlan | undefined) => saved && {
+    digest: saved.digest, package: saved.plan.launchpad_original_package_id, corePackage: saved.plan.core_original_package_id,
+  };
+  return { creator, publish_coin: step(steps.publish_coin), create_launch: step(steps.create_launch) };
 }
 
 /** Whether the draft reads on another venue than the one it was stored with. */
@@ -420,7 +441,7 @@ const ROUTED_SPONSOR_GRACE_MS = 5_000;
 
 /** A built step as the draft stores it; a routed one carries its quotes' expiry (`savedPlan`). */
 function stepPlan(digest: string, plan: LaunchPublishPlan, routing: LaunchRouting | null): LaunchStepPlan {
-  return routing ? { digest, plan, routeExpiresAtMs: routingExpiresAtMs(routing) } : { digest, plan };
+  return routing ? { digest, plan, routeExpiresAtMs: routingExpiresAtMs(routing), payCoins: routedPayCoins(routing) } : { digest, plan };
 }
 
 function feeAtLaunch(publication: LaunchPublication | null) {
@@ -694,6 +715,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       ...(showsFee ? { launch_fee: launchFee.toString() } : {}),
       ...(searchParams.get("prepay") === "1" && row.publication?.postQuantum
         ? { payment_state: row.publication.postQuantum.prepayment?.state ?? "legacy" } : {}),
+      ...(searchParams.get(LAUNCH_PROGRESS_CAPABILITY) === "1" && row.publication && row.publishedLaunchId === null
+        ? { launch_progress: launchProgress(row.publication) } : {}),
       ...(readsRecovery(context.request)
         ? { recovery: await read(context, "social.launch_recovery", (db) => readLaunchRecovery(db, context.account!.account_id, row.draftId)) }
         : {}),
@@ -1000,10 +1023,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * replaceable while pending unless the draft needs its digest, because
    * `create_launch` consumes the ticket and only one of the two can land.
    *
-   * A routed request (`routedField`, the quote it names) is never handed a
-   * plan built without quotes: that plan is replaced by the same rule, or,
-   * when it cannot be, the request is refused with `plan_already_built` and
-   * the creator can ask again without quotes for the bytes already built.
+   * An unsubmitted plan that spends other coins than this request reviewed
+   * (`paysOtherwise`) is never handed back: it is replaced by the same rule,
+   * or, when it cannot be, the request is refused with `plan_already_built`.
+   * Once it landed, a request without quotes gets it, to record the launch.
    * A plan without quotes asked for without quotes behaves as it always has.
    *
    * A creation on a venue the draft has left (`venueLeft`, `launchableVenue`)
@@ -1011,14 +1034,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * while that venue is closed those bytes can only abort, so keeping them
    * would leave the coin unable to launch at all.
    */
-  async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number], routedField: LaunchPublishQuoteField | null, venueLeft: boolean): Promise<Readonly<{ saved: LaunchPublishPlan | null; replaces: LaunchReplacement | null }>> {
+  async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number], routing: LaunchRouting | null, venueLeft: boolean): Promise<Readonly<{ saved: LaunchPublishPlan | null; replaces: LaunchReplacement | null }>> {
     if (!row.publication) return { saved: null, replaces: null };
     if (row.publication.creator !== creator) throw new SocialRouteError("draft_published");
     const saved = row.publication.steps[step];
     if (!saved) return { saved: null, replaces: null };
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     const routeExpired = saved.routeExpiresAtMs !== undefined && routeNow() >= saved.routeExpiresAtMs;
-    const unrouted = routedField !== null && saved.routeExpiresAtMs === undefined;
+    const unrouted = paysOtherwise(saved, routing);
     const replaceable = routeExpired || unrouted || venueLeft;
     const sponsored = row.publication.fee === "sponsored";
     const status = await dependencies.publicationStatus(saved, creator, accountKey, replaceable && sponsored);
@@ -1029,7 +1052,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       recordMetric("social.launch", { operation: "publish", outcome: replacement.outcome });
       return { saved: null, replaces: { digest: saved.digest, reason: replacement.reason } };
     }
-    if (unrouted) throw new SocialRouteError("invalid_request", { extra: { field: routedField, reason: "plan_already_built" } });
+    if (unrouted && (routing || status === "pending")) throw planAlreadyBuilt(saved, routing);
     return { saved: saved.plan, replaces: null };
   }
 
@@ -1323,10 +1346,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (input.quotes && input.issueCount > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: input.issueCount } });
     const routing = await launchRouting(context, input.quotes, input.row, input.creator, input.draft, input.rules, input.fee);
     const buildRouting = input.step === "create_launch" ? routing : null;
-    const field = buildRouting && (buildRouting.firstBuy ? "first_buy_quote_id" : "fee_quote_id");
     const venueLeft = input.step === "create_launch" && hasLeftVenue(input.row, input.rules);
-    const retained = await savedPlan(context, input.row, input.creator, input.step, field, venueLeft);
-    return { routing, buildRouting, field, retained, venueLeft };
+    const retained = await savedPlan(context, input.row, input.creator, input.step, buildRouting, venueLeft);
+    return { routing, buildRouting, retained, venueLeft };
   }
 
   /**
@@ -1722,7 +1744,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         await assertNotLaunched(context, row, step);
-        const { routing, buildRouting, field, retained, venueLeft } = await stepRouting(context, { row, creator, step, fee, draft, rules: postQuantum ? current : fundingRules, quotes, issueCount: issues.length });
+        const { routing, buildRouting, retained, venueLeft } = await stepRouting(context, { row, creator, step, fee, draft, rules: postQuantum ? current : fundingRules, quotes, issueCount: issues.length });
         const reusable = reusablePlan(retained, deployment, fingerprint);
         if (reusable) return context.json(reusable);
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
@@ -1745,7 +1767,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           if (venueLeft && stored.digest === proposed.digest) await setLaunchPool(social, accountId, row.draftId, draft);
           return stored;
         }, { label: "social.launch_publication" }), proposed, step, creator, fee);
-        assertStoredPlan(persisted, fingerprint, field);
+        assertStoredPlan(persisted, fingerprint, buildRouting);
         return context.json(persisted.plan);
       })),
     }),

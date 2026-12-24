@@ -43,7 +43,11 @@ export type LaunchStepPlan = Readonly<{
    * after it an unsubmitted plan may be replaced. Absent on every other plan.
    */
   routeExpiresAtMs?: number;
+  /** The coins a routed `create_launch` swaps from (`routedPayCoins`). Absent when the wallet pays both legs directly. */
+  payCoins?: LaunchPayCoins;
 }>;
+/** The input coin of each leg's quote: the creation fee's, then the first buy's; null is paid directly. */
+export type LaunchPayCoins = readonly [fee: string | null, firstBuy: string | null];
 export type PostQuantumPublication = LaunchPostQuantumTerms & Readonly<{
   prepayment?: Prepayment;
   handoff?: WorkerHandoff;

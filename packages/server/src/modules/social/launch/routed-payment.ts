@@ -10,6 +10,7 @@ import type { SocialCaller } from "@blast/server/modules/social/route-kit/route.
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
+import type { LaunchPayCoins } from "@blast/server/modules/social/launch/store.ts";
 import { openTradeQuote, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 
 /**
@@ -173,6 +174,11 @@ export function launchSpendSui(draft: LaunchDraft, rules: LaunchRules, routing: 
 /** The input coins a routed launch swaps from. */
 export function routedCoins(routing: LaunchRouting | null): ReadonlySet<string> {
   return new Set([routing?.fee?.inCoin, routing?.firstBuy?.inCoin].filter((coin): coin is string => coin !== undefined));
+}
+
+/** What pays each leg, as a stored plan remembers it; undefined when the wallet pays both directly. */
+export function routedPayCoins(routing: LaunchRouting | null): LaunchPayCoins | undefined {
+  return routing ? [routing.fee?.inCoin ?? null, routing.firstBuy?.inCoin ?? null] : undefined;
 }
 
 /** Whether a quote swaps the wallet's own SUI, which the server never routes below `SUI_FEE_RESERVE_ATOMS`. */

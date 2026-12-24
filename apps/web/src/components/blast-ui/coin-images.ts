@@ -26,8 +26,7 @@ function publish(next: Map<string, number>) {
  * coin. Curated marks are mainnet identities, so another network keeps the metadata icon.
  */
 export function coinLogoUrl(src: string | null | undefined, coinKey: string | null | undefined, failed: (url: string) => boolean, network = "mainnet") {
-  const coin = coinKey && network === "mainnet" ? coreCoin(coinKey) : undefined;
-  const curated = coin && "siteLogoUrl" in coin ? coin.siteLogoUrl : coin?.logoUrl;
+  const curated = coinKey && network === "mainnet" ? coreCoin(coinKey)?.logoUrl : undefined;
   return [curated, src].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
 }
 
