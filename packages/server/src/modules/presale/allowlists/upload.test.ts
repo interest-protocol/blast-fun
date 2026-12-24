@@ -39,7 +39,7 @@ async function refusal(upload: Request): Promise<{ code: string; rows?: unknown 
   assert.fail("the upload was accepted");
 }
 
-test("a CSV upload gives ordered, normalized entries; a short address is padded with a warning", async () => {
+test("a CSV upload gives ordered, normalized entries; a short system address is padded with a warning", async () => {
   const csv = "﻿ Wallet , CAP \r\n" + `${A},5000000000\r\n` + "0xB0B,18446744073709551615\r\n";
   const upload = await readAllowlistUpload(csvUpload(csv));
   assert.deepEqual(upload, {
@@ -91,6 +91,15 @@ test("each invalid-row class is reported with its data row number and reason", a
       { row: 14, reason: "cap must be a base-10 integer" },
     ],
   });
+});
+
+test("a wallet that lost characters is refused, never filled up into a stranger's address", async () => {
+  const wallet = "0x7a3f9c1e5b2d8046af13c7e9d05b6284f1a9c3e7b50d2846fa91c3e5d7b20b3d";
+  for (const cut of [wallet.slice(0, -1), `0x${wallet.slice(3)}`, wallet.slice(0, 40), "0x7a3f0b3d"]) {
+    const refused = { code: "invalid_allowlist", rows: [{ row: 2, reason: "invalid address" }] };
+    assert.deepEqual(await refusal(csvUpload(`wallet,cap\n${A},1\n${cut},1\n`)), refused, cut);
+    assert.deepEqual(await refusal(jsonUpload({ quote: USDC, entries: [{ wallet: A, cap: "1" }, { wallet: cut, cap: "1" }] })), refused, cut);
+  }
 });
 
 test("row errors stop at the first 100", async () => {
@@ -155,7 +164,7 @@ test("a malformed body, header, quote or an empty list is invalid_request", asyn
 });
 
 test("over 65,536 rows or a body over 4 MiB is allowlist_too_large", async () => {
-  const rows = (count: number) => Array.from({ length: count }, (_, index) => `0x${(index + 1).toString(16)},1`);
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => `0x${(index + 1).toString(16).padStart(64, "0")},1`);
   assert.equal((await readAllowlistUpload(csvUpload(["wallet,cap", ...rows(65_536)].join("\n")))).entries.length, 65_536);
   assert.equal((await refusal(csvUpload(["wallet,cap", ...rows(65_537)].join("\n")))).code, "allowlist_too_large");
   const entries = Array.from({ length: 65_537 }, () => ({ wallet: "0x1", cap: "1" }));

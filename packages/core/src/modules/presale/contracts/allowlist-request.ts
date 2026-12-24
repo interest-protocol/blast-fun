@@ -24,7 +24,7 @@ export const allowlistCreateRequestSchema = z
       "POST /api/presale/allowlists as JSON; cap is Quote atoms. The CSV form is multipart/form-data with a file part file (header wallet,cap) and a form field quote (CL-6c).",
   });
 
-// Upload rows accept short addresses and zero-padded caps, reporting row errors
+// Upload rows accept short system addresses and zero-padded caps, reporting row errors
 // after validating the envelope so error precedence and warnings remain stable.
 export const allowlistUploadEnvelopeSchema = z.strictObject({
   quote: z.unknown().nonoptional(),

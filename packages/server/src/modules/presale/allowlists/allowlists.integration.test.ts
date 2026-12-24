@@ -332,7 +332,8 @@ test("at 65,536 rows the Quote warning survives a slow node and normalized_addre
     const node = policyNode([USDC], url);
     const allowlists = routes(pool, { state: IDENTITY, client: () => node });
     const did = newDid();
-    const short = (index: number) => `0x${(index + 1).toString(16)}`;
+    // Every address of at most four digits, and one whole wallet to fill the list.
+    const short = (index: number) => (index < 65_535 ? `0x${(index + 1).toString(16)}` : wallet(index));
     const started = performance.now();
     const creatorCount = 65_536;
     const response = await allowlists.create(csvRequest(csvRows(creatorCount, short), { did }, MEME), testClient());
@@ -350,7 +351,7 @@ test("at 65,536 rows the Quote warning survives a slow node and normalized_addre
     }, "the build does not run down the policy read's timeout");
     assert.equal(warnings.length, 102, "quote_not_allowed, 100 rows, one summary");
     assert.deepEqual(warnings.slice(1, 101).map((warning) => warning.row), Array.from({ length: 100 }, (_, index) => index + 1));
-    assert.deepEqual(warnings[101], { code: "normalized_address", message: `${creatorCount - 100} more rows normalized` });
+    assert.deepEqual(warnings[101], { code: "normalized_address", message: `${creatorCount - 101} more rows normalized` });
     assert.ok(JSON.stringify(warnings).length < 16_384, `${JSON.stringify(warnings).length} bytes of warnings`);
     const stored = await pool.query<{ warnings: unknown; bytes: number }>(
       "SELECT warnings, octet_length(warnings::text) AS bytes FROM presale_allowlists WHERE id = $1",

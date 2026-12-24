@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { autocommitReader, withTransaction, type TransactionContext } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
@@ -57,7 +58,8 @@ const actionSchema = z.discriminatedUnion("action", [
     name: nameSchema,
     /** The coin's coin type, or a presale's id; stored under the key its page reads. */
     coin_key: z.string().max(512).regex(COIN_KEY),
-    owner: z.string().regex(/^0x[0-9a-fA-F]{1,64}$/),
+    /** The whole address: a short one would give the name to somebody else. */
+    owner: z.string().trim().refine(isWholeSuiAddressInput),
     days: z.number().int().min(1).max(3660).default(COIN_NAME_DEFAULT_DAYS),
     /** Who granted it and why, kept on the row: "0xabc… · partner launch". */
     note: z.string().trim().min(1).max(200),

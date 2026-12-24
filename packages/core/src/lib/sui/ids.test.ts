@@ -4,8 +4,9 @@ import test from "node:test";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { shortAddress } from "../format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "./coin-types.ts";
-import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isWholeSuiAddressInput } from "./ids.ts";
+import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isWholeSuiAddressInput, readSuiAddress } from "./ids.ts";
 
 const HEX = "ab".repeat(32);
 
@@ -43,6 +44,31 @@ test("published JSON Schemas bound coin-type identifiers as the code does", () =
 test("isWholeSuiAddressInput takes typed input in either case, trimmed", () => {
   assert.ok(isWholeSuiAddressInput(`  0x${HEX.toUpperCase()} `));
   assert.equal(isWholeSuiAddressInput("0x2"), false);
+});
+
+test("readSuiAddress writes only a system address out, and says how much of any other is missing", () => {
+  const system = (tail: string) => ({ kind: "system", address: `0x${tail.padStart(64, "0")}` });
+  for (const [text, read] of [
+    ["0x2", system("2")],
+    [" 0x0002 ", system("2")],
+    [`0x${"0".repeat(40)}2`, system("2")],
+    ["0xDEE9", system("dee9")],
+    [system("dee9").address, system("dee9")],
+    [`0x${HEX.toUpperCase()}`, { kind: "wallet", address: `0x${HEX}` }],
+    ["0x12345", { kind: "missing", count: 59 }],
+    [`0x${HEX.slice(1)}`, { kind: "missing", count: 1 }],
+  ] as const) assert.deepEqual(readSuiAddress(text), read, text);
+  for (const text of [`0x${HEX}0`, "0xzz", "0x", "2", "", "kai.sui"]) assert.deepEqual(readSuiAddress(text), { kind: "other" }, text);
+});
+
+test("a wallet address that lost characters never becomes an address", () => {
+  const wallet = "0x7a3f9c1e5b2d8046af13c7e9d05b6284f1a9c3e7b50d2846fa91c3e5d7b20b3d";
+  assert.deepEqual(readSuiAddress(wallet), { kind: "wallet", address: wallet });
+  assert.deepEqual(readSuiAddress(shortAddress(wallet)), { kind: "other" });
+  assert.deepEqual(readSuiAddress(shortAddress(wallet).replace("…", "")), { kind: "missing", count: 56 }, "our own short form, copied without its dots");
+  for (let left = 5; left < 64; left += 1) {
+    for (const cut of [wallet.slice(0, 2 + left), `0x${wallet.slice(-left)}`]) assert.equal("address" in readSuiAddress(cut), false, cut);
+  }
 });
 
 test("the SUI and USDC coin types are the normalized canonical tags", () => {

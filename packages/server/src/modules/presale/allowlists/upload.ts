@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { AllowlistEntry } from "@interest-protocol/blast-sdk/presale";
 
+import { readSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import type { AllowlistWarning } from "@blast/core/modules/presale/contracts/web-api.ts";
 import {
   allowlistUploadEnvelopeSchema,
@@ -21,10 +22,6 @@ export const ALLOWLIST_MAX_ROW_ERRORS = 100;
 export const ALLOWLIST_MAX_ROW_WARNINGS = 100;
 
 const U64_MAX = (1n << 64n) - 1n;
-const uploadAddressSchema = z
-  .string()
-  .regex(/^0x[0-9a-fA-F]{1,64}$/)
-  .transform((value) => `0x${value.slice(2).toLowerCase().padStart(64, "0")}`);
 const uploadQuoteSchema = z
   .string()
   .refine(isValidStructTag)
@@ -67,9 +64,11 @@ type RowError = { row: number; reason: string };
  * - A malformed body, header, quote or an empty list: `invalid_request`.
  * - Invalid rows: `invalid_allowlist` with every offending row and reason,
  *   the first 100 (CL-6a).
- * - A short address is left-padded with a `normalized_address` warning for
- *   its row, for the first 100 such rows; one row-less item counts the rest
- *   (CL-6b), so the stored and returned warnings stay small.
+ * - A short system address (0x2) is left-padded with a `normalized_address`
+ *   warning for its row, for the first 100 such rows; one row-less item counts
+ *   the rest (CL-6b), so the stored and returned warnings stay small. Any other
+ *   short address is a wallet that lost characters: padding it would put a
+ *   stranger on the list, so its row is an invalid address.
  *
  * Nothing here logs or echoes the upload's content.
  */
@@ -156,6 +155,11 @@ function fromJson(body: Uint8Array): AllowlistUpload {
   return { ...parsed, includeBlastHolders: record.include_blast_holders === true };
 }
 
+function uploadWallet(value: unknown): string | null {
+  const read = readSuiAddress(typeof value === "string" ? value : "");
+  return "address" in read ? read.address : null;
+}
+
 /**
  * Validates `count` rows in order. `row(index)` gives a row's raw wallet and
  * cap, or null when the row does not have exactly those two values.
@@ -182,9 +186,8 @@ function entries(
       fail(rowNumber, "a row needs exactly a wallet and a cap");
       return;
     }
-    const address = uploadAddressSchema.safeParse(raw.wallet);
     const cap = uploadCapSchema.safeParse(raw.cap);
-    const wallet = address.success ? address.data : null;
+    const wallet = uploadWallet(raw.wallet);
     const reason = cap.success ? null : cap.error.issues[0].message;
     if (wallet === null) fail(rowNumber, "invalid address");
     if (reason) fail(rowNumber, reason);
