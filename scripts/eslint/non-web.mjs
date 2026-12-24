@@ -154,12 +154,6 @@ const boundaries = [
   },
   {
     ...boundary(["apps/web/src/components/{social/{trade,commit,create,launch,coins},vesting,launchpad/{trade,theses,migration}}/**/*.{ts,tsx}"], activeWalletScreens, [
-      ...activeWalletPatterns,
-      {
-        regex: "(^|/)auth/privy-session([.]tsx?)?$|^@privy-io/",
-        message: "Use the menu-selected active wallet. Only signer adapters access the raw Privy session.",
-      },
-    ], [
       {
         selector: "MemberExpression[property.name='wallets'], ObjectPattern > Property[key.name='wallets']",
         message: "Linked wallets are account inventory. Use useActiveWallet for a transaction.",

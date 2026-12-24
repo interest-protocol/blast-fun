@@ -3,6 +3,7 @@ import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { compact } from "./launch-format";
 import { LaunchUnit as Unit } from "./LaunchUnit.tsx";
+import styles from "./LaunchOverview.module.css";
 
 type Amounts = Readonly<{ buy: bigint; quote: { decimals: number; symbol: string } }>;
 type RequiredCosts = Amounts & Readonly<{ valid: boolean; minimum: boolean; own: bigint; required: bigint; separate: boolean }>;
@@ -10,12 +11,13 @@ type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCo
 
 /**
  * A market cap: in dollars once the raise coin's rate is known (`$5K`), so every pair reads the same way, with
- * the coin amount behind a hover. Without a rate, the coin amount itself, whole from 100 up.
+ * the coin amount behind a hover. Without a rate, the coin amount itself, whole from 100 up, with the coin's name
+ * written out, so it is never read as dollars.
  */
 export function valuation(value: number, symbol: string, usdRate?: string | null) {
   const rate = Number(usdRate);
   const short = compact(value < 100 ? value : Math.round(value));
-  if (!(rate > 0)) return <>{short} <Unit symbol={symbol} /></>;
+  if (!(rate > 0)) return <>{short} <span className={styles.coin}>{symbol}</span></>;
   return <span title={`${short} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }
 

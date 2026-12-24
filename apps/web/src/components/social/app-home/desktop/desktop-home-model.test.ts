@@ -96,6 +96,13 @@ test("adding shortcuts preserves earlier bindings, including O and B", () => {
   assert.deepEqual(keysFrom(updated), updated);
 });
 
+test("keys saved before Buy mode keep every key they had, and it takes T only when T is free", () => {
+  const before = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "buyMode"));
+  assert.deepEqual(keysFrom({ actions: before, tabs: DEFAULT_HOTKEYS.tabs }), DEFAULT_HOTKEYS);
+  const mine = keysFrom({ actions: { ...before, launch: "T" }, tabs: DEFAULT_HOTKEYS.tabs });
+  assert.deepEqual(mine.actions, { ...before, launch: "T", buyMode: "F" });
+});
+
 test("keys saved while Following held one deal the three tabs Q W E again", () => {
   const actions = { ...legacyActions, launch: "K", following: "E" };
   const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R" } });

@@ -178,7 +178,7 @@ test("background music keeps playing across navigation and tab switches until tu
   await openAudioMenu();
   const switches = [...musicItem().closest('[role="dialog"]')!.querySelectorAll('[role="switch"]')];
   assert.deepEqual(switches.map(item => [item.getAttribute("aria-label"), item.getAttribute("aria-checked")]),
-    [["Background music", "false"], ["Trades and alerts", "false"]]);
+    [["Background music", "false"], ["Trades and alerts", "false"], ["Pages and menus", "false"]]);
   assert.equal(audio.getAttribute("src"), null, "opening Sound does not load the track");
   await press(musicItem());
   assert.equal(audio.getAttribute("src"), "/audio/cozy-vinyl-groove.mp3");

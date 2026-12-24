@@ -27,6 +27,8 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { BuyModeFace } from "./BuyMode.tsx";
+import type { BuyModeCoin } from "./buy-mode.ts";
 import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
@@ -82,6 +84,8 @@ export type DesktopTrendingRow = Readonly<{
   /** The bolt's amount; null leaves it out (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   quickSell?: QuickSellControl;
+  /** Buy mode is on: the whole row trades. */
+  buyMode?: BuyModeCoin;
   busy?: boolean;
   detailsPending?: boolean;
 }>;
@@ -261,6 +265,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
       <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
+      <BuyModeFace coin={row.buyMode} />
     </div>
   );
 }
@@ -366,10 +371,11 @@ function NarrowActivity({ row }: Readonly<{ row: DesktopTrendingRow }>) {
 }
 
 function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
-  const { coin, quickBuy, quickSell } = row;
+  const { buyMode, coin, quickBuy, quickSell } = row;
   if (!quickBuy) return null;
+  // In Buy mode the whole row trades: the buttons step out and leave their room, so the name stays put.
   return (
-    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined}>
+    <span className={clsx(styles.buyDock, styles.paired, buyMode && styles.away)} data-sell={quickSell ? "" : undefined}>
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
         label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs} presale={Boolean(coin.presale)}
         tip={quickBuyTip(quickBuy, true)} />
@@ -463,8 +469,8 @@ function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: Coin
   );
 }
 
-/** The `First buy` cue's press in a row: the row's own ⚡ press, so it buys or opens Quick Buy as the ⚡ does. */
-function firstBuyPress({ busy = false, coin, quickBuy }: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
-  if (!quickBuy) return undefined;
+/** The `First buy` cue's press in a row: the row's own ⚡ press, so it buys or opens Quick Buy as the ⚡ does. In Buy mode the row is the button. */
+function firstBuyPress({ busy = false, buyMode, coin, quickBuy }: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
+  if (!quickBuy || buyMode) return undefined;
   return { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => onQuickBuy(coin, false), signs: quickBuy.signs, busy };
 }

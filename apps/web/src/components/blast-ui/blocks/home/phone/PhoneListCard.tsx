@@ -63,6 +63,10 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const pager = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef(false);
+  // The pager is on its way to a lane the pill picked, and no finger or wheel has taken over.
+  const travelling = useRef(false);
+  // The page the pager last came to rest on and reported itself: following it is no trip.
+  const rested = useRef<number>(undefined);
   const swapped = useSwapped(page);
   const swipeable = pages.length > 1;
   // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
@@ -74,13 +78,21 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   useLayoutEffect(() => {
     const el = pager.current;
     if (!el || !el.clientWidth) return;
+    // A rest noted before this pick is about the lane before it.
+    clearTimeout(settle.current);
     // The shift goes first, so the scroll below is not clamped to the shifted pages' width.
     delete el.dataset.start;
     const x = page * el.clientWidth;
-    if (Math.abs(el.scrollLeft - x) >= 1) {
-      if (!placed.current || reducedMotion()) el.scrollLeft = x;
-      else el.scrollTo({ left: x, behavior: "smooth" });
+    const away = Math.abs(el.scrollLeft - x) >= 1;
+    if (away && placed.current && !reducedMotion()) {
+      travelling.current = page !== rested.current;
+      el.scrollTo({ left: x, behavior: "smooth" });
+    } else if (away || travelling.current) {
+      // Also when it stands there already: that stops a trip to another lane before its first step.
+      travelling.current = false;
+      el.scrollLeft = x;
     }
+    rested.current = undefined;
     placed.current = true;
   }, [page]);
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -91,12 +103,20 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     const position = Math.max(0, Math.min(pages.length - 1, el.scrollLeft / el.clientWidth));
     onSwipe?.(position);
     clearTimeout(settle.current);
-    // Once the pager rests on a page, that page is chosen.
+    // Once the pager rests on a page, that page is chosen. On a slow phone it can also seem to rest
+    // on a page it is only leaving or passing: then the picked lane stands, and the pager goes there at once.
     settle.current = setTimeout(() => {
       const near = Math.round(position);
-      if (Math.abs(position - near) <= 0.02 && near !== page) onPage?.(near);
+      if (Math.abs(position - near) > 0.02) return;
+      if (near === page) travelling.current = false;
+      else if (travelling.current) el.scrollLeft = page * el.clientWidth;
+      else {
+        rested.current = near;
+        onPage?.(near);
+      }
     }, 120);
   };
+  const takeOver = () => { travelling.current = false; };
 
   const panels = pages.map((one, index) => {
     const message = !loading && index === page ? one.empty : null;
@@ -115,7 +135,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
       <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list)}>
       {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
       {swipeable ? (
-        <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
+        <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onPointerDown={takeOver} onScroll={onScroll} onWheel={takeOver} ref={pager}>
           {panels}
         </div>
       ) : panels}
