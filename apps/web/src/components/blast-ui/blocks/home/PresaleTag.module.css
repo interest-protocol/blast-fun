@@ -25,8 +25,8 @@
 }
 .lead { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; }
 
-/* A narrow line has room for the pill and the clock before the fill: the tile's ring and "of $10K" carry the fill.
-   Where not even the clock fits, the fill comes back. */
-@container coin-details (7rem <= width < 10rem) {
+/* A narrow line has room for the pill and the clock before the fill: the tile's ring and "of $10K" carry the fill. */
+:global([data-one-line]):has(.lead) { container: coin-details / inline-size; }
+@container coin-details (width < 10rem) {
   .lead > :not(.tag) { display: none; }
 }

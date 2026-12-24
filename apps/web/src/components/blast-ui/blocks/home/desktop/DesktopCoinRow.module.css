@@ -36,9 +36,6 @@
   [data-blast-ui] .row:global(.lr2) > [data-signals] { min-width: 2rem; }
 }
 
-/* The room its second line has, for the parts that give way in a narrow lane. */
-.row [data-one-line]:not([data-press]) { container: coin-details / inline-size; }
-
 [data-blast-ui] .row .line {
   flex-wrap: nowrap;
   block-size: 1.375rem;
