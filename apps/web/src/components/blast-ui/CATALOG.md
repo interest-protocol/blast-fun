@@ -2444,6 +2444,8 @@ The Profile tab's menu, as a sheet from the bottom edge like Swap and the wallet
 | --- | --- | --- |
 | `phone-profile-menu` | Profile sheet over Home | phone |
 | `phone-profile-menu-full` | Profile sheet with every row, wallets folded | phone |
+| `phone-profile-menu-one-wallet` | Profile sheet with one wallet, nothing unread | phone |
+| `phone-profile-menu-long-name` | Profile sheet, wallets unfolded, one with a long name | phone |
 | `phone-profile-menu-guest` | Profile sheet for a guest | phone |
 
 ### PhoneQuickBuySheet

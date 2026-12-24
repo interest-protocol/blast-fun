@@ -4,7 +4,8 @@ import { createContext, type ReactNode } from "react";
 
 export type Panel = "theme" | "guide";
 export const PaletteName = createContext<string | null>(null);
-export const HomeAppearanceMenu = createContext<((panel: Panel) => void) | null>(null);
+/** `back` opens the menu it was picked from again; Settings has none. */
+export const HomeAppearanceMenu = createContext<((panel: Panel, back?: () => void) => void) | null>(null);
 
 type Display = {
   open: boolean;

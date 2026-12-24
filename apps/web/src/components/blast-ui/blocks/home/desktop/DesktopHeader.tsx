@@ -332,7 +332,7 @@ export function WalletDisclosure({ count, label, mark, children, collapsed, defa
     {!short && <BlastMenuItem aria-expanded={expanded} className={clsx(kitSlots.menuItem, styles.wallets)}
       closeOnClick={false} nativeButton onClick={() => setExpanded(open => !open)}
       render={<DisclosureButton leadingIcon={<WalletIcon className={collapsed ? styles.sheetMark : undefined} />} size="chip" variant="ghost">
-        <span>Wallets</span>
+        <span>{count > 1 ? "Switch wallet" : "Your wallet"}</span>
         <span className={styles.current}>{mark}<span className={styles.label} title={label}>{label}</span></span>
       </DisclosureButton>} />}
     {(short || expanded) && children}
