@@ -86,12 +86,20 @@ function newerTrendingRank(sort: string, data: HomeCoinsPage | undefined, retain
 // Both server orders own row positions and paid disclosures.
 const rankSortOf = (sort: string) => sort === "volume" ? "trending" : sort;
 
-export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
+function followsHints(live: boolean, refreshMs: number | undefined, read: QueryObserverResult<HomeCoinsPage>): boolean {
+  return live && refreshMs === undefined && read.data !== undefined;
+}
+
+/**
+ * `refreshMs`: the page renews itself this long after its last answer, whoever asked for it, instead of following
+ * Home's hints. A second reader of a page already on screen then adds no request.
+ */
+export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean, refreshMs?: number) {
   const client = useAppQueryClient();
-  const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
+  const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live), refreshMs);
   const { read } = policy;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  useHomeLive(query, live && read.data !== undefined);
+  useHomeLive(query, followsHints(live, refreshMs, read));
   const page = shownTrendingPage(client, window, sort, limit, read, policy);
   const { data } = page;
   // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.

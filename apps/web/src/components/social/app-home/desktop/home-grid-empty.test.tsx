@@ -119,6 +119,17 @@ test("the settled phone list and grid show a compact icon inside its swipeable l
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), /No bonding coins/);
 });
 
+test("the phone's loading rows and Retry stand inside the lane, so a swipe on them or under them changes it", () => {
+  const pages = ["New", "Bonding"].map((label) => ({ key: label, label, rows: null }));
+  const html = renderToStaticMarkup(<PhoneListCard heading="Launches" loading more={<button>Retry</button>} page={1} pages={pages} view="list" />);
+  const { document } = installTestDom();
+  document.body.innerHTML = html;
+  const lane = document.querySelector('.ln-pg > [aria-label="Bonding"]')!;
+  assert.ok(lane.querySelector('[aria-label="Loading more coins"]'));
+  assert.ok(lane.querySelector("button"));
+  assert.equal(html.match(/<button>/g)!.length, 1, "Retry stands once, in the shown lane");
+});
+
 test("a failed refresh needs a live result for the selected lane", () => {
   const failed = { isError: true, isPending: false, isPlaceholderData: false };
   const live = {
