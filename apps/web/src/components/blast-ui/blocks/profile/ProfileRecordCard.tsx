@@ -144,9 +144,10 @@ function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnTyp
   return "No " + range + " total: Blast can’t add up every trade.";
 }
 
-function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
+function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, onLink?: MouseEventHandler<HTMLAnchorElement>) {
   if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
-  return syncing ? "Syncing wallet history…" : null;
+  if (syncing) return "Syncing wallet history…";
+  return onLink ? <>Not linked to your account, so your total leaves it out. <KitButtonLink id="profile-record-link" href="#settings" onClick={onLink} size="xs" variant="text">Link it in Settings</KitButtonLink></> : null;
 }
 
 /** An approximate total reads "≈ +$1.20": the sign says it skips a coin, the tag says which. */
@@ -211,8 +212,10 @@ const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted."
  * How much money this person made, first and largest, for one wallet or all of them. The card is
  * always here and always one height: no trades reads $0.00, so nothing under it moves.
  */
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet, withheld = false }: Readonly<{
+export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet, withheld = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
+  /** Set when these are the figures of a wallet your account has not linked: opens Settings, where it can be. */
+  onLink?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: RecordPeriod;
   hidden: boolean;
@@ -241,7 +244,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
     tone={record.waiting ? null : record.total.tone}
     second={hidden ? null : breakdown(record, Boolean(selected), worth)}
     status={quiet ? null : unavailableStatus(record, withheld, selected)}
-    note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
+    note={hidden ? null : recordNote(record, selected?.retry ?? retry, onLink)}
     controls={recordControls(share, period)}
     aside={hidden ? null : recordAside(record, claimRow(claimText(claimable, subcent), onClaim))}
   />;

@@ -14,6 +14,11 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { HeaderExtrasProvider } = await import("#web/components/blast-ui/header-extras.tsx");
 const { ProfileView } = await import("./ProfileView.tsx");
+const { ProfileRecordCard } = await import("#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { useOwnRead } = await import("./use-profile-read.ts");
+const { useOwnWallets } = await import("./use-profile-wallets.ts");
 
 /** The wallets behind someone else's profile: which are shown, and what choosing one changes. */
 
@@ -142,3 +147,44 @@ test("an account that does not share its portfolio names no wallet and shows no 
   assert.equal(reads.some(url => url.searchParams.has("callsign") || /\/wallets\/|\/(pnl|portfolio)$/.test(url.pathname)), false);
 });
 
+
+test("a header wallet the account has not linked shows its own result and says where to link it", async (t) => {
+  const [header, linked] = [wallet("a"), wallet("b")];
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const refused: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(input), "http://127.0.0.1");
+    if (pathname.endsWith("/wallets/" + header)) return Response.json({ address: header, callsign: null, coins: [], pnl: total("80.00") });
+    if (pathname.endsWith("/me/pnl") && !searchParams.has("wallet")) return Response.json(total("-250.00"));
+    refused.push(pathname + "?" + searchParams);
+    return Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+  });
+  const portfolio = {
+    address: header, coins: [], positions: "ready", hidden: false, liveMarks: [], holdingsMessage: null,
+    state: { status: "loading" }, retryHoldings: noop, quickSell: noop,
+  } as unknown as Parameters<typeof useOwnRead>[0];
+  let choose!: (address: string) => void;
+  function Record() {
+    const wallets = useOwnWallets(header);
+    const read = useOwnRead(portfolio, wallets, false);
+    choose = wallets.choose;
+    return <ProfileRecordCard hidden={false} onLink={read.unlinked ? noop : undefined} period={read.period} pnl={read.pnl} retry={read.retry} wallet={wallets.selected || undefined} />;
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  const account = { status: "ready", account: { callsign: "kai", wallets: [{ address: linked }] }, refresh: noop } as never;
+  await act(async () => root.render(<QueryProvider client={client}>
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}><SocialAccountContext value={account}><Record /></SocialAccountContext></SocialViewerProvider>
+  </QueryProvider>));
+  const settle = () => act(async () => settleQueries(client));
+  await settle();
+  assert.match(host.textContent!, /−\$250\.00/, "all wallets: the account's own total");
+  assert.doesNotMatch(host.textContent!, /Not linked/);
+  await act(async () => choose(header));
+  await settle();
+  assert.match(host.textContent!, /\+\$80\.00.*Not linked to your account, so your total leaves it out\. Link it in Settings/);
+  assert.equal(host.querySelector("#profile-record-link")?.getAttribute("href"), "#settings");
+  assert.doesNotMatch(host.textContent!, /not_found|Try again/);
+  assert.deepEqual(refused.filter(url => url.includes("wallet=" + header)), [], "the account is not asked for a wallet it would refuse");
+});

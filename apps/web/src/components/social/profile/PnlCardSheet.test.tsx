@@ -37,6 +37,27 @@ function mount(t: TestContext) {
   return { container, root };
 }
 
+const retry = (container: HTMLElement) => act(async () =>
+  [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Retry card")!.click());
+
+test("a portfolio's failed read says so, and never leaves another picture in its place", async t => {
+  let up = false;
+  answer(t, () => up ? Response.json({
+    replay: "portfolio", range: "1w", coin_type: null, start_ms: 0, end_ms: 86_400_000,
+    points: [{ at_ms: 0, value_usd: 0 }, { at_ms: 86_400_000, value_usd: -170 }], trades: [],
+  }) : new Response(null, { status: 503 }));
+  const { container, root } = mount(t);
+  // It has the week's daily marks, which must not stand in for the read quietly.
+  const week = { ...card, days: 7 as const, values: [0, -50, -170] };
+  await act(async () => root.render(<PnlCardSheet card={week} onClose={() => {}} />));
+  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^Your trades could not load\.$/);
+  assert.equal(container.querySelector('svg[role="img"], a[download]'), null);
+  up = true;
+  await retry(container);
+  assert.equal(container.querySelector('[role="alert"]'), null);
+  assert.ok(container.querySelector('svg[role="img"][aria-label^="@nova portfolio PnL"]'));
+});
+
 test("a failed read says so with Retry, and the answer plays the position on the card", async t => {
   const asset = { ...PROFILE_PNL.assets[0]!, open_trade: { invested_usd: "240.00", realized_usd: "0.00" } };
   let up = false;
@@ -48,11 +69,11 @@ test("a failed read says so with Retry, and the answer plays the position on the
   const { container, root } = mount(t);
   const position = { callsign: "nova", asset, figures: asset, period: "Open trade" as const, returnText: "+33.3%" };
   await act(async () => root.render(<PnlCardSheet card={position} onClose={() => {}} />));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /Your trades could not load\..*Try again/);
+  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^Your trades could not load\.$/);
   assert.equal(container.querySelector("a[download]"), null, "no other card stands in for the one that failed");
   assert.doesNotMatch(container.textContent!, /Creating PnL card/);
   up = true;
-  await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Try again")!.click());
+  await retry(container);
   assert.equal(container.querySelector('[role="alert"]'), null);
   assert.ok(container.querySelector('svg[role="img"][aria-label^="@nova $KSTL PnL"]'));
   assert.ok(container.querySelector('input[type="range"]'));

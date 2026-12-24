@@ -65,6 +65,11 @@ function positionStatus(wallet: boolean, closed: boolean) {
 
 const dollars = (usd: number) => pnlFigure(usd.toFixed(2)).text.replace(/^\+/, "");
 
+function resultLabel(total: number): string {
+  if (total === 0) return "Even";
+  return total > 0 ? "With profit" : "With loss";
+}
+
 /** The market cap the buys were made at, on average: each took its dollars' share of the supply. */
 function averageEntry(buys: ReplayRead["trades"], caps: ReadonlyMap<number, number>): number | null {
   let paid = 0;
@@ -104,7 +109,7 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
   const buys = read.trades.filter(t => t.side === "buy");
   const entry = complete && buys.length > 1 ? averageEntry(buys, caps) : null;
   const closed = trade === "closed" || (trade === "all" && asset.tracked_balance === "0");
-  // Coins that left unsold count at their cost, so what a position came to is its cost and its result, never "sold for".
+  // Coins that left unsold count at their cost, so the second amount is the cost and its result, never "sold for".
   const worth = Math.max(0, (cost ?? 0) + Number(total));
   return {
     kind: "trade", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)?.at ?? nowMs,
@@ -114,7 +119,7 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
     ...(entry !== null && { entry }),
     ...(cost !== null && { amounts: [cost, worth] as const }),
     total, returnText,
-    facts: cost === null ? [] : [["Invested", dollars(cost)], ["With PnL", dollars(worth)]],
+    facts: cost === null ? [] : [["Invested", dollars(cost)], [resultLabel(Number(total)), dollars(worth)]],
   };
 }
 

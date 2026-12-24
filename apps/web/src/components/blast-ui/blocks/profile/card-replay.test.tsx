@@ -167,9 +167,12 @@ test("a coin without the prices for a line plays its two amounts, and never says
     assert.deepEqual([replay.line, replay.amounts, canPlay(replay)], [[], [240, 320], true], name);
     const draw = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
     assert.deepEqual([0, .5, .75, 1].map(at => replayFrame(replay, at).pnl), ["$0.00", "$0.00", "+$40.00", "+$80.00"], name);
-    assert.doesNotMatch(draw(.75), /33\.3%|\$320\.00/, "the end is not told early");
-    assert.match(draw(1), />\+33\.3%<.*>Invested<.*>\$240\.00<.*>With PnL<.*>\$320\.00</);
+    assert.doesNotMatch(draw(.5), /With profit/, "how it ended is not told early");
+    assert.doesNotMatch(draw(.75), /33\.3%|\$320\.00/);
+    assert.match(draw(1), />\+33\.3%<.*>Invested<.*>\$240\.00<.*>With profit<.*>\$320\.00</);
     assert.doesNotMatch(draw(1), /polyline|Market cap/);
   }
+  const second = (total_usd: string) => cardReplay({ ...card, figures: { ...asset, total_usd } }, unread[0]![1], NOW)!.facts[1];
+  assert.deepEqual(["-40.00", "0.00"].map(second), [["With loss", "$200.00"], ["Even", "$240.00"]]);
   assert.equal(cardReplay({ ...card, figures: { ...asset, total_usd: null } }, unread[0]![1], NOW), null, "no figure, no card to play");
 });

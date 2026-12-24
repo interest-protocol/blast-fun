@@ -37,8 +37,8 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
   </>;
 }
 
-function CardActions({ image, video, recording, sharing, status, share, shareOnX, retry }: Readonly<{
-  image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; status: string;
+function CardActions({ image, video, recording, sharing, failed, share, shareOnX, retry }: Readonly<{
+  image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; failed: boolean;
   share: () => void; shareOnX: () => void; retry: () => void;
 }>) {
   return <SheetCta className={styles.pnlCardActions}>
@@ -46,7 +46,7 @@ function CardActions({ image, video, recording, sharing, status, share, shareOnX
       <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
       {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
       <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
-    </> : status === FAILED ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
+    </> : failed ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
   </SheetCta>;
 }
 
@@ -115,6 +115,12 @@ function OwnerCardSheet({ card, onClose }: CardProps) {
   const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, filename + "#" + attempt, filename);
   const status = failed ? FAILED : image || unread ? note : CREATING;
 
+  function retry() {
+    setStatus("");
+    if (unread) readAgain();
+    else setAttempt(attempt + 1);
+  }
+
   async function share() {
     const file = video ?? image;
     if (!file || sharing) return;
@@ -145,7 +151,7 @@ function OwnerCardSheet({ card, onClose }: CardProps) {
     <SheetClose onClick={close} />
     {/* The replay names its own scope (Portfolio · All time, $COIN · Open position), so the lead only heads the still card. */}
     <SheetHeading id={heading} title="Your PnL card" lead={replay !== null ? undefined : <span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
-    {unread ? <ReplaySlot><ActivityError title="Your trades could not load." retry={readAgain} /></ReplaySlot>
+    {unread ? <ReplaySlot><ActivityError title="Your trades could not load." /></ReplaySlot>
       : <CardPreview card={card} failed={failed} image={image} replay={replay} />}
     {stage}
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
@@ -154,6 +160,6 @@ function OwnerCardSheet({ card, onClose }: CardProps) {
       Share on X creates a public card link.
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
-    <CardActions image={image} video={video} recording={recording} retry={() => { setStatus(""); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
+    <CardActions image={image} video={video} recording={recording} retry={retry} failed={failed || unread} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />
   </Sheet>;
 }

@@ -74,7 +74,7 @@ export const lossReplay = trade("kai", "FLAME", "Closed position", walk(11, 60, 
 export const amountsReplay: PnlReplay = {
   kind: "trade", callsign: "kai", status: "Open position", endMs: END, coin: { symbol: "JOEY" },
   line: [], marks: [], amounts: [50, 180], total: "130.00", returnText: "+260%",
-  facts: [["Invested", "$50.00"], ["Worth now", "$180.00"]],
+  facts: [["Invested", "$50.00"], ["With profit", "$180.00"]],
 };
 
 const days = [0, -1.2, 2.8, 1.9, 6.4, 5.1, 9.7, 12.4];

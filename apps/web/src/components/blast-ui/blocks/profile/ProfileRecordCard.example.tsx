@@ -14,6 +14,7 @@ const examples: KitExample[] = [
   { id: "profile-pnl-public", title: "Public record", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} worth="$184.20" pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-long", title: "Long figures and names", frame: "both", height: 260, render: () => <ProfileRecordCard {...visitor} worth="$1,212,480.55" pnl={{ status: "ready", value: large }} /> },
   { id: "profile-pnl-wallet", title: "One wallet’s record, on its page", frame: "both", height: 500, render: () => <ProfileRecordCard {...visitor} pnl={{ status: "ready", value: pnl }} /> },
+  { id: "profile-pnl-unlinked", title: "A wallet not linked to your account", frame: "both", height: 500, render: () => <ProfileRecordCard hidden={false} onLink={() => {}} pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-hidden", title: "Hidden amounts", frame: "both", render: () => <ProfileRecordCard {...visitor} hidden pnl={{ status: "ready", value: pnl }} /> },
   { id: "profile-pnl-pending", title: "Reading the record", frame: "both", render: () => <ProfileRecordCard {...visitor} pnl={{ status: "loading" }} /> },
   { id: "profile-claim-only", title: "Known claim without trading results", frame: "both", render: () => <ProfileRecordCard {...visitor} claimable="32.00" pnl={{ status: "none" }} /> },

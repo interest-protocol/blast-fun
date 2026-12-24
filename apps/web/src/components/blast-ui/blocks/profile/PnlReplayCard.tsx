@@ -163,6 +163,8 @@ function AmountBars({ replay, frame }: FrameProps) {
     const y = 247 + index * 64;
     const progress = Math.max(0, Math.min(1, frame.x * 2 - index));
     const [label, value] = replay.facts[index]!;
+    // A position's second label says how it ended, so it waits for its own turn.
+    if (!replay.sale && index > 0 && progress === 0) return null;
     return <g key={label}>
       <text x="22" y={y} fontSize="14" fontWeight="700" fill={pnlPaint.label}>{label}</text>
       {progress === 1 && <text x="338" y={y} fontSize={fitText(value, 224, 18)} textAnchor="end" fontWeight="800">{value}</text>}
