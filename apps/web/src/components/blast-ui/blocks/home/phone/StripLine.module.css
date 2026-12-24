@@ -8,7 +8,7 @@
 }
 
 [data-blast-ui] .line.line > .picture.picture {
-  --k-s: 28px;
+  --k-s: 1.75rem;
   margin: 0;
 }
 

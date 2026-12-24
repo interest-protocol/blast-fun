@@ -125,7 +125,7 @@
 /* One width for one digit, so the pictures keep their distance while the order changes; the tenth has two. */
 .rank { flex: none; inline-size: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 li:nth-child(10) .rank { inline-size: 1.75rem; }
-[data-blast-ui] .leader > .picture.picture { --k-s: 28px; }
+[data-blast-ui] .leader > .picture.picture { --k-s: 1.75rem; }
 /* The link still names the full symbol when a long one is cut. */
 [data-blast-ui] .leaderSymbol {
   min-inline-size: 0;
@@ -149,5 +149,5 @@ li:nth-child(10) .rank { inline-size: 1.75rem; }
 }
 
 .pending { overflow: hidden; }
-.pending .mark { flex: none; width: 28px; height: 28px; }
+.pending .mark { flex: none; width: 1.75rem; height: 1.75rem; }
 .pending .quote { flex: none; width: 5.5rem; height: .75rem; margin-inline-end: .25rem; }
