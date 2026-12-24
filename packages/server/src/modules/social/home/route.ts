@@ -3,6 +3,8 @@ import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { readTraderResults } from "./trader-pnl.ts";
+import { parseTraderResults } from "./trader-results.ts";
 import { readSaleReplay } from "./sale-replay.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
@@ -392,6 +394,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
+      const results = parseTraderResults(params);
+      if (results !== null) return ctx.json(await readTraderResults(database(), ledgerDatabase(), results));
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),

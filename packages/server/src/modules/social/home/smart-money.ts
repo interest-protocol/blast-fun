@@ -1,6 +1,7 @@
 import type { SmartMoneyPage, SmartMoneyFill, SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { coinTypeSchema } from "@blast/core/modules/presale/contracts/primitives.ts";
 import { ACTIVITY_ID_PATTERN } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { isSocialCallsign } from "@blast/core/modules/social/contracts/accounts.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
@@ -20,6 +21,9 @@ type Query = {
   callsign?: string;
   before?: [string, string];
 };
+/** Every wallet's own list, which names them: the account's first page of all outcomes, unless it asks for one coin. */
+const listsWallets = ({ mode, outcome, before, coin }: Query) => mode === "profile" && outcome === "all" && !before && !coin;
+
 function invalid(): never {
   throw new SocialRouteError("invalid_parameter", { extra: { parameter: "smart_money" } });
 }
@@ -53,7 +57,7 @@ export function parseSmartMoney(params: URLSearchParams): Query {
     return { mode: "tags", positions: [...new Set(ids)].sort() };
   }
   const before = parseBefore(params);
-  if (params.has("coin")) {
+  if (params.has("coin") && !params.has("callsign")) {
     if (keys.some((key) => !["coin", "from_ms", "to_ms", "before"].includes(key))) invalid();
     const { coinType, fromMs, toMs } = parseChartTradesQuery(params, true);
     return { mode: "chart", coin: coinType, from: fromMs, to: toMs, before };
@@ -64,24 +68,26 @@ export function parseSmartMoney(params: URLSearchParams): Query {
 function parseCards(params: URLSearchParams, before: Query["before"]): Query {
   const outcome = params.get("outcome") ?? "win";
   if (outcome !== "win" && outcome !== "loss" && outcome !== "all") invalid();
-  if (params.size !== 1 + Number(!!before) + Number(params.has("outcome"))) invalid();
+  const coin = params.get("coin") ?? undefined;
+  if (coin !== undefined && !coinTypeSchema.safeParse(coin).success) invalid();
+  if (params.size !== 1 + Number(!!before) + Number(params.has("outcome")) + Number(coin !== undefined)) invalid();
   const wallet = params.get("wallet");
   if (wallet && SUI_OBJECT_ID_PATTERN.test(wallet)) return { mode: "wallet", wallet, before, outcome };
   const callsign = params.get("callsign");
-  if (callsign && isSocialCallsign(callsign)) return { mode: "profile", callsign, before, outcome };
+  if (callsign && isSocialCallsign(callsign)) return { mode: "profile", callsign, before, outcome, coin };
   return invalid();
 }
 
 // Bound the indexed input, including when no wallet in a busy chart window qualifies.
 // Continue from the last examined row, even on a page with no visible markers.
-function candidateSql({ mode, outcome }: Query, cards: boolean, limit: number) {
+function candidateSql({ mode, outcome, coin }: Query, cards: boolean, limit: number) {
   const sale = outcome === "loss" ? "t.profit < 0" : outcome === "all" ? "t.profit IS NOT NULL" : "t.profit > 0";
   const filter =
     mode === "chart"
       ? "t.coin_type = $1 AND t.timestamp_ms > $2 AND t.timestamp_ms <= $3 AND EXISTS (SELECT 1 FROM assets WHERE coin_type=$1)"
       : mode === "tags"
         ? "t.activity_id = ANY($1::text[])"
-        : `${sale} AND EXISTS (SELECT 1 FROM holdings h JOIN scores s USING(actor) WHERE h.actor=t.actor AND h.coin_type=t.coin_type AND h.complete)`;
+        : `${sale} ${coin ? "AND t.coin_type = $4" : ""} AND EXISTS (SELECT 1 FROM holdings h JOIN scores s USING(actor) WHERE h.actor=t.actor AND h.coin_type=t.coin_type AND h.complete)`;
   const fields =
     mode === "tags"
       ? ""
@@ -232,7 +238,7 @@ const LISTED_WALLETS_SQL = `SELECT s.address, s.callsign, NULL, true
 async function publish(primary: ReadableDatabase, page: Candidates, query: Query): Promise<SmartMoneyPage> {
   const actors = new Map([...page.wallets, ...page.trades].map((row) => [row.wallet, row.firstMs]));
   const identities = new Map<string, Identity>();
-  const profile = query.mode === "profile" && query.outcome === "all" && !query.before;
+  const profile = listsWallets(query);
   const accountWallets: string[] = [];
   if (actors.size || profile) {
     // One statement, so an unlink never leaves a wallet in one list and out of the other.
@@ -289,6 +295,7 @@ export async function readSmartMoney(db: ReadableDatabase, primary: ReadableData
             ...(query.mode === "chart" ? [query.from, query.to] : []),
             query.before?.[0] ?? "9223372036854775807",
             query.before?.[1].split(":") ?? [],
+            ...(query.mode === "profile" && query.coin ? [query.coin] : []),
           ];
   return publish(primary, await readCandidates(db, query, args), query);
 }

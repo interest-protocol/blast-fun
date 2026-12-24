@@ -78,6 +78,11 @@ test(
       assert.equal(page.publicWallets, undefined);
       assert.equal(page.accountWallets, undefined);
       assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
+      // One coin's sales, for an opened coin of the leaderboard: none of another coin's, and no wallet named.
+      const ofCoin = (coin: string) => read("callsign=maya&outcome=all&coin=" + encodeURIComponent(coin));
+      const own = await ofCoin(activityAssets.coin);
+      assert.deepEqual([own.trades.length, own.publicWallets, own.accountWallets], [30, undefined, undefined]);
+      assert.deepEqual((await ofCoin("0x2::sui::SUI")).trades, []);
       // A name the account had before finds the same wallets.
       await admin.query("INSERT INTO social_callsign_aliases (callsign, account_id) SELECT 'maya_before', account_id FROM social_accounts WHERE callsign='maya'");
       const { publicWallets, accountWallets } = await read("callsign=maya&outcome=all");

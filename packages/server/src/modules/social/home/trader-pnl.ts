@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
+import { namedResults, resultCoins, traderResults, type StoredTraderResults } from "@blast/server/modules/social/home/trader-results.ts";
 import { createTraderHistories } from "@blast/server/modules/social/home/trader-histories.ts";
-import { unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { readPnlAssets, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 /**
  * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
@@ -163,8 +166,8 @@ function storedHoldings(account: PricedTraderAccount): readonly HomeTraderHoldin
 /** Update both scopes in the same write. An incomplete read keeps its own last figure.
  * An empty object clears a former ranking when no live launch remains. */
 function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
-  if (!account || account.livePnl.totals.total_usd === null) return [null, null];
-  if (!account.livePnl.assets.length) return ["{}", "[]"];
+  if (!account || account.livePnl.totals.total_usd === null) return [null, null, null];
+  if (!account.livePnl.assets.length) return ["{}", "[]", null];
   const { livePnl } = account;
   const types = new Set(livePnl.assets.map(asset => asset.coin_type));
   const wallet = { ...account.holdings, holdings: account.holdings.holdings.filter(item => types.has(item.coin_type)) };
@@ -173,13 +176,14 @@ function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
   };
   // Rank on a small record. Only the returned page reads the potentially large icons.
   return [JSON.stringify({ pnl_usd: livePnl.totals.total_usd, computed_ms: now, value_usd: portfolio.value_usd,
-    holdings_total: portfolio.holdings?.length ?? 0 }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? [])];
+    holdings_total: portfolio.holdings?.length ?? 0 }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? []),
+    portfolio.holdings ? JSON.stringify(traderResults(account, portfolio.holdings, now)) : null];
 }
 
 const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
-    (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms, live_markets, live_holdings)
-  VALUES ($1::uuid, $2, $3::numeric, $4::numeric, $5::jsonb, $6::int, $7, $8::bigint, $8::bigint, $9::jsonb, $10::jsonb)
-  ON CONFLICT (account_id) DO UPDATE SET live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
+    (account_id, state, pnl_usd, value_usd, holdings, holdings_total, wallets_digest, computed_ms, attempted_ms, live_markets, live_holdings, live_results)
+  VALUES ($1::uuid, $2, $3::numeric, $4::numeric, $5::jsonb, $6::int, $7, $8::bigint, $8::bigint, $9::jsonb, $10::jsonb, $11::jsonb)
+  ON CONFLICT (account_id) DO UPDATE SET live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings), live_results = coalesce(EXCLUDED.live_results, t.live_results),
     live_markets = coalesce(EXCLUDED.live_markets, t.live_markets), state = EXCLUDED.state, pnl_usd = EXCLUDED.pnl_usd, value_usd = EXCLUDED.value_usd,
     holdings = EXCLUDED.holdings, holdings_total = EXCLUDED.holdings_total, wallets_digest = EXCLUDED.wallets_digest,
     computed_ms = EXCLUDED.computed_ms, attempted_ms = EXCLUDED.attempted_ms
@@ -192,10 +196,10 @@ const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
  * figure, and a row with no history so far becomes one (it may have just traded): the empty digest
  * keeps either in the priority queue, retried every `TRADER_PNL_RETRY_MS`.
  */
-const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms, live_markets, live_holdings)
-  VALUES ($1::uuid, 'pending', '', $2::bigint, $3::jsonb, $4::jsonb)
+const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms, live_markets, live_holdings, live_results)
+  VALUES ($1::uuid, 'pending', '', $2::bigint, $3::jsonb, $4::jsonb, $5::jsonb)
   ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms, live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
-    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets),
+    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets), live_results = coalesce(EXCLUDED.live_results, t.live_results),
     state = CASE WHEN t.state = 'no_history' THEN 'pending' ELSE t.state END,
     wallets_digest = CASE WHEN t.state = 'no_history' THEN '' ELSE t.wallets_digest END
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
@@ -518,6 +522,20 @@ function storedPage(live: boolean): PageStatements {
   const counts = `SELECT counts.* FROM (${matched}
   SELECT (SELECT count(*) FROM matched)::int AS total, (SELECT count(*) FROM listed)::int AS global_total) AS counts`;
   return { ranked, counts };
+}
+
+/** `$1` a callsign: the lists of an account the live board shows right now. */
+const RESULTS_SQL = `SELECT t.live_results AS results
+  FROM social_account_identities i
+  JOIN social_accounts a ON a.account_id = i.account_id
+  JOIN social_trader_pnl t ON t.account_id = i.account_id
+  WHERE i.callsign = $1 AND a.portfolio_public AND t.live_markets->>'pnl_usd' IS NOT NULL AND ${LISTABLE_ACCOUNT_SQL}`;
+
+/** What one listed account's figure is the sum of. The primary says who is listed; the coins' names come from the replica. */
+export async function readTraderResults(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<HomeTraderResults> {
+  const results = (await primary.read<{ results: StoredTraderResults | null }>(RESULTS_SQL, [callsign])).rows[0]?.results;
+  if (!results) throw new SocialRouteError("not_found");
+  return namedResults(results, await readPnlAssets(replica, resultCoins(results)));
 }
 
 const ORIGINAL_PAGE = storedPage(false);
