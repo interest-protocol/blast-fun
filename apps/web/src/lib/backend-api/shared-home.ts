@@ -33,9 +33,13 @@ export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
   // Another layout's read may change `lastRead` while this one waits below.
   const read = { home, readAtMs: nowMs };
   lastRead = home && read;
-  if (home && nowMs >= (newest?.readAtMs ?? 0)) newest = read;
+  if (home) {
+    if (nowMs >= (newest?.readAtMs ?? 0)) newest = read;
+    // The region takes this board when its own is old enough.
+    await keptBoard().catch(() => null);
+    return read;
+  }
   const kept = await keptBoard().catch(() => null);
-  if (home) return read;
   // An older build may have kept it.
   const checked = appHomeSchema.safeParse(kept?.home);
   const region = kept && checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : null;
