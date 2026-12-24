@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { afterEach, beforeEach, mock } from "node:test";
+import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 beforeEach(() => fastTimeouts());
 afterEach(() => mock.restoreAll());
@@ -29,6 +29,8 @@ const SENDER = `0x${"1a".repeat(32)}`;
 const RECIPIENT = `0x${"a3".repeat(32)}`;
 const REQUEST = "0d2c4ab1-6c6f-4c1e-9d2a-7a1b2c3d4e5f";
 const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+const OTHER_DIGEST = "11111111111111111111111111111111";
+const RESERVATION = "6f1a5c2e-1111-4222-8333-944445555666";
 const OBJECT_DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 
 /** The wallet's coins of any type: one object of 1,000 coins (6 decimals). */
@@ -80,7 +82,7 @@ const sponsor = (mutate?: (kind: Uint8Array) => Uint8Array) => (body: Record<str
       expiration: { None: true },
     },
   }).toBytes();
-  return [200, { reservation_id: "6f1a5c2e-1111-4222-8333-944445555666", transaction_bytes: toBase64(bytes), sponsor_signature: "", expires_at_ms: SEND_BY_MS, gas_budget: "2000000" }];
+  return [200, { reservation_id: RESERVATION, transaction_bytes: toBase64(bytes), sponsor_signature: "", expires_at_ms: SEND_BY_MS, gas_budget: "2000000" }];
 };
 
 function sponsoredSigner(signed: Uint8Array[]): WithdrawSigner {
@@ -483,55 +485,102 @@ test("a sponsor's refusal takes the saved digest away again, before a waiting re
   assert.deepEqual(order, [TransactionDataBuilder.getDigestFromBytes(signed[0]!), null, "reload"]);
 });
 
-test("a sponsored withdrawal that never left the browser is said not sent once a node past its time does not have it", async (t) => {
-  const key = "viewer|wallet|sui|never-sent";
+/** One press after another on a withdrawal whose first send got its digest but no answer. */
+function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
   t.after(() => clearWithdrawReceipt(key));
   const signed: Uint8Array[] = [];
-  // The server cannot vouch for a digest it never saw.
-  const unknown = () => [503, { error: { code: "service_unavailable" } }] as [number, unknown];
-  const { fetch, calls } = routes({
-    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), ...Array.from({ length: 9 }, () => unknown)],
-    "POST /api/presale/sponsor": [sponsor()],
-  });
-  const lost: typeof globalThis.fetch = (path, init) => String(path).endsWith("/execute") ? Promise.reject(new TypeError("Failed to fetch")) : fetch(path, init);
-  let node: () => Promise<unknown> = async () => { throw new Error("node unreachable"); };
-  const opened = { key, requestId: REQUEST, digest: null };
+  const unknown = (): [number, unknown] => [503, { error: { code: "service_unavailable" } }];
+  const refused = (status: number, code: string) => (): [number, unknown] => [status, { error: { code } }];
+  const says = {
+    node: async (): Promise<unknown> => { throw new Error("node unreachable"); },
+    record: transfer("pending", null),
+    reservation: refused(410, "reservation_expired"),
+  };
+  const asked: string[] = [];
+  const api: typeof globalThis.fetch = async (path, init) => {
+    const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
+    const route = String(path);
+    if (route.endsWith("/execute")) {
+      if (asked.push(route) === 1) throw new TypeError("Failed to fetch");
+      assert.equal(route, `/api/presale/sponsor/${RESERVATION}/execute`);
+    }
+    // The server cannot vouch for a digest it never saw.
+    const [status, answer] = route.endsWith("/execute") ? says.reservation() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
+    return Response.json(answer, { status });
+  };
   const press = () => {
-    const attempt = withdrawAttempt(key, opened);
+    const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
     return runWithdraw({
-      api: { getAccessToken: async () => "t", fetch: lost }, signer: sponsoredSigner(signed),
-      client: { core: { ...client.core, getTransaction: () => node() } } as unknown as ClientWithCoreApi,
-      knownDigest: attempt.digest, sendByMs: attempt.sendByMs, onDigest: (digest, sendByMs) => rememberWithdrawDigest(attempt, digest, sendByMs),
-    }, { ...request, requestId: attempt.requestId });
+      api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
+      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
+      knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
+    }, { ...request, coinType, requestId: attempt.requestId });
   };
-  assert.equal((await press()).status, "pending");
-  assert.equal(withdrawAttempt(key, null).sendByMs, SEND_BY_MS, "the end of the reservation, by the server's clock");
+  return { asked, press, refused, says, signed };
+}
 
-  const missing = (meta: Record<string, string>) => async () => {
-    throw new TransactionError("notFound", DIGEST, { cause: new RpcError("not found", "NOT_FOUND", meta) });
-  };
-  const missingAt = (ms: number) => missing({ "x-sui-timestamp-ms": String(ms) });
-  const over = SEND_BY_MS + SEND_SETTLES_WITHIN_MS;
-  for (const [why, answer] of [
-    ["an unreadable node proves nothing", node],
+const nodeWithout = (meta: Record<string, string>) => async () => {
+  throw new TransactionError("notFound", DIGEST, { cause: new RpcError("not found", "NOT_FOUND", meta) });
+};
+const nodeWithoutAt = (ms: number) => nodeWithout({ "x-sui-timestamp-ms": String(ms) });
+/** The last moment at which the send may still land. */
+const SETTLED_MS = SEND_BY_MS + SEND_SETTLES_WITHIN_MS;
+
+test("a withdrawal is said not sent only when Sui does not have it and its reservation ended unused", async (t) => {
+  const key = "viewer|wallet|sui|never-sent";
+  const { asked, press, refused, says, signed } = lostSend(t, key);
+  assert.equal((await press()).status, "pending");
+  assert.deepEqual(withdrawAttempt(key, null).reservation, { id: RESERVATION, sendByMs: SEND_BY_MS });
+
+  for (const [why, node] of [
+    ["an unreadable node proves nothing", says.node],
     ["Sui has it", async () => ({ $kind: "Transaction", Transaction: {} })],
-    ["it may still land, or this node is behind", missingAt(over)],
-    ["a node that does not say its time proves nothing", missing({})],
-    ["the node may have dropped one that did land", missingAt(SEND_BY_MS + 7 * 86_400_000 + 1)],
+    ["it may still land, or this node is behind", nodeWithoutAt(SETTLED_MS)],
+    ["a node that does not say its time proves nothing", nodeWithout({})],
+    ["the node may have dropped one that did land", nodeWithoutAt(SEND_BY_MS + 7 * 86_400_000 + 1)],
   ] as const) {
-    node = answer;
+    says.node = node;
     assert.equal((await press()).status, "pending", why);
   }
-  node = missingAt(over + 1);
+  assert.equal(asked.length, 1, "the server is asked only once Sui does not have it");
+
+  says.node = nodeWithoutAt(SETTLED_MS + 1);
+  const unused = { record: says.record, reservation: says.reservation };
+  for (const [why, answer] of [
+    ["the gas pool may still hold it", { reservation: refused(504, "execution_unconfirmed") }],
+    ["it ran", { reservation: () => [200, { digest: DIGEST, effects: { status: "success", gas_used: "1" } }] as [number, unknown] }],
+    ["the server cannot say", { reservation: refused(503, "service_unavailable") }],
+    ["the reservation is another account's", { reservation: refused(404, "not_found") }],
+    ["another tab sent this request", { record: transfer("submitted", OTHER_DIGEST) }],
+    ["the record is no longer waiting", { record: transfer("failed", null, "execution_failed") }],
+    ["the record cannot be read", { record: refused(503, "service_unavailable") }],
+  ] as const) {
+    Object.assign(says, unused, answer);
+    assert.equal((await press()).status, "pending", why);
+  }
+
+  Object.assign(says, unused);
   assert.deepEqual(await press(), {
     status: "failed", message: "This withdrawal was not sent. Your coins did not move. Press again to send it.", digest: null, neverSent: true,
   });
   assert.equal(signed.length, 1, "asking never signs");
-  assert.equal(calls.filter(({ method }) => method === "POST").length, 1);
-
-  clearWithdrawReceipt(key);
-  assert.notEqual(withdrawAttempt(key, null).requestId, REQUEST, "the next press is a new withdrawal");
 });
+
+for (const [why, coinType, saved] of [
+  ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],
+  ["native USDC, which Blast's gas never sends", USDC_COIN_TYPE, null],
+] as const) {
+  test(`${why} stays pending however long Sui does not have it`, async (t) => {
+    const key = `viewer|wallet|${why}`;
+    const { asked, press, says } = lostSend(t, key, coinType);
+    if (saved) saveWithdrawReceipt(key, saved);
+    else assert.equal((await press()).status, "pending");
+    assert.ok(withdrawAttempt(key, null).digest);
+    says.node = nodeWithoutAt(SETTLED_MS + 1);
+    assert.equal((await press()).status, "pending");
+    assert.deepEqual(asked, [], "there is no reservation to ask about");
+  });
+}
 
 test("a press continues the send that got its digest after this form opened", (t) => {
   const key = "viewer|wallet|sui|1|friend";

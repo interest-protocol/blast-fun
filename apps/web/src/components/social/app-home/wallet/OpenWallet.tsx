@@ -24,7 +24,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, rememberWithdrawDigest, withdrawAttempt, type WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { clearWithdrawReceipt, rememberWithdrawDigest, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
@@ -180,7 +180,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
     const current = withdrawAttempt(key, attempt.current);
     attempt.current = current;
-    const rememberDigest = (digest: string | null, sendByMs?: number) => rememberWithdrawDigest(current, digest, sendByMs);
+    const rememberDigest = (digest: string | null, reservation?: SendReservation) => rememberWithdrawDigest(current, digest, reservation);
     const release = () => {
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
@@ -196,7 +196,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     const [{ runWithdraw }, { createMainnetClient }] = modules;
     if (!client.current) client.current = createMainnetClient();
     const result = await runWithdraw(
-      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: current.digest, sendByMs: current.sendByMs, onDigest: rememberDigest },
+      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: current.digest, reservation: current.reservation, onDigest: rememberDigest },
       { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
     );
     if (result.status === "pending") {

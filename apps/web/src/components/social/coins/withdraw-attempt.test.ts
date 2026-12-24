@@ -48,7 +48,7 @@ test("a memory-only receipt remains recoverable on another route after switching
     Reflect.deleteProperty(globalThis, "document");
   });
   const key = "source-account|withdrawal";
-  const receipt = { requestId: "request", digest: "11111111111111111111111111111111", sendByMs: 1_798_106_400_000 };
+  const receipt = { requestId: "request", digest: "11111111111111111111111111111111", reservation: { id: "6f1a5c2e-1111-4222-8333-944445555666", sendByMs: 1_798_106_400_000 } };
   saveWithdrawReceipt(key, receipt);
   assert.match(document.cookie, /__Host-blast_withdraw_/, "kept at once: the trader may refresh the page");
   let reloaded = false;

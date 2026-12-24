@@ -9,6 +9,7 @@ import {
   executeOnFullnode,
   pollSettlement,
   requestSponsorship,
+  reservationEndedUnused,
   signExactly,
   signSponsored,
   type Sent,
@@ -18,7 +19,7 @@ import {
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { putTransfer } from "./coins-client";
 import { USDC_MIN_WITHDRAW_ATOMS } from "./coin-model";
-import { duringWithdrawalBroadcast } from "./withdraw-attempt";
+import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
@@ -38,8 +39,8 @@ import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-trans
  *
  * A retry with the same request id never sends twice once a digest is known:
  * the recorded digest (or the one this sheet already got) is settled instead.
- * Only a sponsored one that a node past its time does not have was never sent, and
- * the next press is a new withdrawal.
+ * Only a sponsored one that Sui does not have and whose reservation ended unused was
+ * never sent, and the next press is a new withdrawal.
  */
 
 /** The Blast wallet's signer, on Blast's gas: it signs only, and the flow submits. */
@@ -59,10 +60,10 @@ export type WithdrawDependencies = Readonly<{
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
-  /** Until when Blast's gas could send that digest, as the server gave it. */
-  sendByMs?: number;
+  /** The gas reserved for that digest. */
+  reservation?: SendReservation;
   /** Called before a send, so a retry settles that digest instead of sending again, also after a reload. `null`: refused, nothing was sent. */
-  onDigest?: (digest: string | null, sendByMs?: number) => void;
+  onDigest?: (digest: string | null, reservation?: SendReservation) => void;
 }>;
 
 export type WithdrawResult =
@@ -131,14 +132,13 @@ export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | 
   return tx;
 }
 
-/** A node that does not answer must not hold the button. */
+/** A node or server that does not answer must not hold the button. */
 const LOOK_MS = 5_000;
 
-/** A send that never left the browser (the page closed first) would otherwise look pending for ever. Only a node's own "not found" counts; an unreadable one keeps it pending. */
-async function neverSent({ client, knownDigest, sendByMs }: WithdrawDependencies): Promise<boolean> {
-  if (!knownDigest || sendByMs === undefined) return false;
+/** Whether Sui does not have it, by a node's own "not found" past its time. An unreadable node proves nothing. */
+async function missingOnSui(client: ClientWithCoreApi, digest: string, sendByMs: number): Promise<boolean> {
   try {
-    await client.core.getTransaction({ digest: knownDigest, signal: AbortSignal.timeout(LOOK_MS) });
+    await client.core.getTransaction({ digest, signal: AbortSignal.timeout(LOOK_MS) });
     return false;
   } catch (error) {
     const missing = missingTransaction(error);
@@ -146,16 +146,35 @@ async function neverSent({ client, knownDigest, sendByMs }: WithdrawDependencies
   }
 }
 
+/**
+ * A send that never left the browser (the page closed first) would otherwise look pending for ever.
+ * Sui must not have it, no other tab may have sent this request, and its reservation must have ended
+ * unused: the gas pool may still hold one that was submitted, and a new withdrawal would pay twice.
+ */
+async function neverSent({ api, client, knownDigest, reservation }: WithdrawDependencies, request: WithdrawRequest): Promise<boolean> {
+  if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation.sendByMs)) return false;
+  const look = { ...api, signal: AbortSignal.timeout(LOOK_MS) };
+  const [recorded, endedUnused] = await Promise.all([
+    putTransfer(look, request.requestId, transferRecord(request)),
+    reservationEndedUnused(look, reservation.id),
+  ]);
+  return endedUnused && recorded.status === "ok" && recorded.body.status === "pending" && recorded.body.digest === null;
+}
+
+function transferRecord({ coinType, atoms, recipient }: WithdrawRequest) {
+  return { coin_type: coinType, amount: atoms.toString(), recipient };
+}
+
 export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const result = await withdraw(deps, request);
-  if (result.status !== "pending" || deps.api.signal?.aborted || !await neverSent(deps)) return result;
+  if (result.status !== "pending" || deps.api.signal?.aborted || !await neverSent(deps, request)) return result;
   return { status: "failed", message: NEVER_SENT, digest: null, neverSent: true };
 }
 
 async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const { signer } = deps;
   if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
-  const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
+  const record = transferRecord(request);
   const recorded = await putTransfer(deps.api, request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
   if (recorded.status !== "ok") {
     return deps.knownDigest
@@ -239,7 +258,7 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
   if (deps.api.signal?.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
-    deps.onDigest?.(signed.digest, sponsorship.body.expires_at_ms);
+    deps.onDigest?.(signed.digest, { id: sponsorship.body.reservation_id, sendByMs: sponsorship.body.expires_at_ms });
     // A lost or unreadable reply may follow a send. Only a refusal says nothing was sent.
     const answer = await signed.send().catch((): Sent => ({ status: "executed", executed: "unknown" }));
     if (answer.status === "refused") deps.onDigest?.(null);
@@ -264,7 +283,7 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
   if (deps.api.signal?.aborted) return Promise.resolve(null);
-  const body = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient, digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
+  const body = { ...transferRecord(request), digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
   return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
 }
 
