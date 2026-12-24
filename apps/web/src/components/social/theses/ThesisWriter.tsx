@@ -144,10 +144,12 @@ function Composer({ coinType, shows, symbol, tall = false, fieldRef, request, on
       clear(text);
       onPosted?.();
     } else if (result.status !== "error" || result.code !== VIEWER_LEFT) {
-      const message = postFailureMessage(result);
-      // The writer closed the box or left the page meanwhile: the words are kept, and this says they did not go out.
-      if (form.current) setFailure(message);
-      else toast(message, { tone: "error", id: "thesis-post" });
+      const message = postFailureMessage(result, request !== undefined);
+      // The writer closed the box or left the page meanwhile, or their turn is over and the window goes with it: the
+      // words are kept, and this says they did not go out.
+      const closes = onPosted !== undefined && result.code === "thesis_limit";
+      if (form.current && !closes) setFailure(message);
+      else toast(`Thesis not posted. ${message}`, { tone: "error", id: "thesis-post" });
     }
   }
 

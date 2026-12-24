@@ -20,6 +20,7 @@ const { closeThesisWindow, openThesisWindow } = await import("./thesis-window.ts
 const HOUR = 3_600_000;
 const notSeen = () => Response.json({ error: { code: "not_eligible", message: "no", reason: "not_found_trade" } }, { status: 409 });
 const busy = () => Response.json({ error: { code: "coin_busy", message: "no" } }, { status: 429 });
+const limit = () => Response.json({ error: { code: "thesis_limit", message: "no" } }, { status: 429 });
 const field = () => document.querySelector("textarea");
 const dialogField = () => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea');
 const toasts = () => sonner.getToasts().flatMap((entry) => "jsx" in entry ? [(entry.jsx as { props: { title: string } }).props.title] : []);
@@ -27,8 +28,10 @@ const toasts = () => sonner.getToasts().flatMap((entry) => "jsx" in entry ? [(en
 /** The page of somebody who just bought a coin the server knows no trade of yet, their window open. `posts` are its answers, in order. `box` is the coin page's own. */
 async function bought(t: TestContext, person: string, posts: readonly Response[], box: ReactNode = null) {
   const bodies: unknown[] = [];
+  /** When the server says they may post next. */
+  const turn = { next: null as number | null };
   t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
-    if (init?.method !== "POST") return Response.json({ ...thesisEligibility(box ? "holds" : "not_found_trade"), next_at_ms: null });
+    if (init?.method !== "POST") return Response.json({ ...thesisEligibility(box ? "holds" : "not_found_trade"), next_at_ms: turn.next });
     bodies.push(JSON.parse(String(init.body)));
     return posts[bodies.length - 1] ?? Response.json(null, { status: 503 });
   });
@@ -53,7 +56,8 @@ async function bought(t: TestContext, person: string, posts: readonly Response[]
   const press = (key: string) => act(async () => { field()!.dispatchEvent(testEvent("keydown", { key })); });
   await render(person);
   await open();
-  return { bodies, render, open, type, press, idle: () => client.isMutating() === 0 };
+  await waitFor(() => client.isFetching() === 0, "the first reads");
+  return { bodies, turn, render, open, type, press, idle: () => client.isMutating() === 0 };
 }
 
 test("the words can be written before the server knows the buy, outlive the window, and go out from it", async (t) => {
@@ -100,9 +104,56 @@ test("a post refused after its window was closed says so, and the words are kept
   await press("Enter");
   await act(async () => closeThesisWindow());
   await waitFor(() => toasts().length === 1, "the refusal", 5_000);
-  assert.match(toasts()[0]!, /Busy now/);
+  assert.deepEqual(toasts(), ["Thesis not posted. Busy now. Try again soon."]);
   await open();
   assert.equal(field()!.value, "Adding here.");
+});
+
+test("a buy the server still does not know at the last try says so, not that they never bought", async (t) => {
+  const wait = globalThis.setTimeout;
+  const hurry = (run: () => void, ms?: number) => wait(run, ms === 1_500 || ms === 3_000 || ms === 6_000 ? 0 : ms);
+  t.mock.method(globalThis, "setTimeout", hurry as typeof wait);
+  const { bodies, type, press, idle } = await bought(t, "kim", [notSeen(), notSeen(), notSeen(), notSeen()]);
+  await type("Adding here.");
+  await press("Enter");
+  await waitFor(idle, "the last try");
+  assert.equal(bodies.length, 4);
+  assert.match(document.querySelector('[role="dialog"]')!.textContent, /We don’t see your buy yet\. Try again in a moment\./);
+  assert.equal(field()!.value, "Adding here.");
+});
+
+test("a press beside the window does not take words away, and closes it when there are none", async (t) => {
+  const { type } = await bought(t, "ivy", []);
+  const pressBeside = () => act(async () => {
+    const scrim = [...document.querySelectorAll(".k-scrim.fixed")].at(-1)!;
+    for (const each of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) scrim.dispatchEvent(testEvent(each, { button: 0, pointerType: "mouse" }));
+  });
+  await type("Adding here.");
+  await pressBeside();
+  await type(field()!.value + " More.");
+  assert.ok(dialogField()!.closest("[data-open]") !== null, "still open");
+  await type("");
+  await pressBeside();
+  await waitFor(() => field() === null, "the window to close");
+});
+
+test("a thesis posted from the coin's page closes the window: there is nothing left to post", async (t) => {
+  const posted = Response.json({ thesis: thesisCard(97, "lou", { hoursAgo: 0, text: "From the page." }), next_at_ms: Date.now() + 6 * HOUR }, { status: 201 });
+  await bought(t, "lou", [posted], <ThesisWriter coinType={LISTED_COIN} symbol="MANIFEST" />);
+  const box = () => document.querySelector<HTMLTextAreaElement>('form textarea:not([role="dialog"] *)');
+  await waitFor(() => box() !== null, "the page's box");
+  await act(async () => { setInputValue(box()!, "From the page."); box()!.dispatchEvent(testEvent("input")); });
+  await act(async () => { box()!.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
+  await waitFor(() => dialogField() === null, "the window to close");
+});
+
+test("a turn used in another tab closes the window at Post, and a message says why", async (t) => {
+  const { turn, type, press } = await bought(t, "max", [limit()]);
+  await type("Adding here.");
+  turn.next = Date.now() + HOUR;
+  await press("Enter");
+  await waitFor(() => dialogField() === null, "the window to close");
+  assert.deepEqual(toasts(), ["Thesis not posted. One thesis every 6 hours."]);
 });
 
 test("a thesis goes out only as the person who pressed Post, and nobody else sees their window", async (t) => {
@@ -114,9 +165,9 @@ test("a thesis goes out only as the person who pressed Post, and nobody else see
   await press("Enter");
   await waitFor(() => bodies.length === 1, "the first try");
   await render("mika");
-  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.ok(document.querySelector('[role="dialog"]') === null);
   await render("leo");
-  assert.equal(document.querySelector('[role="dialog"]'), null, "nor does it come back by itself");
+  assert.ok(document.querySelector('[role="dialog"]') === null, "nor does it come back by itself");
   await render("mika");
   await waitFor(idle, "the end of the tries", 5_000);
   assert.equal(bodies.length, 1, "the next try is never sent as them");

@@ -95,6 +95,7 @@ async function openOver(t: test.TestContext, under: (close: () => void) => React
   </>));
   await show(false);
   const below = document.querySelector<HTMLElement>('[role="dialog"]');
+  await act(async () => below?.querySelector("input")?.focus());
   await show(true);
   const over = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
   return {
@@ -137,21 +138,23 @@ test("the page is held until the window over a trade sheet is gone too, and then
   assert.equal(document.body.style.overflow, "", "also when the page changes with both open");
 });
 
-test("over an open Swap a window dims it and closes alone, wherever the focus is", async (t) => {
-  const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <KitWindow open onOpenChange={close}><KitWindowPopup title="Swap"><input /></KitWindowPopup></KitWindow>);
+for (const from of ["typed in its field", "with the focus on the page"]) test(`over an open Swap a window dims it, and an Escape ${from} closes it alone`, async (t) => {
+  const { below, over, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <KitWindow open onOpenChange={close}><KitWindowPopup title="Swap"><input /></KitWindowPopup></KitWindow>);
   const swap = below!.parentElement!.style.zIndex;
   assert.equal(swap, "", "Swap keeps the kit's own place");
   assert.ok(height(viewport) >= 80 && height(backdrop) >= 80);
-  // On a newer message, or gone with a field that went busy.
-  await escape(document.body);
+  // On the page: on a newer message, or gone with a field that went busy.
+  const field = over.querySelector("input")!;
+  await act(async () => field.focus());
+  await escape(from === "typed in its field" ? field : document.body);
   await gone();
   assert.deepEqual(closed, ["over"], "Swap stays open");
-  assert.ok(below!.isConnected);
+  await waitFor(() => document.activeElement === below!.querySelector("input"), "the focus to be back in Swap");
 });
 
 test("any other window keeps its own place and is no part of the sheets' stack", async (t) => {
   const { below, viewport, backdrop, over, escape, gone } = await openOver(t, () => null, false);
-  assert.equal(below, null);
+  assert.ok(below === null);
   assert.deepEqual([viewport.style.zIndex, backdrop.style.zIndex, isTopSheet(over)], ["", "", false]);
   await escape();
   await gone();

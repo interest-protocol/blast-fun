@@ -17,7 +17,7 @@ import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportW
 import type { ApiResult, SocialApiOptions } from "../social-api.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import type { ThesisOrder } from "../app-home/app-home-model.ts";
-import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, postThesis, reportThesis } from "./thesis-client.ts";
+import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, positionUnseen, postThesis, reportThesis } from "./thesis-client.ts";
 import { withOwn, type OwnTheses } from "./thesis-view.ts";
 
 export type { ThesisOrder };
@@ -151,7 +151,7 @@ export function useThesisPost(coinType: string, request: typeof postThesis = pos
     } else if (result.status === "refused") {
       // The answer is newer than what opened the box: another tab may have posted, or the position is not there yet.
       if (result.code === "thesis_limit") void client.invalidateQueries({ queryKey: queryKeys.me.thesisTurn(scope) });
-      if (result.code === "not_eligible" || result.code === "position_syncing") void client.invalidateQueries({ queryKey: queryKeys.me.thesisEligibility(scope, coinType) });
+      if (positionUnseen(result)) void client.invalidateQueries({ queryKey: queryKeys.me.thesisEligibility(scope, coinType) });
     }
   };
   const mutationKey = queryKeys.me.thesisPost(scope, coinKey(coinType) ?? coinType);

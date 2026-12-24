@@ -16,8 +16,8 @@
    zooms the page. */
 [data-blast-ui] .words .field.field { grid-area: 1 / 1; width: 100%; height: auto; min-height: 1.5rem; max-height: 18rem; padding: 0; font-size: 1rem; line-height: 1.5rem; field-sizing: content; }
 .line { display: flex; grid-area: 2 / 1 / span 2; min-width: 0; cursor: var(--blast-cursor-text, text); font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
-.failure { min-width: 0; overflow-wrap: anywhere; color: var(--down); }
-[data-blast-ui] .failure :global(.err-code) { display: inline; margin: 0; }
+.failure { min-width: 0; overflow-wrap: anywhere; color: var(--down); text-wrap: balance; }
+[data-blast-ui] .failure :global(.err-code) { display: inline; margin: 0; line-height: 1; }
 .counter { flex: none; margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .counter[data-over] { color: var(--down); }
 /* Wide enough for every label Post takes. */
@@ -25,8 +25,9 @@
 
 /* The words take the whole width, and the button stands under them beside the line. */
 [data-blast-ui] .tall .words .field.field { grid-area: 1 / 1 / auto / span 2; min-height: 7.5rem; }
-.tall .line { grid-area: 2 / 1; align-self: start; }
 .tall .action { grid-area: 2 / 2 / span 2; margin-top: 0.5rem; }
+/* Beside the button a narrow phone gives a failure three short lines: their place is kept, so nothing moves for them. */
+@media (max-width: 760px) { .tall { grid-template-rows: auto 1.25rem minmax(2.5rem, auto); } }
 
 /* The words start under the name, as on a posted thesis; a phone gives them the whole line. */
 @media (min-width: 761px) { .open .row { margin-inline-start: 3.25rem; } }
