@@ -5,6 +5,7 @@
 import { shortAddress as cutAddress } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { NO_SEND_LINE, sendLine, type SendLineText } from "#web/components/blast-ui/kit/send-line.ts";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { parseAtoms } from "../../trade/trade-ticket.ts";
@@ -120,14 +121,6 @@ export type NameLookup = Readonly<{ name: string; status: "pending" | "resolved"
 
 export type WithdrawFailure = Readonly<{ message: string; cancelled: boolean }>;
 
-/** What stands above the button: what Withdraw sends, or why the last send failed. */
-export type WithdrawLine = Readonly<{
-  text: string;
-  /** Where it goes, whole: the trader checks it here before the money leaves. */
-  address: string | null;
-  err: boolean;
-}>;
-
 export type WithdrawInput = Readonly<{
   coin: WalletCoinView;
   fee: SocialTransferFee;
@@ -151,7 +144,7 @@ export type WithdrawFormView = Readonly<{
   /** The one field the button speaks about is marked, never both. */
   amountBad: boolean;
   toBad: boolean;
-  line: WithdrawLine;
+  line: SendLineText;
   /** "Withdraw 2 SUI". */
   verb: string;
   /** Why the form cannot be sent yet, in the button's words. */
@@ -216,10 +209,8 @@ function withdrawBlock({ symbol, atoms, over, tooSmall, typed }: AmountRead, toB
   return typed ? null : { reason: "Enter an address", goTo: () => focus("to") };
 }
 
-const NO_LINE: WithdrawLine = { text: "", address: null, err: false };
-
 /** The line above the button: a failed send, else what Withdraw sends, there until it is sent. A cancel is no error. */
-function formLine(failure: WithdrawFailure | null, send: WithdrawLine): WithdrawLine {
+function formLine(failure: WithdrawFailure | null, send: SendLineText): SendLineText {
   return failure === null ? send : { text: failure.message, address: null, err: !failure.cancelled };
 }
 
@@ -243,8 +234,7 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   const block = withdrawBlock({ symbol: coin.symbol, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
   const recipient = block === null ? to.recipient : null;
   const working = workingWords(input);
-  const name = to.lookup === null ? "" : ` ${to.toText}`;
-  const send = recipient === null ? NO_LINE : { text: `Send ${amountText}${usdText === null ? "" : ` (${usdText})`} to${name}`, address: recipient, err: false };
+  const send = recipient === null ? NO_SEND_LINE : sendLine({ amount: amountText, usd: usdText, name: to.lookup === null ? null : to.toText, address: recipient });
 
   return {
     available: `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,

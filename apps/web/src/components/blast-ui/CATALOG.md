@@ -933,6 +933,18 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-links` | Links: each choice has its own address | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
+### SendLine
+
+[kit/SendLine.tsx](kit/SendLine.tsx) · examples [kit/SendLine.example.tsx](kit/SendLine.example.tsx) · `/dev/ui#kit/SendLine`
+
+The last thing a trader reads before their own coins leave, right above the button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `send-line-address` | To an address | both |
+| `send-line-name` | To a .sui name | both |
+| `send-line-failed` | The last send failed | both |
+
 ### SortButton
 
 [kit/SortButton.tsx](kit/SortButton.tsx) · examples [kit/SortButton.example.tsx](kit/SortButton.example.tsx) · `/dev/ui#kit/SortButton`

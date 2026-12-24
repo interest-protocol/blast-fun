@@ -49,10 +49,10 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   assert.ok(send);
   await act(async () => send.click());
   assert.equal(send.hasAttribute("disabled"), false);
-  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /could not be confirmed/);
+  assert.match(document.querySelector('[data-err="true"]')?.textContent ?? "", /could not be confirmed/);
   await act(async () => send.click());
   assert.equal(attempts, 2);
-  assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.equal(document.querySelector('[data-err="true"]'), null);
   assert.equal(send.textContent, "Sending", "the phase stays in words");
   assert.ok(send.querySelector(".k-spin"));
   assert.equal(send.querySelector('[role="status"]'), null, "not the label the ring hides");
@@ -152,6 +152,8 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
   const withdrawButton = () => [...container.querySelectorAll("button")].find((button) => /Withdraw 10/.test(button.textContent ?? ""));
   assert.ok(container.querySelector('[aria-label="Looking up SuiNS name"]'));
   assert.equal(withdrawButton(), undefined, "an unresolved name cannot be submitted");
+  const line = () => container.querySelector("[data-err]")!.textContent;
+  assert.equal(line(), "", "nothing to check until the name answers");
 
   await act(async () => {
     to.focus();
@@ -159,6 +161,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     stale.resolve({ address: `0x${"c5".repeat(32)}` });
   });
   assert.equal(to.value, typedAddress);
+  await waitFor(() => line().endsWith(` to${typedAddress}Transfers can’t be reversed.`), "a typed address stands whole above the button");
 
   // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
   // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,
@@ -178,6 +181,8 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     const button = withdrawButton();
     return button && !button.disabled ? button : null;
   }, "exact balance and resolved recipient make the withdrawal actionable");
+  assert.match(line(), /^Send 10\u00a0USDC/);
+  assert.ok(line().endsWith(` to kotaro.sui${recipient}Transfers can’t be reversed.`), "the name, and the whole address it leads to");
   await act(async () => send.click());
   assert.deepEqual(sent, [recipient]);
 });

@@ -1,0 +1,6 @@
+/*
+ * Four lines of room from the start, so the button under it never moves: what is sent, the address on two
+ * (33 characters each at 320px), and the warning. Three names, to outrank the kit's own height whichever loads last.
+ */
+.line.line.line { min-block-size: 5rem; overflow-wrap: anywhere; }
+.address { display: block; color: var(--ink); font-family: var(--mono); font-weight: 500; }

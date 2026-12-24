@@ -14,6 +14,8 @@ import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../Icons
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
+import type { SendLineText } from "../../../kit/send-line.ts";
+import { SendLine } from "../../../kit/SendLine.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -84,8 +86,7 @@ export type WalletWithdrawView =
       toBad: boolean;
       /** Who pays the network fee. */
       fee: "sponsored" | "wallet";
-      /** What Withdraw sends and the whole address it goes to, or why the last send failed. */
-      line: Readonly<{ text: string; address: string | null; err: boolean }>;
+      line: SendLineText;
       /** The button: "Withdraw 2 SUI", why it cannot yet, or the send under way, which holds the form still. */
       action: Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
       /** The 3 s before the send: Undo shows. */
@@ -267,11 +268,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
       <div className={styles.send} data-ws-dock="">
-        <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>
-          {view.line.text}
-          {/* A phone's field cuts an address and a name hides it, so the whole one is read here, beside the button. */}
-          {view.line.address === null ? null : <><span className={styles.address}>{view.line.address}</span>Transfers can’t be reversed.</>}
-        </p>
+        <SendLine id={LINE_ID} line={view.line} />
         <div className="ws-go">
           <MainAction {...view.action} id={ACTION_ID} />
           {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}

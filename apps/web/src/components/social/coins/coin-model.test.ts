@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -17,7 +17,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 const [USDC, SUI, KSTL, LUMN] = FIXTURE_COINS as [typeof FIXTURE_COINS[number], typeof FIXTURE_COINS[number], typeof FIXTURE_COINS[number], typeof FIXTURE_COINS[number]];
 const A3 = `0x${"a3".repeat(32)}`;
 const check = (input: Partial<Parameters<typeof withdrawCheck>[0]>) =>
-  withdrawCheck({ coin: USDC, amountText: "", to: "", touched: false, fee: "sponsored", own: FIXTURE_WALLET_ADDRESS, suiAtoms: SUI.atoms, ...input });
+  withdrawCheck({ coin: USDC, amountText: "", to: "", fee: "sponsored", own: FIXTURE_WALLET_ADDRESS, suiAtoms: SUI.atoms, ...input });
 
 test("OAuth navigation restores only recognized screens and discards account data", () => {
   assert.deepEqual(parseCoinScreen({ kind: "trade", key: "usdc", out: "sui", focus: "sui", balance: "900" }), { kind: "trade", key: "usdc", out: "sui", focus: "sui" });
@@ -126,19 +126,19 @@ test("typed amounts: grouped as typed, at most six places, parsed to exact atoms
 });
 
 test("withdraw: the design's button and address lines in order; OA-13 own-address and fee rules", () => {
-  assert.deepEqual([check({}).label, check({}).message, check({}).value, check({}).ready], ["Enter an amount", WITHDRAW_HINT_INITIAL, "USDC", false]);
-  assert.equal(check({ amountText: "1,000", touched: true }).label, "More than you have");
-  assert.equal(check({ amountText: "100", touched: true }).label, "Enter an address");
-  const bad = check({ amountText: "100", to: "0x12", touched: true });
+  assert.deepEqual([check({}).label, check({}).message, check({}).value, check({}).ready], ["Enter an amount", "", "USDC", false]);
+  assert.equal(check({ amountText: "1,000" }).label, "More than you have");
+  assert.equal(check({ amountText: "100" }).label, "Enter an address");
+  const bad = check({ amountText: "100", to: "0x12" });
   assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", WITHDRAW_BAD_ADDRESS, true, false]);
-  const ok = check({ amountText: "100", to: A3, touched: true });
-  assert.deepEqual([ok.label, ok.message, ok.bad, ok.ready, ok.atoms], ["Withdraw 100\u00a0USDC", WITHDRAW_HINT, false, true, 100_000_000n]);
-  assert.equal(check({ amountText: "100", to: ` ${A3.toUpperCase().replace("0X", "0x")} `, touched: true }).ready, true, "either case, trimmed");
-  const own = check({ amountText: "100", to: FIXTURE_WALLET_ADDRESS, touched: true });
+  const ok = check({ amountText: "100", to: A3 });
+  assert.deepEqual([ok.label, ok.message, ok.bad, ok.ready, ok.atoms], ["Withdraw 100\u00a0USDC", "", false, true, 100_000_000n]);
+  assert.equal(check({ amountText: "100", to: ` ${A3.toUpperCase().replace("0X", "0x")} ` }).ready, true, "either case, trimmed");
+  const own = check({ amountText: "100", to: FIXTURE_WALLET_ADDRESS });
   assert.deepEqual([own.label, own.message, own.ready, own.recipientValid], ["Check the address", WITHDRAW_OWN_ADDRESS, false, true]);
   assert.equal(check({ amountText: "100", to: FIXTURE_WALLET_ADDRESS, own: A3, suiAtoms: 0n }).ready, true);
   // A sale coin shows its dollar value and its symbol.
-  const kstl = check({ coin: KSTL, amountText: "1,000", to: A3, touched: true });
+  const kstl = check({ coin: KSTL, amountText: "1,000", to: A3 });
   assert.deepEqual([kstl.value, kstl.label], ["≈ $2.10", "Withdraw 1,000\u00a0KSTL"]);
   // A wallet that pays its own fee needs a little SUI, and keeps some back from a SUI withdrawal.
   assert.equal(check({ coin: KSTL, amountText: "100", to: A3, fee: "wallet", suiAtoms: 1_000_000n }).label, "Add SUI for the network fee");

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { sampleWallet } from "../../../example-coins.ts";
+import { NO_SEND_LINE, sendLine } from "../../../kit/send-line.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
@@ -86,20 +87,20 @@ export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "rea
 type FormView = Extract<WalletWithdrawView, { step: "form" }>;
 type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "empty" | "loading" | "done">;
 
-const SEND_LINE = { text: "Send 2 SUI ($6.40) to", address: FRIEND, err: false };
-const NO_LINE = { text: "", address: null, err: false };
+const SEND = { amount: "2 SUI", usd: "$6.40", name: null, address: FRIEND };
+const SEND_LINE = sendLine(SEND);
 const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
-  form: NO_LINE,
-  address: NO_LINE,
-  lookup: NO_LINE,
-  over: NO_LINE,
+  form: NO_SEND_LINE,
+  address: NO_SEND_LINE,
+  lookup: NO_SEND_LINE,
+  over: NO_SEND_LINE,
   counting: SEND_LINE,
   sending: SEND_LINE,
   checking: SEND_LINE,
   retry: SEND_LINE,
   failed: { text: "Your wallet said no. Nothing was sent.", address: null, err: true },
   ready: SEND_LINE,
-  name: { ...SEND_LINE, text: "Send 2 SUI ($6.40) to pal.sui" },
+  name: sendLine({ ...SEND, name: "pal.sui" }),
 };
 /** What stands in the button's way in each state; the others are ready to send. */
 const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>>>> = {

@@ -6,6 +6,7 @@ import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balan
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { NO_SEND_LINE, sendLine, type SendLineText } from "#web/components/blast-ui/kit/send-line.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
 
 /**
@@ -307,9 +308,6 @@ export function canonicalRecipient(value: string): string {
   return String(value).trim().toLowerCase();
 }
 
-export const WITHDRAW_HINT = "Double-check it. Transfers can’t be reversed.";
-/** The hint before the first keystroke (the same words; curly apostrophe, SH-7). */
-export const WITHDRAW_HINT_INITIAL = "Double-check it. Transfers can’t be reversed.";
 export const WITHDRAW_BAD_ADDRESS = "Enter a full Sui address or a SuiNS name.";
 /** OA-13: the Blast wallet itself as the recipient. */
 export const WITHDRAW_OWN_ADDRESS = "That’s your Blast wallet. Send to another address.";
@@ -318,7 +316,7 @@ export type WithdrawCheck = Readonly<{
   ready: boolean;
   /** The button's text. */
   label: string;
-  /** The line under the address, and whether it is an error. */
+  /** What is wrong with the address, under it. */
   message: string;
   bad: boolean;
   recipientValid: boolean;
@@ -337,7 +335,6 @@ export function withdrawCheck(input: Readonly<{
   coin: WalletCoinView;
   amountText: string;
   to: string;
-  touched: boolean;
   fee: SocialTransferFee;
   /** The Blast wallet's address (never a recipient). */
   own: string | null;
@@ -351,13 +348,37 @@ export function withdrawCheck(input: Readonly<{
   const ok = isWholeSuiAddressInput(address);
   const own = ok && input.own !== null && canonicalRecipient(address) === input.own;
   const bad = (address !== "" && !ok) || own;
-  const message = own ? WITHDRAW_OWN_ADDRESS : bad ? WITHDRAW_BAD_ADDRESS : input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL;
+  const message = own ? WITHDRAW_OWN_ADDRESS : bad ? WITHDRAW_BAD_ADDRESS : "";
   const value = coin.key === "usdc" ? "USDC" : coin.price === null ? "≈ —" : `≈ ${usd(v * coin.price, 2)}`;
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
   const prompt = withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
   return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, v)}`, message, bad, recipientValid: ok, value, atoms };
+}
+
+/** The line above Withdraw: what it sends and the whole address it goes to, or why the last send failed. */
+export function withdrawLine(input: Readonly<{
+  /** A send that was not confirmed: it is checked as it was, whatever the balance says now. */
+  asked: Readonly<{ coin: WalletCoinView; amount: number; recipient: string }> | null;
+  ready: boolean;
+  coin: WalletCoinView;
+  amountText: string;
+  to: string;
+  /** The last .sui name that answered, and its address. */
+  named: Readonly<{ name: string; address: string }> | null;
+  failed: string | null;
+}>): SendLineText {
+  const { asked, named, failed } = input;
+  if (failed !== null) return { text: failed, address: null, err: true };
+  if (asked === null && !input.ready) return NO_SEND_LINE;
+  const { coin, amount, recipient } = asked ?? { coin: input.coin, amount: numIn(input.amountText), recipient: canonicalRecipient(input.to) };
+  return sendLine({
+    amount: coinAmt(coin, amount),
+    usd: coin.price === null ? null : usd(coin.price * amount, 2),
+    name: named?.address === recipient ? named.name : null,
+    address: recipient,
+  });
 }
 
 /** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */
