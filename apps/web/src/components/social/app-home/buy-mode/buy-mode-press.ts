@@ -103,6 +103,8 @@ export class BuyModePress {
   #calmAt = 0;
   /** Where each coin stands, and since when. */
   #places = new Map<BuyModeFaceHandle, Place>();
+  /** Until when a coin just traded takes no press, by its key: its place can start over meanwhile. */
+  readonly #sentUntil = new Map<string, number>();
   /** Linux and Windows open the browser's menu at the release, wherever that is. */
   #menuIsOurs = false;
   readonly #shown = new WeakMap<BuyModeFaceHandle, Shown>();
@@ -175,11 +177,11 @@ export class BuyModePress {
     return moved ? { trades, left, top, since: this.#host.now() } : before;
   }
 
-  /** From when the coin takes a press: it stood still long enough. */
+  /** From when the coin takes a press: it stood still long enough, and its last trade was not just now. */
   #readyAt(face: BuyModeFaceHandle): number {
     const place = this.#place(face);
     this.#places.set(face, place);
-    return Math.max(this.#calmAt, place.since + SETTLE_MS);
+    return Math.max(this.#calmAt, place.since + SETTLE_MS, this.#sentUntil.get(face.coin().key) ?? 0);
   }
 
   /** The mouse left the coin, another button joined, or the release happened where the page could not hear it. */
@@ -302,6 +304,7 @@ export class BuyModePress {
     const trade = face.coin()[side];
     const problem = this.#problem(press, step);
     if (problem) return this.#note(face, problem);
+    this.#sentUntil.set(press.key, this.#host.now() + SENT_MS);
     this.#show(face, { ...this.#view(press, step), sent: true }, { ms: SENT_MS, dismiss: false });
     trade.send(step);
   }

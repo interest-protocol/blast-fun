@@ -542,21 +542,14 @@ test("a tracked coin's quantum mark is in the first markup, before any market re
   assert.equal(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href")?.endsWith(MARK), true);
 });
 
-test("POP and QCAT show community checks and QCAT links to its publication", async () => {
-  for (const [symbol, coinType] of [
-    ["POP", "0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP"],
-    ["QCAT", "0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT"],
-  ] as const) {
-    const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
-    const heading = dom.querySelector("h1");
-    assert.equal(heading?.querySelector(".ticker")?.textContent, `$${symbol}`);
-    assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
-    assert.equal(dom.querySelector('[aria-label="Verified"]'), null);
-    const publication = heading?.querySelector(".coinPostQuantumLink");
-    if (symbol === "POP") assert.equal(publication, null);
-    else assert.match(publication?.getAttribute("href") ?? "", /ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq$/);
-    assert.equal(marketDexName(dom), "Cetus");
-  }
+test("QCAT shows a community check and links to its publication", async () => {
+  const dom = await settledMarkup(await CoinPage(params(encodeURIComponent("0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT"))));
+  const heading = dom.querySelector("h1");
+  assert.equal(heading?.querySelector(".ticker")?.textContent, "$QCAT");
+  assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
+  assert.equal(dom.querySelector('[aria-label="Verified"]'), null);
+  assert.match(heading?.querySelector(".coinPostQuantumLink")?.getAttribute("href") ?? "", /ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq$/);
+  assert.equal(marketDexName(dom), "Cetus");
 });
 
 test("JustOneSui has a Cetus chart and is marked as a verified community", async () => {

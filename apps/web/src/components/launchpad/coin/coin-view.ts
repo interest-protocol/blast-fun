@@ -40,6 +40,7 @@ const REASONS: Readonly<Record<string, string>> = {
   unconfigured: "this app has no live data source configured",
   "coin type unknown": "the coin type is not known yet",
   "no venue pool recorded": "no venue pool is recorded for the migration",
+  "The launch object names a different coin than blast-infra.": "the chain and our live data name different coins for this launch",
   "route-mismatch": "live data named another migration than this launch's",
 };
 
@@ -54,7 +55,7 @@ export function sectionState<T>(section: Section<T>): SectionState<T> {
   return mapSectionState(section, describeReason, capitalized);
 }
 
-function capitalized(text: string): string {
+export function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

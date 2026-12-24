@@ -240,29 +240,29 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               order={tabOrderControls({ keys, tabs })}
             />
           </div>
-          {launches && <TopCoins still={buyMode.on}>
-            <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
-          </TopCoins>}
-          <div className={styles.body}>
-            <span className="vh" ref={announcement} role="status" />
-            {tab === "posts"
-              // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
-              : <div className={styles.kit} data-kit="">
-                {/*
-                  * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
-                  * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
-                  * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
-                  */}
-                <BuyModeFaces value={buyMode.register}>
+          <BuyModeFaces value={buyMode.register}>
+            {launches && <TopCoins>
+              <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
+            </TopCoins>}
+            <div className={styles.body}>
+              <span className="vh" ref={announcement} role="status" />
+              {tab === "posts"
+                // Posts draws its own tab panel inside the kit's resets.
+                ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
+                : <div className={styles.kit} data-kit="">
+                  {/*
+                    * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
+                    * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
+                    * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
+                    */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
                   {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
-                </BuyModeFaces>
-              </div>}
-          </div>
+                </div>}
+            </div>
+          </BuyModeFaces>
         </section>
       </div>
       <div className={styles.kit} data-kit="">

@@ -11,7 +11,7 @@ const { BuyModeBar, BuyModeFace } = await import("#web/components/blast-ui/block
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { useRankHold } = await import("#web/components/blast-ui/blocks/home/use-rank-hold.ts");
 const { useBuyMode } = await import("./use-buy-mode.ts");
-const { SETTLE_MS } = await import("./buy-mode-press.ts");
+const { SENT_MS, SETTLE_MS } = await import("./buy-mode-press.ts");
 
 type Mode = ReturnType<typeof useBuyMode>;
 type Test = { after: (run: () => unknown) => void };
@@ -94,6 +94,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.ok(copy.hasAttribute("inert"), "nothing under the words takes a key");
   await act(async () => mouse(row("cat"), "pointerup"));
   assert.deepEqual(sent, [0]);
+  now += SENT_MS;
   await quiet();
   assert.equal(copy.hasAttribute("inert"), false);
   await act(async () => mouse(row("cat"), "pointerdown", 2, 2));

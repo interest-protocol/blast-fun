@@ -732,13 +732,12 @@ function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; ca
 function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
   const { wallet, submitted, checking, attempt, confirm } = view;
   const { viewer } = wallet;
-  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
-  const step = wallet.busy ? wallet.phase : "Checking transaction status…";
+  const step = wallet.busy ? wallet.phase : null;
   return (
     <SheetCta>
       <MainAction
         verb={submitted ? "Check transaction status" : "Confirm in wallet"}
-        working={wallet.busy || checking ? step : null}
+        working={checking && !wallet.busy ? "Checking transaction status…" : step}
         block={submitted || viewer.sessionPending ? null : walletBlock(wallet)}
         waiting={viewer.sessionPending || !viewer.signedIn || (!submitted && wallet.walletLoading)}
         terms={attempt?.digest}

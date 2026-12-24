@@ -420,6 +420,21 @@ test("one coin after another trades at once", () => {
   assert.deepEqual(sent, ["cat buy 2", "dog sell 25%"]);
 });
 
+test("a coin that starts over right after its trade still takes no press for the whole pause", () => {
+  // The page is looked at soon after the trade, so standing still alone would be enough before the pause is over.
+  const { cat, dog, click, faces, sent, wait } = home({ rested: SETTLE_MS + 150 });
+  click(cat.element, RIGHT);
+  faces.set(cat.element, { ...faces.get(cat.element)! });
+  wait(SENT_MS - 1);
+  click(cat.element, RIGHT);
+  assert.deepEqual(sent, ["cat sell 25%"]);
+  assert.equal(cat.says(), CLICK_AGAIN);
+  click(dog.element, RIGHT);
+  wait(SCROLL_MS + GONE_MS);
+  click(cat.element, RIGHT);
+  assert.deepEqual(sent, ["cat sell 25%", "dog sell 25%", "cat sell 25%"]);
+});
+
 test("a double click is one trade, however slow the system's double click is", () => {
   const { cat, click, sent, wait } = home();
   click(cat.element, LEFT);

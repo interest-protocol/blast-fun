@@ -1,21 +1,9 @@
 import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Tag.example.module.css";
+import { CopyControl } from "./CopyControl.tsx";
 import { BlastTag, HotTag, Tag, TagButton, VerifiedMark } from "./Tag.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "./KitPopover.tsx";
-
-/** The desktop rich row's copy-address button, as the board draws it after the ticker. */
-function CopyAddress({ name }: Readonly<{ name: string }>) {
-  return (
-    // eslint-disable-next-line blast-ui/shared-controls -- the board's copy control, drawn as plain markup until the row block owns it
-    <button aria-label={`Copy ${name} address`} className="lr2-cp" data-on="false" title="Copy address" type="button">
-      <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-        <rect height="11" rx="2.5" width="11" x="9" y="9" />
-        <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
-      </svg>
-    </button>
-  );
-}
 
 /** The desktop rich row's second line (price, age, links), so the first line sits where the board's does. */
 function SecondLine({ sub, digits, age }: Readonly<{ sub: string; digits: string; age: string }>) {
@@ -59,7 +47,7 @@ const examples: KitExample[] = [
           <span className="k-row-main">
             <span className="lr2-l1">
               <b><span>RAD</span></b>
-              <CopyAddress name="Radial" />
+              <CopyControl aria-label="Copy Radial address" value="Radial address" />
               <HotTag form="desktop" href="#rad" tip />
             </span>
             <SecondLine age="2h" digits="126" sub="₄" />
@@ -99,7 +87,7 @@ const examples: KitExample[] = [
           <span className="k-row-main">
             <span className="lr2-l1">
               <b><span>EMBER</span></b>
-              <CopyAddress name="Ember" />
+              <CopyControl aria-label="Copy Ember address" value="Ember address" />
               <VerifiedMark size="s" />
             </span>
             <SecondLine age="5h" digits="91" sub="₅" />

@@ -2,7 +2,7 @@
 
 Add one entry to [EXTERNAL_COINS](../../packages/core/src/modules/social/portfolio/external-coins.ts).
 The web catalog imports it directly. The same row supplies the separate Hints pin, indexer,
-API, history importer and dev checks. POP and QCAT are working examples.
+API, history importer and dev checks. QCAT and HIPPO are working examples.
 
 This path supports Cetus `Pool<Coin, SUI>` with one primary pool and an optional second
 trade tape. The primary pool drives the chart, price and market cap. Other venues, reversed
@@ -74,10 +74,10 @@ cannot confirm a future fill.
 
 ```sh
 node --test scripts/external-coins.test.mjs
-npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020 --coin "$POP" --coin "$QCAT"
+npm run external-coins -- --infra "$INFRA" --snapshot "$REPLAY" --until 358390020 --coin "$QCAT"
 ```
 
-The second command is the POP and QCAT rehearsal, with their coin types in `$POP` and `$QCAT` and
+The second command is the QCAT rehearsal, with its coin type in `$QCAT` and
 an operator-held JSON array of
 `[registration, normalizedTrades]` pairs at the original exclusive checkpoint.
 Keep archives and browser data out of Git. The snapshot is never accepted for publication.
