@@ -274,6 +274,11 @@ const stat = (over: Partial<LiveStat> = {}): LiveStat => ({
   checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, holdersAtMs: over.holders == null ? null : over.atMs ?? NOW, progressBps: 3_000, windows: {}, ...over,
 });
 
+test("figures say so when the coin's own feed stopped, and only then", () => {
+  assert.equal(liveFigures(coin("a"), { nowMs: NOW, feedLive: false }).stopped, true);
+  for (const feedLive of [true, undefined]) assert.equal(liveFigures(coin("a"), { nowMs: NOW, feedLive }).stopped, undefined);
+});
+
 test("on a socket-only graduated row a price without supply cannot undo a pool update", () => {
   const row = coin("a", { venue: "cetus", lifecycle: "migrated", price_usd: null, live_inputs: undefined,
     market_cap_usd: "148000.00", change_24h_bps: 380, progress_bps: 10_000 });

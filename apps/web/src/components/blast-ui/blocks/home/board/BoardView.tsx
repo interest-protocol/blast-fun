@@ -83,7 +83,7 @@ export function BoardView({ open, popup, onShown, onGone, hand, side, onSide, am
           <KitDefs />
           <div className={styles.says}>{says}</div>
           <Seg aria-label="Coins" className={styles.filters} fit items={FILTERS} onValueChange={onFilter} touch value={filter} />
-          <div className={styles.money}>{money}</div>
+          <div className={styles.money} data-balance="">{money}</div>
           <div className={styles.press}>
             {preset}
             {hand === "finger" && <Seg aria-label="A tap" className={styles.sides} items={[half("buy", "Buy"), half("sell", "Sell")]}
@@ -141,7 +141,7 @@ export function BoardWarning({ children }: Readonly<{ children: ReactNode }>) {
 
 /** What is left to buy with. */
 export function BoardBalance({ coin, balance }: Readonly<{ coin: PayCoin; balance: string }>) {
-  return <span className={styles.balance}>
+  return <span className={styles.balance} data-balance={coin}>
     {/* eslint-disable-next-line @next/next/no-img-element -- A local 14px SVG, as in the dock. */}
     <img alt="" height={14} src={PAY_COIN_ICON[coin]} width={14} />
     {balance}<span className={styles.unit}> {coin}</span>

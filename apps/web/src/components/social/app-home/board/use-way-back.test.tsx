@@ -75,7 +75,7 @@ for (const [name, go] of Object.entries(waysOut)) test(`Home never went away und
   // React starts the effects of a list again when something in Home had to wait.
   await home("hidden");
   await home("visible");
-  assert.deepEqual(restored, []);
+  assert.equal(restored.join(), "");
   window.history.pushState({ __NA: true }, "");
   window.history.back();
   await waitFor(() => restored.includes("20 rows") && restored.includes("place"), "the lists of a real return");

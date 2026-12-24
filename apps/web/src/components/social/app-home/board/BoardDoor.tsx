@@ -6,6 +6,7 @@ import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { boardKey } from "./board-key.ts";
+import { layBoard, liftBoard } from "./board-step.ts";
 import type { BoardScreen, BoardScreenProps } from "./BoardScreen.tsx";
 
 /** How long the helmet is held. */
@@ -22,19 +23,30 @@ const loadBoard = async () => (await import("./BoardScreen.tsx")).BoardScreen;
  */
 export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) {
   const [open, setOpen] = useState<Readonly<{ Screen: typeof BoardScreen; openedMs: number }> | null>(null);
-  const loading = useRef(false);
+  /** From the press that opens the board until it is gone, or until Back says no while it loads. */
+  const visit = useRef<AbortController | null>(null);
+  const end = () => visit.current?.abort();
   const enter = useEffectEvent(() => {
-    if (open || loading.current) return;
-    loading.current = true;
+    if (open || visit.current?.signal.aborted === false) return;
+    visit.current = new AbortController();
+    const { signal } = visit.current;
+    layBoard(signal, end);
     void loadBoard().then(
-      (Screen) => setOpen({ Screen, openedMs: Date.now() }),
-      () => showToast("The board did not load. Try again.", { tone: "error", id: "board" }),
-    ).finally(() => { loading.current = false; });
+      (Screen) => { if (!signal.aborted) setOpen({ Screen, openedMs: Date.now() }); },
+      () => {
+        if (signal.aborted) return;
+        liftBoard();
+        end();
+        showToast("The board did not load. Try again.", { tone: "error", id: "board" });
+      },
+    );
   });
 
   useEffect(() => {
     const listening = new AbortController();
     const options = { capture: true, signal: listening.signal };
+    // Only here is the helmet more than a link (`blast-ui.css`).
+    document.documentElement.toggleAttribute("data-opens-board", true);
     let hold: Readonly<{ timer: number; at: number; x: number; y: number }> | null = null;
     let held = false;
     const drop = () => {
@@ -67,7 +79,7 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
       if (hold && event.timeStamp - hold.at >= HOLD_MS) full();
       else drop();
     }, options);
-    for (const end of ["pointercancel", "blur"]) window.addEventListener(end, drop, options);
+    for (const lost of ["pointercancel", "blur"]) window.addEventListener(lost, drop, options);
     // The browser's own menu for a held link would take the finger away.
     window.addEventListener("contextmenu", (event) => {
       if ((hold || held) && onDoor(event)) event.preventDefault();
@@ -82,8 +94,10 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
     return () => {
       listening.abort();
       drop();
+      end();
+      document.documentElement.removeAttribute("data-opens-board");
     };
   }, []);
 
-  return open && <open.Screen {...props} onGone={() => setOpen(null)} openedMs={open.openedMs} />;
+  return open && <open.Screen {...props} onGone={() => { end(); setOpen(null); }} openedMs={open.openedMs} />;
 }

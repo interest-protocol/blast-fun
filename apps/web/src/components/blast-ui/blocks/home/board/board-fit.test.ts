@@ -39,6 +39,8 @@ test("on a small square what you hold goes before the market cap, and the pictur
   assert.deepEqual([small.showsCap, small.picture > 0], [false, true]);
   assert.equal(squareFit(80, 80, CAT).showsCap, true);
   assert.equal(squareFit(260, 260, MINE).showsCap, true);
+  const curve = { ...CAT, cap: "Liq $13.4K" };
+  assert.deepEqual([72, 100].map((side) => squareFit(side, side, curve).showsCap), [false, true], "never half a figure");
 });
 
 test("only a square with the room says what your trade does, in the place of its figures", () => {

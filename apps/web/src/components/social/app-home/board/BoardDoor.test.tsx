@@ -2,25 +2,35 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
+import { toast } from "sonner";
+
 import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { BoardDoor as Door } from "./BoardDoor.tsx";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+/** The board's file, and what a load of it waits for. Every load is a new one. */
+const file = { arrives: Promise.resolve(), url: "", loads: 0 };
+Object.assign(globalThis, { boardFile: file });
 registerHooks({
   resolve(specifier, context, next) {
     if (!context.parentURL?.endsWith("/BoardDoor.tsx") || specifier !== "./BoardScreen.tsx") return next(specifier, context);
     const stub = `import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-      document.documentElement.setAttribute("data-board-loaded", "");
+      document.documentElement.setAttribute("data-board-loaded", "${file.loads += 1}");
+      await boardFile.arrives;
       export const BoardScreen = ({ onGone }) => createElement("button", { "data-board-screen": "", onClick: onGone });`;
-    return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
+    file.url = `data:text/javascript,${encodeURIComponent(stub)}`;
+    return { shortCircuit: true, url: file.url };
   },
 });
 const { BoardDoor } = await import("./BoardDoor.tsx");
+Object.defineProperty(window.navigator, "userActivation", { configurable: true, value: { isActive: true } });
+const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
 
 /** Home's header with its helmet, and the door. The hold ends only when the test says so. */
 async function home(t: TestContext) {
+  window.history.pushState({ __NA: true }, "");
   const holds: (null | (() => void))[] = [];
   t.mock.method(window, "setTimeout", (run: () => void) => holds.push(run));
   t.mock.method(window, "clearTimeout", (at?: number) => { if (at) holds[at - 1] = null; });
@@ -38,6 +48,7 @@ async function home(t: TestContext) {
   };
   return {
     fire, helmet, page,
+    leave: () => act(async () => root.unmount()),
     screen: () => page.querySelector<HTMLButtonElement>("[data-board-screen]"),
     opened: () => waitFor(() => page.querySelector<HTMLButtonElement>("[data-board-screen]"), "the board"),
     /** The time of a full hold passes. */
@@ -105,4 +116,41 @@ test("a short press, a swipe over the helmet and a hold anywhere else open nothi
     assert.equal((await fire(target, "click")).defaultPrevented, false, type);
   }
   assert.equal(screen(), null);
+});
+
+test("Back while the board loads stays on Home, and nothing opens after it", async (t) => {
+  const { key, opened, page, screen } = await home(t);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  file.arrives = promise;
+  await key(page);
+  assert.equal(onTop(), true, "Back has something to take away from the press on");
+  window.history.back();
+  await waitFor(() => !onTop(), "the step back");
+  await act(async () => {
+    resolve();
+    await import(file.url);
+  });
+  assert.equal(screen(), null);
+  await key(page);
+  await opened();
+});
+
+test("a board that does not load says so, leaves Home where it was, and can be asked for again", async (t) => {
+  const { key, opened, page, screen } = await home(t);
+  file.arrives = Promise.reject(new Error("offline"));
+  await key(page);
+  await waitFor(() => toast.getToasts().some(({ id }) => id === "board"), "why nothing opened");
+  await waitFor(() => !onTop(), "the step back");
+  assert.equal(screen(), null);
+  file.arrives = Promise.resolve();
+  await key(page);
+  await opened();
+});
+
+test("the helmet is a plain link again, to drag and to preview, once Home is left", async (t) => {
+  const { leave } = await home(t);
+  const opensBoard = () => document.documentElement.hasAttribute("data-opens-board");
+  assert.equal(opensBoard(), true);
+  await leave();
+  assert.equal(opensBoard(), false);
 });

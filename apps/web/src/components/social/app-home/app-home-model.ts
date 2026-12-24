@@ -327,6 +327,8 @@ export type LiveFigures = Readonly<{
   asOfMs: number | null;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
+  /** The coin's live feed is not running: these can be old. */
+  stopped?: true;
 }>;
 
 export type LiveInputs = Readonly<{
@@ -561,11 +563,12 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const unpriced = day !== undefined && !day.complete && day.atMs > row.activity.to_ms;
   const valued = Number(volume.volume.usd ?? 0) > 0 || volume.liveTradeWindow !== null;
   const untraded = quiet && volume.volume.window === "24h" && !valued && !unpriced && countedNoCurveTrade(row);
-  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
+  const stopped = live.feedLive === false;
+  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, stopped, row);
   return {
     ...figures, ...(quiet && { quiet }), ...holderFigures(row, live),
     ...volume, ...(untraded && { volume: volumeFigure("24h", { usd: "0", usd_complete: true }, row.activity.scope), untraded }),
-    recentVolume, health,
+    recentVolume, health, ...(stopped && { stopped }),
   };
 }
 

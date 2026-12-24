@@ -9,7 +9,7 @@ import { BoardSquares } from "#web/components/blast-ui/blocks/home/board/BoardSq
 import { BoardBalance, BoardHints, BoardNews, BoardView, BoardWarning, type BoardHand, type BoardSide } from "#web/components/blast-ui/blocks/home/board/BoardView.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
-import type { BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { READING, type BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { PortfolioTotal } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -29,14 +29,15 @@ import { HomeRetry } from "../HomeRetry.tsx";
 import { QuickBuySheet } from "../PhoneFrame.tsx";
 import type { Portfolio } from "../portfolio/index.ts";
 import { useHomeWalletIdentity } from "../use-trading-portfolio.ts";
+import { PRICES_STOPPED, waits } from "./board-coin.ts";
 import { LiveSquare, type BoardTrading } from "./LiveSquare.tsx";
 import { useBoardCoins, type BoardInput } from "./use-board-coins.ts";
 import { FIRST_SALE, useBoardPress } from "./use-board-press.ts";
 import { useWayBack } from "./use-way-back.ts";
 
 const LABEL: Readonly<Record<BoardFilter, string>> = { all: "All coins", new: "New coins", graduating: "Bonding coins", graduated: "Graduated coins", mine: "Your positions" };
-/** Prices that stopped. A trade waits until they run again. */
-const STOPPED: ReadonlySet<PriceStatus | undefined> = new Set(["Reconnecting", "Syncing", "Last available"]);
+/** No price is live, also before the top line says so. Where only some stopped, their coins wait alone (`LiveFigures`). */
+const STOPPED: ReadonlySet<PriceStatus | undefined> = new Set(["Connecting", "Reconnecting", "Syncing", "Last available"]);
 
 /** Who stands at the board: a guest, an account that is still being read, or one with a wallet that signs. */
 function useTrader() {
@@ -54,12 +55,10 @@ function useHand() {
   return [used ?? (hasMouse ? "mouse" : "finger"), setUsed] as const;
 }
 
-const waits = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => undefined });
-
 function insteadOf({ guest, reading }: ReturnType<typeof useTrader>, prices: PriceStatus | undefined, signIn: () => void): BuyModeSide | null {
   if (guest) return { steps: ["Sign in"], covered: 1, send: signIn };
-  if (reading) return waits("Reading your balance");
-  return STOPPED.has(prices) ? waits("Prices are not live") : null;
+  if (reading) return waits(READING);
+  return STOPPED.has(prices) ? PRICES_STOPPED : null;
 }
 
 /** The top line: the trade being held, else what is wrong with the prices, else what a press does. */
@@ -70,7 +69,7 @@ function BoardSays({ news, wallet, prices, ...hints }: Omit<ComponentProps<typeo
 
 /** Your total and what is left to buy with. */
 function BoardMoney({ portfolio, balances, pay }: Readonly<{ portfolio: Portfolio; balances: PayBalances; pay: QuickBuy["pay"] }>) {
-  if (!portfolio.desktop) return <SkeletonLine label="Reading your balance" />;
+  if (!portfolio.desktop) return <SkeletonLine label={READING} />;
   const { symbol, decimals } = quickPayCoin(pay);
   return (
     <PortfolioTotal portfolio={portfolio.desktop} stacked>

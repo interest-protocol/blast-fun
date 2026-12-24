@@ -29,7 +29,7 @@ export type BoardCoin = Readonly<{
   stage: StageIconStage;
   /** How full its curve is, from 0 to 100. */
   progress: number | null;
-  /** Its market cap in real dollars. */
+  /** Its market cap in real dollars, or "Liq" and the money in its curve where nobody knows that. */
   cap: string | null;
   change: Move | null;
   /** Its price over the day, oldest first. */

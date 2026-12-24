@@ -53,6 +53,7 @@ async function board(t: TestContext) {
     target.dispatchEvent(event as unknown as Event);
   });
   const square = () => page.querySelector("[data-buy-mode-coin]")!;
+  document.elementFromPoint = square;
   return {
     draw, fire, page, sent, square,
     left: () => left,

@@ -2,14 +2,9 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { keepLists } from "#web/components/blast-ui/list-restoration.ts";
+import { layBoard, liftBoard } from "./board-step.ts";
 
-const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
-
-/**
- * The board lies on top of Home in the browser's history, so the phone's Back leaves it. Every other way out takes that
- * same step back, and Home is where it was: it stays on the page under the board, so nothing of it is restored.
- */
+/** The ways out of the board: the phone's Back, Exit and what comes after it. */
 export function useWayBack(onCover: (covered: boolean) => void, onGone: () => void) {
   const [open, setOpen] = useState(true);
   const next = useRef<(() => void) | null>(null);
@@ -21,21 +16,13 @@ export function useWayBack(onCover: (covered: boolean) => void, onGone: () => vo
   useEffect(() => {
     if (!open) return;
     const listening = new AbortController();
-    const { signal } = listening;
-    const step = () => { if (!onTop()) window.history.pushState({ ...window.history.state, board: true }, ""); };
-    // Safari's Back passes over a step that no press made, and would leave the site. After a hold, the press is done when the finger lifts.
-    if (navigator.userActivation?.isActive) step();
-    else for (const press of ["pointerup", "keyup"]) window.addEventListener(press, step, { capture: true, once: true, signal });
-    window.addEventListener("popstate", () => { if (!onTop()) left(); }, { signal });
-    keepLists(signal);
+    layBoard(listening.signal, () => left());
     return () => listening.abort();
   }, [open]);
   const leave = () => {
     if (!open) return;
     close();
-    if (!onTop()) return;
-    keepLists();
-    window.history.back();
+    liftBoard();
   };
   return {
     open, leave,

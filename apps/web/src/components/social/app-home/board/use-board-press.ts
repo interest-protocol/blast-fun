@@ -50,6 +50,7 @@ function startBoardPress(board: RefObject<Element | null>, faces: ReadonlyMap<El
     side: () => input.current.side,
     onHand: (next) => input.current.onHand(next),
     faceOf: (target) => faceIn(faces, target),
+    under: ({ clientX, clientY }) => document.elementFromPoint(clientX, clientY),
   });
   const press = new BuyModePress({
     scope, events, clicks: document, faces, taken, now, leave, mac: isMac(),

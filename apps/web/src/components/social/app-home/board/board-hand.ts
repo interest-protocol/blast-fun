@@ -1,7 +1,8 @@
 /*
  * The hand on the board. The press (`BuyModePress`) knows one mouse with two buttons. This stands between it and the
  * window and hands it a finger as that mouse: the left button while a tap buys, the right one while it sells. A finger
- * also swipes, so it presses only while it lies still, and it trades only when it lifts from where it came down.
+ * also swipes, so it presses only while it lies still, and it trades only when it lifts from where it came down, with
+ * the same square still under it.
  */
 import type { BoardHand, BoardSide } from "#web/components/blast-ui/blocks/home/board/BoardView.tsx";
 import type { BuyModeFaceHandle } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
@@ -28,6 +29,8 @@ export type BoardHandHost = Readonly<{
   onHand: (hand: BoardHand) => void;
   /** The square there. */
   faceOf: (target: EventTarget | null) => BuyModeFaceHandle | null;
+  /** What lies there now. A finger's own events name what it came down on, wherever that and the finger went since. */
+  under: (at: Pick<PointerEvent, "clientX" | "clientY">) => EventTarget | null;
   now: () => number;
 }>;
 
@@ -127,7 +130,7 @@ export class BoardHandEvents implements FeelEventTarget {
     if (way > STILL_PX || flick) return this.#drop(event);
     if (!this.#given) this.#press(finger);
     this.#end();
-    this.#give("pointerup", finger, event);
+    this.#give("pointerup", { ...finger, target: this.#host.under(event) }, event);
   }
 
   #end(): void {

@@ -5,6 +5,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { BoardFlow, BoardRankCoin } from "#web/components/blast-ui/blocks/home/board/board-seats.ts";
+import type { BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model.ts";
@@ -13,60 +14,72 @@ import { windowFlow, type LiveFigures } from "../app-home-model.ts";
 import { isDexMarket, marketCapOf } from "../home-coin-view.ts";
 
 const BPS = 10_000;
-/** A default launch's curve: its share of the supply, and its virtual money for every dollar of its target (`LAUNCH_CURVE_SHAPE`). */
-export const CURVE_SHARE = .8194;
-export const CURVE_VIRTUAL = 6 / 17;
-/** The day that curve replaced the first one, which has as much virtual money as its target. */
+
+/** A default launch's curve: its virtual money for every dollar of its target, and its share of the supply. */
+type CurveShape = Readonly<{ virtual: number; share: number }>;
+export const CURVE: CurveShape = { virtual: 6 / 17, share: .8194 };
+export const FIRST_CURVE: CurveShape = { virtual: 1, share: .7823 };
+/** The day today's default replaced the first one. */
 const CURVE_SINCE_MS = Date.UTC(2026, 11, 3);
+/** How far the cap the site shows may be from what a default curve makes of it. */
+const CURVE_FITS = .02;
 
-/** What a market cap on a curve is made of: the cap the site shows, the real dollars in the curve, how full it is and when it launched. */
-type CurveCap = Readonly<{ shown: number | null; money: number | null; full: number; launchedMs: number | null }>;
-
-/**
- * The virtual dollars of a curve, from the market cap the site shows and the real dollars in it. On the curve the two are
- * tied: shown × share = (virtual + money)² / virtual. Two answers fit. The bigger one is right until as much real money
- * came in as there was virtual money. Past that point the smaller one is, which only today's default launch reaches.
- */
-function virtualUsd(money: number, { shown, full, launchedMs }: CurveCap): number {
-  const sum = (shown ?? 0) * CURVE_SHARE - 2 * money;
-  const bigger = Math.max(money, (sum + Math.sqrt(Math.max(0, sum ** 2 - 4 * money ** 2))) / 2);
-  const smaller = money ** 2 / bigger;
-  const byDefault = full > 0 && (launchedMs ?? 0) >= CURVE_SINCE_MS ? money / full * CURVE_VIRTUAL : 0;
-  return Math.abs(smaller - byDefault) < byDefault * .1 ? smaller : bigger;
-}
+/** One look at a coin on its curve: the market cap the site shows and the real money in it, in dollars, and how full it is. */
+type CurveLook = Readonly<{ shown: number | null; money: number | null; bps: number | null }>;
 
 /**
  * A market cap in real dollars: what the coins people hold are worth at today's price. Virtual liquidity gives the coins
  * still in the curve a price too, so a coin with $82 in it can show a cap of $4.3M. Those do not count here.
+ *
+ * Nobody says how much virtual money a curve has, but a default one's is known, and the shown cap tells whether this is
+ * one: shown × share = (virtual + money)² / virtual. Null for a curve somebody set up their own way.
  */
-export function realCapUsd(curve: CurveCap): number | null {
-  const { money } = curve;
-  if (money === null) return null;
-  return money <= 0 ? 0 : money * (1 + money / virtualUsd(money, curve));
+export function realCapUsd({ shown, money, bps }: CurveLook, { virtual, share }: CurveShape): number | null {
+  if (money === 0) return 0;
+  if (!shown || !money || !bps) return null;
+  const virtualUsd = money / (bps / BPS) * virtual;
+  const expected = (virtualUsd + money) ** 2 / virtualUsd / share;
+  // How full it is comes rounded down to a basis point, which is much of a curve that is almost empty.
+  return Math.abs(expected / shown - 1) <= CURVE_FITS + 1 / bps ? money * (1 + money / virtualUsd) : null;
 }
 
-/** What buyers paid into the curve, in dollars: as the feed has it, else as the read of a coin you hold does. Null until one of them says it. */
-function curveMoneyUsd(row: AppHomeCoin, figures: LiveFigures): number | null {
-  const live = figures.health?.liquidityUsd;
-  if (live != null) return live;
-  if (row.curve_liquidity) return Number(row.curve_liquidity.usd);
-  return (figures.progressBps ?? row.progress_bps) === 0 ? 0 : null;
+const dollars = (usd: string | null | undefined) => usd == null ? null : Number(usd);
+
+/** The newest three figures of one moment: a trade between two of them would look like another curve. */
+function curveLook(row: AppHomeCoin, figures: LiveFigures, stat: LiveStat | undefined): CurveLook {
+  const live = { shown: dollars(stat?.marketCapUsd), money: dollars(stat?.liquidityUsd), bps: stat?.progressBps ?? null };
+  const read = { shown: dollars(row.market_cap_usd), money: dollars(row.curve_liquidity?.usd), bps: row.progress_bps };
+  // Until a coin trades, the feed only says how much money it has, and the read has the rest.
+  const both = { shown: dollars(marketCapOf(row, figures)), money: live.money ?? read.money, bps: figures.progressBps ?? row.progress_bps };
+  const looks = (stat?.atMs ?? 0) >= (row.price_as_of_ms ?? 0) ? [live, read] : [read, live];
+  return looks.find(({ shown, money, bps }) => shown !== null && money !== null && bps !== null) ?? both;
 }
 
-export function realCapOf(row: AppHomeCoin, figures: LiveFigures): number | null {
-  const cap = marketCapOf(row, figures);
-  const shown = cap === null ? null : Number(cap);
+/** What a coin is worth in real dollars: its market cap, or the money in its curve where only that is known, which is less. */
+export type BoardWorth = Readonly<{ usd: number; is: "cap" | "liquidity" }>;
+
+/** Null until somebody says how much money is in it. */
+export function worthOf(row: AppHomeCoin, figures: LiveFigures, stat: LiveStat | undefined): BoardWorth | null {
   // The feed says first that the money left the curve for a pool: every coin is out then, and the shown cap is real.
-  if (isDexMarket(row) || figures.health?.liquidityUsd === null) return shown;
-  return realCapUsd({
-    shown, money: curveMoneyUsd(row, figures), full: (figures.progressBps ?? row.progress_bps ?? 0) / BPS, launchedMs: row.launched_ms ?? null,
-  });
+  if (isDexMarket(row) || figures.health?.liquidityUsd === null) {
+    const usd = dollars(marketCapOf(row, figures));
+    return usd === null ? null : { usd, is: "cap" };
+  }
+  const look = curveLook(row, figures, stat);
+  if (look.money === null) return null;
+  const usd = realCapUsd(look, (row.launched_ms ?? 0) >= CURVE_SINCE_MS ? CURVE : FIRST_CURVE);
+  return usd === null ? { usd: look.money, is: "liquidity" } : { usd, is: "cap" };
 }
 
 /** You sold the last of it since your wallet was read. What can only be claimed is still yours. */
 export function soldOut({ balance }: Pick<PortfolioCoin, "balance">, { held, readAt }: Pick<QuickSellControl, "held" | "readAt">): boolean {
   return balance !== "0" && readAt !== undefined && !held;
 }
+
+/** Why a coin cannot be traded now, on both its sides. */
+export const waits = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => undefined });
+/** No trade goes at a price that stands still. */
+export const PRICES_STOPPED = waits("Prices are not live");
 
 const DAY_HOURS = 24;
 
@@ -89,19 +102,20 @@ function minutesOf(figures: LiveFigures, stat: LiveStat | undefined, hour: Board
 export type BoardFacts = Readonly<{
   figures: LiveFigures;
   stat: LiveStat | undefined;
+  worth: BoardWorth | null;
   /** What you hold of it, in dollars: 0 while it has no price. Null when you hold none. */
   mine: number | null;
   nowMs: number;
 }>;
 
 /** One coin as the board ranks and sizes it. Null for a sale that still raises: it has no price yet. */
-export function boardRankCoin(row: AppHomeCoin, column: AppHomeColumn, { figures, stat, mine, nowMs }: BoardFacts): BoardRankCoin | null {
+export function boardRankCoin(row: AppHomeCoin, column: AppHomeColumn, { figures, stat, worth, mine, nowMs }: BoardFacts): BoardRankCoin | null {
   if (column !== "graduated" && !row.curve) return null;
   const hour = hourOf(row, stat, nowMs);
   return {
     key: homeCoinKey(row),
     stage: column,
-    cap: realCapOf(row, figures),
+    cap: worth?.usd ?? null,
     full: column === "graduated" ? 1 : (figures.progressBps ?? row.progress_bps ?? 0) / BPS,
     launchedMs: row.launched_ms ?? null,
     mine, hour, minutes: minutesOf(figures, stat, hour, nowMs),

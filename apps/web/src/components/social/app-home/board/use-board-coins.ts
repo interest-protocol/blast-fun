@@ -17,7 +17,7 @@ import { useHomeBoard, useHomeTradeHistory } from "../use-home-board.ts";
 import { useQuickBuyState } from "../use-home-controller.ts";
 import { usePayBalances } from "../use-home-rows.ts";
 import { usePersonalLanes } from "../use-personal-lanes.tsx";
-import { boardRankCoin, soldOut } from "./board-coin.ts";
+import { boardRankCoin, soldOut, worthOf } from "./board-coin.ts";
 import type { BoardRow } from "./LiveSquare.tsx";
 
 /** The first squares wait this long for live figures and your coins, so they do not move a moment later. */
@@ -63,9 +63,11 @@ function boardRows({ lists, figuresOf, statOf, trails, holdings, nowMs }: Live):
     for (const row of lists?.[column] ?? []) {
       const id = statKey(row.coin_type);
       const figures = figuresOf(row);
+      const stat = statOf(id);
       const held = holdings.get(id);
-      const rank = boardRankCoin(row, column, { figures, stat: statOf(id), mine: held ? holdingUsd(held) ?? 0 : null, nowMs });
-      if (rank) rows.set(rank.key, { row, column, figures, trail: trails.get(id), held, rank });
+      const worth = worthOf(row, figures, stat);
+      const rank = boardRankCoin(row, column, { figures, stat, worth, mine: held ? holdingUsd(held) ?? 0 : null, nowMs });
+      if (rank) rows.set(rank.key, { row, column, figures, trail: trails.get(id), held, worth, rank });
     }
   }
   return rows;

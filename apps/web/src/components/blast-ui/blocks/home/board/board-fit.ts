@@ -86,15 +86,16 @@ export function squareFit(w: number, h: number, words: SquareWords): SquareFit {
   const holds = words.own !== null;
   const capLine = cap * 1.36;
   const full = symbol * 1.14 + capLine + (holds ? own * 1.36 + 2 : 0);
+  const capWide = textWidth(words.cap ?? "") * cap;
   // What you hold counts more than the market cap: on a small square the cap makes room for the picture.
-  const showsCap = !holds || (flat ? full <= height : height - full >= Math.max(24, height * .37));
+  const showsCap = capWide <= room && (!holds || (flat ? full <= height : height - full >= Math.max(24, height * .37)));
   const need = showsCap ? full : full - capLine;
   const gap = clamp(height * .045, 3, 12);
   const picture = Math.round(flat ? Math.min(height, width * .4) : clamp(Math.min(width * .92, height - need - gap), 0, 240));
   return {
     flat, pad, gap, symbol, cap, own, showsCap, marked,
     picture: picture < LEAST_PICTURE ? 0 : picture,
-    change: changeBeside(textWidth(words.cap ?? "") * cap, words.change, cap, room),
+    change: changeBeside(capWide, words.change, cap, room),
     gain: holds ? changeBeside((textWidth(words.own!) + .84) * own, words.gain, cap, room) : "none",
     lined: Math.min(w, h) >= 100,
     says: room >= LEAST_SAYS && (holds || words.cap !== null),

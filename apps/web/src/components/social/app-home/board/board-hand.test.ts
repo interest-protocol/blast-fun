@@ -39,7 +39,7 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     now = until;
   };
 
-  const state = { hand, side, held };
+  const state = { hand, side, held, under: null as Element | null };
   const sent: string[] = [];
   const said: string[] = [];
   const faces = new Map<Element, BuyModeFaceHandle>();
@@ -73,6 +73,7 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     scope, events: window as unknown as Window, now: () => now,
     hand: () => state.hand, side: () => state.side, onHand: (next) => { state.hand = next; },
     faceOf: (target) => faceIn(faces, target),
+    under: () => state.under,
   });
   // As the board starts it: the press hears the window through the hand.
   const press = new BuyModePress({ scope, events, clicks: document, faces, mac: false, taken: () => false, focused: () => true, now: () => now, tell: () => {}, aim: () => {}, leave: () => {} });
@@ -81,7 +82,11 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     cat, dog, fire, press, said, sent, state, wait,
     down: (at: Element, more: Fields = {}) => fire(at, "pointerdown", { ...FINGER, ...more }),
     move: (at: Element, more: Fields = {}) => fire(at, "pointermove", { ...FINGER, ...more }),
-    up: (at: Element, more: Fields = {}) => fire(at, "pointerup", { ...FINGER, buttons: 0, ...more }),
+    /** The finger lifts, by default from the square it came down on. A phone names that one either way. */
+    up: (at: Element, more: Fields = {}, under: Element | null = at) => {
+      state.under = under;
+      return fire(at, "pointerup", { ...FINGER, buttons: 0, ...more });
+    },
   };
 }
 
@@ -118,6 +123,9 @@ test("whatever a finger does besides a still tap trades nothing", () => {
     "the browser scrolls": ({ cat, down, fire, wait }) => { down(cat); wait(REST_MS + 20); fire(cat, "pointercancel", FINGER); },
     "a second finger": ({ cat, dog, down, up, wait }) => { down(cat); wait(50); down(dog, { pointerId: 2, isPrimary: false }); up(dog, { pointerId: 2, isPrimary: false }); up(cat); },
     "a tap right after the board slid": ({ cat, down, up, fire, wait }) => { fire(document, "scroll"); wait(150); down(cat); wait(50); up(cat); },
+    "a tap that ends on the coin beside it": ({ cat, dog, down, up, wait }) => { down(cat); wait(60); up(cat, { clientX: 44 }, dog); },
+    "a hold that ends on the coin beside it": ({ cat, dog, down, up, wait }) => { down(cat); wait(3_000); up(cat, { clientX: 48 }, dog); },
+    "a square that slides away under a still finger": ({ cat, down, up, wait }) => { down(cat); wait(300); up(cat, {}, null); },
   };
   for (const [name, way] of Object.entries(ways)) {
     for (const side of ["buy", "sell"] as const) {
