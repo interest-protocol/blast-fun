@@ -118,7 +118,7 @@ function Effects() {
 export function AudioMenu({ className, profile }: Readonly<{
   className?: string;
   /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
-  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; onBack: () => void; trigger: RefObject<HTMLButtonElement | null> }>;
+  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; onBack?: () => void; trigger: RefObject<HTMLButtonElement | null> }>;
 }>) {
   const sound = useSoundState();
   const phone = usePhoneLayout();
