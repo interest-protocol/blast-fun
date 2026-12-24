@@ -14,7 +14,7 @@ export function DesktopWalletExample({ wallets }: Readonly<{ wallets: DesktopWal
   return (
     <DesktopAccountMenu wallet={wallet}>
       {() => (
-        <WalletDisclosure count={state === "many" ? 4 : 2} defaultOpen={wallets === "expanded"} label="@kai_on_x" mark={<XLogo />}>
+        <WalletDisclosure count={state === "many" ? 4 : 2} defaultOpen={wallets === "expanded"} label={wallet.label} mark={<XLogo />}>
           {state === "checking" && <><PendingWalletRow /><WalletMenuFrame state="wallet-only" /></>}
           {state === "paired" && <WalletMenuFrame state="paired" />}
           {state === "many" && <WalletMenuFrame state="many" />}

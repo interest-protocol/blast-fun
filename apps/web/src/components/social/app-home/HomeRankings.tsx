@@ -156,20 +156,20 @@ function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; r
     {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
     <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
       href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
-      <span {...cardTiming}>#{rank}</span>
+      <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
-        <span className={styles.rankName} data-paid={paid || undefined}>
+        <span className={styles.rankName}>
           <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
           {change && <Delta dir={change.dir} period={period} text={change.text} />}
         </span>
-        <span>
+        <span className={styles.rankFacts}>
           {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
           {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
         </span>
       </span>
     </IntentLink>
-    {paid && <PaidMark />}
+    {paid && <PaidMark className={styles.rankPaid} />}
     {children}
   </span>;
 }

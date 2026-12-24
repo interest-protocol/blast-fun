@@ -145,11 +145,11 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
+      {paid && <PaidMark className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
@@ -185,11 +185,11 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId))} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
+      {paid && <PaidMark className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>

@@ -14,7 +14,7 @@ import styles from "./AccountIdentity.module.css";
  * the account (the wallet picker). Its class is not `.mm-i`, so the desktop menu still opens on
  * the active wallet.
  */
-export function AccountIdentity({ viewer, id, href }: Readonly<{ viewer?: ShellViewer; id?: string; href?: string | null }>) {
+export function AccountIdentity({ viewer, id, href, className }: Readonly<{ viewer?: ShellViewer; id?: string; href?: string | null; className?: string }>) {
   if (!viewer?.callsign) return null;
   const handle = "@" + viewer.callsign;
   const name = viewer.displayName?.trim();
@@ -26,9 +26,9 @@ export function AccountIdentity({ viewer, id, href }: Readonly<{ viewer?: ShellV
       {showName && <span>{handle}</span>}
     </div>
   </>;
-  if (!href) return <div className={clsx(styles.identity, styles.static)} id={id}>{face}</div>;
+  if (!href) return <div className={clsx(styles.identity, styles.static, className)} id={id}>{face}</div>;
   return (
-    <div className={styles.identity} id={id}>
+    <div className={clsx(styles.identity, className)} id={id}>
       <BlastMenuLinkItem aria-label={"Your profile, " + (showName ? name + ", " + handle : handle)}
         className={styles.link} closeOnClick render={<RouteLink href={href} prefetch />}>
         {face}

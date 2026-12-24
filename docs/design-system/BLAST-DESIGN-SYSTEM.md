@@ -716,9 +716,10 @@ clocks with `data-playback-clock` to pause them too. Apply this rule to menus th
 including the phone Profile menu. Leave popovers without a scrim active.
 
 On a phone, a menu longer than a few rows is a bottom sheet (`KitMenuSheet`),
-never a box in a corner: full width, in thumb reach, pulled down to close. Put
-short names two to a row so the list fits without scrolling. A row that unfolds
-stays where it was tapped.
+never a box in a corner: full width, in thumb reach, pulled down to close. It
+fits without scrolling: full rows for the account, then places as tiles three
+across, then settings as one strip of icons over words (Jose, 2026-12-24). A row
+that unfolds stays where it was tapped.
 
 ## Mandatory interface acceptance rules
 
