@@ -210,7 +210,7 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.match(raise, /data-f="start_ms"[^>]*type="datetime-local"[^>]*value=""/);
   assert.match(raise, /Leave it empty to open when you publish\./);
   assert.match(words(raise), /If all pay the minimum: 300,000 USDC 30,000 wallets · Enough for the target/);
-  assert.match(words(raise), /450,000,000 MRDN/);
+  assert.match(words(raise), /450,000,000 tokens/, "a coin with no ticker yet");
   assert.equal(words(raise).match(/187,500 USDC/g)?.length, 2, "the pool's dollars stand with the pool and in the raise split");
   assert.match(raise, new RegExp(`<b class="[^"]*cr-me[^"]*">You</b><span class="[^"]*cr-wallet[^"]*">${WALLET.slice(0, 10)}…${WALLET.slice(-8)}</span>`));
   assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to eligible holders<\/span>/);
@@ -628,7 +628,7 @@ test("R3-42-AC-1: the Raise card's first field is Raised in, a button naming the
     for (const path of ["target", "wallet_cap", "min_commitment"]) {
       const suffix = html.match(new RegExp(`data-f="${path}"[^>]*>(<span class="[^"]*suf[^"]*">.*?)</div>`))?.[1] ?? "";
       assert.match(suffix, /<(?:svg|img)/, `${path} shows the ${symbol} logo`);
-      assert.match(words(suffix), new RegExp(`${symbol}$`), path);
+      assert.equal(words(suffix).trim(), symbol, path);
     }
   }
   // With today's SUI price the target reads in dollars too.
@@ -856,7 +856,7 @@ test("restored incompatible drafts and failed config reads block review without 
     assert.ok(issuesOf(state).some((issue) => issue.section === "raise"));
     const html = view(state);
     assert.match(html, /<select[^>]*aria-label="Pool fee"[^>]*disabled=""/);
-    assert.match(html, /DEX availability could not be verified for this coin/);
+    assert.match(html, /Can’t check the pools\. Reload to try again/);
   }
   const state = ready({ draft: filledSample(), cetusTiers: null });
   assert.equal(issuesOf(state).length, 0, "a failed Cetus read leaves verified Bluefin available");
@@ -869,20 +869,20 @@ test("buyer vesting controls and review identify the claim-relative start", () =
   const html = view(ready({ draft: on, step: "raise" }));
   assert.match(html, /aria-checked="true" aria-label="Presale buyers vesting"[^>]*role="switch"/);
   assert.match(html, /data-f="buyer_vesting.vest"[^>]*aria-controls="([^"]+)"/);
-  assert.match(html, /Unlocks evenly over 12 mo from each buyer’s claim/);
+  assert.match(html, /Vests 12 mo from each claim/);
   assert.doesNotMatch(html, /cr-vest-chart/, "the schedule is said by the row, the inputs and one sentence; no chart repeats it (TS-2)");
   const review = reviewGroup(ready({ draft: on }), "Token split").facts;
   assert.deepEqual([review["Buyers vest"], review["Vesting starts"]], ["12 mo", "At each buyer’s claim"]);
   const off = view(ready({ draft, step: "raise" }));
   assert.match(off, /aria-checked="false" aria-label="Presale buyers vesting"[^>]*role="switch"/);
   // The team's schedule in one sentence, the cliff spelled as everywhere else.
-  assert.match(off, /Vests 12 mo, 3-mo cliff · counts from launch/);
+  assert.match(off, /Vests 12 mo from launch, 3-mo cliff/);
 });
 
 test("lift capacity retains cents when one open slot contributes less than a dollar", () => {
   const draft = { ...filledSample(), eligibility: "allowlist" as const, allowlist_id: "00000000-0000-4000-8000-000000000a11", lift: true, lift_access: "anyone" as const, lift_max_wallets: 2, lift_min: 0.01 };
   const html = view(ready({ draft, localAllowlist: { n: 1, min: 10, max: 10, quoteType: CREATE_QUOTE_TYPE }, step: "raise" }));
-  assert.match(html, /Minimum-contribution capacity: <strong>\$0\.01<\/strong>/);
+  assert.match(words(html), /If all pay the minimum: 0\.01 USDC 1 open slots · Below the target/);
 });
 
 
@@ -999,12 +999,12 @@ const reviewed = (patch: Partial<CreateState["draft"]>, title = "Raise") => revi
 
 test("the review writes an amount as the presale takes it, cents and all", () => {
   const exact = reviewed({ target: 250_000.49, min_commitment: 10.5, wallet_cap: 25_000.49 });
-  assert.deepEqual([exact["Target"], exact["Least per wallet"], exact["Most per wallet"]], ["$250,000.49", "$10.50", "$25,000.49"]);
+  assert.deepEqual([exact["Target"], exact["Least per wallet"], exact["Most per wallet"]], ["250,000.49 USDC", "10.50 USDC", "25,000.49 USDC"]);
   // A whole amount stays without cents; one that was only worked out and rounded says so.
-  assert.equal(reviewed({})["Target"], "$250,000");
-  assert.equal(reviewed({}, "Pool")["Raise in pool"], "$187,500");
-  assert.equal(reviewed({ target: 250_000.49 }, "Pool")["Raise in pool"], "About $187,500.37");
-  assert.equal(reviewed({ supply: 1_001 }, "Pool")["Pool tokens"], "300.3");
+  assert.equal(reviewed({})["Target"], "250,000 USDC");
+  assert.equal(reviewed({}, "Pool")["Raise in pool"], "187,500 USDC");
+  assert.equal(reviewed({ target: 250_000.49 }, "Pool")["Raise in pool"], "About 187,500.37 USDC");
+  assert.equal(reviewed({ supply: 1_001 }, "Pool")["Pool tokens"], "300.3 MRDN");
   // From a million up it is whole, so a small phone shows its coin; next to nothing never reads 0.
   assert.match(reviewed({ target: 9_999_999_999.49, quote_type: BROOK }, "Pool")["Raise in pool"]!, /^About 7,500,000,000 BROOK$/);
   assert.equal(reviewed({ quote_type: VAULT, target: 0.0001 }, "Pool")["Raise in pool"], "About 0.0001 vaultBTC");
@@ -1016,10 +1016,10 @@ test("the review writes an amount as the presale takes it, cents and all", () =>
 test("the review says what still holds once the wallet cap lifts", () => {
   const lift = { lift: true, lift_hours: 6, launch_when_filled: false, lift_hard_cap: false } as const;
   const anyone = reviewed({ ...lift, lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 });
-  assert.deepEqual([anyone["Wallet cap ends"], anyone["Then open to"], anyone["Then least"], anyone["Then most wallets"], anyone["Then stops"]], ["Last 6 hours", "Anyone", "$5.25", "50,000", undefined]);
+  assert.deepEqual([anyone["Wallet cap ends"], anyone["Then open to"], anyone["Then least"], anyone["Then most wallets"], anyone["Then stops"]], ["Last 6 hours", "Anyone", "5.25 USDC", "50,000", undefined]);
   // Whoever could join before still can, at the lower minimum they had.
-  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, min_commitment: 10 })["Then least"], "$10");
-  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, eligibility: "allowlist" })["Others’ least"], "$25");
+  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, min_commitment: 10 })["Then least"], "10 USDC");
+  assert.equal(reviewed({ ...lift, lift_access: "anyone", lift_min: 25, eligibility: "allowlist" })["Others’ least"], "25 USDC");
   const same = reviewed({ ...lift, lift_access: "eligible", lift_hard_cap: true });
   assert.deepEqual([same["Then open to"], same["Then least"], same["Then stops"]], ["The same wallets", undefined, "At the target"]);
   assert.equal(reviewed({ lift: false })["Wallet cap ends"], "Never");
@@ -1028,12 +1028,12 @@ test("the review says what still holds once the wallet cap lifts", () => {
 test("a one-day sale that lifts the cap in its last day never has one, and says so", () => {
   const start = { days: 1, lift: true, lift_hours: 24, launch_when_filled: false } as const;
   const rows = reviewed({ ...start, lift_access: "anyone", lift_min: 5, lift_max_wallets: 50_000, eligibility: "allowlist", lift_hard_cap: true });
-  assert.deepEqual([rows["Who can join"], rows["Others’ least"], rows["Most per wallet"], rows["Most wallets"], rows["Stops"]], ["Anyone", "$5", "No cap", "50,000", "At the target"]);
+  assert.deepEqual([rows["Who can join"], rows["Others’ least"], rows["Most per wallet"], rows["Most wallets"], rows["Stops"]], ["Anyone", "5 USDC", "No cap", "50,000", "At the target"]);
   assert.equal(rows["Listed wallets’ least"], "None");
   assert.equal(rows["Wallet cap ends"], undefined);
   assert.match(words(view(ready({ draft: { ...filledSample(), ...start, lift_access: "anyone", lift_max_wallets: 50_000, eligibility: "allowlist" }, step: "raise" }))), /Who can join · Anyone, 50,000 max/);
   assert.deepEqual([reviewed({ ...start, lift_access: "eligible" })["Most per wallet"], reviewed({ ...start, lift_access: "eligible" })["Most wallets"]], ["No cap", filledSample().max_wallets.toLocaleString("en-US")]);
-  assert.match(words(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" }))), /Starts with the sale, so no wallet cap ever applies\./);
+  assert.match(words(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" }))), /As long as the sale, so no maximum ever applies\./);
 });
 
 test("a wrong pool or pool fee is marked on Pool, not on Raise", () => {
@@ -1061,8 +1061,8 @@ test("switching the raise coin says when it had to round the target", () => {
 test("three wallets at $333.35 reach $1,000.05 exactly: enough, not above it", () => {
   const draft = { ...filledSample(), target: 1_000.05, max_wallets: 3, min_commitment: 333.35, lift: true, lift_access: "anyone" as const, lift_min: 333.35, lift_max_wallets: 3, lift_hard_cap: true, launch_when_filled: false };
   const raise = words(view(ready({ draft, step: "raise" })));
-  assert.match(raise, /3 wallets raise \$1,000\.05 ?, enough for the target/);
-  assert.match(raise, /3 open slots · Enough for the target\./);
+  assert.match(raise, /If all pay the minimum: 1,000\.05 USDC 3 wallets · Enough for the target/);
+  assert.match(raise, /If all pay the minimum: 1,000\.05 USDC 3 open slots · Enough for the target/);
 });
 
 test("at 0% the fee step promises holders nothing", () => {
