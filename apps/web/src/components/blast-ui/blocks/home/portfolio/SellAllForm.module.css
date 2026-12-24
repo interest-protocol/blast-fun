@@ -3,15 +3,16 @@
 .list { flex: 1 1 auto; min-block-size: 0; margin: 0; padding: 0 0.5rem; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .group { padding: 0.75rem 0.5rem 0.25rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
 
-/* A row with no tick lines up with the ticked ones: the tick's width and its gap stand empty. */
-.stuck, .waiting { display: grid; align-items: center; min-block-size: 3.5rem; padding: 0.25rem 0.5rem 0.25rem 2.625rem; }
+/* A row with no tick lines up with the ticked ones (`Checkbox`'s `row`): the tick's column stands empty. */
+.stuck, .waiting { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); align-items: center; gap: 0.75rem; min-block-size: 3.5rem; padding: 0.25rem 0.5rem; }
+.stuck > *, .waiting > * { grid-column: 2; }
 
 .coin { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
 .tile { inline-size: 2rem; block-size: 2rem; }
 .name, .gets { display: grid; min-inline-size: 0; }
 .name > *, .gets > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name > b, .gets > b { color: var(--ink); font-size: 0.9375rem; font-weight: 650; line-height: 1.25rem; }
-.name > span, .gets > span { min-block-size: 1.125rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; }
+.name > span, .gets > span { min-block-size: 1.25rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
 .gets { justify-items: end; font-variant-numeric: tabular-nums; }
 .coin[data-kept] b { color: var(--muted); font-weight: 550; }
 .gets > [data-tone="warn"] { color: var(--warn); }
