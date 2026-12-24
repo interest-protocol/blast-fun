@@ -68,8 +68,18 @@ test("holding the helmet opens the board, and letting go of it is no click on it
   await held();
   await opened();
   await fire(helmet, "pointerup");
-  assert.equal((await fire(helmet, "click")).defaultPrevented, true);
+  // Some phones give the click of a finger the detail of a key.
+  assert.equal((await fire(helmet, "click", { detail: 0 })).defaultPrevented, true);
   assert.equal((await fire(helmet, "click")).defaultPrevented, false, "the next click is one");
+});
+
+test("a key opens the helmet's link after a hold that no click followed", async (t) => {
+  const { fire, held, helmet, key, page } = await home(t);
+  await fire(helmet, "pointerdown");
+  await held();
+  await fire(page, "pointerup");
+  await key(helmet, "Enter");
+  assert.equal((await fire(helmet, "click", { detail: 0 })).defaultPrevented, false);
 });
 
 test("a short press, a swipe over the helmet and a hold anywhere else open nothing", async (t) => {

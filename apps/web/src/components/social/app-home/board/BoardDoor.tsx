@@ -41,6 +41,7 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
     const onDoor = (event: Event) => event.target instanceof Element && event.target.closest("[data-board-door]") !== null;
 
     window.addEventListener("keydown", (event) => {
+      held = false;
       if (boardKey(event) && !shortcutBlocked(event.target)) enter();
     }, options);
     window.addEventListener("pointerdown", (event) => {
@@ -63,9 +64,9 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
     window.addEventListener("contextmenu", (event) => {
       if ((hold || held) && onDoor(event)) event.preventDefault();
     }, options);
-    // The helmet is a link home: letting go of it after a full hold is not a click on it.
+    // The helmet is a link home: letting go of it after a full hold is not a click on it. The click of a key is.
     window.addEventListener("click", (event) => {
-      if (!held || !onDoor(event) || event.detail === 0) return;
+      if (!held || !onDoor(event)) return;
       held = false;
       event.preventDefault();
       event.stopPropagation();
