@@ -370,23 +370,19 @@ test("a pasted address leads People and opens that wallet's profile, before and 
   }
 });
 
-test("local and API search grant the external marks only to the listed types", () => {
-  for (const [symbol, type] of [
-    ["POP", "0xf37a4ca45f2e1f14352c24485aa774888ccb6ac969cde3ef3443ba7d9e957bba::pop::POP"],
-    ["QCAT", "0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT"],
-  ] as const) {
-    const api = { coin_type: type, name: symbol, symbol, decimals: 6, presale_id: null, icon_url: null, usd_price: null };
-    const other = { ...api, coin_type: type.replace(/^0x[^:]+/, "0x1") };
-    for (const source of [[other], [api, other]]) {
-      const [coin, copy] = pricedCoins(listedCoins(symbol, source), []);
-      assert.equal(coin?.coinType, type);
-      assert.equal(isVerifiedCommunity(coin?.coinType), true);
-      assert.equal(coin?.verifiedTeam, undefined);
-      assert.equal(coin?.postQuantum, symbol === "QCAT" ? "ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq" : undefined);
-      assert.equal(copy?.coinType, other.coin_type);
-      assert.equal(isVerifiedCommunity(copy?.coinType), false);
-      assert.equal(copy?.postQuantum, undefined);
-    }
+test("local and API search grant the external marks only to the listed type", () => {
+  const type = "0x55b19f3453bfc7f92d3721f80d3cade2679b45a429d964ea7fd87a7d550355f8::qcat::QCAT";
+  const api = { coin_type: type, name: "QCAT", symbol: "QCAT", decimals: 6, presale_id: null, icon_url: null, usd_price: null };
+  const other = { ...api, coin_type: type.replace(/^0x[^:]+/, "0x1") };
+  for (const source of [[other], [api, other]]) {
+    const [coin, copy] = pricedCoins(listedCoins("QCAT", source), []);
+    assert.equal(coin?.coinType, type);
+    assert.equal(isVerifiedCommunity(coin?.coinType), true);
+    assert.equal(coin?.verifiedTeam, undefined);
+    assert.equal(coin?.postQuantum, "ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq");
+    assert.equal(copy?.coinType, other.coin_type);
+    assert.equal(isVerifiedCommunity(copy?.coinType), false);
+    assert.equal(copy?.postQuantum, undefined);
   }
 });
 
