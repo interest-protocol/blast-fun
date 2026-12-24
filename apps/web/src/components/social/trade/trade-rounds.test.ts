@@ -29,8 +29,8 @@ function trader(t: TestContext, signer: "privy" | "wallet") {
     turns,
     rounds: () => tradeRounds.getState().get(wallet)!,
     pass: (ms: number) => pass(t.mock.timers, ms),
-    /** One click. Its price is there after `priceMs`; null for one that never comes. */
-    press(symbol: string, { priceMs = 300, side = "buy" }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell" }> = {}) {
+    /** One click. Its price is there after `priceMs`; null for one that never comes. `landed` reads its receipt. */
+    press(symbol: string, { priceMs = 300, side = "buy", landed }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell"; landed?: () => never }> = {}) {
       const ask = world.offer(batchAsk(symbol, side));
       const said: PressEnd[] = ends[`${side} ${symbol}`] = [];
       const heard: string[] = turns[`${side} ${symbol}`] = [];
@@ -38,7 +38,7 @@ function trader(t: TestContext, signer: "privy" | "wallet") {
         shown: { side, coin: fixtureCoinType(symbol), symbol, wallet, amount: "1 SUI" },
         kit: { batch: async () => world.deps },
         isCurrentViewer: () => world.viewer,
-        price: () => new Promise((resolve) => { if (priceMs !== null) setTimeout(() => resolve({ ask }), priceMs); }),
+        price: () => new Promise((resolve) => { if (priceMs !== null) setTimeout(() => resolve({ ask, ...(landed ? { landed } : {}) }), priceMs); }),
         turn: (now) => heard.push(now),
         ended: (end) => { said.push(end); },
       });
@@ -242,6 +242,15 @@ test("a coin nobody can speak for says so in its round", async (t) => {
   press("MOON");
   await pass(49_000);
   assert.deepEqual(rounds().out?.coins.map(({ state, why }) => [state, why]), [["unknown", "Not finished yet. We keep looking."]]);
+});
+
+test("a coin that was bought stays bought when the receipt of another cannot be read", async (t) => {
+  const { ends, rounds, press, pass } = trader(t, "wallet");
+  press("MOON");
+  press("NOVA", { landed: () => { throw new Error("an event nobody knows"); } });
+  await pass(1_200);
+  assert.deepEqual(rounds().out?.coins.map(({ symbol, state }) => [symbol, state]), [["MOON", "bought"], ["NOVA", "unknown"]]);
+  assert.deepEqual(kinds(ends), [["ok"], ["failed"]]);
 });
 
 test("a click whose price takes more than five seconds ends in words, and buys nothing later", async (t) => {

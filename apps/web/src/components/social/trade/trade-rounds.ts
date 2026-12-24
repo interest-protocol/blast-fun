@@ -258,6 +258,7 @@ function walletRounds(wallet: string) {
   }
 
   const finish = (round: number, press: Press, how: PressEnd) => {
+    if (press.over) return;
     mark(round, press, endState(how), "message" in how ? how.message : undefined);
     end(press, how);
   };
