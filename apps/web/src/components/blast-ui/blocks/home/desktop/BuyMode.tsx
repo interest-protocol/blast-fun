@@ -9,7 +9,7 @@ import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { boughtCoin, BUY_MODE_COIN, failedTradeView, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
+import { boughtCoin, BUY_MODE_COIN, notDoneView, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -41,7 +41,7 @@ function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
   if (says) return "note" in says ? { is: "note", covers: says } : { is: "hold", side: says.side, step: says.step, covers: says };
   if (!trade) return null;
   const { side, end } = trade;
-  if (end && end !== "confirmed") return { is: "failed", side, covers: failedTradeView(trade) };
+  if (end && end !== "confirmed") return { is: end === "failed" ? "failed" : "note", side, covers: notDoneView(trade) };
   return { is: end ? "done" : "wait", side };
 }
 

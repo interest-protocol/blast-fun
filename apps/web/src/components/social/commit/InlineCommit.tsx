@@ -87,6 +87,8 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   }, [quotes, presaleId]);
   // Each landed blast draws a fresh panel (its amount and why reset), as the gate's `panel.outerHTML = panelHTML(…)`.
   const [round, setRound] = useState(0);
+  // Once a buy was sent from it, this sale's form stays: a read that fails behind it must not take away what it says about that buy.
+  const [sentTo, setSentTo] = useState<string | null>(null);
   // The pay coin the person picked outlives that fresh panel and any re-read: only the amount and why reset.
   const [payCoin, setPayCoin] = useState<WalletCoinView | undefined>(undefined);
   const draftChange = (next: CommitDraft) => { setPayCoin(next.paymentCoin); onDraftChange?.(next); };
@@ -95,13 +97,14 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
   const facts = commitFactsAt(snapshot.facts, nowMs);
   const sale = facts?.sale ?? null;
   if (facts === null && (snapshot.loading || !snapshot.failed)) return <div className={purchase ? styles.purchaseRead : undefined} aria-busy="true" data-presale-state="loading">{fallback}</div>;
-  const notice = presaleReadNotice(snapshot, nowMs);
+  const notice = sentTo === presaleId ? null : presaleReadNotice(snapshot, nowMs);
   if (notice) return <CommitReadNotice notice={notice} purchase={purchase} onRetry={() => void quotes.refresh(presaleId)} />;
   if (sale === null || facts === null) return null;
 
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
+    setSentTo(presaleId);
     const origin = surface.current;
     const sent = await kit.send(facts, input, { onPhase,
       onConfirmed: onConfirmed ? (receipt) => {
@@ -109,7 +112,10 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
         onConfirmed(receipt);
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
-    if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
+    if (sent.status === "pending") {
+      void quotes.refresh(presaleId);
+      return { ok: true, digest: sent.digest, pending: sent.message };
+    }
     if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };
     if (surface.current === origin && origin?.dataset.presaleId === presaleId) {

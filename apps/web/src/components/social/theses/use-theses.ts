@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { queryOptions, skipToken, useInfiniteQuery, useMutation, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken, useInfiniteQuery, useIsMutating, useMutation, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import type { ThesisCard, ThesisFeed, ThesisPosted, ThesisTurn } from "@blast/core/web/contracts/coin-theses.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { healsByItself } from "#web/lib/query/client.ts";
@@ -16,7 +17,7 @@ import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportW
 import type { ApiResult, SocialApiOptions } from "../social-api.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import type { ThesisOrder } from "../app-home/app-home-model.ts";
-import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, postThesis, reportThesis } from "./thesis-client.ts";
+import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, positionUnseen, postThesis, reportThesis } from "./thesis-client.ts";
 import { withOwn, type OwnTheses } from "./thesis-view.ts";
 
 export type { ThesisOrder };
@@ -137,7 +138,7 @@ export const VIEWER_LEFT = "owner_changed";
  * outcome. Only the viewer who pressed can send it: every attempt asks again who is signed in, also once it has the
  * token, and none waits for a connection that could come back to somebody else.
  */
-export function useThesisPost(coinType: string, post: typeof postThesis = postThesis) {
+export function useThesisPost(coinType: string, request: typeof postThesis = postThesis) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
@@ -150,10 +151,13 @@ export function useThesisPost(coinType: string, post: typeof postThesis = postTh
     } else if (result.status === "refused") {
       // The answer is newer than what opened the box: another tab may have posted, or the position is not there yet.
       if (result.code === "thesis_limit") void client.invalidateQueries({ queryKey: queryKeys.me.thesisTurn(scope) });
-      if (result.code === "not_eligible" || result.code === "position_syncing") void client.invalidateQueries({ queryKey: queryKeys.me.thesisEligibility(scope, coinType) });
+      if (positionUnseen(result)) void client.invalidateQueries({ queryKey: queryKeys.me.thesisEligibility(scope, coinType) });
     }
   };
-  return useMutation({
+  const mutationKey = queryKeys.me.thesisPost(scope, coinKey(coinType) ?? coinType);
+  const posting = useIsMutating({ mutationKey }, client) > 0;
+  const { mutateAsync, data, variables } = useMutation({
+    mutationKey,
     networkMode: "always",
     mutationFn: async (words: string): Promise<ApiResult<ThesisPosted>> => {
       const sameViewer = captureViewer();
@@ -163,12 +167,19 @@ export function useThesisPost(coinType: string, post: typeof postThesis = postTh
         if (!sameViewer()) throw new Error(VIEWER_LEFT);
         return token;
       };
-      const result = await post({ getAccessToken }, coinType, words).catch(() => ({ status: "error" }) as const);
+      const result = await request({ getAccessToken }, coinType, words).catch(() => ({ status: "error" }) as const);
       if (!sameViewer()) return { status: "error", code: VIEWER_LEFT };
       keep(result);
       return result;
     },
   }, client);
+  return {
+    post: mutateAsync,
+    /** From any box of the coin: a second post would be told about the first one's. */
+    posting,
+    /** The words that went out from here. */
+    sent: data?.status === "ok" ? variables : undefined,
+  };
 }
 
 /** Share on any thesis, Report on somebody else's, Delete on one's own. The last two say how it went in a toast. */

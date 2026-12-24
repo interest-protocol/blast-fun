@@ -16,7 +16,8 @@ type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCo
  */
 export function valuation(value: number, symbol: string, usdRate?: string | null) {
   const rate = Number(usdRate);
-  const short = compact(value < 100 ? value : Math.round(value));
+  const tiny = value > 0 && value < 0.0001;
+  const short = tiny ? "<0.0001" : compact(value < 100 ? value : Math.round(value));
   if (!(rate > 0)) return <>{short} <span className={styles.coin}>{symbol}</span></>;
   return <span title={`${short} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }

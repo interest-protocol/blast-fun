@@ -9,15 +9,18 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
+import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type SocialTradeQuote, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { isOffered, REQUOTE_MARGIN_MS } from "../trades/trade-quote-view";
 import { tradeBalanceMessage } from "./trade-balance";
 import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
+import { inTurn, NotSent, PRICE_MOVED } from "./trade-turns.ts";
 
 /**
  * The trade kit's `send` (R3-55 over R3-31), apart from React so it is a
@@ -27,9 +30,10 @@ import { sentToast, tradedToast } from "./trade-result";
  * fee — then `runTrade` builds, signs, executes and settles **the quote on
  * screen**: its `quote_id`, its `amount_in` (for a sell, the token amount, not
  * the dollars typed) and its `min_out`, so the fill is held to what the
- * person saw. A fill toasts what filled, and the toast sounds. A
- * refusal other than a cancelled signature plays `error`. Either way the
- * balances are read again.
+ * person saw. A trade is built only once the wallet's earlier trades on the
+ * same coin are over (`inTurn`), and never at less than it was pressed for. A fill toasts what filled, and the toast
+ * sounds. A refusal other than a cancelled signature plays `error`. Either way
+ * the balances are read again.
  */
 
 export const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
@@ -67,9 +71,9 @@ function signerForTrade(wallet: TradeWallet | null, deps: TradeSendDependencies,
   return blastWalletSigner(wallet, deps.embedded, deps.walletSigner);
 }
 
-function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, input: TradeSendInput, refuse: (code: string | null, message: string) => TradeSendResult): TradeSendResult {
+function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, input: TradeSendInput, refuse: Refuse): TradeSendResult {
   const { quote, coins } = input;
-  if (available === null) return refuse("balance_unavailable", "Your native SUI balance could not be checked. Refresh your wallet and try again.");
+  if (available === null) return refuse("balance_unavailable", diagnosticMessage("Your native SUI balance could not be checked. Refresh your wallet and try again.", { code: "balance_unavailable" }));
   const sui = SOCIAL_TRADE_BASE_COINS.sui;
   const budget = BigInt(result.requiredMist ?? walletTradeGasBudget(BigInt(result.feeMist)));
   const required = budget + (normalizeStructTag(quote.in_coin) === sui ? BigInt(quote.amount_in!) : 0n);
@@ -78,16 +82,36 @@ function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, inpu
   return { ...result, payable: false, message: `Blast can’t pay this trade’s network fee right now. ${message}` };
 }
 
+type Refuse = (code: string | null, message: string) => TradeSendResult;
+
 export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInput): Promise<TradeSendResult> {
-  const { quote, coins } = input;
-  const refuse = (code: string | null, message: string): TradeSendResult => {
+  const refuse: Refuse = (code, message) => {
     if (code !== "rejected") deps.play({ kind: "error" });
     return { status: "refused", code, message };
   };
-  if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const wallet = await deps.wallet();
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
+  const spends = input.acceptFee ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
+  try {
+    return await inTurn(signer.address, spends, async () => sendInTurn(deps, { ...input, quote: await currentQuote(input) }, signer, refuse), input.onTurn, input.left);
+  } catch (error) {
+    if (error instanceof NotSent) return refuse("not_sent", diagnosticMessage(error.message, { code: "not_sent" }));
+    throw error;
+  }
+}
+
+/** The quote to send: a one-tap trade's is asked again when it ran out while the trade waited, and never counts for less than the first. */
+async function currentQuote({ quote, requote, canSubmit }: TradeSendInput): Promise<SocialTradeQuote> {
+  if (!requote || canSubmit?.() === false || isOffered(quote, Date.now() + REQUOTE_MARGIN_MS)) return quote;
+  const now = await requote() ?? quote;
+  if (BigInt(now.min_out ?? 0) < BigInt(quote.min_out ?? 0)) throw new NotSent(PRICE_MOVED);
+  return now;
+}
+
+async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, signer: SponsoredSigner, refuse: Refuse): Promise<TradeSendResult> {
+  const { quote, coins } = input;
+  if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const { runTrade } = await deps.flow();
   const client = deps.client();
   const result = await runTrade(
@@ -153,7 +177,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
       id,
       titleContent: words.titleContent,
       ...(sub === null ? {} : { sub }),
-      transaction: { digest, status: fill ? "confirmed" : "pending", side },
+      transaction: { digest, status: fill ? "confirmed" : "pending", side, coin },
     });
   } catch { /* The submitted transaction remains successful or pending. */ }
   return title;
@@ -162,10 +186,10 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
 /** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
 function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
   const { side } = input.quote;
-  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side } } as const;
+  const coin = tradedCoin(input);
+  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side, coin } } as const;
   try {
     if (now === "confirmed") {
-      const coin = tradedCoin(input);
       const { title, titleContent } = tradeWords(side, "confirmed", coin);
       deps.own?.(shown.id, coin.coinType, side);
       deps.toast(title, { ...shown, titleContent });

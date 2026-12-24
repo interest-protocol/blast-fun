@@ -200,7 +200,7 @@ test("R3-28: the sheet retains its name, cover row, six fields and Save; no term
   assert.match(html, /<dialog[^>]*open=""/);
   assert.match(words, /Edit Meridian's details/);
   assert.match(words, /Edit details/);
-  assert.match(words, /Replace cover/);
+  assert.match(words, /Replace banner/);
   assert.match(words, /One line about it 33\/120 Website X @ Telegram t\.me\/ Docs Audit report Save/);
   assert.match(html, /placeholder="What it does, in a line"/);
   assert.match(html, /value="www\.meridian\.finance\/"/);
@@ -208,7 +208,7 @@ test("R3-28: the sheet retains its name, cover row, six fields and Save; no term
   assert.match(words, /Save/);
   for (const term of ["Target", "Wallet cap", "Minimum", "Vesting", "Raise in", "Venue", "Supply"]) assert.ok(!words.includes(term), term);
   const empty = text(renderToStaticMarkup(<EditDetailsSheet details={details(null)} onClose={() => undefined} open sale={sale(null).presale} />));
-  assert.match(empty, /Add a cover/);
+  assert.match(empty, /Add a banner/);
 });
 
 test("R3-28-AC-8: every input of the sheet is a metadata column, by name", () => {

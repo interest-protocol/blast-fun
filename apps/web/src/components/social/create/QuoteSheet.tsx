@@ -77,7 +77,7 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
       if (updated === null) return;
       createStore.edit(() => updated);
       close();
-      toast(`Raising in ${quoteDisplaySymbol(quote.symbol)}`, { sub: quoteSwitchMessage(current, quote) });
+      toast(`Raising in ${quoteDisplaySymbol(quote.symbol)}`, { sub: quoteSwitchMessage(current, quote, updated.target !== latest.draft.target) });
     }, quotePickCloseMs(prefersReducedMotion()));
   };
   const quotes = availablePickerQuotes(state);

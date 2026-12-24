@@ -8,10 +8,9 @@ const { act } = await import("react");
 const { toast } = await import("sonner");
 const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { keepToast, lifeOfToast } = await import("#web/components/blast-ui/toast-actions.ts");
 const { tradeToastId } = await import("./own-trades.ts");
-const { correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
-const { showBuyResult } = await import("./quick-buy-result.ts");
+const { alreadyTrading, correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
+const { followTurn, showBuyResult, showLeftBuy } = await import("./quick-buy-result.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
@@ -44,6 +43,29 @@ test("a buy says Buying from the press on, and lets the button go only when the 
   assert.equal(letGo(), 1, "once");
 });
 
+test("a trade in line says Waiting in the corner until its turn comes, and one a person closed stays closed", async () => {
+  const shown = { side: "sell", coin: coinKey(NOVA.coinType)!, symbol: "NOVA", wallet: "0xline", amount: "25%" } as const;
+  const sale = showTrade(shown);
+  const id = showTradeStarted({ coin: NOVA, side: "sell", share: "25%" }, () => true);
+  await waitFor(() => says("Selling 25% of NOVA"), "the press");
+  sale("waiting");
+  await waitFor(() => says("Waiting to sell 25% of NOVA") && !says("Selling 25%"), "the wait");
+  sale("going");
+  await waitFor(() => says("Selling 25% of NOVA") && !says("Waiting"), "its turn");
+  await act(async () => { toast.dismiss(id); });
+  await waitFor(() => !says("Selling 25%"), "closed");
+  sale("waiting");
+  assert.ok(!toast.getToasts().some((each) => each.id === id));
+  sale("unknown");
+});
+
+test("a second press on a coin on its way says why it does nothing", async () => {
+  alreadyTrading("buy", "NOVA");
+  await waitFor(() => says("Already buying NOVA. One press is enough."), "a second buy");
+  alreadyTrading("sell", "NOVA");
+  await waitFor(() => says("Already selling NOVA. One press is enough."), "a second sale");
+});
+
 test("a buy the curve gave change for says what it paid, also when a late check shows the receipt again", async () => {
   const digest = "c".repeat(44);
   const receipt = { id: "quick-buy:change", coin: NOVA, side: "buy", digest, paid: "2 SUI" } as const;
@@ -51,10 +73,8 @@ test("a buy the curve gave change for says what it paid, also when a late check 
   await waitFor(() => says("Buying NOVA for 2 SUI"), "the sent buy");
   correctPaid(boughtBy(receipt.id), digest, "1.25 SUI");
   await waitFor(() => says("Bought NOVA for 1.25 SUI"), "what was paid");
-  keepToast(tradeToastId(digest), Infinity);
   showTradeReceipt({ ...receipt, status: "confirmed" });
   await act(async () => undefined);
-  assert.equal(lifeOfToast(tradeToastId(digest)), Infinity, "words being written in it keep it");
   assert.equal(words().filter((each) => each.includes("NOVA for 1.25 SUI")).length, 1, "still what was paid, once");
   assert.ok(!says("Buying NOVA"));
 });
@@ -69,6 +89,26 @@ test("a buy paid with another coin says what left the wallet, also when Sui conf
   assert.deepEqual(ended, []);
   await waitFor(() => ended.length > 0, "the answer of Sui", 6_000);
   assert.deepEqual([ended, asked], [[["confirmed", "12.4 USDC"]], 1]);
+});
+
+test("a curve buy whose page is left was not sent while it waited, and may have been sent after its turn came", async () => {
+  const ended: unknown[] = [];
+  const job = (toast: string) => ({ ...boughtBy(toast), ...followTurn((...said) => ended.push(said.slice(0, 2))) });
+  const [waiting, going, wallet] = [job("quick-buy:left-in-line"), job("quick-buy:left-going"), job("quick-buy:left-wallet")];
+  waiting.show("waiting");
+  showLeftBuy(waiting, "page");
+  await waitFor(() => says("NOVA not bought. You left the page before its turn. Nothing was sent."), "nothing was sent");
+  going.show("waiting");
+  going.show("going");
+  showLeftBuy(going, "page");
+  await waitFor(() => says("Couldn’t follow the buy. See your activity before trying again."), "nobody can say");
+  assert.deepEqual(ended, [
+    ["waiting", undefined], ["failed", "You left the page before its turn. Nothing was sent."],
+    ["waiting", undefined], ["going", undefined], ["unknown", "Couldn’t follow the buy. See your activity before trying again."],
+  ]);
+  wallet.show("waiting");
+  showLeftBuy(wallet, "shell");
+  await waitFor(() => says("NOVA not bought. The screen changed before its turn. Nothing was sent. Try again."), "the wallet went, the trader left no page");
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {
