@@ -100,6 +100,8 @@ async function open(t: TestContext) {
       await type("#airdrop-amount", "5");
       await type('input[aria-label="Wallet address 1"]', address);
     },
+    /** A list pasted anywhere on the page. */
+    paste: (text: string) => act(async () => void document.body.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => text } }))),
     /** Chooses a file; its text arrives when the returned function runs. */
     async upload(text: string) {
       const read = Promise.withResolvers<string>();
@@ -164,7 +166,7 @@ test("a short address is read in full before it is sent, also where a press leav
   await act(async () => field.focus());
   await page.draft("0x2");
   assert.doesNotMatch(page.container.textContent!, /Not a wallet/, "nothing moves while it is typed");
-  await page.press("Check the address");
+  await page.press("Check 1 address");
   assert.deepEqual([page.shown(), air.paid], [[framework], []]);
   assert.match(page.container.textContent!, /Not a wallet\. Coins sent here can’t come back\./);
   await page.press("Send airdrop");
@@ -172,12 +174,32 @@ test("a short address is read in full before it is sent, also where a press leav
   assert.deepEqual(air.paid.map((inputs) => inputs.includes(framework)), [true]);
 });
 
+test("one short address in a long pasted list is opened and read before anyone is paid, and 0x0 is no wallet", async (t) => {
+  const page = await open(t);
+  const system = `0x${"7a3f".padStart(64, "0")}`;
+  await page.draft(wallet(1));
+  const list = Array.from({ length: 60 }, (_, at) => wallet(at + 2));
+  list[2] = "0x0";
+  list[55] = "0x7a3f";
+  await page.paste(list.join("\n"));
+  await page.press("Fix 1 row");
+  assert.deepEqual(page.shown(), ["0x0"]);
+  assert.match(page.container.textContent!, /Not a wallet/);
+  await page.type('input[aria-label="Wallet address 4"]', wallet(99));
+  await page.press("Check 1 address");
+  assert.deepEqual([page.shown(), air.paid], [[system], []], "from its place on the second page");
+  assert.match(page.container.textContent!, /Not a wallet\. Coins sent here can’t come back\./);
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.deepEqual(air.paid.map((inputs) => [system, wallet(1), wallet(99)].filter((to) => inputs.includes(to)).length), [3]);
+});
+
 test("on the phone, where a field shows only its two ends, the caution shows the address in full", async (t) => {
   const desktop = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...desktop(query), matches: query.includes("max-width: 760px") }));
   const page = await open(t);
   await page.draft("0x2");
-  await page.press("Check the address");
+  await page.press("Check 1 address");
   assert.deepEqual(page.shown(), ["0x0000…000002"]);
   assert.ok(page.container.textContent!.includes(`0x${"2".padStart(64, "0")}`));
 });
@@ -189,8 +211,7 @@ test("wallets pasted during the countdown before Send are the next list, without
   await page.draft(wallet(1));
   await page.press("Send airdrop");
   const [countdown] = waiting;
-  const text = `${wallet(2)},7\n${wallet(3)},7`;
-  await act(async () => document.body.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => text } })));
+  await page.paste(`${wallet(2)},7\n${wallet(3)},7`);
   assert.deepEqual(page.shown(), [wallet(1), wallet(2), wallet(3)]);
   await act(async () => countdown!.proceed());
   await waitFor(() => page.button("Send another"), "the airdrop paid");

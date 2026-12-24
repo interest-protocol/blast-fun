@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
-import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
 import { VESTING_UNITS, vestingDurationMs } from "@blast/core/modules/social/contracts/vesting.ts";
@@ -160,8 +160,6 @@ export function pctText(bps: number): string {
 }
 
 const count = (value: number) => value.toLocaleString("en-US");
-
-const ZERO_ADDRESS = /^0x0{64}$/i;
 
 export const sumBps = (shares: readonly { bps: number }[]): number => shares.reduce((sum, share) => sum + (share.bps || 0), 0);
 
@@ -436,9 +434,8 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
 
   function recipientAddressIssue(address: string, label: string, name: string, whose: string, seen: ReadonlySet<string>): string | null {
     if (!address) return `Add ${label ? whose : "a"} Sui address`;
-    const problem = wholeSuiAddressProblem(address);
+    const problem = payeeProblem(address);
     if (problem) return `${whose} address: ${problem}`;
-    else if (ZERO_ADDRESS.test(address)) return `${whose} address can't be zero`;
     else if (seen.has(address)) return `${name} repeats another address`;
     return null;
   }

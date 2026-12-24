@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AIRDROP_MAX_RECIPIENTS, batchesOf, draftIssue, applyLoad, applyPaste, commonAmount, isListPaste, largestFirst, listedRows, parseRows, pasteRows, rowsFromText, sameAmountAtoms, totalAtoms, type DraftRow } from "./airdrop-model.ts";
+import { AIRDROP_MAX_RECIPIENTS, batchesOf, draftIssue, applyLoad, applyPaste, commonAmount, isListPaste, largestFirst, listedRows, parseRows, pasteRows, rowsFromText, sameAmountAtoms, totalAtoms, writtenOut, type DraftRow } from "./airdrop-model.ts";
 
 const A = `0x${"a".repeat(64)}`;
 const B = `0x${"B".repeat(64)}`;
@@ -101,9 +101,13 @@ test("amounts per wallet: repeats added together; each bad row says what to fix"
   assert.equal(list.notes.get(2)?.text, "Repeat, amounts added together");
 });
 
-test("a system address is written out, sent and called what it is; Send waits while it stands short", () => {
+test("a system address is sent in full and called what it is; Send waits while one stands short, typed or pasted, and 0x0 is refused", () => {
   const framework = `0x${"2".padStart(64, "0")}`;
-  assert.deepEqual(rowsFromText(`0x2,5\n${B},5\n${A.slice(0, -2)},5`, 0).rows.map((row) => row.address), [framework, B, A.slice(0, -2)], "only that one is rewritten");
+  assert.deepEqual(["0x2", "0X2", B, A.slice(0, -2)].map(writtenOut), [framework, framework, B, A.slice(0, -2)], "only a system address is ever written out");
+  const pasted = rowsFromText(`${B}\n0x7a3f\n0x0\n0x2\n0x7a3f0b3d\n0x${"0".repeat(64)}`, 0).rows;
+  assert.equal(pasted[1]!.address, "0x7a3f", "as it was pasted");
+  const { unwritten, issues } = parseRows(pasted, "same", 6, 5n);
+  assert.deepEqual([unwritten, issues], [[1, 3], [{ id: 2, reason: "Not a wallet" }, { id: 4, reason: "56 characters missing" }, { id: 5, reason: "Not a wallet" }]]);
   const read = (...typed: string[]) => parseRows(rows(...typed.map((address): [string] => [address])), "same", 6, 5n);
   const list = read(framework, A, "0x2");
   assert.deepEqual(list.recipients.map((to) => to.address), [framework, A]);

@@ -1,5 +1,5 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
-import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
+import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -313,6 +313,11 @@ export const WITHDRAW_HINT_INITIAL = "Double-check it. Transfers can’t be reve
 /** OA-13: the Blast wallet itself as the recipient. */
 export const WITHDRAW_OWN_ADDRESS = "That’s your Blast wallet. Send to another address.";
 
+/** A SuiNS name reads as no address until it is looked up: its line says what the field takes. */
+function recipientError(address: string, problem: string | null): string | null {
+  return problem === NOT_AN_ADDRESS && !/^0x/i.test(address) ? "Enter a full Sui address or a SuiNS name." : problem;
+}
+
 export type WithdrawCheck = Readonly<{
   ready: boolean;
   /** The button's text. */
@@ -350,7 +355,7 @@ export function withdrawCheck(input: Readonly<{
   const problem = payeeProblem(address);
   const ok = problem === null;
   const own = ok && input.own !== null && canonicalRecipient(address) === input.own;
-  const error = own ? WITHDRAW_OWN_ADDRESS : address && problem;
+  const error = own ? WITHDRAW_OWN_ADDRESS : address && recipientError(address, problem);
   const bad = Boolean(error);
   const message = error || (input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL);
   const value = coin.key === "usdc" ? "USDC" : coin.price === null ? "≈ —" : `≈ ${usd(v * coin.price, 2)}`;

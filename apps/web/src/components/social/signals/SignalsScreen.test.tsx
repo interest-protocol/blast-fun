@@ -52,7 +52,7 @@ const SUI_PRICE = {
 
 test.beforeEach(() => localStorage.clear());
 
-type Answer = Response | (() => Response);
+type Answer = Response | (() => Response | Promise<Response>);
 
 /** The page of an account without a wallet: `pages` answers the signals read by its cursor, or by "cursor:list". With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. `also` answers other reads by their path. */
 async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet, also = {} }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response; also?: Readonly<Record<string, () => Response | Promise<Response>>> }> = {}) {
@@ -344,11 +344,12 @@ test("a coin that moves while another list is open is new again", async (t) => {
   assert.equal(await visit(t, read(trades).slice(0, 2)), "Buys1 new");
 });
 
+const says = (page: Awaited<ReturnType<typeof open>>, words: string) => waitFor(() => page.container.textContent!.includes(words) || null, `“${words}”`);
 const more = (page: Awaited<ReturnType<typeof open>>) => [...page.container.querySelectorAll("button")].some(({ textContent }) => textContent === "Show more");
 /** The older weeks it read, by their list. */
 const olderReads = (page: Awaited<ReturnType<typeof open>>) => page.calls.flatMap(({ path }) => path.includes("cursor=") ? [path.split("?")[1]] : []);
 const week = (coin: typeof COINS.PUFF, who: "mira" | "kai", days: number, next: string | null): SocialSignals =>
-  ({ ...EMPTY, next_cursor: next, trades: [trade("buy", coin, [{ who, usd: "60", ago: days * 24 * HOUR }])] });
+  ({ ...EMPTY, from_ms: NOW - days * 24 * HOUR, next_cursor: next, trades: [trade("buy", coin, [{ who, usd: "60", ago: days * 24 * HOUR }])] });
 
 test("an opened group offers more only while an older week has a row for it, and reads each week once", async (t) => {
   const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, "w1:sell": EMPTY, w1: week(COINS.PUFF, "mira", 20, "w2"), w2: week(COINS.NOVA, "kai", 30, null) });
@@ -368,7 +369,7 @@ test("an opened group offers more only while an older week has a row for it, and
   assert.deepEqual(olderReads(page), ["cursor=w1&list=sell", "cursor=w1&list=buy", "cursor=w2&list=buy"]);
 });
 
-test("under a person a press reads on to their next row, or takes the button away", async (t) => {
+test("under a person a press reads on to their next row, or says there is none", async (t) => {
   const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: week(COINS.PUFF, "mira", 20, "w3"), w3: week(COINS.NOVA, "kai", 30, "w4"), w4: week(COINS.PUFF, "mira", 40, null) });
   await page.shows("Buys", 2);
   await page.kind("Buys");
@@ -378,8 +379,58 @@ test("under a person a press reads on to their next row, or takes the button awa
   await page.press("Show more");
   assert.match((await page.shows("Buys", 2))[1]!, /NOVA/);
   await page.press("Show more");
-  await waitFor(() => !more(page) || null, "the button to leave");
-  assert.equal(page.rows("Buys").length, 2);
+  await says(page, "Nothing older from Kai");
+  assert.deepEqual([page.rows("Buys").length, more(page)], [2, false]);
+  await page.press("Mira");
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/, "nobody asked that about Mira");
+});
+
+test("a press that looks through thirteen weeks in vain says how far back that was, and the next one goes on from there", async (t) => {
+  const weeks = Array.from({ length: 15 }, (_, index) => [`w${index + 1}`, week(COINS.PUFF, "mira", 7 * (index + 1), `w${index + 2}`)]);
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, ...Object.fromEntries(weeks), w16: week(COINS.NOVA, "kai", 112, null) });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await page.shows("Buys", 3);
+  await page.press("Kai");
+  await page.press("Show more");
+  await says(page, "Looked back to Sep 16");
+  assert.deepEqual([page.rows("Buys").length, more(page), olderReads(page).length], [1, true, 14]);
+  await page.press("Show more");
+  assert.match((await page.shows("Buys", 2))[1]!, /NOVA/);
+  assert.doesNotMatch(page.container.textContent!, /Looked back|Nothing older/);
+});
+
+test("another person or kind picked while a week loads never gets the answer meant for the first", async (t) => {
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => { answer = resolve; });
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, "w1:sell": EMPTY, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: async () => { await late; return Response.json(week(COINS.BRRR, "mira", 20, null)); } });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await page.shows("Buys", 3);
+  await page.press("Kai");
+  await page.press("Show more");
+  await page.press("Mira");
+  await act(async () => { answer(); });
+  assert.match((await page.shows("Buys", 3))[2]!, /BRRR/);
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/);
+  await page.press("Kai");
+  await says(page, "Nothing older from Kai");
+  await page.kind("Sells");
+  await says(page, "No sells");
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/);
+});
+
+test("with a server that does not know the lists yet, a press reads past the weeks without a row of the open one", async (t) => {
+  const sold = { ...EMPTY, from_ms: NOW - 30 * 24 * HOUR, next_cursor: "w4", trades: [trade("sell", COINS.NOVA, [{ who: "kai", usd: "60", ago: 30 * 24 * HOUR }])] };
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: week(COINS.PUFF, "mira", 20, "w3"), w3: sold, w4: week(COINS.BRRR, "kai", 40, null) });
+  await page.shows("Buys", 2);
+  await page.kind("Sells");
+  await waitFor(() => more(page) || null, "the button");
+  await page.press("Show more");
+  assert.match((await page.shows("Sells", 1))[0]!, /NOVA/);
+  await page.press("Show more");
+  await says(page, "Nothing older");
+  assert.equal(more(page), false);
 });
 
 test("a coin stands once: a press reads past an older week that only repeats it", async (t) => {

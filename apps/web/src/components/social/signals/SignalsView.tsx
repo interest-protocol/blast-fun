@@ -61,8 +61,8 @@ export type SignalsViewProps = Readonly<{
   onShow: () => void;
   /** Whether older weeks can be read. */
   hasOlder: boolean;
-  /** What brings more rows of the opened group. Null when that was all; `opening` while the page finds out. */
-  older: Readonly<{ more: () => unknown; reading: "idle" | "busy" | "failed" }> | "opening" | null;
+  /** What brings more rows of the opened group, and what the last press looked for in vain. Null when that was all; `opening` while the page finds out. */
+  older: Readonly<{ more?: () => unknown; reading?: "idle" | "busy" | "failed"; note?: string }> | "opening" | null;
   message?: string;
   onRetry: () => unknown;
   signIn?: ReactNode;
@@ -174,6 +174,14 @@ function Group({ section, buy, onOpen, older = false, pending = false, kept, mis
   </div>;
 }
 
+/** A press that found nothing says so in the button's place, or under it while there is more to look through. */
+function Older({ more, reading, note }: Exclude<SignalsViewProps["older"], "opening" | null>) {
+  return <div className={styles.older}>
+    {more ? <MoreButton failed={reading === "failed"} loading={reading === "busy"} onMore={more} /> : null}
+    {note ? <p role="status">{note}</p> : null}
+  </div>;
+}
+
 /** One group, all of it, with its days. */
 function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<{ section: SignalsSection; now: number; buy: SignalsViewProps["buy"]; older: SignalsViewProps["older"]; empty: ReactNode; pending: boolean; missing: ReactNode }>) {
   const { group, rows } = section;
@@ -184,9 +192,9 @@ function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<
     if (!days.has(day)) days.set(day, key);
   }
   const rest = rows.length ? missing : null;
-  const more = older === "opening" ? null : older;
+  const next = older === "opening" ? null : older;
   return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]} pending={pending}
-    end={rest || more ? <>{rest}{more ? <MoreButton failed={more.reading === "failed"} loading={more.reading === "busy"} onMore={more.more} /> : null}</> : undefined}
+    end={rest || next ? <>{rest}{next ? <Older {...next} /> : null}</> : undefined}
     row={row => <>{days.get(dayOf(row.at, now)) === row.key ? <ListDay>{dayOf(row.at, now)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
 }
 

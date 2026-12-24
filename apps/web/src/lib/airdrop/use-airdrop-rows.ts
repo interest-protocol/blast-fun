@@ -54,7 +54,7 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     change(id: number, patch: Partial<Pick<DraftRow, "address" | "amount">>) {
       edit((now) => ({ ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) }));
     },
-    /** Writes every short system address out in full, as leaving its field does. */
+    /** Writes every short system address out in full. */
     writeOut: () => edit((now) => ({ ...now, rows: now.rows.map((row) => ({ ...row, address: writtenOut(row.address) })) })),
     remove(id: number) {
       const empty = newRow();

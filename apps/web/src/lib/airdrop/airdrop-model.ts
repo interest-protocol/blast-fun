@@ -1,5 +1,5 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { parseVestingAmount } from "@blast/core/modules/vesting/model.ts";
 
 /**
@@ -32,8 +32,8 @@ export type RecipientList = Readonly<{
   repeated: number;
   /** Rows that pay one of Sui's own addresses, where coins are lost. */
   notWallets: number;
-  /** A system address still stands in its short form, as while it is typed: nothing is sent before it is written out. */
-  unwritten: boolean;
+  /** Rows whose system address still stands in its short form, by row id: nothing is sent before someone read it in full. */
+  unwritten: readonly number[];
 }>;
 
 const SEPARATOR = /[\s,;]+/;
@@ -45,7 +45,7 @@ const HEADER = /^(address|wallet|recipient)\b/i;
  */
 const SYSTEM_ADDRESS = /^0x(?=[0-9a-f]{1,64}$)0*[0-9a-f]{0,4}$/i;
 
-/** A short system address (0x2) in full, so the trader sees where the coins go; any other text stays as typed. */
+/** A short system address (0x2) in full; any other text stays as typed. A list keeps the short form until the trader asks to read it. */
 export function writtenOut(address: string): string {
   const text = address.trim();
   return SYSTEM_ADDRESS.test(text) ? normalizeSuiAddress(text) : address;
@@ -62,7 +62,7 @@ export function rowsFromText(text: string, firstId: number): Readonly<{ rows: Dr
     const line = raw.trim();
     if (!line || line.startsWith("#") || (index === 0 && HEADER.test(line))) continue;
     const [address = "", ...rest] = line.split(SEPARATOR);
-    rows.push({ id: firstId + rows.length, address: writtenOut(address), amount: rest.join(" ") });
+    rows.push({ id: firstId + rows.length, address, amount: rest.join(" ") });
   }
   return { rows, amounts: rows.length > 0 && rows.every((row) => row.amount !== "") };
 }
@@ -146,7 +146,7 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
   const notes = new Map<number, RowNote>();
   let repeated = 0;
   let notWallets = 0;
-  let unwritten = false;
+  const unwritten: number[] = [];
   for (const row of rows) {
     if (!row.address.trim() && (mode === "same" || !row.amount.trim())) continue;
     const read = readRow(row, mode, decimals, sameAtoms);
@@ -155,7 +155,7 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
       notes.set(row.id, { kind: "issue", text: read.reason, field: read.field });
       continue;
     }
-    unwritten ||= writtenOut(row.address) !== row.address;
+    if (writtenOut(row.address) !== row.address) unwritten.push(row.id);
     const before = totals.get(read.address);
     if (before !== undefined) {
       repeated += 1;
@@ -178,7 +178,7 @@ function readRow(row: DraftRow, mode: AirdropMode, decimals: number | null, same
   const address = row.address.trim();
   if (!address) return { reason: "Add the wallet address", field: "address" };
   if (address.toLowerCase().endsWith(".sui")) return { reason: "Use the 0x address, not a .sui name", field: "address" };
-  const problem = SYSTEM_ADDRESS.test(address) ? null : wholeSuiAddressProblem(address);
+  const problem = payeeProblem(writtenOut(address));
   if (problem) return { reason: problem, field: "address" };
   const wallet = normalizeSuiAddress(address);
   if (mode === "same") return { address: wallet, atoms: sameAtoms ?? 0n };
@@ -224,7 +224,7 @@ export function draftIssue(input: Readonly<{
   if (!input.coinChosen) return "coin";
   if (input.mode === "same" && (input.sameAtoms === null || input.sameAtoms <= 0n)) return "amount";
   if (input.list.issues.length > 0) return "list";
-  if (input.list.unwritten) return "unwritten";
+  if (input.list.unwritten.length > 0) return "unwritten";
   if (input.list.recipients.length === 0) return "recipients";
   if (input.list.recipients.length > AIRDROP_MAX_RECIPIENTS) return "too_many";
   if (input.balanceAtoms !== null && totalAtoms(input.list.recipients) > input.balanceAtoms) return "balance";
@@ -240,17 +240,17 @@ export function sameAmountAtoms(text: string, decimals: number): bigint | null {
   }
 }
 
-/** How the wallet rows are listed: as added, largest amount first, or only the rows to fix. */
-export type RowsView = "added" | "largest" | "fix";
+/** How the wallet rows are listed: as added, largest amount first, or only the rows to fix or to check. */
+export type RowsView = "added" | "largest" | "fix" | "check";
 
 /**
- * The rows a view lists, narrowed by a search. "Largest first" follows `order`, the ids sorted
- * when it was chosen, so a row being edited never jumps under the cursor; rows added since go last.
+ * The rows a view lists, narrowed by a search. "To fix" and "To check" list the `picked` ones. "Largest first" follows
+ * `order`, the ids sorted when it was chosen, so a row being edited never jumps under the cursor; rows added since go last.
  */
-export function listedRows(rows: readonly DraftRow[], issues: ReadonlySet<number>, view: RowsView, query: string, order: readonly number[] | null): readonly DraftRow[] {
+export function listedRows(rows: readonly DraftRow[], picked: ReadonlySet<number>, view: RowsView, query: string, order: readonly number[] | null): readonly DraftRow[] {
   const needle = query.trim().toLowerCase();
   let listed = needle ? rows.filter((row) => row.address.toLowerCase().includes(needle)) : rows;
-  if (view === "fix") listed = listed.filter((row) => issues.has(row.id));
+  if (view === "fix" || view === "check") listed = listed.filter((row) => picked.has(row.id));
   if (view === "largest" && order) {
     const rank = new Map(order.map((id, at) => [id, at]));
     listed = [...listed].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));

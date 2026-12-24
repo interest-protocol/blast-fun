@@ -6,7 +6,7 @@ import type { AirdropForm } from "./use-airdrop.tsx";
 
 const READY = {
   viewer: { signedIn: true }, sender: "0xa", walletLoading: false, walletError: false, retryWallet: async () => {},
-  coin: { coinType: "0x2::sui::SUI", symbol: "SUI" }, listKey: "2:77", parsed: { recipients: [{}, {}], issues: [] },
+  coin: { coinType: "0x2::sui::SUI", symbol: "SUI" }, listKey: "2:77", parsed: { recipients: [{}, {}], issues: [], unwritten: [] },
   issue: null, estimate: { isError: false }, running: false, finished: false, unfinished: null, start: async () => {},
 };
 const actionOf = (change: object, goTo: (target: IssueTarget) => void = () => {}, signIn = () => {}) =>
@@ -19,7 +19,8 @@ test("the button says what an airdrop waits for, and a press goes there", () => 
     [{ issue: "recipients" }, "Add a wallet", "rows"],
     [{ issue: "list", parsed: { recipients: [], issues: [1] } }, "Fix 1 row", "fix"],
     [{ issue: "list", parsed: { recipients: [], issues: Array(1_200) } }, "Fix 1,200 rows", "fix"],
-    [{ issue: "unwritten" }, "Check the address", "address"],
+    [{ issue: "unwritten", parsed: { unwritten: [4] } }, "Check 1 address", "check"],
+    [{ issue: "unwritten", parsed: { unwritten: [4, 9, 700] } }, "Check 3 addresses", "check"],
     [{ issue: "too_many" }, "Up to 10,000 wallets at a time", null],
     [{ issue: "balance" }, "Not enough SUI", "coin"],
     [{ sender: null }, "Your Blast wallet isn’t ready yet", null],

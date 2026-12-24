@@ -9,7 +9,7 @@ import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.t
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
-import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
+import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -361,7 +361,8 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
     else {
       const input = draft.creator_fee_recipient.trim();
-      add("fees", "creator_fee_recipient", input.startsWith("0x") ? payeeProblem(input)! : "Enter a full Sui address or an @handle");
+      const problem = payeeProblem(input) ?? NOT_AN_ADDRESS;
+      add("fees", "creator_fee_recipient", problem === NOT_AN_ADDRESS && !input.startsWith("0x") ? "Enter a full Sui address or an @handle" : problem);
     }
   }
   const feeTotal = launchFeeTotalBps(draft);

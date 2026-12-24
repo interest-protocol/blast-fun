@@ -2,7 +2,7 @@
 
 import { useState, type ClipboardEvent, type KeyboardEvent } from "react";
 
-import { largestFirst, listedRows, writtenOut, type RowsView } from "#web/lib/airdrop/airdrop-model.ts";
+import { largestFirst, listedRows, type RowsView } from "#web/lib/airdrop/airdrop-model.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { AlertCircleIcon, CloseIcon, NextIcon, PlusIcon, PreviousIcon, SearchIcon } from "../../Icons.tsx";
@@ -15,6 +15,8 @@ import styles from "./Airdrop.module.css";
 
 export type WalletRow = Readonly<{ id: number; address: string; amount: string }>;
 export type WalletRowNote = Readonly<{ kind: "issue" | "caution" | "repeat"; text: string; field?: "address" | "amount" }>;
+/** One press outside the list that opens some of its rows: those to fix, or the ones by these ids, to check. */
+export type RowsRequest = Readonly<{ view: "fix" } | { view: "check"; ids: ReadonlySet<number> }>;
 
 /** A page of rows: an airdrop can hold thousands, and 50 is a list a trader can check by eye. */
 const PAGE = 50;
@@ -36,10 +38,10 @@ type RowHandlers = Readonly<{
  * The airdrop's wallets as rows of address and (with amounts per wallet) amount, 50 to a page.
  * A list pasted into any field fills rows from that row on. A row's problem shows under it once
  * the trader stops typing in it. The list can be searched, put largest first or narrowed to the
- * rows to fix; `fixRequest` (a count that goes up) opens that view from outside, on the first
- * row to fix. The last removal or clear can be undone.
+ * rows to fix; a new `request` opens those, or the rows to check, from outside. The last removal
+ * or clear can be undone.
  */
-export function WalletRows({ rows, amounts, each = null, unit, notes, disabled = false, undo = null, fixRequest = 0, ...handlers }: RowHandlers & Readonly<{
+export function WalletRows({ rows, amounts, each = null, unit, notes, disabled = false, undo = null, request = null, ...handlers }: RowHandlers & Readonly<{
   rows: readonly WalletRow[];
   /** Each row has its own amount. */
   amounts: boolean;
@@ -52,11 +54,11 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
   disabled?: boolean;
   /** What the last removal or clear did, while it can be undone. */
   undo?: string | null;
-  fixRequest?: number;
+  request?: RowsRequest | null;
 }>) {
   const filled = rows.filter((row) => row.address || row.amount).length;
   const searchable = filled >= SEARCH_FROM;
-  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest, searchable);
+  const { view, query, toFix, toCheck, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, request, searchable);
   const position = new Map(rows.map((row, at) => [row.id, at + 1]));
   const column = amountColumn(amounts, each);
   const appendable = view === "added" && !query;
@@ -68,7 +70,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
 
   return (
     <div className={styles.rows} data-amounts={column}>
-      <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
+      <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={toFix.size} checkCount={toCheck.size} view={view} onView={choose} />
       {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
       {column ? (
         <div className={styles.rowHead} aria-hidden="true">
@@ -120,10 +122,10 @@ function amountColumn(typed: boolean, each: string | null): "typed" | "same" | u
 
 /**
  * Which rows show: the view, the search, the page, and the row to focus. A view that no longer
- * applies falls back by itself (the last row fixed, or amounts turned off). `fixRequest` going
- * up opens the rows to fix on the first of them.
+ * applies falls back by itself (the last row fixed, or amounts turned off). A new `request` opens
+ * its rows, those to fix with the first of them ready to type in.
  */
-function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number, searchable: boolean) {
+function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, request: RowsRequest | null, searchable: boolean) {
   const [page, setPage] = useState(0);
   const [chosenView, setChosenView] = useState<RowsView>("added");
   const [order, setOrder] = useState<readonly number[] | null>(null);
@@ -131,23 +133,25 @@ function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, Wall
   // A search whose field is gone would hide wallets that Send still pays.
   if (query && !searchable) setQuery("");
   const [focus, setFocus] = useState<number | null>(null);
-  const [seenFix, setSeenFix] = useState(fixRequest);
-  const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
-  if (fixRequest !== seenFix) {
-    setSeenFix(fixRequest);
-    setChosenView("fix");
+  const [seen, setSeen] = useState(request);
+  const toFix = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
+  const toCheck = new Set([...notes.keys()].filter((id) => request?.view === "check" && request.ids.has(id)));
+  if (request && request !== seen) {
+    setSeen(request);
+    setChosenView(request.view);
     setQuery("");
     setPage(0);
-    setFocus(rows.find((row) => issues.has(row.id))?.id ?? null);
+    setFocus(request.view === "fix" ? rows.find((row) => toFix.has(row.id))?.id ?? null : null);
   }
-  const view = viewThatApplies(chosenView, issues.size, amounts);
-  const listed = listedRows(rows, issues, view, query, order);
+  const view = viewThatApplies(chosenView, { fix: toFix.size > 0, check: toCheck.size > 0, largest: amounts, added: true });
+  const listed = listedRows(rows, view === "check" ? toCheck : toFix, view, query, order);
   const pages = Math.max(1, Math.ceil(listed.length / PAGE));
   const shownPage = Math.min(page, pages - 1);
   return {
     view,
     query,
-    issues,
+    toFix,
+    toCheck,
     listed,
     shown: listed.slice(shownPage * PAGE, shownPage * PAGE + PAGE),
     shownPage,
@@ -167,18 +171,15 @@ function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, Wall
   };
 }
 
-function viewThatApplies(chosen: RowsView, issues: number, amounts: boolean): RowsView {
-  if (chosen === "fix" && issues === 0) return "added";
-  if (chosen === "largest" && !amounts) return "added";
-  return chosen;
-}
+const viewThatApplies = (chosen: RowsView, applies: Readonly<Record<RowsView, boolean>>): RowsView => (applies[chosen] ? chosen : "added");
 
-function RowTools({ search, query, onQuery, amounts, fixCount, view, onView }: Readonly<{
+function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view, onView }: Readonly<{
   search: boolean;
   query: string;
   onQuery: (query: string) => void;
   amounts: boolean;
   fixCount: number;
+  checkCount: number;
   view: RowsView;
   onView: (view: RowsView) => void;
 }>) {
@@ -186,6 +187,7 @@ function RowTools({ search, query, onQuery, amounts, fixCount, view, onView }: R
     { value: "added", label: "As added" },
     ...(amounts ? [{ value: "largest", label: "Largest first" }] : []),
     ...(fixCount ? [{ value: "fix", label: `To fix · ${fixCount.toLocaleString("en-US")}` }] : []),
+    ...(checkCount ? [{ value: "check", label: `To check · ${checkCount.toLocaleString("en-US")}` }] : []),
   ];
   if (!search && views.length < 2) return null;
   return (
@@ -257,10 +259,6 @@ function Row({ row, number, note, amounts, each, unit, disabled, autoFocus, plac
         autoFocus={autoFocus}
         className={styles.address}
         readOnly={disabled}
-        onBlur={() => {
-          const address = writtenOut(row.address);
-          if (!disabled && address !== row.address) onChange(row.id, { address });
-        }}
         onChange={(event) => {
           setEditing("typed");
           onChange(row.id, { address: event.currentTarget.value });
@@ -292,17 +290,21 @@ function Row({ row, number, note, amounts, each, unit, disabled, autoFocus, plac
       <IconButton aria-label={`Remove wallet ${number}`} disabled={disabled} hit onClick={() => onRemove(row.id)} size="sm" tone="muted">
         <CloseIcon />
       </IconButton>
-      {shownNote ? (
-        <p className={styles.rowNote} data-kind={shownNote.kind} id={noteId}>
-          {shownNote.kind === "repeat" ? null : <AlertCircleIcon />}
-          <span>
-            {shownNote.text}
-            {/* The phone's field shows only its start and end, and this address is read in full before it is paid. */}
-            {phone && shownNote.kind === "caution" ? <span className={styles.rowFullAddress}>{row.address}</span> : null}
-          </span>
-        </p>
-      ) : null}
+      {/* The phone's field shows only its start and end, and a caution's address is read in full before it is paid. */}
+      {shownNote ? <NoteLine note={shownNote} id={noteId} address={phone && shownNote.kind === "caution" ? row.address : null} /> : null}
     </li>
+  );
+}
+
+function NoteLine({ note, id, address }: Readonly<{ note: WalletRowNote; id: string | undefined; address: string | null }>) {
+  return (
+    <p className={styles.rowNote} data-kind={note.kind} id={id}>
+      {note.kind === "repeat" ? null : <AlertCircleIcon />}
+      <span>
+        {note.text}
+        {address === null ? null : <span className={styles.rowFullAddress}>{address}</span>}
+      </span>
+    </p>
   );
 }
 

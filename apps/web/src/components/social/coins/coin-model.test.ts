@@ -131,7 +131,9 @@ test("withdraw: the design's button and address lines in order; OA-13 own-addres
   assert.equal(check({ amountText: "100", touched: true }).label, "Enter an address");
   const bad = check({ amountText: "100", to: "0x12", touched: true });
   assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", "62 characters missing", true, false]);
-  assert.equal(check({ amountText: "100", to: `0x${"0".repeat(64)}`, touched: true }).message, "Not a wallet", "nobody has 0x0");
+  for (const [to, message] of [[`0x${"0".repeat(64)}`, "Not a wallet"], ["kai.su", "Enter a full Sui address or a SuiNS name."], ["0xzz", "Not a Sui address"], [A3.slice(2), "Add 0x in front"]] as const) {
+    assert.equal(check({ amountText: "100", to, touched: true }).message, message);
+  }
   const ok = check({ amountText: "100", to: A3, touched: true });
   assert.deepEqual([ok.label, ok.message, ok.bad, ok.ready, ok.atoms], ["Withdraw 100\u00a0USDC", WITHDRAW_HINT, false, true, 100_000_000n]);
   assert.equal(check({ amountText: "100", to: ` ${A3.toUpperCase().replace("0X", "0x")} `, touched: true }).ready, true, "either case, trimmed");

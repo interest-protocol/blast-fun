@@ -238,6 +238,7 @@ test("a payout address that cannot be paid says what is wrong with it", () => {
   assert.deepEqual(said("0x2"), ["Team's wallet: 63 characters missing", "63 characters missing"]);
   assert.deepEqual(said(`0x${"0".repeat(64)}`), ["Team's wallet: Not a wallet", "Not a wallet"]);
   assert.deepEqual(said(wallet.slice(0, -2)), ["Team's wallet: 2 characters missing", "2 characters missing"]);
+  assert.deepEqual(said(wallet.slice(2)), ["Team's wallet: Add 0x in front", "Add 0x in front"]);
   assert.deepEqual(said("nope"), ["Team's wallet: Not a Sui address", "Enter a full Sui address or an @handle"]);
 });
 

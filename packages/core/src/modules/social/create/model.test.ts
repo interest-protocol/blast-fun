@@ -147,7 +147,7 @@ test("the contract's own limits the design leaves to the chain (OA-13)", () => {
   assert.deepEqual(messages({ ...base, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most $10B"]);
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: addr("0") }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Team's address can't be zero"],
+    ["split:token_recipients.0.address:Team's address: Not a wallet"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, duration: 121, cliff: 0 }, base.token_recipients[1]!] }),

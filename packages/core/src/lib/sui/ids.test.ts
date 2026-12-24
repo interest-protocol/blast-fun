@@ -52,9 +52,11 @@ test("a wallet that lost characters is never an address, and says how many are m
   for (let left = 1; left < 63; left += 1) {
     for (const cut of [wallet.slice(0, 2 + left), `0x${wallet.slice(-left)}`]) assert.equal(wholeSuiAddressProblem(cut), `${64 - left} characters missing`, cut);
   }
-  assert.equal(wholeSuiAddressProblem(wallet.slice(0, -1)), "1 character missing. If it starts with 0, add the 0 after 0x");
+  assert.equal(wholeSuiAddressProblem(wallet.slice(0, -1)), "1 character missing. Copy the full address again");
   assert.equal(wholeSuiAddressProblem(shortAddress(wallet).replace("…", "")), "56 characters missing", "our own short form, copied without its dots");
-  for (const text of [shortAddress(wallet), `${wallet}0`, wallet.slice(2), "0xzz", "0x", "", "kai.sui"]) assert.equal(wholeSuiAddressProblem(text), NOT_AN_ADDRESS, text);
+  assert.equal(wholeSuiAddressProblem(wallet.slice(2)), "Add 0x in front");
+  for (const short of [shortAddress(wallet), "0x7a3f...0b3d", "0x7a3f..0b3d"]) assert.equal(wholeSuiAddressProblem(short), "Paste the full address, not the short one");
+  for (const text of [`${wallet}0`, "0xzz", "0x", "", "kai.sui"]) assert.equal(wholeSuiAddressProblem(text), NOT_AN_ADDRESS, text);
 });
 
 test("nobody can be paid at 0x0", () => {

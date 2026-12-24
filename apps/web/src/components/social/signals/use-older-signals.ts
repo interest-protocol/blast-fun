@@ -15,6 +15,10 @@ import { signalItems, uniqueItems, type SignalGroup, type SignalItem, type Signa
 /** Notifications are kept 90 days, so a press that looks for one person ends at the last of them. */
 const WEEKS_KEPT = 13;
 
+/** A press that brought no row: how far back it read, or null when that was all. */
+export type Looked = Readonly<{ back: number | null }>;
+const noToken = async () => null;
+
 /** The server's name of each group. */
 const LISTS: Readonly<Record<SignalGroup, SignalList>> = { you: "payout", buys: "buy", sells: "sell", bonding: "bonding", presales: "presale", moves: "move" };
 
@@ -22,8 +26,8 @@ const LISTS: Readonly<Record<SignalGroup, SignalList>> = { you: "payout", buys: 
  * The older weeks of the group that is open, from `cursor` on. Opening it reads the first of them, which says whether
  * another one has a row: so what brings more is there only when it does. A visit reads each week once.
  */
-export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken }: Readonly<{
-  accountId: string; kind: SignalKind; cursor: string | null; /** The page is this visit's own, so `cursor` stays. */ fresh: boolean; getAccessToken: AccessTokenSource;
+export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken = noToken }: Readonly<{
+  accountId: string; kind: SignalKind; cursor: string | null; /** The page is this visit's own, so `cursor` stays. */ fresh: boolean; getAccessToken?: AccessTokenSource;
 }>) {
   const client = useAppQueryClient();
   const toast = useToast();
@@ -46,8 +50,9 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
   }, [kind]);
 
   /** Older weeks until one adds a row the reader asked for: the next one, but for a person or a search. False says a read failed. */
-  async function more(adds: (item: SignalItem) => boolean): Promise<boolean> {
+  async function more(adds: (item: SignalItem) => boolean): Promise<boolean | Looked> {
     const signal = opened.current;
+    let back: number | null = null;
     for (let week = 0; week < WEEKS_KEPT; week++) {
       const read = await (data || week ? fetchNextPage({ cancelRefetch: false }) : refetch());
       if (signal?.aborted) return false;
@@ -57,9 +62,11 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
       }
       const pages = read.data?.pages ?? [];
       const last = pages.at(-1);
-      if (!last || !read.hasNextPage || signalItems(last, pages.length).some(adds)) break;
+      if (last && signalItems(last, pages.length).some(adds)) return true;
+      if (!last || !read.hasNextPage) return { back: null };
+      back = last.from_ms;
     }
-    return true;
+    return { back };
   }
 
   const items = useMemo(() => uniqueItems((data?.pages ?? []).flatMap((page, index) => signalItems(page, index + 1))), [data]);
