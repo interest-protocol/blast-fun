@@ -23,7 +23,7 @@ import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
-import { BRIDGE_ASSETS } from "./bridge-brands.ts";
+import { BRIDGE_UNIT_LOGO } from "./bridge-brands.ts";
 import { BRIDGE_FIELD, focusBridgeField } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
 import styles from "./BridgeView.module.css";
@@ -620,7 +620,7 @@ function FactRows({ details, fees, pay, quoting }: Readonly<{ pay: BridgeCoin; d
 function amountIcons(text: string, pay?: BridgeCoin) {
   return text.split(/(\d[ \u00a0])([A-Z]+)(?=\s|$)/).map((part, index) => {
     if (index % 3 !== 2) return part;
-    const src = BRIDGE_ASSETS.get(part);
+    const src = BRIDGE_UNIT_LOGO.get(part);
     // A catalog token sharing a ticker with a built-in asset may be a different coin.
     if (!src || (pay?.symbol === part && pay.img !== src)) return part;
     return <AmountIcon key={part + index} src={src} symbol={part} />;
