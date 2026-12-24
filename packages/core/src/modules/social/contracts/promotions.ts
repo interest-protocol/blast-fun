@@ -7,12 +7,13 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
 /**
  * Promoted coins (Jose 2026-12-11): paying for visibility instead of borrowing
  * to buy. Someone pays SUI and their coin holds one of Trending's paid spots
- * for a day.
+ * for a day. It holds the same spot in its own Launches column (Jose
+ * 2026-12-24): one rule, `promotedOrder`, seats both.
  *
  * The rules the product is built on, all of them Jose's:
  *
  * - **Spot 1 is never for sale.** Money reaches spots 2, 3, 4 and 5 only, so
- *   the coin at the top of Trending is always the one that earned it.
+ *   the coin at the top of a list is always the one that earned it.
  * - **Four spots, one day, 25 SUI each** (`PROMOTION_DEFAULT_*`, overridable
  *   by configuration so the price can move without a deploy of this file).
  * - **The same card, marked Boosted** (Jose 2026-12-22). A promoted coin is the
@@ -60,7 +61,7 @@ export const PROMOTION_DEFAULT_HOURS = 24;
 export const PROMOTION_PRICE_VERSION = "2026-12-11";
 
 /**
- * Trending's spots a promotion can reach, best first. Spot 1 is absent on
+ * The spots of a list a promotion can reach, best first. Spot 1 is absent on
  * purpose and this list is the only place that decides it.
  */
 export const PROMOTION_SPOTS = [2, 3, 4, 5] as const;

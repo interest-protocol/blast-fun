@@ -242,6 +242,31 @@ test("a displaced New coin can retake first place before the next read", () => {
   lanes.stop();
 });
 
+test("a paid coin in no order gets live numbers in every lane, and no place of its own", () => {
+  const lanes = new HomeLanes(() => {});
+  const withPaid = (ns: readonly number[], paid: number) => ({ ...lane(ns), coins: [...lane(ns).coins, laneCoin(paid, ns.length)] });
+  lanes.apply({ ...membership(1, [1]), lanes: { new: withPaid([1], 2), graduating: withPaid([50], 51), graduated: withPaid([90], 91) } });
+  assert.deepEqual(lanes.pools(), [1, 50, 90, 2, 51, 91].map(poolOf));
+});
+
+test("a paid coin in no order never holds back a launch older than it", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const read = membership(1, [1]);
+  read.lanes.new.coins.push({ ...laneCoin(2, 1), born: 9_000 });
+  lanes.apply(read);
+  lanes.launches([{
+    launchId: `0x${hex(777)}`, coinType: coinOf(777), quoteType: `0x${hex(2)}::sui::SUI`,
+    lifecycle: "live", name: "Launch", symbol: "L", iconUrl: null, createdAtMs: 8_000, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 4_800, partner: null,
+  }], 9_000);
+  lanes.flush();
+  const { add, order } = JSON.parse(sent.at(-1)!.split("data: ")[1]!);
+  assert.equal(add.find(({ i }: { i: number }) => i === order["24h"][0]).coin, coinOf(777));
+  lanes.stop();
+});
+
 test("a presale nobody has backed yet keeps its place when a launch joins a full New lane, until it misses its target", () => {
   const newIds = (endMs: number) => {
     const lanes = new HomeLanes(() => {});

@@ -176,3 +176,30 @@ test("one window's read fills its own order, carries a raising presale's sale, a
   const [done] = lanes.graduated.coins;
   assert.deepEqual([done?.r, done?.born, done?.s.m, done?.s.c, done?.s.w["24h"]], [undefined, opened + 90_000_000, null, null, [null, null]]);
 });
+
+test("a paid coin its column leaves out joins that lane's coins and none of its orders, within the lane's 80 coins", () => {
+  const row = (n: number, over: Partial<AppHomeCoin> = {}) => ({
+    presale_id: null, coin_type: `0x${hex(n)}::coin::COIN`, symbol: `C${n}`, name: `Coin ${n}`, icon_url: null, decimals: 9, lifecycle: "migrated", venue: "blast_curve",
+    tradable: true, launched_ms: n, launch_id: null, graduated_ms: null, curve: { lifecycle: "live", progress_bps: 1_000, quote_remaining: null }, pool_key: null,
+    quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale: null, price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: null,
+    last_trade_ms: null, progress_bps: 1_000, ...over,
+  }) as unknown as AppHomeCoin;
+  const read = (fresh: readonly AppHomeCoin[], promoted: readonly AppHomeCoin[]) =>
+    ({ clock_ms: 5, columns: { new: fresh, graduating: [], graduated: [] }, promoted }) as unknown as AppHome;
+  const listed = row(1);
+  const ready = row(3, { curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: null }, progress_bps: null });
+  const gone = row(4, { curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: null }, progress_bps: null });
+  const lanes = homeLanesOf({ "24h": read([listed], [row(2), listed, ready, gone]) }, 5);
+  assert.deepEqual(lanes.new.coins.map(({ i, sym }) => [i, sym]), [[0, "C1"], [1, "C2"]]);
+  assert.deepEqual(lanes.new.order["24h"], [0]);
+  assert.deepEqual([lanes.graduating.coins.map(({ sym }) => sym), lanes.graduating.order["24h"]], [["C3"], []]);
+  assert.deepEqual([lanes.graduated.coins.map(({ sym }) => sym), lanes.graduated.order["24h"]], [["C4"], []]);
+  const twenty = (from: number) => Array.from({ length: 20 }, (_, i) => row(from + i));
+  const full = homeLanesOf({ "5m": read(twenty(100), []), "1h": read(twenty(200), []), "6h": read(twenty(300), []), "24h": read(twenty(400), [row(2)]) }, 5);
+  assert.equal(full.new.coins.length, 80);
+  homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision: 1, clock_ms: 5, lanes: full });
+  // Sui allows names of 128 characters, so a type can be longer than the 320 the stream takes.
+  const long = row(5, { coin_type: `0x${hex(5)}::${"m".repeat(126)}::${"C".repeat(126)}` });
+  const kept = homeLanesOf({ "24h": read([long, listed], [long, row(2)]) }, 5);
+  assert.deepEqual([kept.new.coins.map(({ sym }) => sym), kept.new.order["24h"]], [["C1", "C2"], [0]], "one long type never stops the lanes");
+});

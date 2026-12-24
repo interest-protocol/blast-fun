@@ -240,8 +240,9 @@ export class HomeLanes {
     }
     const graduated = this.#lanes.graduated;
     for (let rank = 0; rank < APP_HOME_COLUMN_ROWS; rank++) for (const window of POOL_WINDOWS) add(graduated, window, rank);
-    // A row a launch displaced can come back at the next fill, so its numbers stay live too.
-    for (const { pool } of this.#lanes.new.coins.values()) if (pool && pools.size < HOME_LANE_MAX_POOLS) pools.add(pool);
+    // A coin in no order still shows its numbers: a tab seats a paid one, and a row a launch displaced can come back at the next fill.
+    const unplaced = APP_HOME_COLUMNS.flatMap((name) => [...this.#lanes[name].coins.values()]);
+    for (const { pool } of unplaced) if (pool && pools.size < HOME_LANE_MAX_POOLS) pools.add(pool);
     return [...pools];
   }
 
@@ -416,7 +417,9 @@ export class HomeLanes {
     lane.ids = ids;
     lane.indexed = Object.fromEntries(HOME_WINDOWS.map((window) => [window, membership.order[window].map((index) => byIndex[index]!)])) as Record<HomeWindow, number[]>;
     this.#rank(lane);
-    for (const [key, id] of lane.ids) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
+    // A coin the read gives no place (a paid one) leaves the watermark alone: a launch older than it may still be missing here.
+    const placed = new Set(HOME_WINDOWS.flatMap((window) => lane.indexed[window]));
+    for (const [key, id] of lane.ids) if (placed.has(id)) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
   }
 
   /** Moves the watermark up to `born`, and notes `key` as taken there. */

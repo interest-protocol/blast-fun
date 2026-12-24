@@ -5,6 +5,7 @@ import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { poolLiquiditySchema, homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeIntegerSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { PROMOTION_SPOTS } from "./promotions.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
@@ -59,6 +60,12 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * top-10 and dev shares are not on this read: the browser takes them from the
  * indexer's `coin_stats.health` frame (blast-infra 1a).
  *
+ * `promoted` holds the coins with a paid place in their column, earliest payer
+ * first, whether the column's own rows include them or not (Jose, 2026-12-24).
+ * `columns` never seats one: only a client that shows the Boosted mark does,
+ * with Trending's own rule (`promotedOrder`), in a column nobody filtered or
+ * sorted, until each row's `promoted_until_ms`. A filtered read has none.
+ *
  * `clock_ms` and `as_of` are those of the oldest of the three reads behind
  * the columns. Each column is built from its own read, so a newer column can
  * hold activity after `clock_ms`; the stamp is not a common cutoff.
@@ -102,6 +109,13 @@ export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) 
   const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
   const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
   return ranked.filter((row) => shown.has(row));
+}
+
+/** The column a row belongs to, by its own read. */
+export function appHomeColumnOf({ curve, lifecycle, progress_bps }: Pick<AppHomeCoin, "curve" | "lifecycle" | "progress_bps">): AppHomeColumn {
+  const stage = curve?.lifecycle ?? lifecycle;
+  if (stage === "migrated") return "graduated";
+  return stage === "migration_ready" || (progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS ? "graduating" : "new";
 }
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
@@ -193,6 +207,7 @@ export const appHomeSchema = z.strictObject({
     graduating: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
     graduated: z.array(appHomeCoinSchema).max(APP_HOME_COLUMN_ROWS),
   }),
+  promoted: z.array(appHomeCoinSchema).max(PROMOTION_SPOTS.length).optional().describe("The coins with a paid place in their column, earliest payer first, each with promoted_until_ms. columns never seats them, and may leave them out. Absent without one, on a filtered read and from older servers."),
 }).describe("GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.");
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;

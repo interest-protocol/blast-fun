@@ -4081,6 +4081,49 @@ test("the lanes publisher and the website read one build of the Launches board",
     assert.equal(holdersIn(await ok<AppHome>(visit, "app-home")), 41, "a second build would read 40");
   }, { cached: true }));
 
+test("App Home brings each coin with a paid place beside its columns, even one no column reads, and none to a filtered read", { skip }, () =>
+  withFixture(async ({ admin, appHome, publishedHome, now }) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
+    // 46 curves under half full. The board reads the 40 fullest of a lane, so the two emptiest are not among them: QUIET2 never traded, TRADED did today.
+    const types = Array.from({ length: 46 }, (_, i) => coinOf(hex(`ab${i.toString(16).padStart(2, "0")}`), ["QUIET2", "TRADED"][i] ?? `FULL${i}`));
+    const [quiet, traded] = types as [string, string];
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) SELECT coin, split_part(coin, '::', 3), split_part(coin, '::', 3), 9 FROM unnest($1::text[]) coin", [types]);
+    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      SELECT coin, 9, $2, $2, '{}', 'blast_curve:' || split_part(coin, '::', 1), 41000, $3, 1000000000000000000, 0 FROM unnest($1::text[]) coin`, [types, W.anon, now - 2 * DAY]);
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      SELECT 'blast_curve:' || split_part(coin, '::', 1), 'blast_curve', coin, $2, 'live', 41000, $3, 80000000 * n, '{"graduation_target":"8000000000"}' FROM unnest($1::text[]) WITH ORDINALITY each (coin, n)`,
+    [types, QUOTE, now - 2 * DAY]);
+    await seedChainRead(admin, {
+      prices: [quiet, traded].map((coin_type) => ({ coin_type, usd_price: "0.000005", as_of_ms: now - MINUTE, source: "pool" as const })),
+      activity: [activity("trade_buy", W.anon, null, now - 10 * MINUTE, { checkpoint: 49_990, coin_type: traded, coin_amount: "1000000000", quote_amount: "50000000", usd_value: "50", venue: "blast_curve" })],
+    });
+    const board = async (suffix = "") => appHomeSchema.parse(await ok<AppHome>(await appHome(`?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1${suffix}`), "app-home"));
+    const promotedRead = process.env.BLAST_PROMOTED_SPOTS_READ;
+    try {
+      process.env.BLAST_PROMOTED_SPOTS_READ = "1";
+      const unpaid = await board();
+      assert.equal(unpaid.promoted, undefined);
+      for (const [key, paidAgo] of [[P.orbit, HOUR], [quiet, 2 * HOUR], [traded, 3 * HOUR]] as const) {
+        await admin.query(`INSERT INTO mission_control_promoted_coin (coin_key,buyer_address,amount_mist,price_version,hours,state,digest,started_at,ends_at)
+          VALUES ($1,$2,25000000000,'2026-12-11',24,'paid',$3,to_timestamp($4/1000.0),to_timestamp($5/1000.0))`, [key, W.anon, `8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb${paidAgo / HOUR}`, now - paidAgo, now - paidAgo + DAY]);
+      }
+      const paid = await board();
+      assert.deepEqual(paid.columns, unpaid.columns, "a client that shows no Boosted mark sees the places coins earned");
+      // Each is the row its column shows, the two curves' from a filter only they pass. The earliest payer is first.
+      const { columns: found, promoted: none } = await board("&new_min_cap=1");
+      assert.deepEqual(found.new.map((coin) => [coin.symbol, coin.curve_trades]), [["TRADED", { buys: 1, sells: 0 }], ["QUIET2", undefined]]);
+      const orbit = paid.columns.graduated.find((coin) => coin.symbol === "ORBIT")!;
+      assert.deepEqual(paid.promoted, [...found.new, orbit].map((coin, i) => ({ ...coin, promoted_until_ms: now + (21 + i) * HOUR })));
+      assert.equal(none, undefined, "a trader who filters gets an order of their own");
+      assert.deepEqual((await publishedHome("24h")).promoted?.map((coin) => coin.symbol), ["TRADED", "QUIET2", "ORBIT"], "the live lanes carry their numbers");
+      delete process.env.BLAST_PROMOTED_SPOTS_READ;
+      assert.equal((await board()).promoted, undefined, "the read is off");
+    } finally {
+      if (promotedRead === undefined) delete process.env.BLAST_PROMOTED_SPOTS_READ;
+      else process.env.BLAST_PROMOTED_SPOTS_READ = promotedRead;
+    }
+  }));
+
 test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
     const peakOf = async (buildReads?: number) => {

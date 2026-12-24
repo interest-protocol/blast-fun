@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeColumnOf, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
 import { coinCatalog } from "../coins/coin-catalog.ts";
 import { createQuotes, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, ORIGINAL_QUOTES } from "./create.ts";
@@ -217,18 +217,23 @@ export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): Ho
   return parsed.success ? parsed.data : null;
 }
 
+/** The rows a lane can carry. A coin type may be longer than the stream takes, and one such row would refuse all three lanes. */
+const streamable = (rows: readonly AppHomeCoin[] = []) => rows.filter(({ coin_type }) => displayPriceCoinSchema.safeParse(coin_type).success);
+
 /**
  * The lanes from app Home reads: each coin once per lane (first seen wins its identity; each window adds
- * its volume), each window's order as ids. A window without a read has an empty order.
+ * its volume), each window's order as ids. A window without a read has an empty order. A coin with a paid
+ * place that its column's rows leave out joins the coins and no order: its numbers stream, and the tab seats it.
  */
 export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
+  const promoted = HOME_WINDOWS.flatMap((window) => streamable(reads[window]?.promoted).map((row) => ({ row, window })));
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of reads[window]?.columns[column] ?? []) {
+      for (const row of streamable(reads[window]?.columns[column])) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;
@@ -240,6 +245,11 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
         }
         if (!order[window].includes(i)) order[window].push(i);
       }
+    }
+    for (const { row, window } of promoted) {
+      if (appHomeColumnOf(row) !== column || ids.has(row.coin_type) || coins.length === HOME_LANE_MAX_COINS) continue;
+      ids.set(row.coin_type, coins.length);
+      coins.push(homeLaneCoinOf(row, coins.length, window, clockMs));
     }
     return { coins, order };
   };

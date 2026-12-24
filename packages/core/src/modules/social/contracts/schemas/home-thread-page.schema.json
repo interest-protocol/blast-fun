@@ -791,7 +791,7 @@
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
         },
         "promoted_until_ms": {
-          "description": "Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers.",
+          "description": "Expiry of a paid place, on Trending or in a Launches column, in Unix milliseconds. Absent for organic rows and on older servers.",
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
