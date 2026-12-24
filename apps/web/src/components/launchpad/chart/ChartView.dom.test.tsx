@@ -575,6 +575,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(eye().textContent, "Hide overlays");
     await act(async () => eye().click());
     assert.equal(eye().textContent, "Show overlays");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.overlays"), "hidden", "the next coin opens without them too");
     assert.ok(dev.closest("[inert]"));
     await act(async () => eye().click());
     assert.equal(dev.closest("[inert]"), null);

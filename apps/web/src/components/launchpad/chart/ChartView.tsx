@@ -64,7 +64,7 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -210,13 +210,15 @@ function candleTableVolume(atoms: bigint, { quoteDecimals, quoteSymbol }: ChartV
   return `${shiftDecimal(atoms.toString(), -quoteDecimals)} ${quoteSymbol}`;
 }
 
-/** Says when a page may leave older candles unread: only a full page of a capped read. Live reads a fixed five-minute tape, never older history. */
+const chartDay = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
+/**
+ * Says the chart starts later than the coin when a page may leave older candles unread: only a full page of a capped
+ * read. Live reads a fixed five-minute tape, never older history. A longer candle always reaches further back.
+ */
 function limitedNote(page: ChartCandlePage, request: ChartRequest, range: ChartRange): string | null {
   if (range === "live" || !pageTruncated(page, request)) return null;
-  const count = `${page.candles.length.toLocaleString("en-US")} candle${page.candles.length === 1 ? "" : "s"}`;
-  return range === "all"
-    ? `Newest ${count} · older history not loaded.`
-    : `Newest ${count} in range · older history not loaded.`;
+  return `Chart starts ${chartDay.format(page.candles[0]!.bucketStart)}. Pick a longer candle to see older prices.`;
 }
 
 /**
@@ -678,16 +680,16 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
   return <CreatorMarks value={kept.trades}>{children}</CreatorMarks>;
 }
 
-/** On phones only draw layers the viewer has explicitly enabled. */
-function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades") {
+/** On phones only draw layers the viewer has explicitly enabled, unless the choice starts `shown` there too. */
+function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades", shown = false) {
   const saved = useChartPreference(key);
   const phone = usePhoneLayout();
   const [chosen, setChosen] = useState<boolean>();
   return {
-    on: chosen ?? (phone ? saved === "shown" : saved !== "hidden"),
-    toggle(shown: boolean) {
-      setChosen(shown);
-      saveChartPreference(key, shown ? "shown" : "hidden");
+    on: chosen ?? (phone && !shown ? saved === "shown" : saved !== "hidden"),
+    toggle(next: boolean) {
+      setChosen(next);
+      saveChartPreference(key, next ? "shown" : "hidden");
     },
   };
 }
@@ -846,7 +848,8 @@ function useCompactLayout() {
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
-  const [visible, setVisible] = useState(true);
+  // Hide overlays holds for the next coin too; the menu's button says it is on.
+  const { on: visible, toggle: setVisible } = useShownPreference("overlays", true);
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
   const keyLevels = useKeyLevels(view);
@@ -899,9 +902,9 @@ function ChartLayers({ visible, dev, own, minTrade, keyLevels, indicators, child
   dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
   keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
 }>) {
-  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
+  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
     <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
-  </KeyLevels></MinTrade></ShowOwnTrades></ShowDevTrades>;
+  </KeyLevels></MinTrade></ShowGraduated></ShowOwnTrades></ShowDevTrades>;
 }
 
 function CompactFilters({ view, ranges, phone }: Readonly<{
@@ -1272,6 +1275,6 @@ function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useCh
   return <>{view.sources.map(({ name, section }) => {
     if (!hasData(section)) return null;
     const note = limitedNote(section.data, view.request, view.controls.range);
-    return note ? <p className={styles.note} key={name}>{view.label(name)}: {note}</p> : null;
+    return note ? <p className={styles.note} key={name}>{view.sources.length > 1 && `${view.label(name)}: `}{note}</p> : null;
   })}</>;
 }
