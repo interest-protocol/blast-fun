@@ -302,7 +302,7 @@
     },
     "apps/web/src/components/social/search/search-model.test.ts": {
       "main": "e827656cc769ba7ef9438f8a4d050e7d04d7c8cd",
-      "dev": "c3218362a1aeecf95a8fc8768b5dd1033867f6b9"
+      "dev": "751405b13e40352722bdbb1b11ac397c53c03d30"
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
@@ -466,7 +466,7 @@
     },
     "packages/core/src/modules/social/portfolio/core-coins.test.ts": {
       "main": "c55b37179e92275f2bb8e073ef7a539af9454ef2",
-      "dev": "7c4241a331c236b4d2527cf0dbda869235425af6"
+      "dev": "36540a3f9b8f529b1cc27fc7c0cfb03f3407cdca"
     },
     "packages/core/src/modules/social/portfolio/core-coins.ts": {
       "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",

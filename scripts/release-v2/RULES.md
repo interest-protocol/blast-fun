@@ -49,12 +49,12 @@ Fixed here so that `main`'s code rules hold without an exception:
 - Which coins count as one dollar comes from the coin list (`quote-price.ts`, now every listed stable).
 - The four comments that switched a design rule off are gone, fixed on dev (`claude/shared-controls`): `CreateVesting.tsx`,
   `VestingDetail.tsx`, `Tag.example.tsx`, `HoldersTape.tsx`. Until that is in dev,
-  the branch is built from `claude/release-dev-side`: dev, POP off, and those commits.
+  the branch is built from `claude/release-dev-side`: dev and those commits.
 - Screen words: three vesting entries are gone from `ui-language-legacy.json`, and its ceiling goes from 14 to 11. The words
   themselves are fixed on dev (`claude/shared-controls`).
 
-The branch may be built from a commit on top of `dev`: `release.sh claude/pop-off-the-site` leaves POP out,
-`release.sh origin/dev` keeps it. After switching, write the new blob hashes in `rules.json`.
+The branch may be built from a commit on top of `dev`. After switching, write the new blob hashes in `rules.json`.
+POP stays listed (Jose, 24 December).
 
 The lock file starts from `main`'s, so nothing moves that no package file asks for. npm added the website's packages, then
 two picks that neither branch had used went back (`ws` to 8.23.1, one `@noble/hashes` to 2.4.0). Every version in it is one
