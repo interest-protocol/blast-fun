@@ -1,6 +1,5 @@
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { randomBytes } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
@@ -84,7 +83,8 @@ import {
   launchSpendSui,
   openLaunchRouting,
   routedCoins,
-  routedPayCoins,
+  paysAsAsked,
+  routedPayments,
   routesSui,
   routingExpiresAtMs,
   type LaunchPaymentQuoteIds,
@@ -323,7 +323,7 @@ function unsignedReplacement(plan: Readonly<{ venueLeft: boolean; unrouted: bool
 /**
  * Refuses the plan a publish stored, or found stored first by another tab, when
  * this request must not sign it: one built for another deployment, or one that
- * spends other coins than the request's own quotes (`paysOtherwise`).
+ * spends otherwise than the request's own quotes (`paysOtherwise`).
  */
 function assertStoredPlan(stored: LaunchStepPlan, fingerprint: string, routing: LaunchRouting | null): void {
   if (stored.plan.deployment_fingerprint !== fingerprint) {
@@ -332,14 +332,18 @@ function assertStoredPlan(stored: LaunchStepPlan, fingerprint: string, routing: 
   if (paysOtherwise(stored, routing)) throw planAlreadyBuilt(stored, routing);
 }
 
-/** Whether a stored step spends other coins than this request's quotes, or their absence, say: the creator reviewed something else. */
+/**
+ * Whether a stored step spends other coins than this request's quotes, or their absence, say, or clearly more of one:
+ * the creator reviewed something else. A swap stored before its payments were remembered counts as another.
+ */
 function paysOtherwise(stored: LaunchStepPlan, routing: LaunchRouting | null): boolean {
-  return !isDeepStrictEqual(stored.payCoins, routedPayCoins(routing));
+  if (stored.routeExpiresAtMs === undefined) return routing !== null;
+  return !routing || !stored.payments || !paysAsAsked(stored.payments, routedPayments(routing));
 }
 
 /** Names the leg a stored step pays another way, by its quote field. */
 function planAlreadyBuilt(stored: LaunchStepPlan, routing: LaunchRouting | null): SocialRouteError {
-  const [, firstBuy] = routedPayCoins(routing) ?? stored.payCoins ?? [null, null];
+  const [, firstBuy] = routing ? routedPayments(routing) : stored.payments ?? [null, null];
   return new SocialRouteError("invalid_request", { extra: { field: firstBuy === null ? "fee_quote_id" : "first_buy_quote_id", reason: "plan_already_built" } });
 }
 
@@ -441,7 +445,7 @@ const ROUTED_SPONSOR_GRACE_MS = 5_000;
 
 /** A built step as the draft stores it; a routed one carries its quotes' expiry (`savedPlan`). */
 function stepPlan(digest: string, plan: LaunchPublishPlan, routing: LaunchRouting | null): LaunchStepPlan {
-  return routing ? { digest, plan, routeExpiresAtMs: routingExpiresAtMs(routing), payCoins: routedPayCoins(routing) } : { digest, plan };
+  return routing ? { digest, plan, routeExpiresAtMs: routingExpiresAtMs(routing), payments: routedPayments(routing) } : { digest, plan };
 }
 
 function feeAtLaunch(publication: LaunchPublication | null) {
@@ -1023,7 +1027,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * replaceable while pending unless the draft needs its digest, because
    * `create_launch` consumes the ticket and only one of the two can land.
    *
-   * An unsubmitted plan that spends other coins than this request reviewed
+   * An unsubmitted plan that spends otherwise than this request reviewed
    * (`paysOtherwise`) is never handed back: it is replaced by the same rule,
    * or, when it cannot be, the request is refused with `plan_already_built`.
    * Once it landed, a request without quotes gets it, to record the launch.

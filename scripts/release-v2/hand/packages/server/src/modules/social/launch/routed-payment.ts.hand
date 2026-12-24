@@ -10,7 +10,7 @@ import type { SocialCaller } from "@blast/server/modules/social/route-kit/route.
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
-import type { LaunchPayCoins } from "@blast/server/modules/social/launch/store.ts";
+import type { LaunchPayments } from "@blast/server/modules/social/launch/store.ts";
 import { openTradeQuote, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 
 /**
@@ -176,9 +176,22 @@ export function routedCoins(routing: LaunchRouting | null): ReadonlySet<string> 
   return new Set([routing?.fee?.inCoin, routing?.firstBuy?.inCoin].filter((coin): coin is string => coin !== undefined));
 }
 
-/** What pays each leg, as a stored plan remembers it; undefined when the wallet pays both directly. */
-export function routedPayCoins(routing: LaunchRouting | null): LaunchPayCoins | undefined {
-  return routing ? [routing.fee?.inCoin ?? null, routing.firstBuy?.inCoin ?? null] : undefined;
+/** What a routed launch spends, as its stored plan remembers it. */
+export function routedPayments({ fee, firstBuy }: LaunchRouting): LaunchPayments {
+  const payment = (quote: SealedTradeQuote | null) => quote && { coin: quote.inCoin, atoms: String(quote.amountIn) };
+  return [payment(fee), payment(firstBuy)];
+}
+
+/** How much dearer than the request's own quotes a stored plan may be: what the site lets a price move after the review (`REVIEWED_DRIFT_BPS`). */
+const STORED_DRIFT_BPS = 300n;
+
+/** Whether `stored` spends the coins `asked` does, and no more of them than the drift allows. */
+export function paysAsAsked(stored: LaunchPayments, asked: LaunchPayments): boolean {
+  return stored.every((payment, leg) => {
+    const quote = asked[leg] ?? null;
+    if (!payment || !quote) return payment === quote;
+    return payment.coin === quote.coin && BigInt(payment.atoms) * 10_000n <= BigInt(quote.atoms) * (10_000n + STORED_DRIFT_BPS);
+  });
 }
 
 /** Whether a quote swaps the wallet's own SUI, which the server never routes below `SUI_FEE_RESERVE_ATOMS`. */

@@ -129,8 +129,8 @@ Delete this folder after the release is merged.
 
 Added to the servers, because the new website needs it. No page on `main` sends these requests:
 
-- `launch/route.ts`, `store.ts`, `routed-payment.ts`: a saved launch step remembers which coins pay it. A request that
-  pays another way never gets those bytes to sign. Without this, a launch resumed on another device could spend another
+- `launch/route.ts`, `store.ts`, `routed-payment.ts`: a saved launch step remembers which coins pay it, and how much.
+  A request that pays another way, or over 3% less, never gets those bytes to sign. Without this, a launch resumed on another device could spend another
   coin than the one on screen.
 - `launch/route.ts`: `launch_progress=1` answers the saved steps' digests, so another device can finish a paid launch.
 
@@ -147,3 +147,16 @@ Accepted as they are:
 - `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED` stays off: the live servers rank by relevance, the website asks for
   volume. With it on, Trending still loads over HTTP.
 - `trade_presets` and the other settings an account kept for the old layout are not copied to a new device.
+
+## Settled with the second review
+
+- `profile-page.integration.test.ts` is `main`'s: it asks the live servers, where a Season Zero member may change their name.
+- `api-gate-client.ts`: a sign-in closed while the gate refreshes is not sent again.
+- `withdraw-attempt.ts`: a receipt the browser cannot store goes to its cookie at once, not only before a forced reload.
+- `buy-amount-text.ts`: the Buy button cuts less than 1% off an amount ("1.09", not "1"), still in five characters.
+- `launch-publish-flow.ts`: a launch signed here is found after another device replaced it.
+- Hidden amounts: the airdrop page no longer says the balance, and "Bought" names no coin that did not pay.
+
+Left for after the release: a second, harmless question to sign when two devices finish one launch in the same three seconds;
+Enter held while Space is pressed loses that press; a presale whose minimum times its wallets has cents, if the servers go
+back; the Bridge's new price without a quote (the Bridge is off).

@@ -70,15 +70,17 @@ export function hasWalletSessionHint(cookie: string): boolean {
   return cookie.split(";").some((part) => part.trim() === `${SOCIAL_WALLET_HINT_COOKIE}=1`);
 }
 
-async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<Response> {
-  return fetchImpl(path, {
+async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal, retrySignal?: AbortSignal): Promise<Response> {
+  const init: GatedInit = {
+    retrySignal,
     method,
     cache: "no-store",
     signal,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  };
+  return fetchImpl(path, init);
 }
 
 /**
@@ -123,7 +125,7 @@ async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fet
       address,
       message: challenge.data.message,
       signature,
-    });
+    }, "POST", undefined, signal);
     if (proved.status === 429) return "rate-limited";
     return proved.status === 201 ? "signed-in" : "failed";
   } catch {

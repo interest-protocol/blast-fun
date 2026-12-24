@@ -129,6 +129,21 @@ test("closing the address change during signature approval preserves the existin
   assert.deepEqual(events, ["connect"]);
 });
 
+test("closing the sheet while the gate refreshes never sends the proof again", async () => {
+  const { createGateAwareFetch } = await import("../../lib/api-gate-client.ts");
+  const controller = new AbortController();
+  const calls: string[] = [];
+  const network = (async (url: string) => {
+    calls.push(url);
+    if (url === "/api/social/sign-in/challenge") return Response.json(CHALLENGE);
+    if (url !== "/api/gate") return Response.json({ error: "gate_required" }, { status: 401, headers: { "x-blast-gate": "required" } });
+    controller.abort();
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof globalThis.fetch;
+  assert.equal(await signInWithWallet(signer().wallet, createGateAwareFetch(network), controller.signal, true), "failed");
+  assert.deepEqual(calls, ["/api/social/sign-in/challenge", "/api/social/sign-in/session", "/api/gate"]);
+});
+
 test("a withdrawal starting during wallet selection blocks replacing the session", async () => {
   const { duringWithdrawalBroadcast } = await import("../social/coins/withdraw-attempt.ts");
   const { calls, fetchImpl } = stubFetch({ "POST /api/social/sign-in/challenge": json(200, CHALLENGE) });
