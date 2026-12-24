@@ -9,6 +9,8 @@ import { ContractViolation } from "@blast/core/modules/launchpad-contract/decima
 import {
   parsePoolCandlePage,
   parsePoolTradesPage,
+  parseSizedTradesPage,
+  coinTradesPath,
   poolCandlesPath,
   poolTradesPath,
   readMigratedChart,
@@ -182,6 +184,25 @@ test("candle and trade paths are bounded and refuse what blast-infra would", () 
   assert.equal(poolTradesPath(BLUEFIN_KEY, { before: "3:1:0:0", limit: 2 }), `/v1/pools/bluefin/${BLUEFIN_KEY.slice(8)}/trades?limit=2&before=3%3A1%3A0%3A0`);
   assert.throws(() => poolTradesPath(BLUEFIN_KEY, { limit: 201 }), CursorError);
   assert.throws(() => poolTradesPath(BLUEFIN_KEY, { before: "3:1" }), CursorError);
+  const coin = `0x${"3".repeat(64)}::froggy::FROGGY`;
+  assert.equal(coinTradesPath(coin, { limit: 150, minUsd: 10 }), `/v1/coins/${coin}/trades?limit=150&min_usd=10`);
+  assert.throws(() => coinTradesPath(coin, { minUsd: 11 as 10 }), CursorError);
+  assert.throws(() => coinTradesPath("0x2::sui", {}), CursorError);
+});
+
+test("a sized page says how far back it is complete, whether the engine searched or only paged", () => {
+  const coin = { coinType: `0x${"3".repeat(64)}::froggy::FROGGY` };
+  const body = captured("v1-pool-trades-cetus.json");
+  const rows = body.trades as { timestamp_ms: number; pool_key: string }[];
+  const reach = (extra: Record<string, unknown>, limit = 150) => parseSizedTradesPage(coin, { limit, minUsd: 10 }, { ...body, ...extra }).reachMs;
+  assert.equal(reach({ searched_to: { cursor: "1:0:0:0", timestamp_ms: 7 } }), 7);
+  assert.equal(reach({ searched_to: null }, rows.length), null, "back to the first trade, even on a full page");
+  assert.equal(reach({}), null, "an engine without the search answered every trade it has");
+  assert.equal(reach({}, rows.length), rows.at(-1)!.timestamp_ms, "a full page may have more behind it");
+  assert.equal(reach({ archived_before: "1:0:0:0" }), rows.at(-1)!.timestamp_ms);
+  assert.throws(() => reach({ searched_to: { cursor: "1:0", timestamp_ms: 7 } }), ContractViolation);
+  assert.ok(parseSizedTradesPage(coin, {}, body).trades.every((trade, i) => trade.poolKey === rows[i]!.pool_key));
+  assert.throws(() => parseSizedTradesPage({ poolKey: BLUEFIN_KEY }, {}, body), ContractViolation, "one pool's list holds no other pool's trade");
 });
 
 test("venue activity is the pool's own completed swaps, newest first, with its recorded whale fact", () => {

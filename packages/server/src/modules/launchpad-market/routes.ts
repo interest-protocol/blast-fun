@@ -7,7 +7,8 @@ import type { LaunchpadMarketRateBucket, RateBucket, RateLimitPort } from "@blas
 import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { coinCandlesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { coinCandlesPath, coinTradesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest, type TradeRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { TRADE_MIN_USD, type TradeMinUsd } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { UNAVAILABLE_RETRY_AFTER_SECONDS } from "@blast/core/modules/database/availability.ts";
 import { PRIVATE_NO_STORE } from "@blast/server/modules/read-routing/cache-policy.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
@@ -38,6 +39,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | --------------------------------------------- | ------------------------------------------ | --------------------------- |
  * | `GET /coins/{coin_type}`                      | `/v1/coins/{coin_type}`                    | `launchpad_market_coin`     |
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
+ * | `GET /coins/{coin_type}/trades`               | `/v1/coins/{coin_type}/trades`             | `launchpad_market_trades`   |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
  * | `GET /coins/{coin_type}/links` or `?day=YYYY-MM-DD` | `/v1/coins/{coin_type}/links`       | `launchpad_market_links`    |
  * | `GET /coins/{coin_type}/distributions`        | `/v1/coins/{coin_type}/distributions`      | `launchpad_market_distributions` |
@@ -424,12 +426,13 @@ export function marketHoldersPath(coinType: string, limitValue: string | undefin
   return `${path}/holders?${search.toString()}`;
 }
 
-/** A coin's routes: its summary (the page's live market cap, volume and holder count), its holder snapshot and its linked holders. */
+/** A coin's routes: its summary (the page's live market cap, volume and holder count), its candles and trades on every pool, its holder snapshot and its linked holders. */
 function coinRoute(coinType: string, sub: string | undefined, params: URLSearchParams): Matched | null {
   if (sub === undefined) {
     return { route: "coin", path: () => (query(params, []), marketCoinPath(coinType)), cache: shortCache };
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
+  if (sub === "trades") return tradesRoute(params, (request) => coinTradesPath(coinType, request));
   if (sub === "links") return linksRoute(coinType, params);
   if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
@@ -464,6 +467,25 @@ function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => 
   };
 }
 
+/** A trades list. `min_usd` is one of the chart menu's sizes in its one spelling, so an answer has one CDN key per size. */
+function tradesRoute(params: URLSearchParams, path: (request: TradeRequest) => string): Matched {
+  return {
+    route: "trades",
+    path: () => {
+      const q = query(params, ["before", "limit", "min_usd"]);
+      return path({ before: q.get("before"), limit: number(q.get("limit"), LIMIT, "limit"), minUsd: tradeMinUsd(q.get("min_usd")) });
+    },
+    cache: shortCache,
+  };
+}
+
+function tradeMinUsd(value: string | undefined): TradeMinUsd | undefined {
+  if (value === undefined) return undefined;
+  const size = TRADE_MIN_USD.find((usd) => String(usd) === value);
+  if (size === undefined) throw new InvalidParameter(`min_usd must be one of ${TRADE_MIN_USD.join(", ")}`);
+  return size;
+}
+
 export function marketPoolPath(venue: Venue, poolId: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(poolId)) throw new InvalidParameter("pool_id must be a canonical object id");
   return `/v1/pools/${venue}/${poolId}`;
@@ -484,15 +506,7 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
     return candleRoute(params, (request) => poolCandlesPath(`${venue}:${poolId}`, request));
   case "trades":
     // Live's trace reads a pool's raw executions, on the curve and on a venue.
-    if (!isVenue(venue)) return null;
-    return {
-      route: "trades",
-      path: () => {
-        const q = query(params, ["before", "limit"]);
-        return poolTradesPath(`${venue}:${poolId}`, { before: q.get("before"), limit: number(q.get("limit"), LIMIT, "limit") });
-      },
-      cache: shortCache,
-    };
+    return isVenue(venue) ? tradesRoute(params, (request) => poolTradesPath(`${venue}:${poolId}`, request)) : null;
   default:
     return null;
   }
