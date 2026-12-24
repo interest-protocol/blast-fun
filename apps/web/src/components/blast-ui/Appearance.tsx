@@ -9,7 +9,7 @@ import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup } from "./kit/KitWindow.tsx";
 import { KitDialog, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
-import { applyTheme, useIsDark, useShellPrefs } from "./use-shell-prefs";
+import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
 import { bindSpotlight, steps } from "./home-guide.ts";
 import guide from "./HomeGuide.module.css";
 import styles from "./HomeAppearance.module.css";
@@ -83,6 +83,7 @@ function savedPalette() {
 /** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
 export function HomeAppearance({ children }: { children: ReactNode }) {
   const dark = useIsDark();
+  const phone = usePhoneLayout();
   const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
@@ -105,7 +106,7 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
     {panel === "guide" && <HomeGuide close={close} />}
     <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) close(); }}>
-      <KitWindowPopup className={styles.picker} onBack={back && (() => { close(); back(); })} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
+      <KitWindowPopup className={styles.picker} onBack={phone && back ? () => { close(); back(); } : undefined} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
     </KitWindow>
   </HomeAppearanceMenu>;
 }

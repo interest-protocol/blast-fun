@@ -3,10 +3,10 @@ import test from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ShellActionsProvider, useShellAction, useShellActions } = await import("./shell-actions");
+const { ShellActionsProvider, useBackToProfileMenu, useOpenFromProfileMenu, useShellAction, useShellActions } = await import("./shell-actions");
 
 /**
  * Home mounts its phone and desktop trees together until the width is known, and both register `openQuickBuy`.
@@ -63,5 +63,37 @@ test("an action run from an effect reaches the handler from the same render", as
   await draw(true);
   await draw(false);
   assert.equal(opened, 1, "the open lands on the signed-out sheet");
+  await act(async () => root.unmount());
+});
+
+/** Display also opens from a desktop's tabs, so Back must follow who opened the sheet, not only the width. */
+test("a sheet offers Back only while the phone's Profile menu is what opened it", async () => {
+  let phone = true;
+  const listeners = new Set<() => void>();
+  window.matchMedia = (() => ({
+    get matches() { return phone; },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  })) as unknown as typeof window.matchMedia;
+  const turn = (next: boolean) => act(async () => {
+    phone = next;
+    for (const listener of listeners) listener();
+  });
+  let back: (() => void) | undefined;
+  let openFromMenu: ReturnType<typeof useOpenFromProfileMenu> = () => undefined;
+  function Sheet() {
+    back = useBackToProfileMenu(() => undefined);
+    openFromMenu = useOpenFromProfileMenu();
+    return null;
+  }
+  const root = createRoot(document.createElement("div") as unknown as Element);
+  await act(async () => root.render(<ShellActionsProvider><Sheet /></ShellActionsProvider>));
+  assert.equal(back, undefined, "nothing opened it from the menu");
+  await act(async () => openFromMenu(() => undefined));
+  assert.ok(back, "the menu opened it");
+  await turn(false);
+  assert.equal(back, undefined, "a desktop has no Profile menu to go back to");
+  await turn(true);
+  assert.equal(back, undefined, "a window narrowed over a sheet did not open it from the menu");
   await act(async () => root.unmount());
 });

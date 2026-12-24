@@ -22,6 +22,8 @@ const { createRoot } = await import("react-dom/client");
 const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
 const { waitFor } = await import("../../../../../../test/fixtures/social/test-dom.ts");
 const { WalletDisclosure } = await import("../desktop/DesktopHeader.tsx");
+const { HomeAppearanceMenu } = await import("../../../controls.ts");
+const { ShellActionsProvider } = await import("../../../shell-actions.tsx");
 
 async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void; wallets?: ReactNode; service?: ServiceHealthView; open?: boolean }>) {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
@@ -30,6 +32,13 @@ async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string
   const menu = window.document.querySelector('[role="menu"][aria-label="Profile menu"]')!;
   return { menu, root };
 }
+
+async function press(target: Element | null | undefined): Promise<void> {
+  await act(async () => { target!.dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 })); });
+}
+
+const menu = () => window.document.querySelector('[role="menu"][aria-label="Profile menu"]:not([inert])');
+const sheet = () => window.document.querySelector('[role="dialog"]:not([aria-hidden="true"])');
 
 function items(menu: Element): Element[] {
   return [...menu.querySelectorAll('[role="menuitem"]')];
@@ -152,11 +161,6 @@ test("the wallet row names the wallet and what a press does", async () => {
 test("Back in a setting's sheet opens the menu again; Close leaves it shut", async () => {
   const { online } = await import("../../../example-service-health.ts");
   const { root } = await open({ service: online, open: undefined });
-  const menu = () => window.document.querySelector('[role="menu"][aria-label="Profile menu"]:not([inert])');
-  const sheet = () => window.document.querySelector('[role="dialog"]:not([aria-hidden="true"])');
-  const press = (target: Element | null | undefined) => act(async () => {
-    target!.dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 }));
-  });
   const status = () => items(menu()!).find(row => row.getAttribute("aria-label")?.startsWith("Service status"));
   await press(window.document.querySelector("[data-header-profile]"));
   await waitFor(menu, "the menu opens");
@@ -167,6 +171,39 @@ test("Back in a setting's sheet opens the menu again; Close leaves it shut", asy
   await press(await waitFor(() => sheet()?.querySelector('[aria-label="Close"]'), "the sheet can close"));
   await waitFor(() => !sheet(), "Close shuts the sheet");
   assert.equal(menu(), null);
+  await act(async () => root.unmount());
+});
+
+test("a setting's sheet leaves with its account and stays shut for the next one", async () => {
+  const { online } = await import("../../../example-service-health.ts");
+  const root = createRoot(window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div")));
+  const draw = (pending: boolean) => act(async () => root.render(<PhoneProfileMenu pending={pending} service={online} />));
+  await draw(false);
+  await press(window.document.querySelector("[data-header-profile]"));
+  await press(await waitFor(() => window.document.querySelector('[role="menuitem"][aria-label^="Service status"]'), "the menu opens"));
+  await waitFor(sheet, "Status opens its sheet");
+  await draw(true);
+  await draw(false);
+  assert.equal(sheet(), null);
+  assert.equal(menu(), null);
+  await act(async () => root.unmount());
+});
+
+test("Guide keeps its full spoken name, and Theme's Back opens the menu on screen after a turn of the phone", async () => {
+  let back: (() => void) | undefined;
+  const root = createRoot(window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div")));
+  const draw = (turn: number) => act(async () => root.render(<ShellActionsProvider>
+    <HomeAppearanceMenu value={(_, onBack) => { back = onBack; }}><PhoneProfileMenu key={turn} /></HomeAppearanceMenu>
+  </ShellActionsProvider>));
+  await draw(1);
+  await press(window.document.querySelector("[data-header-profile]"));
+  await waitFor(menu, "the menu opens");
+  assert.equal(items(menu()!).find(item => item.textContent === "Guide")?.getAttribute("aria-label"), "Home guide");
+  await press(items(menu()!).find(item => item.textContent === "Theme"));
+  await draw(2);
+  assert.equal(menu(), null);
+  await act(async () => back!());
+  await waitFor(menu, "Back opens the menu mounted now");
   await act(async () => root.unmount());
 });
 

@@ -130,7 +130,7 @@
 .wallets [data-ui-label] > :first-child { flex: none; }
 /* In the phone's Profile sheet the word and the icon match the rows around it. */
 [data-blast-ui] :global(.m-pm) .wallets[data-ui-disclosure][data-ui-size] { font-size: 1rem; }
-[data-blast-ui] .wallets .sheetMark.sheetMark { inline-size: 1.25rem; block-size: 1.25rem; color: var(--pink-accent); }
+[data-blast-ui] .wallets .sheetMark.sheetMark { inline-size: 1.25rem; block-size: 1.25rem; color: inherit; }
 .current > :is(svg, img) { flex: none; inline-size: 1rem; block-size: 1rem; }
 .current {
   display: flex;

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ShellActionName } from "./nav.ts";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
@@ -35,6 +35,8 @@ type Registry = Readonly<{
 
 const NO_REGISTRY: Registry = { register: () => () => undefined, run: () => false };
 const ShellActionsContext = createContext<Registry>(NO_REGISTRY);
+/** Whether the phone's Profile menu opened the sheet on screen, and the way to say so. */
+const FromProfileMenuContext = createContext<readonly [boolean, (from: boolean) => void]>([false, () => undefined]);
 
 /** Provides the registry; the app shell mounts it. */
 export function ShellActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
@@ -60,7 +62,11 @@ export function ShellActionsProvider({ children }: Readonly<{ children: ReactNod
     }),
     [],
   );
-  return <ShellActionsContext value={registry}>{children}</ShellActionsContext>;
+  const [fromMenu, setFromMenu] = useState(false);
+  // On a desktop these sheets open from other places, so a window narrowed over one offers no way back to a menu that did not open it.
+  if (!usePhoneLayout() && fromMenu) setFromMenu(false);
+  const trail = useMemo(() => [fromMenu, setFromMenu] as const, [fromMenu]);
+  return <ShellActionsContext value={registry}><FromProfileMenuContext value={trail}>{children}</FromProfileMenuContext></ShellActionsContext>;
 }
 
 /** Runs shell actions by name (the rail, top bar and shortcuts use it). */
@@ -68,11 +74,20 @@ export function useShellActions(): Registry["run"] {
   return useContext(ShellActionsContext).run;
 }
 
-/** Back in a sheet that only the phone's Profile menu opens: closes it and opens the menu again. */
+/** Opens a sheet from the phone's Profile menu, so the sheet offers Back. */
+export function useOpenFromProfileMenu(): (open: () => void) => void {
+  const [, setFromMenu] = useContext(FromProfileMenuContext);
+  return (open) => {
+    setFromMenu(true);
+    open();
+  };
+}
+
+/** Back in a sheet the phone's Profile menu opened: closes it and opens the menu again. */
 export function useBackToProfileMenu(close: () => void): (() => void) | undefined {
   const run = useShellActions();
-  const phone = usePhoneLayout();
-  return phone ? () => {
+  const [fromMenu] = useContext(FromProfileMenuContext);
+  return fromMenu ? () => {
     close();
     run("openProfileMenu");
   } : undefined;

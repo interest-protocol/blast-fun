@@ -22,7 +22,7 @@ import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
 import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { MORE_TOOLS } from "../../../more-tools.ts";
-import { useShellAction } from "../../../shell-actions.tsx";
+import { useOpenFromProfileMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
@@ -57,7 +57,7 @@ export type PhoneProfileMenuProps = Readonly<{
 /**
  * The Profile tab's menu, as a sheet from the bottom edge like Swap and the wallet: it spans the screen,
  * covers the tab bar and pulls down to close. The account, its money and its wallet are plain rows on
- * top; under the line every place and setting is a filled button, two to a row, so the menu fits a phone
+ * top; under the line the places are tiles, three to a row, and the settings one strip, so the menu fits a phone
  * without scrolling. A setting opens its own sheet, whose Back opens this menu again. It keeps sound
  * available to guests without exposing private profile links.
  */
@@ -76,8 +76,11 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
   };
   useShellAction("openProfileMenu", back);
   const blocked = pending || switchingWallet;
-  // The menu leaves with its account; the next account's starts shut.
-  if (blocked && shown) setShown(false);
+  // The menu and its sheets leave with their account; the next account's start shut.
+  if (blocked && (shown || sheet)) {
+    setShown(false);
+    setSheet(null);
+  }
   const className = `tab press m-pf ${styles.ball}`;
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked) {
@@ -94,15 +97,13 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
           {!onSignIn && wallets}
         </div>
         <KitMenuSeparator />
-        <div className={styles.pairs}>
+        <div className={styles.tiles}>
           <Places guest={Boolean(onSignIn)} notificationsHref={notificationsHref} onQuickBuySettings={onQuickBuySettings} profileHref={profileHref} unread={unread} />
         </div>
-        <div className={styles.pairs}>
-          <AppearanceItems back={back} />
+        <div className={styles.strip}>
+          <AppearanceItems />
           <MenuButton icon={<SoundIcon size={20} />} label="Sound" onClick={() => setSheet("sound")} />
-          {service && <MenuButton aria-label={`Service status: ${service.label}`} icon={<InfoIcon />} label="Status" onClick={() => setSheet("service")}>
-            <StatusIcon pending={service.pending} tone={service.tone} />
-          </MenuButton>}
+          {service && <MenuButton aria-label={`Service status: ${service.label}`} icon={<InfoIcon />} label="Status" mark={<StatusIcon pending={service.pending} tone={service.tone} />} onClick={() => setSheet("service")} />}
         </div>
       </KitMenuSheetPopup>
     </KitMenuSheet>
@@ -127,11 +128,12 @@ function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: 
 }
 
 function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unread }: Pick<PhoneProfileMenuProps, "notificationsHref" | "onQuickBuySettings" | "profileHref" | "unread"> & { guest: boolean }) {
+  const openFromMenu = useOpenFromProfileMenu();
   const settings = profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH;
   return <>
     {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Signals" unread={unread} /> : null}
     {!guest && onQuickBuySettings ? (
-      <MenuButton aria-label="Quick buy settings" icon={<MenuBolt />} label="Quick buy" onClick={onQuickBuySettings} />
+      <MenuButton aria-label="Quick buy settings" icon={<MenuBolt />} label="Quick buy" onClick={() => openFromMenu(onQuickBuySettings)} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
     {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
@@ -156,16 +158,24 @@ function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileM
   );
 }
 
-/** A row or button that opens its own sheet. */
-function MenuButton({ icon, label, children, ...item }: Readonly<{
+/** The item's name, with its mark beside it. */
+function Word({ label, mark }: Readonly<{ label: string; mark?: ReactNode }>) {
+  const word = <span className="t">{label}</span>;
+  return mark ? <span className={styles.word}>{word}{mark}</span> : word;
+}
+
+/** An item that opens its own sheet. */
+function MenuButton({ icon, label, mark, children, ...item }: Readonly<{
   icon: ReactNode;
   label: string;
   onClick: () => void;
-  /** After the word: a mark or a figure. */
+  /** Beside the word, such as the status light. */
+  mark?: ReactNode;
+  /** A row's figures, at its far edge. */
   children?: ReactNode;
   "aria-label"?: string;
 }>) {
-  return <Menu.Item {...item} aria-haspopup="dialog" className="m-pm-i press" closeOnClick>{icon}<span className="t">{label}</span>{children}</Menu.Item>;
+  return <Menu.Item {...item} aria-haspopup="dialog" className="m-pm-i press" closeOnClick>{icon}<Word label={label} mark={mark} />{children}</Menu.Item>;
 }
 
 function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
@@ -178,8 +188,7 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   return (
     <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
       {icon}
-      <span className="t">{label}</span>
-      {unread ? <span aria-hidden="true" className="tdot" /> : null}
+      <Word label={label} mark={unread ? <span aria-hidden="true" className="tdot" /> : null} />
     </Menu.LinkItem>
   );
 }
@@ -191,16 +200,18 @@ function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]
   </MenuButton>;
 }
 
-function AppearanceItems({ back }: Readonly<{ back: () => void }>) {
+function AppearanceItems() {
+  const run = useShellActions();
+  const openFromMenu = useOpenFromProfileMenu();
   const display = useContext(HomeDisplay);
   const { onDisplay } = useHeaderExtras();
   const openDisplay = display ? () => display.setOpen(true) : onDisplay;
   const appearance = useContext(HomeAppearanceMenu);
   return <>
-    {openDisplay && <MenuButton icon={<EyeIcon />} label="Display" onClick={openDisplay} />}
+    {openDisplay && <MenuButton icon={<EyeIcon />} label="Display" onClick={() => openFromMenu(openDisplay)} />}
     {appearance && <>
-      <MenuButton icon={<SunIcon />} label="Theme" onClick={() => appearance("theme", back)} />
-      <MenuButton icon={<BookIcon />} label="Home guide" onClick={() => appearance("guide")} />
+      <MenuButton icon={<SunIcon />} label="Theme" onClick={() => appearance("theme", () => run("openProfileMenu"))} />
+      <MenuButton aria-label="Home guide" icon={<BookIcon />} label="Guide" onClick={() => appearance("guide")} />
     </>}
   </>;
 }
