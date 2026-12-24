@@ -24,7 +24,7 @@ export function liftCetusPauseForTest(lifted: boolean): void {
 /** Shown on a draft whose stored Cetus venue moved to Bluefin, so the creator knows where their coin will trade. */
 export const CETUS_MOVED_NOTE = "Your pool moved to Bluefin while Cetus takes a break.";
 /** A Cetus venue the creator can still change. */
-export const CETUS_PAUSED_CHOOSE = "Cetus is taking a break. Pick Bluefin to launch now.";
+export const CETUS_PAUSED_CHOOSE = "Cetus is taking a break. Pick Bluefin";
 /** A Cetus launch already publishing: its venue is fixed, so it waits instead of offering a change it cannot take. */
 export const CETUS_PAUSED_PUBLISHING = "Cetus is taking a break. This launch finishes here once it’s back.";
 

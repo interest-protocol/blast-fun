@@ -13,6 +13,7 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { AlertCircleIcon, BridgeIcon, CheckIcon, ClockIcon, CoinCaretIcon, ExternalIcon, RefundIcon, SearchIcon } from "../../../Icons.tsx";
+import dock from "../../../kit/window-dock.module.css";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -415,7 +416,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         * glance, plus a sentence when something needs explaining. The rows stay whenever there is a
         * quote, so the terms of the trade are never only behind a press.
         */}
-      <div className="ws-go">
+      <div className={clsx("ws-go", dock.dock, styles.go)} data-ws-dock="">
         <MainAction {...action} aria-describedby={line.text ? BRIDGE_FIELD.line : undefined} id={BRIDGE_FIELD.action} />
         {view.cancel ? <KitButton className={kitSlots.swapAction} onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
@@ -515,7 +516,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
         </dl>
         <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<ExternalIcon size={14} /></a>
       </div>
-      <div className="ws-go">
+      <div className={clsx("ws-go", dock.dock, styles.go)} data-ws-dock="">
         <KitButton onClick={on.onStatusButton} size="xl" variant="primary"><span>{view.button}</span></KitButton>
       </div>
     </>

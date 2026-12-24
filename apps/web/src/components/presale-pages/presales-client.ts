@@ -117,7 +117,7 @@ export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): Socia
 }
 
 /** Whether the public read's body is this sale's detail (the query is shared with readers that take only a part of it). */
-const isSaleDetail = (body: unknown, presaleId: string): body is SocialPresaleDetail =>
+export const isSaleDetail = (body: unknown, presaleId: string): body is SocialPresaleDetail =>
   isRecord(body) && isRecord(body.presale) && body.presale.presale_id === presaleId && isRecord(body.raise) && isRecord(body.backers);
 
 /** A stamp this old did not come with the page just now. */

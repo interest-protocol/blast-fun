@@ -7,6 +7,7 @@ import { SearchIcon, WalletIcon } from "../../../Icons.tsx";
 import { BoardAction } from "../../../kit/BoardAction.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
@@ -25,6 +26,8 @@ export type HeldCoinRow = Readonly<{
   key: string;
   mark: HeldCoinMark;
   name: string;
+  /** The coin wears the check; `aria` says which. */
+  verified?: boolean;
   /** "$4,298.42", or "" without a price. */
   usd: string;
   /** "29.04M AUG". */
@@ -97,7 +100,7 @@ export function HeldCoinList({ query, onQuery, rows, onPick, note, emptyAction, 
               <li key={row.key}>
                 <BoardAction surface="walletChoice" aria-label={row.aria} onClick={() => onPick(row.key)}>
                   <HeldCoinFace mark={row.mark} size={32} />
-                  <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
+                  <span className="ws-crn"><b>{row.mark.symbol}{row.verified ? <> <VerifiedMark labelled={false} /></> : null}</b><span>{row.name}</span></span>
                   <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
                 </BoardAction>
               </li>

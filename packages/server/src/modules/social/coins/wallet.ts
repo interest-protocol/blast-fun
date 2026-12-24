@@ -1,6 +1,6 @@
 import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import { z } from "zod";
-import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -146,14 +146,16 @@ export function wireWalletCoin(coin: SocialWalletCoin): SocialWalletCoin | null 
   return socialWalletCoinSchema.safeParse(fixed).success ? fixed : null;
 }
 
-type SaleCoinRow = { presale_id: string | null; sale_token: string };
+type SaleCoinRow = { presale_id: string | null; sale_token: string; verified: boolean };
 
-/** Which of these coin types are presale sale coins (`chain_read_v1.presales.sale_token`). */
+/** Which of these coin types are presale sale coins (`chain_read_v1.presales.sale_token`), and which launched coins the admin website verified. */
 const SALE_COINS_SQL = `
-  SELECT presale_id, sale_token FROM ${SHOWN_PRESALES} WHERE sale_token = ANY($1::text[])`;
+  SELECT presale_id, sale_token, FALSE AS verified FROM ${SHOWN_PRESALES} WHERE sale_token = ANY($1::text[])
+  UNION ALL
+  SELECT NULL::text, coin_type, TRUE FROM social_coin_trust WHERE coin_type = ANY($1::text[])`;
 const SWAP_SALE_COINS_SQL = `${SALE_COINS_SQL}
   UNION ALL
-  SELECT NULL::text, coin_type FROM ${TEST_SUI_LAUNCH_TYPES} blocked WHERE coin_type = ANY($1::text[])`;
+  SELECT NULL::text, coin_type, FALSE FROM ${TEST_SUI_LAUNCH_TYPES} blocked WHERE coin_type = ANY($1::text[])`;
 
 function heldCoinTypes(balances: ReadonlyMap<string, bigint>): string[] {
   return [...balances.entries()]
@@ -163,12 +165,13 @@ function heldCoinTypes(balances: ReadonlyMap<string, bigint>): string[] {
 }
 
 async function readWalletSaleOrigins(db: ReadableDatabase, types: readonly string[]) {
-  if (types.length === 0) return { saleRows: [], hidden: new Set<string>() };
+  if (types.length === 0) return { saleRows: [], hidden: new Set<string>(), verified: new Set<string>() };
   const { rows } = await db.read<SaleCoinRow>(SWAP_SALE_COINS_SQL, [types]);
-  const hidden = new Set(rows.flatMap((row) => row.presale_id === null ? [row.sale_token] : []));
+  const verified = new Set(rows.flatMap((row) => row.verified ? [row.sale_token] : []));
+  const hidden = new Set(rows.flatMap((row) => row.presale_id === null && !row.verified ? [row.sale_token] : []));
   const saleRows = rows.flatMap(({ presale_id, sale_token }) =>
     presale_id === null || hidden.has(sale_token) ? [] : [{ presale_id, sale_token }]);
-  return { saleRows, hidden };
+  return { saleRows, hidden, verified };
 }
 
 type PriceRow = { coin_type: string; usd_price: string; as_of_ms: string };
@@ -191,16 +194,18 @@ function priceText(value: number): string | null {
  * last), at the price the profile's holdings use (`presalePrices`). Other
  * holdings use indexed metadata and prices; unknown metadata keeps raw atoms.
  * Every coin passes `wireWalletCoin`, so no coin's metadata fails the read.
+ * `marks`: the caller reads `verified_team`.
  */
 export async function walletCoins(
   db: ReadableDatabase,
   balances: ReadonlyMap<string, bigint>,
   nowMs: number,
+  { marks = false }: Readonly<{ marks?: boolean }> = {},
 ): Promise<SocialWalletCoin[]> {
   const usdcAtoms = (balances.get(PORTFOLIO_COIN_TYPES.usdc) ?? 0n).toString();
   const suiAtoms = (balances.get(PORTFOLIO_COIN_TYPES.sui) ?? 0n).toString();
   const others = heldCoinTypes(balances);
-  const [priceRows, { saleRows, hidden }, metadata] = await Promise.all([
+  const [priceRows, { saleRows, hidden, verified }, metadata] = await Promise.all([
     db.read<PriceRow>(WALLET_PRICES_SQL, [[PORTFOLIO_COIN_TYPES.sui, ...others]]).then((result) => result.rows),
     readWalletSaleOrigins(db, others),
     readCoinMetadata(db, others),
@@ -215,6 +220,7 @@ export async function walletCoins(
     const presale = facts.get(row.presale_id);
     const atoms = balances.get(normalizeStructTag(row.sale_token));
     if (!presale || atoms === undefined || atoms === 0n) continue;
+    if (presale.presale.verified_team) verified.add(row.sale_token);
     const { current, multiple } = presalePrices(presale, nowMs);
     const price = current === null ? null : priceText(current);
     holdings.push({
@@ -277,7 +283,10 @@ export async function walletCoins(
     },
     ...holdings,
   ];
-  return includePreferredCoins(coins).flatMap((coin) => wireWalletCoin(coin) ?? []);
+  return includePreferredCoins(coins).flatMap((coin) => {
+    const marked = marks && coinMarks(coin.coin_type, verified.has(coin.coin_type)).verified;
+    return wireWalletCoin(marked ? { ...coin, verified_team: true } : coin) ?? [];
+  });
 }
 
 function includePreferredCoins(coins: readonly SocialWalletCoin[]): SocialWalletCoin[] {

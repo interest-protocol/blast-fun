@@ -26,8 +26,8 @@ const WALLET = `0x${"b".repeat(64)}`;
 const UNLISTED = `0x${"d5".repeat(32)}::drop::DROP`;
 const ON_CURVE = `0x${"e6".repeat(32)}::egg::EGG`;
 const account = { status: "ready", account: { account_id: "me", callsign: "jose", wallets: [{ kind: "embedded", address: WALLET }] }, refresh() {} } as unknown as UseSocialAccount;
-const held = (coin_type: string, symbol: string, value_usd: string | null) =>
-  ({ coin_type, symbol, name: symbol, decimals: 9, icon_url: null, presale_id: null, balance: "5000000000", value_usd, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null });
+const held = (coin_type: string, symbol: string, value_usd: string | null, verified_team = false) =>
+  ({ coin_type, symbol, verified_team, name: symbol, decimals: 9, icon_url: null, presale_id: null, balance: "5000000000", value_usd, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null });
 
 /** Home's Theses tab for somebody who holds these coins. */
 async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], { nextAtMs = null, down = false }: { nextAtMs?: number | null; down?: boolean } = {}) {
@@ -83,9 +83,10 @@ test("a coin whose market did not answer is not listed, and Retry asks again", a
 });
 
 test("a thesis on a coin held: its list has only coins that take one, and Back keeps the words", async (t) => {
-  const { posts, button, press, field } = await tab(t, [held(UNLISTED, "DROP", "900.00"), held(ON_CURVE, "EGG", "90.00"), held(LISTED_COIN, "MANIFEST", "12.00")]);
+  const { posts, button, press, field } = await tab(t, [held(UNLISTED, "DROP", "900.00"), held(ON_CURVE, "EGG", "90.00"), held(LISTED_COIN, "MANIFEST", "12.00", true)]);
   await press(/^Add thesis$/);
-  await waitFor(() => button(/^MANIFEST, 5, worth \$12\.00\. Write a thesis$/), "the coins");
+  await waitFor(() => button(/^MANIFEST, Verified, 5, worth \$12\.00\. Write a thesis$/), "the coins");
+  assert.equal(button(/^MANIFEST/)!.querySelectorAll(".k-vb").length, 1, "its check is drawn too");
   assert.ok(button(/^(DROP|EGG)/) === null);
   await press(/^MANIFEST/);
   assert.match(document.querySelector('[role="dialog"] h2')!.textContent, /^Your thesis on.*MANIFEST$/);

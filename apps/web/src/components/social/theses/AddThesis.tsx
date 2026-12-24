@@ -59,6 +59,7 @@ function heldCoin(coin: PortfolioCoin): HeldCoin | null {
   return {
     key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, iconUrl: coin.icon_url ?? null,
     atoms: BigInt(coin.balance), amount: atomsNumber(coin.balance, coin.decimals), value: coin.value_usd === null ? null : Number(coin.value_usd),
+    ...(coin.verified_team && { verifiedTeam: true as const }),
   };
 }
 

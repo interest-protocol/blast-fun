@@ -4,6 +4,9 @@ import { useContext, useMemo } from "react";
 
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 
+import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+
 import { SocialAccountContext } from "../use-social-account";
 
 /**
@@ -24,4 +27,14 @@ function ownWalletAddresses(wallets: SocialMeAccount["wallets"] | undefined): re
 export function useOwnWallets(): ReadonlySet<string> {
   const wallets = useContext(SocialAccountContext)?.account?.wallets;
   return useMemo(() => new Set(ownWalletAddresses(wallets)), [wallets]);
+}
+
+/**
+ * Whether an amount outside the lists hides, by the wallet or callsign it belongs to: the viewer hides their balances,
+ * and it is theirs or may be, as nobody said whose it is (null) or their account is not read. A visitor owns none.
+ */
+export function useHidesOwn(): (who: string | null) => boolean {
+  const { amountsHidden } = useShellPrefs();
+  const own = ownKeys(useContext(SocialAccountContext));
+  return (who) => amountsHidden && (own === null || (own.size > 0 && (who === null || own.has(who))));
 }

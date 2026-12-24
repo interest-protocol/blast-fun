@@ -208,6 +208,11 @@ export function venueName(venue: string): string {
   return knownVenueName(venue) ?? venue.charAt(0).toUpperCase() + venue.slice(1);
 }
 
+/** Basis points as a share a creator typed: `19%`, `0.5%`, `12.35%`. */
+export function pctText(bps: number): string {
+  return `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+}
+
 /** Basis points as a share: `4500` → `45%`, `250` → `2.5%`. */
 export function bpsShare(bps: number): string {
   return `${(bps / 100).toFixed(bps % 100 ? 1 : 0)}%`;

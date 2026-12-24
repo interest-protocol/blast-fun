@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { countNoun, leadFigure, missingChange, rowLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { coreCoin, installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
@@ -871,4 +871,16 @@ test("Trending keeps the pool's daily comparison beside a quiet minute without i
   assert.equal(windowMove(row, { ...other, changeBps: 0 }, "24h", NOW), 0);
   const quietDay: AppHomeCoin = { ...row, activity: { ...row.activity, window: "24h", from_ms: NOW - 86_400_000 } };
   assert.equal(windowMove(quietDay, liveFigures(quietDay), "24h", NOW), null);
+});
+
+test("Home checks a coin our list or the server verified, and not a coin launched with a listed ticker", (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
+  const checked = (over: Partial<Record<keyof AppHomeCoin, unknown>>) => {
+    const row = coin("a", over);
+    return homeCoinView(row, liveFigures(row), { column: "graduated", hot: false, nowMs: NOW }).verified;
+  };
+  assert.equal(checked({ coin_type: listedType("LEAF") }), true);
+  assert.equal(checked({ coin_type: `0x${"5a".repeat(32)}::leaf::LEAF`, symbol: "LEAF" }), false);
+  assert.equal(checked({ verified_team: true }), true);
 });

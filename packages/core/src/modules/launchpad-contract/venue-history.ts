@@ -45,7 +45,8 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   Only the trade's immutable whale flag is retained.
+ *   A trade carries its recorded fees in the asset charged and its indexer
+ *   labels, whale and top trader.
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about
@@ -125,7 +126,6 @@ export type PoolTrade = Readonly<{
   digest: string;
   trader: string | null;
   whale?: true;
-  topTrader?: true;
   coinSwapAlternate?: true;
   side: "buy" | "sell";
   kind: string;
@@ -385,10 +385,9 @@ function parseTradeIdentity(trade: Record<string, unknown>, poolKey: string, ven
   return { cursor: trade.cursor, digest: trade.digest };
 }
 
-/** The indexer labels this repo reads off a trade; other labels are ignored. */
+/** The one indexer label this repo reads off a trade. Smart Money is the site's own list of wallets, not a label. */
 function labelFlags(labels: unknown) {
-  const has = (label: string) => Array.isArray(labels) && labels.includes(label);
-  return { ...(has("whale") && { whale: true as const }), ...(has("top_trader") && { topTrader: true as const }) };
+  return Array.isArray(labels) && labels.includes("whale") ? { whale: true as const } : {};
 }
 
 function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {

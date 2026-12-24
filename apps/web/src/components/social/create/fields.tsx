@@ -9,8 +9,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { pctText } from "@blast/core/modules/social/create/model.ts";
-import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
+import { pctText } from "@blast/core/lib/format.ts";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -41,6 +40,8 @@ export type CrInProps = Readonly<{
   bad: boolean;
   addressError?: string;
   showLookupError?: boolean;
+  /** What the line under an address says while the address is fine. */
+  addressNote?: ReactNode;
   label: string;
   required?: boolean;
   placeholder?: string;
@@ -73,7 +74,7 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, showLookupError = true, label, required, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, addressNote, showLookupError = true, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
@@ -116,7 +117,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, showLookupError = 
       />
       {destination.status === "pending" ? <LoadingIndicator label={SUI_NAME_LOOKUP_LABEL} /> : null}
     </FieldGroup>
-    <CrErr message={error ?? ""} path={path} />
+    <CrMessage help={addressNote}><CrErr message={error ?? ""} path={path} /></CrMessage>
     <span className="sr-only" role="status">{destination.confirmation}</span>
   </div>;
 }
@@ -162,7 +163,7 @@ function CrStandardIn(props: CrInProps) {
   );
 }
 
-/** An error line under a field (`.cr-err`, `role=status`); empty when the field shows none. */
+/** What is wrong with a field (`.cr-err`, `role=status`); empty when nothing is. It belongs in a `CrMessage`. */
 export function CrErr({ path, message }: Readonly<{ path: string; message: string }>) {
   return (
     <span className={cx("cr-err")} data-err={path} id={`cr-error-${path}`} role="status">
@@ -172,25 +173,47 @@ export function CrErr({ path, message }: Readonly<{ path: string; message: strin
 }
 
 /**
- * A labelled field, as every board draws one: the 13px label over the
- * control, then its help (12px, muted) and its error. With `htmlFor` the
- * label names the control; a group of buttons is named by its own label.
+ * The line under a field. It is always there, whether it says anything or not: its help, or in the help's place
+ * what is wrong (a `CrErr` child). So an error that comes or goes moves nothing on the page.
+ */
+export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNode; helpId?: string; children?: ReactNode }>) {
+  return (
+    <span className={cx("cr-msg")}>
+      {children}
+      {help ? <span className={cx("cr-help")} id={helpId}>{help}</span> : null}
+    </span>
+  );
+}
+
+/** Texts that take turns in one place, which stays as tall as the longest. */
+export function OneOf({ shown, texts }: Readonly<{ shown: string; texts: readonly string[] }>) {
+  return <span className={cx("cr-either")}>{[...new Set([...texts, shown])].map((text) => <span aria-hidden={text !== shown} key={text}>{text}</span>)}</span>;
+}
+
+/** The two texts of a choice: only one shows, and choosing moves nothing. */
+export const EitherText = ({ on, yes, no }: Readonly<{ on: boolean; yes: string; no: string }>) => <OneOf shown={on ? yes : no} texts={[yes, no]} />;
+
+/**
+ * A labelled field, as every board draws one: the 13px label (and a quiet `aside` at its end) over the
+ * control, then the line for its help or its error. With `htmlFor` the label names the control; a group
+ * of buttons is named by its own label. A field with neither help nor error keeps no line.
  */
 export function CrField({
   label,
+  aside,
   htmlFor,
   help,
   helpId,
   error,
   className,
   children,
-}: Readonly<{ label: string; htmlFor?: string; help?: ReactNode; helpId?: string; error?: ReactNode; className?: string; children: ReactNode }>) {
+}: Readonly<{ label: string; aside?: ReactNode; htmlFor?: string; help?: ReactNode; helpId?: string; error?: ReactNode; className?: string; children: ReactNode }>) {
+  const name = htmlFor ? <label className={cx("cr-label")} htmlFor={htmlFor}>{label}</label> : <span className={cx("cr-label")}>{label}</span>;
   return (
     <div className={cx("cr-field", className)}>
-      {htmlFor ? <label className={cx("cr-label")} htmlFor={htmlFor}>{label}</label> : <span className={cx("cr-label")}>{label}</span>}
+      {aside === undefined ? name : <span className={cx("cr-label-row")}>{name}<span className={cx("cr-label-aside")}>{aside}</span></span>}
       {children}
-      {help ? <span className={cx("cr-help")} id={helpId}>{help}</span> : null}
-      {error}
+      {help || error ? <CrMessage help={help} helpId={helpId}>{error}</CrMessage> : null}
     </div>
   );
 }
@@ -219,7 +242,7 @@ export function CrSwitch({ label, checked, onChange, disabled, controls, path, d
   return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
-export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "";
+export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "s18" | "";
 
 /**
  * The coin's mark (the design's `crMark`): the logo; else a gradient tile
@@ -282,12 +305,15 @@ export function CrTotal({ bps }: Readonly<{ bps: number }>) {
 /**
  * Whether a folded row is open. It opens itself when the page sends the
  * creator to a field inside (`flashNonce` grows) or a field inside shows an
- * error (`errors`, the shown errors' paths, joined); the creator can still
+ * error (`errors`, the shown errors' paths, joined), and stays open once that
+ * is fixed: it never folds under a creator's hands. The creator can still
  * fold it, and a new error opens it again, so an error is never hidden for long.
  */
 export function useFold(errors: string, flashNonce: number, initial = false) {
   const [choice, setChoice] = useState<Readonly<{ open: boolean | null; closedAt: number; closedErrors: string }>>({ open: null, closedAt: 0, closedErrors: "" });
-  const open = flashNonce > choice.closedAt || (errors !== "" && errors !== choice.closedErrors) || (choice.open ?? initial);
+  const sent = flashNonce > choice.closedAt || (errors !== "" && errors !== choice.closedErrors);
+  const open = sent || (choice.open ?? initial);
+  if (sent && !choice.open) setChoice({ ...choice, open: true });
   return { open, toggle: () => setChoice({ open: !open, closedAt: flashNonce, closedErrors: open ? errors : "" }) };
 }
 
@@ -325,16 +351,6 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
         <div className={cx("cr-collapse-body cr-fold-body")}>{children}</div>
       </Collapse>
     </section>
-  );
-}
-
-/** An allocation bar and its total share use one layout in every split card. */
-export function SplitSummary({ parts, bps, error }: Readonly<{ parts: readonly (readonly [number, string, string])[]; bps: number; error?: string }>) {
-  return (
-    <div className={cx("cr-bar-row")}>
-      <SplitBar parts={parts} />
-      {error ? <span className={cx("cr-total bad")}>{error}</span> : <CrTotal bps={bps} />}
-    </div>
   );
 }
 

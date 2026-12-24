@@ -48,10 +48,19 @@ export function holdOf(card: ThesisCard): ThesisHold | null {
   }
 }
 
+/**
+ * The market cap at the post, at the supply the cap now counts, as the chart counts each price in its past: coins that
+ * left the supply since then are no move of the price. The stored cap stands in while a figure now is unknown.
+ */
+function postedCap({ price_usd: price, market_cap_usd: stored }: ThesisCard["posted"], now: CoinFigures): number {
+  const cap = Number(now.marketCapUsd) * (Number(price) / Number(now.priceUsd));
+  return cap > 0 && Number.isFinite(cap) ? cap : Number(stored);
+}
+
 /** The coin at the post and now, in one measure: its market cap, or its price where that says more of the two. */
 function valuesOf({ posted }: ThesisCard, now: CoinFigures): Pick<PostedThesisView, "from" | "to"> {
-  const said = (words: (usd: number) => string, usd: string | null) => (Number(usd) > 0 ? words(Number(usd)) : null);
-  const caps = { from: said(short, posted.market_cap_usd), to: said(short, now.marketCapUsd) };
+  const said = (words: (usd: number) => string, usd: number | string | null) => (Number(usd) > 0 ? words(Number(usd)) : null);
+  const caps = { from: said(short, postedCap(posted, now)), to: said(short, now.marketCapUsd) };
   const prices = { from: said(px, posted.price_usd), to: said(px, now.priceUsd) };
   const known = ({ from, to }: typeof caps) => [from, to].filter((figure) => figure !== null).length;
   return known(prices) > known(caps) ? prices : caps;

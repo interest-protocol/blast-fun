@@ -3,7 +3,7 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CheckIcon, PencilIcon, PeopleIcon, RocketIcon, ShareIcon, ShieldIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, ClockIcon, CoinsIcon, LockIcon, PencilIcon, PeopleIcon, PieIcon, RefundIcon, RocketIcon, ShareIcon, ShieldIcon, SwapIcon, TrendIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -44,7 +44,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { SaleAccessCard } from "./SaleAccess";
+import { PublicOpeningRow, SaleAccessCard } from "./SaleAccess";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -66,8 +66,8 @@ import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { unlockRows } from "#web/components/social/commit/presale-rows.tsx";
 import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
@@ -79,7 +79,7 @@ import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
-import { RelTag, TimeLeft, WalletAvatar } from "./bits";
+import { RelTag, Row, TimeLeft, WalletAvatar } from "./bits";
 
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
@@ -254,16 +254,13 @@ function RaiseTime({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
   return time && <span className={cx("sale-raise-time")} data-raise-fact={time.key}><span>{time.label}</span><b className="num">{time.value}</b></span>;
 }
 
-/** What the raise's figure leaves out: who is in, where it trades next and the supply. Each is left out when the sale has no such fact. */
-function RaiseFacts({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SocialPresaleDetail["terms"] }>) {
+/** What the raise's figure leaves out: who is in and where it trades next. */
+function RaiseFacts({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   // The gate's `[data-ppl]`: the backers count to the new figure after a commit (`paintRaise`).
   const backers = <TweenNum format={wholeCount} value={sale.participants} />;
   const venue = <DexIdentity venue={sale.venue} />;
   const facts: (readonly [string, ReactNode])[] = [sale.phase === "pending" ? ["Interested", sale.interested.toLocaleString("en-US")] : ["Backers", backers]];
   if (sale.phase !== "cancelled") facts.push(["Launches on", venue]);
-  const supply = atomsValue(terms?.supply.total, sale.sale_decimals);
-  const burnable = terms?.burnable ?? null;
-  if (supply !== null) facts.push(["Total supply", burnable === null ? qty(supply) : `${qty(supply)} · ${burnable ? "Burnable" : "Fixed"}`]);
   return (
     <span className={cx("sale-facts")}>
       {facts.map(([label, value]) => <span data-raise-fact={label} key={label}><span>{label}</span><b className="num">{value}</b></span>)}
@@ -309,7 +306,7 @@ function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPres
       </div>
       {pending ? null : <RaiseProgress sale={sale} funding={funding} />}
       <div className={cx("sale-raise-foot")}>
-        <RaiseFacts sale={sale} terms={detail.terms} />
+        <RaiseFacts sale={sale} />
         <SaleNotice detail={detail} now={now} />
       </div>
     </section>
@@ -444,7 +441,7 @@ function SinceLaunch({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
     <section aria-label="Since launch" className={coinStyles.launchHistory}>
       <h3 className={coinStyles.splitTitle}>Since launch</h3>
       <dl className={coinStyles.facts}>
-        {entry === null ? null : <Fact label="Backers’ entry MCap">{entry}</Fact>}
+        {entry === null ? null : <Fact label="Entry MCap">{entry}</Fact>}
         {now === null ? null : <Fact label="MCap now">{now}</Fact>}
         {sale.multiple != null && <Fact label="Since the presale"><span className={cx(multipleValue >= 1 ? "up" : "down")}>{multipleValue.toFixed(1)}×</span></Fact>}
         <Fact label="Trading on"><DexIdentity size={18} venue={sale.venue} /></Fact>
@@ -760,27 +757,6 @@ function ActivityRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; n
   );
 }
 
-function AllocationRows({ parts }: Readonly<{ parts: readonly (readonly [string, number, string, string?])[] }>) {
-  const visible = parts.filter(([, bps]) => bps > 0);
-  const shades = splitShades(visible.map(([, bps]) => bps));
-  return (
-    <div className={cx("allocation-rows")}>
-      {visible.map(([label, bps, amount, note], index) => (
-        <div className={cx("sl")} key={label}>
-          <span className={cx("dot")} {...dyn({ background: shades[index] })} />
-          <span className={cx("t")}><b>{label}</b>{note ? <span>{note}</span> : null}</span>
-          <span className={cx("v")}><b>{bpsShare(bps)}</b><span>{amount}</span></span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function recipientLabel(recipient: SocialPresaleRecipient, index: number): readonly [string, string | undefined] {
-  if (recipient.vesting) return ["Team", "Vesting"];
-  return [index === 0 ? "Recipient" : `Recipient ${index + 1}`, shortAddress(recipient.address)];
-}
-
 /** The supply's caption: its size, then `burnable` or `fixed supply` once the terms read says which (R3-90). */
 function supplyCaption(supply: string, burnable: boolean | null): string {
   return burnable === null ? supply : `${supply}, ${burnable ? "burnable" : "fixed supply"}`;
@@ -790,20 +766,15 @@ function teamUnlockRead(detail: SocialPresaleDetail, query: Readonly<{ isFetchin
   return query.isFetching && detail.terms === null ? "loading" : query.isError ? "error" : "ready";
 }
 
-/** The design's `vestNote` from a length and a cliff: "Vests 12 mo, 3-mo cliff" or "Vests 6 mo". */
+/** A schedule from its length and its cliff: "12 mo, 3-mo cliff" or "6 mo". */
 function vestText(durationMs: number, cliffMs: number): string {
-  return `Vests ${vestingDurationText(durationMs)}${cliffMs ? `, ${vestingDurationText(cliffMs).replace(" ", "-")} cliff` : ""}`;
-}
-
-/** One label and value row of a board card (`.kv`). */
-function Row({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div><dt>{label}</dt><dd className="num">{children}</dd></div>;
+  return `${vestingDurationText(durationMs)}${cliffMs ? `, ${vestingDurationText(cliffMs).replace(" ", "-")} cliff` : ""}`;
 }
 
 /**
- * The Terms card's team row: the confirmed schedule ("Vests 12 mo, 3-mo
- * cliff"), or its explicit state — not confirmed, no allocation, loading,
- * failed with a retry, unavailable. A cancelled sale has no team unlocks.
+ * The Terms card's team row: the confirmed schedule ("12 mo, 3-mo cliff"),
+ * or its explicit state: not confirmed, no allocation, loading, failed with a
+ * retry, unavailable. A cancelled sale has no team unlocks.
  */
 export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const queries = useAppQueryClient();
@@ -812,18 +783,18 @@ export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetai
   if (state.kind === "cancelled") return null;
   const value = {
     configured: state.kind === "configured" ? vestText(state.durationMs, state.cliffMs) : "",
-    pending: "Team schedule not confirmed yet",
-    none: "No team token allocation",
+    pending: "Not confirmed yet",
+    none: "No team tokens",
     loading: "",
-    error: "Couldn't load the team schedule.",
-    unavailable: "No confirmed team schedule available.",
+    error: "Couldn’t load",
+    unavailable: "Unavailable",
   }[state.kind];
   return (
     <div>
-      <dt>Team vesting</dt>
+      <dt><LockIcon />Team vesting</dt>
       <dd className="num">
         <span aria-busy={state.kind === "loading" || undefined} aria-label={state.kind === "loading" ? "Loading team schedule" : undefined} role={state.kind === "configured" ? undefined : state.kind === "error" ? "alert" : "status"}>
-          {state.kind === "loading" ? <SkeletonText>Vests 12 mo, 3-mo cliff</SkeletonText> : value}
+          {state.kind === "loading" ? <SkeletonText>12 mo, 3-mo cliff</SkeletonText> : value}
         </span>
         {state.kind === "error" || state.kind === "unavailable" ? <KitButton className={cx("row-retry")} onClick={() => void query.refetch()} size="xs" variant="text">Try again</KitButton> : null}
       </dd>
@@ -831,24 +802,34 @@ export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetai
   );
 }
 
-/** Rules: what a wallet may commit, what happens over and under the target, withdrawals and the commit fee. */
+/** Rules: who can join and with how much, what comes back over and under the target, and how long the money is locked. The buy form says each in the same words. */
 function RulesCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const { presale: sale, terms } = detail;
+  const sale = detail.presale;
   const perWallet = perWalletText(sale);
   return (
     <section aria-labelledby={`rules-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`rules-${sale.presale_id.slice(-6)}`}>Rules</h2></div>
       <dl className={cx("kv")}>
-        {terms?.eligibility.kind === "allowlisted" ? <Row label="Allowlist">{terms.eligibility.wallets.toLocaleString("en-US")} {terms.eligibility.wallets === 1 ? "wallet" : "wallets"}, {perWallet}</Row>
-          : sale.allowlisted ? <Row label="Allowlist">Any amount, {perWallet}</Row>
-            : perWallet === NO_VALUE ? null : <Row label="Per wallet">{perWallet}</Row>}
+        <WhoCanJoinRows detail={detail} />
+        {perWallet === NO_VALUE ? null : <Row icon={<WalletIcon />} label="Per wallet">{perWallet}</Row>}
         <FundingRuleRows detail={detail} />
-        <Row label="Under target">Full refund</Row>
-        <Row label="Withdrawals">Not allowed</Row>
-        <Row label="Commit fee">None</Row>
+        <Row icon={<RefundIcon />} label="If target missed">Full refund</Row>
+        <Row icon={<LockIcon />} label="Locked">Until close</Row>
+        <Row icon={<CoinsIcon />} label="Commit fee">None</Row>
       </dl>
     </section>
   );
+}
+
+/** An allowlist by its size, and when everyone may join after it. */
+function WhoCanJoinRows({ detail: { presale: sale, terms } }: Readonly<{ detail: SocialPresaleDetail }>) {
+  const wallets = terms?.eligibility.kind === "allowlisted" ? terms.eligibility.wallets : null;
+  if (!sale.allowlisted && wallets === null) return <Row icon={<PeopleIcon />} label="Who can join">Anyone</Row>;
+  const opensMs = terms?.public_buy?.from_ms;
+  return <>
+    <Row icon={<PeopleIcon />} label="Who can join">Allowlist{wallets === null ? null : `, ${wallets.toLocaleString("en-US")} ${wallets === 1 ? "wallet" : "wallets"}`}</Row>
+    {opensMs === undefined ? null : <PublicOpeningRow at={opensMs} start={sale.start_ms} />}
+  </>;
 }
 
 function FundingRuleRows({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
@@ -857,22 +838,24 @@ function FundingRuleRows({ detail }: Readonly<{ detail: SocialPresaleDetail }>) 
   const capFrom = terms?.public_buy?.hard_cap_from_ms;
   const capStartsLater = capFrom != null && capFrom > sale.start_ms;
   const aboveTarget = isOversubscribed(sale);
-  const overflowRule = "Split by share, excess refunded";
   return (
     <>
-      {capped === true && <Row label="Funding cap">{fundingCap(sale) ?? "Amount unavailable"}{capStartsLater ? <> from <DateStamp at={capFrom} label="funding cap start time" /></> : null}</Row>}
+      {capped === true && <Row icon={<ShieldIcon />} label="Funding cap">{fundingCap(sale) ?? "Amount unavailable"}{capStartsLater ? <> from <DateStamp at={capFrom} label="funding cap start time" /></> : null}</Row>}
       {aboveTarget ? (
-        <Row label="Above target">{sale.phase === "cancelled" ? "Full refund. No tokens are allocated." : overflowRule}</Row>
+        <Row icon={<PieIcon />} label="Above target">{sale.phase === "cancelled" ? "Full refund, no tokens" : OVERFLOW}</Row>
       ) : (
-        <OverflowRuleRow capped={capped} capStartsLater={capStartsLater} overflowRule={overflowRule} />
+        <OverflowRuleRow capped={capped} capStartsLater={capStartsLater} />
       )}
     </>
   );
 }
 
-function OverflowRuleRow({ capped, capStartsLater, overflowRule }: Readonly<{ capped: boolean | null; capStartsLater: boolean; overflowRule: string }>) {
-  if (capped === false) return <Row label="Above target">{overflowRule}</Row>;
-  if (capped === true && capStartsLater) return <Row label="Before the cap starts">Can pass the target. {overflowRule}</Row>;
+/** Past the target everyone gets their share of the tokens, and the rest of their money comes back. */
+const OVERFLOW = "Shared out, rest refunded";
+
+function OverflowRuleRow({ capped, capStartsLater }: Readonly<{ capped: boolean | null; capStartsLater: boolean }>) {
+  if (capped === false) return <Row icon={<PieIcon />} label="Above target">{OVERFLOW}</Row>;
+  if (capped === true && capStartsLater) return <Row icon={<PieIcon />} label="Above target before the cap">{OVERFLOW}</Row>;
   return null;
 }
 
@@ -895,71 +878,88 @@ function hasBuyerSchedule(detail: SocialPresaleDetail): boolean {
  */
 function TermsCards({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { presale: sale, terms } = detail;
-  const phone = usePhoneLayout();
-  const allocations = terms ? <><TokenomicsCard sale={sale} terms={terms} showSupply={phone} /><MoneyCard sale={sale} terms={terms} /></> : null;
   return (
     <div className={cx("sale-grid")}>
-      {phone ? null : allocations}
+      {terms ? <><TokenomicsCard sale={sale} terms={terms} /><MoneyCard sale={sale} terms={terms} /></> : null}
       <RulesCard detail={detail} />
       {sale.phase === "cancelled" && !terms ? null : <SaleTermsCard detail={detail} />}
       {hasBuyerSchedule(detail) ? <BuyerVestingCard detail={detail} /> : null}
-      {phone && allocations ? (
-        <details className={cx("sale-disclosure")}>
-          <DisclosureSummary className={cx(presaleSlots.card)}><b>Tokenomics and allocations</b></DisclosureSummary>
-          {allocations}
-        </details>
-      ) : null}
     </div>
   );
 }
 
-/** Tokenomics: the supply and how it splits (presale buyers, the locked pool, recipients, Blast). */
-export function TokenomicsCard({ sale, terms, showSupply = false }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: NonNullable<SocialPresaleDetail["terms"]>; showSupply?: boolean }>) {
-  const decimals = sale.sale_decimals;
-  const tokens = (atoms: string) => {
-    const count = atomsValue(atoms, decimals);
-    return count === null ? "—" : `${qty(count)} ${sale.symbol}`;
+type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
+
+/** A share in the legend, its amount one tap away. */
+function shareValue(bps: number, amount: string, what: string) {
+  return <CopyValue value={amount} label={what}>{bpsShare(bps)}</CopyValue>;
+}
+
+/** A recipient in a ring: the team by role, anyone else by wallet, as a curve coin's ring does, with a visible copy action. */
+function recipientPortion(recipient: SocialPresaleRecipient, index: number, value: ReactNode, team = "Team"): AllocationPortion {
+  const name = recipient.vesting ? "Team" : shortAddress(recipient.address);
+  return {
+    key: `recipient-${index}`, name, tone: "other", bps: recipient.bps, value,
+    label: <CopyAddress inline value={recipient.address} name={recipient.vesting ? team : name} copyLabel={recipient.vesting ? "Copy team wallet address" : "Copy recipient address"} />,
   };
+}
+
+const shown = (portions: readonly AllocationPortion[]): readonly AllocationPortion[] => portions.filter(({ bps }) => bps > 0);
+
+/** Who gets the supply: presale buyers, the pool, the recipients, then Blast. */
+function supplyPortions(sale: SocialPresaleDetail["presale"], { supply }: SaleTerms): readonly AllocationPortion[] {
+  const tokens = (atoms: string) => supplyText(sale, atoms);
+  return shown([
+    { key: "buyers", name: "Buyers", label: "Presale buyers", tone: "public", bps: supply.participants.bps, value: shareValue(supply.participants.bps, tokens(supply.participants.amount), "Presale buyers' tokens") },
+    { key: "pool", name: "Pool", label: "Liquidity pool", tone: "pool", bps: supply.liquidity.bps, value: shareValue(supply.liquidity.bps, tokens(supply.liquidity.amount), "Liquidity pool tokens") },
+    ...supply.recipients.map((recipient, index) => recipientPortion(recipient, index, shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens"))),
+    { key: "blast", name: "Blast", tone: "blast", bps: supply.protocol.bps, value: shareValue(supply.protocol.bps, tokens(supply.protocol.amount), "Blast tokens") },
+  ]);
+}
+
+/** Who gets the raise at its target: the pool, the recipients, then Blast. */
+function raisePortions(sale: SocialPresaleDetail["presale"], { raise }: SaleTerms): readonly AllocationPortion[] {
+  const share = (bps: number, what: string) => shareValue(bps, saleShare(sale, sale.target_usd, sale.target_atoms, bps), what);
+  return shown([
+    { key: "pool", name: "Pool", label: "Liquidity pool", tone: "pool", bps: raise.pool_bps, value: share(raise.pool_bps, "Liquidity pool share of the raise") },
+    ...raise.recipients.map((recipient, index) => recipientPortion(recipient, index, share(recipient.bps, "Recipient share of the raise"), "Team, vests")),
+    { key: "blast", name: "Blast", label: "Blast fee", tone: "blast", bps: raise.protocol.bps, value: share(raise.protocol.bps, "Blast fee") },
+  ]);
+}
+
+/** An amount of the sale's coin: "450M MRDN". */
+function supplyText(sale: SocialPresaleDetail["presale"], atoms: string): string {
+  const count = atomsValue(atoms, sale.sale_decimals);
+  return count === null ? NO_VALUE : `${qty(count)} ${sale.symbol.replace(/^\$/, "")}`;
+}
+
+/** What stands beside Tokenomics: the supply it splits; a cancelled sale's was only planned. */
+function tokenomicsCaption(sale: SocialPresaleDetail["presale"], terms: SaleTerms): string {
+  return sale.phase === "cancelled" ? "Planned" : supplyCaption(supplyText(sale, terms.supply.total), terms.burnable);
+}
+
+/** Tokenomics: the supply and how it splits (presale buyers, the locked pool, recipients, Blast). */
+export function TokenomicsCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
   return (
     <section aria-labelledby={`tok-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}>
         <h2 id={`tok-${sale.presale_id.slice(-6)}`}>Tokenomics</h2>
-        {showSupply || sale.phase === "trading" ? <span>{supplyCaption(tokens(terms.supply.total), terms.burnable)}</span> : null}
+        <span>{tokenomicsCaption(sale, terms)}</span>
       </div>
-      <AllocationRows
-        parts={[
-          ["Presale buyers", terms.supply.participants.bps, tokens(terms.supply.participants.amount)],
-          ["Liquidity pool", terms.supply.liquidity.bps, tokens(terms.supply.liquidity.amount), sale.phase === "cancelled" ? "Planned allocation" : sale.phase === "trading" ? undefined : "Locked forever"],
-          ...terms.supply.recipients.map((recipient, index) => {
-            const [label, note] = recipientLabel(recipient, index);
-            return [label, recipient.bps, tokens(recipient.amount), note] as const;
-          }),
-          ["Blast", terms.supply.protocol.bps, tokens(terms.supply.protocol.amount)],
-        ]}
-      />
+      <AllocationDonut label="Tokenomics" portions={supplyPortions(sale, terms)} />
     </section>
   );
 }
 
 /** Where the money goes: the raise target's split (the pool, recipients, the Blast fee). */
-function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: NonNullable<SocialPresaleDetail["terms"]> }>) {
-  const cash = (bps: number) => saleShare(sale, sale.target_usd, sale.target_atoms, bps);
+function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
   return (
     <section aria-labelledby={`money-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}>
         <h2 id={`money-${sale.presale_id.slice(-6)}`}>Where the money goes</h2>
         <span>At target</span>
       </div>
-      <AllocationRows
-        parts={[
-          ["Liquidity pool", terms.raise.pool_bps, cash(terms.raise.pool_bps)],
-          ...terms.raise.recipients.map((recipient, index) => {
-            const [label] = recipientLabel(recipient, index);
-            return [label, recipient.bps, cash(recipient.bps), recipient.vesting ? "Vests" : shortAddress(recipient.address)] as const;
-          }),
-          ["Blast fee", terms.raise.protocol.bps, cash(terms.raise.protocol.bps)],
-        ]}
-      />
+      <AllocationDonut label="Where the money goes" portions={raisePortions(sale, terms)} />
     </section>
   );
 }
@@ -970,13 +970,13 @@ const RAISED_PHASES: ReadonlySet<SocialPresaleDetail["presale"]["phase"]> = new 
 function OpenedRow({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const opened = sale.opened_ms ?? sale.start_ms;
   if (!RAISED_PHASES.has(sale.phase) || opened <= 0) return null;
-  return <Row label="Opened"><DateStamp at={opened} label="presale opening time" /></Row>;
+  return <Row icon={<ClockIcon />} label="Opened"><DateStamp at={opened} label="presale opening time" /></Row>;
 }
 
 function PaidAtClaimRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { phase } = detail.presale;
   if (phase === "trading" || phase === "cancelled" || !paidAtClaim(detail)) return null;
-  return <Row label="Buyer vesting">None, paid in full at claim</Row>;
+  return unlockRows(null).map(({ label, value }) => <Row icon={<CoinsIcon />} key={label} label={label}>{value}</Row>);
 }
 
 /**
@@ -998,11 +998,12 @@ export function SaleTermsCard({ detail }: Readonly<{ detail: SocialPresaleDetail
       <div className={cx("sec-title")}><h2 id={`terms-${sale.presale_id.slice(-6)}`}>Terms</h2></div>
       <dl className={cx("kv")}>
         <OpenedRow sale={sale} />
-        {entry && sale.phase !== "trading" ? <Row label="Backers’ entry MCap">{entry}</Row> : null}
-        {launch ? <Row label={planned}>{launch}</Row> : null}
+        {entry && sale.phase !== "trading" ? <Row icon={<TrendIcon />} label="Entry MCap">{entry}</Row> : null}
+        {launch ? <Row icon={<RocketIcon />} label={planned}>{launch}</Row> : null}
+        {terms && sale.phase !== "trading" && sale.phase !== "cancelled" ? <Row icon={<ShieldIcon />} label="Pool liquidity">Locked forever</Row> : null}
         <PaidAtClaimRow detail={detail} />
         {sale.phase !== "trading" && <TeamVestingRow detail={detail} />}
-        {fee === null ? null : <Row label="Trading fee">{ppmPct(fee)}</Row>}
+        {fee === null ? null : <Row icon={<SwapIcon />} label="Trading fee">{ppmPct(fee)}</Row>}
       </dl>
     </section>
   );
@@ -1117,33 +1118,11 @@ function PresaleRecord({ detail, nowMs }: TradingProps) {
   </section>;
 }
 
-type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
-
-/** A share in the legend, its amount one tap away. */
-function shareValue(bps: number, amount: string, what: string) {
-  return <CopyValue value={amount} label={what}>{bpsShare(bps)}</CopyValue>;
-}
-
-/** A recipient as the ring names it, with a visible copy action: the team by role, anyone else by wallet, as a curve coin's ring does. */
-function recipientName(recipient: SocialPresaleRecipient) {
-  return <CopyAddress inline value={recipient.address} name={recipient.vesting ? "Team" : shortAddress(recipient.address)}
-    copyLabel={recipient.vesting ? "Copy team wallet address" : "Copy recipient address"} />;
-}
-
-/** The raise target's split as the same ring a coin's supply uses: the pool, then recipients, then Blast. */
+/** The raise target's split as the same ring a coin's supply uses. */
 function RaiseSplit({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
-  const cash = (bps: number) => saleShare(sale, sale.target_usd, sale.target_atoms, bps);
-  const portions = ([
-    { key: "pool", label: "Liquidity pool", tone: "pool", bps: terms.raise.pool_bps, value: shareValue(terms.raise.pool_bps, cash(terms.raise.pool_bps), "Liquidity pool share of the raise") },
-    ...terms.raise.recipients.map((recipient, index): AllocationPortion => ({
-      key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
-      value: shareValue(recipient.bps, cash(recipient.bps), "Recipient share of the raise"),
-    })),
-    { key: "blast", label: "Blast fee", tone: "blast", bps: terms.raise.protocol.bps, value: shareValue(terms.raise.protocol.bps, cash(terms.raise.protocol.bps), "Blast fee") },
-  ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);
   return <>
     <p className={coinStyles.coinAge}><span>Split of the target</span><span>{saleShort(sale, sale.target_usd, sale.target_atoms)}</span></p>
-    <AllocationDonut label="Where the money goes" total={bpsShare(portions.reduce((sum, part) => sum + part.bps, 0))} portions={portions} />
+    <div className={coinStyles.breakdown}><AllocationDonut label="Where the money goes" portions={raisePortions(sale, terms)} /></div>
   </>;
 }
 
@@ -1152,37 +1131,22 @@ function RaiseSplit({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presa
  * things"): when it launched, the supply, the split as a ring, then About.
  */
 function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms; about: ReactNode }>) {
-  const symbol = sale.symbol.replace(/^\$/, "");
-  const tokens = (atoms: string) => {
-    const count = atomsValue(atoms, sale.sale_decimals);
-    return count === null ? NO_VALUE : `${qty(count)} ${symbol}`;
-  };
   const launch = nextFigure(sale);
   const now = useChartClock(60_000, true);
-  const exact = /^(0|[1-9][0-9]*)$/.test(terms.supply.total) ? `${atomsGrouped(BigInt(terms.supply.total), sale.sale_decimals)} ${symbol}` : NO_VALUE;
-  const supply = terms.supply;
-  const portions = ([
-    { key: "buyers", label: "Presale buyers", tone: "public", bps: supply.participants.bps, value: shareValue(supply.participants.bps, tokens(supply.participants.amount), "Presale buyers' tokens") },
-    { key: "pool", label: "Liquidity pool", tone: "pool", bps: supply.liquidity.bps, value: shareValue(supply.liquidity.bps, tokens(supply.liquidity.amount), "Liquidity pool tokens") },
-    ...supply.recipients.map((recipient, index): AllocationPortion => ({
-      key: `recipient-${index}`, label: recipientName(recipient), tone: "other", bps: recipient.bps,
-      value: shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens"),
-    })),
-    { key: "blast", label: "Blast", tone: "blast", bps: supply.protocol.bps, value: shareValue(supply.protocol.bps, tokens(supply.protocol.amount), "Blast tokens") },
-  ] satisfies AllocationPortion[]).filter(portion => portion.bps > 0);
+  const exact = /^(0|[1-9][0-9]*)$/.test(terms.supply.total) ? `${atomsGrouped(BigInt(terms.supply.total), sale.sale_decimals)} ${sale.symbol.replace(/^\$/, "")}` : NO_VALUE;
   return <section className={coinStyles.card}>
     <h2>Tokenomics</h2>
     {launch.at != null && <CoinAge at={launch.at} now={now} />}
     <dl className={coinStyles.facts}>
       <Fact label="Total supply">
         <CopyValue value={supplyCaption(exact, terms.burnable)} label="token amount">
-          <span className={coinStyles.supplyAmount}>{tokens(supply.total)}</span>
+          <span className={coinStyles.supplyAmount}>{supplyText(sale, terms.supply.total)}</span>
         </CopyValue>
       </Fact>
-      <Fact label="Sold in the presale">{tokens(supply.participants.amount)}</Fact>
+      <Fact label="Sold in the presale">{supplyText(sale, terms.supply.participants.amount)}</Fact>
     </dl>
     <p className={coinStyles.splitTitle}>Initial allocation</p>
-    <AllocationDonut label="Initial allocation" total={bpsShare(portions.reduce((sum, part) => sum + part.bps, 0))} portions={portions} />
+    <div className={coinStyles.breakdown}><AllocationDonut label="Initial allocation" portions={supplyPortions(sale, terms)} /></div>
     {about}
   </section>;
 }
@@ -1346,10 +1310,10 @@ function TradingSale(props: TradingProps) {
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
       {supported && <CoinTradePlacement claim={besideChart ? due : null} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
-        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={sale} /></>}
+        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
-        {phone && supported && <SaleRewards coinType={sale.sale_token} source={sale} />}
+        {phone && supported && <SaleRewards coinType={sale.sale_token} source={detail} />}
         <PresaleDetails {...props} claims={due ? null : claims} metadata={details.metadata} />
         <LiveCoinPromotions coin={promotedSale(sale)} />
       </div>

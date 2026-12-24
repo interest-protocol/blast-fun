@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { cleanAmount, heldCoinRow, heldCoins, kfmt, presetText, qrPath, shortAddress, shortUsd, usd, withdrawForm, type WithdrawInput } from "./wallet-model.ts";
 
@@ -56,6 +57,8 @@ test("lists cash first, then held coins by value, and finds them by ticker or na
   assert.deepEqual(heldCoins([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
   assert.deepEqual(heldCoins([SUI, AUG], "nope"), []);
   assert.equal(heldCoinRow(AUG, false, "Withdraw").aria, "AUG, 29.04M, worth $4,298.42. Withdraw");
+  assert.equal(heldCoinRow({ ...AUG, verifiedTeam: true }, false, "Withdraw").aria, "AUG, Verified, 29.04M, worth $4,298.42. Withdraw");
+  assert.equal(heldCoinRow({ ...AUG, coinType: listedType("BELL") }, false, "Withdraw").aria, "AUG, Verified community, 29.04M, worth $4,298.42. Withdraw");
 });
 
 test("presets cut to the board's places and Max sends the exact balance", () => {
