@@ -13,31 +13,13 @@ import { useUnreadNotifications } from "../notifications/use-unread-notification
 import type { ApiResult } from "../social-api.ts";
 import type { AccessTokenSource } from "../viewer-state-client.ts";
 import { fetchLatestSignals, fetchSignals } from "./signals-client.ts";
-import { hasNew, seenPage, signalItems, uniqueItems, type SignalItem } from "./signals-model.ts";
+import { seenPage, signalItems, uniqueItems, type SignalItem } from "./signals-model.ts";
 
 const noToken = async () => null;
 /** Weeks one press looks back through for a row of the opened group. */
 const WEEKS_A_PRESS = 4;
 /** Ours: a read that hangs ends here, so the page can offer a retry. */
 const READ_MS = 20_000;
-
-/** Marks a page as seen once all of it is on screen: one write for each, whether or not it lands. A failed one puts the bell back. */
-export function useSeenPage(page: SocialSignals | null, shown: boolean): void {
-  const { count, markSeen } = useUnreadNotifications();
-  const seen = useRef<string | null>(null);
-  useEffect(() => {
-    if (!page || !shown) return;
-    const through = page.read_through;
-    const see = () => {
-      if (document.visibilityState !== "visible" || through === null || through === seen.current || (count === 0 && !hasNew(page))) return;
-      seen.current = through;
-      void markSeen(through);
-    };
-    see();
-    document.addEventListener("visibilitychange", see);
-    return () => document.removeEventListener("visibilitychange", see);
-  }, [count, page, shown, markSeen]);
-}
 
 /** The account's signals: this week's page, read on every visit, and the older ones it asks for. */
 export function useSignalPages(accountId: string | null, getAccessToken: AccessTokenSource = noToken) {
@@ -112,7 +94,7 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   return {
     status: page ? "ready" as const : query.isError ? "error" as const : "loading" as const,
     message: publicErrorMessage(query.error, "Your signals could not load. Try again."),
-    /** The page as this visit read it, for {@link useSeenPage}. */
+    /** The page as this visit read it, for `useSeenPage`. */
     fresh: data && fresh ? data : null,
     items, olderItems, hasMore: cursor !== null, reading, more, retry: () => void refetch(),
   };

@@ -44,10 +44,18 @@ const PAID = note(80, { kind: "funded", title: "We contributed your share", sub:
 
 const WALLET = { address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: NOW };
 
+/** SUI at $0.57. */
+const SUI_PRICE = {
+  window: "1h", clock_ms: NOW, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 },
+  prices: [{ presale_id: null, coin_type: `0x${"2".padStart(64, "0")}::sui::SUI`, tier: "5m", from_ms: NOW - HOUR, points: [], price_usd: "0.57", price_24h_usd: null, change_24h_bps: null, day_open_ms: null, day_open_usd: null }],
+};
+
+test.beforeEach(() => localStorage.clear());
+
 type Answer = Response | (() => Response);
 
-/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. */
-async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response }> = {}) {
+/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. `also` answers other reads by their path. */
+async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet, also = {} }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response; also?: Readonly<Record<string, () => Response | Promise<Response>>> }> = {}) {
   t.mock.method(Date, "now", () => NOW);
   const calls: { method: string; path: string; body: unknown }[] = [];
   let count = 1;
@@ -64,6 +72,8 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
     }
     if (url.pathname === "/api/social/me/rewards" && rewards) return rewards();
     if (url.pathname === "/api/social/me/wallet" && wallet) return wallet();
+    const other = also[url.pathname];
+    if (other) return other();
     if (url.pathname.endsWith("/notifications/read")) count = 0;
     if (url.pathname.startsWith("/api/social/me/notifications")) return Response.json({ unread_count: count });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -76,7 +86,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
     client.setQueryData(queryKey, WALLET, { updatedAt: NOW - HOUR });
     await client.prefetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("down")), retry: false });
   }
-  const claimPath = wallet && Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: true });
+  const claimPath = Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: wallet !== undefined });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -96,11 +106,17 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
         </SocialViewerProvider>
       </PathnameContext></AppRouterContext>));
   });
-  t.after(async () => {
+  const leave = async () => {
     await act(async () => { root.unmount(); });
     client.clear();
     container.remove();
-  });
+  };
+  t.after(leave);
+  /** The switch over the page. */
+  const kind = async (name: string) => {
+    await act(async () => { [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find(({ textContent }) => textContent === name)!.click(); });
+  };
+  const reading = () => client.getQueryCache().findAll({ fetchStatus: "fetching" }).map(({ queryKey }) => queryKey);
   const rows = (label: string) => [...container.querySelector(`section[aria-label="${label}"]`)?.querySelectorAll("[data-item-index]") ?? []].map(row => row.textContent);
   const press = async (name: string) => {
     const button = [...container.querySelectorAll<HTMLElement>("button")].find(element => (element.getAttribute("aria-label") ?? element.textContent)?.endsWith(name));
@@ -111,7 +127,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
   const shows = (label: string, count: number) => waitFor(() => rows(label).length === count && rows(label), `${count} rows under ${label}`);
   /** The bell hears of a newer one. */
   const rings = (id: string) => act(async () => { client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 1, newest_unread_id: id }); });
-  return { calls, container, rows, press, shows, rings };
+  return { calls, container, rows, press, shows, rings, leave, kind, reading };
 }
 
 test("the page shows one line a coin, a person's own share, and marks what it showed as seen once", async (t) => {
@@ -211,11 +227,127 @@ test("a buy the page offers stays in its place and is off once the coin's dev se
   assert.match(await waitFor(() => page.rows("Do now").find(text => text?.includes("Dev sold")), "why it is off"), /3 people bought/);
 });
 
+const earning = (id: string, symbol: string, quote_symbol: string, quote: string | null, left: string | null = null) => ({
+  presale_id: `0x${id.repeat(64)}`, vault_id: `0x${id.repeat(64)}`, name: symbol, symbol, icon_url: "", quote_symbol, fee_share_bps: 5_000,
+  collection_status: quote ? "ready" : "empty", collect: quote ? { meme: "0", quote } : null, residuals: left ? { meme: "0", quote: left } : null, received: { meme: "0", quote: "0" },
+});
+const earnings = (...rows: readonly ReturnType<typeof earning>[]) => () => Response.json({ earnings: rows, vestings: [], next_cursor: null });
+
+/** The page's own limit on its wait (1.5 s) never comes, however slow the machine is. */
+function waitsForever(t: TestContext) {
+  const timer = window.setTimeout.bind(window);
+  t.mock.method(window, "setTimeout", (run: () => void, ms?: number) => ms === 1_500 ? 0 : timer(run, ms));
+}
+
+const LARGEST = {
+  "of two launches": { rows: [earning("a", "SMALL", "USDC", "5"), earning("b", "LARGE", "SUI", "72")], order: [/LARGE.*\$41/, /SMALL.*\$5/] },
+  "of one launch": { rows: [earning("a", "PIP", "SUI", "1", "72")], order: [/Launch leftovers.*\$41/, /Creator fees.*\$0\.57/] },
+};
+for (const [name, { rows: claims, order }] of Object.entries(LARGEST)) test(`the largest claim ${name} stands first: the page waits for the price that says which one it is`, async (t) => {
+  waitsForever(t);
+  const price = Promise.withResolvers<Response>();
+  let asked = false;
+  const page = await open(t, { "": FIRST }, { also: {
+    "/api/social/me/creator-earnings": earnings(...claims),
+    "/api/social/prices": () => { asked = true; return price.promise; },
+  } });
+  // Every other read has answered, and the page had time to draw it: only the price is out.
+  let quiet = 0;
+  await waitFor(() => (quiet = asked && page.reading().every(key => key.includes("prices")) ? quiet + 1 : 0) > 5, "the price alone");
+  assert.deepEqual(page.rows("Do now"), []);
+  await act(async () => { price.resolve(Response.json(SUI_PRICE)); });
+  const rows = await page.shows("Do now", 2);
+  order.forEach((line, index) => assert.match(rows[index]!, line));
+});
+
+test("one claim opens the page without its price: there is nothing to order", async (t) => {
+  waitsForever(t);
+  const page = await open(t, { "": FIRST }, { also: {
+    "/api/social/me/creator-earnings": earnings(earning("a", "NONE", "USDC", null), earning("b", "ONLY", "SUI", "72")),
+    "/api/social/prices": () => new Promise(() => undefined),
+  } });
+  assert.match((await page.shows("Do now", 1))[0]!, /ONLY/);
+});
+
+type Page = Awaited<ReturnType<typeof open>>;
+/** Five new buys: three on the page, two behind See all. */
+const FIVE = [COINS.FERRO, COINS.CUSTARD, COINS.NOVA, COINS.PUFF, COINS.X69].map((coin, index) => trade("buy", coin, [{ who: "mira", usd: "50", ago: index * HOUR, isNew: true }]));
+/** The server has one mark for all of them: after a visit it calls none new. */
+const read = (trades: SocialSignals["trades"]) => trades.map(row => ({ ...row, new: false, people: row.people.map(person => ({ ...person, new: false })) }));
+const seeAll = async (page: Page) => { await page.press("See all buys"); await page.shows("Buys", 5); };
+
+/** One visit, with what the reader does on it. Says the title of Buys on opening. */
+async function visit(t: TestContext, trades: SocialSignals["trades"], look?: (page: Page) => Promise<unknown>) {
+  const page = await open(t, { "": { ...FIRST, trades } });
+  await page.shows("Buys", Math.min(trades.length, 3));
+  const said = page.container.querySelector('[data-group="buys"] h2')!.textContent;
+  await look?.(page);
+  await page.leave();
+  return said;
+}
+
+test("a new row behind See all stays new until that list was open", async (t) => {
+  assert.equal(await visit(t, FIVE), "Buys5 new");
+  assert.equal(await visit(t, read(FIVE)), "Buys2 new");
+  // One person's list shows them too, when all that is new is theirs.
+  assert.equal(await visit(t, read(FIVE), async page => { await page.press("Mira"); await seeAll(page); await page.kind("All"); await page.press("Mira"); }), "Buys2 new");
+  assert.equal(await visit(t, read(FIVE)), "Buys");
+});
+
+test("a list read while You still loads was read", async (t) => {
+  const answer = Promise.withResolvers<Response>();
+  const page = await open(t, { "": { ...FIRST, trades: FIVE } }, { rewards: () => answer.promise });
+  await page.shows("Buys", 3);
+  await seeAll(page);
+  await page.kind("All");
+  await act(async () => { answer.resolve(Response.json(EARNED)); });
+  await page.shows("You", 1);
+  await page.leave();
+  assert.equal(await visit(t, read(FIVE)), "Buys");
+});
+
+test("a payment that stood behind You's skeleton stays new", async (t) => {
+  const answer = Promise.withResolvers<Response>();
+  const page = await open(t, { "": { ...FIRST, payouts: [{ ...PAID, read: false }] } }, { rewards: () => answer.promise });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await act(async () => { answer.resolve(Response.json(EARNED)); });
+  await waitFor(() => page.calls.some(({ method }) => method === "POST"), "that the visit was marked as seen");
+  await page.leave();
+  const next = await open(t, { "": { ...FIRST, payouts: [PAID] } });
+  await next.shows("You", 1);
+  assert.equal(next.container.querySelector('[data-group="you"] h2')!.textContent, "You1 new");
+});
+
+test("a tab left open does not bring back what another one showed", async (t) => {
+  const left = await open(t, { "": { ...FIRST, trades: FIVE } });
+  await left.shows("Buys", 3);
+  await visit(t, read(FIVE), seeAll);
+  await act(async () => { document.dispatchEvent(testEvent("visibilitychange")); });
+  await left.leave();
+  assert.equal(await visit(t, read(FIVE)), "Buys");
+});
+
+test("a coin that moves while another list is open is new again", async (t) => {
+  let live = FIRST;
+  const page = await open(t, { "": () => Response.json(live) });
+  await page.shows("Buys", 2);
+  await page.kind("Sells");
+  const trades = [trade("buy", COINS.FERRO, [{ who: "mira", usd: "900", ago: 0, isNew: true }]), CUSTARD, trade("sell", COINS.NOVA, [{ who: "kai", usd: "70", ago: 0, isNew: true }])];
+  live = { ...FIRST, read_through: "95", trades };
+  await page.rings("95");
+  await waitFor(() => page.container.textContent!.includes("Show 1 new"), "the button for the sale");
+  await page.press("Show 1 new");
+  await page.shows("Sells", 1);
+  await page.leave();
+  assert.equal(await visit(t, read(trades).slice(0, 2)), "Buys1 new");
+});
+
 test("an opened group reads on through quiet weeks", async (t) => {
   const older: SocialSignals = { ...EMPTY, trades: [trade("buy", COINS.PUFF, [{ who: "mira", usd: "60", ago: 20 * 24 * HOUR }])] };
   const page = await open(t, { "": { ...FIRST, next_cursor: "w2" }, w2: { ...EMPTY, next_cursor: "w3" }, w3: older });
   await page.shows("Buys", 2);
-  await act(async () => { [...page.container.querySelectorAll<HTMLElement>('[role="radio"]')].find(({ textContent }) => textContent === "Buys")!.click(); });
+  await page.kind("Buys");
   await page.press("Show more");
   assert.match((await page.shows("Buys", 3))[2]!, /PUFF/);
 });

@@ -19,7 +19,7 @@ import { MoreButton } from "#web/components/blast-ui/MoreRows.tsx";
 import { LEADERBOARD_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { dayOf, FIRST_ROWS, SIGNAL_GROUPS, SIGNAL_KINDS, type personWeek, type SignalFace, type SignalGroup, type SignalKind, type SignalRow, type ToDo, worthText } from "./signals-model.ts";
+import { dayOf, PLACE_ROWS, SIGNAL_GROUPS, SIGNAL_KINDS, type personWeek, type SignalFace, type SignalGroup, type SignalKind, type SignalRow, type ToDo, worthText, type YouPlace } from "./signals-model.ts";
 import styles from "./SignalsView.module.css";
 
 const COLUMNS: Readonly<Partial<Record<SignalGroup, readonly [string, string]>>> = {
@@ -28,14 +28,12 @@ const COLUMNS: Readonly<Partial<Record<SignalGroup, readonly [string, string]>>>
 const NONE: Readonly<Record<SignalGroup, string>> = {
   you: "Nothing here yet", buys: "No buys yet", sells: "No sells yet", bonding: "Nothing bonding yet", presales: "No presales yet", moves: "Nothing else yet",
 };
-/** Rows a group stands for while it loads. */
-const PENDING_ROWS = 3;
 /** Groups whose rows can be bought from the list. */
 const BUYABLE: ReadonlySet<SignalGroup> = new Set(["buys", "bonding"]);
 /** Groups that show how a coin stands now, which has no day. */
 const NOW_GROUPS: ReadonlySet<SignalGroup> = new Set(["bonding", "presales"]);
 
-export type SignalsSection = Readonly<{ group: SignalGroup; rows: readonly SignalRow[]; /** Not seen before this visit. */ fresh: number }>;
+export type SignalsSection = Readonly<{ group: SignalGroup; rows: readonly SignalRow[]; /** More of them stand behind "See all". */ more: boolean; /** Not seen before this visit. */ fresh: number }>;
 
 export type SignalsViewProps = Readonly<{
   mode: "loading" | "visitor" | "no-account" | "error" | "ready";
@@ -54,7 +52,7 @@ export type SignalsViewProps = Readonly<{
   allClaims: string | null;
   sections: readonly SignalsSection[];
   /** The page opened before the reader's own money was read. You keeps its place: `loading`, then `kept` with what came, or `failed`. */
-  you: "loading" | "failed" | "kept" | null;
+  you: YouPlace;
   onRetryYou: () => unknown;
   act: (todo: ToDo) => ReactNode;
   buy: (row: SignalRow) => ReactNode;
@@ -147,7 +145,7 @@ function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsV
       {allClaims ? <KitButtonLink className={styles.all} href={allClaims} size="xs" variant="text">{toClaim ? <><b>{toClaim}</b> to claim</> : "All claims"} ›</KitButtonLink>
         : toClaim ? <span className={styles.sum}><b>{toClaim}</b> to claim</span> : null}
     </Heading>
-    <DataList action="word" itemKey={keyOf} items={todo} label="Do now" pending={pending} row={item => <DoRow act={act} todo={item} />} short={PENDING_ROWS} />
+    <DataList action="word" itemKey={keyOf} items={todo} label="Do now" pending={pending} row={item => <DoRow act={act} todo={item} />} short={PLACE_ROWS} />
   </div>;
 }
 
@@ -158,22 +156,21 @@ function None({ group, you, onRetryYou }: Pick<SignalsViewProps, "you" | "onRetr
 }
 
 /** Under the rows of You that are there, when the rest did not answer. */
-const missingOf = (you: SignalsViewProps["you"], retry: () => unknown) => you === "failed" ? <MissingRows retry={retry} text="Some payouts and orders could not load." /> : null;
+const missingOf = (you: YouPlace, retry: () => unknown) => you === "failed" ? <MissingRows retry={retry} text="Some payouts and orders could not load." /> : null;
 
 function Group({ section, buy, onOpen, older = false, pending = false, kept, missing }: Readonly<{
   section: SignalsSection; buy: SignalsViewProps["buy"]; onOpen: (group: SignalGroup) => void; /** Older weeks can be read. */ older?: boolean; pending?: boolean;
   /** Its place stays when it has no rows, with this in it. */ kept?: ReactNode; /** Takes the place of its last row. */ missing?: ReactNode;
 }>) {
-  const { group, rows, fresh } = section;
+  const { group, rows, more, fresh } = section;
   const title = SIGNAL_GROUPS[group];
-  const first = kept ? PENDING_ROWS - (missing ? 1 : 0) : FIRST_ROWS[group];
   return <div data-group={group}>
     <Heading title={title} fresh={pending ? 0 : fresh}>
       {/* Moves has no place in the switch: this is the only way to its older weeks. */}
-      {rows.length > first || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
+      {more || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
     </Heading>
-    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} end={rows.length ? missing : undefined} itemKey={keyOf} items={rows.slice(0, first)} kept={kept !== undefined} label={title} pending={pending}
-      row={row => <Row buy={buy} group={group} row={row} />} short={PENDING_ROWS} />
+    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} end={rows.length ? missing : undefined} itemKey={keyOf} items={rows} kept={kept !== undefined} label={title} pending={pending}
+      row={row => <Row buy={buy} group={group} row={row} />} short={PLACE_ROWS} />
   </div>;
 }
 
@@ -241,7 +238,7 @@ function People({ people, person, onPerson, pending }: Pick<SignalsViewProps, "p
   </div>;
 }
 
-const PENDING: readonly SignalsSection[] = (["you", "buys", "sells"] as const).map(group => ({ group, rows: [], fresh: 0 }));
+const PENDING: readonly SignalsSection[] = (["you", "buys", "sells"] as const).map(group => ({ group, rows: [], more: false, fresh: 0 }));
 
 function Loading({ kind, ...props }: SignalsViewProps) {
   if (kind !== "all" && kind !== "you") return <DataList action={BUYABLE.has(kind)} columns={COLUMNS[kind]} itemKey={keyOf} items={[]} label={SIGNAL_GROUPS[kind]} pending row={() => null} />;
@@ -256,7 +253,7 @@ type BoardProps = SignalsViewProps & Readonly<{ onOpen: (group: SignalGroup) => 
 /** One kind, opened: You keeps what to do now over it. */
 function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim, allClaims, you, onRetryYou }: BoardProps & Readonly<{ group: SignalGroup }>) {
   const searching = search.value.trim() !== "";
-  const section = sections.find(each => each.group === group) ?? { group, rows: [], fresh: 0 };
+  const section = sections.find(each => each.group === group) ?? { group, rows: [], more: false, fresh: 0 };
   const doing = group === "you" && todo.length > 0;
   const empty = searching ? <NoMatches onClear={search.clear} what="signals" /> : <None group={group} onRetryYou={onRetryYou} you={you} />;
   return <>
