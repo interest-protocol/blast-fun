@@ -70,7 +70,7 @@ export type PnlHistory = Readonly<{
 type HistoryGap = "opening" | "claim" | "movement" | "trade";
 
 function hasGap(coin: CoinLedgerState | undefined): boolean {
-  return coin !== undefined && (coin.unknown || coin.realised === null);
+  return coin !== undefined && (coin.unknown || coin.locked.unknown || coin.realised === null);
 }
 
 /** The gap the row opened. Coins that left at an unknown cost bring back the gap they had. */
@@ -139,15 +139,12 @@ function walletTrades() {
   const lines = new Map<string, Line>();
   const purchases = new Map<string, bigint>();
   /**
-   * The cost of the coins that were locked or that were away when a trade ended, and of all the coins away now. Coins
-   * away are one pool at its average cost, so each return brings the next trade its share of the first.
+   * The cost of the coins that were away when a trade ended, and of all the coins away now. Coins away are one pool at
+   * its average cost, so each return brings the next trade its share of the first.
    */
   const leftOut = new Map<string, Readonly<{ cost: bigint; away: bigint }>>();
-  const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean, locked: boolean) => {
-    if (cost !== null && locked) {
-      const out = leftOut.get(id) ?? { cost: 0n, away: 0n };
-      leftOut.set(id, { cost: out.cost + cost, away: out.away + cost });
-    } else if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
+  const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
+    if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
     const line = lines.get(id) ?? { prices: [], bought };
     // A presale allocation contributes to cost, but it is not a market execution.
     if (bought && cost !== null) {

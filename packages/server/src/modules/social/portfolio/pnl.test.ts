@@ -391,6 +391,16 @@ test("a trade's spend counts a vested claim only as its coins unlock", () => {
   assert.deepEqual(closed([...locked, row("pnl_transfer_in", "100", null), row("trade_sell", "100", "380")]), ["300.00", "80.00"]);
 });
 
+test("a claim that is still locked is no trade yet", () => {
+  const rows = [row("presale_commit", "0", "10", { quote_amount: "10" }), row("presale_claim", "300", null, { quote_refund: "0", vested: true })];
+  const read = (more: readonly CostBasisRow[], balance: string) =>
+    lifetimePnl({ rows: [...rows, ...more], truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);
+  const locked = read([], "0");
+  assert.deepEqual([locked.assets, locked.history_complete], [[], true]);
+  const unlocked = read([row("pnl_transfer_in", "150", null)], "150").assets[0];
+  assert.deepEqual([unlocked?.basis_usd, unlocked?.realized_usd], ["5.00", "0.00"]);
+});
+
 test("a coin the account was only sent is no row of its record", () => {
   const read = (rows: readonly CostBasisRow[], balance: string) =>
     lifetimePnl({ rows, truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);

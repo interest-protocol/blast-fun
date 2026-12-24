@@ -29,6 +29,8 @@ type Movement = {
   txSlot: string;
   activity: PnlActivity[];
   received: bigint;
+  /** The part of `received` that a wallet sent. */
+  given: bigint;
   sent: bigint;
   ambiguous: boolean;
 };
@@ -42,6 +44,15 @@ function custodyRow({ assetId, timestamp_ms }: Movement, kind: CostBasisRow["kin
     kind, asset_id: assetId, timestamp_ms, presale_id: null, actor: "", quote_amount: "0", quote_refund: null,
     coin_amount: atoms.toString(), usd_value: null,
   };
+}
+
+/** Coins that came with no trade: what a wallet sent, and what a contract paid out. */
+function transfersIn(movement: Movement, atoms: bigint): readonly CostBasisRow[] {
+  const given = atoms < movement.given ? atoms : movement.given;
+  return [
+    ...(given > 0n ? [{ ...custodyRow(movement, "pnl_transfer_in", given), from_wallet: true }] : []),
+    ...(atoms > given ? [custodyRow(movement, "pnl_transfer_in", atoms - given)] : []),
+  ];
 }
 
 function executionBalance(rows: readonly PnlActivity[]) {
@@ -124,7 +135,7 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
   }
   // A leftover larger than a fee may have been sold for something the rows do not say.
   if (trades.length < swaps.length) return null;
-  return [...complete, rest > 0n ? custodyRow(movement, "pnl_transfer_in", rest) : custodyRow(movement, "pnl_transfer_out", -rest)];
+  return [...complete, ...(rest > 0n ? transfersIn(movement, rest) : [custodyRow(movement, "pnl_transfer_out", -rest)])];
 }
 
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
@@ -144,7 +155,7 @@ function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint
     return;
   }
   result.push(...rows);
-  if (inbound > 0n) result.push(custodyRow(movement, "pnl_transfer_in", inbound));
+  if (inbound > 0n) result.push(...transfersIn(movement, inbound));
   if (outbound > 0n) result.push(custodyRow(movement, "pnl_transfer_out", outbound));
 }
 
@@ -160,7 +171,7 @@ export function mergePnlBalances(
     const key = `${checkpoint}:${txSlot}:${assetId}`;
     const current = movements.get(key);
     if (current) return current;
-    const created = { assetId, checkpoint, txSlot, timestamp_ms, activity: [], received: 0n, sent: 0n, ambiguous: false };
+    const created = { assetId, checkpoint, txSlot, timestamp_ms, activity: [], received: 0n, given: 0n, sent: 0n, ambiguous: false };
     movements.set(key, created);
     return created;
   }
@@ -172,6 +183,7 @@ export function mergePnlBalances(
     if (change.counterparty !== null && wallets.has(change.counterparty)) continue;
     const movement = transaction(change.asset_id, change.checkpoint, change.tx_slot, change.timestamp_ms);
     movement.received += BigInt(change.received);
+    if (change.counterparty !== null) movement.given += BigInt(change.received);
     movement.sent += BigInt(change.sent);
     movement.ambiguous ||= change.custody_ambiguous === true;
   }

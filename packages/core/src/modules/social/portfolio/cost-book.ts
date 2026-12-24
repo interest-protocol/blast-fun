@@ -19,6 +19,8 @@ export type CostBasisRow = Readonly<{
   pnl_cost_unknown?: boolean;
   /** A presale claim whose coins all went into a vesting schedule for the wallet. It gets them later, as they unlock. */
   vested?: boolean;
+  /** A transfer in that a wallet sent, by the receipt: a gift or its own coins back, never coins that unlocked. */
+  from_wallet?: boolean;
   /**
    * The position the row belongs to, and the book's key: the coin on this
    * ledger (a presale row takes the coin that sale delivers), the launch's
@@ -69,6 +71,9 @@ export function mulDiv(a: bigint, b: bigint, c: bigint): bigint {
   return (2n * a * b + c) / (2n * c);
 }
 
+/** Atoms and the 10⁻¹⁸ dollars paid for them, unless some came with no price. */
+type Lot = Readonly<{ atoms: bigint; basis: bigint; unknown: boolean }>;
+
 /** One coin's average-cost state after the ledger, before it is measured against the balance. */
 export type CoinLedgerState = Readonly<{
   asset_id: string;
@@ -79,8 +84,10 @@ export type CoinLedgerState = Readonly<{
    * bought atoms first and a transfer out the sent ones, so coins from a stranger never change a holder's profit.
    */
   received: bigint;
-  /** Bought atoms that left without a sale (a pool deposit, a vesting schedule, another wallet) and their cost: the same number coming back is not a gift. */
-  away: Readonly<{ atoms: bigint; basis: bigint; unknown: boolean }>;
+  /** Bought atoms that left without a sale (a pool deposit, another wallet) and their cost: the same number coming back is not a gift. */
+  away: Lot;
+  /** A vested claim's atoms still in their schedule, and what they cost. Each is acquired as it unlocks. */
+  locked: Lot;
   purchased: bigint | null;
   /** 10⁻¹⁸ dollars paid for `tracked`. */
   basis: bigint;
@@ -120,31 +127,36 @@ type BasisObserver = {
   beforeRow?: (row: CostBasisRow, coins: ReadonlyMap<string, CoinLedgerState>) => void;
   /** Bought coins left without a sale or came back. */
   onTransfer?: (coin: CoinLedgerState) => void;
-  /** Coins the account paid for. A vested claim's are locked: away until they unlock. */
-  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean, locked: boolean) => void;
+  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => void;
   /** The bought part of a sale: its atoms, their cost and what they gained. Not called when only sent coins were sold. */
   onSale: (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => void;
   /** Every sale whole, sent coins included. */
   onProceeds?: (id: string, atoms: bigint, proceeds: bigint | null) => void;
 };
 
-const NOTHING_AWAY: CoinLedgerState["away"] = Object.freeze({ atoms: 0n, basis: 0n, unknown: false });
+const NO_LOT: Lot = Object.freeze({ atoms: 0n, basis: 0n, unknown: false });
 
 type MutableCoin = { -readonly [K in keyof CoinLedgerState]: CoinLedgerState[K] };
 type MutableAcquisition = { -readonly [K in keyof PresaleAcquisition]: PresaleAcquisition[K] };
 
 const least = (a: bigint, b: bigint) => a < b ? a : b;
 
+/** `atoms` of a lot, one or more, at their share of its cost, and what is left of it. */
+function take(lot: Lot, atoms: bigint): Readonly<{ basis: bigint; rest: Lot }> {
+  const basis = mulDiv(lot.basis, atoms, lot.atoms);
+  return { basis, rest: atoms === lot.atoms ? NO_LOT : { ...lot, atoms: lot.atoms - atoms, basis: lot.basis - basis } };
+}
+
 function bringBack(state: MutableCoin, atoms: bigint) {
   const { away } = state;
   const returned = least(atoms, away.atoms);
   state.received += atoms - returned;
   if (returned === 0n) return;
-  const basis = mulDiv(away.basis, returned, away.atoms);
+  const { basis, rest } = take(away, returned);
   state.tracked += returned;
   state.basis += basis;
   state.unknown ||= away.unknown;
-  state.away = returned === away.atoms ? NOTHING_AWAY : { ...away, atoms: away.atoms - returned, basis: away.basis - basis };
+  state.away = rest;
 }
 
 function sendAway(state: MutableCoin, atoms: bigint) {
@@ -165,7 +177,7 @@ function sendAway(state: MutableCoin, atoms: bigint) {
  */
 function replaceInventory(state: MutableCoin, atoms: bigint) {
   const bought = state.tracked + state.away.atoms;
-  state.away = bought > atoms ? { atoms: bought - atoms, basis: 0n, unknown: true } : NOTHING_AWAY;
+  state.away = bought > atoms ? { atoms: bought - atoms, basis: 0n, unknown: true } : NO_LOT;
   state.basis = 0n;
   state.tracked = atoms;
   state.received = 0n;
@@ -201,20 +213,25 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const commitments = new Map<string, Commitments>();
   const coin = (assetId: string): MutableCoin => {
     let state = coins.get(assetId);
-    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, received: 0n, away: NOTHING_AWAY, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, received: 0n, away: NO_LOT, locked: NO_LOT, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
-  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false, locked = false) => {
-    observer?.onBuy(state.asset_id, atoms, usd, bought, locked);
-    state.purchased = state.purchased === null || usd === null ? null : state.purchased + usd;
-    if (locked) {
-      const { away } = state;
-      state.away = { atoms: away.atoms + atoms, basis: away.basis + (usd ?? 0n), unknown: away.unknown || usd === null };
-      return;
-    }
+  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false) => {
+    observer?.onBuy(state.asset_id, atoms, usd, bought);
     state.tracked += atoms;
+    state.purchased = state.purchased === null || usd === null ? null : state.purchased + usd;
     if (usd === null) state.unknown = true;
     else state.basis += usd;
+  };
+  /** Acquires what a contract paid out of the locked atoms, and returns what is left of it. */
+  const unlock = (state: MutableCoin, atoms: bigint): bigint => {
+    const { locked } = state;
+    const unlocked = least(atoms, locked.atoms);
+    if (unlocked === 0n) return atoms;
+    const { basis, rest } = take(locked, unlocked);
+    state.locked = rest;
+    acquire(state, unlocked, locked.unknown ? null : basis);
+    return atoms - unlocked;
   };
 
   // The sale a commit and the claim it pays share; a row with no presale is its coin's alone.
@@ -236,7 +253,11 @@ export function createBasisAccumulator(observer?: BasisObserver) {
     const paid = !commit || commit.unpriced || commit.quote === 0n || refund > commit.quote
       ? null
       : mulDiv(commit.usd, commit.quote - refund, commit.quote);
-    acquire(coin(row.asset_id), tokens, paid, false, row.vested);
+    const state = coin(row.asset_id);
+    if (row.vested) {
+      const { locked } = state;
+      state.locked = { atoms: locked.atoms + tokens, basis: locked.basis + (paid ?? 0n), unknown: locked.unknown || paid === null };
+    } else acquire(state, tokens, paid);
     const sale = saleOf(row);
     const acquisition = presales.get(sale) ?? { presale_id: sale, tokens: 0n, basis: 0n, unknown: false };
     acquisition.tokens += tokens;
@@ -319,8 +340,9 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       case "pnl_transfer_out":
       case "pnl_unordered_balance": {
         const state = coin(row.asset_id);
+        const moved = BigInt(row.coin_amount!);
+        const atoms = row.kind === "pnl_transfer_in" && !row.from_wallet ? unlock(state, moved) : moved;
         const bought = state.tracked;
-        const atoms = BigInt(row.coin_amount!);
         if (row.kind === "pnl_transfer_in") bringBack(state, atoms);
         else if (row.kind === "pnl_transfer_out") sendAway(state, atoms);
         else replaceInventory(state, atoms);
