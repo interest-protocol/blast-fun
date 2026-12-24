@@ -40,10 +40,13 @@ test("the gold shine runs only while a gold ring is on screen", async () => {
 
 test("a gold ring that is taken away stops the shine", async () => {
   const page = await rings(95);
-  await act(async () => tell([...watched][0]!, true));
+  const [ring] = [...watched] as [Element];
+  await act(async () => tell(ring, true));
   assert.equal(page.shines(), true);
   await page.draw([20]);
   assert.equal(page.shines(), false);
+  await act(async () => tell(ring, true));
+  assert.equal(page.shines(), false, "a late report about it changes nothing");
   assert.equal(watched.size, 0, "nothing is left to watch");
   await page.end();
 });

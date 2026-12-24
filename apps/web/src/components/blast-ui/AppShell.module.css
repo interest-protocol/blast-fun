@@ -198,9 +198,9 @@
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])),
-.rail:has(~ .main [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; }
+.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; }
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) > svg,
-.rail:has(~ .main [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
+.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
 .rail .navItem:has([data-pending]) { background: var(--nav-on); }
 .rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }

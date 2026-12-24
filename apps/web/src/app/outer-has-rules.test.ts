@@ -10,7 +10,10 @@ import test from "node:test";
 import postcss from "postcss";
 
 const SRC = new URL("../", import.meta.url);
-const OUTER = /^(html|:root|body|#main|\.shell|\[data-blast-ui\]|\[data-app-shell\])(?![\w-])/;
+const OUTER = /^(html|:root|body|#main|\.(shell|page|layout|market)|\[data-(blast-ui|app-shell|coin-page|sale-page|desktop-home|phone-home)[^\]]*\])(?![\w-])/;
+
+/** The shell's own names for the page's column; elsewhere a card may use them. */
+const SHELL_COLUMN = /^\.(main|view)(?![\w-])/;
 
 /** `a:has(b c) > d` → ["a:has(b c)", "d"]: the parts between the selector's own combinators, without `:global()`. */
 function parts(selector: string): string[] {
@@ -26,15 +29,16 @@ function parts(selector: string): string[] {
   return found.filter(Boolean);
 }
 
-const marksOuterPart = (selector: string): boolean =>
-  parts(selector).slice(0, -1).some((part) => part.includes(":has(") && OUTER.test(part));
+const marksOuterPart = (selector: string, outer = OUTER): boolean =>
+  parts(selector).slice(0, -1).some((part) => part.includes(":has(") && outer.test(part));
 
 test("a :has() rule never styles what is inside the page's outer parts", () => {
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css"));
   const found: string[] = [];
   for (const file of files) {
     postcss.parse(readFileSync(new URL(file, SRC), "utf8")).walkRules((rule) => {
-      for (const selector of rule.selectors) if (marksOuterPart(selector)) found.push(`${file}:${rule.source?.start?.line} ${selector}`);
+      const inShell = file.endsWith("AppShell.module.css");
+      for (const selector of rule.selectors) if (marksOuterPart(selector) || (inShell && marksOuterPart(selector, SHELL_COLUMN))) found.push(`${file}:${rule.source?.start?.line} ${selector}`);
     });
   }
   assert.deepEqual(found, []);
@@ -44,6 +48,7 @@ test("the check tells an outer part's own style from the style of something insi
   assert.equal(marksOuterPart(".shell:has(:global([data-sale-page])) .rail"), true);
   assert.equal(marksOuterPart(":global(html):has([data-shell-dock]) ol.toasts"), true);
   assert.equal(marksOuterPart(":global(html[data-tabbar]:not(:has(:focus-visible))) .shell"), true);
+  assert.equal(marksOuterPart(":global([data-coin-page]:not([data-sale-page]):has(#coin-trade)) .chart"), true);
   assert.equal(marksOuterPart(".shell:has(.asideCards > *)::after"), false);
   assert.equal(marksOuterPart(":global([data-blast-ui] .k-amt-sub):has(> .open) > :first-child"), false);
   assert.equal(marksOuterPart(".rail:has(~ .main [data-sale-page]) .navItem"), false);

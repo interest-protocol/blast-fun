@@ -1480,7 +1480,7 @@
     margin-block-start: .25rem;
   }
   /* The page's own tabs. A switch inside a panel, such as the map's Groups and Wallets, keeps the kit's size. */
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"]:where(:not(.activityPanel *)) {
+  .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] {
     min-block-size: 3.25rem;
     margin: 0;
     gap: .75rem;
@@ -1488,12 +1488,12 @@
     scrollbar-width: none;
     justify-content: space-between;
   }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) {
+  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] {
     flex: none;
     min-inline-size: 2.75rem;
     font-size: .9375rem;
   }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"][aria-selected="false"]:where(:not(.activityPanel *)) { color: var(--muted); }
+  .page[data-coin-page] .activityTabs.activityTabs [role="tab"][aria-selected="false"] { color: var(--muted); }
   .holderModes .modePicker[role="radiogroup"] {
     inline-size: 100%;
   }
@@ -1504,11 +1504,11 @@
   .holderModes > span { display: none; }
 }
 @media (max-width: 389px) {
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) { font-size: .875rem; }
+  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .875rem; }
 }
 @media (max-width: 359px) {
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tablist"]:where(:not(.activityPanel *)) { gap: .25rem; }
-  .page[data-coin-page] .card:has(> .activityPanel) [role="tab"]:where(:not(.activityPanel *)) { font-size: .8125rem; }
+  .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] { gap: .25rem; }
+  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .8125rem; }
 }
 .page[data-coin-page] .checkRows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2041,7 +2041,7 @@
 .page[data-coin-page] .marketChart:has([data-empty-history]) [data-no-price="true"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) [data-market-fact="DEX"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
-.market:has([data-empty-history]) > .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
+.marketChart:has([data-empty-history]) ~ .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
 
 
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
