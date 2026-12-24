@@ -1,8 +1,9 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
+import { sampleWallet } from "../../example-coins.ts";
 import { WalletRowsDemo } from "./WalletRows.example.client.tsx";
 
-const A = "0x7d2c9b0f4e1a6d3c8b5f2e9a0c7d4b1e8f5a2c9d6b3e0f7a4c1d8b5e2f9a6c3d";
-const B = "0x1f8e3a6c9d2b5e8f1a4c7d0b3e6f9a2c5d8b1e4f7a0c3d6b9e2f5a8c1d4b7e0f";
+const A = sampleWallet(0x7d2c);
+const B = sampleWallet(0x1f8e);
 const wallet = (id: number) => `0x${(id * 2_654_435_761).toString(16).padStart(64, "a").slice(-64)}`;
 /** Realistic amounts: a few large holders, a long tail of small ones. */
 const amount = (id: number) => (id % 17 === 0 ? "25000" : id % 5 === 0 ? "1250.5" : String(((id * 37) % 400) + 10));

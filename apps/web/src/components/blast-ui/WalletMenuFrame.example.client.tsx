@@ -1,16 +1,17 @@
 "use client";
 
 import { BlastMenuRadioGroup } from "./BlastMenu.tsx";
+import { sampleWallet } from "./example-coins.ts";
 import { LinkWalletMenuItem } from "./LinkWalletMenuItem.tsx";
 import { AccountRow } from "#web/components/social/AccountSwitchItems.tsx";
 import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
 import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
 
 /** Sample wallets for the catalog only; the X wallet is a Privy embedded wallet. */
-const X_WALLET = "0x7a3f0c21e9b4d5a6f1c2b3a4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2e147";
-const SLUSH_WALLET = "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab9fdd8888";
-const NIGHTLY_WALLET = "0x12ab9f0352c4e1d7a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d69f03";
-const NAMED_WALLET = "0x5be1c0a9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3a2b1";
+const X_WALLET = sampleWallet(0x7a3f);
+const SLUSH_WALLET = sampleWallet(0x51a5);
+const NIGHTLY_WALLET = sampleWallet(0x12ab);
+const NAMED_WALLET = sampleWallet(0x5be1);
 
 /** `suiName` is the row's SuiNS name; rows without one show none. The catalog makes no name lookups. */
 type FixtureRow = Readonly<{ value: RowValue; name: string; address?: string; disconnect?: boolean; suiName?: string }>;
