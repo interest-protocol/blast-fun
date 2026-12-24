@@ -12,6 +12,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { coinTellsTrade } from "../trade-flights.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 import type { RowBuy } from "./phone-home-model";
+import type { QuickBuyJob } from "./QuickBuyRunner";
 
 type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
@@ -49,19 +50,24 @@ type Receipt = Readonly<{
   onShown?: () => void;
 }>;
 
-/** The trade as the coin itself tells it now, in sight of the trader: a message would say it twice. */
-function toldByCoin({ coinType }: ReceiptCoin, side: "buy" | "sell"): OwnTrade | undefined {
-  const key = coinKey(coinType) ?? coinType;
-  const trade = [...ownTrades.getState().values()].findLast((each) => each.coin === key && each.side === side);
-  return trade && coinTellsTrade(key) ? trade : undefined;
+/** The toast of the press that began a trade. */
+const pressOf = ({ id }: OwnTrade) => `trade-press:${id}`;
+
+/** The trade of this very press, while the coin itself tells it in sight of the trader: a message would say it twice. */
+function toldByCoin(press: string): OwnTrade | undefined {
+  const trade = [...ownTrades.getState().values()].find((each) => pressOf(each) === press);
+  return trade && coinTellsTrade(trade.coin) ? trade : undefined;
 }
 
 /** The presses with no message so far, because the coin tells them. */
 const untold = new Set<string>();
-/** The trades that ended without one, by their transaction. */
+/** The buys that ended without one, by their transaction, for as long as the curve may still say what it gave back. */
 const toldOnCoin = new Set<string>();
+/** Longer than the runner of a curve buy waits for that (`SETTLE_MS`), and than the coin tells the buy. */
+const CHANGE_MS = 20_000;
 
-let presses = 0;
+/** Presses of a trade that no coin shows. */
+let unshown = 0;
 /** The last press on each coin and side: its toast, and whether its viewer is still here. */
 const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => boolean }>>();
 
@@ -78,14 +84,15 @@ export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coi
     dismissToast(last.id);
     untold.delete(last.id);
   }
-  presses += 1;
-  const id = `trade-press:${presses}`;
+  const shown = coinKey(coin.coinType) ?? coin.coinType;
+  const trade = [...ownTrades.getState().values()].findLast((each) => each.coin === shown && each.side === side);
+  const id = trade ? pressOf(trade) : `trade-press:unshown-${++unshown}`;
   lastPress.set(key, { id, isCurrentViewer });
   const show = () => {
     const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
     showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
   };
-  const told = toldByCoin(coin, side);
+  const told = toldByCoin(id);
   if (!told) {
     show();
     return id;
@@ -120,11 +127,11 @@ export function buyReceipt({ action: { coin }, amount, pill }: RowBuy) {
 const paidInstead = new Map<string, string>();
 
 /** The curve took less than the tap asked for, and gave the rest back: its receipt says so from now on. */
-export function correctPaid(buy: RowBuy, digest: string, paid: string): void {
+export function correctPaid({ buy, toast, isCurrentViewer }: Pick<QuickBuyJob, "buy" | "toast" | "isCurrentViewer">, digest: string, paid: string): void {
   const id = tradeToastId(digest);
   paidInstead.set(digest, paid);
   // The coin says it too, for as long as it tells the trade.
-  const missed = toldOnCoin.delete(digest) && !toldByCoin(buyReceipt(buy).coin, "buy");
+  const missed = toldOnCoin.delete(digest) && !toldByCoin(toast) && isCurrentViewer();
   if (missed || hasActiveToast(id)) showTradeReceipt({ ...buyReceipt(buy), id, digest, status: "confirmed" });
 }
 
@@ -138,8 +145,11 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   const receiptId = digest ? tradeToastId(digest) : id;
   claimOwnTrade(receiptId, coin.coinType, side);
   untold.delete(id);
-  if (status === "confirmed" && !hasActiveToast(id) && !hasActiveToast(receiptId) && toldByCoin(coin, side)) {
-    if (digest) toldOnCoin.add(digest);
+  if (status === "confirmed" && !hasActiveToast(id) && !hasActiveToast(receiptId) && toldByCoin(id)) {
+    if (digest && side === "buy") {
+      toldOnCoin.add(digest);
+      setTimeout(() => toldOnCoin.delete(digest), CHANGE_MS);
+    }
     playFeel({ kind: side }, digest ? { id: digest } : undefined);
     onShown?.();
     return;

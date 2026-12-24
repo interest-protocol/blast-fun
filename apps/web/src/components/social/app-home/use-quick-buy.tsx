@@ -109,9 +109,9 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
- * (the press explains and sends nothing). Otherwise the button goes busy in place, one toast or the
- * coin itself says what is being bought, and the shared trade path buys. The outcome takes that toast's place, and
- * only then is the button free: from the press to the outcome there is always a sign.
+ * (the press explains and sends nothing). Otherwise the button goes busy in place, the coin itself or one toast says
+ * what is being bought, and the shared trade path buys. The outcome is told in the same place, by a toast where the
+ * coin cannot, and only then is the button free: from the press to the outcome there is always a sign.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
 export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
