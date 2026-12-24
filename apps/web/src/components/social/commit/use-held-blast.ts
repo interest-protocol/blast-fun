@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 
 import { FEEL_HOLD_AMOUNTS_USD, holdAriaLabel, holdLabel, useFeelHold, type FeelHoldProps, type HoldTimers } from "#web/components/blast-feel/index.ts";
-import { showTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
+import { showTrade, type ShownTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { commitOffLine } from "@blast/core/web/contracts/commit.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
@@ -328,6 +328,18 @@ export function heldTargetOfPresale(presale: FeedItemPresale, nowMs = Date.now()
   };
 }
 
+/** The buy as it shows on the sale. Paid by a swap, its amount is in a wallet coin that only calls itself what it says. */
+export function heldTrade(sale: Pick<HeldBlastTarget, "presaleId" | "name">, { facts, order, quote }: HeldJudgement): ShownTrade {
+  return {
+    side: "buy",
+    coin: sale.presaleId,
+    symbol: sale.name,
+    wallet: facts.wallet?.address ?? "",
+    amount: `${order.pay} ${order.paymentSymbol ?? order.payWith}`,
+    routed: quote !== null,
+  };
+}
+
 const SHOW_END: Readonly<Record<CommitSendResult["status"], TradeEnd>> = { sent: "confirmed", pending: "unknown", refused: "failed" };
 
 export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastOptions = {}): HeldBlast {
@@ -383,7 +395,7 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       const held = judged.current;
       judged.current = null;
       if (!now || !sale || !held || held.facts.sale?.presaleId !== sale.presaleId) throw new Error("nothing judged");
-      const show = showTrade({ side: "buy", coin: sale.presaleId, symbol: sale.name, wallet: held.facts.wallet?.address ?? "", amount: `${held.order.pay} ${held.order.paymentSymbol ?? held.order.payWith}` });
+      const show = showTrade(heldTrade(sale, held));
       const result = await sendHeldBlast(now, held, sale.source?.() ?? null).catch((error: unknown) => {
         show("failed");
         throw error;

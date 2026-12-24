@@ -7,10 +7,10 @@ import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand
 /** Whatever draws a coin's picture: a tile, the art of a card or a post, a mark. */
 const PICTURE = ".k-tile, .gc-img, .lg-img, .hp-art, [data-coin-mark]";
 
-/** The middle of an element while it can be seen: on screen, and nothing but its own `box` over it. */
+/** The middle of an element while it can be seen: in an open tab, on screen, and nothing but its own `box` over it. */
 function middleOf(element: Element, box: Element): Point | null {
   const { left, top, width, height } = element.getBoundingClientRect();
-  if (!width || !height) return null;
+  if (document.hidden || !width || !height) return null;
   const middle = { x: left + width / 2, y: top + height / 2 };
   const seen = document.elementFromPoint(middle.x, middle.y);
   return seen && (box.contains(seen) || seen.contains(box)) ? middle : null;
@@ -58,14 +58,16 @@ export function moneyOf({ side, amount, into, routed }: Pick<OwnTrade, "side" | 
 async function fly(scope: FeelScope, trade: OwnTrade): Promise<void> {
   const [money, coin] = [moneyOf(trade), coinPlace(trade.coin)];
   if (!money || !coin) return;
-  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, ended: trade.ended };
+  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, answer: trade.ended.then((end) => ({ end, seen: coin() !== null })) };
   let left = false;
   const arrived = scope.own({ remove: () => { left = true; } });
-  const { flyMoney } = await import("#web/components/blast-feel/money-flight.ts");
-  // The page was left while the code loaded.
-  if (left) return;
-  arrived();
-  await flyMoney(scope, flight);
+  try {
+    const { flyMoney } = await import("#web/components/blast-feel/money-flight.ts");
+    // The page can be left while the code loads.
+    if (!left) await flyMoney(scope, flight);
+  } finally {
+    arrived();
+  }
 }
 
 /** Shows the money of every trade that begins, between the balance and the coin, until the returned function is called. */

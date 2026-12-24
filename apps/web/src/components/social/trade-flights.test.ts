@@ -96,3 +96,30 @@ test("every trade that begins flies to its own coin, whatever was pressed since"
   assert.equal(await shown(2), 1, "nothing listens any more");
   for (const end of [left, dog, late]) end("unknown");
 });
+
+test("a trade confirmed in a hidden tab is not celebrated later, and nothing of it stays", async (t) => {
+  draw(PAGE);
+  const scope = new FeelScope(dom.window as unknown as FeelScopeHost);
+  const stop = flyTrades(() => scope);
+  t.after(() => { stop(); scope.stop(); });
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const before = motion.all.length;
+
+  const end = showTrade({ side: "buy", coin: CAT, symbol: "CAT", wallet: "0xme", amount: "2 SUI" });
+  // Confirmed while the drawing code still loads.
+  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  end("confirmed");
+  await Promise.resolve();
+  await Promise.resolve();
+  Reflect.deleteProperty(document, "hidden");
+  await rest();
+  motion.finishAll();
+  await rest();
+  assert.equal(motion.all.length - before, 2, "the money came, and that was all");
+  assert.equal(scope.active().nodes, 0);
+
+  t.mock.method(dom.window.HTMLElement.prototype, "animate", () => { throw new Error("broken"); });
+  showTrade({ side: "buy", coin: DOG, symbol: "DOG", wallet: "0xme", amount: "2 SUI" })("confirmed");
+  await rest();
+  assert.equal(scope.active().nodes, 0, "a picture show that breaks leaves nothing either");
+});

@@ -92,15 +92,19 @@ export class TestAnimation {
   oncancel: ((event: TestEvent) => void) | null = null;
   readonly finished: Promise<TestAnimation>;
   private settle: (animation: TestAnimation) => void = () => undefined;
+  private refuse: (reason: Error) => void = () => undefined;
 
   constructor(target: TestElement, keyframes: readonly Record<string, unknown>[], fill: string, timing: Readonly<Record<string, unknown>> = {}) {
     this.target = target;
     this.keyframes = keyframes;
     this.fill = fill;
     this.timing = timing;
-    this.finished = new Promise((resolve) => {
+    this.finished = new Promise((resolve, reject) => {
       this.settle = resolve;
+      this.refuse = reject;
     });
+    // As in a browser, a cancelled one that nobody waits for is no unhandled error.
+    this.finished.catch(() => undefined);
   }
 
   /** Its `KeyframeEffect`: the element it animates and the timing it was started with (Base UI and Home read both). */
@@ -129,6 +133,7 @@ export class TestAnimation {
   cancel(): void {
     if (this.playState === "idle") return;
     this.playState = "idle";
+    this.refuse(new DOMException("The animation was cancelled.", "AbortError"));
     this.oncancel?.(testEvent("cancel", { bubbles: false }));
   }
   play(): void {}

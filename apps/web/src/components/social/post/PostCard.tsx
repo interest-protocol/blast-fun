@@ -69,12 +69,13 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
   }
   // The charge's level is a custom property: it reaches the button's glow through this box, which draws nothing itself.
   return (
-    <span className={styles.charge} data-trade-coin={presaleId} style={held.style}>
+    <span className={styles.charge} style={held.style}>
       <KitButton
         aria-busy={held.blasting || undefined}
         aria-haspopup="dialog"
         aria-label={held.ariaLabel}
         className={clsx(styles.cta, held.className)}
+        data-trade-coin={presaleId}
         onClick={() => (cta.kind === "commit" ? overlays.openCommit(item) : overlays.openSale(presaleId))}
         {...held.holdProps}
       >

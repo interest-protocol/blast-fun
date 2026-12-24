@@ -12,7 +12,7 @@ import type { TradeEnd } from "./trade-show.ts";
  */
 
 export type Point = Readonly<{ x: number; y: number }>;
-/** Where something stands on screen now, null while nobody can see it. */
+/** Where something stands on screen now, null while nobody can see it: a hidden tab too. */
 export type Place = () => Point | null;
 
 export type MoneyFlight = Readonly<{
@@ -22,7 +22,8 @@ export type MoneyFlight = Readonly<{
   coins: number;
   balance: Place;
   coin: Place;
-  ended: Promise<TradeEnd>;
+  /** How the trade ended, and whether anybody saw the coin then: there is no late party when a tab or a coin comes back. */
+  answer: Promise<Readonly<{ end: TradeEnd; seen: boolean }>>;
 }>;
 
 const OUT = "cubic-bezier(.23, 1, .32, 1)";
@@ -53,9 +54,6 @@ function arc(from: Point, to: Point, lift: number, [small, big]: readonly [numbe
     return { transform: at({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * lift }, small + (big - small) * t) };
   });
 }
-
-/** Somebody can see it: the tab is open, and it is on screen. */
-const inSight = (place: Place) => !document.hidden && place() !== null;
 
 /**
  * The coins of one trade. Every point is counted from where they are going, the traded coin or the balance, so they
@@ -107,7 +105,7 @@ class Flight {
   }
 
   coins(src: string, count: number, size: number): HTMLElement[] {
-    return Array.from({ length: count }, (_, index) => {
+    return Array.from({ length: this.over ? 0 : count }, (_, index) => {
       const coin = coin3d(src, size);
       // Side by side, never all edge-on at once.
       (coin.firstElementChild as HTMLElement).style.animationDelay = `${index * -170}ms`;
@@ -138,21 +136,13 @@ function seenFrom(goal: Place, place: Place): Point | null {
   return here && there && { x: there.x - here.x, y: there.y - here.y };
 }
 
-/** How the trade ended, and whether anybody saw the coin then: there is no late party when a tab or a coin comes back. */
-async function answerOf({ ended, coin }: MoneyFlight): Promise<Readonly<{ end: TradeEnd; seen: boolean }>> {
-  const end = await ended;
-  return { end, seen: inSight(coin) };
-}
-
-async function payIn(flight: Flight, money: MoneyFlight): Promise<void> {
-  const { src, coins: count, balance, coin } = money;
+async function payIn(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
   const from = seenFrom(coin, balance);
   if (!from) return;
-  const answer = answerOf(money);
   const coins = flight.coins(src, count, SIZE);
   await flight.play(coins, (index) => arc(from, slot(index, count), 34 + index * 14, [0.7, 1]), { duration: FLY_MS, easing: ACROSS });
   const { end, seen } = await answer;
-  if (!seen || !inSight(coin)) return;
+  if (!seen || !coin()) return;
   if (end === "confirmed") {
     await flight.play(coins, (index) => [{ transform: at(slot(index, count)) }, { transform: at({ x: 0, y: -14 }, 1.12), offset: 0.45 }, { transform: at(MIDDLE, 0.12) }], { duration: DROP_MS, easing: "cubic-bezier(.4, 0, .6, 1)" }, 30);
     for (const each of coins) each.remove();
@@ -173,10 +163,9 @@ async function spill(flight: Flight, src: string): Promise<void> {
   }), { duration: FALL_MS }, 24);
 }
 
-async function payOut(flight: Flight, money: MoneyFlight): Promise<void> {
-  const { src, coins: count, balance, coin } = money;
-  const { end, seen } = await answerOf(money);
-  if (end !== "confirmed" || !seen || flight.over) return;
+async function payOut(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
+  const { end, seen } = await answer;
+  if (end !== "confirmed" || !seen) return;
   const from = seenFrom(balance, coin);
   if (!from) return;
   flight.goTo(balance);
@@ -185,10 +174,10 @@ async function payOut(flight: Flight, money: MoneyFlight): Promise<void> {
   await flight.play(coins, (index) => arc(slot(index, count, from), MIDDLE, 34 + index * 14, [1, 0.7]), { duration: FLY_MS, easing: ACROSS });
 }
 
-/** Shows one trade's money until the trade is over. Nothing with reduced motion, in a hidden tab or when an end of the way cannot be seen. */
+/** Shows one trade's money until the trade is over. Nothing with reduced motion or when an end of the way cannot be seen. */
 export async function flyMoney(scope: FeelScope, money: MoneyFlight): Promise<void> {
   const flying = document.querySelectorAll("[data-money-flight]").length;
-  if (flying >= MOST || scope.stopped || prefersReducedMotion() || document.hidden) return;
+  if (flying >= MOST || scope.stopped || prefersReducedMotion()) return;
   const flight = new Flight(scope, money.coin);
   try {
     await (money.side === "buy" ? payIn : payOut)(flight, money);

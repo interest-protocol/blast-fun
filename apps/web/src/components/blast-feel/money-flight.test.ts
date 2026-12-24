@@ -21,7 +21,9 @@ function trade(t: TestContext, given: Partial<MoneyFlight> = {}) {
   let end!: (how: TradeEnd) => void;
   const ended = new Promise<TradeEnd>((resolve) => { end = resolve; });
   let seen = motion.all.length;
-  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin: () => COIN, ended, ...given });
+  const coin = given.coin ?? (() => COIN);
+  const answer = ended.then((how) => ({ end: how, seen: coin() !== null }));
+  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin, answer, ...given });
   t.after(async () => {
     end("unknown");
     for (let round = 0; layers() > 0 && round < 10; round += 1) { motion.finishAll(); await breath(); }
@@ -94,22 +96,14 @@ test("a sale pays out only when it is confirmed", async (t) => {
   assert.equal(layers(), 0);
 });
 
-test("no party for a coin that is gone or a tab that is hidden when the answer comes", async (t) => {
+test("no party for a coin that is out of sight when the answer comes", async (t) => {
   let coin: Point | null = COIN;
-  const gone = trade(t, { coin: () => coin });
-  await gone.moves();
+  const buy = trade(t, { coin: () => coin });
+  await buy.moves();
   coin = null;
-  gone.end("confirmed");
-  assert.equal((await gone.moves()).length, 0);
-  await gone.over;
-
-  const hidden = trade(t);
-  await hidden.moves();
-  Object.defineProperty(document, "hidden", { value: true, configurable: true });
-  t.after(() => Reflect.deleteProperty(document, "hidden"));
-  hidden.end("confirmed");
-  assert.equal((await hidden.moves()).length, 0);
-  await hidden.over;
+  buy.end("confirmed");
+  assert.equal((await buy.moves()).length, 0);
+  await buy.over;
   assert.equal(layers(), 0);
 });
 
@@ -172,6 +166,18 @@ test("motion that is switched off stops what flies, and what would still begin",
   sale.end("confirmed");
   await Promise.all([buy.over, sale.over]);
   assert.equal(motion.all.length, before);
+});
+
+test("a page that is left while the money drops in makes no new coins", async (t) => {
+  const buy = trade(t);
+  await buy.moves();
+  buy.end("confirmed");
+  await breath();
+  const layer = document.querySelector("[data-money-flight]")!;
+  const before = motion.all.length;
+  scope.releaseNodes();
+  await buy.over;
+  assert.deepEqual([layer.isConnected, layer.children.length, motion.all.length - before], [false, 0, 0]);
 });
 
 test("a page that is left takes its money with it", async (t) => {
