@@ -85,6 +85,19 @@ a lost execution reply checks that transaction instead of signing again.
   range or cannot be expressed as a whole number of basis points. The input
   shows the valid range. No quote or trade is submitted for that value.
 
+## Blast Agent chat codes
+
+The chat names these itself, from the agent's refusal or from the line to it
+(`apps/web/src/components/assistant/words.ts`).
+
+- `agent_busy`, `agent_unavailable` and `agent_connection_lost`: no answer this
+  time. Asking again sends the same turn after a lost line, so it is paid once.
+- `agent_no_credits` and `agent_key_refused`: the credits are used up, or the
+  person's own key was refused.
+- `agent_private`: the question held a secret or account details, and was not
+  sent on.
+- `agent_signed_out` and `agent_invite_only`: the account has no access now.
+
 ## Coverage in this change
 
 - Presale route errors log their response request ID, status, public code,

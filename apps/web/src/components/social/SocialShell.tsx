@@ -25,6 +25,7 @@ import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { AssistantSlot } from "#web/components/assistant/AssistantSlot.tsx";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { useSwapHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
@@ -261,6 +262,7 @@ function SocialShellContent({
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
           {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
           <CoinsOverlay />
+          <AssistantSlot accountId={accountId} />
           <CelebrationHost />
           <LiveQueries />
           <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />

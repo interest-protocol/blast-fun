@@ -33,35 +33,15 @@
 }
 .token img { width: 1rem; height: 1rem; object-fit: contain; }
 
-/* Leave the header and dock under the modal backdrop. Pressing either opener again dismisses the drawer. */
+/* The frame leaves the header and dock under the modal backdrop. Pressing either opener again dismisses the drawer. */
 .drawer.drawer {
-  position: fixed;
   z-index: 60;
-  top: 4rem;
-  right: 0;
-  bottom: 4.5rem;
   /* Sell, the gap, and Buy with up to five characters plus the currency. */
   --t-portfolio-actions: 12.25rem;
   width: min(calc(24.5rem + var(--t-portfolio-actions)), 100vw);
-  box-sizing: border-box;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  border-radius: var(--rd-l, 1rem) 0 0 var(--rd-l, 1rem);
-  /* `clip`, not `hidden`: focus moving to a layer that is off to the side must not scroll the drawer. */
-  overflow: clip;
-  transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
-.drawer.drawer[data-starting-style],
-.drawer.drawer[data-ending-style] { transform: translateX(100%); }
-.drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
-/*
- * The drawer's own glass, thicker than the kit's 80 % (Jose, 2026-12-11). Deposit and Bridge are
- * mostly empty, so the page behind showed through them and the glass's saturation pushed its pink;
- * the overview's rows hid the same bleed, and the four pages read as different surfaces. At 94 %
- * every page of the drawer is the same colour and the blur still softens what moves behind it.
- * Light mode already fills to 94 % through the kit, and its rule outranks this one.
- */
-[data-blast-ui] .drawer.drawer { --layer-fill: var(--glass-ground-tint-94); }
 /* Close, back and the tabs are one 40 px row, whichever layer shows. */
 .close.close { position: absolute; z-index: 1; inset-block-start: 1rem; inset-inline-end: 1rem; inline-size: 2.5rem; block-size: 2.5rem; }
 
@@ -85,9 +65,6 @@
 .page:not([data-open]) { transform: translateX(100%); opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer.drawer { transition: opacity 150ms linear; }
-  .drawer.drawer[data-starting-style],
-  .drawer.drawer[data-ending-style] { transform: none; opacity: 0; }
   .coins,
   .page { transition: opacity 150ms linear; }
   .coins[data-behind],

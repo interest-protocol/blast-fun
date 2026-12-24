@@ -1,0 +1,26 @@
+/* The answer first and heaviest, what it stands on under it, what to watch out for last. */
+.headline, .words, .title, .note { margin: 0; color: var(--ink); font-size: 1rem; line-height: 1.5rem; overflow-wrap: anywhere; }
+.headline { font-size: 1.125rem; font-weight: 650; letter-spacing: -.01em; }
+.words { white-space: pre-line; }
+/* A narrow row takes another line: half a figure is a wrong figure. */
+.others { display: flex; flex-wrap: wrap; column-gap: .75rem; }
+.others > span { display: flex; gap: .25rem; min-inline-size: 0; max-inline-size: 100%; }
+.others > span > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.others b { flex: none; }
+
+/* Nearer to what it names than to what came before. */
+.title { margin-block: .25rem -.25rem; font-weight: 650; }
+
+.card { padding: 0 .75rem; border-radius: var(--rd-l); background: var(--board-tint-6); }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .75rem; margin: 0; padding-block: .25rem .75rem; }
+.figures dt { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.figures dd { margin: 0; color: var(--ink); font-size: 1rem; line-height: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.figures dd[data-tone="up"] { color: var(--up); }
+.figures dd[data-tone="down"] { color: var(--down); }
+
+.note { display: flex; gap: .5rem; color: var(--ink-2); }
+.note > svg { flex: none; margin-block-start: .125rem; color: var(--muted); }
+.note[data-about="warning"] { color: var(--ink); }
+.note[data-about="warning"] > svg { color: var(--warn); }
+
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; }

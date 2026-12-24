@@ -9,6 +9,8 @@ export const LAUNCH_FLAG_VARIABLES = {
   trading: "BLAST_TRADING_ENABLED",
   /** The coin page's live trading screen: numbers from the market stream, no page refresh timer. */
   liveScreen: "BLAST_LIVE_SCREEN_ENABLED",
+  /** The Blast Agent's chat on the website. Its API is not online yet, so it stays off. */
+  assistant: "BLAST_ASSISTANT_ENABLED",
 } as const;
 export type LaunchSurface = keyof typeof LAUNCH_FLAG_VARIABLES;
 export const LAUNCH_SURFACES = Object.keys(LAUNCH_FLAG_VARIABLES) as readonly LaunchSurface[];
@@ -20,6 +22,7 @@ export function launchFlagsFor(environment: Environment = process.env): LaunchFl
     social: isLaunchEnabled("social", environment),
     trading: isLaunchEnabled("trading", environment),
     liveScreen: isLaunchEnabled("liveScreen", environment),
+    assistant: isLaunchEnabled("assistant", environment),
   });
 }
 

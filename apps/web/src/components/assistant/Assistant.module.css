@@ -1,0 +1,29 @@
+/* Over the page and its own sticky bars, under the shell's. On a phone, above any second bar, so it stands in one place on every page. */
+.launcher.launcher {
+  position: fixed;
+  z-index: 30;
+  inset: auto 1rem calc(5rem + env(safe-area-inset-bottom, 0px)) auto;
+  border-radius: 62.4375rem;
+  box-shadow: var(--sh-2);
+  transition: opacity var(--t2) var(--ease-std);
+}
+/* It shows again at once, so closing the chat can give it the focus back. */
+.launcher.launcher[aria-expanded="true"] { visibility: hidden; opacity: 0; transition: opacity var(--t2) var(--ease-std), visibility var(--t2); }
+/* A coin page keeps its Buy or Sell in that corner. */
+:global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) .launcher.launcher { inset-block-end: 8.75rem; }
+@media (max-width: 760px) {
+  .launcher.launcher, :global(html):has(:global([data-coin-trade-dock])) .launcher.launcher { inset-block-end: calc(9rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Answers are read, so the page behind them stays faint. */
+[data-blast-ui] .sheet.sheet { --layer-fill: var(--glass-ground-tint-94); }
+
+/* The portfolio's frame without its scrim. Under the menus and the windows. */
+.panel.panel { z-index: 47; inline-size: 26rem; display: flex; flex-direction: column; }
+.panel.panel[data-closed] { visibility: hidden; }
+.head { display: flex; align-items: center; gap: .5rem; padding: .75rem .75rem .5rem 1rem; }
+.head > :first-child { flex: 1; }
+
+/* As tall as a sheet can be, so an answer never moves its head. */
+.sheet.sheet.sheet { gap: .5rem; block-size: 100%; padding-inline: 0; padding-block-end: 0; overflow: hidden; }
+.sheet > :global(.k-head) { padding-inline: 1rem; }

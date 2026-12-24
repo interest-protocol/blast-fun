@@ -24,6 +24,7 @@ import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import toolbar from "../../../kit/Toolbar.module.css";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
+import frame from "../../../kit/side-drawer.module.css";
 import { T3 } from "../../../motion-tokens.ts";
 import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
@@ -379,7 +380,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   // The coins and the money page are two layers that only trade places: the coins keep their scroll, the
   // close button never moves, and a press partway through a slide turns it around where it is.
   return (
-    <Dialog.Popup className={clsx("k-glass-thick", styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
+    <Dialog.Popup className={clsx("k-glass-thick", frame.frame, styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
       <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
       <Dialog.Close aria-label="Close portfolio" className={clsx("pf-x", styles.close)} ref={close}>
         <CloseIcon strokeWidth={2} />

@@ -75,6 +75,7 @@
     "embla-carousel-react": "8.6.0",
     "embla-carousel-wheel-gestures": "8.1.0",
     "ethers": "^6.18.0",
+    "eventsource-parser": "^3.1.1",
     "klinecharts": "10.1.1",
     "lightweight-charts": "5.2.1",
     "lru-cache": "11.5.3",

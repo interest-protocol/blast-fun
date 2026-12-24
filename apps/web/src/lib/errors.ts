@@ -102,6 +102,15 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   wallet_address_slow: "Your wallet is still loading. Try again or reload.",
   coin_name_price_changed: "The price of a name changed. Check it and press Pay again.",
   coin_name_earlier_paid: "Your earlier name payment went through. Press Pay to buy this one.",
+  // The Blast Agent's chat (`components/assistant/words.ts`): the agent's refusals and the line to it.
+  agent_busy: "Busy right now. Try again in a minute.",
+  agent_no_credits: "Your credits are used up.",
+  agent_key_refused: "Your AI key was refused. Check it with its provider.",
+  agent_private: "Ask again without keys, passwords or account details.",
+  agent_unavailable: "No answer this time. Try again.",
+  agent_signed_out: "Sign in again to ask.",
+  agent_invite_only: "The Blast Agent is invite only for now.",
+  agent_connection_lost: "The connection broke. Try again.",
   // Boosts (`contracts/promotions.ts`): the buying route's refusals and the form's own states.
   promotion_pending: "Your boost payment is still confirming. Press Pay again to check; you won’t pay twice.",
   promotion_settle_unavailable: "Your boost payment couldn’t be confirmed yet. Press Pay again to check; you won’t pay twice.",
