@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
@@ -867,7 +869,7 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
     coin_type: "0x1::stone::STONE", symbol: "STONE", name: "Stone", icon_url: null, decimals: null, balance: "1",
     value_usd: null, value_usd_exact: null, basis_usd: null, basis_complete: true, basis_unavailable_reason: null, pnl_usd: null, pnl_multiple: null,
   } as unknown as Parameters<typeof portfolioCoinOf>[0];
-  const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
+  const rows = [portfolioCoinOf(holding, false), cashCoinOf("sui", { units: 1, usd: null }, false), cashCoinOf("usdc", { units: 1, usd: null }, false)];
   const drawn = JSON.stringify(rows);
   assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
   for (const row of rows) {
@@ -1164,22 +1166,32 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
       <DesktopCoinCard coin={paid.coin} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 2, blast: true }} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, key: paid.coin.key }} lane="graduated" trending={{ rank: 2, blast: false }} {...shared} />
+      <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} {...shared} />
     </PaidTrending>
     <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
   </>));
   await render(end - 60_000);
-  const selector = 'button[aria-label="Boosted"]';
+  const selector = 'button[aria-label^="Boosted"]';
   const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
-  assert.equal(marks.length, 4);
-  assert.ok(marks.every((mark) => mark.textContent === "Boosted"));
+  assert.equal(marks.length, 5);
+  assert.ok(marks.every((mark) => mark.textContent === "" && mark.querySelector("svg")));
   assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
   assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
   assert.ok(marks.every((mark) => !mark.closest("a")));
   await act(() => marks[2]!.click());
-  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid to boost"]'), "boost explanation");
+  const popup = await waitFor(() => document.querySelector('[role="dialog"][aria-label*="paid for this place"]'), "boost explanation");
   assert.match(popup.textContent!, /First place is always earned/);
   await render(end);
   assert.equal(container.querySelector(selector), null);
+});
+
+test("a boosted coin that earned first place carries no mark on its cards", async () => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const [{ coin }, props] = [BOARD_TRENDING[0]!, { onQuickBuy: () => {}, quickBuy: null }];
+  assert.doesNotMatch(renderToStaticMarkup(<PaidTrending nowMs={0} until={new Map([[coin.key, 1]])} sourceRanks={new Map([[coin.key, 1]])}>
+    <DesktopCoinCard coin={coin} {...props} />
+    <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: coin.key }} {...props} />
+  </PaidTrending>), /Boosted/);
 });
 
 test("filtering out the leader or holding a slot keeps the paid coin's source rank", async (t) => {
@@ -1206,7 +1218,7 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   await render(first, second, true);
   assert.deepEqual(ranks(), ["2"], "the first filtered row retains its unfiltered rank");
   assert.match(container.querySelector(".m-qbw")!.textContent!, /#2/);
-  assert.ok(container.querySelector('.m-qbw button[aria-label="Boosted"]'));
+  assert.ok(container.querySelector('.m-qbw button[aria-label^="Boosted"]'));
   await render(first, second, false);
   const held = container.querySelector("[data-list-row]")!;
   await act(() => held.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));

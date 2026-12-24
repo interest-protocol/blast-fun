@@ -17,7 +17,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { LAUNCH_PUBLISH_STEPS, type LaunchRecovered } from "@blast/core/web/contracts/launch.ts";
 
-import { CheckIcon } from "../create/create-icons";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "../create/cx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionButton } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -298,7 +298,7 @@ function LaunchSheetSteps({ current, done, error, symbol, worker }: Readonly<{ c
       const complete = done || current > index;
       const active = !done && current === index;
       return <li aria-current={active ? "step" : undefined} data-active={active} data-complete={complete} key={step}>
-        <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
+        <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon strokeWidth={2.6} /> : index + 1}</span>
         <span>{worker && step === "publish_coin" ? worker : <SignLabelText label={launchSignLabel(step, symbol)} />}</span>
         <small>{complete ? "Confirmed" : active ? (error ? "Paused" : "In progress") : index === current + 1 ? "Next" : null}</small>
       </li>;

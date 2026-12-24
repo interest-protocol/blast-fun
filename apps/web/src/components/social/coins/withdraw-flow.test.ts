@@ -15,7 +15,7 @@ import { selectedAccountSession, switchAccountSession } from "../account-selecti
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
-import { clearWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
 import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 
 /**
@@ -422,6 +422,37 @@ test("an ambiguous sponsored execute keeps its digest, and a retry only settles 
   }
 });
 
+test("a press continues the send that got its digest after this form opened", (t) => {
+  const key = "viewer|wallet|sui|1|friend";
+  t.after(() => clearWithdrawReceipt(key));
+  const opened = withdrawAttempt(key, null);
+  assert.equal(opened.digest, null);
+  assert.equal(withdrawAttempt(key, opened), opened, "with nothing saved, a retry keeps its request");
+  saveWithdrawReceipt(key, { requestId: REQUEST, digest: DIGEST });
+  assert.deepEqual(withdrawAttempt(key, opened), { key, requestId: REQUEST, digest: DIGEST });
+  assert.notEqual(withdrawAttempt("viewer|wallet|sui|2|friend", opened).requestId, opened.requestId, "another amount is another withdrawal");
+});
+
+test("a sponsored send whose reply cannot be read keeps its digest, and a retry never signs again", async () => {
+  const signed: Uint8Array[] = [];
+  let knownDigest: string | null = null;
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), ...Array.from({ length: 3 }, () => (body: Record<string, unknown>) => transfer("confirmed", String(body.digest))(body))],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => [200, {}]],
+  });
+  const unreadable = (async (path: string, init: RequestInit) => {
+    const response = await fetch(path, init);
+    if (path.endsWith("/execute")) Object.defineProperty(response, "headers", { get() { throw new Error("unreadable reply"); } });
+    return response;
+  }) as typeof globalThis.fetch;
+  const deps = { api: { getAccessToken: async () => "t", fetch: unreadable }, client, signer: sponsoredSigner(signed), onDigest: (digest: string) => { knownDigest = digest; } };
+  assert.equal((await runWithdraw(deps, request)).status, "sent", "the server settles the digest it was sent with");
+  assert.equal(knownDigest, TransactionDataBuilder.getDigestFromBytes(signed[0]!));
+  assert.equal((await runWithdraw({ ...deps, knownDigest }, request)).status, "sent");
+  assert.equal(signed.length, 1);
+  assert.equal(calls.filter((call) => call.path.endsWith("/execute")).length, 1);
+});
 
 for (const failure of ["changed bytes", "User rejected", "private wallet failure"] as const) {
   test(`a wallet session's USDC withdrawal ${failure} stops before submission`, async () => {

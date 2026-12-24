@@ -3,8 +3,8 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
-import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import { CheckIcon, PencilIcon, PeopleIcon, RocketIcon, ShareIcon, ShieldIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
@@ -12,7 +12,6 @@ import { useCommitmentCues } from "./use-commitment-cues.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -52,12 +51,11 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 
 import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
@@ -72,7 +70,7 @@ import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
-import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
+import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
 import type { PresaleMomentumWindow, SocialPresaleBacker, SocialPresaleDetail, SocialPresaleRecipient, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
@@ -90,7 +88,6 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -112,6 +109,8 @@ import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
 import { shareSale } from "./share-sale.ts";
+import { promotedSale, useSaleLink } from "./use-sale-link.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 
 /** The live page's cards share Home's surface; inside a graduated coin's tabs the same cards draw flat. */
 const SALE_CARD = clsx(cx("card sale-card"), fade.surface);
@@ -145,14 +144,9 @@ function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creat
   );
 }
 
-/** What the Promote card sells for a presale: keyed by its presale id, the key its page reads, from the first day of the raise. */
-function promotedSale(sale: SocialPresaleDetail["presale"]): PromotedCoin {
-  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
-}
-
 function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
   const toast = useToast();
-  const url = presalePreviewUrl({ ...sale, metadata });
+  const url = useSaleLink(sale, metadata);
   async function copy(value: string, message: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -170,7 +164,7 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
     >
       <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
       <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
+      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata }, url)} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
     </BlastMenu>
   );
 }
@@ -338,9 +332,8 @@ function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["pres
 
 function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {
   return <div className={cx("sale-raise-progress")}>
-    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
-      {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
-      <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
+    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-trade-coin={sale.presale_id} data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
+      <i {...dyn({ width: `${funding.progress}%` })} />
     </div>
     {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage} funded</span>}
   </div>;
@@ -570,11 +563,11 @@ function BackersTable({
       </div>
       <div className={cx("bfilters")}>
         <ButtonBase aria-pressed={followingOnly} className={cx(presaleSlots.overlay, followingOnly && presaleSlots.on)} onClick={() => onFilter("following")}>
-          <CheckIcon strong />
+          <CheckIcon strokeWidth={2.6} />
           Following only
         </ButtonBase>
         <ButtonBase aria-pressed={overOneK} className={cx(presaleSlots.overlay, overOneK && presaleSlots.on)} onClick={() => onFilter("big")}>
-          <CheckIcon strong />
+          <CheckIcon strokeWidth={2.6} />
           Over $1K
         </ButtonBase>
       </div>
@@ -1034,7 +1027,7 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       <h2 id={`about-${sale.presale_id.slice(-6)}`}>About</h2>
       {tagline && <p className={cx("sale-tag")}>{tagline}</p>}
       {metadata?.cover && <PresaleCover className={cx("sale-about-cover")} cover={metadata.cover} presaleId={sale.presale_id} />}
-      {hasLinks && <span className={cx("links")}><SaleLinks about metadata={metadata} sale={sale} /></span>}
+      {hasLinks && <span className={cx("links")}><SaleLinks metadata={metadata} /></span>}
     </section>
   );
 }
@@ -1332,7 +1325,8 @@ function TradingSale(props: TradingProps) {
   const besideChart = supported && !narrow;
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
-  return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
+  const link = useSaleLink(sale, details.metadata);
+  return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
@@ -1361,7 +1355,7 @@ function TradingSale(props: TradingProps) {
       </div>
     </div>
     </CoinPositionProvider>
-  </div>;
+  </div></CoinLink>;
 }
 
 function useLinkedSaleTab(trading: boolean): TabKey {
@@ -1408,7 +1402,7 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
                   if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
                 }}
               >
-                <CheckIcon strong />
+                <CheckIcon strokeWidth={2.6} />
                 {label}
               </ButtonBase>
             ))}

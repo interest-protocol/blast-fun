@@ -20,7 +20,7 @@ import type { Player } from "./scores";
 import styles from "./Leaderboard.module.css";
 
 type Props = Readonly<{ p: CardOwner; t: SmartMoneyFill }>;
-const formats = [{ value: "video", label: "Replay" }, { value: "png", label: "PNG" }] as const;
+const formats = [{ value: "video", label: "Video" }, { value: "png", label: "PNG" }] as const;
 
 export function TradeCard({ p, t }: Props) {
   return p.wallet === null
@@ -73,12 +73,12 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
   const playable = !loadingReplay && canPlay(replay);
   const video = playable && format === "video";
   return <div className={styles.tradeCard}>
-    {loadingReplay && <SkeletonRegion label="Loading replay">
+    {loadingReplay && <SkeletonRegion label="Loading video">
       <SkeletonBox className={styles.formatSlot} />
     </SkeletonRegion>}
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={loadingReplay ? 0 : 1} />}</div>
-    {story.isError && <KitButton size="sm" onClick={() => void story.refetch()}>Retry replay</KitButton>}
+    {story.isError && <KitButton size="sm" onClick={() => void story.refetch()}>Retry video</KitButton>}
     {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, pending])} initialReplay={replay} url={shareUrl}
       video={video} pending={pending} />}
   </div>;

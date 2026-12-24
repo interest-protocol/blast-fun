@@ -95,6 +95,8 @@ export class ViewerStateStore {
   readonly #reactions: CachedMap<readonly string[]>;
   /** The viewer's reactions as first read: what a public count already includes of them. */
   readonly #readReactions: CachedMap<readonly string[]>;
+  /** The public count under each reaction the viewer wrote here: once it moves, it was read after the write and includes it. */
+  readonly #countAtWrite: CachedMap<number>;
   readonly #backers: CachedMap<SocialViewerBackers>;
   /** Whether each account (by callsign) follows the viewer. */
   readonly #followsYou: CachedMap<boolean>;
@@ -128,6 +130,7 @@ export class ViewerStateStore {
     this.#follows = new CachedMap(client, [...root, "follow"]);
     this.#reactions = new CachedMap(client, [...root, "reactions"]);
     this.#readReactions = new CachedMap(client, [...root, "reactions-at-read"]);
+    this.#countAtWrite = new CachedMap(client, [...root, "count-at-write"]);
     this.#backers = new CachedMap(client, [...root, "backers"]);
     this.#followsYou = new CachedMap(client, [...root, "follows-you"]);
   }
@@ -264,12 +267,14 @@ export class ViewerStateStore {
   }
 
   /**
-   * The viewer's reaction keys on an item as first read (before any tap
-   * here); undefined until read. A public count read with the page already
-   * includes these.
+   * The viewer's reaction keys on an item that its public count already
+   * includes; undefined until read. Those first read (before any tap here),
+   * until a count read after the tap includes the tap too.
    */
-  reactionsAtRead(entryId: string): readonly string[] | undefined {
-    return this.#readReactions.get(entryId);
+  reactionsAtRead(entryId: string, publicCount?: number): readonly string[] | undefined {
+    const counted = this.#countAtWrite.get(entryId);
+    const moved = counted !== undefined && publicCount !== undefined && counted !== publicCount;
+    return moved ? this.#reactions.get(entryId) : this.#readReactions.get(entryId);
   }
 
   /** Whether the account `callsign` follows the viewer; undefined until read. */
@@ -286,11 +291,17 @@ export class ViewerStateStore {
    * Adds or removes the viewer's `reaction` on `entryId` optimistically: every
    * control shows it at once, the route writes it, and a refusal puts back what
    * was there. Taps in quick succession settle on the last one: only the
-   * newest write's answer can roll back.
+   * newest write's answer can roll back. `publicCount` is the item's count as
+   * the page has it.
    */
-  async setReaction(entryId: string, reaction: string, on: boolean): Promise<ReactionWriteResult> {
+  async setReaction(entryId: string, reaction: string, on: boolean, publicCount?: number): Promise<ReactionWriteResult> {
     const signal = this.#controller.signal;
     if (signal.aborted) return { status: "error", code: "owner_changed" };
+    if (publicCount !== undefined) {
+      const included = this.reactionsAtRead(entryId, publicCount);
+      if (included !== undefined) this.#readReactions.set(entryId, included);
+      this.#countAtWrite.set(entryId, publicCount);
+    }
     const before = this.#reactions.get(entryId);
     const current = before ?? [];
     const next = on ? [...new Set([...current, reaction])].sort() : current.filter((key) => key !== reaction);

@@ -5,6 +5,7 @@
  */
 import clsx from "clsx";
 import styles from "./example-rows.module.css";
+import { GlobeIcon, NextIcon, XLogo } from "../Icons.tsx";
 import { CopyControl } from "./CopyControl.tsx";
 import { Delta, RollText } from "./Delta.tsx";
 import { Price } from "./Price.tsx";
@@ -27,9 +28,7 @@ export function PhoneMoonRow({ busy = false }: Readonly<{ busy?: boolean }>) {
             <span className="k-row-sub lr-l2">
               <Price form="phone" text="$0.0₅94" />
               <span aria-hidden="true" className="lr-soc">
-                <svg aria-hidden="true" fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="13">
-                  <path d="M4 4h4.5L20 20h-4.5zM19.5 4l-6.3 7.2M4.5 20l6.3-7.2" />
-                </svg>
+                <XLogo size={13} />
               </span>
               <span className="num"><span>2m</span></span>
             </span>
@@ -64,15 +63,10 @@ export function DesktopRadRow({ busy = false, disabled = false }: Readonly<{ bus
               <Price form="desktop" text="$0.0₄126" />
               <span className="num"><span>2h</span></span>
               <a aria-label="Radial on X" className="lr2-so" href="#x-rad">
-                <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z" />
-                </svg>
+                <XLogo />
               </a>
               <a aria-label="Radial website" className="lr2-so" href="#web-rad">
-                <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z" />
-                </svg>
+                <GlobeIcon />
               </a>
             </span>
           </span>
@@ -150,9 +144,7 @@ export function DesktopRclubRow() {
             <Delta digits dir="down" hidden text="−2.4%" />
           </span>
           <span className="vh">, <span>24 hours −2.4%</span><span>, 1d ago</span></span>
-          <svg aria-hidden="true" className="k-chev" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path d="m9 6 6 6-6 6" />
-          </svg>
+          <NextIcon className="k-chev" />
         </a>
         <QuickBuyDock place="row">
           <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of RCLUB" />

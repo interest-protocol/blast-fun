@@ -1,7 +1,7 @@
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import styles from "./icons-coin.module.css";
 
-export { PAY_COIN_ICON, type PayCoin } from "../coin-brand.ts";
+export { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../coin-brand.ts";
 
 /**
  * The board's shared gradients, drawn once per screen: the gold of a tier-4 bonding ring
@@ -43,9 +43,6 @@ export function KitDefs() {
  * mask (from the Home V2 boards) draws this same path; Tag.test.tsx keeps the two in step.
  */
 export { VERIFIED_CHECK_PATH } from "./verified-check.ts";
-
-/** The board's bolt path (the quick buy ⚡; never the Blast coin mark, which is the helmet), in a 24 box filled with the text colour. */
-export const BOLT_PATH = "M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z";
 
 /**
  * The board's three-tone flame (`svg.hf`) on a HOT pill: the outer shape in the pill's colour,

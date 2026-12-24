@@ -34,7 +34,7 @@ export type SegItem<V extends string> = Readonly<{
   value: V;
   /** What the segment shows. A radio segment renders it as given; a tab wraps it in `.k-label` so it can ellipsize. */
   label: ReactNode;
-  /** A leading icon from `kit/icons.tsx`, or a coin image. */
+  /** A leading icon from `Icons.tsx`, or a coin image. */
   icon?: ReactNode;
   /** The name when the label alone is not enough ("1 hour" for "1h", a coin balance). */
   "aria-label"?: string;

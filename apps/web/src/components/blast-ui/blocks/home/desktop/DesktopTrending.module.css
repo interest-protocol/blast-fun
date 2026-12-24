@@ -1,5 +1,12 @@
 .pop.pop { --pop-r: 0.25rem; }
 
+/* The Boosted mark stands on the lower right corner of the picture. */
+.picture { position: relative; flex: none; display: inline-flex; }
+.picture > .paid { inset: auto -.75rem -.75rem auto; }
+@media (pointer: coarse) {
+  .picture > .paid::after { content: ""; position: absolute; inset: 0 0 0 -1rem; }
+}
+
 .coinTitle {
   container: trending-coin-title / inline-size;
 }
@@ -120,12 +127,6 @@
   }
   .inlineHolders:not(:empty) { display: inline-flex; }
 }
-
-/* A boosted coin's second line: the ticker, its age while there is room, then the tag, at the height of every other row. */
-.coinSub:has(.beside) { display: flex; align-items: center; gap: .5rem; }
-.identity.beside { min-inline-size: 0; block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
-.beside + button { margin-block: -.25rem; }
-.beside + button:focus-visible { outline-offset: -.25rem; }
 
 @container (max-width: 640px) {
   .inlineRecentVolume { display: block; min-inline-size: 0; }

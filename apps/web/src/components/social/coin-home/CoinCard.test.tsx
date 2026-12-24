@@ -214,6 +214,9 @@ test("filtered Trending keeps HTTP membership and total across a legacy rank rep
   const marked = projectHomeRank(larger, {
     ...frame, rows: [row(idle), { ...row(paid), promoted_until_ms: 30 }, row(partial)],
   }, "filtered");
+  const slur = { ...idle, name: "Mysten Fags" };
+  const clean = projectHomeRank(undefined, { ...frame, rows: [row(slur), { ...row(paid), promoted_until_ms: 30 }, row(partial)] }, "live");
+  assert.deepEqual([clean?.coins.map(entry => entry.symbol), clean?.total, clean?.available], [["TOKEN2", "TOKEN1"], 2, 3], "a pushed slur is no row, first place stays earned, and the server still has three");
   const daily = projectHomeRank(larger, frame, "daily");
   assert.deepEqual(daily?.coins.map(entry => entry.symbol), ["TOKEN2", "TOKEN1"], "a volume frame preserves the daily gain order");
   assert.equal(daily?.coins[0]?.metrics?.key, partial.coin_type);
@@ -300,7 +303,7 @@ test("the held Top 10 keeps its matching disclosures until release", async (t) =
   const link = strip.querySelector("a")!;
   assert.equal(link.dispatchEvent(testEvent("mousedown")), false, "dragging should not focus the link");
   assert.equal(strip.querySelectorAll("a").length, 2, "one focus target per coin");
-  const paidLine = () => strip.querySelector('button[aria-label="Boosted"]')!.parentElement!.textContent!;
+  const paidLine = () => strip.querySelector('button[aria-label^="Boosted"]')!.parentElement!.textContent!;
   assert.match(paidLine(), /#2.*BETA/);
   await act(async () => {
     current = page(beta, alpha);

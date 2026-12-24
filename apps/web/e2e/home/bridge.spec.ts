@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
+import { addresses } from "@mayanfinance/swap-sdk";
 import type { Locator, Page } from "playwright-core";
 
 import { openHome, type Frame } from "../lib/home.ts";
@@ -54,8 +55,6 @@ function baseRpc(call: Readonly<{ method: string; params?: unknown[] }>): unknow
 type Asked = { quotes: Record<string, unknown>[]; swaps: Record<string, string>[]; paths: string[]; rpc: string[] };
 /** The swap router the stub's get-swap answer names (it only ever appears in calldata nobody sends). */
 const ROUTER = `0x${"22".repeat(20)}`;
-/** Mayan's forwarder on EVM chains, where every non-Blink bridge from an EVM wallet goes (`assertSendTarget`). */
-const FORWARDER = "0x337685fdab40d39bd02028545a4ffa7d287cc3e2";
 
 /**
  * Mayan's hosts in the page: POST quote answers `quote`, tokens and explorer are empty, the Base RPC answers
@@ -230,7 +229,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const sent = requests[0]!.params[0]!;
     assert.equal(sent.from.toLowerCase(), `0x${"11".repeat(20)}`, "from the connected wallet");
     assert.equal(BigInt(sent.value ?? "0"), 10_000_000_000_000_000n, "0.01 ETH");
-    assert.equal(sent.to.toLowerCase(), FORWARDER, "to Mayan's forwarder");
+    // Every non-Blink bridge from an EVM wallet goes to Mayan's forwarder (`assertSendTarget`); bridge-guard.test.ts pins its address.
+    assert.equal(sent.to.toLowerCase(), addresses.MAYAN_FORWARDER_CONTRACT.toLowerCase(), "to Mayan's forwarder");
     assert.equal(asked.swaps.length, 1, "one swap leg asked");
     assert.equal(asked.swaps[0]!.userWallet?.toLowerCase(), `0x${"11".repeat(20)}`);
     assert.equal(asked.swaps[0]!.destinationWallet, `0x${"ab".repeat(32)}`, "to the Blast wallet");

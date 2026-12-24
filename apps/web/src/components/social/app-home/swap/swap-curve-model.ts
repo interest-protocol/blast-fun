@@ -15,7 +15,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
-import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
 
@@ -81,7 +81,7 @@ export function curveRoute(input: Readonly<{
 
 /** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */
 export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]): WalletCoinView | null {
-  const base = sameType(quoteType, SUI_COIN_TYPE) ? SUI_COIN : sameType(quoteType, USDC_COIN_TYPE) ? USDC_COIN : null;
+  const base = sameType(quoteType, SUI_COIN_TYPE) ? suiCoin() : sameType(quoteType, USDC_COIN_TYPE) ? usdcCoin() : null;
   return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
 }
 

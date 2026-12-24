@@ -33,7 +33,7 @@ import { CoinHistoryEmpty } from "#web/components/blast-ui/blocks/coin/CoinHisto
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CoinChartToolsOpen } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
-import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChartCandlesIcon, ExpandIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
@@ -767,9 +767,7 @@ function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
   return <IconButton ref={trigger} size="sm" tone={phone ? "matte" : "muted"} className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} />
-    </svg>
+    <ExpandIcon expanded={expanded} size={18} />
   </IconButton>;
 }
 

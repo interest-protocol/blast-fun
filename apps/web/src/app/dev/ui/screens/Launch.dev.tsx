@@ -2,8 +2,9 @@
 
 import clsx from 'clsx';
 import { useLayoutEffect, useRef } from 'react';
+import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
+import { createQuotes, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contracts/create.ts';
 import { launchRulesSchema } from '@blast/core/modules/social/contracts/launch.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
@@ -12,27 +13,28 @@ import { LaunchFixture } from './launch-form.dev.tsx';
 import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from '#web/components/social/launch/launch-store.ts';
 
 // The e2e stub's rules (e2e/stub/launch.ts): every quote coin, including Test SUI.
-const launchRules = launchRulesSchema.parse({
+const launchRules = fromCatalog(() => launchRulesSchema.parse({
   meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250,
   protocol_quote_bps: 150, creation_fee: '0', protocol_fee_share_bps: 6500,
   pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
-  quotes: CREATE_QUOTES.map(q => q.quote_type), cetus_tiers: {},
+  quotes: createQuotes().map(q => q.quote_type), cetus_tiers: {},
   bluefin_options: { status: 'ready', min_tick: -443636, max_tick: 443636 },
-});
-const realPairs = { ...launchRules, quotes: launchRules.quotes.filter(type => type !== CREATE_TEST_SUI_QUOTE_TYPE) };
+}));
+const realPairs = fromCatalog(() => ({ ...launchRules(), quotes: launchRules().quotes.filter(type => type !== CREATE_TEST_SUI_QUOTE_TYPE) }));
 
 type Payment = 'new' | 'waiting' | 'paid' | 'refunding' | 'refunded' | 'legacy';
 type ExampleProps = Readonly<{
-  suggestion?: string; atMinimum?: boolean; completed?: boolean; payment?: Payment;
-  rules?: typeof launchRules; reviewed?: boolean; logoUrl?: string | null; logoPreview?: string | null; logoFailed?: boolean;
+  /** SUI, USDC, or the first coin whose price comes from its pool. */
+  suggestion?: "SUI" | "USDC" | "pool"; atMinimum?: boolean; completed?: boolean; payment?: Payment;
+  rules?: ReturnType<typeof launchRules>; reviewed?: boolean; logoUrl?: string | null; logoPreview?: string | null; logoFailed?: boolean;
 }>;
 
-function Example({ suggestion, atMinimum = false, completed = false, payment, rules = launchRules, reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }: ExampleProps) {
+function Example({ suggestion, atMinimum = false, completed = false, payment, rules = launchRules(), reviewed = false, logoUrl = null, logoPreview = null, logoFailed = false }: ExampleProps) {
   const state = useLaunchState();
   useLayoutEffect(() => {
     const terms = { worker: "0x" + "9".repeat(64), fee_mist: "3000000000" };
     const base = initialLaunchState({ rules, ...(payment ? { post_quantum: terms } : {}), publish: { available: true, reasons: [] } });
-    const type = CREATE_QUOTES.find(q => q.symbol === suggestion)?.quote_type;
+    const type = createQuotes().find(q => suggestion === "pool" ? coreCoin(q.quote_type)?.priceSource === "pool" : q.symbol === suggestion)?.quote_type;
     const amounts = type ? launchDefaultAmounts(type, 1) : null;
     launchStore.reset({
       ...base,
@@ -58,8 +60,8 @@ export const Uploading = () => <Example logoPreview={sample} />;
 export const Uploaded = () => <Example logoUrl={sample} />;
 export const UploadFailed = () => <Example logoFailed />;
 
-export const PoolSuggestion = () => <Example suggestion="ONE" />;
-export const PoolMinimum = () => <Example suggestion="ONE" atMinimum />;
+export const PoolSuggestion = () => <Example suggestion="pool" />;
+export const PoolMinimum = () => <Example suggestion="pool" atMinimum />;
 export const OracleSuggestion = () => <Example suggestion="SUI" />;
 export const StableSuggestion = () => <Example suggestion="USDC" />;
 
@@ -78,7 +80,7 @@ export function PairGrid() {
     frame = requestAnimationFrame(open);
     return () => cancelAnimationFrame(frame);
   }, []);
-  return <div ref={host}><Example rules={realPairs} /></div>;
+  return <div ref={host}><Example rules={realPairs()} /></div>;
 }
 
 export const UpfrontFee = () => <Example payment="new" />;

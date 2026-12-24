@@ -431,7 +431,7 @@ export type SocialTrade = FinancialReadonly<z.infer<typeof socialTradeSchema>>;
  * `GET /api/social/trades/coins` (R3-33): the coins a trade can name — the
  * coin of every sale that has migrated to its pool (the product's
  * "trading", `SHOWN_PRESALES` with `lifecycle = 'migrated'`), and on a
- * search's first page the curated ecosystem coins it names (`CORE_COINS`,
+ * search's first page the curated ecosystem coins it names (`listedCoins`,
  * at most half the page); the quote route accepts both. The coins sheet's picker
  * lists them under "More coins" (the coins the viewer holds come from the
  * wallet read). Public and the same for every caller (CDN-cached, no

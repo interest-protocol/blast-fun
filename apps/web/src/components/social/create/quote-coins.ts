@@ -1,10 +1,10 @@
-import { CREATE_QUOTES, type CreateDraft, type CreateQuote } from "@blast/core/web/contracts/create.ts";
+import { createQuotes, type CreateDraft, type CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
 import { draftQuote, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { normalizeTradeCoinQuery } from "@blast/core/modules/social/contracts/trades.ts";
-import { coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import type { CreateState } from "./create-store";
 
@@ -132,8 +132,8 @@ function groupRank(label: string): number {
 
 /** The coins the sheet lists, in the gate's order: those offered now, and the draft's own. */
 export function pickerQuotes(offered: readonly string[], draft: Pick<CreateDraft, "quote_type">): readonly CreateQuote[] {
-  const current = draftQuote(draft).quote_type;
-  return CREATE_QUOTES.filter((quote) => offered.includes(quote.quote_type) || quote.quote_type === current);
+  const shown = new Set([...offered, draftQuote(draft).quote_type]);
+  return createQuotes().filter((quote) => shown.has(quote.quote_type));
 }
 
 /** Coin selection comes first; either verified venue can support a pick. */
@@ -176,6 +176,6 @@ export function venueAvailable(state: Pick<CreateState, "quotes" | "draft" | "ce
  * know is shown as it came.
  */
 export function quoteDisplaySymbol(symbol: string): string {
-  const quote = CREATE_QUOTES.find((row) => row.symbol === symbol);
+  const quote = createQuotes().find((row) => row.symbol === symbol);
   return quote ? coinDisplay(quote.quote_type, quote.symbol, quote.name).symbol : symbol;
 }

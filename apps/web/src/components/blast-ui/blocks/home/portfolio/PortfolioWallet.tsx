@@ -1,5 +1,6 @@
 "use client";
 
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import clsx from "clsx";
 import { useState, type ReactNode } from "react";
 
@@ -10,6 +11,7 @@ import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
+import { BalancesEye } from "./BalancesEye.tsx";
 import styles from "./PortfolioWallet.module.css";
 
 /**
@@ -60,9 +62,12 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
     <>
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
-        <span aria-hidden={total === null || undefined} className="wl-v num">
-          {whole}{cents ? <span className="rf-c">{cents}</span> : null}{note ? "*" : null}
-        </span>
+        <div className={styles.total}>
+          <span aria-hidden={total === null || total === HIDDEN_AMOUNT || undefined} className="wl-v num">
+            {whole}{cents ? <span className="rf-c">{cents}</span> : null}{note ? "*" : null}
+          </span>
+          <BalancesEye className={styles.eye} />
+        </div>
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}

@@ -5,7 +5,7 @@ import { ContractViolation } from "./decimal.ts";
 import { coinLinksPath, parseCoinLinks } from "./links.ts";
 
 /** blast-infra docs/api.md's `links` example, verbatim. */
-const BODY = JSON.parse(readFileSync(new URL("./links.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const BODY = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/fixtures/links.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const COIN = BODY.coin as string;
 type Row = Record<string, string | null>;
 type Body = Record<string, unknown> & { holders: Row[]; clusters: { members: string[] }[]; links: Row[] };
@@ -65,7 +65,7 @@ test("the path takes only a canonical coin type", () => {
 });
 
 /** blast-infra tests/fixtures/links/slice2-sample.json, verbatim: its contract test keeps the route's answer equal to it. */
-const SLICE_TWO = JSON.parse(readFileSync(new URL("./links.slice2.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const SLICE_TWO = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/fixtures/links.slice2.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const TWO_COIN = SLICE_TWO.coin as string;
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test edits of a JSON fixture
 const two = () => structuredClone(SLICE_TWO) as Loose;

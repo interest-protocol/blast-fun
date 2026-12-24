@@ -11,7 +11,6 @@ import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
 import type { CoinSoundSource } from "./coin-sounds.ts";
 import { usePageSounds } from "./sound-levels.ts";
-import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 
 /**
  * The page's sounds and touch feedback, mounted once for the app.
@@ -31,8 +30,6 @@ export type FeelContextValue = Readonly<{
   prepare: () => Promise<void>;
   /** Lets the reader hear what a Sound control just changed. */
   preview: (what: SoundPreview) => void;
-  /** False when the reader asked for reduced motion: the layer then animates nothing. */
-  motion: boolean;
   /** Whether a provider is above: false means the layer is simply not mounted here. */
   provided: boolean;
   /**
@@ -53,7 +50,6 @@ const INERT: FeelContextValue = Object.freeze({
   follow: () => () => undefined,
   prepare: () => Promise.resolve(),
   preview: () => undefined,
-  motion: true,
   provided: false,
   scopeRef: NO_SCOPE,
 });
@@ -87,15 +83,9 @@ export function useFeelSound(): Pick<FeelContextValue, "play" | "soundEnabled" |
   return useMemo(() => ({ play, soundEnabled, setSoundEnabled: set }), [play, soundEnabled, set]);
 }
 
-/** Whether the layer may animate. False under `prefers-reduced-motion: reduce`. */
-export function useFeelMotion(): boolean {
-  return useFeel().motion;
-}
-
 export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   const soundEnabled = useSoundEnabled();
   const wanted = usePageSounds() || soundEnabled;
-  const reducedMotion = useReducedMotion();
   const audioRef = useRef<FeelAudio | null>(null);
   const scopeRef = useRef<FeelScope | null>(null);
 
@@ -129,7 +119,7 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
     else void prepare();
   }, [prepare]);
 
-  // R3-13: a ball still flying when the route changes goes with the page it was on.
+  // R3-13: money still flying when the route changes goes with the page it was on.
   const pathname = usePublicPathname();
   const shownPath = useRef(pathname);
   useEffect(() => {
@@ -140,8 +130,8 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, [pathname]);
 
   const value = useMemo<FeelContextValue>(
-    () => ({ soundEnabled, setSoundEnabled, play, follow, prepare, preview, motion: !reducedMotion, provided: true, scopeRef }),
-    [soundEnabled, play, follow, prepare, preview, reducedMotion],
+    () => ({ soundEnabled, setSoundEnabled, play, follow, prepare, preview, provided: true, scopeRef }),
+    [soundEnabled, play, follow, prepare, preview],
   );
 
   return <FeelContext value={value}>{children}</FeelContext>;

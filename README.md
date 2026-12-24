@@ -3,7 +3,10 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
-To list a SUI-quoted Cetus coin, follow the [external coin registration and dev checks](scripts/external-coins/README.md).
+To list a coin, add one entry to `deploy/coins.mainnet.toml` in blast-infra. No coin is written in this repository:
+every server and page reads that list ([coin-catalog.ts](packages/core/src/modules/social/coins/coin-catalog.ts)).
+Import its trades from before the listing first, or its chart starts empty. Nothing does that today: the scripts that
+did were removed after `8e13c805b` (`scripts/external-coins`), and the indexer must take it over before the next listing.
 
 ## Start locally
 

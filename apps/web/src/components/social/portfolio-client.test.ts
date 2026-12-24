@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchPortfolioCoins, isCoin, isPortfolioCoinPage, isSocialPortfolio } from "./portfolio-client.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 test("preferred coins without holdings load through the portfolio API client", async (t) => {
-  const coins = PREFERRED_COINS.map((coin) => ({
+  const coins = preferredCoins().map((coin) => ({
     coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     balance: "0", value_usd: "0.00", icon_url: coin.logoUrl, presale_id: null,
   }));

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { socialParameter, socialSingle } from "./route-kit/validation.ts";
 
 /** Opt in per request so older clients and other discovery surfaces keep their full catalog. */

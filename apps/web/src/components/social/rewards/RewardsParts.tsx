@@ -1,7 +1,7 @@
 "use client";
 
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ClockIcon, ExternalIcon, GiftIcon, NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
 
@@ -20,14 +20,13 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
+import { agoText } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH, HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { AmountUnit as AmountUnitMark, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
-import { ChevIcon } from "../profile/ProfileIcons";
 import {
   amountsText,
   coinPart,
@@ -41,7 +40,6 @@ import {
   quoteText,
   relayOwed,
   waitReason,
-  whenText,
   anyUsd,
   WAIT_KINDS,
   RW_PAGE_N,
@@ -57,30 +55,6 @@ import styles from "./Rewards.module.css";
  * `rwSummaryHTML`, `rwEmptyHTML`, `rwSkelHTML`, `rwTabHTML`, `rwSideHTML`
  * and `rwHowHTML`). Presentational: the reads are `use-rewards.ts`'s.
  */
-
-/* ---------------- icons (the gate's `I` table: 24 px, stroke 1.8, decorative) ---------------- */
-
-function LineIcon({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.8"
-      viewBox="0 0 24 24"
-    >
-      {children}
-    </svg>
-  );
-}
-export const ClockIcon = () => (
-  <LineIcon>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 7.5V12l3 2" />
-  </LineIcon>
-);
 
 /* ---------------- rows ---------------- */
 
@@ -406,7 +380,7 @@ export function SummaryFigures({
       {last ? (
         <div className={styles.fig} data-secondary="">
           <span>Last payout</span>
-          <b>{whenText(last.atMs, nowMs)}</b>
+          <b>{agoText(last.atMs, nowMs)}</b>
           <em>{`${last.name} · Round ${last.round}`}</em>
         </div>
       ) : null}
@@ -417,7 +391,7 @@ export function SummaryFigures({
 /** No payouts yet (the gate's `rwEmptyHTML`). */
 export function RewardsEmpty() {
   return (
-    <EmptyState action={<KitButtonLink href={HOME_PATH}>Browse coins</KitButtonLink>} icon={<BoltIcon />} title="No rewards yet" />
+    <EmptyState action={<KitButtonLink href={HOME_PATH}>Browse coins</KitButtonLink>} icon={<GiftIcon />} title="No rewards yet" />
   );
 }
 
@@ -436,7 +410,7 @@ export function RewardsFailed({
 
 /** Signed out: the page asks to sign in. */
 export function RewardsSignedOut({ signIn }: Readonly<{ signIn: ReactNode }>) {
-  return <EmptyState icon={<BoltIcon />} action={signIn} framed title="Sign in to see your rewards" />;
+  return <EmptyState icon={<GiftIcon />} action={signIn} framed title="Sign in to see your rewards" />;
 }
 
 /* ---------------- right column ---------------- */
@@ -473,7 +447,7 @@ export function RewardsSideCard({
         {["Received", `${payouts.toLocaleString("en-US")} ${payouts === 1 ? "payout" : "payouts"}`, ...headline.rest.map((part) => masked(part, ctx.hidden))].join(" · ")}
       </span>
       <a
-        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${whenText(last.atMs, ctx.nowMs)}. Opens the transaction`}
+        aria-label={`Last payout: ${last.name}, round ${last.round}, ${amounts}, ${agoText(last.atMs, ctx.nowMs)}. Opens the transaction`}
         className={styles.sideLast}
         href={ctx.href(last.digest) ?? undefined}
         rel="noopener noreferrer"
@@ -486,7 +460,7 @@ export function RewardsSideCard({
         <span className={styles.sideT}>
           <b className="num">{amounts}</b>
           <span>
-            Last payout · {last.name} · {whenText(last.atMs, ctx.nowMs)}
+            Last payout · {last.name} · {agoText(last.atMs, ctx.nowMs)}
           </span>
         </span>
       </a>
@@ -498,7 +472,7 @@ export function RewardsSideCard({
       ) : null}
       <Link className={styles.see} href={CLAIMS_PATH}>
         Open Claims
-        <ChevIcon />
+        <NextIcon />
       </Link>
     </section>
   );

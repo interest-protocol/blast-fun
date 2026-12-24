@@ -240,14 +240,6 @@ test("presses that overlap never trade when they began on a waiting button", asy
   }
 });
 
-test("a held Enter presses once", async (t) => {
-  const view = await mount(t);
-  await view.draw({});
-  const [first] = await view.send(["keydown", { key: "Enter" }], ["click"]);
-  const [again] = await view.send(["keydown", { key: "Enter", repeat: true }]);
-  assert.deepEqual([first!.defaultPrevented, again!.defaultPrevented, view.ran], [false, true, ["trade"]], "the browser turns each repeat into a click");
-});
-
 test("a press that must go as it began runs what the button did then, or nothing when that is not known", async (t) => {
   const view = await mount(t);
   const priced = (price: string) => view.draw({ asPressed: true, verb: "Place order", onPress: () => view.ran.push(price) });

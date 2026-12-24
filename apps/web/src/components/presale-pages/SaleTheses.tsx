@@ -6,9 +6,9 @@ import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { PositionStamp, type StampFigures } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { OlderTheses } from "#web/components/social/bonding/ListedTheses.tsx";
-import { TradingCoinTheses } from "#web/components/social/bonding/PoolActivity.tsx";
-import { thesisAuthor, walletAuthor } from "#web/components/social/bonding/thesis-author.tsx";
+import { OlderTheses } from "#web/components/social/theses/ThesisPages.tsx";
+import { TradingCoinTheses } from "#web/components/social/theses/CoinTheses.tsx";
+import { thesisAuthor, walletAuthor } from "#web/components/social/theses/thesis-author.tsx";
 import { stampAmount } from "#web/components/social/bonding/thesis-stamp.ts";
 import { discussionQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -17,7 +17,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 export function SaleTheses({ presaleId, coinType, symbol, nowMs }: Readonly<{ presaleId: string; coinType: string; symbol: string; nowMs: number }>) {
   const read = useInfiniteQuery(discussionQuery(presaleId), useAppQueryClient());
   const items = read.data?.pages.flatMap((page) => page.items) ?? [];
-  return <TradingCoinTheses coinType={coinType} symbol={symbol} reading={items.length > 0}
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} hasOlder={read.isPending || read.hasNextPage || items.length > 0}
     older={(under) => <OlderTheses read={read} under={under} rows={items.length > 0 ? <WrittenTheses items={items} nowMs={nowMs} /> : null} />} />;
 }
 

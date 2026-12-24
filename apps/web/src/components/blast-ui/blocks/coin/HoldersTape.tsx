@@ -11,6 +11,7 @@ import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
+import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
@@ -21,7 +22,7 @@ import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { ChevronIcon, ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
@@ -127,10 +128,7 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
   return <tr data-ui-row="" data-has-thesis={!!thesis || undefined} ref={observe} data-stat={row.key} className={clsx(styles.holderGrid, styles.tapeRow)}>
     <td className={clsx(styles.cRank, styles.rank)}>
       <span>{row.rank}</span>
-      <KitButton variant="text" size="lg" aria-expanded={open} aria-label={label} title={thesis ? "Thesis" : undefined} onClick={toggle}>
-        {/* eslint-disable-next-line blast-ui/shared-controls -- the rank is the label, and the chevron turns by row: right for details, down for a thesis. DisclosureButton only points down. */}
-        {row.rank}<ChevronIcon aria-hidden="true" />
-      </KitButton>
+      <DisclosureButton variant="ghost" aria-expanded={open} aria-label={label} title={thesis ? "Thesis" : undefined} onClick={toggle}>{row.rank}</DisclosureButton>
     </td>
     <td className={clsx(styles.cWho, styles.who)} data-tagged={tags?.size || undefined}><HolderName row={row} />
       {/* Beside the name where the row has room; on a phone it moves to the line under the name

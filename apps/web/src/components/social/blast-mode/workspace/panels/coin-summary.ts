@@ -4,7 +4,7 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import { readCoinMarketSummary, type CoinSummary, type TradeWindow } from "@blast/core/modules/launchpad-contract/coin.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { coinDay, newerThanRead, useTradeFigures, type TradeFigures } from "#web/components/launchpad/trade-figures.ts";

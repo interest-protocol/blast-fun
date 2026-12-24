@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
-import { ShareIcon, SharedIcon } from "../home/posts/post-icons.tsx";
-import { ExternalIcon, FlagIcon, TrashIcon } from "../../Icons.tsx";
+import { CheckIcon, ExternalIcon, FlagIcon, ShareIcon, TrashIcon } from "../../Icons.tsx";
 import styles from "./ThesisActions.module.css";
 
 /** How long a first press on the bin waits for the second that deletes. */
@@ -64,7 +63,7 @@ function ShareAction({ onCopyLink }: Readonly<{ onCopyLink: () => Promise<boolea
     <HoverTip say={copied ? "Link copied" : "Share: copy the link"}>
       <IconButton aria-label={copied ? "Link copied" : "Share: copy the link to this thesis"} size="sm" tone="muted"
         onClick={() => void onCopyLink().then((ok) => setCopied(ok))}>
-        {copied ? <SharedIcon /> : <ShareIcon form="desktop" />}
+        {copied ? <CheckIcon /> : <ShareIcon />}
       </IconButton>
     </HoverTip>
   );
@@ -128,8 +127,10 @@ export function ThesisActions({ onCopyLink, report, onDelete }: Readonly<{
   return (
     <span className={styles.actions}>
       <ShareAction onCopyLink={onCopyLink} />
-      {report ? <ReportAction report={report} /> : null}
-      {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
+      <span className={styles.rare} data-rare="">
+        {report ? <ReportAction report={report} /> : null}
+        {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
+      </span>
     </span>
   );
 }

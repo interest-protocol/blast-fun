@@ -25,7 +25,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 
 import type { ChartControls } from "../chart/chart-model";
 import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots } from "./CoinSlots";
-import { coinIdentity } from "./coin-view.ts";
+import { coinIdentity, sectionData } from "./coin-view.ts";
 
 test("coin follow announces the visible action for accounts and presales", () => {
   for (const callsign of [undefined, "nova"]) {
@@ -308,11 +308,11 @@ test("the chart takes the venue pool from the committed migration, whatever the 
   assert.doesNotMatch(live.chart, /Bluefin/);
 });
 
-test("the Theses destination is given the launch, its coin and ticker, and says when there is no launch to show", async () => {
+test("the Theses destination is given the launch, its coin, ticker and dev, and says when there is no launch to show", async () => {
   const page = await coinPage(indexed("live"), freshAt("live"));
   let asked: unknown = null;
   coinSlots(page, undefined, null, { theses: (launch) => void (asked = launch) });
-  assert.deepEqual(asked, { launchId: COIN_FIXTURE.launchId, coinType: coinIdentity(page).coinType, symbol: "FROGGY" });
+  assert.deepEqual(asked, { launchId: COIN_FIXTURE.launchId, coinType: coinIdentity(page).coinType, symbol: "FROGGY", dev: sectionData(page.coin)?.dev });
 
   const unconfirmed: CoinPage = { ...page, confirmed: false };
   assert.match(text(renderToStaticMarkup(<>{coinSlots(unconfirmed, undefined, null, { theses: () => null }).theses}</>)), /Unavailable Thesis couldn’t load/);

@@ -11,7 +11,7 @@ import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { FactRows } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
 import { COVER_GUIDE, coverHint } from "./create-field-model";
-import { UploadIcon } from "./create-icons";
+import { UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import { createSlots, cx } from "./cx";
 
 /** What a coin or a presale stores of its banner, and the file on its way to the server. */
@@ -111,7 +111,7 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
         {uploading || busy ? <span className={cx("cr-cover-busy")}><Spinner /></span> : null}
       </div> : <BoardAction aria-label="Upload banner" className={cx(createSlots.banner)} data-cr-upload="" disabled={off} onClick={choose} surface="plain">
         <SafeArea />
-        <span className={cx("cr-cover-empty")}><UploadIcon />Upload banner</span>
+        <span className={cx("cr-cover-empty")}><UploadIcon strokeWidth={2} />Upload banner</span>
       </BoardAction>}
       <FactRows aria-label="Banner size" rows={[
         { label: "Best size", value: `${COVER_GUIDE.width} × ${COVER_GUIDE.height} px` },

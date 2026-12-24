@@ -21,7 +21,7 @@ function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
 }
 
 const coin = (over: Partial<Input> = {}) => buyModeCoin({
-  key: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
+  key: "cat", coinType: "0xa::c::C", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
 });
 
 test("each step sends exactly the amount the coin shows, on the row's own buy and Sell", () => {
@@ -44,17 +44,26 @@ test("the wallet decides how far a buy climbs, and a short one never turns to an
   assert.equal(coin({ balances: { sui: "600000000", usdc: "9000000" } }).buy.covered, 2);
   assert.equal(coin({ balances: null }).buy.blocked, "Reading your balance");
   assert.equal(coin({ balances: { sui: "1", usdc: "9000000" } }).buy.blocked, "Not enough SUI");
-  assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Set a Buy preset first");
+  assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Type an amount first");
+});
+
+test("a coin the list can only show trades nothing, and is gray like every other coin the wallet does not hold", () => {
+  for (const [sell, held] of [[{ held: false, readAt: 5, onSell: () => {} }, false], [{ held: true, readAt: 5, onSell: () => {} }, true], [{ held: false, onSell: () => {} }, null]] as const) {
+    const shown = coin({ row: null, sell });
+    assert.equal(shown.held, held);
+    for (const side of [shown.buy, shown.sell]) assert.deepEqual([side.steps, side.blocked], [[], "Can’t trade this coin here"]);
+  }
 });
 
 test("a press holds only for the wallet, the coins and the slippage it was made with", () => {
-  const { terms } = coin();
-  assert.equal(coin({ tap: () => {} }).terms, terms);
+  const goesBy = (over?: Partial<Input>) => { const { terms, setting } = coin(over); return `${terms} ${setting.buy} ${setting.sell}`; };
+  assert.equal(goesBy({ tap: () => {} }), goesBy());
   for (const over of [
-    { wallet: "0xother" }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
+    { wallet: "0xother" }, { quick: { ...QUICK, amount: "9" } }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
     { sell: { ...HELD, out: "USDC" } }, { sell: { ...HELD, slippagePct: 5 } },
-  ] satisfies readonly Partial<Input>[]) assert.notEqual(coin(over).terms, terms, JSON.stringify(over));
+  ] satisfies readonly Partial<Input>[]) assert.notEqual(goesBy(over), goesBy(), JSON.stringify(over));
   assert.equal(coin().sell.into, "SUI");
+  assert.equal(coin({ quick: { ...QUICK, amount: "9" } }).setting.sell, coin().setting.sell, "a sale does not go by the amount of a buy");
 });
 
 test("a coin with a trade on its way, one not held and one that cannot trade here say so", () => {
@@ -64,11 +73,23 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
   }
   // Sent and not settled: another press must not become a second sale.
   assert.equal(coin({ sell: { ...HELD, pending: true } }).sell.blocked, "Trade on its way");
-  assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You don’t hold this coin");
+  assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You hold no CAT");
   assert.equal(coin({ sell: { ...HELD, disabled: true, disabledReason: "Choose a different payout currency" } }).sell.blocked, "Choose a different payout currency");
   const shown = coin({ row: null });
   assert.equal(shown.buy.blocked, shown.sell.blocked);
   assert.ok(shown.buy.blocked);
+  assert.equal(shown.coinType, coin().coinType, "it still shows a trade that is on its way");
+});
+
+test("a coin counts as not held only once a finished read of the wallet says so", () => {
+  const held = (sell: Input["sell"]) => coin({ sell }).held;
+  assert.equal(held({ ...HELD, readAt: 1 }), true);
+  assert.equal(held({ held: false, readAt: 1, onSell: () => {} }), false);
+  // The wallet is still being read, or the read failed.
+  assert.equal(held({ held: false, onSell: () => {} }), null);
+  assert.equal(held({ held: false, readAt: undefined, onSell: () => {} }), null);
+  assert.equal(held(undefined), null);
+  assert.equal(coin({ sell: { held: false, readAt: 1, onSell: () => {} } }).buy.blocked, undefined, "a gray coin can be bought");
 });
 
 test("a presale joins through its own sheet, with nothing to climb or sell", () => {
@@ -76,4 +97,6 @@ test("a presale joins through its own sheet, with nothing to climb or sell", () 
   const { buy, sell } = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }) });
   assert.deepEqual(buy.steps, ["Join presale"]);
   assert.equal(sell.blocked, "Nothing to sell yet");
+  const unheld = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }), sell: { held: false, readAt: 1, onSell: () => {} } });
+  assert.deepEqual([unheld.held, unheld.sell.blocked, unheld.buy.blocked], [false, "Nothing to sell yet", undefined], "gray like every coin not held");
 });

@@ -9,8 +9,7 @@ import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/
 import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 
-import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { CheckIcon } from "./create-icons";
+import { CheckIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { QuoteMark } from "./QuoteMark";
 import { quoteDisplaySymbol, quoteGroups, quoteListSearchable, quoteNoMatch, quoteRowStep, quoteSubtitle } from "./quote-coins";
@@ -140,7 +139,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                       {second === null ? null : <span>{second}</span>}
                     </span>
                     <span aria-hidden="true" className={cx("qp-check")}>
-                      <CheckIcon />
+                      <CheckIcon strokeWidth={2.6} />
                     </span>
                   </BoardAction>
                 );

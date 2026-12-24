@@ -209,6 +209,7 @@ test("T-021: Add thesis shows on the viewer's own named item inside 24 h with no
   assert.equal(canAddWhy(own, "mirachen", own.occurred_at_ms + 24 * HOUR + 1), false, "after 24 h");
   assert.equal(canAddWhy({ ...own, kind: "presale_funded", actor: null }, "mirachen", FIXTURE_NOW), false, "a presale's own post");
   assert.equal(canAddWhy({ ...own, kind: "presale_claim" }, "mirachen", FIXTURE_NOW), true, "a claim");
+  assert.equal(canAddWhy({ ...own, kind: "trade_buy" }, "mirachen", FIXTURE_NOW), false, "a trade: its words are a thesis on the coin");
   assert.equal(whyPrompt("presale_commit"), "Why are you in?");
   assert.equal(whyPrompt("presale_claim"), "Your thesis");
 });
@@ -269,6 +270,12 @@ test("R3-40-AC-1: a SUI-quoted post reads in SUI: `BLAST 125 SUI`, `Raising 100K
   // A refund-only claim of a SUI sale gives the refund in SUI.
   const refund = postView(feedItem({ kind: "presale_claim", presale: { ...suiPresale, lifecycle: "cancelled" }, amounts: { ...suiAmounts, quote: "0", usd: null, quote_refund: "125500000000" } }), null);
   assert.deepEqual([(refund?.body as { amount: string }).amount, (refund?.body as { tail: string }).tail], ["125.5 SUI", "refund"]);
+  // A headline has one line: from 100,000 it says the amount in the short form, so no card cuts its digits.
+  const amount = (extra: Partial<FeedItem>) => (postView(feedItem({ presale: suiPresale, ...extra }), null)?.body as { amount: string }).amount;
+  assert.equal(amount({ amounts: { ...suiAmounts, quote: "99999250000000" } }), "99,999.25 SUI");
+  assert.equal(amount({ amounts: { ...suiAmounts, quote: "1234567250000000" } }), "1.23M SUI");
+  assert.equal(amount({ kind: "presale_claim", presale: { ...suiPresale, lifecycle: "cancelled" }, amounts: { ...suiAmounts, quote: "0", usd: null, quote_refund: "1234567250000000" } }), "1.23M SUI");
+  assert.equal(amount({ kind: "trade_buy", amounts: { ...suiAmounts, usd: "112845400" } }), "$112.85M");
   // The USDC sale beside it is unchanged.
   assert.equal(news("presale_opened", { presale: fixturePresale() }).sub, "Raising $250K in USDC.");
 });

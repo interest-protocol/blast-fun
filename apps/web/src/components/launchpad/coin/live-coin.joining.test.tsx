@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { installTestDom, waitFor, type TestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 /**
@@ -48,7 +48,7 @@ test("a coin's stream holds the 24h move until its pool first settles, and never
   const { useLiveCoin } = await import("./live-coin.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
   // Any tracked ecosystem coin with its own pool.
-  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const coin = trackedPoolCoins().find((item) => item.category !== "Legacy")!;
   const sockets = installLiveSocket();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
@@ -108,7 +108,7 @@ test("a coin whose pool cannot be streamed stops holding at once", async (t) => 
   const { createRoot } = await import("react-dom/client");
   const { useLiveCoin } = await import("./live-coin.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
-  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const coin = trackedPoolCoins().find((item) => item.category !== "Legacy")!;
   const live = installLiveSocket();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
@@ -136,7 +136,7 @@ test("a pool stuck before its first answer stops holding after a few seconds", a
   const { createRoot } = await import("react-dom/client");
   const { useLiveCoin } = await import("./live-coin.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
-  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const coin = trackedPoolCoins().find((item) => item.category !== "Legacy")!;
   const live = installLiveSocket();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
@@ -167,7 +167,7 @@ async function holdProbe(t: import("node:test").TestContext, setup?: (window: Te
   const { useLiveCoin, JOIN_HOLD_MS } = await import("./live-coin.ts");
   const holds = captureHolds(window, JOIN_HOLD_MS);
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
-  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const coin = trackedPoolCoins().find((item) => item.category !== "Legacy")!;
   const live = installLiveSocket();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));

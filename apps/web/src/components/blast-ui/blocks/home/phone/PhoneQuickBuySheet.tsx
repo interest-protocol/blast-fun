@@ -6,11 +6,11 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useId } from "react";
 
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
-import { CheckIcon } from "../../../kit/icons.tsx";
+import { AlertCircleIcon, CheckIcon, CoinsIcon, WalletIcon } from "../../../Icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
-import { AlertGlyph, BagGlyph, WalletGlyph } from "./phone-icons.tsx";
+import { useBackToProfileMenu } from "../../../shell-actions.tsx";
 import styles from "./PhoneQuickBuySheet.module.css";
 import { presetSaid, type QuickPreset } from "../quick-preset.ts";
 
@@ -38,8 +38,6 @@ export type PhoneQuickBuySheetProps = Readonly<{
   receipt: Readonly<{ each: string | null; left: string }> | null;
 }>;
 
-const COINS: readonly PayCoin[] = ["SUI", "USDC"];
-
 function CoinMark({ coin, size }: Readonly<{ coin: PayCoin; size: 14 | 18 | 20 }>) {
   // eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it
   return <img alt="" className={styles.mark} height={size} src={PAY_COIN_ICON[coin]} width={size} />;
@@ -55,17 +53,18 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   const field = useId();
   const noteId = useId();
   const balance = balances[coin];
+  const back = useBackToProfileMenu(() => onOpenChange(false));
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
-        <KitSheetHeader icon={<BagGlyph />} title="Quick Buy Settings" />
+        <KitSheetHeader icon={<CoinsIcon size={20} />} onBack={back} title="Quick Buy Settings" />
         <div className={styles.body}>
           <div className="flt-g">
             <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>
             <Seg
               aria-labelledby={payLabel}
               className={styles.pay}
-              items={COINS.map((each) => ({
+              items={PAY_COINS.map((each) => ({
                 value: each,
                 "aria-label": balances[each] === null ? `Pay with ${each}` : `Pay with ${each}, balance ${balances[each]}`,
                 icon: <CoinMark coin={each} size={18} />,
@@ -79,7 +78,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             <div className="flt-hd">
               <label className={clsx("k-flabel", styles.label)} htmlFor={field}>Amount</label>
               {balance === null ? null : (
-                <span className="num flt-val qb-bal"><WalletGlyph /><span className="vh">Balance </span>{`${balance} ${coin}`}</span>
+                <span className="num flt-val qb-bal"><WalletIcon size={14} strokeWidth={2} /><span className="vh">Balance </span>{`${balance} ${coin}`}</span>
               )}
             </div>
             <div className="qb-in">
@@ -116,7 +115,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             value={presets.find((preset) => preset.amount !== null && Number(amount) === Number(preset.amount))?.label}
           />
           <p className={clsx("qb-msg", styles.note)} data-low={note?.low ? "" : undefined} id={noteId} role="status">
-            {note ? <><AlertGlyph />{note.text}</> : null}
+            {note ? <><AlertCircleIcon size={15} strokeWidth={2} />{note.text}</> : null}
           </p>
           {receipt ? (
             <div aria-label="Each buy" className="rf-rc qb-rc" role="group">
@@ -127,7 +126,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
           ) : null}
         </div>
         <div className="k-actions">
-          <KitSheetClose className={kitSlots.primaryAction}><CheckIcon />Done</KitSheetClose>
+          <KitSheetClose className={kitSlots.primaryAction}><CheckIcon strokeWidth={2.2} />Done</KitSheetClose>
         </div>
       </KitSheetPopup>
     </KitSheet>

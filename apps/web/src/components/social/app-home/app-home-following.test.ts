@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quietForDay } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingKeys, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, inFollowing, joinFollowing, winningTraders, withMarketFigures } from "./app-home-following.ts";
 import { savedCoinBatches, savedCoinRows } from "./my-coins.ts";
 import { statKey } from "./app-home-live.ts";
 
@@ -59,7 +59,22 @@ test("Launches matches followed buys including migrated sales and excludes sell-
     sale: { start_ms: 1 }, activity: { buyers: 1 } });
   const held = coin("b", { activity: { buyers: 2 } });
   const sold = coin("c", { activity: { buyers: 0, sellers: 2 } });
-  assert.deepEqual(followedBuyKeys([graduated, held, sold, graduated]), new Set([statKey(graduated.coin_type), statKey(held.coin_type)]));
+  assert.deepEqual(followingKeys([graduated, held, sold, graduated], new Set()), new Set([statKey(graduated.coin_type), statKey(held.coin_type)]));
+});
+
+test("Following holds your own coins as well: a presale under its presale id, before and after it lists", () => {
+  const quiet = coin("a", { activity: { buyers: 0, events: 0, latest_ms: null } });
+  const sale = coin("b", { presale_id: PRESALE, launch_id: null, sale: { start_ms: 1 } });
+  const keys = followingKeys([coin("c", { activity: { buyers: 1 } })], new Set([quiet.coin_type, PRESALE]));
+  assert.deepEqual([quiet, sale, coin("b", { presale_id: PRESALE, lifecycle: "migrated" }), coin("c")].map((row) => inFollowing(keys, row)), [true, true, true, true]);
+  assert.deepEqual([coin("d"), coin("e", { presale_id: `0x${"c".repeat(64)}` })].map((row) => inFollowing(keys, row)), [false, false]);
+});
+
+test("Following is one list: a coin you follow that your people also bought is one row, and your quiet coins come after theirs", () => {
+  const bought = followingRows([coin("1"), coin("2")]);
+  const own = discoverRows([coin("3", { activity: { buyers: 0, latest_ms: null } }), coin("2")]);
+  assert.deepEqual(joinFollowing(bought, own).map((row) => row.symbol), ["1", "2", "3"]);
+  assert.deepEqual(joinFollowing([], own).map((row) => row.symbol), ["3", "2"]);
 });
 
 test("followed coins: one a followed account bought shows; one they only sold does not", () => {
@@ -171,7 +186,7 @@ test("top traders: named public accounts in profit only", () => {
 });
 
 test("My coins reads only saved ids, keeping exact registrations out of market batches", () => {
-  const exact = INDEXED_POOL_COINS.find(coin => "trackingStartedAtMs" in coin)!;
+  const exact = trackedPoolCoins().find(coin => "trackingStartedAtMs" in coin)!;
   const ids = Array.from({ length: HOME_COINS_MAX_IDS + 1 }, (_, index) => `0x${index.toString(16).padStart(64, "0")}`);
   const batches = savedCoinBatches(new Set([ids[0]!, exact.coinType, ...ids]));
   assert.deepEqual(batches, [ids.slice(0, -1), [exact.coinType], [ids.at(-1)!]]);

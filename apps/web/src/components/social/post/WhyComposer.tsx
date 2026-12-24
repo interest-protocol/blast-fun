@@ -22,7 +22,7 @@ import styles from "./WhyComposer.module.css";
 const signedOut = async () => null;
 
 /**
- * "Add thesis" on the viewer's own trade or commitment inside its 24 hours. Collapsed it is the one button; open, the
+ * "Add thesis" on the viewer's own commitment or claim inside its 24 hours. Collapsed it is the one button; open, the
  * thesis box. Enter posts; Escape closes and returns focus to the button. A posted thesis replaces the box at once.
  */
 export function WhyComposer({ entryId, kind, onPosted }: Readonly<{

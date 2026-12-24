@@ -20,7 +20,7 @@ const NOW_MS = Date.UTC(2026, 11, 22, 9);
 
 /** The engine's sample answer as of `at`, with one more holder (`top`) to tell a past day's map apart. */
 function answer(at: number, top?: string, past = true) {
-  const body = JSON.parse(readFileSync(new URL(import.meta.resolve("@blast/core/modules/launchpad-contract/links.fixture.json")), "utf8"));
+  const body = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/links.fixture.json", import.meta.url), "utf8"));
   body.timestamp_ms = at;
   if (past) body.coverage.past_from_ms = NOW_MS - 10 * DAY_MS;
   body.coverage.balance_history = "full";

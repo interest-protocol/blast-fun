@@ -187,6 +187,6 @@ function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPendi
 
 function settlementResult(result: Extract<TradeResult, { status: "traded" | "pending" }>, title: string, recheck?: () => Promise<TradeSettlement>): TradeSendResult {
   const { digest } = result.trade;
-  if (result.status === "traded") return { status: "traded", title, digest };
+  if (result.status === "traded") return { status: "traded", title, digest, filled: result.trade.amount_out_filled };
   return { status: "pending", title, digest, ...(recheck ? { recheck } : {}) };
 }

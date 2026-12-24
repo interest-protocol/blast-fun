@@ -13,7 +13,8 @@ BEGIN
 END
 $$;
 GRANT SELECT ON chain_read_v1.projection_coverage, chain_read_v1.launch_activity,
-  chain_read_v1.activity, chain_read_v1.pools, chain_read_v1.coin_metadata TO blast_telegram;
+  chain_read_v1.activity, chain_read_v1.pools, chain_read_v1.coin_metadata,
+  chain_read_v1.listed_coins TO blast_telegram;
 GRANT SELECT (origin_id, origin_kind, meme_type, quote_type, created_checkpoint, created_tx_slot,
   created_event_slot, created_timestamp_ms, created_tx_digest) ON chain_read_v1.vaults TO blast_telegram;
 GRANT EXECUTE ON FUNCTION chain_read_v1.require_cut(text,text,bigint,text,text[]) TO blast_telegram;

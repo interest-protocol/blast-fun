@@ -23,7 +23,6 @@ import {
 } from "./sale-details";
 import { EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
 import { SaleView } from "./SaleView";
-import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 /** R3-28: the sale page's cover, tagline and links, and the creator's Edit details sheet. */
@@ -169,9 +168,8 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
   const none = new JSDOM(render(null)).window.document;
   assert.equal(none.querySelector(".sale-about"), null);
   assert.ok(none.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
-  // Elsewhere SaleLinks keeps the share action beside exactly the stored links.
-  const some = renderToStaticMarkup(<SaleLinks metadata={{ ...EMPTY_SALE_METADATA, telegram: "meridianfx" }} sale={sale(null).presale} />);
-  assert.deepEqual([...some.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]), [presaleXIntent(sale(null).presale), "https://t.me/meridianfx"]);
+  const some = renderToStaticMarkup(<SaleLinks metadata={{ ...EMPTY_SALE_METADATA, telegram: "meridianfx" }} />);
+  assert.deepEqual([...some.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]), ["https://t.me/meridianfx"]);
 });
 
 test("R3-28-AC-3 / AC-6: a visitor's and a cancelled sale's page offer no editing: no Edit details, no cover button", () => {

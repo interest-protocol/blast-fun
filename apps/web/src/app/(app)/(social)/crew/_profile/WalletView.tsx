@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, use, useMemo, useState } from "react";
+import { lazy, use, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
@@ -32,6 +32,7 @@ import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
+import { ProfileTheses } from "./ProfileTheses.tsx";
 import { AMOUNTS_HIDDEN, TradesFrame } from "./ProfileTrades.tsx";
 import { useWalletRead } from "./use-profile-read.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
@@ -49,13 +50,13 @@ function WalletByline({ address, callsign }: Readonly<{ address: string; callsig
   </>;
 }
 
-/** Always confirm the public mapping again before opening another account's posts. */
-function PublicCalls({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
+/** The account's own words behind a wallet. Always confirm the public mapping again before opening another account's posts. */
+function PublicAccount({ address, failed, children }: Readonly<{ address: string; failed: string; children: (callsign: string | null) => ReactNode }>) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
-  if (page.isError) return <ActivityError title="Calls could not load" retry={() => readAgain(page)} />;
-  if (!page.isFetchedAfterMount || !page.data) return <ProfileCalls callsign="" loading nowMs={nowMs} />;
+  if (page.isError) return <ActivityError title={failed} retry={() => readAgain(page)} />;
+  if (!page.isFetchedAfterMount || !page.data) return children(null);
   const { callsign } = page.data;
-  return callsign ? <ProfileCalls callsign={callsign} key={callsign} nowMs={nowMs} /> : <EmptyState compact title="No public profile behind this wallet" />;
+  return callsign ? children(callsign) : <EmptyState compact title="No public profile behind this wallet" />;
 }
 
 type RecordProps = Readonly<{
@@ -82,8 +83,11 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
       {section === "trades" ? hidden ? <TradesFrame empty={AMOUNTS_HIDDEN} />
         : pnl || page.status === "error" ? <WalletHistory address={address} icons={assetIcons(pnl)} nowMs={nowMs} seed={receipts} sync={pnl?.wallet_sync} />
         : <TradesFrame pending /> : null}
+      {section === "theses" ? <PublicAccount address={address} failed="Theses did not load">{(callsign) => <ProfileTheses callsign={callsign} />}</PublicAccount> : null}
       {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={scope} /> : null}
-      {section === "calls" ? <PublicCalls address={address} nowMs={nowMs} /> : null}
+      {section === "calls" ? <PublicAccount address={address} failed="Calls could not load">
+        {(callsign) => <ProfileCalls callsign={callsign ?? ""} key={callsign} loading={callsign === null} nowMs={nowMs} />}
+      </PublicAccount> : null}
     </ActivityTabs>
   </div>;
 }

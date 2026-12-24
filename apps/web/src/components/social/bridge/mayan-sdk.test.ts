@@ -10,7 +10,7 @@ import { FetchRequest, Interface, toUtf8Bytes, toUtf8String } from "ethers";
 
 import { guardQuote, type BridgeRequest } from "./bridge-guard.ts";
 import { previewBridgeOut } from "./bridge-out-client.ts";
-import { CHAINS, DESTINATIONS, type SourceToken } from "./bridge-model.ts";
+import { bridgeDestinations, CHAINS, type SourceToken } from "./bridge-model.ts";
 import type { EvmWallet, QuoteInput } from "./bridge-sdk.ts";
 import { evmSubmission, readEvmSubmission, recordingProvider, withEvmSubmissionLock } from "./evm-submission.ts";
 import { mayanSdk, solanaSigner } from "./mayan-sdk.ts";
@@ -26,7 +26,7 @@ const [FAST, MCTP] = live("base-usdc-sui");
 
 const BLAST = `0x${"ab".repeat(32)}`;
 const SOURCE = `0x${"11".repeat(20)}`;
-const REQUEST: BridgeRequest = { chain: "base", token: CHAINS.base.tokens[1], to: DESTINATIONS[0]!, amountIn64: "20000000", blastAddress: BLAST, sourceAddress: SOURCE };
+const REQUEST: BridgeRequest = { chain: "base", token: CHAINS.base.tokens[1], to: bridgeDestinations().SUI, amountIn64: "20000000", blastAddress: BLAST, sourceAddress: SOURCE };
 const SIGNED_OUT: QuoteInput = { chain: "base", token: REQUEST.token, to: REQUEST.to, amountIn64: REQUEST.amountIn64 };
 
 /** `deadline64` moved past the real clock, which the adapter reads. */

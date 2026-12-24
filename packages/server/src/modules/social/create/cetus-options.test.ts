@@ -6,8 +6,9 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { fromHex } from "@mysten/sui/utils";
 
 import { parsePresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/service.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { presaleIdentityFixture } from "../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
-import { CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { blankDraft } from "@blast/core/modules/social/create/model.ts";
 import { readCreateCetusTiers } from "@blast/server/modules/social/create/cetus-chain.ts";
 import { cetusDraftIssue, cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -36,16 +37,16 @@ test("Cetus intersects registered fees with each quote's reservation spacings", 
     assert.equal(input.parentId, tableId);
     assert.equal(input.name.type, "0x1::type_name::TypeName");
     const quote = `0x${bcs.string().parse(input.name.bcs)}`;
-    if (quote !== CREATE_SUI_QUOTE_TYPE && quote !== CREATE_QUOTE_TYPE && quote !== CREATE_WAL_QUOTE_TYPE) throw new ObjectError("dynamicFieldNotFound", "No quote permission", { reason: "notFound" });
+    if (quote !== CREATE_SUI_QUOTE_TYPE && quote !== CREATE_QUOTE_TYPE && quote !== listedType("BROOK")) throw new ObjectError("dynamicFieldNotFound", "No quote permission", { reason: "notFound" });
     return { dynamicField: { value: { type: "0x2::vec_set::VecSet<u32>", bcs: bcs.vector(bcs.u32()).serialize([200, 999]).toBytes() } } };
   });
   const tiers = await readCreateCetusTiers(node, identity);
   assert.ok(tiers);
   assert.deepEqual(tiers[CREATE_SUI_QUOTE_TYPE], [[200, 10_000]]);
   assert.deepEqual(tiers[CREATE_QUOTE_TYPE], [[200, 10_000]]);
-  assert.deepEqual(tiers[CREATE_USDSUI_QUOTE_TYPE], []);
-  assert.deepEqual(tiers[CREATE_WAL_QUOTE_TYPE], [[200, 10_000]]);
-  assert.equal(read.mock.callCount(), CREATE_QUOTES.length);
+  assert.deepEqual(tiers[listedType("BUCK")], []);
+  assert.deepEqual(tiers[listedType("BROOK")], [[200, 10_000]]);
+  assert.equal(read.mock.callCount(), createQuotes().length);
 });
 
 test("Cetus distinguishes unsupported quotes from failed or malformed chain reads", async () => {
@@ -72,8 +73,8 @@ test("Cetus rejects stale fees, unsupported quotes and unavailable configuration
   const draft = { ...blankDraft(), venue: "cetus" } as const;
   assert.equal(cetusDraftIssue({ ...draft, pool_fee: 10_000 }, supported), null);
   assert.equal(cetusDraftIssue({ ...draft, pool_fee: 250 }, supported)?.path, "pool_fee");
-  assert.equal(cetusDraftIssue({ ...draft, quote_type: CREATE_USDSUI_QUOTE_TYPE }, supported)?.path, "venue");
-  assert.equal(cetusDraftIssue({ ...draft, quote_type: CREATE_WAL_QUOTE_TYPE }, supported)?.path, "venue");
+  assert.equal(cetusDraftIssue({ ...draft, quote_type: listedType("BUCK") }, supported)?.path, "venue");
+  assert.equal(cetusDraftIssue({ ...draft, quote_type: listedType("BROOK") }, supported)?.path, "venue");
   assert.match(cetusDraftIssue(draft, null)!.message, /could not be checked/);
   assert.equal(cetusDraftIssue({ ...draft, venue: "bluefin" }, null), null);
 });
@@ -99,7 +100,7 @@ for (const stage of ["initial reads", "quote fanout"] as const) {
     const owner = readCreateCetusTiers(node, identity).then((value) => { completed = true; return value; });
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
-      assert.equal(started, stage === "initial reads" ? 2 : CREATE_QUOTES.length);
+      assert.equal(started, stage === "initial reads" ? 2 : createQuotes().length);
       assert.equal(completed, false, "a null fallback must not release still-running SDK siblings");
       rejectSibling(new Error("synthetic final sibling failure"));
       assert.equal(await owner, null);

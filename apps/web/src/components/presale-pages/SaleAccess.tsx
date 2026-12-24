@@ -16,13 +16,13 @@ import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { cx, presaleSlots } from "./cx";
-import { DashIcon, InfoIcon, LockIcon, PeopleIcon, TickIcon } from "./PresaleIcons";
+import { CheckIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 
 function Mark({ kind }: Readonly<{ kind: SaleAccess["kind"] }>) {
   if (kind === "checking") return <SkeletonBox className={cx(presaleSlots.accessMark)} round />;
-  const icon = { listed: <TickIcon />, not_listed: <DashIcon />, signed_out: <LockIcon />, open: <PeopleIcon />, unknown: <InfoIcon /> }[kind];
+  const icon = { listed: <CheckIcon strokeWidth={2.6} />, not_listed: <MinusIcon strokeWidth={2.6} />, signed_out: <LockIcon />, open: <PeopleIcon strokeWidth={2} />, unknown: <InfoIcon strokeWidth={2} /> }[kind];
   return <span aria-hidden="true" className={cx("access-mark")} data-kind={kind}>{icon}</span>;
 }
 

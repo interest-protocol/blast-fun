@@ -44,6 +44,8 @@ const freePort = () => new Promise((resolve, reject) => {
 const port = process.env.CATALOG_ORIGIN ? null : process.env.CATALOG_PORT ?? await freePort();
 const origin = process.env.CATALOG_ORIGIN ? new URL(process.env.CATALOG_ORIGIN).origin : 'http://127.0.0.1:' + port;
 const env = {
+  // It has no API to read the coin list from: its server starts with the made-up coins of the tests.
+  NODE_OPTIONS: '--import ' + new URL('../test/register-listed-coins.mjs', import.meta.url).href,
   PATH: process.env.PATH, HOME: process.env.HOME, BLAST_CATALOG_BUILD: '1', BLAST_DEPLOYMENT_TARGET: 'local',
   NEXT_PUBLIC_SITE_URL: origin, NEXT_TELEMETRY_DISABLED: '1',
   ...(process.env.TURBO_TASKS_AVAILABLE_PARALLELISM ? { TURBO_TASKS_AVAILABLE_PARALLELISM: process.env.TURBO_TASKS_AVAILABLE_PARALLELISM } : {}),
@@ -245,6 +247,13 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+async function checkWayBack(page, id) {
+  if (id !== 'return-centred') return;
+  await page.setViewportSize({ width: 320, height: 900 });
+  const cut = await page.locator('[data-page-return] span').evaluate(word => word.scrollWidth > word.clientWidth);
+  if (cut) throw new Error('The way back is cut at 320px');
+}
+
 const vestingCharts = new Set(examples.filter(({ path }) => path === 'src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(({ id }) => id));
 
 async function checkVestingChart(page, id) {
@@ -412,6 +421,7 @@ async function worker() {
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
+      await checkWayBack(page, id);
       await checkPortfolioHeader(page, id);
       await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);

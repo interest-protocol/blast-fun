@@ -7,7 +7,7 @@ import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixt
 import { ACCESS_TOKEN, WALLET_ADDRESS, installWalletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 import { commitSaleOf } from "./commit-view";
 import type { CommitPanelProps } from "./CommitPanel";
-import { PUBLIC_PREFERRED_COINS } from "../coins/coin-model";
+import { publicPreferredCoins } from "../coins/coin-model";
 
 const dom = installTestDom();
 Object.assign(dom.document, { oninput: null });
@@ -32,11 +32,11 @@ const props: CommitPanelProps = {
 test("presale payments can select each zero-balance preferred coin without enabling purchase", async (t) => {
   const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
-  wallet.state.coins = PUBLIC_PREFERRED_COINS;
+  wallet.state.coins = publicPreferredCoins();
   t.after(async () => { wallet.state.coins = [TSUI, usdc]; await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={PUBLIC_PREFERRED_COINS} purchase /></SocialViewerProvider>)));
-  for (const coin of PUBLIC_PREFERRED_COINS) {
+    <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={publicPreferredCoins()} purchase /></SocialViewerProvider>)));
+  for (const coin of publicPreferredCoins()) {
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"][aria-label^="Pay with"]')!.click());
     const row = [...dom.document.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("b")?.textContent === coin.symbol);
     assert.ok(row, `${coin.symbol} remains available at zero`);
@@ -260,26 +260,26 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   await type("0"); assert.ok(isOff(primary()));
 });
 
-test("USDsui checkout can add funds after a verified shortfall with no holdings list", async (t) => {
+test("a second dollar coin's checkout can add funds after a verified shortfall with no holdings list", async (t) => {
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   const client = createTestQueryClient();
-  const usdsui = PUBLIC_PREFERRED_COINS.find((coin) => coin.symbol === "USDsui")!;
-  wallet.state.coins = [{ ...usdsui, atoms: 95_240_600n }];
+  const buck = publicPreferredCoins().find((coin) => coin.symbol === "BUCK")!;
+  wallet.state.coins = [{ ...buck, atoms: 95_240_600n }];
   let deposits = 0;
   t.after(async () => { wallet.state.coins = [TSUI, usdc]; await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
       <CommitPanel {...props}
-        sale={{ ...sale, quoteType: usdsui.coinType, quoteCoin: usdsui.symbol, quoteDecimals: usdsui.decimals, quoteUsd: 1 }}
+        sale={{ ...sale, quoteType: buck.coinType, quoteCoin: buck.symbol, quoteDecimals: buck.decimals, quoteUsd: 1 }}
         walletCoins={[]}
         walletFee="sponsored"
-        draft={{ coinType: usdsui.coinType, amount: "100", why: "" }}
+        draft={{ coinType: buck.coinType, amount: "100", why: "" }}
         onDeposit={() => deposits++}
       />
     </SocialViewerProvider>)));
-  const add = await waitFor(() => [...container.querySelectorAll("button")].find((button) => button.textContent === "Add USDsui"), "the exact USDsui shortfall enables Add funds");
+  const add = await waitFor(() => [...container.querySelectorAll("button")].find((button) => button.textContent === "Add BUCK"), "the exact BUCK shortfall enables Add funds");
   await act(async () => add.click());
   assert.equal(deposits, 1);
 });
@@ -358,7 +358,7 @@ test("a hundred payment coins use a searchable picker and preserve the chosen co
   const search = dom.document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
   assert.ok(search);
   const pickerText = dom.document.querySelector('[role="dialog"]')?.textContent ?? "";
-  assert.match(pickerText, /SUI.*USDC.*USDsui/);
+  assert.match(pickerText, /SUI.*USDC.*BUCK/);
   assert.equal(dom.document.querySelectorAll('[role="option"]').length <= 23, true);
   await act(async () => { setInputValue(search, "PAY99"); search.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });

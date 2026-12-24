@@ -170,9 +170,9 @@ export function MarketsThesisBox({ typed, failure, head = "Why $PICO?", commit =
   );
 }
 
-/** "Add thesis" on your own trade, which opens the same box. */
+/** "Add thesis" on your own commitment, which opens the same box. */
 export function MarketsOwnTradeThesis() {
-  return <WhyComposer entryId="a:1:0:0:0" kind="trade_buy" onPosted={() => {}} />;
+  return <WhyComposer entryId="a:1:0:0:0" kind="presale_commit" onPosted={() => {}} />;
 }
 
 const day = 86_400_000;

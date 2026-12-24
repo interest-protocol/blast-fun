@@ -54,6 +54,8 @@
 [data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
 .ticker { position: relative; }
+/* Blast mode kept on, on a page without its coins. */
+[data-blast-ui] .actions .kept { color: var(--pink-text); }
 
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 
@@ -128,9 +130,10 @@
   color: var(--ink);
 }
 .wallets [data-ui-label] > :first-child { flex: none; }
-/* In the phone's Profile sheet the icon matches the rows around it. */
-[data-blast-ui] .wallets .sheetMark.sheetMark { inline-size: 1.25rem; block-size: 1.25rem; color: var(--pink-accent); }
-.current > svg { inline-size: 1rem; block-size: 1rem; }
+/* In the phone's Profile sheet the word and the icon match the rows around it. */
+[data-blast-ui] :global(.m-pm) .wallets[data-ui-disclosure][data-ui-size] { font-size: 1rem; }
+[data-blast-ui] .wallets .sheetMark.sheetMark { inline-size: 1.25rem; block-size: 1.25rem; color: inherit; }
+.current > :is(svg, img) { flex: none; inline-size: 1rem; block-size: 1rem; }
 .current {
   display: flex;
   align-items: center;
@@ -140,6 +143,11 @@
   color: var(--ink-2);
   font-size: .8125rem;
   font-weight: 500;
+}
+/* On the narrowest phones the whole short address still fits beside the word. */
+@media (max-width: 22.4375rem) {
+  [data-blast-ui] :global(.m-pm) .wallets[data-ui-disclosure][data-ui-size] { font-size: .9375rem; }
+  :global(.m-pm) .current { gap: .25rem; }
 }
 @media (max-width: 62rem) {
   [data-blast-ui] .actions:global(.hd-r) { --header-address-inline: 10.5rem; }

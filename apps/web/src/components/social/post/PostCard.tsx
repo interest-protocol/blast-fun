@@ -18,7 +18,7 @@ import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
 import { encodeTradeAction } from "../coins/swap-model";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { heldTargetOfItem, useHeldBlast } from "../commit/use-held-blast";
-import { PeopleIcon } from "../feed-ui/FeedIcons";
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { useSocialViewer } from "../SignInGate";
@@ -43,15 +43,9 @@ import { WhyComposer } from "./WhyComposer";
  * `FEEL-LAYER.md` §2): a press arms at 220 ms, the amount climbs
  * $50 → $100 → $500 → $1,000 every 650 ms but never past the viewer's USDC,
  * a 40 px drag, Escape or a `pointercancel` calls it off, and the release
- * commits that amount with no dialog while a pink ball flies into the sale's
- * raise bar. A quick tap is unchanged: it opens the dialog. It is
+ * commits that amount with no dialog. A quick tap is unchanged: it opens the dialog. It is
  * `useHeldBlast` (R3-13): the Feel layer's charge, and the one commit module's
  * quote, refusals and write, crediting this post as the source.
- *
- * The ball lands on whatever bar the page already draws for this sale
- * (`[data-bar="<presale id>"]`: the right column's "Fastest filling" rows,
- * Today on Blast). Without one there is no flight and the commit goes at
- * once, which is the reference's own fallback.
  *
  * A sale scheduled to open later charges from its start (#588): the card's
  * clock (`nowMs`) moves on once the start passes (`useBoundaryClock`).
@@ -81,6 +75,7 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
         aria-haspopup="dialog"
         aria-label={held.ariaLabel}
         className={clsx(styles.cta, held.className)}
+        data-trade-coin={presaleId}
         onClick={() => (cta.kind === "commit" ? overlays.openCommit(item) : overlays.openSale(presaleId))}
         {...held.holdProps}
       >

@@ -3,7 +3,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { CORE_COINS, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 
 /**
@@ -11,7 +11,7 @@ import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-me
  * every Blast sale that has migrated to its pool (`lifecycle = 'migrated'`,
  * the product's "trading"), as `SHOWN_PRESALES` shows it, on a venue the app
  * trades (`SOCIAL_TRADE_VENUES`: Cetus, Bluefin, or an Aftermath DAO-fee pool
- * with its pool known), plus every curated ecosystem coin (`CORE_COINS`) and other coins with indexed decimals. The router
+ * with its pool known), plus every curated ecosystem coin (`listedCoins`) and other coins with indexed decimals. The router
  * decides whether those coins have liquidity; a USD price is optional.
  */
 
@@ -100,7 +100,7 @@ export async function readTradeCoins(db: ReadableDatabase, coinTypes: readonly s
       aftermathPool: null,
     });
   }
-  for (const coin of CORE_COINS) {
+  for (const coin of listedCoins()) {
     const { coinType, symbol, decimals } = coin;
     if (!types.includes(coinType) || coins.has(coinType) || metadata.get(coinType)?.is_presale) continue;
     coins.set(coinType, { coinType, symbol, decimals, usdPrice: fresh.get(coinType) ?? null, presaleId: null, aftermathPool: null });

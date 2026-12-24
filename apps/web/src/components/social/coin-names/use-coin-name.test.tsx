@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import type { CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
 const { document } = installTestDom();
@@ -13,7 +13,8 @@ const { onlineManager } = await import("@tanstack/react-query");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
+const { useBoughtName, useCoinNameRead } = await import("./use-coin-name.ts");
+const { CoinPromoteLink, LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 
 const key = `0x${"4".repeat(64)}::x69::X69`;
@@ -221,6 +222,55 @@ for (const [outcome, settle, button, says] of [
   });
 }
 
+test("an open page's next read of a live name is an hour away, also after one that failed, and a coin without a name has none", async (t) => {
+  const named = (left: number): CoinNameRead => ({ sale: null, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + left } });
+  let answer: CoinNameRead | null = named(1e10);
+  t.mock.method(globalThis, "fetch", async () => answer ? Response.json(answer) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+  let live: string | undefined;
+  function Page() {
+    live = useCoinNameRead(key).live?.name;
+    return null;
+  }
+  const client = createTestQueryClient();
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(() => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <Page />)));
+  await waitFor(() => live, "the name");
+  /** How long the page waits after reading `next`. */
+  const read = async (next: CoinNameRead | null) => {
+    answer = next;
+    await act(() => client.invalidateQueries({ queryKey: ["coin-name", key] }));
+    const query = client.getQueryCache().find({ queryKey: ["coin-name", key] })!;
+    const { refetchInterval } = query.observers[0]!.options;
+    return typeof refetchInterval === "function" ? refetchInterval(query) : refetchInterval;
+  };
+  assert.equal(await read(named(1e10)), 3_600_000);
+  assert.equal(await read(null), 3_600_000, "a failed read keeps the wait");
+  assert.equal(live, "x69");
+  assert.equal(await read({ sale: null, offer: null, name: null }), false, "an operator took it back");
+  await waitFor(() => live === undefined || null, "the name to leave");
+});
+
+test("a bought name stays when a read from before the purchase answers after it", async (t) => {
+  let answer: () => CoinNameRead | Promise<CoinNameRead> = () => ({ sale: offer, offer: null, name: null });
+  const { reads, press, blocked, readAgain, close } = await nameForm(t, {
+    buy: () => Response.json({ ...order, state: "held" }),
+    settle: landed,
+    read: (asked) => asked === key ? answer() : { sale: offer, offer: null, name: null },
+  });
+  await press("Pay 50 SUI");
+  const older = Promise.withResolvers<CoinNameRead>();
+  answer = () => older.promise;
+  const asked = reads.length;
+  void readAgain(key);
+  await waitFor(() => reads.length > asked || null, "the older read");
+  await press("Check payment");
+  await blocked("Copy link");
+  await act(() => older.resolve({ sale: offer, offer: null, name: null }));
+  await close();
+  assert.match(document.body.textContent!, /Coin name until/);
+});
+
 test("the second tap of a double tap on a refusal never pays, and a real press does", async (t) => {
   let suiAtoms = "0";
   const { calls, reads, press, pressBlocked, blocked, type } = await nameForm(t, { buy: () => refused("cannot_pay"), suiAtoms: () => suiAtoms });
@@ -233,4 +283,37 @@ test("the second tap of a double tap on a refusal never pays, and a real press d
   assert.deepEqual(calls, ["buy"], "the press that brought Pay back does not pay too");
   await press("Pay 50 SUI");
   await waitFor(() => calls.length === 2 || null, "a real press");
+});
+
+test("the coin page copies the short link of a bought name, and a coin that was not launched on Blast has none to ask for", async (t) => {
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("/api/launchpad/coin-names/")) return Response.json({ ends_at_ms: null, offer: null });
+    asked.push(url);
+    return Response.json({ sale: offer, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + 86_400_000 } });
+  });
+  const writes = recordClipboardWrites(t);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); host.remove(); });
+  let link: string | null = null;
+  function Page({ listed }: Readonly<{ listed: boolean }>) {
+    const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed };
+    link = useBoughtName(coin);
+    return <CoinPromoteLink coin={coin} />;
+  }
+  const copy = () => host.querySelector<HTMLButtonElement>('button[aria-label="x69. Copy coin link"]');
+  const open = (listed: boolean) => act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page listed={listed} />)); });
+
+  await open(true);
+  assert.equal(link, null);
+  assert.ok(!copy());
+  assert.deepEqual(asked, [], "names are for coins launched on Blast");
+
+  await open(false);
+  const button = await waitFor(copy, "the bought name");
+  assert.equal(link, "x69");
+  await act(async () => button.click());
+  assert.match(writes[0] ?? "", /\/coin\/x69$/);
 });

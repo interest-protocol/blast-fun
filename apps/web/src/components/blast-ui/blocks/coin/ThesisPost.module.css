@@ -81,6 +81,7 @@
 
 .stamped > .who > .time {
   display: flex;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.5rem;
@@ -91,6 +92,8 @@
 }
 
 .stamped .tag { height: 1.25rem; }
+
+.marks { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.25rem; }
 
 .tag {
   display: inline-flex;
@@ -166,6 +169,15 @@
   line-height: 1.5rem;
 }
 
+/* A person's thesis: the words are the first read, at the action line's size. */
+[data-blast-ui] .leadWords .body {
+  margin-block-start: .25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  letter-spacing: -0.0125rem;
+}
+
 /* A feed shows three lines until the thesis is open. */
 .clamp {
   display: -webkit-box;
@@ -189,8 +201,8 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
-  /* No well on a stamped row, so its last line starts with the words. */
-  .stampedRow .tail { margin-inline-start: 0; }
+  /* Without a well a stamped row's last line starts with the words. */
+  .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
@@ -218,12 +230,16 @@
 /* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
 .compact > .row {
   --t-stat: 4rem;
+  /* A figure too long for its column ("+1,204.5%") widens it, never runs into the one beside it. */
+  grid-auto-columns: minmax(var(--t-stat), max-content);
   /* A figure's label and its line: Home's come after the thesis, and a post must not grow then. */
   min-block-size: 2.25rem;
   gap: .5rem;
 }
 
 .compact .lead { gap: .5rem; }
+/* A trader knows a coin by its picture: on a narrow well the ticker shortens and the picture stays. */
+.compact .leadText > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mark { display: flex; flex: 0 0 auto; }
 
@@ -370,6 +386,44 @@
   [data-blast-ui] :is(.list, .flat) :global(.hp):hover { background: var(--raised); }
 }
 
+/*
+ * A grid of cards, all of one height: the tallest thing a card says fits it, so no card moves another. The deed keeps
+ * one line and the words two (one over a sale's bar); the well and the last line stand at the foot, across the whole
+ * card. Only a thesis opened in place grows, and its row with it.
+ */
+[data-blast-ui] .tiles { align-items: stretch; }
+.tiles .main { min-block-size: 13.25rem; }
+.tiles .action { flex-wrap: nowrap; }
+.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-blast-ui] .tiles .body { line-height: 1.25rem; }
+.tiles .clamp { -webkit-line-clamp: 2; }
+.tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
+.tiles .wellSlot,
+.tiles .main > .words + .tail { margin-block-start: auto; }
+.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
+/* The buttons' touch areas reach into the card's own edge. They keep one line: the buy, the widest, gives way. */
+.tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
+.tiles .footer { flex-wrap: nowrap; min-width: 0; }
+[data-blast-ui] .tiles .footer > :last-child:not(:first-child) { flex-shrink: 1; min-width: 0; }
+/* The line holds the likes, Share, a holder's Sell and the buy; Report and Delete come with the card's opening. */
+.tiles :not(:global(.hp-x)) > .main :global([data-rare]) { display: none; }
+.tiles :global(.hp-x) :is(.tail, .footer) { flex-wrap: wrap; }
+/* With them there is no room for both trades beside: Sell and the buy go to the next line together. */
+.tiles :global(.hp-x) .footer:has(:global([data-rare])):has(> :nth-child(3)) > .actions { flex-basis: 100%; }
+
+/* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
+@container (max-width: 22.5rem) {
+  .tiles .main { min-block-size: 14.75rem; }
+  .tiles .clamp { -webkit-line-clamp: 3; }
+  .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 2; }
+}
+
+/* A finger's buttons are 8px taller. */
+@media (pointer: coarse) {
+  .tiles .main { min-block-size: 13.75rem; }
+  @container (max-width: 22.5rem) { .tiles .main { min-block-size: 15.25rem; } }
+}
+
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
 @container (max-width: 21rem) {
   .well:not(.compact) > .row {
@@ -387,11 +441,6 @@
   }
   .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
   .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
-}
-
-/* On the narrowest compact wells the ticker and name stand in for the logo, so the figures keep their columns beside them. */
-@container (max-width: 18rem) {
-  .compact .mark { display: none; }
 }
 
 /* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */

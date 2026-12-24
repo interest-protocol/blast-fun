@@ -1,5 +1,6 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 
 /** How long one look may take: one that hangs must not hold up the next. */
@@ -41,4 +42,21 @@ export async function followTrade(check: () => Promise<TradeSettlement>, wanted:
     const now = await check().catch(() => "pending" as const);
     if (now !== "pending") return now;
   }
+}
+
+/** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
+type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true; received?: string; paid?: string }>;
+
+/** What left the wallet. A curve in another coin was paid through it: "12.4 USDC → 5 SUI". */
+export function walletPaid(paid: string | undefined): string | undefined {
+  return paid?.split(" → ")[0];
+}
+
+/** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
+export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
+  if (!currentViewer) show("unknown");
+  else if (unsure) show("unknown", message);
+  else if (kind !== "ok") show("failed", message ?? unavailable);
+  else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
+  else if (!recheck) show("unknown");
 }

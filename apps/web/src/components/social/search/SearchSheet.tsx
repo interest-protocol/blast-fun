@@ -21,7 +21,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransit
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
-import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { ClockIcon, CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -65,15 +65,6 @@ import styles from "./Search.module.css";
 
 /** Typing settles this long before a read (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
-
-function ClockIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </svg>
-  );
-}
 
 function storage(): Storage | null {
   try {

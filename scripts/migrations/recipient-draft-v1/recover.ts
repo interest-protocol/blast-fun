@@ -1,12 +1,16 @@
 /** Explicit offline file conversion only. No runtime application imports this entry point. */
-import { openSync, readSync, closeSync, writeFileSync } from "node:fs";
+import { openSync, readFileSync, readSync, closeSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { installCoinCatalog, type ListedCoinsResponse } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { recipientRecoveryFile } from "./recovery-file.ts";
 
 try {
-  const [sourcePath, outputPath, ...extra] = process.argv.slice(2);
-  if (!sourcePath || !outputPath || extra.length !== 0)
+  const [sourcePath, outputPath, coinListPath, ...extra] = process.argv.slice(2);
+  if (!sourcePath || !outputPath || !coinListPath || extra.length !== 0)
     throw new Error("recipient_recovery_usage");
+  // A draft is checked against the coins it can raise, and the code holds no coin list.
+  const list: ListedCoinsResponse = JSON.parse(readFileSync(coinListPath, "utf8"));
+  installCoinCatalog(list.coins);
   const input = openSync(sourcePath, "r");
   const limit = 1_048_576;
   const bounded = Buffer.alloc(limit + 1);

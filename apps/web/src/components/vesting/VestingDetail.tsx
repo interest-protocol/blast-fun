@@ -1,5 +1,5 @@
 "use client";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
@@ -43,8 +43,7 @@ import { useVestingAccountState, vestingAccountKey } from "./use-account-state";
 import { VestingShare } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
 import { AllocationBar } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
 import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
-import { ScheduleIcon, LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, LockIcon, ScheduleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { duration, timeline } from "#web/lib/vesting/directory.ts";
@@ -130,7 +129,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         vestingEligibilitySchema,
       );
       if (response.status === "refused" && response.reasons?.includes("vesting_authority_unavailable"))
-        throw new VestingCapabilityUnavailable("Cancellation-key indexing is unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
+        throw new VestingCapabilityUnavailable("We can’t check who can cancel this schedule yet. Try again later.");
       if (response.status !== "ok")
         throw new Error("Unable to check cancellation capability");
       return response.body.can_cancel;
@@ -732,13 +731,12 @@ function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; ca
 function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
   const { wallet, submitted, checking, attempt, confirm } = view;
   const { viewer } = wallet;
-  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
-  const step = wallet.busy ? wallet.phase : "Checking transaction status…";
+  const step = wallet.busy ? wallet.phase : null;
   return (
     <SheetCta>
       <MainAction
         verb={submitted ? "Check transaction status" : "Confirm in wallet"}
-        working={wallet.busy || checking ? step : null}
+        working={checking && !wallet.busy ? "Checking transaction status…" : step}
         block={submitted || viewer.sessionPending ? null : walletBlock(wallet)}
         waiting={viewer.sessionPending || !viewer.signedIn || (!submitted && wallet.walletLoading)}
         terms={attempt?.digest}

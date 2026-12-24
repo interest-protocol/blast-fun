@@ -11,14 +11,14 @@ type Props = Readonly<{
   onFollowed: () => void;
 }>;
 
-/** Independent filters for coins in this wallet and recent buys by followed traders. */
+/** Independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately. */
 export function LaunchFilterControls({ held, followed, onHeld, onFollowed }: Props) {
   const chip = clsx(controls.filter, styles.chip);
   return (
     <div role="group" aria-label="Filter launches" className={styles.filters}>
       <Chip className={chip} aria-label="Positions" pressed={held} title="Coins you hold in this wallet"
         onClick={onHeld}><PieIcon /><span>Positions</span></Chip>
-      <Chip className={chip} aria-label="Following" pressed={followed} title="Coins bought by traders you follow in the last 24 hours"
+      <Chip className={chip} aria-label="Following" pressed={followed} title="Coins you follow, and coins people you follow bought in the last 24 hours"
         onClick={onFollowed}><FollowingIcon /><span>Following</span></Chip>
     </div>
   );

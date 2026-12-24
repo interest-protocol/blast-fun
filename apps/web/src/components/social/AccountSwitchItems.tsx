@@ -17,7 +17,7 @@ import {
   BlastMenuRadioItem,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { CheckIcon, DisconnectIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, GoogleLogo, HelmetMark, LogOutIcon, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { MENU_PHONE_QUERY } from "#web/components/blast-ui/menu-motion.ts";
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
@@ -498,11 +498,13 @@ function WalletRows({ choices, active }: Pick<AccountChoicesProps, "active"> & R
 function AccountChoices(props: AccountChoicesProps) {
   const { active } = props;
   const wallet = useWalletChoices(props);
-  const { rows: { activeValue, outside, placeholderRow }, provider, showPrivy, xHandle } = wallet;
+  const { rows: { activeValue, outside, placeholderRow, receiveAddress }, provider, showPrivy } = wallet;
   const count = outside.length + Number(showPrivy) + Number(placeholderRow);
   const current = outside.find(row => walletValue(row.address) === activeValue);
   const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
-  const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
+  // The address, not the @handle: that is the account's name, on the row above.
+  const address = active === "privy" ? receiveAddress : current?.address;
+  const label = address ? shortAddress(address) : name;
   return (
     <WalletDisclosure collapsed={props.collapsed} count={count} label={label} mark={<ProviderMark name={name} />}>
       <div className={walletStyles.picker}><WalletRows choices={wallet} active={active} /></div>
@@ -566,7 +568,7 @@ export function AccountRow({ value, name, address, receiveAddress = address, xHa
       {onDisconnect && !disconnectHidden ? (
         <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
           disabled={pending} onClick={onDisconnect} title={`Disconnect ${label}`}>
-          <DisconnectIcon />
+          <LogOutIcon />
         </BlastMenuItem>
       ) : null}
     </div>

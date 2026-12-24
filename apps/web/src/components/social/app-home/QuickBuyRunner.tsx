@@ -18,6 +18,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
@@ -25,10 +26,15 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { TradeSettlement } from "../trade/trade-kit";
 import { readTradeSettlement } from "../trade/trade-settlement";
 import type { RowBuy } from "./phone-home-model";
-import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { curveKept, curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { correctPaid } from "./trade-receipt-toast.tsx";
 
 /** One ⚡ tap: the row's coin and what it buys. */
-export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string }>;
+export type QuickBuyJob = Readonly<{
+  id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
+}>;
 
 /**
  * How a tap ended. `ok`: filled or sent. `fallback`: one tap cannot finish it
@@ -39,7 +45,7 @@ export type QuickBuyOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string; recheck?: () => Promise<TradeSettlement> }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. Nothing was sent. */
   | Readonly<{ kind: "review"; message: string; action: TradeAction }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -242,11 +248,16 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
   useEffect(() => {
     if (landed === null) return;
     if (read !== undefined) {
+      const kept = curveKept(read, session.curve.status === "ok" ? session.curve.curve.quote : undefined);
+      if (kept) {
+        job.show("confirmed", undefined, kept);
+        correctPaid(job.buy, landed, kept);
+      }
       onDone(job);
       return;
     }
     const timer = window.setTimeout(() => onDone(job), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [landed, read, job, onDone]);
+  }, [landed, read, session.curve, job, onDone]);
   return null;
 }

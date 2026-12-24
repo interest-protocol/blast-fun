@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { createQuoteOf } from "./create.ts";
 import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneBucketsOf, homeLaneFrameSchema,
-  homeLaneCoinOf, homeLaneCoinSchema, homeLaneLaunchId, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations,
+  homeLaneCoinOf, homeLaneCoinSchema, homeLaneLaunchId, homeLaneLaunchOf, homeLaneRollAt, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations,
   type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
@@ -184,6 +186,17 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   const [delta] = encodeHomeLaneFrames("graduated", 4, { drop: [1] });
   assert.equal(applyHomeLaneFrame(pending, parse(delta!)), null);
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
+});
+
+test("a lane names a pay coin by its raise number, never by its place in the list", () => {
+  const quoteIn = (symbol: string) => homeLaneLaunchOf({
+    launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: listedType(symbol), lifecycle: "live",
+    name: "Coin", symbol: "COIN", iconUrl: null, createdAtMs: 1, graduatedAtMs: null,
+    quoteRemaining: null, quoteDecimals: createQuoteOf(listedType(symbol))!.decimals, progressBps: 0, partner: null,
+  }, 0, 1)?.q;
+  // The list has no coin with number 3, so a place and a number differ from there on.
+  assert.deepEqual(["SUI", "USDC", "BUCK", "BROOK", "vaultBTC", "LEAF", "SOLO"].map(quoteIn), [0, 1, 2, 4, 5, 7, 10]);
+  assert.equal(quoteIn("TEST_SUI"), undefined, "play money has no row");
 });
 
 test("trade counts and the dev wallet stream on the row and only reach clients that accept them", () => {
@@ -383,7 +396,7 @@ test("a window's count starts where blast-infra's does: 1m at the first 10 s sli
 });
 
 /**
- * A frame carries a coin's quote as an index into this build's `CREATE_QUOTES`.
+ * A frame carries a coin's quote as an index into this reader's `createQuotes`.
  * During a rolling deploy, and on a web build that is a release behind, a
  * publisher that knows eleven quotes sends index 10 to a reader that knows
  * seven — and a bound of "this build's length" failed the whole frame over one
@@ -400,6 +413,10 @@ test("a quote index from a newer build parses instead of failing the frame", () 
   const spelled = { ...coin(2), q: { t: "0x2::sui::SUI", s: "SUI", d: 9 } } satisfies HomeLaneCoin;
   const whole = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [spelled], order: { "5m": [2], "1h": [2], "6h": [2], "24h": [2] } })[0]!);
   assert.deepEqual(whole.add?.[0]?.q, { t: "0x2::sui::SUI", s: "SUI", d: 9 });
+  // A Move type is at most 0x + 64 hex, then a module and a struct name of 128 characters each.
+  const longest = { t: `0x${hex(3)}::${"m".repeat(128)}::${"S".repeat(128)}`, s: "LONG", d: 9 };
+  const long = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [{ ...coin(3), q: longest }], order: { "5m": [3], "1h": [3], "6h": [3], "24h": [3] } })[0]!);
+  assert.deepEqual(long.add?.[0]?.q, longest, "the longest quote address must not cost the whole frame");
 });
 
 test("a raising presale's lane coin carries its raise and opening; a migrated one graduates at its launch", () => {

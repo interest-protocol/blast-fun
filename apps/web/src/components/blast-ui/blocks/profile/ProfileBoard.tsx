@@ -4,13 +4,10 @@ import clsx from "clsx";
 import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
 import { EmptyState } from "../../EmptyState.tsx";
-import { HelmetMark, BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
-import { LockIcon } from "../../kit/icons.tsx";
-import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
+import { CollectIcon, DocIcon, HelmetMark, HistoryIcon, InvitesIcon, LockIcon, PieIcon, SlidersIcon, UserIcon } from "../../Icons.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { RetryButton } from "../../kit/RetryButton.tsx";
 import { HOME_PATH, profilePath, type currentProfileTool } from "../../nav.ts";
-import { MailIcon } from "./identity-actions.tsx";
 import { recordArt } from "./pnl-art.ts";
 import { ProfileCover } from "./ProfileCover.tsx";
 import styles from "./ProfileBoard.module.css";
@@ -31,10 +28,10 @@ const destinations = [
   ["History", "#history", HistoryIcon],
   ["Presales", "#presales", PieIcon],
   ["Theses", "#theses", DocIcon],
-  ["Claims", "#claims", BoltIcon],
+  ["Claims", "#claims", CollectIcon],
   ["Vesting", "#vesting", LockIcon],
-  ["Invites", "#invites", MailIcon],
-  ["Settings", "#settings", SettingsIcon],
+  ["Invites", "#invites", InvitesIcon],
+  ["Settings", "#settings", SlidersIcon],
 ] as const;
 
 type MenuProps = Readonly<{
@@ -125,11 +122,11 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
 }
 
 /**
- * Who you are: the ball, the name with its mark, the handle, the thesis, where else to find you, the
+ * Who you are: the ball, the name with its mark, the handle, the bio, where else to find you, the
  * counts, the row of actions, your own menu, then the wallets.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, byline, links, tag, thesis, stats, actions, wallets, doors, mutuals,
+  avatar, name, mark, handle, byline, links, tag, bio, stats, actions, wallets, doors, mutuals,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
@@ -144,7 +141,7 @@ export function ProfileIdentity({
   /** One pill beside the handle, where the account needs a word of its own ("Unverified"). */
   tag?: ReactNode;
   /** What they are trading and why, in their words. */
-  thesis?: ReactNode;
+  bio?: ReactNode;
   /** The counts row: followers and following. */
   stats?: ReactNode;
   /** Edit and Share (yours), or Follow and Share (someone else's). */
@@ -163,7 +160,7 @@ export function ProfileIdentity({
         <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
         {handle !== undefined || byline || tag ? <div className={styles.handle}>{handle !== undefined ? <span>@{handle}</span> : null}{byline}{tag}</div> : null}
       </div>
-      {thesis ? <div className={styles.thesis} dir="auto">{thesis}</div> : null}
+      {bio ? <div className={styles.bio} dir="auto">{bio}</div> : null}
       {links || stats ? <div className={styles.meta}>
         {links ? <div className={styles.links}>{links}</div> : null}
         {stats ? <div className={styles.stats}>{stats}</div> : null}

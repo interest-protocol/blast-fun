@@ -1,6 +1,6 @@
 import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import { coinPagePath, parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";

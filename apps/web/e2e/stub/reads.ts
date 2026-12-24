@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 
+import { listedCoinSchema, LISTED_COINS_PATH } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { cardEditionForCrew } from "@blast/core/modules/mission-control/card-renderer/editions.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts";
@@ -23,9 +24,11 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsRespo
 import { socialSignalsSchema, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
+import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 
+import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
-import { COINS, LANES, launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
+import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -43,7 +46,7 @@ const usd = (value: number) => value.toFixed(2);
 const decimal = (value: number) => { const text = value.toFixed(12); return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text; };
 const coinHref = (coin: BoardCoin) => `/coin/${encodeURIComponent(coin.coinType)}`;
 const bad = (parameter: string) => json({ error: { code: "invalid_parameter", parameter } }, 400);
-const signedIn = (handle: (r: RouteRequest) => Response | Promise<Response>) => (r: RouteRequest) => sessionOf(r) ? handle(r) : unauthorized();
+export const signedIn = (handle: (r: RouteRequest) => Response | Promise<Response>) => (r: RouteRequest) => sessionOf(r) ? handle(r) : unauthorized();
 /** A board coin's USD price per whole token, as the Home rows show it. */
 const priceOf = (board: Board, coin: BoardCoin) => Number(board.row(coin.n, "1h").price_usd);
 
@@ -57,7 +60,7 @@ const actorOf = (i: number): FeedItemAccountActor => ({ type: "account", callsig
 
 let unread = new Set(["101", "102", "103"]);
 let portfolioEmpty = false;
-const rocketed = new Set<string>();
+export const rocketed = new Set<string>();
 /** Back to three unread notifications, no viewer rockets and a held portfolio. */
 export function resetReads(): void { unread = new Set(["101", "102", "103"]); rocketed.clear(); portfolioEmpty = false; }
 export function setPortfolioEmpty(on: boolean): void { portfolioEmpty = on; }
@@ -211,6 +214,7 @@ function coinMarketSummary({ live, params }: RouteRequest): Response {
 
 export function readRoutes(): Route[] {
   return [
+    { method: "GET", path: LISTED_COINS_PATH, handle: () => json({ coins: checked(z.array(listedCoinSchema), LISTED_COIN_ROWS) }) },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType", handle: coinMarketSummary },
     { method: "GET", path: "/internal/public-read/api/v1/market/status", handle: () => json({ provenance: marketProvenance() }) },
     // Card identities: the viewer has crew 7's card, everyone else none.
@@ -240,6 +244,8 @@ export function readRoutes(): Route[] {
         return json(unreadBody(false));
       }),
     },
+    // The viewer follows no coin: Following then holds only what the people below bought.
+    { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
     {
       method: "GET", path: "/api/social/me/following/wallets",
@@ -256,7 +262,7 @@ export function readRoutes(): Route[] {
         const { board } = r.live;
         const data = request.data;
         const base = { mode: data.mode, window: data.window, clock_ms: Date.now(), as_of: asOf() };
-        const coins = ["MOON", "SNOW", "AUG"].map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
+        const coins = Object.values(ONE_OF_EACH_KIND).map((s) => homeCoin(board, board.bySymbol(s), data.window, r.url));
         const totals = Object.fromEntries(Object.entries(coins[0]!.activity as object).filter(([key]) => key !== "preview"));
         const body = data.mode === "coins" ? { ...base, following: PEOPLE.length, coins, next_cursor: null, page: 1, pages: 1, total: coins.length }
           : data.mode === "preview" ? { ...base, previews: Object.fromEntries(coins.filter((c) => data.presale_ids.includes(String(c.coin_type))).map((c) => [c.coin_type, c.activity])) }

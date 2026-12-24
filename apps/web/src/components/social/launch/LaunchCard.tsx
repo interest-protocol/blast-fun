@@ -1,5 +1,5 @@
 "use client";
-import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -14,13 +14,12 @@ import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMar
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { PlusIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { keepFocusedFieldVisible } from "./launch-reveal";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
-import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, PlusIcon, SearchIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
@@ -32,7 +31,6 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { checksSigner, type LaunchPayment } from "./launch-payment";
 import { launchBalanceFacts } from "./launch-facts.tsx";
 import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
-import { UploadIcon } from "../create/create-icons";
 import { cx, createSlots } from "../create/cx";
 import { BannerField } from "../create/BannerField";
 import { CoinMark, CrErr, CrField } from "../create/fields";
@@ -119,7 +117,7 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
             >
               <QuoteMark size={34} symbol={symbol} />
               <span className={styles.coinTicker}>{symbol}</span>
-              {selected && <span className={styles.pairCheck} aria-hidden="true"><CheckIcon strong /></span>}
+              {selected && <span className={styles.pairCheck} aria-hidden="true"><CheckIcon strokeWidth={2.6} /></span>}
             </BoardAction>
           );
         })}
@@ -268,10 +266,10 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
             disabled={state.saveConflict || Boolean(state.logoPreview)}
             onClick={() => file.current?.click()}
           >
-            {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
+            {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon strokeWidth={2} />Upload logo<span>Required</span></span>}
             {state.logoPreview && <span className={styles.uploading}><Spinner /></span>}
             {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
-              <UploadIcon />
+              <UploadIcon strokeWidth={2} />
             </span>}
           </BoardAction>
           <FileField
@@ -309,7 +307,7 @@ function DescriptionSection({ form, onCover, onCoverRemove }: Omit<LaunchImageAc
   const wrong = descriptionError || links.some((link) => shown(form, link.path));
   const written = draft.description || state.cover || state.coverPreview || links.some((link) => draft[link.path]);
   return (
-    <LaunchSection icon={written ? <CheckIcon strong /> : <PlusIcon />} locked={launchFieldsLocked(state)} name="Description & links" open={state.descriptionOpen} value={written ? "Added" : "Optional"}
+    <LaunchSection icon={written ? <CheckIcon strokeWidth={2.6} /> : <PlusIcon strokeWidth={2.2} />} locked={launchFieldsLocked(state)} name="Description & links" open={state.descriptionOpen} value={written ? "Added" : "Optional"}
       warning={wrong ? "Check details" : undefined} onToggle={() => launchStore.set({ descriptionOpen: !state.descriptionOpen })}>
       <CrField label="Description" htmlFor={ids + "-desc"} error={<CrErr message={descriptionError} path="description" />}>
         <TextArea id={ids + "-desc"} aria-label="Description" aria-invalid={Boolean(descriptionError) || undefined}

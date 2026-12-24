@@ -1,8 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { COIN_ADDRESS } from "#web/lib/coin-link.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
-import { ChartLineIcon, LinkIcon } from "../../Icons.tsx";
+import { BoostedIcon, LinkIcon } from "../../Icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
@@ -12,7 +13,7 @@ import styles from "./CoinPromotions.module.css";
 /** What is for sale: its price, and the buying form its button opens. */
 type Sale = Readonly<{ price: CoinPriceValue; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }>;
 
-/** The coin's boost on Trending. `until` and `opens` are times in the reader's clock. */
+/** The coin's boost on Home. `until` and `opens` are times in the reader's clock. */
 export type BoostStatus = Readonly<{
   /** Set while the coin is boosted: when its paid time ends. */
   until: string | null;
@@ -62,7 +63,7 @@ function BoostRow({ symbol, boost: { until, terms, more, opens, check, sale } }:
   const action = check && !sale?.open
     ? <KitButton size="md" className={styles.buy} disabled={check.busy} onClick={check.onCheck}>Check payment</KitButton>
     : sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} title={`Boost $${symbol}`} />;
-  return <Row icon={<ChartLineIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
+  return <Row icon={<BoostedIcon />} boosted={boosted} title={boosted ? "Boosted" : "Boost on Home"}
     detail={check ? checkDetail(check.busy) : boostDetail({ until, terms, opens })} action={action} />;
 }
 
@@ -78,7 +79,7 @@ function boostDetail({ until, terms, opens }: Pick<BoostStatus, "until" | "terms
 function NameRow({ name: { live, example, length, sale } }: Readonly<{ name: CoinNameStatus }>) {
   return <Row icon={<LinkIcon />}
     title={live ? <CopyAddress inline title fullValueTip value={live.url} name={live.name} copyLabel="Copy coin link" /> : "Coin name"}
-    detail={live ? `Coin name until ${live.until}` : `blast.fun/coin/${example} for ${length}`}
+    detail={live ? `Coin name until ${live.until}` : `${COIN_ADDRESS}${example} for ${length}`}
     action={sale && <SaleSheet sale={sale} label={live ? "Get another" : "Get a name"} title="Get a name" />} />;
 }
 

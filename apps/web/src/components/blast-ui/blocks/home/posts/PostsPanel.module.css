@@ -18,7 +18,10 @@
   [data-blast-ui] .panel :global(.hp-wrap):not(.standalone) { grid-template-columns: minmax(0, 1fr) 21.25rem; }
 }
 
-/* The new-theses pill floats over the top of the feed, just under the sticky Home tabs. */
+/* The trades under people's theses are another list, about coins. */
+.part { margin: 2rem 0 .75rem; font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.0125rem; }
+
+/* The new-trades pill floats over the top of the feed, just under the sticky Home tabs. */
 [data-blast-ui] .deskDock:global(.np-dock) { top: calc(64px + var(--home-tabs-height, 0px) + 0.75rem); }
 
 [data-blast-ui] .panel :global(.hp-rail) {
@@ -33,8 +36,7 @@
 
 .panel .grid:global(.hp-grid) {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   margin-inline: 0;
 }
 
@@ -43,4 +45,5 @@
 
 .avatar { width: 2.5rem; height: 2.5rem; }
 .well { width: 100%; height: 4rem; }
-.buy { width: 5rem; height: 2rem; }
+.actions { width: 4.5rem; height: 1.125rem; margin-inline-start: .75rem; }
+.buy { width: 6rem; height: 2.25rem; margin-block: .25rem; }

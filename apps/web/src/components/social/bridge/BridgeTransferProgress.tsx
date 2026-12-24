@@ -72,7 +72,7 @@ export function BridgeTransferProgress({ terms, stage, instruction, received, fo
           {steps.map((label, index) => (
             <li aria-current={index === current ? "step" : undefined} data-completed={index < current || undefined} key={label}>
               <span aria-hidden="true" className={styles.stepMark}>
-                {index < current ? <CheckIcon strong /> : null}
+                {index < current ? <CheckIcon strokeWidth={2.6} /> : null}
               </span>
               <span>
                 {index < current ? <span className="sr-only">Complete. </span> : null}

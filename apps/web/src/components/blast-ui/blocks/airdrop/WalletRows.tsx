@@ -207,13 +207,13 @@ function Pager({ page, pages, total, onPage }: Readonly<{ page: number; pages: n
   const last = Math.min(total, first + PAGE - 1);
   return (
     <nav className={styles.pager} aria-label="Wallet pages">
-      <IconButton aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} size="sm" tone="matte">
+      <IconButton aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} size="sm" steps tone="matte">
         <PreviousIcon />
       </IconButton>
       <span className="num" aria-live="polite">
         {first.toLocaleString("en-US")}–{last.toLocaleString("en-US")} <span>of {total.toLocaleString("en-US")} {total === 1 ? "row" : "rows"}</span>
       </span>
-      <IconButton aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} size="sm" tone="matte">
+      <IconButton aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} size="sm" steps tone="matte">
         <NextIcon />
       </IconButton>
     </nav>

@@ -13,7 +13,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 
@@ -31,7 +31,7 @@ import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
-import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
@@ -44,7 +44,7 @@ import {
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
   numIn,
-  PUBLIC_PREFERRED_COINS,
+  publicPreferredCoins,
   withPreferredCoins,
   withdrawCheck,
   withdrawSwitchReason,
@@ -56,7 +56,6 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
-import { KnowCheckIcon, PinIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
@@ -74,7 +73,7 @@ import { CoinBrowser, type CoinBrowserState, type HoldingsLoader } from "./CoinB
 import { TokenPicker } from "./TokenPicker";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSignInDraft } from "../sign-in-draft";
-import { decodeTradeAction, ECOSYSTEM_COIN_VIEWS, encodeTradeAction, tradableCoinView } from "./swap-model";
+import { decodeTradeAction, ecosystemCoinViews, encodeTradeAction, tradableCoinView } from "./swap-model";
 import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
 import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -362,13 +361,13 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   }, [trade.pair.out]);
   useSignInDraft(props.draftKey ?? "coins:trade", !props.trading.signedIn && screen.kind === "trade" ? {
     in: trade.pair.in, out: trade.pair.out, text: trade.field.typed, focus: trade.focus ?? "", detail: String(trade.detail),
-    coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !PUBLIC_PREFERRED_COINS.some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
+    coins: JSON.stringify([...picked, ...extraCoins].filter((coin) => !publicPreferredCoins().some((base) => base.coinType === coin.coinType)).map((coin) => encodeTradeAction({ side: "buy", coin: { presale_id: coin.presale?.presaleId ?? null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: coin.price?.toString() ?? null, icon_url: coin.iconUrl } }))),
   } : null, (saved) => {
     try {
       const extras: unknown = JSON.parse(saved.coins ?? "[]");
       if (!Array.isArray(extras) || extras.some((coin) => typeof coin !== "string" || decodeTradeAction(coin) === null)) return;
       const restored = extras.map((coin) => tradableCoinView(decodeTradeAction(coin)!.coin));
-      const keys = new Set([...PUBLIC_PREFERRED_COINS, ...restored].map((coin) => coin.key));
+      const keys = new Set([...publicPreferredCoins(), ...restored].map((coin) => coin.key));
       if (!saved.in || !saved.out || !keys.has(saved.in) || !keys.has(saved.out)) return;
       setPicked(restored);
       setTrade({ pair: { in: saved.in, out: saved.out }, field: { typed: saved.text ?? "", mode: "typed", unit: "token" }, detail: saved.detail === "true", focus: saved.focus || null });
@@ -385,7 +384,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const balancePending = walletPending(props.wallet.status);
   // Until the wallet read lands the fee is taken as sponsored, as Home's Swap does: most wallets are, so the
   // "Paid from your SUI" line never shows and then drops, moving the button, when the read says otherwise.
-  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: PUBLIC_PREFERRED_COINS };
+  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: publicPreferredCoins() };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
   const pins = storedPins;
@@ -403,7 +402,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   usePickerDock(dock, canBack, purchasePending);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
-    const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < PREFERRED_COINS.length);
+    const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);
     return (
       <>
         {head("Withdraw")}
@@ -571,7 +570,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
         {head(side === "in" ? "Select payment coin" : "Select coin to receive")}
         <TokenPicker
           allowPresales={side === "out"}
-          catalogCoins={ECOSYSTEM_COIN_VIEWS}
+          catalogCoins={ecosystemCoinViews()}
           current={side === "in" ? inCoin : outCoin}
           featuredCoins={promotions.coins}
           hidden={hidden}
@@ -748,7 +747,7 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
       </div>
       <ul className={styles.know}>
         <li>
-          <KnowCheckIcon />
+          <CheckIcon strokeWidth={2.6} />
           <span>
             Send coins on the <b>Sui network</b> only.
           </span>

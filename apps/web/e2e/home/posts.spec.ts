@@ -1,6 +1,6 @@
 /**
- * Home's Posts tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's posts,
- * load more, the new-posts pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
+ * Home's Theses tab (`HomePosts`) on the phone (390x844) and the desktop (1440x900): the stub's theses, then its trades:
+ * load more, the new-trades pill, the call box's live market cap, the one-tap quick buy, rocket and share, the
  * desktop rail, and sign-in for a signed-out press. The feed's pages are the stub's own items, reshaped in the
  * page (`page.route`) where a spec needs a second page, a coin talked about twice or newer posts.
  *
@@ -11,6 +11,7 @@ import { test, type TestContext } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
+import { WHY_MAX_CODE_POINTS } from "@blast/core/modules/social/whys/validate.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
@@ -22,6 +23,8 @@ const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const MOON_POST = "a:1003:1:0:0";
 const AUG_POST = "a:1002:1:0:0";
 const SNOW_POST = "a:1001:1:0:0";
+/** The trades and their words, under people's theses. */
+const TRADES = 'article[data-pid^="a:"]';
 
 type FeedPage = { items: FeedItem[]; next_cursor: string | null; as_of: unknown };
 /** Reshapes the stub's first page: `cursor` is the page asked for (null: the first). */
@@ -63,9 +66,10 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
   // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
   if (options.waitForLive !== false) await home.live();
   if (frame === "desktop") await waitForDesktopToolbar(home.page);
-  await home.page.getByRole("tab", { name: "Theses", exact: true }).click();
+  // On the local page server the first press on any tab takes up to 14 s while a signed-in page is still loading.
+  await home.page.getByRole("tab", { name: "Theses", exact: true }).click({ timeout: 40_000 });
   const panel = home.page.getByRole("tabpanel", { name: "Theses" });
-  const first = home.page.locator("article[data-pid]").first();
+  const first = home.page.locator(TRADES).first();
   const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
   if (!shown) {
     if (options.waitForLive === false) assert.fail("Posts did not load from the feed");
@@ -73,7 +77,7 @@ async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { 
     return null;
   }
   const post = (id: string) => home.page.locator(`article[data-pid="${id}"]`);
-  const ids = () => home.page.locator("article[data-pid]").evaluateAll((els) => els.map((el) => el.getAttribute("data-pid") ?? ""));
+  const ids = () => home.page.locator(TRADES).evaluateAll((els) => els.map((el) => el.getAttribute("data-pid") ?? ""));
   return { ...home, panel, post, ids };
 }
 
@@ -87,12 +91,41 @@ async function point(post: Locator) {
 }
 
 for (const frame of FRAMES) {
-  test(`${frame}: the Theses tab shows the stub's theses, newest first, and no board signals`, async (t) => {
+  test(`${frame}: people's theses come first, in the picked order, each with its live result`, async (t) => {
+    const posts = await openPosts(t, frame, { signedIn: true });
+    assert.ok(posts);
+    const theses = posts.panel.locator('article[data-pid]:not([data-pid^="a:"])');
+    const authors = () => theses.getByRole("heading", { level: 3 }).evaluateAll((all) => all.map((name) => name.textContent.split(",")[0]!.replace(/ (Verified|verified).*/, "")));
+    const best = theses.first();
+    assert.match((await best.innerText()).replace(/\s+/g, " "), /Mika.*still holds.*3\.4×.*\$MOON.*\$2\.\d+K.*\$9\.\d+K/i);
+    assert.match((await theses.nth(2).innerText()).replace(/\s+/g, " "), /sold.*−62/);
+    const [thesis, trade] = await Promise.all([best.boundingBox(), posts.post(MOON_POST).boundingBox()]);
+    assert.ok(thesis!.y < trade!.y);
+    await posts.panel.getByRole("heading", { name: "Latest trades" }).waitFor();
+    assert.equal(await best.getByRole("button", { name: /^Quick buy/ }).count(), 1);
+
+    // The coin moves, so does what the thesis made of it.
+    await posts.live();
+    await stub.tick({ symbol: "MOON", capPct: 100 });
+    await eventually(async () => /6\.8×/.test(await best.innerText()), "the live result");
+
+    const rocket = best.getByRole("button", { name: /^Rocket, / });
+    await rocket.click();
+    await eventually(async () => (await rocket.getAttribute("aria-label")) === "Rocket, 42", "the like");
+
+    const order = posts.page.getByRole("radiogroup", { name: "Theses" });
+    await order.getByRole("radio", { name: "New" }).click();
+    await eventually(async () => (await authors())[0]?.startsWith("Rho") === true, "the newest first");
+    await order.getByRole("radio", { name: "Following" }).click();
+    await eventually(async () => (await theses.count()) === 1, "the followed ones");
+  });
+
+  test(`${frame}: the latest trades stand under the theses, newest first, and no board signals`, async (t) => {
     const posts = await openPosts(t, frame);
     if (!posts) return;
-    await eventually(async () => (await posts.ids()).length === 3, "three theses");
+    await eventually(async () => (await posts.ids()).length === 3, "three trades");
     assert.deepEqual(await posts.ids(), [MOON_POST, AUG_POST, SNOW_POST]);
-    // Theses are the one object: no bonding-curve signal cards between them.
+    // No bonding-curve signal cards between them.
     assert.equal(await posts.panel.getByRole("article", { name: /bonding curve/ }).count(), 0);
     // Both frames draw the headline, then the post's words.
     assert.match((await posts.post(AUG_POST).innerText()).replace(/\s+/g, " "), /Called/);
@@ -113,7 +146,7 @@ for (const frame of FRAMES) {
     await eventually(async () => (await posts.ids()).length === 3, "the first page");
     const top = await posts.post(MOON_POST).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
     release();
-    await posts.page.locator("article[data-pid]").last().scrollIntoViewIfNeeded();
+    await posts.page.locator(TRADES).last().scrollIntoViewIfNeeded();
     await posts.page.mouse.wheel(0, 4000);
     await eventually(async () => (await posts.ids()).length === 6, "the second page");
     assert.deepEqual((await posts.ids()).slice(3), ["a:900:1:0:0", "a:899:1:0:0", "a:898:1:0:0"]);
@@ -132,7 +165,7 @@ for (const frame of FRAMES) {
     await posts.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const pill = posts.page.locator(".np");
     await pill.waitFor({ timeout: 15_000 });
-    assert.match(await pill.innerText(), /2 new theses/);
+    assert.match(await pill.innerText(), /2 new trades/);
     await pill.click();
     await eventually(async () => (await posts.ids()).length === 5, "the new posts");
     assert.deepEqual((await posts.ids()).slice(0, 2), ["a:2000:1:0:0", "a:1999:1:0:0"]);
@@ -210,6 +243,9 @@ for (const frame of FRAMES) {
   });
 }
 
+/** The trades stand under the theses, and read on as the reader comes to their end. */
+const toEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
 test("desktop: the rail aligns with the first thesis and lists the most traded coins, with their market cap", async (t) => {
   const posts = await openPosts(t, "desktop", { waitForLive: false });
   assert.ok(posts, "Posts must be mounted");
@@ -219,9 +255,9 @@ test("desktop: the rail aligns with the first thesis and lists the most traded c
   await moon.waitFor();
   const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
   assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));
-  // The list's rows share one matte surface, as Home's lanes do: only the surface paints, never a row.
+  // Each list's rows share one matte surface, as Home's lanes do: only the surface paints, never a row.
   const surfaces = await posts.panel.locator(".hp-feed .hp-list").count();
-  assert.equal(surfaces, 1, "the desktop list sits on one surface");
+  assert.equal(surfaces, 2, "the theses sit on one surface, the trades under them on another");
   const rows = await posts.panel.locator(".hp-list .hp").evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundImage));
   assert.ok(rows.length && rows.every((image) => image === "none"), "rows sit flat on the surface");
   assert.match((await moon.getAttribute("aria-label")) ?? "", /market cap \$/);
@@ -239,7 +275,7 @@ test("desktop: Shift-click on a post opens the amount picker without signing", a
 });
 
 for (const frame of FRAMES) {
-  test(`${frame}: Theses scrolls through five pages of the same coin to the next post`, async t => {
+  test(`${frame}: the trades scroll through five pages of the same coin to the next one`, async t => {
     const cursors: string[] = [];
     const newest = Date.now();
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
@@ -253,14 +289,17 @@ for (const frame of FRAMES) {
       return { ...page, items, next_cursor: String(offset + items.length) };
     });
     assert.ok(posts);
-    await posts.post(AUG_POST).waitFor();
+    await eventually(async () => {
+      await toEnd(posts.page);
+      return await posts.post(AUG_POST).count() === 1;
+    }, "the coin after five pages of one");
     assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
-    assert.equal(await posts.page.getByRole("button", { name: "Show 39 more trades for $MOON" }).count(), 2);
+    assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
+    assert.equal(await posts.page.getByRole("button", { name: /40 trades$/ }).count(), 2);
     assert.equal((await posts.ids()).length, 5);
   });
 
-  test(`${frame}: consecutive trades fold across pages and expand in place`, async (t) => {
+  test(`${frame}: consecutive trades are one card across pages, and a press lists them in a window`, async (t) => {
     const cursors: string[] = [];
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
       if (cursor) cursors.push(cursor);
@@ -270,19 +309,45 @@ for (const frame of FRAMES) {
       return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
     });
     assert.ok(posts);
-    await eventually(async () => (await posts.ids()).length === 3, "auto-page past the folded trade");
-    assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
-    const toggle = posts.page.getByRole("button", { name: "Show 1 more trade for $MOON" });
-    await toggle.click();
-    await eventually(async () => (await posts.ids()).length === 4, "all trades");
-    assert.deepEqual(await posts.ids(), [MOON_POST, "a:950:1:0:0", "a:900:1:0:0", "a:899:1:0:0"]);
-    await posts.page.getByRole("button", { name: "Hide additional trades for $MOON" }).click();
-    assert.deepEqual(await posts.ids(), [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"]);
+    await eventually(async () => {
+      await toEnd(posts.page);
+      return (await posts.ids()).length === 3;
+    }, "the pages past the run");
+    assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
+    const cards = [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"];
+    const tops = () => posts.panel.locator(".hp").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+    const several = posts.page.getByRole("button", { name: /2 trades$/ });
+    await several.scrollIntoViewIfNeeded();
+    const before = await tops();
+    await several.click();
+    const trades = posts.page.getByRole("dialog", { name: "$MOON trades" });
+    await trades.waitFor();
+    assert.equal(await trades.getByRole("listitem").count(), 2);
+    assert.equal(await trades.getByRole("button", { name: /^Quick buy/ }).count(), 1, "the coin's buy stands over its trades");
+    assert.deepEqual([await posts.ids(), await tops()], [cards, before], "the feed under the window stays as it is");
+    await posts.page.keyboard.press("Escape");
+    await trades.waitFor({ state: "hidden" });
+    assert.deepEqual(await posts.ids(), cards);
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
+
+    const run = posts.post(MOON_POST);
+    assert.equal(await run.getByRole("button", { name: /^Rocket/ }).count(), 0, "nobody wrote these trades");
+    const page = await coinLink(run).getAttribute("href");
+    const name = frame === "desktop" ? "moonrun" : null;
+    const asked: string[] = [];
+    await posts.page.route("**/api/launchpad/coin-names/*", (route) => {
+      const key = route.request().url().split("/").at(-1)!;
+      asked.push(key);
+      return route.fulfill({ json: { sale: null, offer: null, name: name && { name, coin_key: key, ends_at_ms: Date.now() + 60_000 } } });
+    });
+    await run.getByRole("button", { name: "Share" }).click();
+    await run.getByRole("button", { name: "Link copied" }).waitFor();
+    assert.equal(new URL(await posts.readClipboard()).pathname, name ? `/coin/${name}` : page, "a run of trades is shared by its coin's link");
+    assert.deepEqual(asked, [page!.split("/").at(-1)], "one read, on the press");
   });
 }
 
-test("phone: Theses skips an empty first page with a next cursor", async t => {
+test("phone: the trades skip an empty first page with a next cursor", async t => {
   const cursors: string[] = [];
   const posts = await openPosts(t, "phone", { waitForLive: false }, (page, cursor) => {
     if (!cursor) return { ...page, items: [], next_cursor: "older" };
@@ -292,3 +357,43 @@ test("phone: Theses skips an empty first page with a next cursor", async t => {
   assert.ok(posts);
   assert.deepEqual(cursors, ["older"]);
 });
+
+for (const frame of FRAMES) {
+  test(`${frame}: every trade card is as tall as the next in the grid, and the longest words stay inside their card`, async (t) => {
+    const posts = await openPosts(t, frame, { signedIn: true, waitForLive: false }, (page, cursor) => {
+      if (cursor !== null) return { ...page, items: [], next_cursor: null };
+      const [moon, aug, snow] = page.items as [FeedItem, FeedItem, FeedItem];
+      const trade = (n: number, kind: FeedItem["kind"]): FeedItem => ({
+        ...moon, kind, why: null, entry_id: `a:${1100 - n}:1:0:0`, occurred_at_ms: moon.occurred_at_ms + 60_000 - n,
+        amounts: { quote: "1", quote_symbol: "USDC", quote_decimals: 6, tokens: "1", quote_refund: null, ...moon.amounts, usd: "112845400" },
+      });
+      const says = (item: FeedItem, text: string): FeedItem => ({ ...item, why: { why_id: crypto.randomUUID(), text } });
+      const sentence = "The team ships every week and holders keep growing. ".repeat(6).slice(0, WHY_MAX_CODE_POINTS - 1) + ".";
+      return { ...page, items: [trade(0, "trade_buy"), trade(1, "trade_sell"), says(aug, sentence), says(snow, "W".repeat(WHY_MAX_CODE_POINTS)), says(moon, "Early.")], next_cursor: null };
+    });
+    assert.ok(posts);
+    if (frame === "desktop") {
+      await posts.page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
+      // The narrowest cards: the side column is there, and two cards just fit beside it.
+      await posts.page.setViewportSize({ width: 1120, height: 900 });
+    }
+    await posts.post(AUG_POST).getByRole("button", { name: /^Sell/ }).waitFor();
+    const cards = await posts.panel.locator(TRADES).evaluateAll((all) => all.map((card) => {
+      const { width, height } = card.getBoundingClientRect();
+      const { right } = card.querySelector(".hp-main")!.getBoundingClientRect();
+      const long = [...card.querySelectorAll("span")].filter((part) => part.textContent.length > 200);
+      const totals = [...card.querySelectorAll("[data-tone]")];
+      const inside = [...long, ...totals].every((part) => part.scrollWidth <= part.clientWidth + 1 && part.getBoundingClientRect().right <= right + 1);
+      return { width: Math.round(width), height: Math.round(height), long: long.length, inside };
+    }));
+    assert.equal(cards.length, 4);
+    assert.equal(cards.filter(({ long }) => long > 0).length, 2, "both long theses are on the page");
+    assert.ok(cards.every(({ inside }) => inside), `words past the edge of a card: ${JSON.stringify(cards)}`);
+    if (frame === "phone") {
+      assert.ok(cards.every(({ height }) => height < 320), `a long thesis is cut, not printed whole: ${JSON.stringify(cards)}`);
+      return;
+    }
+    assert.ok(cards[0]!.width < 330, `${cards[0]!.width}px wide: two cards to a row`);
+    assert.equal(new Set(cards.map(({ height }) => height)).size, 1, JSON.stringify(cards));
+  });
+}

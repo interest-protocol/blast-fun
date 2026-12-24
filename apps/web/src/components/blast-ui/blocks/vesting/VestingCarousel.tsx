@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { lockedSchedules } from "#web/lib/vesting/discovery.ts";
 import { developerRole, type DirectoryRow } from "#web/lib/vesting/directory.ts";
@@ -13,7 +13,7 @@ import { IntentLink } from "../../NavigationLink.tsx";
 import { useReducedMotion } from "../../use-shell-prefs.ts";
 import { Tag } from "../../kit/Tag.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import styles from "./VestingCarousel.module.css";
 
 const arrows = { "Dev created and receives": "⇄", "Dev created": "→", "Dev receives": "←" } as const;
@@ -98,11 +98,11 @@ export function VestingCarousel({ rows, now }: Readonly<{
       })}
     </div>
     {overflow && <div className={styles.controls}>
-      <IconButton square tone="plain" size="lg" aria-label="Previous schedule" onClick={() => step(-1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Previous schedule" onClick={() => step(-1)} steps><ScheduleIcon name="open" /></IconButton>
       {!reduced && <IconButton square tone="plain" size="lg" aria-label={paused ? "Play carousel" : "Pause carousel"} onClick={() => setPaused(!paused)}>
         <ScheduleIcon name={paused ? "play" : "pause"} />
       </IconButton>}
-      <IconButton square tone="plain" size="lg" aria-label="Next schedule" onClick={() => step(1)}><ScheduleIcon name="open" /></IconButton>
+      <IconButton square tone="plain" size="lg" aria-label="Next schedule" onClick={() => step(1)} steps><ScheduleIcon name="open" /></IconButton>
     </div>}
   </section>;
 }

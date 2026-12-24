@@ -55,5 +55,7 @@ export function PositionWell({ position, href, label, foot, compact }: Readonly<
       {foot}
     </>
   );
-  return href ? <Link aria-label={label} className={clsx(className, styles.link)} href={href}>{body}</Link> : <div className={className}>{body}</div>;
+  const footed = foot ? "" : undefined;
+  return href ? <Link aria-label={label} className={clsx(className, styles.link)} data-foot={footed} href={href}>{body}</Link>
+    : <div className={className} data-foot={footed}>{body}</div>;
 }

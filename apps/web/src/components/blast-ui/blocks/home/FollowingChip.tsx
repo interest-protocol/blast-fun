@@ -6,7 +6,7 @@ import { Chip } from "../../kit/Chip.tsx";
 import styles from "./FollowingChip.module.css";
 
 export type FollowingChipProps = Readonly<{
-  /** Trending shows only the coins the traders you follow bought. */
+  /** Trending shows only the coins you follow and the coins people you follow bought. */
   on: boolean;
   /** Signed in: turns the filter on or off. Signed out: opens sign-in. */
   onPress: () => void;

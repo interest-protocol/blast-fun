@@ -9,7 +9,7 @@ import type { Locator, Page } from "playwright-core";
 
 import { CURVE_COIN, expectTradeReceipt, openHome, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
-import { COINS, launchIdOf } from "../stub/board.ts";
+import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
 const swapTab = (page: import("playwright-core").Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" });
 
@@ -24,7 +24,7 @@ test("phone: the tab bar's Swap opens the swap sheet on V2 Home", async (t) => {
   assert.match(await sheet.innerText(), /SUI/, "the sheet opens on the plain SUI swap");
 });
 
-const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
+const SUI = "0x2::sui::SUI";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 const swapDialog = (page: Page) => page.getByRole("dialog").filter({ visible: true }).first();
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
@@ -108,7 +108,7 @@ test("desktop: each side can browse and search for coins", async (t) => {
   assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
   await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
   await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
-  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Walrus, WAL/ }).waitFor();
+  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Brook, BROOK/ }).waitFor();
   await dialog.getByRole("region", { name: "Memes" }).getByRole("button").first().waitFor();
   const pickerHeight = (await dialog.boundingBox())?.height;
   await scopes.getByRole("radio", { name: "Trending", exact: true }).click();
@@ -285,7 +285,7 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
 test("desktop: the signing request carries the right coins and amount; success and reject", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await aggregatorDown(home);
-  const aug = (await stub.state()).coins.find((coin) => coin.symbol === "AUG")!;
+  const aug = (await stub.state()).coins.find((coin) => coin.symbol === POOL_COIN)!;
   const created: { amount_in: string; quote_id: string }[] = [];
   const quoted = new Map<string, { in_coin: string; out_coin: string; amount_in: string | null }>();
   home.page.on("request", (request) => {
@@ -343,7 +343,7 @@ test("desktop: the signing request carries the right coins and amount; success a
     assert.ok(sameType(each.out_coin, aug.coinType), "gets AUG");
   }
   assert.ok(created.length >= 1 && created.every((each) => each.amount_in === "10000000000"), "the trade is for 10 SUI");
-  const kinds = (await stub.trades()).filter((each) => each.symbol === "AUG").map((each) => each.kind);
+  const kinds = (await stub.trades()).filter((each) => each.symbol === POOL_COIN).map((each) => each.kind);
   assert.ok(kinds.includes("create"), `the trade was built (${kinds.join(", ")})`);
 });
 
@@ -446,7 +446,7 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  await expectTradeReceipt(page, /Buying MOON/, request);
+  await expectTradeReceipt(page, /Buying\s+MOON/, request);
   await dialog.getByRole("button", { name: "Status unknown", exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });

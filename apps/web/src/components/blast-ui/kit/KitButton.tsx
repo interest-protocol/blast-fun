@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { IntentLink, RouteLink } from "../NavigationLink.tsx";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
-import { CheckIcon } from "./icons.tsx";
+import { CheckIcon } from "../Icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import { Spinner } from "./Spinner.tsx";
 import styles from "./KitButton.module.css";
@@ -28,7 +28,7 @@ type KitButtonLook = {
   wrap?: boolean;
   /** `.start`: content to the left, for a wide row-like button. */
   start?: boolean;
-  /** A leading icon from `kit/icons.tsx`. Give it `className="k-ico"` when the button can be busy or done, so the ring or check replaces it. */
+  /** A leading icon from `Icons.tsx`. Give it `className="k-ico"` when the button can be busy or done, so the ring or check replaces it. */
   icon?: ReactNode;
   /** The desktop hotkey chip after the label; the shortcut itself goes in `aria-keyshortcuts`. */
   hotkey?: string;
@@ -111,7 +111,7 @@ export function KitButton({
       type={type}
     >
       {status === "busy" ? <Spinner weight="thin" /> : null}
-      {status === "done" ? <CheckIcon className={clsx("k-ok", styles.success)} weight="thin" /> : null}
+      {status === "done" ? <CheckIcon className={clsx("k-ok", styles.success)} /> : null}
       {icon}
       {loading ? <LoadingIndicator label={loadingLabel}>{children}</LoadingIndicator> : children}
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}

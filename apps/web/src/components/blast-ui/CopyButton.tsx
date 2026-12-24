@@ -119,7 +119,7 @@ export function CopyGlyph({ copied, icon }: Readonly<{ copied: boolean; icon?: R
   return (
     <span aria-hidden="true" className={styles.icon}>
       <span data-visible={!copied}>{icon ?? <CopyIcon />}</span>
-      <span data-visible={copied}><CheckIcon strong /></span>
+      <span data-visible={copied}><CheckIcon strokeWidth={2.6} /></span>
     </span>
   );
 }

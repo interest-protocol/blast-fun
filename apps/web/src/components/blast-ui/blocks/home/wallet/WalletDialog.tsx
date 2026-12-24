@@ -62,7 +62,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
 /** The wallet a panel is for; a press copies its address. As tall before it is read as after. */
 export function ActiveWalletLine({ wallet }: Readonly<{ wallet: HomeWallet | null }>) {
   return (
-    <div className={styles.wallet}>
+    <div className={styles.wallet} data-ws-wallet="">
       {wallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={wallet.label} value={wallet.address} /> : null}
     </div>
   );

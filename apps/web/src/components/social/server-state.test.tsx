@@ -479,6 +479,22 @@ test("balances moving reads the wallet once, however many surfaces show it", asy
   stop();
 });
 
+test("a portfolio refresh that throws never reaches the send that moved the balances", async () => {
+  const client = createTestQueryClient();
+  let changed: () => void = () => undefined;
+  function Shell() {
+    const balances = useBalances(() => { throw new Error("refresh failed"); });
+    useEffect(() => {
+      changed = balances.changed;
+    });
+    return null;
+  }
+  const page = await mount(client, <Shell />);
+  await act(async () => assert.doesNotThrow(() => changed()));
+  await page.unmount();
+  client.clear();
+});
+
 test("a follow written through the viewer-state store makes the watchlist and the sale's viewer read stale", async () => {
   const client = createTestQueryClient();
   const { reads, stop } = observe(client, { stars: queryKeys.me.watchlist.keys(), viewer: queryKeys.me.presaleViewer([OPEN]), wallet: queryKeys.me.wallet() });

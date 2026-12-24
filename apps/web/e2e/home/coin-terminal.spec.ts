@@ -3,13 +3,12 @@ import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
-import { thesesPage, thesisEligibility, thesisRow } from "../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
 import { launchThesesAnswer } from "../stub/coin-page.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
@@ -17,18 +16,15 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
 test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
-  const coins = ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({
-    coinType: COINS[symbol]!.coinType, symbol, iconUrl: null,
-  }));
   const { page } = await openHome(t, { frame: "phone", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins, pin: null }) },
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({ coinType: COINS[symbol]!.coinType, symbol, iconUrl: null })), pin: null }) },
   });
   const recent = page.getByRole("navigation", { name: "Recent coins" });
   const links = recent.getByRole("link");
   const saved = Promise.withResolvers<void>();
   t.after(() => saved.resolve());
   await page.route("**/social/home/coins?*", async route => {
-    if (decodeURIComponent(route.request().url()).includes(coins[0]!.coinType)) await saved.promise;
+    if (decodeURIComponent(route.request().url()).includes(COINS.MOON!.coinType)) await saved.promise;
     await route.fallback();
   });
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
@@ -81,14 +77,10 @@ test("hovering each trader icon explains its direction without toggling the over
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " a launch's coin takes a thesis in the box every coin has, over the older ones", async t => {
     const { page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
-    const coinType = COINS.AUG!.coinType;
     const launchId = launchIdOf(COINS.AUG!.n);
     const older = FIXTURE_ALPHA_THESES.theses.map(post => ({ ...post, launchId }));
     const mine = "Watching liquidity and returning buyers after graduation.";
     const answer = (url: string, body: unknown) => page.route(({ pathname }) => pathname === url, route => route.fulfill({ json: body }));
-    await answer("/api/social/home/theses", { ...thesesPage(), coin_type: coinType });
-    await answer("/api/social/me/home/theses/eligibility", { ...thesisEligibility("holds"), coin_type: coinType });
-    await answer("/api/social/me/home/theses", thesisRow(99, "trader_you", { text: mine, hoursAgo: 0 }));
     await answer("/api/launchpad/theses", launchThesesAnswer(launchId, older));
     await page.reload({ waitUntil: "load" });
     await page.getByRole("tab", { name: /^Theses/ }).click();
@@ -104,13 +96,16 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.deepEqual(await form.boundingBox(), box, "a refusal moves nothing");
     await field.fill(mine);
     await field.press("Enter");
-    await page.getByRole("list", { name: "Theses", exact: true }).getByText(mine).waitFor();
+    const written = page.getByRole("list", { name: "Theses", exact: true }).getByRole("article").first();
+    await written.getByText(mine).waitFor();
+    assert.match(await written.innerText(), /still holds/);
+    await page.getByText(/^Your next thesis opens at/).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   });
 }
 
 async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
-  // The stub has no QCAT position. Stand in for the same two cards on both
+  // The stub has no position in a pool coin. Stand in for the same two cards on both
   // visits so the fallback for a closed position cannot expire mid-test.
   const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
   const showCards = async () => {
@@ -161,12 +156,12 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
   return { slot, resume };
 }
 
-const poolType = INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType;
+const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
 test("phone coin history clears both the market cap and the daily move", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
-  // Supply and a daily move select the three-row quote seen on live QCAT.
+  // Supply and a daily move select the three-row quote seen on a live pool coin.
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("presale") !== poolType) return route.fallback();
@@ -371,7 +366,7 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
-  const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
+  const count = (await stub.state()).coins.find(coin => coin.coinType === COINS.AUG!.coinType)!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
     await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
@@ -550,11 +545,9 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const extraScroll = await page.locator("main").evaluate(main =>
     document.documentElement.scrollHeight - (main.getBoundingClientRect().bottom + window.scrollY));
   assert.ok(extraScroll <= 1, "offscreen holder rows must not extend the document beyond the coin page");
-  const top = await holders.evaluate(e => e.scrollTop);
-  await more.click();
-  assert.ok(await holders.evaluate(e => e.scrollTop) > top, "the button also advances through loaded rows");
-  await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });
   await more.waitFor({ state: "hidden" });
+  const below = await holders.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop);
+  assert.ok(below > 1, "no button once every row is on the page, though there is more to scroll");
   assert.equal(await rows.count(), 279);
   assert.equal(await rows.evaluateAll(items => new Set(items.map(item => item.getAttribute("data-stat"))).size), 279);
   assert.equal(await holders.getByText("Showing the top 100 accounts").count(), 0);

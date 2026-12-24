@@ -4,7 +4,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { coinIdentity, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinShareFromPage } from "#web/components/social/bonding/coin-share.ts";

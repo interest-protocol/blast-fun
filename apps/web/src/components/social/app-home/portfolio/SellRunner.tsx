@@ -9,14 +9,16 @@ import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx"
 import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
+import type { CompletedTrade } from "#web/components/launchpad/trade/completed-trade.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import type { TradeSettlement } from "../../trade/trade-kit";
 import { readTradeSettlement } from "../../trade/trade-settlement";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
-import { NOT_SOLD } from "../quick-swap";
+import { NOT_SOLD, receivedText } from "../quick-swap";
 import type { QuickPay } from "../app-home-model";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
@@ -36,14 +38,17 @@ export type SellJob = Readonly<{
   /** The balance read the sale was cut from (`Spent`). */
   from: string;
   readAt?: number;
+  show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
 }>;
 
 /**
  * How a sale ended. `ok`: filled or sent. `fallback`: a sale needs another route or fee approval.
  */
 export type SellOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; received?: string; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -172,13 +177,22 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
   useEffect(() => {
     if (landed === null) return;
     if (read !== undefined) {
+      const received = curveProceeds(read, session.curve, job.payout);
+      if (received) job.show("confirmed", undefined, received);
       onDone(job);
       return;
     }
     const timer = window.setTimeout(() => onDone(job), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [landed, read, job, onDone]);
+  }, [landed, read, session.curve, job, onDone]);
   return null;
+}
+
+/** What the sale brought in, by its own event. Undefined when the curve pays in another coin than the trader gets. */
+function curveProceeds(read: CompletedTrade | "unavailable", curve: ReturnType<typeof useCurveTrade>["curve"], payout: QuickPay): string | undefined {
+  if (read === "unavailable" || read.kind !== "Sold" || curve.status !== "ok") return undefined;
+  const { quote } = curve.curve;
+  return quote.symbol.toLowerCase() === payout ? receivedText(read.quoteOutNet.toString(), quote) : undefined;
 }
 
 function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: boolean; digest: string }>): SellOutcome {

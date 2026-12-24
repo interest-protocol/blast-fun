@@ -18,7 +18,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
-import { CheckIcon, ImageIcon } from "./create-icons";
+import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import type { SignLabel } from "./create-review-model";
@@ -271,7 +271,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
 export function CrTotal({ bps }: Readonly<{ bps: number }>) {
   return bps === 10_000 ? (
     <span className={cx("cr-total ok")}>
-      <CheckIcon />
+      <CheckIcon strokeWidth={2.6} />
       {pctText(bps)}
     </span>
   ) : (

@@ -1,6 +1,7 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { CopyAddress } from "../../CopyAddress.tsx";
+import { sampleCoin, sampleWallet } from "../../example-coins.ts";
 import { PageHeader } from "../../PageHeader.tsx";
 import { CoinProjectLinks } from "./CoinMetadataRow.tsx";
 import { ExampleSheet } from "./CoinTerminal.example.client.tsx";
@@ -9,8 +10,8 @@ import { CheckVerdictFrame } from "./CheckVerdict.example.client.tsx";
 import { HeaderFacts } from "./HeaderFacts.tsx";
 import styles from "./bonding-coin.module.css";
 
-const DEV = "0x5e9f3c1a8b2d4e6f7a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0b17";
-const COIN = "0x7a3c1e9b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d1f3a5c::qsui::QSUI";
+const DEV = sampleWallet(0x5e9f);
+const COIN = sampleCoin(0x7a3c, "QUARK");
 
 type HeaderCase = "bonding" | "graduated" | "waiting";
 
@@ -26,8 +27,8 @@ function CompactHeader({ coin }: Readonly<{ coin: HeaderCase }>) {
     <div className={styles.market}>
       <CoinTerminal foot={null} returns={{}} chart="Market cap" overview={null} activity={null}
         identity={<div className={styles.identity} data-coin-identity="">
-          <span className={styles.heroMark}><CoinMark detail coin={{ key: COIN, coinType: COIN, iconUrl: null, symbol: "QSUI" }} size={55} /></span>
-          <PageHeader title={<span className={styles.coinName}>Quantum Sui <small>$QSUI</small></span>} />
+          <span className={styles.heroMark}><CoinMark detail coin={{ key: COIN, coinType: COIN, iconUrl: null, symbol: "QUARK" }} size={55} /></span>
+          <PageHeader title={<span className={styles.coinName}>Quark Star <small>$QUARK</small></span>} />
         </div>}
         metadata={<>
           {graduated && <span className={styles.stage}>Graduated</span>}
@@ -61,18 +62,18 @@ const examples: KitExample[] = [
   { id: "coin-terminal", title: "Listed coin with responsive trade ticket", frame: "both", render: () =>
     <div className={styles.layout}>
       <div className={styles.market}>
-        <CoinTerminal identity="Quantum Sui" metadata="Graduated" price="$48.4K" chart="Market cap"
+        <CoinTerminal identity="Quark Star" metadata="Graduated" price="$48.4K" chart="Market cap"
           overview="24h volume $8,140" activity="686 holders" foot={null} returns={{}} />
       </div>
-      <CoinTradePlacement sheet={ExampleSheet} execution="Trade QSUI" symbol="QSUI" />
+      <CoinTradePlacement sheet={ExampleSheet} execution="Trade QUARK" symbol="QUARK" />
     </div> },
   { id: "coin-terminal-verdict", title: "Docked trade bar with the risk level beside Buy", frame: "both", render: () =>
     <div className={styles.layout}>
       <div className={styles.market}>
-        <CoinTerminal identity="Nogas" metadata="Graduated sale" price="$51.7K" chart="Market cap"
+        <CoinTerminal identity="Nova" metadata="Graduated sale" price="$51.7K" chart="Market cap"
           overview="24h volume $289" activity="688 holders" foot={null} returns={{}} />
       </div>
-      <CoinTradePlacement sheet={ExampleSheet} execution="Trade NOGAS" symbol="NOGAS"
+      <CoinTradePlacement sheet={ExampleSheet} execution="Trade NOVA" symbol="NOVA"
         verdict={<CheckVerdictFrame level="medium" />} />
     </div> },
   { id: "coin-terminal-compact-header", title: "Coin page header: one band, figures beside the name (desktop); stacked when narrow", frame: "both",

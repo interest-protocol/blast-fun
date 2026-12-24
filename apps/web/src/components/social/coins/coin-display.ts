@@ -1,4 +1,4 @@
-import { coreCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { CREATE_TEST_SUI_QUOTE_TYPE, createQuoteOf } from "@blast/core/web/contracts/create.ts";
 

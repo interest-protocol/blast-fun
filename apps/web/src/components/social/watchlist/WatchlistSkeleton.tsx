@@ -3,7 +3,7 @@ import clsx from "clsx";
 
 import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
-import { ChevIcon } from "../profile/ProfileIcons";
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 
 export function WatchlistRowsSkeleton() {
   return [0, 1, 2].map((key) => (
@@ -17,7 +17,7 @@ export function WatchlistRowsSkeleton() {
           <SkeletonText>Presale status</SkeletonText>
         </span>
       </span>
-      <ChevIcon className={styles.chev} />
+      <NextIcon className={styles.chev} />
     </div>
   ));
 }

@@ -77,8 +77,8 @@ function ZoomPlot({ children, label, onPointerDownCapture }: Readonly<{ children
     </svg>
     <div className={clsx(map.zoom, styles.zoomBar)}>
       <IconButton className={map.fit} aria-label="Fit the map" onClick={() => adjust()}><ReplayIcon /></IconButton>
-      <IconButton aria-label="Zoom in" onClick={() => adjust(1.6)}><PlusIcon /></IconButton>
-      <IconButton aria-label="Zoom out" onClick={() => adjust(1 / 1.6)}><MinusIcon /></IconButton>
+      <IconButton aria-label="Zoom in" onClick={() => adjust(1.6)} steps><PlusIcon /></IconButton>
+      <IconButton aria-label="Zoom out" onClick={() => adjust(1 / 1.6)} steps><MinusIcon /></IconButton>
     </div>
   </div>;
 }

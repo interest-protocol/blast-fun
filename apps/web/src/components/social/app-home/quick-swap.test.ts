@@ -30,6 +30,8 @@ const sale: SellJob = {
   amount: "150",
   from: "300000000000",
   slippageBps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
+  show: () => undefined,
+  toast: "press",
 };
 
 function kitWith(quote: TradeKit["quote"], send: TradeKit["send"]): TradeKit {
@@ -46,9 +48,9 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
     assert.equal(input.coins.out.symbol, "USDC");
     assert.equal(input.coins.out.decimals, 6);
     assert.equal(input.trackPending, true);
-    return { status: "traded", title: "Sold KSTL", digest: "fixture" };
+    return { status: "traded", title: "Sold KSTL", digest: "fixture", filled: "1204999" };
   });
-  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture" });
+  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
 });
 
 test("a valid but mismatched quote and a switched wallet are stopped before send", async () => {
@@ -71,6 +73,14 @@ test("a valid but mismatched quote and a switched wallet are stopped before send
   }
 });
 
+
+test("a sale the router finds no pool for says so, and nothing is sent", async () => {
+  const kit = kitWith(async (request) => ({
+    status: "ok",
+    quote: { ...fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() }), quote_id: null, unavailable_reason: "no_pool" },
+  }), async () => assert.fail("nothing is sent"));
+  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "failed", message: "No market for this trade yet. Nothing was sent." });
+});
 
 test("a cross-currency quick buy preserves the amount and one end-to-end slippage floor", async () => {
   const nowMs = Date.now();

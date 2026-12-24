@@ -99,6 +99,15 @@ export function shortDollars(value: number): string {
 }
 
 /**
+ * Dollars that must fit one line of a card, whatever their size: `dollarsText`, and from $100K the short form, `$112.85M`.
+ * A sum that is `atLeast` this much is rounded down.
+ */
+export function lineDollars(value: number, atLeast = false): string {
+  if (value < 100_000) return dollarsText(value);
+  return atLeast ? `$${shortFloor(value)}` : short(value);
+}
+
+/**
  * Compact coin amount for a narrow tile (the collapsed right column's coin strip):
  * `1.3M`, `18K`, `5K`, `5.4K`, `412`, `41.3`; `999,999` reads `1M`.
  */
@@ -244,6 +253,12 @@ export function ago(ms: number, nowMs: number): string {
   return days < 365 ? `${days}d` : `${Math.floor(days / 365)}y`;
 }
 
+/** How long ago, as every list says it: `now`, `6m ago`, `18h ago`, `2d ago`. */
+export function agoText(ms: number, nowMs: number): string {
+  const age = ago(ms, nowMs);
+  return age === "now" ? age : `${age} ago`;
+}
+
 /** An address shortened for a row: `0x1a2b…9f0e`, or with more of each end where there is room. */
 export function shortAddress(address: string, head = 6, tail = 4): string {
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
@@ -284,6 +299,27 @@ function plural(count: number, one: string, many: string): string {
 /** A count with its noun, grouped: `1 coin`, `1,204 coins`. */
 export function countWords(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${plural(count, one, many)}`;
+}
+
+/** Who did it, the first by name: "Mira", "Mira, Cussy", "Mira +2". */
+export function namesText(people: readonly Readonly<{ name: string }>[]): string {
+  const [first, second] = people;
+  if (!first) return "";
+  if (people.length > 2) return `${first.name} +${people.length - 1}`;
+  return second ? `${first.name}, ${second.name}` : first.name;
+}
+
+/**
+ * What trades came to, as `write` says dollars. With one that has no price, or more to come (`open`), it is at least
+ * that: rounded down, "$84+", or `NO_VALUE` while that is under a cent. A `write` that shortens rounds down on `atLeast`.
+ */
+export function sumDollars(
+  trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number, atLeast?: boolean) => string, open = false,
+): string {
+  const known = trades.filter(({ usd }) => usd !== null);
+  const total = known.reduce((sum, { usd }) => sum + Number(usd), 0);
+  if (!open && known.length === trades.length) return write(total);
+  return total < 0.01 ? NO_VALUE : `${write(flooredDollars(total), true)}+`;
 }
 
 /** An editable figure as the prototype shows it in a field: en-US grouping, at most two decimals (`fmtNum`). */
@@ -476,6 +512,27 @@ export function localTime(ms: number, timeZone?: string): string {
 /** `localAt` (`tlAt`): `Oct 14, 19:14`. */
 export function localAt(ms: number): string {
   return `${localDay(ms)}, ${localTime(ms)}`;
+}
+
+/** Under this long, a range over New Year is clear without its years. */
+const CLEAR_WITHOUT_YEARS_MS = 300 * 86_400_000;
+
+/** Two moments as one range. Browsers part the ends with different spaces, which here are plain ones. */
+function rangeText(fromMs: number, toMs: number, options: Intl.DateTimeFormatOptions): string {
+  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...options });
+  const yearOf = (ms: number) => new Date(ms).toLocaleDateString("en-US", { year: "numeric", timeZone: options.timeZone });
+  if (toMs - fromMs < CLEAR_WITHOUT_YEARS_MS && yearOf(fromMs) !== yearOf(toMs)) return `${format.format(fromMs)} – ${format.format(toMs)}`;
+  return format.formatRange(fromMs, toMs).replace(/\s/gu, " ");
+}
+
+/** The days from one moment to another: `Oct 14`, `Oct 14 – 19`, `Dec 28 – Jan 2`. In the reader's zone, or in `timeZone` when one is given. */
+export function localDays(fromMs: number, toMs: number, timeZone?: string): string {
+  return rangeText(fromMs, toMs, { timeZone });
+}
+
+/** `localDays` to the minute: `Oct 14, 19:14 – Oct 19, 08:02`, or `Oct 14, 19:14 – 21:30` within a day. */
+export function localSpan(fromMs: number, toMs: number): string {
+  return rangeText(fromMs, toMs, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** `localFull` (`tlFull`): what a tooltip says — local first, UTC appended, `Oct 14, 19:14 · 18:14 UTC`. */

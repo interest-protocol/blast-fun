@@ -44,7 +44,6 @@
   "apps/web/src/components/social/create/CreateReview.tsx": 0,
   "apps/web/src/components/social/create/CreateView.tsx": 0,
   "apps/web/src/components/social/create/fields.tsx": 0,
-  "apps/web/src/components/social/create/QuotePicker.tsx": 1,
   "apps/web/src/components/social/creator-earnings/CreatorEarnings.tsx": 1,
   "apps/web/src/components/social/FeedList.tsx": 0,
   "apps/web/src/components/social/notifications/NotificationsView.tsx": 0,

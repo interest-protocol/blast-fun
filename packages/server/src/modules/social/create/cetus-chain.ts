@@ -6,7 +6,7 @@ import { normalizeStructTag, normalizeSuiObjectId } from "@mysten/sui/utils";
 
 import { cetusGlobalConfigPrefixBcs } from "@blast/core/lib/launchpad/cetus-global-config.ts";
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 
 const PERMISSION_MANAGER_TYPE = "0x157468379cfe5616c063ae39a889dd184ad48350d3e08f8d9b4ade22b8e3fb61::factory::PermissionPairManager";
@@ -42,7 +42,7 @@ async function readCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntim
   }
   const fees = parsedConfig.fee_tiers.contents;
   const table = parsedManager.allowed_pair_config.id;
-  const entries = await settledAll(CREATE_QUOTES.map(async ({ quote_type }) => {
+  const entries = await settledAll(createQuotes().map(async ({ quote_type }) => {
     let allowed: number[];
     try {
       const { dynamicField } = await client.core.getDynamicField({

@@ -6,7 +6,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { listedType } from "../../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 import { installTestDom } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { RouteFeedback, useOpeningCoin } from "../../../RouteFeedback.tsx";
@@ -30,10 +30,10 @@ test("only a pending market uses the skeleton and a live trade takes priority", 
   assert.ok(host.querySelector('a[aria-label^="maya bought"]'));
 });
 
-test("trades and movers use the hosted WAL mark only for the matching coin type", () => {
+test("trades and movers use the hosted mark only for the matching coin type", () => {
   const logo = "https://example.test/issuer.png";
-  for (const [key, expected] of [[CREATE_WAL_QUOTE_TYPE, "/blast-ui/coins/wal.webp"], ["0x1::wal::WAL", logo]] as const) {
-    const coin = { symbol: "WAL", name: "Walrus", href: "/coin/wal", logo, toneKey: key };
+  for (const [key, expected] of [[listedType("BROOK"), "/blast-ui/coins/wal.webp"], ["0x1::brook::BROOK", logo]] as const) {
+    const coin = { symbol: "BROOK", name: "Brook", href: "/coin/brook", logo, toneKey: key };
     const trade = renderToStaticMarkup(<PhoneTicker buy={{ ...named("1", "maya"), coin }} />);
     const movers = renderToStaticMarkup(<PhoneTicker buy={null} movers={[{ ...coin, key, change: null }]} />);
     for (const html of [trade, movers]) assert.ok(html.includes(`src="${expected}"`));

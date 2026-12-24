@@ -21,6 +21,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
@@ -29,8 +30,8 @@ import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/deskt
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
-import { BuyModeBar } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
+import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -43,7 +44,8 @@ import { LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type Trending
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
-import { HomePosts } from "../posts";
+import { HomePosts } from "../posts/HomePosts.tsx";
+import { ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
@@ -56,13 +58,13 @@ import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useHomeWalletIdentity } from "../use-trading-portfolio";
 import { closeWallet, WalletHost } from "../wallet";
+import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
+import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
-
-const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
 type ListTab = "launches" | FilterTab;
@@ -116,7 +118,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, paid, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
   useAnnounceTickerHint(announcement);
 
   const timeframe = home.trendingWindow;
@@ -149,6 +151,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   // Posts holds no coin lists, so the mode has no place there.
   const { address } = useHomeWalletIdentity();
   const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, wallet: address, guest, onSignIn: signIn });
+  const { blank, ...typing } = useAmountDraft(buyMode.on);
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
@@ -185,7 +188,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet, blank,
     // Shift opens the buy dialog for a coin that trades; a presale has none, so Shift joins as a press does.
     tap: (buy, coin, dialog) => dialog && buy.route !== "join" ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
@@ -202,12 +205,13 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   /**
    * The tabs row's Filters slot. Trending: its Filters. Launches as a list: empty
    * (each lane's title has its own). Launches as a grid (one lane's cards, no titles): the chosen
-   * lane's own filters, the same ones its title opens. Posts: empty. An empty slot keeps its room.
+   * lane's own filters, the same ones its title opens. Theses: their order. An empty slot keeps its room.
    */
   const tabsRowFilters = () => {
     if (tab === "trending") {
       return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={shown} />;
     }
+    if (tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
     return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
@@ -221,10 +225,12 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
-        onPortfolio={onPortfolio} presetTrigger={presetTrigger}
-        launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      <BuyModeBar on={buyMode.on} news={buyMode.news} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
+      {buyMode.on
+        ? <HomeBlastBar {...typing} aim={buyMode.aim} balances={balances} news={buyMode.news} onExit={buyMode.leave}
+          presetKey={keys.actions.preset} presetTrigger={presetTrigger} wallet={address} />
+        : <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
+          onPortfolio={onPortfolio} presetTrigger={presetTrigger}
+          launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />}
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
@@ -240,29 +246,29 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               order={tabOrderControls({ keys, tabs })}
             />
           </div>
-          {launches && <TopCoins still={buyMode.on}>
-            <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
-          </TopCoins>}
-          <div className={styles.body}>
-            <span className="vh" ref={announcement} role="status" />
-            {tab === "posts"
-              // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
-              : <div className={styles.kit} data-kit="">
-                {/*
-                  * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
-                  * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
-                  * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
-                  */}
-                <BuyModeFaces value={buyMode.register}>
+          <BuyModeFaces value={buyMode.register}>
+            {launches && <TopCoins>
+              <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
+            </TopCoins>}
+            <div className={styles.body}>
+              <span className="vh" ref={announcement} role="status" />
+              {tab === "posts"
+                // Posts draws its own tab panel inside the kit's resets.
+                ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
+                : <div className={styles.kit} data-kit="">
+                  {/*
+                    * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
+                    * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
+                    * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
+                    */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
-                </BuyModeFaces>
-              </div>}
-          </div>
+                </div>}
+            </div>
+          </BuyModeFaces>
         </section>
       </div>
       <div className={styles.kit} data-kit="">
@@ -309,7 +315,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
   const togglePay = () => {
     const next = home.quick.pay === "sui" ? "usdc" : "sui";
     home.setPay(next);
-    return `Pay with ${PAY_COIN[next]}`;
+    return `Pay with ${quickPayCoin(next).symbol}`;
   };
   const openPanel = (panel: "openAccountMenu" | "openSound" | "openMore" | "openServiceStatus", label: string) => run(panel) ? label : null;
   const act = (action: HomeAction): string | null => {

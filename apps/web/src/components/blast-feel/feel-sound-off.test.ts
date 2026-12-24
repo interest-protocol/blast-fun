@@ -5,7 +5,7 @@ import { SIGNAL_CLIPS, type FeelSignalKind } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { startFeelAudio } from "./feel-mount.ts";
 import { FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
-import { adoptAccountSound, FEEL_SOUND_KEY, motionAllowed, resetSoundEnabledCache, setSoundEnabled, soundChangeMark } from "./feel-sound-pref.ts";
+import { adoptAccountSound, FEEL_SOUND_KEY, resetSoundEnabledCache, setSoundEnabled, soundChangeMark } from "./feel-sound-pref.ts";
 import { SOUND_CLIPS, SOUND_FILE } from "./sound-clips.ts";
 import { saveLevels, soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
 import type { SoundPlayerDependencies } from "./sound-player.ts";
@@ -148,19 +148,14 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
     step();
     audio.play({ kind });
   }
-  // A held blast's release: refused, committed and failed, as motion allows it here.
+  // A held blast's release: refused, committed and failed.
   for (const quote of [() => "Sale closed.", () => null]) {
     for (const commit of [async () => undefined, async () => Promise.reject(new Error("x"))]) {
       step();
       await runHeldRelease({
         amountUsd: 50,
         play: (signal) => audio.play(signal),
-        motion: motionAllowed(),
         quote,
-        landing: () => ({ x: 1, y: 1 }),
-        shake: async () => undefined,
-        fly: async () => undefined,
-        flash: () => undefined,
         commit,
         refused: () => undefined,
       });
