@@ -1017,8 +1017,21 @@ test("the pool execute client calls only a call that never connected unsent", as
   const execute = (url: string) => createSuiGasPoolExecutor({ url, token: "t", timeoutMs: 2_000 }).execute(input);
   assert.deepEqual(await execute(await closedPort()), { status: "unsent" });
   assert.deepEqual(await execute((await closedPort()).replace("127.0.0.1", "localhost")), { status: "unsent" });
-  const noSuchName = new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND", syscall: "getaddrinfo" }) });
-  assert.deepEqual(await createSuiGasPoolExecutor({ url: "http://gas-pool.test", token: "t", fetch: async () => { throw noSuchName; } }).execute(input), { status: "unsent" });
+  // The API runs on Bun and this file in both: each one's errors as it throws them, so neither run misses the other's.
+  const failed = (fields: object) => Object.assign(new TypeError("fetch failed"), fields);
+  const statusOf = async (error: Error) =>
+    (await createSuiGasPoolExecutor({ url: "http://gas-pool.test", token: "t", fetch: async () => { throw error; } }).execute(input)).status;
+  for (const error of [
+    failed({ cause: failed({ code: "ENOTFOUND", syscall: "getaddrinfo" }) }),
+    failed({ code: "ENOTFOUND", syscall: "getaddrinfo" }),
+    failed({ code: "ConnectionRefused" }),
+    failed({ code: "FailedToOpenSocket" }),
+  ]) assert.equal(await statusOf(error), "unsent");
+  for (const error of [
+    failed({ cause: failed({ code: "ECONNRESET", syscall: "read" }) }),
+    failed({ code: "ECONNRESET" }),
+    failed({ cause: new AggregateError([failed({ syscall: "connect" }), failed({ code: "ECONNRESET", syscall: "read" })]) }),
+  ]) assert.equal(await statusOf(error), "unknown");
   const cut = createServer((socket) => socket.once("data", () => socket.resetAndDestroy()));
   try {
     assert.deepEqual(await execute(await listening(cut)), { status: "unknown", reason: "transport", httpStatus: null });

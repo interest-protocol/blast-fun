@@ -109,17 +109,24 @@ export function parsePoolEffects(value: unknown): SponsorExecutionEffects | null
   };
 }
 
-/** Node names the step that failed: these two come before any byte leaves. A cut line or a timeout later is neither. */
+/** The steps before any byte leaves, as Node names them; Bun names only the lookup. A cut line or a timeout later is neither. */
 const BEFORE_CONNECTED: readonly unknown[] = ["connect", "getaddrinfo"];
 
-/** Whether `fetch` failed before it had a connection: the name was not found, or every address refused or timed out. */
+/** The same moment by its code: Node's connect timeout, then the two Bun has, which the API runs on. */
+const NOT_CONNECTED: readonly unknown[] = ["UND_ERR_CONNECT_TIMEOUT", "ConnectionRefused", "FailedToOpenSocket"];
+
+/**
+ * Whether `fetch` failed before it had a connection: the name was not found, or every address refused or timed out.
+ * Node wraps that failure as the error's cause; Bun throws it as it is. Neither sends a POST a second time by itself.
+ */
 function neverConnected(error: unknown): boolean {
-  const cause = error instanceof Error ? error.cause : null;
-  if (!(cause instanceof Error)) return false;
-  const tries: readonly unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
-  return tries.length > 0 && tries.every((failure) =>
-    BEFORE_CONNECTED.includes((failure as { syscall?: unknown }).syscall)
-    || (failure as { code?: unknown }).code === "UND_ERR_CONNECT_TIMEOUT");
+  if (!(error instanceof Error)) return false;
+  const failure = error.cause ?? error;
+  const tries: readonly unknown[] = failure instanceof AggregateError ? failure.errors : [failure];
+  return tries.length > 0 && tries.every((attempt) => {
+    const { syscall, code } = attempt as { syscall?: unknown; code?: unknown };
+    return BEFORE_CONNECTED.includes(syscall) || NOT_CONNECTED.includes(code);
+  });
 }
 
 /**
