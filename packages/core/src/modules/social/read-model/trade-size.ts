@@ -1,7 +1,8 @@
 import { TINY_TRADE_USD } from "../contracts/coin-market.ts";
-import { CREATE_QUOTE_TYPE, createQuoteOf } from "../contracts/create.ts";
+import { CREATE_QUOTE_TYPE } from "../contracts/create.ts";
 
-const USDC_ATOMS = 10n ** BigInt(createQuoteOf(CREATE_QUOTE_TYPE)!.decimals);
+/** One USDC in atoms: the coin has six decimals on chain. */
+const USDC_ATOMS = 1_000_000n;
 
 /**
  * True when the activity row `alias` is a trade proven under `usd` dollars (a

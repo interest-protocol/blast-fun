@@ -1,3 +1,5 @@
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
+
 import {
   COIN_NAMES_PATH,
   coinNameOrderResponse,
@@ -7,6 +9,7 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 
 import { coinNameProblem, NAME_TAKEN, type CoinNameProblem } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 
 import type { Refusal } from "../purchase-failure.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
@@ -19,6 +22,23 @@ export function readCoinName(key: string, signal?: AbortSignal) {
     { method: "GET" },
     coinNameRead,
   );
+}
+
+const NAME_STALE_MS = 30_000;
+
+/** `readCoinName` for a coin key as the one read all of a browser shares. */
+export function coinNameQuery(coinKey: string) {
+  return queryOptions({
+    queryKey: ["coin-name", coinKey],
+    queryFn: async ({ signal }) => unwrapApiResult(await readCoinName(coinKey, signal)),
+    staleTime: NAME_STALE_MS,
+  });
+}
+
+/** The name a coin's link goes by (`coinLink`), read for one press where no page of the coin is open. Null without one, and when the read fails. */
+export async function readBoughtName(queries: QueryClient, coinKey: string): Promise<string | null> {
+  const read = await queries.fetchQuery({ ...coinNameQuery(coinKey), retry: false }).catch(() => null);
+  return read?.name && read.name.ends_at_ms > Date.now() ? read.name.name : null;
 }
 
 /** Says it shows a price in SUI, so a server that would charge anything else sells nothing. */

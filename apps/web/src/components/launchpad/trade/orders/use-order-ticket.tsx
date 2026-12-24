@@ -17,7 +17,7 @@ import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import { balanceFigure, compactFigure } from "#web/lib/market-format.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 import type { SignerSource } from "../../transaction/controller.ts";

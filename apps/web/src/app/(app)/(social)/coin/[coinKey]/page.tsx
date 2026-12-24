@@ -41,7 +41,7 @@ import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coi
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 // This server instance always targets the same configured market relay.
 const activityRelay = { retryAt: 0, facts: 0 };

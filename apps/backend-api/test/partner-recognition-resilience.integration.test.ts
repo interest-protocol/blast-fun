@@ -16,6 +16,7 @@ import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.t
 import type { TransactionContext } from "@blast/core/modules/database/transaction.ts";
 import { createBackendApi } from "../src/app/api/routing.ts";
 import { testClient } from "../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { LISTED_COINS_VIEW } from "../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { syntheticCapacity } from "@blast/server/modules/partner-api-keys/capacity.test.ts";
 import {
@@ -152,6 +153,7 @@ test(
     await pool.query(
       "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='blast_web') THEN CREATE ROLE blast_web NOLOGIN; END IF; END $$",
     );
+    await pool.query(LISTED_COINS_VIEW);
     for (const migration of [
       "0124_partner_api_keys",
       "0127_partner_key_tiers",

@@ -13,7 +13,8 @@ import {
   PRICE_WINDOW_MS,
 } from "@blast/core/modules/social/contracts/prices.ts";
 import { bpsToPct, changeBps } from "@blast/core/modules/social/prices/change.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { readPriceHistories, dayOpenAt, PRICE_FIGURES_SQL, PRICE_PRESALES_SQL, PRICE_SERIES_SQL, windowPlan } from "@blast/server/modules/social/prices/history.ts";
 import { parsePricesQuery } from "@blast/server/modules/social/prices/route.ts";
 
@@ -145,10 +146,10 @@ test("R3-20 client path: defaults stay out of the URL, so equal asks share one c
   assert.equal(socialPricesPath({ presales: [ID], window: "launch", points: 45 }), `/api/social/prices?presale=${ID}&window=launch&points=45`);
 });
 
-test("FAITH public price history excludes earlier observations and UTC opening prices", async () => {
-  const faith = INDEXED_POOL_COINS.find((coin) => coin.symbol === "FAITH")!;
-  const start = faith.trackingStartedAtMs;
-  const key = { presaleId: null, coinType: faith.coinType, launchedMs: null };
+test("The public price history of a coin with its own start excludes earlier observations and UTC opening prices", async () => {
+  const bell = indexedPoolCoin(listedType("BELL"))!;
+  const start = bell.trackingStartedAtMs!;
+  const key = { presaleId: null, coinType: bell.coinType, launchedMs: null };
   const clockMs = start + HOUR;
   const plan = windowPlan("24h", key, clockMs, 60);
   assert.equal(plan?.after, start - 1);

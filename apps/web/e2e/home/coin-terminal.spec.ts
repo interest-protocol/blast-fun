@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 
 import { HOME_HOLDERS_DEFAULT } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts";
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -17,18 +17,15 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
 test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
-  const coins = ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({
-    coinType: COINS[symbol]!.coinType, symbol, iconUrl: null,
-  }));
   const { page } = await openHome(t, { frame: "phone", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins, pin: null }) },
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({ coinType: COINS[symbol]!.coinType, symbol, iconUrl: null })), pin: null }) },
   });
   const recent = page.getByRole("navigation", { name: "Recent coins" });
   const links = recent.getByRole("link");
   const saved = Promise.withResolvers<void>();
   t.after(() => saved.resolve());
   await page.route("**/social/home/coins?*", async route => {
-    if (decodeURIComponent(route.request().url()).includes(coins[0]!.coinType)) await saved.promise;
+    if (decodeURIComponent(route.request().url()).includes(COINS.MOON!.coinType)) await saved.promise;
     await route.fallback();
   });
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
@@ -110,7 +107,7 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
-  // The stub has no QCAT position. Stand in for the same two cards on both
+  // The stub has no position in a pool coin. Stand in for the same two cards on both
   // visits so the fallback for a closed position cannot expire mid-test.
   const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
   const showCards = async () => {
@@ -161,12 +158,12 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
   return { slot, resume };
 }
 
-const poolType = INDEXED_POOL_COINS.find(coin => coin.symbol === "QCAT")!.coinType;
+const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
 test("phone coin history clears both the market cap and the daily move", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
-  // Supply and a daily move select the three-row quote seen on live QCAT.
+  // Supply and a daily move select the three-row quote seen on a live pool coin.
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("presale") !== poolType) return route.fallback();
@@ -371,7 +368,7 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
-  const count = (await stub.state()).coins.find(coin => coin.symbol === "AUG")!.holders;
+  const count = (await stub.state()).coins.find(coin => coin.coinType === COINS.AUG!.coinType)!.holders;
   for (let loaded = 50; loaded < count; loaded += 50) {
     const rank = Math.min(loaded + 50, count);
     await holders.evaluate(e => { e.scrollTop = e.scrollHeight; });

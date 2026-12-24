@@ -46,6 +46,20 @@ export function readWithdrawReceipt(key: string): Receipt | null {
   return null;
 }
 
+export type WithdrawAttempt = { key: string; requestId: string; digest: string | null };
+
+/**
+ * The attempt this press continues. Until it has a digest, the saved receipt is read again:
+ * an earlier send of the same withdrawal may have got its digest since, and must not be sent twice.
+ */
+export function withdrawAttempt(key: string, last: WithdrawAttempt | null): WithdrawAttempt {
+  const current = last?.key === key ? last : null;
+  if (current?.digest) return current;
+  const receipt = readWithdrawReceipt(key);
+  if (receipt) return { key, ...receipt };
+  return current ?? { key, requestId: crypto.randomUUID(), digest: null };
+}
+
 export function clearWithdrawReceipt(key: string): void {
   receipts.delete(key);
   unsaved.delete(key);

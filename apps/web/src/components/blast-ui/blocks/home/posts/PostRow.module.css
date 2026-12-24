@@ -5,6 +5,15 @@
 
 /* The well's coin: the ticker first, the name under it. */
 .ticker { overflow-wrap: anywhere; }
+/* A name on its own has the ticker's line too. */
+.fullName {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1rem;
+  white-space: normal;
+}
 .name {
   display: block;
   overflow: hidden;

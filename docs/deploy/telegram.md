@@ -21,7 +21,9 @@ current pass can finish before the database pool closes.
    view owner lacks that grant option. As the view owner, apply [the reader grants](../../apps/workers/scripts/telegram-reader.sql).
    Before upgrading an existing sender, reapply those grants for the nine
    migration columns on `chain_read_v1.vaults`. The collector needs those
-   columns even when there are no presale trades. Keep the existing cursors.
+   columns even when there are no presale trades. The QSUI sender also needs
+   `chain_read_v1.listed_coins`: without it every pass fails and no alert is sent.
+   Keep the existing cursors.
    Give a dedicated login membership in just that role and ensure it can
    connect to the app database. Verify the login cannot
    read account tables. Use its pooled primary URL as `TELEGRAM_DATABASE_URL`.

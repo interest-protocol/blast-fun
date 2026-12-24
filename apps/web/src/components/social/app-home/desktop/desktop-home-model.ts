@@ -5,11 +5,10 @@
  */
 import { exactDecimal, exactNumber, exactText, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
@@ -24,7 +23,8 @@ import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
-import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
@@ -393,26 +393,22 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   };
 }
 
-/** The coin type behind each pay coin, so a cash row keys and tints like any other holding. */
-export const PAY_COIN_TYPE: Readonly<Record<PayCoin, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
-
 /**
  * The wallet's own SUI or USDC as a sheet row. Without these two the rows did not add up to the
  * total over them, which left people counting the difference themselves. Cash has nothing to
  * compare against and no coin page of its own, so the row carries no gain and no link; the drawer
  * gives it Swap, and its Deposit, Withdraw and Bridge are where cash moves.
  */
-export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
-  const type = PAY_COIN_TYPE[pay];
-  const core = coreCoin(type);
+export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
+  const { coinType: type, symbol } = quickPayCoin(pay);
   return {
     key: type,
-    symbol: pay,
-    name: core?.name ?? pay,
-    logo: PAY_COIN_ICON[pay],
+    symbol,
+    name: coreCoin(type)?.name ?? symbol,
+    logo: PAY_COIN_ICON[symbol],
     toneKey: type,
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
-    amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
+    amount: hidden ? null : `${coinUnits(wallet.units)} ${symbol}`,
     gain: null,
     ...(hidden || wallet.usd !== null ? { gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." } } : {}),
   };

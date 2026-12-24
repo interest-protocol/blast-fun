@@ -1,7 +1,7 @@
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import styles from "./icons-coin.module.css";
 
-export { PAY_COIN_ICON, type PayCoin } from "../coin-brand.ts";
+export { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../coin-brand.ts";
 
 /**
  * The board's shared gradients, drawn once per screen: the gold of a tier-4 bonding ring

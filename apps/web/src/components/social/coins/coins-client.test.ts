@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { walletCoinList, walletListParams } from "@blast/server/modules/social/coins/coin-list.ts";
 import { walletCoinViews } from "./coin-model";
 import { fetchWallet } from "./coins-client";
 
 const emptyWallet: SocialWallet = {
   address: `0x${"1".padStart(64, "0")}`, signer: "wallet", fee: "wallet", as_of_ms: 1,
-  coins: PREFERRED_COINS.map(coin => ({
+  coins: preferredCoins().map(coin => ({
     coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     atoms: "0", usd_price: null, value_usd: "0.00", icon_url: coin.logoUrl, presale: null,
   })),
 };
-const symbols = ["SUI", "USDC", "USDsui"];
+const symbols = ["SUI", "USDC", "BUCK"];
 const getAccessToken = async () => "test-token";
 
 test("the unpaginated wallet accepts preferred coins with zero balances", async () => {

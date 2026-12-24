@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -18,6 +19,12 @@ export type WithdrawSendResult =
   /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. */
   | Readonly<{ status: "failed"; message: string; cancelled?: true }>
   | Readonly<{ status: "pending"; message: string }>;
+
+/** `send` broke off without an answer, so the coins may have left. */
+const UNKNOWN: WithdrawSendResult = {
+  status: "pending",
+  message: diagnosticMessage("We can’t tell if this was sent. Check your wallet before trying again.", { code: "execution_unconfirmed" }),
+};
 
 export type WithdrawSent = Readonly<{ amountText: string; toText: string; digest: string }>;
 
@@ -191,7 +198,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDon
 
   const fire = async (ready: Ready) => {
     setSending(true);
-    const result = await send(ready.coin, ready.atoms, ready.recipient);
+    const result = await send(ready.coin, ready.atoms, ready.recipient).catch(() => UNKNOWN);
     held.current = false;
     const sent = { amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText };
     if (result.status === "sent") onSent({ ...sent, digest: result.digest });

@@ -13,6 +13,7 @@ import { test, type TestContext } from "node:test";
 import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COINS, openHome, type Frame } from "../lib/home.ts";
 import { stub, STUB_URL } from "../lib/stub.ts";
 
@@ -248,41 +249,40 @@ async function screenshot(page: Page, name: string) {
   if (folder) await page.screenshot({ path: join(folder, `${name}.png`) });
 }
 
-const KNOWN_HAEDAL = "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL";
-
 for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone", "light"], ["phone", "dark"]] as const) {
   test(`${frame} ${theme}: a known coin leads a copy of its ticker, and its page opens Buy`, async (t) => {
+    const known = listedType("HARBOR");
     const home = await openHome(t, { frame, theme, path: SEARCH_PATH });
     const { page } = home;
     await answerSearchReads(page);
     // The coins read fails, so only Home's copy and the catalog can answer.
     await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
     await home.live();
-    const copy = await stub.addCoin({ lane: "new", symbol: "HAEDAL", name: "Haedal copy" });
+    const copy = await stub.addCoin({ lane: "new", symbol: "HARBOR", name: "Harbor copy" });
     const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
     await nav.getByRole("button", { name: "Search" }).click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
-    const coins = panel.getByRole("option").filter({ hasText: "HAEDAL" });
-    await field.fill("haedal");
+    const coins = panel.getByRole("option").filter({ hasText: "HARBOR" });
+    await field.fill("harbor");
     await field.press("Enter");
     await coins.nth(1).waitFor();
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
-      [`/coin/${KNOWN_HAEDAL}`, `/coin/${copy.coinType}`],
+      [`/coin/${known}`, `/coin/${copy.coinType}`],
     );
     await page.waitForTimeout(1_000);
     assert.doesNotMatch(page.url(), /\/coin\//, "an early Enter opens nothing when the coins read fails");
-    await screenshot(page, `haedal-search-${frame}-${theme}`);
+    await screenshot(page, `known-coin-search-${frame}-${theme}`);
 
     await field.press("Enter");
-    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${KNOWN_HAEDAL}`, { timeout: 90_000, waitUntil: "commit" });
-    const buy = page.getByRole("button", { name: "Buy HAEDAL" });
+    await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${known}`, { timeout: 90_000, waitUntil: "commit" });
+    const buy = page.getByRole("button", { name: "Buy HARBOR" });
     await buy.waitFor({ timeout: 90_000 });
-    await screenshot(page, `haedal-page-${frame}-${theme}`);
+    await screenshot(page, `known-coin-page-${frame}-${theme}`);
     await buy.click();
-    await page.getByRole("dialog").getByText("HAEDAL").first().waitFor();
-    await screenshot(page, `haedal-buy-${frame}-${theme}`);
+    await page.getByRole("dialog").getByText("HARBOR").first().waitFor();
+    await screenshot(page, `known-coin-buy-${frame}-${theme}`);
   });
 }
 

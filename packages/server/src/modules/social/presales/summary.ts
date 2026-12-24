@@ -17,7 +17,7 @@ import { PUBLIC_PRESALES, SHOWN_PRESALES, closedSaleSql, liveSaleSql, presalePha
 import { hasSaleMetadata } from "@blast/core/modules/social/contracts/sales.ts";
 import { SALE_METADATA_COLUMNS, saleMetadataJoinSql, saleMetadataOf, type SaleMetadataRow } from "@blast/server/modules/social/sales/store.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 
 /**
  * One row per presale with everything a list row shows, from
@@ -346,7 +346,7 @@ export async function readSummaryPage(
   const params = new Params();
   const spec = SORTS[query.sort];
   let parQuotesPlaceholder: string | null = null;
-  const key = spec.key(params, query.asOfMs, () => (parQuotesPlaceholder ??= params.add(PRESALE_PAR_QUOTE_TYPES)));
+  const key = spec.key(params, query.asOfMs, () => (parQuotesPlaceholder ??= params.add(parQuoteTypes())));
   const filters = presaleFilters(params, query);
   const where = statusWhere(query.status, () => `${params.add(query.nowMs)}::bigint`) + filters;
   const comparison = spec.direction === "ASC" ? ">" : "<";
@@ -385,7 +385,7 @@ export async function readSummaryPage(
 export async function readSummaries(db: ReadableDatabase, presaleIds: readonly string[]): Promise<SummaryRow[]> {
   if (presaleIds.length === 0) return [];
   const params = new Params();
-  const select = summarySelect(params.add(PRESALE_PAR_QUOTE_TYPES));
+  const select = summarySelect(params.add(parQuoteTypes()));
   const ids = params.add([...new Set(presaleIds)]);
   const { rows } = await db.read<SummaryRow>(`${select} WHERE p.presale_id = ANY(${ids}::text[])`, params.values);
   return rows;

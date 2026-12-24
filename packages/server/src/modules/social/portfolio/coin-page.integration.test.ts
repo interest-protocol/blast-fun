@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { readPortfolioCoinPage } from "./coin-page.ts";
 import { readWalletHoldings, walletHoldingExactValue, walletHoldingValue } from "./wallet-holdings.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -52,15 +53,15 @@ test("paged and full holdings distinguish missing, stale, zero and sub-cent pric
     const noMatch = await readPortfolioCoinPage(db, [owner], 1, "zzzz", now);
     assert.deepEqual(noMatch.coins, []);
     assert.equal(noMatch.wallet_has_coins, true);
-    // A curated coin pairs its curated symbol with its curated name, so Hashi BTC (indexed as hBTC, "BTC") never reads hashiBTC · BTC.
-    const hashi = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
-    await pool.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,$3,80001)", [hashi, owner, "100000000"]);
-    await pool.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,name,decimals) VALUES ($1,'hBTC','BTC',8)", [hashi]);
+    // A curated coin pairs its curated symbol with its curated name, so Vault BTC (indexed as vBTC, "BTC") never reads vaultBTC · BTC.
+    const vault = listedType("vaultBTC");
+    await pool.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,$3,80001)", [vault, owner, "100000000"]);
+    await pool.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,name,decimals) VALUES ($1,'vBTC','BTC',8)", [vault]);
     // An address pasted without 0x finds its coin from six hex digits; five could be a stray run inside any address.
-    assert.deepEqual((await readPortfolioCoinPage(db, [owner], 1, "D30FB3F8", now)).coins.map(row => row.coin_type), [hashi]);
-    assert.deepEqual((await readPortfolioCoinPage(db, [owner], 1, "d30fb", now)).coins, []);
-    const curated = await readPortfolioCoinPage(db, [owner], 1, "hashi", now);
-    assert.deepEqual(curated.coins.map(row => [row.symbol, row.name]), [["hashiBTC", "Hashi BTC"]]);
+    assert.deepEqual((await readPortfolioCoinPage(db, [owner], 1, "FEED0BB2", now)).coins.map(row => row.coin_type), [vault]);
+    assert.deepEqual((await readPortfolioCoinPage(db, [owner], 1, "feed0", now)).coins, []);
+    const curated = await readPortfolioCoinPage(db, [owner], 1, "vault", now);
+    assert.deepEqual(curated.coins.map(row => [row.symbol, row.name]), [["vaultBTC", "Vault BTC"]]);
     const filtered = await readPortfolioCoinPage(db, [owner], 1, "DUST", now, true);
     assert.deepEqual(filtered.coins, []);
     assert.equal(filtered.wallet_has_coins, true);

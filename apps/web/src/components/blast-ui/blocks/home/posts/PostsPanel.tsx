@@ -28,7 +28,7 @@ export type PostsPanelProps = Readonly<{
   more: boolean;
   moreRef?: Ref<HTMLDivElement>;
   onLoadOlder?: (() => void) | null;
-  /** The screen's clock, for the ages in the trades window. */
+  /** The screen's clock: which day of the trades window is today. */
   now: number;
   /** The first page is on its way. */
   loading?: boolean;

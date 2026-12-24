@@ -1,6 +1,6 @@
 "use client";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { useEffect, useEffectEvent } from "react";
 import { useStore } from "zustand";
 import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";

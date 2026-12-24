@@ -3,7 +3,7 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";

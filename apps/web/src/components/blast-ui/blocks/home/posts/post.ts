@@ -91,7 +91,7 @@ export type PostRun = Readonly<{
 export type PostView = Readonly<{
   id: string;
   author: PostAuthor;
-  /** "2m", "1h". */
+  /** "2m", "1h"; a run says when it happened, "last 3 hours" or "Dec 19 – 24". */
   ago: string;
   /** "Bought $578", "Called at $46K", "The curve is 92% filled"; null draws the text alone. */
   head: string | null;
@@ -181,7 +181,14 @@ export function pressedRun(posts: readonly PostView[], pressed: PostView): PostV
   return { ...(card ?? { ...pressed, quickBuy: null, quickSell: undefined }), run: { ...run, ...(run.total ? { total: "floor" } : {}) } };
 }
 
-/** "35 trades", or "35+ trades" while older ones may join. */
-export function runWords({ trades, total }: Pick<PostRun, "trades" | "total">): string {
-  return `${trades.length}${total ? "+" : ""} trades`;
+/** Whether a card tells the trades of several people: it is about their coin, not about one of them. */
+export function isCoinCard({ run }: Pick<PostView, "run">): boolean {
+  return run !== undefined && run.people.length > 1;
+}
+
+/** "6 trades", or "35 trades by 12 people"; with a "+" on each count while older trades may join. */
+export function runWords({ trades, people, total }: Pick<PostRun, "trades" | "people" | "total">): string {
+  const more = total ? "+" : "";
+  const count = `${trades.length}${more} trades`;
+  return people.length > 1 ? `${count} by ${people.length}${more} people` : count;
 }

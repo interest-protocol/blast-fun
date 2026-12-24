@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quietForDay } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -171,7 +171,7 @@ test("top traders: named public accounts in profit only", () => {
 });
 
 test("My coins reads only saved ids, keeping exact registrations out of market batches", () => {
-  const exact = INDEXED_POOL_COINS.find(coin => "trackingStartedAtMs" in coin)!;
+  const exact = trackedPoolCoins().find(coin => "trackingStartedAtMs" in coin)!;
   const ids = Array.from({ length: HOME_COINS_MAX_IDS + 1 }, (_, index) => `0x${index.toString(16).padStart(64, "0")}`);
   const batches = savedCoinBatches(new Set([ids[0]!, exact.coinType, ...ids]));
   assert.deepEqual(batches, [ids.slice(0, -1), [exact.coinType], [ids.at(-1)!]]);

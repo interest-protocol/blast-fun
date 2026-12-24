@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MARKET_STREAM_BUDGET, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { trackedPoolCoins, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { observeFrame } from "#web/components/social/coin-home/use-home-prices.ts";
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
@@ -166,8 +167,8 @@ test("two subscribers to the same pool share one source, and it closes after the
 
 test("changing and reconnecting a Discover page only accepts cues from its acknowledged coins", async () => {
   const s = setup();
-  const deep = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!.coinType;
-  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType;
+  const brook = listedType("BROOK");
+  const bell = listedType("BELL");
   const received: string[] = [];
   const watch = (coin: string) => s.hub.subscribe({
     pools: [], priceCoins: [coin], expected: null,
@@ -187,29 +188,29 @@ test("changing and reconnecting a Discover page only accepts cues from its ackno
     coin_type, cursor: `${cp}:1:1:0`, side: "sell", timestamp_ms: NOW + cp, quote_atoms: "50", usd: "12",
   });
 
-  const pageTwo = watch(wal);
+  const pageTwo = watch(bell);
   await settle();
   const first = s.source();
   hello(first);
-  answer(first, wal);
-  cue(first, wal, 10);
+  answer(first, bell);
+  cue(first, bell, 10);
   pageTwo.stop();
-  const pageThree = watch(deep);
+  const pageThree = watch(brook);
   await settle();
-  cue(first, wal, 11);
-  cue(first, deep, 12);
-  answer(first, deep);
-  cue(first, deep, 13);
+  cue(first, bell, 11);
+  cue(first, brook, 12);
+  answer(first, brook);
+  cue(first, brook, 13);
   first.emit("error");
   s.fire(RECONNECT_MIN_MS);
   const second = s.source();
   assert.notEqual(second, first);
-  assert.deepEqual(new URL(second.url, "https://blast.test").searchParams.getAll("price_coin"), [deep]);
+  assert.deepEqual(new URL(second.url, "https://blast.test").searchParams.getAll("price_coin"), [brook]);
   hello(second);
-  answer(second, deep);
-  cue(first, deep, 14);
-  cue(second, wal, 15);
-  cue(second, deep, 16);
+  answer(second, brook);
+  cue(first, brook, 14);
+  cue(second, bell, 15);
+  cue(second, brook, 16);
   assert.deepEqual(received, ["10:1:1:0", "13:1:1:0", "16:1:1:0"]);
   pageThree.stop();
   await settle();
@@ -2183,7 +2184,7 @@ test("a sale admitted while the reader lags can take the next trade when the sam
 });
 
 test("the coin tape restores recent fills quietly and cues the next visible fill once", async () => {
-  const market = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!;
+  const market = indexedPoolCoin(listedType("BROOK"))!;
   const s = setup();
   const states: MarketStreamState[] = [];
   const deliveries: { rows: string[]; fresh: string | null }[] = [];
@@ -2277,21 +2278,20 @@ test("the coin tape restores recent fills quietly and cues the next visible fill
   await settle();
   assert.equal(current.sets().length, setBefore + 1);
   const count = deliveries.length;
-  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
-  const walDeliveries: (readonly MarketCoinSwap[])[] = [];
-  const detour = s.hub.subscribe({ pools: [], swapCoin: wal.coinType, expected: null, listener: {
+  const bellDeliveries: (readonly MarketCoinSwap[])[] = [];
+  const detour = s.hub.subscribe({ pools: [], swapCoin: listedType("BELL"), expected: null, listener: {
     state: () => undefined,
-    coinTape: (swaps) => walDeliveries.push(swaps),
+    coinTape: (swaps) => bellDeliveries.push(swaps),
   } });
   await settle();
   arrived(current, fill(29, 1));
-  assert.equal(deliveries.length, count, "the route in front is not watching DEEP");
+  assert.equal(deliveries.length, count, "the route in front is not watching BROOK");
   detour.stop();
   await settle();
   current.answer();
   assert.deepEqual(deliveries.at(-1), { rows: ["29:1:1:0", "27:1:1:0", "26:1:2:0"], fresh: null });
   assert.equal(current.sets().length, setBefore + 1, "the held topic never left");
-  assert.deepEqual(walDeliveries, [], "WAL must not receive the held DEEP tape");
+  assert.deepEqual(bellDeliveries, [], "BELL must not receive the held BROOK tape");
   assert.equal(states.at(-1), "live");
   arrived(current, fill(30, 1));
   assert.equal(deliveries.at(-1)?.fresh, "30:1:1:0");
@@ -2693,14 +2693,14 @@ test("a background ticker takes only spare slots after visible prices", async ()
 
 test("background cues reserve enough joins for a full board of visible pools", async () => {
   const s = setup();
-  const prices = [SUI, ...INDEXED_POOL_COINS.map((coin) => coin.coinType)];
+  const prices = [SUI, ...trackedPoolCoins().map((coin) => coin.coinType)];
   const page = s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, prices() {} } });
   const tape = s.hub.subscribe({ pools: [], priceCoins: prices, expected: null, listener: { state() {}, tradeCue() {} } });
   await settle();
   s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, trade_cues: true });
   const first = s.source().sets().at(-1)!;
   const cost = first.price_coins.reduce((sum, coin) => sum + indexedPoolCoin(coin)!.poolKeys.length + 1, 0);
-  assert.ok(first.price_coins.some((type) => indexedPoolCoin(type)?.symbol === "DEEP"));
+  assert.ok(first.price_coins.some((type) => indexedPoolCoin(type)?.symbol === "BROOK"));
   assert.ok(cost + MARKET_STREAM_BUDGET.maxPoolsPerClient <= 48);
   s.source().emit("set", { seq: first.seq, ok: true, held: { pools: [], price_coins: first.price_coins, presale: null, trade_cues: true } });
   const pools = Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient }, (_, i) => `blast_curve:0x${i.toString(16).padStart(64, "0")}`);

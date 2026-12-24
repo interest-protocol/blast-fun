@@ -1,4 +1,4 @@
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { CopyAddress } from "./CopyAddress";
 

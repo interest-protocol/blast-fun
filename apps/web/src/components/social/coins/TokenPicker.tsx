@@ -5,8 +5,8 @@ import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import {
   coinPriority,
   coreCoin,
-  PREFERRED_COINS,
-} from "@blast/core/modules/social/portfolio/core-coins.ts";
+  preferredCoins,
+} from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -219,7 +219,7 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
   wallet: TokenPickerProps["wallet"];
 }>) {
   const preferred = withPreferredCoins(wallet).filter(
-    (coin) => coinPriority(coin.coinType) < PREFERRED_COINS.length,
+    (coin) => coinPriority(coin.coinType) < preferredCoins().length,
   );
   const featuredTypes = new Set(featuredCoins.map((coin) => coin.coinType));
   const featuredOrder = new Map([...featuredTypes].map((type, index) => [type, index]));
