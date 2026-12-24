@@ -121,7 +121,7 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: "0x12" }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Team's address: Not a wallet"],
+    ["split:token_recipients.0.address:Team's address: 62 characters missing"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, cliff: 13 }, base.token_recipients[1]!] }),

@@ -130,7 +130,7 @@ test("withdraw: the design's button and address lines in order; OA-13 own-addres
   assert.equal(check({ amountText: "1,000", touched: true }).label, "More than you have");
   assert.equal(check({ amountText: "100", touched: true }).label, "Enter an address");
   const bad = check({ amountText: "100", to: "0x12", touched: true });
-  assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", "Not a wallet", true, false]);
+  assert.deepEqual([bad.label, bad.message, bad.bad, bad.recipientValid], ["Check the address", "62 characters missing", true, false]);
   const ok = check({ amountText: "100", to: A3, touched: true });
   assert.deepEqual([ok.label, ok.message, ok.bad, ok.ready, ok.atoms], ["Withdraw 100\u00a0USDC", WITHDRAW_HINT, false, true, 100_000_000n]);
   assert.equal(check({ amountText: "100", to: ` ${A3.toUpperCase().replace("0X", "0x")} `, touched: true }).ready, true, "either case, trimmed");

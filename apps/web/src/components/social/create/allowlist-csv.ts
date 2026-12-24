@@ -1,4 +1,4 @@
-import { readSuiAddress, suiAddressProblem } from "@blast/core/lib/sui/ids.ts";
+import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { CREATE_MAX_WALLETS } from "@blast/core/web/contracts/create.ts";
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -47,12 +47,9 @@ function readRow(fields: string[], source: string, line: number, decimals: numbe
   if (fields.length !== 2) return { field: "Row", value: source, category: "columns", reason: "Expected two columns: address,amount" };
   const [address, amount] = fields;
   const [sourceAddress, sourceAmount] = source.split(/[,;\t]/);
-  const read = readSuiAddress(address);
-  if (!("address" in read)) {
-    const reason = read.kind === "missing" ? suiAddressProblem(address)! : "Invalid Sui address";
-    return { field: "Address", value: sourceAddress, category: "address", reason };
-  }
-  const wallet = read.address;
+  const problem = wholeSuiAddressProblem(address);
+  if (problem) return { field: "Address", value: sourceAddress, category: "address", reason: problem };
+  const wallet = address.toLowerCase();
   const duplicate = seen.get(wallet);
   if (duplicate !== undefined) return { field: "Address", value: sourceAddress, category: "duplicate", reason: `Duplicate wallet; first on line ${duplicate}` };
   seen.set(wallet, line);

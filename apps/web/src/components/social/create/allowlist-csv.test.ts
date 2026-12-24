@@ -17,25 +17,25 @@ test("the downloadable example uses whole coins and passes validation for each s
 });
 
 test("BOM, surrounding spaces, blank lines and Windows/Mac line endings preserve original line numbers", () => {
-  const parsed = parseAllowlist(`\uFEFF\r\n address , amount \r\n\r\n "0xAB" , "1.000001" \r\n \r\n${wallet("cd")}\t0.000001\r`);
+  const parsed = parseAllowlist(`\uFEFF\r\n address , amount \r\n\r\n "${wallet("AB")}" , "1.000001" \r\n \r\n${wallet("cd")}\t0.000001\r`);
   assert.deepEqual(parsed.errors, []);
   assert.deepEqual(parsed.entries, [
-    { line: 4, wallet: wallet("ab"), amount: "1.000001", cap: "1000001", sourceAddress: ' "0xAB" ', sourceAmount: ' "1.000001" ' },
+    { line: 4, wallet: wallet("ab"), amount: "1.000001", cap: "1000001", sourceAddress: ` "${wallet("AB")}" `, sourceAmount: ' "1.000001" ' },
     { line: 6, wallet: wallet("cd"), amount: "0.000001", cap: "1", sourceAddress: wallet("cd"), sourceAmount: "0.000001" },
   ]);
   assert.equal(parsed.minAmount, "0.000001");
 });
 
 test("invalid addresses, normalized duplicates and malformed columns identify the exact file line", () => {
-  const parsed = parseAllowlist(`address,amount\n\n0xAB,1\n${wallet("ab")},2\n0xzz,1\n,5\n${wallet("cd")},1,000\n${wallet("ef")}\n`);
+  const parsed = parseAllowlist(`address,amount\n\n${wallet("AB")},1\n${wallet("ab")},2\n0xzz,1\n,5\n${wallet("cd")},1,000\n${wallet("ef")}\n`);
   assert.deepEqual(parsed.errors.map((row) => row.line), [4, 5, 6, 7, 8]);
   assert.match(parsed.errors[0].reason, /first on line 3/);
   assert.equal(parsed.csv, "");
 });
 
 test("a wallet that lost characters is refused, never filled up to somebody else's", () => {
-  const parsed = parseAllowlist(`${wallet("ab").replace("0x00", "0xcd").slice(0, -2)},5`);
-  assert.deepEqual([parsed.errors.map((row) => row.reason), parsed.csv], [["2 characters missing"], ""]);
+  const parsed = parseAllowlist([wallet("ab").slice(0, -2), "0x7a3f", "0x2"].map((cut) => `${cut},5`).join("\n"));
+  assert.deepEqual([parsed.errors.map((row) => row.reason), parsed.csv], [["2 characters missing", "60 characters missing", "63 characters missing"], ""]);
 });
 
 test("amounts must be complete plain decimal numbers, positive and within coin precision", () => {
@@ -86,8 +86,8 @@ test("small and large error fixtures preserve source lines, supplied values and 
   const small = parseAllowlist(fixture("allowlist-invalid.csv"));
   assert.deepEqual([small.rowCount, small.affectedRowCount, small.errorCount], [4, 3, 3]);
   assert.deepEqual(small.errors.map(({ line, field, value, reason }) => ({ line, field, value, reason })), [
-    { line: 3, field: "Address", value: "0x1", reason: "Duplicate wallet; first on line 2" },
-    { line: 4, field: "Address", value: "not-a-sui-address", reason: "Invalid Sui address" },
+    { line: 3, field: "Address", value: wallet("1"), reason: "Duplicate wallet; first on line 2" },
+    { line: 4, field: "Address", value: "not-a-sui-address", reason: "Not a Sui address" },
     { line: 5, field: "Amount", value: "100abc", reason: "Invalid number" },
   ]);
   const large = parseAllowlist(fixture("allowlist-invalid-100.csv"));
@@ -101,10 +101,10 @@ test("small and large error fixtures preserve source lines, supplied values and 
 });
 
 test("blank lines and headers are not data rows, and original whitespace and quotes remain available", () => {
-  const parsed = parseAllowlist('address,amount\n\n "bad address" , 100 \n\n0x1, "100abc" \n');
+  const parsed = parseAllowlist(`address,amount\n\n "bad address" , 100 \n\n${wallet("1")}, "100abc" \n`);
   assert.deepEqual([parsed.rowCount, parsed.affectedRowCount, parsed.errorCount], [2, 2, 2]);
   assert.deepEqual(parsed.errors.map(({ line, value }) => [line, value]), [[3, ' "bad address" '], [5, ' "100abc" ']]);
-  const header = parseAllowlist("address,wrong\n\n0x1,1\n");
+  const header = parseAllowlist(`address,wrong\n\n${wallet("1")},1\n`);
   assert.deepEqual([header.rowCount, header.affectedRowCount, header.errorCount], [1, 0, 1]);
   assert.deepEqual(header.errorCategories, { header: 1 });
   assert.equal(parseAllowlist("").rowCount, 0);

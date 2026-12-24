@@ -48,6 +48,8 @@ const account: SocialMeAccount = {
 // The list producer always includes this saved-draft summary beside its ID.
 const draftSummaryFields = { version: 1, name: "Saved draft", symbol: "SAVE", target: 1000, logo_url: null, updated_at_ms: 2 };
 const publish = { available: false, reasons: ["presale_not_deployed"] } as const;
+/** A wallet of an uploaded list. */
+const listed = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const SIGNED_IN_WALLET = `0x${"e1".padStart(64, "0")}`;
 // The signed-in wallet is answered here, so each test's own fetch sees the draft's requests only.
 let testFetch = globalThis.fetch;
@@ -1255,7 +1257,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
   };
   const uploads: { quote: string; csv: string }[] = [];
-  let response: () => Promise<Response> = async () => Response.json({ error: { code: "invalid_allowlist", rows: [{ row: 2, reason: "invalid address" }, { row: 2, reason: "cap must be at least 1" }, { row: 2, reason: "duplicate wallet (first on row 1)" }, { row: 2, reason: "__proto__" }] } }, { status: 400 });
+  let response: () => Promise<Response> = async () => Response.json({ error: { code: "invalid_allowlist", rows: [{ row: 2, reason: "invalid address" }, { row: 2, reason: "invalid address: 2 characters missing" }, { row: 2, reason: "cap must be at least 1" }, { row: 2, reason: "duplicate wallet (first on row 1)" }, { row: 2, reason: "__proto__" }] } }, { status: 400 });
   globalThis.fetch = async (input, init) => {
     if (String(input) === "/api/presale/allowlists") {
       const body = init!.body as FormData;
@@ -1303,20 +1305,20 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     ));
     await act(async () => container.querySelector<HTMLButtonElement>('#cr-join button[aria-controls]')!.click());
     assert.ok(button("Download CSV"));
-    await pick("address,amount\n0x1,100\nno-wallet,50\n0x2,100abc\n0x3,1.0000001");
-    assert.match(dom.document.body.textContent ?? "", /Line 3Addressno-walletInvalid Sui address/);
+    await pick(`address,amount\n${listed("1")},100\nno-wallet,50\n${listed("2")},100abc\n${listed("3")},1.0000001`);
+    assert.match(dom.document.body.textContent ?? "", /Line 3Addressno-walletNot a Sui address/);
     assert.match(dom.document.body.textContent ?? "", /Line 4Amount100abcInvalid number/);
     assert.match(dom.document.body.textContent ?? "", /Line 5Amount1.0000001Maximum 6 decimal places/);
     assert.equal(button("Accept allowlist"), undefined);
     assert.equal(uploads.length, 0);
     unchanged();
     await close("Back to upload");
-    await pick("0x1,0");
+    await pick(`${listed("1")},0`);
     await act(async () => dom.document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
     await act(async () => motion.finishAll());
     assert.equal(dom.document.activeElement, container.querySelector('[data-f="allowlist"][data-cr-upload]'));
     unchanged();
-    await pick("0x1,0");
+    await pick(`${listed("1")},0`);
     await act(async () => dom.document.activeElement!.dispatchEvent(testEvent("keydown", { key: "Escape" })));
     await act(async () => motion.finishAll());
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
@@ -1327,27 +1329,28 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     await act(async () => input.dispatchEvent(testEvent("change")));
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
     unchanged();
-    await pick("address,amount\n\n0x1,1.000001\n\n0x2,0.000001");
+    await pick(`address,amount\n\n${listed("1")},1.000001\n\n${listed("2")},0.000001`);
     assert.match(dom.document.body.textContent ?? "", /Review your allowlist/);
     assert.match(dom.document.body.textContent ?? "", /1\.000001/);
     assert.equal(uploads.length, 0, "review must not send the file");
     unchanged();
     await close("Cancel");
     unchanged();
-    await pick("address,amount\n\n0x1,1.000001\n\n0x2,0.000001");
+    await pick(`address,amount\n\n${listed("1")},1.000001\n\n${listed("2")},0.000001`);
     await act(async () => button("Accept allowlist").click());
     assert.equal(uploads.length, 1);
     assert.equal(uploads[0].quote, draft.quote_type);
     assert.equal(uploads[0].csv, `wallet,cap\n0x${"1".padStart(64, "0")},1000001\n0x${"2".padStart(64, "0")},1\n`);
-    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x2Invalid Sui address/, "server row numbers map back to original file lines and supplied values");
-    assert.match(dom.document.querySelector('[role="alert"]')!.textContent!, /Reported: 1 row needs attention out of 2.*4 issues reported/);
+    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x0{63}2Not a Sui address/, "server row numbers map back to original file lines and supplied values");
+    assert.match(dom.document.querySelector('[role="alert"]')!.textContent!, /Reported: 1 row needs attention out of 2.*5 issues reported/);
+    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x0{63}22 characters missing/);
     assert.match(dom.document.body.textContent ?? "", /Duplicate wallet; first on line 3/);
     assert.match(dom.document.body.textContent ?? "", /Check this address and contribution limit/);
     assert.doesNotMatch(dom.document.body.textContent ?? "", /__proto__/);
     unchanged();
     await close("Back to upload");
     response = async () => { throw new Error("offline"); };
-    await pick("0x1,1.000001");
+    await pick(`${listed("1")},1.000001`);
     await act(async () => button("Accept allowlist").click());
     assert.match(dom.document.body.textContent ?? "", /Your current list is unchanged/);
     unchanged();
@@ -1372,7 +1375,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     assert.equal(button("Accept allowlist"), undefined);
     assert.equal(createStore.get().allowlistUploading, false);
     assert.equal(createStore.get().dirty, true);
-    const hundredRows = "address,amount\n" + Array.from({ length: 100 }, (_, i) => `0x${(i + 1).toString(16)},${i === 99 ? "12649.75" : "250.00"}`).join("\n");
+    const hundredRows = "address,amount\n" + Array.from({ length: 100 }, (_, i) => `${listed((i + 1).toString(16))},${i === 99 ? "12649.75" : "250.00"}`).join("\n");
     const uploadedBeforePaging = uploads.length;
     await pick(hundredRows);
     await act(async () => dom.document.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click());

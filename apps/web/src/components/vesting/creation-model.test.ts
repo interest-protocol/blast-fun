@@ -316,7 +316,7 @@ test("unqualified creation dates default to UTC independently of the browser tim
 
 test("a bad address says what is wrong with it", () => {
   const wallet = `0x${"ab".repeat(32)}`;
-  for (const [beneficiary, message] of [["0x2", "Not a wallet"], [`0x${"0".repeat(64)}`, "Not a wallet"], [wallet.slice(0, -2), "2 characters missing"], [`${wallet}0`, "Not a Sui address"]] as const) {
+  for (const [beneficiary, message] of [["0x2", "63 characters missing"], [`0x${"0".repeat(64)}`, "Not a wallet"], [wallet.slice(0, -2), "2 characters missing"], [`${wallet}0`, "Not a Sui address"]] as const) {
     assert.throws(() => createIntent({ ...draft, beneficiary }, NOW), { message }, beneficiary);
   }
 });
