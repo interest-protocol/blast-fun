@@ -45,7 +45,7 @@ async function loadSheets() {
   }
   return {
     "Quick buy": <quickBuy.PhoneQuickBuySheet amount="2" balances={{ SUI: "18.4", USDC: "250" }} coin="SUI" low={false} note={null} onAmount={noop} onCoin={noop} onOpenChange={noop} open presets={[]} receipt={{ each: "$7.12", left: "9" }} />,
-    Display: <display.DisplayMenu settings={{ open: true, setOpen: noop, focus: false, setFocus: noop, top: false, setTop: noop }} />,
+    Display: <display.DisplayMenu settings={{ open: true, setOpen: noop, focus: false, setFocus: noop }} />,
     Theme: <appearance.HomeAppearance><OpenTheme /></appearance.HomeAppearance>,
     Sound: <audio.AudioMenu profile={{ open: true, onOpenChange: noop, onBack: noop, trigger: { current: null } }} />,
     Status: <sheet.KitSheet open><sheet.KitSheetPopup>
