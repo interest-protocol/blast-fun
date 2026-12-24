@@ -60,6 +60,12 @@ export const LISTED_COIN_ROWS: readonly ListedCoinRow[] = ENTRIES.map((entry, po
   pools: [...(entry.pools ?? [])],
 }));
 
+/** The view alone, for a test that starts the API on a database of a few tables: without a coin list it is never ready. */
+export const LISTED_COINS_VIEW = `CREATE SCHEMA chain_read_v1;
+  CREATE VIEW chain_read_v1.listed_coins AS
+  SELECT * FROM jsonb_to_recordset($coins$${JSON.stringify(LISTED_COIN_ROWS)}$coins$)
+    AS coin(${Object.keys(LISTED_COIN_ROWS[0]!).map((column) => `${column} jsonb`).join(", ")});`;
+
 /** The long type of a listed coin of this fixture. */
 export function listedType(symbol: string): string {
   const row = LISTED_COIN_ROWS.find((coin) => coin.symbol === symbol);

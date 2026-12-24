@@ -11,12 +11,16 @@ const FIRST_RETRY_MS = 2_000;
 const COPY_MAX_BYTES = 1_000_000;
 
 /**
- * The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read. `revision` is the
- * first transaction this answer does not know: of two answers, from the database or its replica, the later one never has
- * the lower number.
+ * The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read.
+ *
+ * `revision` puts the answers of one database in order. It grows with the first transaction an answer does not know;
+ * between two answers with the same one, the later has fewer unfinished transactions before it. Read it on the primary: a
+ * replica does not name its unfinished transactions.
  */
-const LISTED_COINS_SQL = `SELECT to_jsonb(l) AS coin, pg_snapshot_xmax(pg_current_snapshot())::text AS revision
-  FROM chain_read_v1.listed_coins l`;
+const LISTED_COINS_SQL = `SELECT to_jsonb(l) AS coin, seen.revision
+  FROM chain_read_v1.listed_coins l CROSS JOIN (
+    SELECT (pg_snapshot_xmax(answer)::text::numeric * 10000 - least((SELECT count(*) FROM pg_snapshot_xip(answer)), 9999))::text AS revision
+    FROM pg_current_snapshot() AS answer) seen`;
 
 export const listedCoinsCopyKey = (namespace: string) => `${namespace}:coins:listed:v1`;
 
@@ -33,7 +37,7 @@ const writeUnlessOlder = redisScript(`
 `);
 
 export type ListedCoinsDependencies = Readonly<{
-  /** blast-infra's published views; null in a process without a database, which then lives on the copy. */
+  /** blast-infra's published views, on the primary; null in a process without a database, which then lives on the copy. */
   database: (() => ReadableDatabase) | null;
   /** The last good list, for a process that starts while the database does not answer. */
   copy?: Readonly<{ redis: RedisCommands; namespace: string }>;
@@ -44,10 +48,13 @@ export type ListedCoinsDependencies = Readonly<{
  * whatever its age; an empty answer is such a pass. There is no list in the code to fall back to.
  */
 export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
+  let databaseAnswered = false;
+
   async function readDatabase(source: () => ReadableDatabase): Promise<void> {
     const { rows } = await source().read<{ coin: unknown; revision: string }>(LISTED_COINS_SQL);
     const list = rows.map((row) => row.coin);
     installCoinCatalog(list);
+    databaseAnswered = true;
     // An empty answer was refused above, so there is a first row.
     if (copy) await writeCopy(copy, JSON.stringify(list), rows[0]!.revision).catch((error: unknown) => failed("copy_write", error));
   }
@@ -72,7 +79,8 @@ export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
           return await readDatabase(database);
         } catch (error) {
           failed("database", error);
-          if (installedCoinCatalog()) return;
+          // The copy may be older than what the database has said. Until then this process follows the copy.
+          if (databaseAnswered) return;
         }
       }
       if (copy) await readCopy(copy).catch((error: unknown) => failed("copy", error));

@@ -103,6 +103,8 @@ for (const [reason, why, rows] of [
   ["two coins under one raise number", /raise_order is there twice/, withRow("LEAF", { raise_order: 8 })],
   ["two coins in one wallet place", /wallet_order is there twice/, withRow("LEAF", { wallet_order: 0 })],
   ["two coins in one place", /position is there twice/, withRow("LEAF", { position: 0 })],
+  ["a raise coin whose atoms are bigger than a cent", /cannot be raised in with 1 decimals/, withRow("CENT", { decimals: 1 })],
+  ["a raise coin too fine for a 64-bit amount", /cannot be raised in with 10 decimals/, withRow("CENT", { decimals: 10 })],
   ["a pool of two coins", /shares a pool/, withRow("LEAF", { pools: LISTED_COIN_ROWS[3]!.pools })],
   ["pools without a chart", /one chart pool/, withRow("LEAF", { pools: [pool("a9", SUI_COIN_TYPE, "tape")] })],
   ["two chart pools", /one chart pool/, withRow("LEAF", { pools: [pool("a8", SUI_COIN_TYPE, "chart"), pool("a9", SUI_COIN_TYPE, "chart")] })],

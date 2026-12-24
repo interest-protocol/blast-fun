@@ -72,6 +72,15 @@ test("a process that starts while the database is down takes the copy, then the 
   assert.equal(coreCoin(LEAF)?.name, "Leaf now");
 });
 
+test("a process that started on the copy follows it while the database stays down", async () => {
+  const { state, ...deps } = setup(null, JSON.stringify(renamed("Leaf copy")));
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  state.store.set(KEY, JSON.stringify(renamed("Leaf corrected")));
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf corrected");
+});
+
 test("a running process never goes back to an older copy", async () => {
   const { state, ...deps } = setup(LISTED_COIN_ROWS);
   const coins = createListedCoins(deps);

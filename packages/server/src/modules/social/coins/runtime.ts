@@ -1,4 +1,4 @@
-import { primaryPool, replicaPool } from "@blast/core/modules/database/pool.ts";
+import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -60,7 +60,7 @@ export function listedCoinsRoute() {
 /** The API's own loop: it reads blast-infra's list and leaves the copy the hints service lives on. */
 export function startApiListedCoins(copy: NonNullable<ListedCoinsDependencies["copy"]>) {
   return startListedCoins(createListedCoins({
-    database: () => autocommitReader(replicaPool(), "social", { label: "social.listed_coins" }),
+    database: () => autocommitReader(primaryPool(), "social", { label: "social.listed_coins" }),
     copy,
   }));
 }

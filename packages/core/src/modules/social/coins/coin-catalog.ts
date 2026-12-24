@@ -52,7 +52,10 @@ export const listedCoinSchema = z.object({
   verified_team: z.boolean(),
   verified_community: z.boolean(),
   post_quantum: z.string().min(1).max(64).nullable(),
-  /** A coin a creator may raise in. Home sends this number for a coin's quote, so it is never reused. */
+  /**
+   * A coin a creator may raise in. Home sends this number for a coin's quote, so it is never reused; and a saved draft in
+   * a coin without one cannot be opened, so a coin keeps it. The launch policy on chain is what stops new raises.
+   */
   raise_order: orderNumber.nullable(),
   wallet_order: orderNumber.nullable(),
   usd_stable: z.boolean(),
@@ -155,12 +158,7 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
   onlyOnce(rows, "raise_order");
   onlyOnce(rows, "wallet_order");
   const byRowType = new Map(rows.map((row) => [row.coin_type, row]));
-  // Every page needs these two: gas is paid in SUI, and a draft without a pay coin raises USDC. Their decimals are fixed on chain.
-  for (const [symbol, type, decimals] of [["SUI", SUI_COIN_TYPE, 9], ["USDC", USDC_COIN_TYPE, 6]] as const) {
-    const row = byRowType.get(type);
-    if (row?.kind !== "ecosystem" || row.raise_order === null) throw new CoinCatalogInvalid(`${symbol} is missing`);
-    if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
-  }
+  checkPayCoins(rows, byRowType);
 
   const listed = rows.filter((row) => row.kind !== "test");
   const nameless = listed.find((row) => row.category === null);
@@ -187,6 +185,18 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
     poolCoins,
     poolKeys,
   });
+}
+
+function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<string, ListedCoinRow>): void {
+  // Every page needs these two: gas is paid in SUI, and a draft without a pay coin raises USDC. Their decimals are fixed on chain.
+  for (const [symbol, type, decimals] of [["SUI", SUI_COIN_TYPE, 9], ["USDC", USDC_COIN_TYPE, 6]] as const) {
+    const row = byType.get(type);
+    if (row?.kind !== "ecosystem" || row.raise_order === null) throw new CoinCatalogInvalid(`${symbol} is missing`);
+    if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
+  }
+  // A raise is cut to cents and paid in 64-bit atoms, up to a billion coins.
+  const unpayable = rows.find((row) => row.raise_order !== null && (row.decimals < 2 || row.decimals > 9));
+  if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`);
 }
 
 function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position" | "raise_order" | "wallet_order"): void {

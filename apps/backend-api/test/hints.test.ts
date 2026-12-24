@@ -316,7 +316,7 @@ test("standalone hints serves readiness, refuses every HTTP route and drains onc
   }
 });
 
-test("live prices take no visitors before the coin list is read", async (t) => {
+test("the live price service is not ready before the coin list is read", async (t) => {
   clearCoinCatalog();
   t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
   const redis = { execute: async () => "PONG", close() {} };

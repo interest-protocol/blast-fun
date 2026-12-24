@@ -19,6 +19,7 @@ function trackedPoolValue(coin: NamedPool) {
 }
 
 function trackedPoolSource(coins: readonly NamedPool[]) {
+  if (!coins.length) return "";
   return `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
       t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL

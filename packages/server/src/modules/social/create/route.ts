@@ -134,7 +134,7 @@ const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? T
 /** Only opt-in clients with a live policy can offer catalog quotes. */
 export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null, catalog = false): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return (catalog && allowed ? createQuotes() : presaleQuotes()).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
+  return (catalog && allowed ? createQuotes() : presaleQuotes()).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.quote_type !== SUI_COIN_TYPE || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;

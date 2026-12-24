@@ -32,12 +32,11 @@ test("the view's own rows, numbers and pools included, are the list a reader's l
   assert.deepEqual(coinCatalog().rows, LISTED_COIN_ROWS);
 });
 
-test("a writer that read the list before a correction, and writes after it, leaves the corrected copy", async () => {
-  const copy = { redis, namespace: "two-writers" };
-  // Each writer and the hints service is a process of its own; here they share one, so each step starts with no list.
+/** A reader that has the database's answer and stops there, until it may go on. */
+function stalledReader() {
   const answered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const stalled = (): ReadableDatabase => ({
+  const database = (): ReadableDatabase => ({
     read: async (...query: Parameters<ReadableDatabase["read"]>) => {
       const answer = await views().read(...query);
       answered.resolve();
@@ -45,14 +44,21 @@ test("a writer that read the list before a correction, and writes after it, leav
       return answer;
     },
   }) as ReadableDatabase;
+  return { database, answered: answered.promise, resume: resume.resolve };
+}
+
+test("a writer that read the list before a correction, and writes after it, leaves the corrected copy", async () => {
+  const copy = { redis, namespace: "two-writers" };
+  // Each writer and the hints service is a process of its own; here they share one, so each step starts with no list.
+  const stalled = stalledReader();
   await setCentDecimals(6);
-  const slowWriter = createListedCoins({ database: stalled, copy }).refresh();
-  await answered.promise;
+  const slowWriter = createListedCoins({ database: stalled.database, copy }).refresh();
+  await stalled.answered;
 
   await setCentDecimals(2);
   await createListedCoins({ database: views, copy }).refresh();
   clearCoinCatalog();
-  resume.resolve();
+  stalled.resume();
   await slowWriter;
   assert.equal(coreCoin(CENT)?.decimals, 6, "the slow writer itself did read the old list");
 
@@ -66,6 +72,30 @@ test("a writer that read the list before a correction, and writes after it, leav
   clearCoinCatalog();
   await createListedCoins({ database: views, copy }).refresh();
   assert.equal(JSON.parse(String(await redis.execute(["GET", listedCoinsCopyKey("two-writers")]))).find((row: { symbol: string }) => row.symbol === "CENT").name, "Cent 2");
+});
+
+test("a correction that a later transaction overtook is still newer than the list before it", async () => {
+  const copy = { redis, namespace: "overtaken" };
+  const stalled = stalledReader();
+  await setCentDecimals(6);
+  const correction = await admin.connect();
+  await correction.query("BEGIN");
+  await correction.query("UPDATE blast_infra_fixture.listed_coins SET decimals = 2 WHERE symbol = 'CENT'");
+  // This one starts later and ends first: both answers below know the same last transaction.
+  await admin.query("UPDATE blast_infra_fixture.listed_coins SET name = 'Leaf 2' WHERE symbol = 'LEAF'");
+  const slowWriter = createListedCoins({ database: stalled.database, copy }).refresh();
+  await stalled.answered;
+  await correction.query("COMMIT");
+  correction.release();
+
+  await createListedCoins({ database: views, copy }).refresh();
+  clearCoinCatalog();
+  stalled.resume();
+  await slowWriter;
+  assert.equal(coreCoin(CENT)?.decimals, 6, "the slow writer itself did read the old list");
+  clearCoinCatalog();
+  await createListedCoins({ database: null, copy }).refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 2);
 });
 
 test("a database that counts from a lower number is heard once the old number is forgotten", async () => {

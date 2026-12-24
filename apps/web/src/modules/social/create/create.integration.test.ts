@@ -26,8 +26,8 @@ import {
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
   CREATE_TEST_SUI_QUOTE_TYPE,
+  catalogQuoteTypes,
   createQuotes,
-  ORIGINAL_QUOTES,
   type CreateAllowlistSummary,
   type CreateDraft,
   type CreateDraftPage,
@@ -896,7 +896,7 @@ for (const { quoteType, symbol, decimals } of [
   { quoteType: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
   { quoteType: raiseType("USDsui"), symbol: "USDsui", decimals: 6 },
   { quoteType: raiseType("WAL"), symbol: "WAL", decimals: 9 },
-  ...createQuotes().slice(ORIGINAL_QUOTES).map(({ quote_type, symbol, decimals }) => ({ quoteType: quote_type, symbol, decimals })),
+  ...createQuotes().filter(({ quote_type }) => catalogQuoteTypes().includes(quote_type)).map(({ quote_type, symbol, decimals }) => ({ quoteType: quote_type, symbol, decimals })),
 ]) {
 test(`publishing a ${symbol} draft requires policy approval and uses its quote and decimals`, { skip }, () =>
   withDatabase(async ({ routesWith }) => {
