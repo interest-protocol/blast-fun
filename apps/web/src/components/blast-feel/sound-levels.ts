@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
+import { soundEnabledNow, useSoundEnabled } from "./feel-sound-pref.ts";
 
-/** This device's volume. Whether anything sounds is `blast.sound`. */
-export type SoundLevels = Readonly<{ volume: number }>;
+/** This device's volume, and its choice for Pages and menus. Trades and alerts is `blast.sound`. */
+export type SoundLevels = Readonly<{
+  volume: number;
+  /** Absent until the reader chooses: Pages and menus then goes with Trades and alerts. */
+  pages?: boolean;
+}>;
 
 export const SOUND_LEVELS_KEY = "blast.soundLevels";
 export const DEFAULT_LEVELS: SoundLevels = Object.freeze({ volume: 70 });
@@ -11,7 +16,7 @@ export function parseLevels(raw: string | null): SoundLevels {
   try {
     const data = JSON.parse(raw ?? "null");
     const volume = Number.isFinite(data?.volume) ? Math.min(100, Math.max(0, data.volume)) : DEFAULT_LEVELS.volume;
-    return { volume };
+    return typeof data?.pages === "boolean" ? { volume, pages: data.pages } : { volume };
   } catch {
     return DEFAULT_LEVELS;
   }
@@ -51,6 +56,16 @@ function subscribe(listener: () => void): () => void {
 
 export function useSoundLevels(): SoundLevels {
   return useSyncExternalStore(subscribe, soundLevels.get, () => DEFAULT_LEVELS);
+}
+
+/** Whether moving around sounds on this device. */
+export function usePageSounds(): boolean {
+  const enabled = useSoundEnabled();
+  return useSoundLevels().pages ?? enabled;
+}
+
+export function pageSoundsNow(): boolean {
+  return soundLevels.get().pages ?? soundEnabledNow();
 }
 
 /** Calls `follow` now and on every change, here or in another tab. */
