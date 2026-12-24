@@ -208,16 +208,6 @@ test("the button: select, enter, not enough, busy, done", () => {
   assert.equal(actionView({ pay: suiCoin(), get: usdcCoin() }, idle).action.verb, "Swap");
 });
 
-test("an unread balance or an unpriced amount shows nothing, never a dash", () => {
-  assert.equal(payBalance(coin("STONE", 2_500_000n), true, false), "2.5");
-  assert.equal(payBalance(coin("STONE"), false, false), null, "not read yet: the dialog shows a skeleton or nothing");
-  assert.equal(payBalance(coin("STONE"), false, true), "••••");
-  assert.equal(usdFigure("≈ $32.00", true), "$32.00");
-  assert.equal(usdFigure(null, true), null);
-  assert.equal(usdFigure("—", true), null, "a panel's dash for no price becomes nothing");
-  assert.equal(usdFigure(null, false), "$0.00");
-});
-
 const NOTHING_PICKED = { pay: suiCoin(), get: null };
 const PRESALE = { ...tradeCoin("RAISE"), presale_id: `0x${"7a".repeat(32)}`, in_presale: true, quote_symbol: "USDC", quote_type: usdcCoin().coinType } as const;
 
@@ -251,6 +241,16 @@ test("a presale pays for nothing, so only one the trader holds is offered to pay
   const list = { side: "pay", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [raise], hidden: false } as const;
   assert.deepEqual(pickerView(list).groups, []);
   assert.equal(pickerView({ ...list, held: [{ ...raise, atoms: 1n }] }).groups[0]?.rows.length, 1);
+});
+
+test("an unread balance or an unpriced amount shows nothing, never a dash", () => {
+  assert.equal(payBalance(coin("STONE", 2_500_000n), true, false), "2.5");
+  assert.equal(payBalance(coin("STONE"), false, false), null, "not read yet: the dialog shows a skeleton or nothing");
+  assert.equal(payBalance(coin("STONE"), false, true), "••••");
+  assert.equal(usdFigure("≈ $32.00", true), "$32.00");
+  assert.equal(usdFigure(null, true), null);
+  assert.equal(usdFigure("—", true), null, "a panel's dash for no price becomes nothing");
+  assert.equal(usdFigure(null, false), "$0.00");
 });
 
 test("the picker checks a held coin our list or the server verified, not a copy of its ticker", (t) => {
