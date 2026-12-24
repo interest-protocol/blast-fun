@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, presetText, qrPath, rowAria, shortAddress, shortUsd, usd, withdrawForm, withdrawRows, type WithdrawInput } from "./wallet-model.ts";
+import { cleanAmount, heldCoinRow, heldCoins, kfmt, presetText, qrPath, shortAddress, shortUsd, usd, withdrawForm, type WithdrawInput } from "./wallet-model.ts";
 
 const OWN = "0x" + "a".repeat(64);
 const FRIEND = "0x" + "b".repeat(64);
@@ -51,11 +51,11 @@ test("lists cash first, then held coins by value, and finds them by ticker or na
   const empty = coin({ key: "x", symbol: "ZERO", atoms: 0n, value: 0 });
   const usdc = coin({ key: "usdc", coinType: "0x2::usdc::USDC", symbol: "USDC", name: "USD Coin", decimals: 6, atoms: 3_371_000n, amount: 3.371, price: 1, value: 3.37 });
   // The portfolio drawer pins SUI and USDC above your coins; Withdraw lists the same holdings the same way.
-  assert.deepEqual(withdrawRows([AUG, usdc, empty, SUI], "").map((c) => c.symbol), ["SUI", "USDC", "AUG"]);
-  assert.deepEqual(withdrawRows([SUI, empty, AUG], "").map((c) => c.symbol), ["SUI", "AUG"]);
-  assert.deepEqual(withdrawRows([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
-  assert.deepEqual(withdrawRows([SUI, AUG], "nope"), []);
-  assert.equal(rowAria(AUG), "AUG, 29.04M, worth $4,298.42. Withdraw");
+  assert.deepEqual(heldCoins([AUG, usdc, empty, SUI], "").map((c) => c.symbol), ["SUI", "USDC", "AUG"]);
+  assert.deepEqual(heldCoins([SUI, empty, AUG], "").map((c) => c.symbol), ["SUI", "AUG"]);
+  assert.deepEqual(heldCoins([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
+  assert.deepEqual(heldCoins([SUI, AUG], "nope"), []);
+  assert.equal(heldCoinRow(AUG, false, "Withdraw").aria, "AUG, 29.04M, worth $4,298.42. Withdraw");
 });
 
 test("presets cut to the board's places and Max sends the exact balance", () => {

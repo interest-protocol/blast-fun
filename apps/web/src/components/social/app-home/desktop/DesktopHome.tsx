@@ -51,6 +51,7 @@ import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
+import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
@@ -100,6 +101,11 @@ function useWalletSheet() {
 function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): HomeAction[] {
   if (!walletReady) return ["portfolio", "preset", "pay"];
   return canOpenPortfolio ? [] : ["portfolio"];
+}
+
+/** What the open tab lets you do, next to the tabs. */
+function tabAction(tab: DesktopHomeTab) {
+  return tab === "posts" ? <AddThesis /> : null;
 }
 
 export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
@@ -242,6 +248,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
+              beside={tabAction(tab)}
               search={<HomeSearch coins={searchCoins} hotkey={keys.actions.search} nowMs={nowMs} />}
               order={tabOrderControls({ keys, tabs })}
             />

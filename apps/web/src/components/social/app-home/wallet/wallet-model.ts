@@ -2,8 +2,9 @@
  * The V2 Home wallet's words and rules, as the boards draw them (Main.dc.html `wsView`): number formats,
  * the Withdraw form's checks, labels and lines, and the Deposit QR. Pure, so the tests pin the copy.
  */
-import { shortAddress as cutAddress } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress as cutAddress } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
+import type { HeldCoinMark, HeldCoinRow } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -93,13 +94,16 @@ export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: 
   return cut === "0" ? atomsText(atoms, coin.decimals) : cut;
 }
 
-/** The withdraw list: every coin you hold, by value, matched by ticker or name. */
+/** What a list of held coins shows of one. */
+export type HeldCoin = Pick<WalletCoinView, "key" | "coinType" | "symbol" | "name" | "atoms" | "amount" | "value" | "iconUrl">;
+
 /* Cash leads, then the biggest holding: the same order as the portfolio drawer's list. */
 const CASH_FIRST: Readonly<Record<string, number>> = { sui: 0, usdc: 1 };
-const cashRank = (coin: WalletCoinView) => CASH_FIRST[coin.key] ?? 2;
+const cashRank = (coin: HeldCoin) => CASH_FIRST[coin.key] ?? 2;
 
 /** The rows Withdraw lists: what you hold that matches the search, cash first, then by value. */
-export function withdrawRows(coins: readonly WalletCoinView[], query: string): WalletCoinView[] {
+/** Every coin you hold, by value, matched by ticker or name. */
+export function heldCoins<Coin extends HeldCoin>(coins: readonly Coin[], query: string): Coin[] {
   const q = query.trim().toLowerCase();
   return coins
     .filter((coin) => coin.atoms > 0n)
@@ -107,9 +111,24 @@ export function withdrawRows(coins: readonly WalletCoinView[], query: string): W
     .sort((a, b) => cashRank(a) - cashRank(b) || (b.value ?? -1) - (a.value ?? -1) || a.symbol.localeCompare(b.symbol));
 }
 
-/** A row's accessible name: "SUI, 140.1, worth $448.32. Withdraw". */
-export function rowAria(coin: WalletCoinView): string {
-  return `${coin.symbol}, ${kfmt(coin.amount)}${coin.value === null ? "" : `, worth ${shortUsd(coin.value)}`}. Withdraw`;
+export function heldCoinMark(coin: HeldCoin): HeldCoinMark {
+  const pay = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
+  return { symbol: coin.symbol, pay, src: coin.iconUrl, toneKey: coin.coinType };
+}
+
+/** A held coin's row, read out with what a press on it does: "SUI, 140.1, worth $448.32. Withdraw". */
+export function heldCoinRow(coin: HeldCoin, hidden: boolean, action: string): HeldCoinRow {
+  const face = { key: coin.key, mark: heldCoinMark(coin), name: coin.name };
+  if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${coin.symbol}. ${action}` };
+  const amount = kfmt(coin.amount);
+  const worth = coin.value === null ? "" : shortUsd(coin.value);
+  return { ...face, usd: worth, amount: `${amount} ${coin.symbol}`, aria: `${coin.symbol}, ${amount}${worth && `, worth ${worth}`}. ${action}` };
+}
+
+/** The list's line when no row shows: a search with no match, or nothing in it yet. */
+export function heldCoinNote(rows: readonly unknown[] | null, held: boolean, none: string): string | null {
+  if (rows === null || rows.length > 0) return null;
+  return held ? "No coin matches. Try the ticker." : none;
 }
 
 const HEX = /^0x[0-9a-fA-F]{64}$/;

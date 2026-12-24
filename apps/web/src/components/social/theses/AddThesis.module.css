@@ -1,0 +1,12 @@
+[data-blast-ui] .add.add { flex: none; }
+.add:disabled { visibility: hidden; }
+
+@media (max-width: 760px) {
+  [data-blast-ui] .add.add { padding-inline: 0.75rem; }
+}
+
+/* Where the row has no room for the words, the pencil says it and they are only read out. */
+@media (max-width: 359px), (min-width: 761px) and (max-width: 1000px) {
+  [data-blast-ui] .add.add { inline-size: 2.75rem; padding-inline: 0; }
+  .words { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+}
