@@ -29,13 +29,14 @@ import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
 import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
-import { UNAVAILABLE, usePortfolioSales } from "./use-portfolio-sales.tsx";
+import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useWalletSuiName } from "../../account-wallets";
+import { coinPageAnswer } from "../../coin-home/home-client.ts";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
@@ -61,12 +62,12 @@ import {
   boardCoin,
   boardPlan,
   heldBuy,
-  heldTradeCoin,
   liveCoin,
   liveSummary,
   nextTicks,
   NO_TICKS,
   holdingsDemand,
+  keptPlans,
   portfolioPriceCoins,
   saleKey,
   sellAtoms,
@@ -129,7 +130,6 @@ export type Portfolio = Readonly<{
   phone: PortfolioWalletProps | null;
   liveMarks: readonly PortfolioCoin[];
   quickSell: (source: string | AppHomeCoin) => QuickSellControl & {
-    swapCoin?: ReturnType<typeof heldTradeCoin>;
     /** What a sale can still take, in base units: the balance less the sales on their way. */
     left?: string;
   };
@@ -139,15 +139,20 @@ export type Portfolio = Readonly<{
 }>;
 
 
-/** How a held coin trades now: the board row when it lists the coin, else its current pool. */
-async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
+/**
+ * How a held coin trades now: the board row when it lists the coin, else a presale's coin as its own page reads it,
+ * else its curve or pool. Each read skips the cache: the coin may have moved to its pool moments ago.
+ */
+export async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], coin: PortfolioCoin): Promise<SellPlan> {
   const row = board ? boardCoin(board.board, coin.coin_type, coinKey) : null;
   if (row && board) return boardPlan(row, board.nowMs);
-  if (coin.presale_id) return { route: "sheet" };
+  if (coin.presale_id) {
+    const sale = (await coinPageAnswer(client, { coinType: coin.coin_type, presaleId: coin.presale_id }, true))?.coins[0];
+    if (!sale) throw new Error("The presale could not be read.");
+    return boardPlan(sale, Date.now());
+  }
   if (indexedPoolCoin(coin.coin_type)) return { route: "swap" };
-  // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
-  const stale = fresh ? { staleTime: 0 } : {};
-  const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
+  const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), staleTime: 0 });
   if (!launchId) return { route: "swap" };
   return { route: "curve", launchId };
 }
@@ -200,17 +205,19 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
 
-  const planOf = (coin: PortfolioCoin, fresh = false) => readPlan(client, board, coin, fresh);
+  const planOf = (coin: PortfolioCoin) => readPlan(client, board, coin);
+
+  const keepPlan = (coin: PortfolioCoin, plan: SellPlan) => setPlans((current) => keptPlans(current, coin.coin_type, plan));
 
   const resolve = async (coin: PortfolioCoin): Promise<SellPlan> => {
     const known = plans.get(coin.coin_type);
     if (known) return known;
     try {
       const plan = await planOf(coin);
-      setPlans((current) => new Map(current).set(coin.coin_type, plan));
+      keepPlan(coin, plan);
       return plan;
     } catch {
-      return { route: "sheet" };
+      return { route: "none", why: `Could not read the ${coin.symbol} market. Try again.` };
     }
   };
 
@@ -232,7 +239,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return bindReplan((key) => {
       const coin = listed(key);
       if (!coin || boardCoin(board?.board, coin.coin_type, coinKey)) return;
-      void planOf(coin, true).then((plan) => setPlans((current) => new Map(current).set(key, plan)), () => undefined);
+      void planOf(coin).then((plan) => keepPlan(coin, plan), () => undefined);
     });
   });
 
@@ -262,13 +269,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     // It is read last, so a trade that lands while the route resolves is counted.
     const readSale = async () => {
       const plan = planNow(coin, source) ?? await resolve(coin);
+      if (plan.route === "none") return { plan, from: "0" };
       const from = await exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type);
       return from === null ? null : { plan, from };
     };
     const sale = await withinPress(readSale());
     if (!sale || !isCurrentViewer()) return stop("Could not read your balance in time. Nothing was sold. Try again.");
     const { plan, from } = sale;
-    if (plan.route === "sheet") return stop(UNAVAILABLE);
+    if (plan.route === "none") return stop(plan.why);
     const left = unsold(from, spent.get(scopedKey));
     if (left === "0") {
       stop(`No ${coin.symbol} available to sell. Check your activity.`);
@@ -306,7 +314,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const known = planNow(coin);
     // Until its route is read, a coin counts as a pool coin: the amount, the coin paid and the wallet checks are the same.
     const buy = heldBuy(coin, known ?? { route: "swap" }, quick, balances);
-    if (!buy) return showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    if (!buy) return showToast(known?.route === "none" ? known.why : "Quick Buy unavailable. Use Swap.", { tone: "neutral" });
     const route = known ? undefined : withinPress(resolve(coin)).then((plan) => plan && heldBuy(coin, plan, quick, balances));
     tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, route });
   };
@@ -340,7 +348,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,
-      swapCoin: sheetSale(board, coin, pending),
       left,
       out: sellOut,
       slippagePct: sellSlippagePct,
@@ -404,10 +411,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
-}
-
-function sheetSale(board: PortfolioInput["board"], coin: PortfolioCoin | null, pending: boolean) {
-  return !board && coin?.presale_id && !pending ? heldTradeCoin(coin) : null;
 }
 
 function balancesLoading(state: PortfolioSummaryState, portfolio: SocialPortfolio | null) {
