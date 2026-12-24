@@ -379,7 +379,15 @@ function AccountDetail({
         <AccountHoldings t={t} />
       );
   }
-  return <div className={styles.account}>{body}</div>;
+  return (
+    <div className={styles.account}>
+      {body}
+      {/* The list leaves out a coin that also paid the account rewards, or that it sent on. The total counts it. */}
+      <p className={styles.listNote}>
+        The total counts every sale. Some may not be listed here.
+      </p>
+    </div>
+  );
 }
 
 function AccountHoldings({ t }: { t: HomeTrader }) {
