@@ -6,7 +6,7 @@ afterEach(() => mock.restoreAll());
 
 import { bcs } from "@mysten/sui/bcs";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder, Transaction } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
@@ -15,8 +15,8 @@ import { selectedAccountSession, switchAccountSession } from "../account-selecti
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
-import { clearWithdrawReceipt, reloadAfterWithdrawal, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
-import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
+import { clearWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
+import { refusalMessage, runWithdraw, SPONSORED_SEND_OVER_MS, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 
 /**
  * Social UI-14: one withdrawal end to end against fakes: the social routes and
@@ -473,6 +473,47 @@ test("a sponsor's refusal takes the saved digest away again, before a waiting re
   assert.equal(refused.status, "failed");
   assert.equal(refused.digest, null);
   assert.deepEqual(order, [TransactionDataBuilder.getDigestFromBytes(signed[0]!), null, "reload"]);
+});
+
+test("a sponsored withdrawal that never left the browser is said not sent once it can no longer run", async (t) => {
+  const key = "viewer|wallet|sui|never-sent";
+  t.after(() => clearWithdrawReceipt(key));
+  const savedAtMs = Date.now();
+  let nowMs = savedAtMs;
+  t.mock.method(Date, "now", () => nowMs);
+  const attempt = withdrawAttempt(key, null);
+  rememberWithdrawDigest(attempt, DIGEST, savedAtMs);
+  // The server cannot vouch for a digest it never saw.
+  const unknown = () => [503, { error: { code: "service_unavailable" } }] as [number, unknown];
+  const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": Array.from({ length: 4 }, () => unknown) });
+  let node: () => Promise<unknown> = async () => { throw new TransactionError("notFound", { digest: DIGEST } as never); };
+  const signed: Uint8Array[] = [];
+  const press = () => {
+    const saved = withdrawAttempt(key, null);
+    return runWithdraw({
+      api: { getAccessToken: async () => "t", fetch }, signer: sponsoredSigner(signed),
+      client: { core: { ...client.core, getTransaction: () => node() } } as unknown as ClientWithCoreApi,
+      knownDigest: saved.digest, sponsoredAtMs: saved.sponsoredAtMs,
+    }, { ...request, requestId: REQUEST });
+  };
+
+  nowMs = savedAtMs + SPONSORED_SEND_OVER_MS - 1;
+  assert.equal((await press()).status, "pending", "Blast's gas could still send it");
+  nowMs += 1;
+  const missing = node;
+  node = async () => { throw new Error("node unreachable"); };
+  assert.equal((await press()).status, "pending", "an unreadable node proves nothing");
+  node = async () => ({ $kind: "Transaction", Transaction: {} });
+  assert.equal((await press()).status, "pending", "Sui has it");
+  node = missing;
+  assert.deepEqual(await press(), {
+    status: "failed", message: "This withdrawal was not sent. Your coins did not move. Press again to send it.", digest: null, neverSent: true,
+  });
+  assert.deepEqual(signed, [], "asking never signs");
+  assert.ok(calls.every(({ method }) => method === "PUT"));
+
+  clearWithdrawReceipt(key);
+  assert.notEqual(withdrawAttempt(key, null).requestId, attempt.requestId, "the next press is a new withdrawal");
 });
 
 test("a press continues the send that got its digest after this form opened", (t) => {
