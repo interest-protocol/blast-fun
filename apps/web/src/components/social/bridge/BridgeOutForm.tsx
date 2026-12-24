@@ -37,7 +37,7 @@ import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
-import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { diagnosticMessage, publicErrorMessage, withoutDiagnostic } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
@@ -763,7 +763,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
 function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: boolean }) {
   const { minimum, notice, pending, wallet } = form;
   if (pending) return <PendingBridgeOut form={form} pending={pending} />;
-  if (notice && splitDiagnostic(notice).detail) {
+  if (notice && withoutDiagnostic(notice) !== notice) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
   const sendNote = signedIn && wallet && minimum ? bridgeOutBalanceNote(form) : null;

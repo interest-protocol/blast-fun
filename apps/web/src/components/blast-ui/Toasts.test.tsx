@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { isValidElement, type ReactElement, type ReactNode } from "react";
@@ -300,4 +300,15 @@ test("a trade sounds with the toast that says how it ended, never while it is on
   stop();
   toasted("e", "confirmed");
   assert.deepEqual(heard, [["buy", "a"], ["error", "b"]]);
+});
+
+test("no failure is shown with the green check", () => {
+  const root = new URL("../../", import.meta.url);
+  const files = globSync("**/*.{ts,tsx}", { cwd: root }).filter((file) => !/\.(test|example)\./.test(file));
+  // A title that a helper writes from an error, or that says itself that something could not be done.
+  const failure = /^\w+\((?:[^{]*(?:Error|Failure|Refusal|diagnostic)Message\b|failureMessage\b|NOT_[A-Z]+\b|["`][^"`]*(?:(?:ouldn|an|isn)['’]t |ould not )|"Use an? )/;
+  const calls = files.flatMap((file) => [...readFileSync(new URL(file, root), "utf8").matchAll(/\b(?:toast|showToast)\([^;]*;/g)]
+    .filter(([call]) => failure.test(call)).map(([call]) => ({ file, call })));
+  assert.ok(calls.length > 20, `only ${calls.length} calls found: the pattern no longer reads them`);
+  assert.deepEqual(calls.filter(({ call }) => !call.includes("tone:")), []);
 });
