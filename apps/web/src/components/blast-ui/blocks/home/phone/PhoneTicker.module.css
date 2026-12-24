@@ -12,6 +12,10 @@
   [data-blast-ui] .wrap { padding-inline: .5rem; }
 }
 
+/* A trade lies over the Top 10, which keeps its place in the round. */
+[data-blast-ui] .wrap > * { grid-area: 1 / 1; }
+[data-blast-ui] .covered { visibility: hidden; }
+
 /* The message is as wide and as high as the row. */
 [data-blast-ui] .wrap > :global(a.tk-hit) { align-items: stretch; min-inline-size: 0; }
 [data-blast-ui] .wrap :global(.tk) { flex: 1 1 0; block-size: auto; padding: 0; }
@@ -82,35 +86,38 @@
   color: var(--c-pink-text, var(--pink-text));
 }
 
-/* `overflow-x: auto` makes the block axis scroll too, which would clip a focus ring; the padding and
-   the matching negative margin give the ring its room without moving the row. */
+/* Coins come in at the right and leave at the left, so both ends fade instead of slicing a name. The left fade has
+   its own room after the gap, so a coin that leaves never touches the label and a strip at rest starts whole. The
+   block padding and its negative margin give a focus ring its room without moving the row. */
+[data-blast-ui] .window {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  margin-block: -0.25rem;
+  padding-block: 0.25rem;
+  padding-inline-start: .5rem;
+  overflow: clip;
+  mask-image: linear-gradient(to right, transparent, var(--mask-opaque) .5rem calc(100% - 1rem), transparent);
+}
+
+/* Up and down on the strip still scrolls the page. */
 [data-blast-ui] .leaders {
   display: flex;
   align-items: center;
-  gap: .75rem;
-  flex: 1 1 0;
-  scroll-snap-type: x proximity;
-  margin-block: -0.25rem;
-  margin-inline: 0;
-  padding-block: 0.25rem;
-  /* The row scrolls, so its end fades instead of slicing a name; the same room lets the last coin clear the fade. */
-  padding-inline: 0 1rem;
-  mask-image: linear-gradient(to right, var(--mask-opaque) calc(100% - 1rem), transparent);
-  min-inline-size: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  margin: 0;
+  padding: 0;
   list-style: none;
   white-space: nowrap;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
 }
 
-[data-blast-ui] .leaders::-webkit-scrollbar { display: none; }
-
-/* Let the next coin peek into view. Only a single oversized symbol needs to shrink. */
+/* Each coin brings its own gap, so #10 and #1 stand as far apart as the others. Only a single oversized symbol
+   needs to shrink. */
 [data-blast-ui] .leaders > li {
   position: relative;
   flex: none;
   max-inline-size: 100%;
-  scroll-snap-align: start;
+  margin-inline-end: .75rem;
 }
 
 /* A touch target, so 44px like every other control the thumb reaches (design floor 2). */
@@ -124,7 +131,7 @@
 
 /* One width for one digit, so the pictures keep their distance while the order changes; the tenth has two. */
 .rank { flex: none; inline-size: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-li:nth-child(10) .rank { inline-size: 1.75rem; }
+.tenth .rank { inline-size: 1.75rem; }
 [data-blast-ui] .leader > .picture.picture { --k-s: 1.75rem; }
 /* The link still names the full symbol when a long one is cut. */
 [data-blast-ui] .leaderSymbol {
@@ -138,7 +145,7 @@ li:nth-child(10) .rank { inline-size: 1.75rem; }
 
 /* On the lower right corner of the picture, which starts after the rank. */
 [data-blast-ui] .leaders .paid { inset-block-end: .125rem; inset-inline-start: 2rem; }
-[data-blast-ui] .leaders > li:nth-child(10) > .paid { inset-inline-start: 2.5rem; }
+[data-blast-ui] .leaders > .tenth > .paid { inset-inline-start: 2.5rem; }
 
 [data-blast-ui] .start {
   display: inline-flex;

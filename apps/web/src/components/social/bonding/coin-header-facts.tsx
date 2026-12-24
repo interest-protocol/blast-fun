@@ -1,9 +1,11 @@
 import { useContext, type ReactNode } from "react";
+import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useRaiseAllTimeHigh, useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import type { MarketFact } from "./CoinPageParts.tsx";
@@ -20,6 +22,13 @@ function useChartHigh(coinType: string | null): string | null | undefined {
   if (coinType === null) return null;
   if (usd === undefined || supply === undefined) return undefined;
   return usd && supply ? (usd * Number(supply.atoms)).toFixed(2) : null;
+}
+
+/** Dollars per atom of the page's quote coin now. Null while its rate is unknown or delayed. */
+function useQuoteAtomUsd(): number | null {
+  const currency = useCoinPriceCurrency();
+  const quote = currency?.quoteType ? createQuoteOf(currency.quoteType) : null;
+  return quote && currency?.rate && !currency.late ? Number(currency.rate) / 10 ** quote.decimals : null;
 }
 
 /** The cap the indexer fixed at trade time, for a chart without dollars. It has none for a coin with a long trade history. */
@@ -43,7 +52,7 @@ export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pendi
   facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
   pending?: ReactNode;
 }>) {
-  useRaiseAllTimeHigh(coinType, price);
+  useRaiseAllTimeHigh(coinType, price, useQuoteAtomUsd());
   // The figure is the chart's, so the two always agree.
   const charted = useChartHigh(coinType);
   let highest: ReactNode = <WaitingFigure sample="00.0K" />;

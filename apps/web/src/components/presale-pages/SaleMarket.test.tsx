@@ -406,23 +406,11 @@ test("a sale with no coins in circulation leads with the price while its rate is
   client.clear();
 });
 
-test("the price row says it shows the unit only when a visible figure or the currency switch names it", async (t) => {
+test("the price row says it shows the unit only when a visible figure or the currency switch names it", async () => {
   const { MarketPriceRow } = await import("#web/components/social/bonding/CoinHeaderParts.tsx");
   const unitShown = (html: string) => /data-unit-shown/.test(html);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="—" />)), false);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="$0.40" priceNamesUnit />)), true);
-  // Hidden amounts cover the figure, and its unit with it.
-  const page = document.createElement("div");
-  page.setAttribute("data-blast-ui", "");
-  page.setAttribute("data-amounts", "hidden");
-  document.body.append(page);
-  const root = createRoot(page);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    page.remove();
-  });
-  await act(async () => root.render(<MarketPriceRow price="••••" priceNamesUnit />));
-  assert.equal(page.querySelector("[data-unit-shown]"), null);
 });
 
 const SWAP_CHART = "/api/social/prices?source=pool_swaps";

@@ -121,7 +121,7 @@ export function LiveRowExample({ coin, view = "list" }: Readonly<{ coin: PhoneCo
     { text: "+21.4%", dir: "up" },
   ] as const;
   const pops: readonly (TradePop | null)[] = [null, { id: 1, side: "buy", usd: 40 }, { id: 2, side: "sell", usd: 22 }, { id: 3, side: "buy", usd: 1400, huge: true }];
-  const live: PhoneCoin = { ...coin, marketCap: caps[n % 4]!, change: changes[n % 4]!, tick: n };
+  const live: PhoneCoin = { ...coin, marketCap: caps[n % 4]!, change: changes[n % 4]! };
   const pop = n ? pops[n % 4] ?? null : null;
   return (
     <PhoneListCard

@@ -12,15 +12,19 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import {
   account,
+  accountResults,
   accountSale,
   accountSample,
-  accountScore,
   board,
-  sample,
+  longResults,
+  miraResults,
+  sale,
 } from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
+import type { LiveCoins } from "./Leaderboard.tsx";
 
 installTestDom();
 const { act } = await import("react");
@@ -42,11 +46,8 @@ test.after(() => aliases.deregister());
 async function mount(
   t: test.TestContext,
   load: (query: BoardQuery) => Promise<HomeTradersPage>,
-  loadAccount: (callsign: string) => Promise<SmartMoneyPage> = async () => ({
-    ...sample,
-    wallets: [],
-  }),
-  last?: HomeTradersPage,
+  loadAccount: (callsign: string) => Promise<HomeTraderResults | null> = async (callsign) => accountResults(callsign),
+  props: { last?: HomeTradersPage; live?: LiveCoins } = {},
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -56,7 +57,7 @@ async function mount(
     host.remove();
   });
   await act(async () =>
-    root.render(<Leaderboard load={load} loadAccount={loadAccount} last={last} />),
+    root.render(<Leaderboard load={load} loadAccount={loadAccount} {...props} />),
   );
   return host;
 }
@@ -332,7 +333,7 @@ test("a page past the end shows the page the server answered", async (t) => {
 
 test("a return draws the last ranking at once, then the new one in its place", async (t) => {
   const answer = Promise.withResolvers<HomeTradersPage>();
-  const host = await mount(t, () => answer.promise, undefined, page(board.traders));
+  const host = await mount(t, () => answer.promise, undefined, { last: page(board.traders) });
   assert.ok(host.querySelector('[data-stat="c:mira"]'), "the last ranking is there before any answer");
   assert.equal(host.querySelector('[aria-label="Loading leaderboard"]'), null);
   await act(async () => answer.resolve(page(board.traders.slice(1))));
@@ -380,186 +381,213 @@ test("a failure belongs to its query: first load, refresh and a new page", async
   assert.equal(host.querySelector('[data-stat="c:mira"]'), null);
 });
 
-// Answers the drill-down's later reads; the profile read for an X handle fails.
-function mockReads(
+// Answers the reads of single sales; the profile read for an X handle fails.
+function mockSales(
   t: test.TestContext,
   answer: (args: URLSearchParams) => SmartMoneyPage | Promise<SmartMoneyPage>,
 ) {
-  const asked: URLSearchParams[] = [];
+  const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL) => {
     const url = new URL(String(input), "http://127.0.0.1");
     if (!url.pathname.includes("smart-money"))
       return new Response("{}", { status: 404 });
-    asked.push(url.searchParams);
+    asked.push(String(url.searchParams));
     return Response.json(await answer(url.searchParams));
   });
   return asked;
 }
 const buttonNamed = (root: Element, text: string) =>
   [...root.querySelectorAll("button")].find((b) => b.textContent === text);
+const tab = (root: Element, text: string) =>
+  [...root.querySelectorAll('[role="tab"]')].find((b) => b.textContent!.startsWith(text))!;
+const rows = (root: Element) =>
+  [...root.querySelectorAll("article")].map((n) => n.getAttribute("aria-label"));
+const columns = (root: Element) =>
+  [...root.querySelectorAll('[class*="columns"] > span')].map((n) => n.textContent);
+async function openTrades(host: HTMLElement, name: string, callsign: string) {
+  await waitFor(() => host.querySelector('[data-stat="c:' + callsign + '"]'), "board");
+  await click(host.querySelector('[aria-label="Trades for ' + name + '"]')!);
+  return waitFor(
+    () => host.querySelector('section[aria-label="Trades by @' + callsign + '"]'),
+    "trades of " + callsign,
+  );
+}
 
-test("opening a row keeps its trigger while the first trade loads", async (t) => {
-  const read = deferred<SmartMoneyPage>();
+test("opening a row keeps its trigger while its results load, and says when there are none yet", async (t) => {
+  const read = deferred<null>();
   const host = await mount(t, async () => board, () => read.promise);
   const trigger = host.querySelector('[aria-label="Trades for Solstice Capital"]')!;
   await click(trigger);
   const pending = host.querySelector('[aria-label="Loading trades"]')!;
   assert.ok(pending.querySelector('[class*="placeholder"]'));
   assert.equal(trigger.getAttribute("aria-expanded"), "true");
-  await act(async () => read.resolve({ ...sample, wallets: [] }));
-  assert.equal(host.querySelector('[aria-label="Loading trades"]'), null);
-  assert.match(host.textContent!, /No closed trades to show/);
-  assert.equal(host.querySelector('[aria-label="Trades for Solstice Capital"]'), trigger);
+  await act(async () => read.resolve(null));
+  assert.equal(host.querySelector('[aria-label="Loading trades"]') === null, true);
+  assert.match(host.textContent!, /Trades aren’t ready yet/);
+  assert.equal(host.querySelector('[aria-label="Trades for Solstice Capital"]') === trigger, true);
 });
 
-test("opening an account shows its wins from the one read, named by the account alone", async (t) => {
-  const reads = mockReads(t, (args) =>
-    args.get("before")
-      ? {
-          ...accountSample("mira"),
-          trades: [{ ...accountSale, position: "1:2:3:7", symbol: "ORBIT" }],
-          // The same cursor again ends the history instead of looping.
-          next: "cursor-1",
-        }
-      : accountSample("mira", "losses"),
-  );
-  const asked: string[] = [];
-  const host = await mount(
-    t,
-    async () => board,
-    async (callsign) => {
-      asked.push(callsign);
-      return accountSample(callsign, "wins", "cursor-1");
-    },
-  );
-  await waitFor(() => host.querySelector('[data-stat="c:mira"]'), "podium");
-  await click(host.querySelector('[aria-label="Trades for Mira"]')!);
-  const history = await waitFor(
-    () => host.querySelector('section[aria-label="Trades by @mira"]'),
-    "account history",
-  );
-  assert.deepEqual(asked, ["mira"]);
-  assert.equal(reads.length, 0, "the wins come from the account read");
-  const header = history.querySelector('[class*="trader"]')!;
-  assert.match(header.textContent!, /^#1/);
-  const name = header.querySelector('a[href="/@mira"]')!;
-  assert.equal(name.textContent, "Mira");
-  assert.match(header.textContent!, /Mira@mira/);
-  assert.match(header.textContent!, /2 wins3 closed trades1 loss/);
-  assert.match(host.textContent!, /The total counts every sale\. Some may not be listed here\./);
+test("an opened account shows what its figure is made of: wins, losses and what it still holds", async (t) => {
+  const live: LiveCoins = {
+    watch: (coins) => void watched.push(coins.map((coin) => coin.symbol)),
+    now: (coin) => coin.endsWith("::PIP") ? { price: "0.0104", cap: 10_400_000 } : undefined,
+    pending: false,
+  };
+  const watched: string[][] = [];
+  const host = await mount(t, async () => board, undefined, { live });
+  const history = await openTrades(host, "Mira", "mira");
+  // PIP is worth $2,000 more than when the lists were made: the figure and its sum follow.
   assert.deepEqual(
-    [...history.querySelectorAll("article")].map((n) =>
-      n.getAttribute("aria-label"),
-    ),
-    ["$SUI sale", "$PIP sale"],
+    ["Wins", "Losses", "Holding"].map((name) => tab(history, name).querySelector("b")!.getAttribute("title")),
+    ["+$1,650,804.52", "−$30.30", "+$5,547.00"],
   );
-  // No address, no wallet switcher and no wallet copy for an account.
-  assert.doesNotMatch(history.textContent!, /0x[0-9a-f]{4}/);
-  assert.doesNotMatch(history.innerHTML, /0x[0-9a-f]{64}/);
-  // Nor a short one in any attribute of the header (title, aria-label, href).
-  assert.doesNotMatch(header.outerHTML, /0x/);
-  assert.equal(host.querySelector('[aria-label="Wallet"]'), null);
-  assert.equal(host.querySelector('[aria-label="Copy wallet address"]'), null);
+  assert.equal(host.querySelector('[data-stat="c:mira"] strong')!.getAttribute("title"), "+$1,656,321.22");
+  assert.equal(host.querySelector('[data-stat="c:kai"] strong')!.getAttribute("title"), "+$263,000.12");
+  assert.deepEqual(watched, [["PIP", "MRDN", "WARP", "GIFT"]]);
 
-  await click(buttonNamed(history, "Losses")!);
-  await waitFor(
-    () => history.querySelector('article [class*="loss"]'),
-    "losses tab",
-  );
-  assert.equal(reads.length, 1);
-  assert.equal(reads[0]!.toString(), "callsign=mira&outcome=loss");
+  const header = history.querySelector('[class*="trader"]')!;
+  assert.match(header.textContent!, /^#1MMira@mira2 wins3 coins sold1 loss/);
+  assert.doesNotMatch(header.outerHTML, /0x/, "an account is named without any address");
+  assert.deepEqual(rows(history), ["$ORBIT sold", "$SUI sold"]);
+  assert.deepEqual(columns(history), ["Coin", "Sold on", "Avg. entry MC", "Exit MC", "Realized PnL"]);
 
-  await click(buttonNamed(history, "Wins")!);
-  await click(buttonNamed(history, "Load older trades")!);
-  await waitFor(
-    () => history.querySelector('article[aria-label="$ORBIT sale"]'),
-    "older wins",
-  );
-  assert.equal(
-    reads[1]!.toString(),
-    "callsign=mira&outcome=win&before=cursor-1",
-  );
-  assert.equal(buttonNamed(history, "Load older trades"), undefined);
-  assert.ok(reads.every((args) => !args.has("wallet")));
-});
+  await click(tab(history, "Losses"));
+  assert.deepEqual(rows(history), ["$LUNA sold"]);
+  await click(tab(history, "Holding"));
+  assert.deepEqual(columns(history), ["Coin", "Held since", "Avg. entry MC", "MC now", "Unrealized PnL"]);
+  assert.deepEqual(rows(history), ["$PIP held", "$MRDN held", "$WARP held", "$GIFT held"]);
+  const [pip, mrdn, warp, gift] = [...history.querySelectorAll("article")].map((n) => n.textContent!);
+  assert.match(pip!, /Dec 1, 2026 1MAvg\. entry MC≈\$5\.2MCost \$5\.2KMC now\$10\.4MValue \$10\.4K\+\$5\.2K\+100%Trade$/);
+  assert.match(mrdn!, /1\.4M · 400,200 received.*−\$310\.25−17\.14%/);
+  assert.match(warp!, /— 1M/, "a day the history does not say is a dash");
+  assert.match(gift!, /ReceivedMC now—Value \$120\.00—Trade$/);
+  assert.equal(history.querySelector('article a[aria-label="Trade PIP"]')!.getAttribute("href"), history.querySelector('article a[aria-label="Open PIP on Blast"]')!.getAttribute("href"));
 
-test("a refresh of the board while losses load still shows them", async (t) => {
-  let release!: () => void;
-  const held = new Promise<void>((done) => (release = done));
-  mockReads(t, async () => {
-    await held;
-    return accountSample("mira", "losses");
-  });
-  // Each refresh answers new row objects, as the network does.
-  const host = await mount(
-    t,
-    async () => ({ ...board, traders: board.traders.map((r) => ({ ...r })) }),
-    async (callsign) => accountSample(callsign),
-  );
-  await waitFor(() => host.querySelector('[data-stat="c:mira"]'), "podium");
   await click(host.querySelector('[aria-label="Trades for Mira"]')!);
-  const history = await waitFor(
-    () => host.querySelector('section[aria-label="Trades by @mira"]'),
-    "account history",
-  );
-  await click(buttonNamed(history, "Losses")!);
-  await refreshNow();
-  await act(async () => release());
-  await waitFor(
-    () => history.querySelector('article [class*="loss"]'),
-    "losses after a refresh",
-  );
+  await waitFor(() => watched.length === 2, "the closed account's prices are let go");
+  assert.deepEqual(watched[1], []);
 });
 
-test("a read with an address, another account or no closed trades shows the holdings", async (t) => {
+test("an open trader shows five coins, and the rest on a press", async (t) => {
+  let total = 12;
   const host = await mount(
     t,
-    async () => board,
-    async (callsign) => {
-      const page = accountSample(callsign);
-      if (callsign === "kai")
-        return {
-          ...page,
-          wallets: [
-            ...page.wallets,
-            { ...accountScore, callsign, wallet: "0x" + "3".repeat(64) },
-          ],
-        };
-      if (callsign === "solstice")
-        return {
-          ...page,
-          trades: [{ ...page.trades[0]!, callsign: "mira" }],
-        };
-      if (callsign === "rekt")
-        return {
-          ...page,
-          wallets: [{ ...accountScore, callsign, wins: 0, losses: 0 }],
-          trades: [],
-        };
-      return { ...sample, wallets: [] };
+    async () => ({ ...board, clock_ms: board.clock_ms + skew }),
+    async () => ({ ...longResults, wins: { ...longResults.wins, total } }),
+  );
+  const history = await openTrades(host, "Mira", "mira");
+  assert.deepEqual(rows(history), ["$WIN120 sold", "$WIN110 sold", "$WIN100 sold", "$WIN90 sold", "$WIN80 sold"]);
+  await click(buttonNamed(history, "Show all 12")!);
+  assert.equal(rows(history).length, 12);
+  assert.doesNotMatch(history.textContent!, /\d of \d/);
+  const back = t.mock.method(window.HTMLElement.prototype, "scrollIntoView");
+  await click(buttonNamed(history, "Show less")!);
+  assert.equal(rows(history).length, 5);
+  assert.equal((back.mock.calls[0]!.this as HTMLElement).querySelectorAll('[role="tab"]').length, 3, "the tabs come back into view");
+
+  // The server sends the biggest coins of a very long list, and the line says how many are left out.
+  total = 60;
+  await refreshNow();
+  await click(await waitFor(() => buttonNamed(history, "Show top 12"), "the longer list"));
+  assert.match(history.textContent!, /12 of 60 coins/);
+});
+
+test("a trader without a picture gets the first letter of the name shown", async (t) => {
+  const host = await mount(t, async () => page([
+    account(1, "zed", "9.00", { name: "Nova Tiger" }),
+    account(2, "quill", "8.00"),
+  ]));
+  const letter = (key: string) => host.querySelector('[data-stat="c:' + key + '"] [class*="walletFace"]')!.textContent;
+  await waitFor(() => host.querySelector('[data-stat="c:zed"]'), "board");
+  assert.deepEqual([letter("zed"), letter("quill")], ["N", "q"]);
+});
+
+test("a coin's line opens its own sales and leaves the other lines as they are", async (t) => {
+  const asked = mockSales(t, (args) => {
+    // Sales that make another result than ORBIT's line.
+    if (args.get("coin") !== sale.coin) return accountSample("mira");
+    return args.has("before")
+      // The same cursor again ends the history instead of looping.
+      ? { ...accountSample("mira", "cursor-1"), trades: [{ ...accountSale, position: "1:2:3:7", profitUsd: "120.00" }] }
+      : { ...accountSample("mira", "cursor-1"), trades: [accountSale] };
+  });
+  const host = await mount(t, async () => board);
+  const history = await openTrades(host, "Mira", "mira");
+  assert.deepEqual(asked, [], "nothing is read before a coin is opened");
+  const toggle = (symbol: string) => history.querySelector('[aria-label="Sales of ' + symbol + '"]')!;
+
+  await click(toggle("SUI"));
+  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.parentElement, "sales");
+  assert.equal(toggle("SUI").getAttribute("aria-controls"), sales.id);
+  assert.deepEqual(rows(sales), ["$SUI sale"]);
+  assert.ok(sales.querySelector('[aria-label="Open SUI trade card"]'));
+  const coin = encodeURIComponent(sale.coin);
+  assert.deepEqual(asked, ["callsign=mira&coin=" + coin + "&outcome=all"]);
+  await click(buttonNamed(sales, "Load older sales")!);
+  await waitFor(() => rows(sales).length === 2, "older sales");
+  assert.equal(asked[1], "callsign=mira&coin=" + coin + "&outcome=all&before=cursor-1");
+  assert.equal(buttonNamed(sales, "Load older sales"), undefined);
+  assert.doesNotMatch(sales.textContent!, /not listed/, "both sales together make the line's result");
+
+  await click(toggle("ORBIT"));
+  await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "no single sales");
+  assert.equal(history.querySelector('section[aria-label="Sales of $ORBIT"] article') === null, true);
+  assert.deepEqual(rows(sales).length, 2, "the coin opened before stays open");
+  await click(tab(history, "Losses"));
+  await click(tab(history, "Wins"));
+  assert.equal(history.querySelector('section[aria-label^="Sales of"]') === null, true);
+});
+
+test("the lists follow each refresh of the board until the row closes, and a refresh without lists keeps them", async (t) => {
+  let answer: () => HomeTraderResults | null = () => miraResults;
+  let reads = 0;
+  const host = await mount(
+    t,
+    // Each refresh answers a new clock, as the network does.
+    async () => ({ ...board, clock_ms: board.clock_ms + skew }),
+    async () => {
+      reads++;
+      return answer();
     },
   );
-  await waitFor(() => host.querySelector('[data-stat="c:kai"]'), "rows");
-  for (const [label, name] of [
-    ["@kai", "@kai"],
-    ["Solstice Capital", "Solstice Capital"],
-    ["@rekt", "@rekt"],
-    ["@quiet", "@quiet"],
-  ] as const) {
-    await click(host.querySelector('[aria-label="Trades for ' + label + '"]')!);
-    const holdings = await waitFor(
-      () => host.querySelector('section[aria-label="Holdings of ' + name + '"]'),
-      "holdings of " + name,
-    );
-    assert.match(holdings.textContent!, /No closed trades to show/);
-    assert.doesNotMatch(holdings.textContent!, /0x/);
-    assert.equal(host.querySelector('section[aria-label^="Trades by"]'), null);
-  }
+  const history = await openTrades(host, "Mira", "mira");
+  await click(tab(history, "Losses"));
+  answer = () => ({ ...miraResults, losses: { ...miraResults.losses, usd: "-90.00" } });
+  await refreshNow();
+  await waitFor(() => tab(history, "Losses").textContent === "Losses −$90.00", "the new sum");
+  assert.equal(tab(history, "Losses").getAttribute("aria-selected"), "true");
+
+  answer = () => { throw Error("Unavailable"); };
+  await refreshNow();
+  assert.equal(tab(history, "Losses").textContent, "Losses −$90.00");
+  answer = () => null;
+  await refreshNow();
+  assert.equal(tab(history, "Losses").textContent, "Losses −$90.00", "lists that do not add up yet do not take the last ones away");
+
+  assert.equal(reads, 4, "one read when it opens and one for each refresh");
+  await click(host.querySelector('[aria-label="Trades for Mira"]')!);
+  await refreshNow();
+  assert.equal(reads, 4, "a closed row reads nothing");
+});
+
+test("a trader who sold nothing opens on Holding, one with nothing says so, and a failed read can be tried again", async (t) => {
+  let down = true;
+  const host = await mount(t, async () => board, async (callsign) => {
+    if (callsign === "kai" && down) throw Error("Unavailable");
+    const results = accountResults(callsign);
+    return callsign === "solstice" ? { ...results, holding: { ...results.holding, total: 41 } } : results;
+  });
+  const solstice = await openTrades(host, "Solstice Capital", "solstice");
+  assert.equal(tab(solstice, "Holding").getAttribute("aria-selected"), "true");
+  assert.match(solstice.textContent!, /1 of 41 coins$/);
+
+  const quiet = await openTrades(host, "@quiet", "quiet");
+  assert.match(quiet.textContent!, /No coins held/);
+
   await click(host.querySelector('[aria-label="Trades for @kai"]')!);
-  const holdings = await waitFor(
-    () => host.querySelector('section[aria-label="Holdings of @kai"]'),
-    "kai again",
-  );
-  assert.match(holdings.textContent!, /\$PIP/);
-  assert.equal(holdings.querySelector("a")?.getAttribute("href"), "/@kai");
+  const alert = await waitFor(() => host.querySelector('[role="alert"]'), "failure");
+  assert.match(alert.textContent!, /Can’t load trades/);
+  down = false;
+  await click(alert.querySelector("button")!);
+  await waitFor(() => host.querySelector('section[aria-label="Trades by @kai"]'), "second try");
 });

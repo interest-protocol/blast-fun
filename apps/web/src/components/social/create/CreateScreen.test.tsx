@@ -506,7 +506,7 @@ test("launch timing can be changed independently of wallet limits", async () => 
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
     assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
-    const helpers = container.querySelectorAll(".cr-timing-help");
+    const helpers = container.querySelectorAll(":is(#cr-raise, #cr-launch) .cr-either");
     assert.equal(helpers.length, 3);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");
@@ -558,7 +558,7 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
   try {
     await render();
     await act(async () => settleQueries(getQueryClient()));
-    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publishing"] button')!;
+    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publish presale"] [data-trade]')!;
     const off = () => button().getAttribute("aria-disabled") === "true";
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().textContent, "Publish for 10 SUI");

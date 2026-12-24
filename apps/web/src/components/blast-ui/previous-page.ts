@@ -1,8 +1,16 @@
+import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { listOriginHistoryState } from "./list-restoration.ts";
 import { isHomePath, pageLabel } from "./nav.ts";
 
 export type Destination = Readonly<{ href: string; label: string }>;
 type ReturnTarget = Destination & { steps: number };
+
+const nameKey = (path: string) => "blast:page-name:" + path;
+
+/** A coin's address holds an ID, so its page leaves its name here for the way back on the next one, and a reload there keeps it. */
+export function namePage(name: string): void {
+  writeBrowserStorage("session", nameKey(window.location.pathname), name);
+}
 
 function profileLabel(url: URL) {
   if (url.hash === "#claims") return "Claims";
@@ -20,10 +28,10 @@ function sourceLabel(url: URL, origin: string | null, parent?: Destination) {
   if (path.startsWith("/@")) return profileLabel(url);
   if (path === "/competitions") return "Competitions";
   if (path.startsWith("/competitions/")) return "Competition";
-  if (path.startsWith("/coin/")) return "Coin";
+  if (path.startsWith("/coin/")) return readBrowserStorage("session", nameKey(path)) ?? "Coin";
   if (path.startsWith("/p/")) return "Thesis";
   if (path === "/vesting" || path.startsWith("/vesting/")) return "Vesting";
-  if (path.startsWith("/presale/")) return "Presale";
+  if (path.startsWith("/presale/")) return readBrowserStorage("session", nameKey(path)) ?? "Presale";
   return pageLabel(path) ?? extraPages.get(path);
 }
 

@@ -39,7 +39,6 @@ const ROLES = [
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".name", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".big", { weight: "700", spacing: "-.5px", tabular: true }],
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
-  ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650

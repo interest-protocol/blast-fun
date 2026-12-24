@@ -7,6 +7,7 @@ import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/la
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
 import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
@@ -55,6 +56,7 @@ export function createCurveTradeControllers({
   onFreshCurve,
   commitOutcome = commitSignedOutcome,
   captureReceipt,
+  onTurn,
 }: Readonly<{
   canSubmit?: () => boolean;
   chain: LaunchpadChain;
@@ -63,6 +65,7 @@ export function createCurveTradeControllers({
   onFreshCurve?: (curve: Curve) => void;
   commitOutcome?: (outcome: OutcomeReport) => void;
   captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner, controller: ActionController<CurveTradeInput>) => ReturnType<CaptureReceipt>;
+  onTurn?: (now: TurnNews) => void;
 }>): Controllers {
   const create = (direction: TradeDirection) => {
     const adapter = curveTradeAdapter(direction);
@@ -80,6 +83,7 @@ export function createCurveTradeControllers({
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
+      onTurn,
       captureReceipt: (signer) => captureReceipt?.(direction, signer, controller),
       ...(direction === "buy" ? { onSigned: commitSignedBuy(commitOutcome) } : {}),
     });

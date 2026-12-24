@@ -1,30 +1,25 @@
 "use client";
 
-import { accountSample, mira, players } from "./example-board.ts";
+import { longResults, mira, miraResults } from "./example-board.ts";
+import { resultsNow } from "./scores.ts";
 import { History, HistorySkeleton } from "./trades.tsx";
 import styles from "./Leaderboard.module.css";
 
-// Both of the account's tabs are passed in, so the frame makes no request.
-export function ExampleHistory({ state }: { state: "wallet" | "account" | "loading" }) {
-  if (state === "loading") return <div className={styles.page}><HistorySkeleton /></div>;
+const NONE = { usd: "0.00", total: 0, coins: [] };
+const results = {
+  loading: null,
+  account: miraResults,
+  long: longResults,
+  holding: { ...miraResults, wins: NONE, losses: NONE },
+};
+// A held coin is worth more than its cost until it falls under this price.
+const now = () => ({ price: "0.0075", cap: 7_500_000 });
+
+export function ExampleHistory({ state }: { state: keyof typeof results }) {
+  const read = results[state];
   return (
     <div className={styles.page}>
-      {state === "account" ? (
-        <History
-          p={mira}
-          checkpoint="1"
-          initial={{
-            wins: accountSample("mira"),
-            losses: accountSample("mira", "losses"),
-          }}
-        />
-      ) : (
-        <History
-          suiName="long-leaderboard-name.sui"
-          p={{ ...players[1]!, wins: 0, losses: 0 }}
-          checkpoint="1"
-        />
-      )}
+      {read ? <History p={mira} results={resultsNow(read, now)} pending={false} /> : <HistorySkeleton />}
     </div>
   );
 }

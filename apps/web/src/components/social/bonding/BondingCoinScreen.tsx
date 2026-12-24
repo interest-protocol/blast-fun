@@ -14,18 +14,15 @@ import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSke
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
-import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
-import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
-import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, coreCoin, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { communityMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
+import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { CurveSplitVisit } from "./CurveSplit.tsx";
@@ -92,7 +89,7 @@ import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-o
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
-import { CreatorFees } from "./CreatorFees.tsx";
+import { CoinFeeTotals, CreatorFees } from "./CreatorFees.tsx";
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
 import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
@@ -301,8 +298,8 @@ const missingPrice = (pending: boolean) => pending ? undefined : NO_VALUE;
 
 /** The coin's supply in circulation (Home's curve supply), or null when the page has none. */
 function circulatingSupply(view: View): MarketCapSupply | null {
-  const atoms = liveSupplyAtoms(view.economics?.inputs);
-  return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
+  const atoms = view.economics?.supply;
+  return !atoms || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
 /**
@@ -535,7 +532,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees, expected }:
     supply: <><AllocationCard view={view} />{graduated && <LaunchHistory view={view} />}{about}</>,
     curve: <TermsCard view={view} />,
     fees: <>
-      {tab === "fees" && <CoinFeeTotals launchId={launchId} expected={expected} graduated={graduated}
+      {tab === "fees" && <CoinFeeTotals launchId={launchId} expected={expected} graduated={graduated} {...creatorRights(view)}
         units={{ ...view.identity, memeDecimals: view.memeDecimals, quoteDecimals: view.quoteDecimals }} />}
       <FeesCard view={view} liveSplit={liveSplit} open={tab === "fees"} config={poolFees?.config} />
     </>,
@@ -630,15 +627,9 @@ function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: Amo
   </>;
 }
 
-function CoinFeeTotals({ launchId, expected, units, graduated }: Readonly<{
-  launchId: string; expected: ExpectedDeployment | null; units: FeeUnits; graduated: boolean;
-}>) {
-  // The Fees tab shares the creator panel's public query and only mounts when selected.
-  const read = useCreatorRewards(launchId, expected, true, false);
-  const fees = read.data?.rewards;
-  const failed = read.isError || (fees && (fees.coin !== units.coinType || fees.quote !== units.quoteType));
-  return <FeeDestinations rewards={fees} units={units} graduated={graduated} fetching={read.isFetching}
-    retry={failed ? () => void read.refetch() : undefined} />;
+/** Who the launch pays: a creator still to claim, or the holder of the fee cap. Unknown until the launch is read. */
+function creatorRights({ fresh }: View) {
+  return { recipientPending: fresh?.creatorRecipient != null, capId: fresh ? fresh.curveFeeCapId ?? null : undefined };
 }
 
 type FeeProjection = Awaited<ReturnType<typeof import("./read-launch-policy.ts").readLaunchPolicy>>;
@@ -1598,8 +1589,7 @@ function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ sho
 
 /** A listed coin can have tracked balances without Blast launch checks. */
 function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: boolean) {
-  const coin = coreCoin(props.coinType);
-  const tracked = !major && coin && "poolKey" in coin && !("holderCoverage" in coin && coin.holderCoverage === "untracked");
+  const tracked = !major && countsHolders(props.coinType);
   return {
     ...(graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {}),
     holderMap: graduated || tracked ? { coinType: props.coinType, expected: null, units: props.units, dev: null } : undefined,
@@ -1688,8 +1678,7 @@ function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<
   return (
     <CreatorFees
       launch={{ launchId, name: identity.name ?? identity.symbol }}
-      recipientPending={fresh?.creatorRecipient != null}
-      capId={fresh?.curveFeeCapId ?? null}
+      {...creatorRights(view)}
       metadataCapId={fresh?.creatorMetadataCapId}
       setup={setup}
       expected={expected}

@@ -4,6 +4,7 @@ import { use } from "react";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { OwnTradeHistory } from "#web/components/charts/kline/chart-coin.ts";
@@ -805,10 +806,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
   assert.equal(flashes().length, 3);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), false);
+  assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
-  await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), true);
 
   const sharedPrimary = {
     ...shared(51, pinned.quote_amount), venue: "cetus", pool_id: primary.split(":")[1],
@@ -1025,6 +1024,73 @@ test("coins with counted holders have a list and a map, and the others no Holder
     ["V1", true],
     ["uncounted", false],
   ]);
+});
+
+const holdersAnswer = (coin: Readonly<{ coinType: string; decimals: number }>, holders: readonly unknown[]) =>
+  Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } });
+
+// Fails if a coin that is not in our list, so nobody counts its holders for us, waits for a count that never comes.
+test("a coin outside our list with no holders says that none were reported", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+  const coin = { coinType: `0x${"5a".repeat(32)}::bell::BELL`, decimals: 6 };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
+    ? holdersAnswer(coin, []) : Response.json({}, { status: 404 }));
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
+  await act(async () => settleQueries(client));
+  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.doesNotMatch(container.textContent ?? "", /Still counting/);
+});
+
+// Fails if a coin whose holders are being counted says that nobody holds it, in the list or on the map, or if the
+// page needs a reload to show the finished count.
+test("a coin whose holders are being counted says so, until the count is in", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const coin = poolCoin("BELL");
+  const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: null };
+  let holders: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
+    ? holdersAnswer(coin, holders) : Response.json({}, { status: 404 }));
+  // It took this process for a server, where a query sets no timer.
+  const { environmentManager, timeoutManager } = await import("@tanstack/react-query");
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  t.after(() => environmentManager.setIsServer(() => wasServer));
+  const polls = new Map<number, () => void>();
+  let polled = 0;
+  t.mock.method(timeoutManager, "setInterval", (poll: () => void) => { polls.set(++polled, poll); return polled; });
+  t.mock.method(timeoutManager, "clearInterval", (which: number) => { polls.delete(which); });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const press = async (button: HTMLButtonElement | undefined | null) => {
+    await act(async () => button!.click());
+    await act(async () => settleQueries(client));
+  };
+  const view = (name: string) => press([...container.querySelectorAll<HTMLButtonElement>('[aria-label="Holders view"] button')].find((button) => button.textContent === name));
+  const text = (part: string) => container.querySelector(part)?.textContent ?? "";
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />)));
+  await press(container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]'));
+  assert.match(text("[data-holders-list]"), /Still counting this coin’s holders/);
+  await view("Map");
+  assert.equal(text("[data-holders-map]"), "Still counting this coin’s holders", "also when the wallet links could not be read");
+  await view("List");
+  holders = [holder];
+  await act(async () => { for (const poll of [...polls.values()]) poll(); await settleQueries(client); });
+  assert.doesNotMatch(text("[data-holders-list]"), /Still counting/);
+  assert.match(text("[data-holders-list]"), /0xabab/);
+  await view("Map");
+  assert.match(text("[data-holders-map]"), /Connected wallets couldn’t load/, "with the count in, the failure is the reason");
 });
 
 for (const symbol of ["BROOK", "BELL"]) {

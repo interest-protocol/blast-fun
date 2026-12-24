@@ -3,7 +3,7 @@
 import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { useState, type ReactNode } from "react";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -12,7 +12,6 @@ import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
@@ -76,22 +75,16 @@ function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | nul
 export function CoinPriceFigure({ price, tradeId, quoteSymbol, quoteMark }: Readonly<{
   price: string; tradeId: string | null; quoteSymbol?: string; quoteMark?: ReactNode;
 }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden) return <>{HIDDEN_AMOUNT}</>;
   const formatted = readablePrice(price);
-  return <span className={styles.priceFigure}>
-    <LiveFigureCue tradeId={tradeId} value={price}>
-      {quoteSymbol ? <span className={styles.amount}>{formatted}{quoteMark ?? <span>{quoteSymbol}</span>}</span> : `$${formatted}`}
-    </LiveFigureCue>
-  </span>;
+  return <LiveFigureCue tradeId={tradeId} value={price}>
+    {quoteSymbol ? <span className={styles.amount}>{formatted}{quoteMark ?? <span>{quoteSymbol}</span>}</span> : `$${formatted}`}
+  </LiveFigureCue>;
 }
 
-/** A market cap in USD, short ($84.2K), cued when the shown figure moves; hidden with the trader's amounts. */
+/** A market cap in USD, short ($84.2K), cued when the shown figure moves. */
 export function CoinCapFigure({ cap, tradeId }: Readonly<{ cap: string; tradeId: string | null }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden) return <>{HIDDEN_AMOUNT}</>;
   const label = readableUsd(cap);
-  return <span className={styles.priceFigure}><LiveFigureCue tradeId={tradeId} value={label}>{label}</LiveFigureCue></span>;
+  return <LiveFigureCue tradeId={tradeId} value={label}>{label}</LiveFigureCue>;
 }
 
 /** The last confirmed price, kept while the live price waits for a newer checkpoint. */
@@ -109,8 +102,8 @@ function PriceSlot({ price: figure, reserve }: Readonly<{ price: ReactNode; rese
 }
 
 /** Marks a row that shows the unit (the currency switch, or a visible figure), so a chart beside it may drop its unit title. */
-function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden: boolean): "" | undefined {
-  return switchShown || (priceNamesUnit && !amountsHidden) ? "" : undefined;
+function showsUnit(switchShown: boolean, priceNamesUnit: boolean): "" | undefined {
+  return switchShown || priceNamesUnit ? "" : undefined;
 }
 
 /**
@@ -125,13 +118,11 @@ export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "do
 const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(1000)} <span>24h</span></> };
 
 /**
- * The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an
+ * The price's move, green or red. `held`: kept unseen while an
  * older price holds the slot. With no `change`, a move-sized slot is held unseen while it waits.
  * `namesDollars`: the move says "USD", for one beside a price in another coin.
  */
 export function PriceChange({ change, held, namesDollars = false }: Readonly<{ change?: PriceMoveLabel | null; held?: true; namesDollars?: boolean }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden) return null;
   const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
   return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} data-names-dollars={namesDollars || undefined} aria-hidden={hold}>{shown.value}{namesDollars && <span> USD</span>}</span>;
@@ -157,14 +148,13 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
   delayed?: boolean;
 }>) {
-  const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
   const currency = showCurrency ? displayCurrency : null;
   const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
   const hasPrice = price !== null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
-  return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
-    {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(amountsHidden ? undefined : timing)}>
+  return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null)}>
+    {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(timing)}>
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
       {activity}
       {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}

@@ -19,6 +19,8 @@ import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/ho
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { sameCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 
 import { homeCoinHref, homeCoinKey, raiseFigures, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
@@ -578,6 +580,22 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   return shown === null || shown === "\u2014" ? null : shown;
 }
 
+/** The live figures by what a row writes of them, as `writtenCoin` does for a drawn coin. */
+function writtenFigures(row: AppHomeCoin, figures: LiveFigures) {
+  return {
+    ...figures, asOfMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
+    marketCapUsd: shownMarketCap(row, figures),
+    changeBps: changeText(figures.changeBps), readChangeBps: changeText(figures.readChangeBps),
+  };
+}
+
+type LiveRow = Readonly<{ row: AppHomeCoin; figures: LiveFigures; quickSell?: QuickSellControl }>;
+
+/** Whether a live update leaves a row as it is drawn now, with the same press. */
+export function sameRow<Props extends LiveRow>(before: Props, after: Props): boolean {
+  return sameCoin({ ...before, figures: writtenFigures(before.row, before.figures) }, { ...after, figures: writtenFigures(after.row, after.figures) });
+}
+
 /** A saved coin with a kept price and no market here (SUI): the read names no venue, so it has no cap, volume or trades. */
 function hasNoMarket(row: Pick<AppHomeCoin, "venue">): boolean {
   return row.venue === "";
@@ -674,13 +692,16 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
  * coin ("$7.3K" of "$10K" for USDC, "1.2K SUI" for SUI; short of its target it never reads as there),
  * its backers and its clock. Null for any other coin, and for a sale once it migrated (then it is a coin).
  */
-export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote">, nowMs: number): SaleRaise | null {
+export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote" | "allowlisted">, nowMs: number): SaleRaise | null {
   if (row.presale_id === null || row.lifecycle === "migrated" || !row.sale) return null;
   const { raised, target } = raiseFigures(row);
   if (raised === null || target === null) return null;
   // The amount and its coin stay on one line.
   const joined = (figure: string) => figure.replace(" ", "\u00a0");
-  return { raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs) };
+  return {
+    raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs),
+    ...(row.allowlisted === undefined ? {} : { allowlisted: row.allowlisted }),
+  };
 }
 
 /** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Ended". */

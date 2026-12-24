@@ -6,9 +6,12 @@ import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import type { MarketTrade } from "../market-stream-hub.ts";
 
-export type ChartTrade = Pick<MarketTrade["trade"], "cursor" | "timestampMs" | "side" | "quoteAmount" | "memeAmount" | "price">;
+/** Whose trade it is: a wallet or a callsign, null while nobody said. */
+type Trader = Readonly<{ trader?: string | null }>;
 
-export type ChartTradeCue = Pick<ChartTrade, "cursor" | "timestampMs" | "side" | "quoteAmount">;
+export type ChartTrade = Pick<MarketTrade["trade"], "cursor" | "timestampMs" | "side" | "quoteAmount" | "memeAmount" | "price"> & Trader;
+
+export type ChartTradeCue = Pick<ChartTrade, "cursor" | "timestampMs" | "side" | "quoteAmount" | "trader">;
 
 /** On the newest candle, or in the header of a page that has no chart to carry it. */
 export type TradePlacement = "headline" | "candle";

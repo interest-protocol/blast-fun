@@ -21,9 +21,9 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
   ));
   const receive = useEffectEvent(({ trade, poolKey, historical }: MarketTrade) => {
     if (!pools.includes(poolKey) || trade.kind !== "swap") return;
-    const { cursor, timestampMs, side, quoteAmount, volumeUsd: tradeUsd } = trade;
+    const { cursor, timestampMs, side, quoteAmount, trader, volumeUsd: tradeUsd } = trade;
     const fresh = !historical && !document.hidden && solidFresh(timestampMs, Date.now());
-    const cue = quotedCue({ cursor, timestampMs, side, quoteAmount }, quote, { receivedAt: fresh ? performance.now() : null, venue: poolKey.split(":")[0], pool: poolKey, tradeUsd });
+    const cue = quotedCue({ cursor, timestampMs, side, quoteAmount, trader }, quote, { receivedAt: fresh ? performance.now() : null, venue: poolKey.split(":")[0], pool: poolKey, tradeUsd });
     if (cue) retain(cue);
   });
   useEffect(() => {
@@ -45,6 +45,6 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
 export function indexedHistoryCue(row: ActivityRow | null, quote: PoolQuote): CoinTradeCue | null {
   if (!row || (row.kind !== "venue_buy" && row.kind !== "venue_sell") || row.amounts.quote === null) return null;
   const side = row.kind === "venue_buy" ? "buy" : "sell";
-  return quotedCue({ cursor: row.position, timestampMs: row.timestampMs, side, quoteAmount: row.amounts.quote }, quote,
+  return quotedCue({ cursor: row.position, timestampMs: row.timestampMs, side, quoteAmount: row.amounts.quote, trader: row.actor }, quote,
     { receivedAt: null, venue: row.source?.split(":")[0], pool: row.source ?? undefined, tradeUsd: row.volumeUsd });
 }

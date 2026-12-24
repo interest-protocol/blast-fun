@@ -32,7 +32,7 @@ import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
-import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModeWords } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinCard.module.css";
@@ -40,7 +40,7 @@ import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.t
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
-import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
+import { presaleWord, saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 
 /**
  * `trending` (the default): the 3 × 2 trader stats. `graduating`: the bonding curve's fill, then
@@ -93,7 +93,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
       <TradeFlash pop={pop} />
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} buyMode={buyMode} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
           <span className={clsx(styles.heading, buyModeSlots.lines)}>
             <span className={styles.title}>
@@ -152,9 +152,8 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
-function CardImage({ coin, buyMode, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
+function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
-  buyMode: BuyModeCoin | undefined;
   pop: TradePop | null;
   quickBuy: QuickBuySetting | null;
   quickSell: ReturnType<typeof useCardSell>;
@@ -184,7 +183,6 @@ function CardImage({ coin, buyMode, pop, quickBuy, quickSell, busy, onQuickBuy }
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
-      <BuyModePicture coin={buyMode} />
     </span>
   );
 }
@@ -229,8 +227,7 @@ function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
  * The market cap at 20 px with the change beside it in a green or red pill. A missing reading is a
  * grey pill ("—", or "New" for a coin younger than the window) that opens its reason on a press.
  */
-function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly<{ marketCap?: string; change?: string }> }>) {
-  const tick = coin.tick ?? 0;
+function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: ReturnType<typeof useBefore> }>) {
   const lead = leadFigure(coin);
   const missing = missingChange(coin);
   // A figure at the top of its Home list is bold (`laneStandouts`); a change only when it is up.
@@ -238,11 +235,11 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
   return (
     <span className={clsx("gc-mc num", styles.cap)}>
       {lead
-        ? <b aria-hidden="true" className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={lead.text} tick={tick} /></b>
+        ? <b aria-hidden="true" className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></b>
         : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
       {coin.change ? (
         <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-standout={notableChange || undefined}>
-          <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={tick} />
+          <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={before.tick} />
           <span>{shortPeriod(coin.changePeriod)}</span>
         </span>
       ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
@@ -410,7 +407,7 @@ function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; o
 function SaleStats({ coin, presale }: Readonly<{ coin: DesktopCoin; presale: SaleRaise }>) {
   return (
     <>
-      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word="Presale" />}
+      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word={presaleWord(presale.allowlisted)} />}
       <StatCells cells={[{ key: "backers", label: "Backers", value: figure(holdersText(presale.backers), false) }]} old={false} />
     </>
   );

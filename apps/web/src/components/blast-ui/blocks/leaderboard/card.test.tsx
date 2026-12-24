@@ -17,7 +17,6 @@ import type { PnlReplay } from "../profile/pnl-replay.ts";
 import type { SaleStory } from "./feed.ts";
 import {
   accountSale,
-  accountSample,
   board,
   sale,
   winner,
@@ -48,11 +47,7 @@ const { SaleStoryContext, TradeOwnerContext } = await import("./card-session.ts"
 test.after(() => aliases.deregister());
 
 type Share = React.ContextType<typeof TradeOwnerContext>;
-const mira = accountPlayer(
-  board.traders[0]!,
-  accountSample("mira").wallets,
-  board.clock_ms,
-)!;
+const mira = accountPlayer(board.traders[0]!, board.clock_ms)!;
 
 async function mount(t: test.TestContext) {
   const host = document.createElement("div");

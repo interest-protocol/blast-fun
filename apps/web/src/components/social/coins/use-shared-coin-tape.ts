@@ -34,7 +34,7 @@ export function coinSwapRow(swap: MarketCoinSwap): ActivityRow {
 function tradeCue(swap: MarketCoinSwap, fresh: boolean): CoinTradeCue {
   const { quoteType, quoteSymbol, quoteDecimals } = coinSwapUnits(swap);
   return {
-    trade: { cursor: swap.cursor, timestampMs: swap.timestamp_ms, side: swap.side, quoteAmount: BigInt(swap.quote_amount) },
+    trade: { cursor: swap.cursor, timestampMs: swap.timestamp_ms, side: swap.side, quoteAmount: BigInt(swap.quote_amount), trader: swap.sender },
     receivedAt: fresh ? performance.now() : null,
     decimals: quoteDecimals,
     symbol: quoteSymbol,

@@ -1,9 +1,9 @@
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
+import type { SmartMoneyScore } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type {
-  SmartMoneyScore,
-  SmartMoneyFill,
-} from "@blast/core/modules/social/contracts/smart-money.ts";
+  HomeTraderResults,
+  TraderHeldCoin,
+} from "@blast/core/modules/social/contracts/trader-results.ts";
 import {
   hasPublicPnl,
   type HomeTrader,
@@ -20,18 +20,13 @@ export type Player = SmartMoneyScore & {
  * A ranked account across the wallets it shares. It never carries an address,
  * and nothing derived from it may show how many wallets it shares.
  */
-export type AccountPlayer = Omit<Player, "wallet" | "callsign"> & {
+export type AccountPlayer = Pick<Player, "avatarUrl" | "rank"> & {
   wallet: null;
   callsign: string;
   name: string;
   /** The board figure; null when hidden or stale. */
   pnlUsd: string | null;
 };
-/** Whose trades a history or card shows: one public wallet, or an account. */
-export type Owner = Player | AccountPlayer;
-export const isAccount = (p: Owner): p is AccountPlayer => p.wallet === null;
-// Wallets start with 0x, so an account's id never collides with one.
-export const ownerId = (p: Owner) => p.wallet ?? "@" + p.callsign;
 export const SCORE_LABEL = "PnL, all time";
 /** A board row's account as the public profile names it. */
 export type Account = Readonly<{
@@ -115,32 +110,15 @@ export function tied(trader: HomeTrader, traders: readonly HomeTrader[]) {
   );
 }
 
-/**
- * The account behind a board row, summed across the wallet scores its
- * drill-down read returned; undefined without a callsign or any score.
- */
-export function accountPlayer(
-  t: HomeTrader,
-  scores: readonly SmartMoneyScore[],
-  clockMs: number,
-): AccountPlayer | undefined {
+/** The account behind a board row; undefined without a callsign. */
+export function accountPlayer(t: HomeTrader, clockMs: number): AccountPlayer | undefined {
   const account = accountOf(t);
-  if (!account.callsign || !scores.length) return;
-  const sum = (k: "buys" | "sells" | "wins" | "losses") =>
-    scores.reduce((n, s) => n + s[k], 0);
+  if (!account.callsign) return;
   return {
     wallet: null,
     callsign: account.callsign,
     name: account.name,
     avatarUrl: account.avatarUrl,
-    smart: scores.some((s) => s.smart),
-    realizedUsd: scores
-      .reduce((n, s) => n.plus(s.realizedUsd ?? 0), new Decimal(0))
-      .toFixed(),
-    buys: sum("buys"),
-    sells: sum("sells"),
-    wins: sum("wins"),
-    losses: sum("losses"),
     rank: t.rank ?? 0,
     pnlUsd:
       hasPublicPnl(t) && !pnlAsOf(t.pnl_as_of_ms, clockMs)
@@ -149,11 +127,40 @@ export function accountPlayer(
   };
 }
 
-export const nameOf = (p: Owner, suiName?: string | null, compact = false) =>
-  isAccount(p) || p.callsign
-    ? "@" + p.callsign
-    : (suiName ??
-      (compact ? shortAddress(p.wallet, 4, 3) : shortAddress(p.wallet)));
+/** A coin's price for one token and its market cap, now. */
+export type CoinNow = Readonly<{ price: string | null; cap: number | null }>;
+/** A held coin now: its market cap, and the one its bought part was bought at. */
+export type HeldNow = TraderHeldCoin & Readonly<{ cap: number | null; entryCap: number | null }>;
+
+/** One held coin at its price now. Without a price it keeps the value and result the server gave. */
+function heldNow(coin: TraderHeldCoin, now: CoinNow | undefined): HeldNow {
+  const price = now?.price;
+  if (!price || Number(price) <= 0) return { ...coin, cap: now?.cap ?? null, entryCap: null };
+  const worth = (atoms: string) => new Decimal(atoms).div(new Decimal(10).pow(coin.decimals)).times(price);
+  const value_usd = worth(coin.balance).toFixed(2);
+  const bought = worth(coin.bought);
+  if (bought.isZero()) return { ...coin, value_usd, cap: now.cap, entryCap: null };
+  const entryCap = new Decimal(now.cap ?? 0).times(coin.cost_usd).div(bought).toNumber();
+  return { ...coin, value_usd, pnl_usd: bought.minus(coin.cost_usd).toFixed(2), cap: now.cap, entryCap: entryCap || null };
+}
+
+export type ResultsNow = ReturnType<typeof resultsNow>;
+/**
+ * An account's results at the prices now. Only the coins it holds move with a price, so the three
+ * sums still add up to the figure. `usd` of the held coins counts every coin, listed or not.
+ */
+export function resultsNow({ wins, losses, holding }: HomeTraderResults, now: (coinType: string) => CoinNow | undefined) {
+  const coins = holding.coins.map((coin) => heldNow(coin, now(coin.coin_type)));
+  const moved = coins.reduce((sum, coin, i) => sum.plus(coin.pnl_usd).minus(holding.coins[i]!.pnl_usd), new Decimal(0));
+  const usd = moved.plus(holding.usd).toFixed(2);
+  return {
+    wins,
+    losses,
+    holding: { ...holding, usd, coins },
+    pnlUsd: Decimal.sum(wins.usd, losses.usd, usd).toFixed(2),
+  };
+}
+
 const negativeZero = /^-0*(\.0*)?$/;
 export function money(value: string | null, signed = true) {
   if (value == null) return "—";
@@ -184,14 +191,7 @@ export function saleReturn(pct: string | null): string | null {
   if (text === "0%") return text;
   return (Number(pct) > 0 ? "+" : "−") + text;
 }
-export function sales(trades: SmartMoneyFill[], outcome: "wins" | "losses") {
-  const dir = outcome === "wins" ? 1 : -1;
-  return trades
-    .filter(
-      (t) =>
-        t.side === "sell" &&
-        t.profitUsd != null &&
-        Number(t.profitUsd) * dir > 0,
-    )
-    .sort((a, b) => dir * new Decimal(b.profitUsd!).cmp(a.profitUsd!));
+/** What a result is of its cost, for `saleReturn`; null for coins that cost nothing. */
+export function returnOn(pnlUsd: string, costUsd: string): string | null {
+  return Number(costUsd) > 0 ? new Decimal(pnlUsd).div(costUsd).times(100).toString() : null;
 }

@@ -170,7 +170,7 @@ function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coi
   held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
 }>) {
   const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
-  return <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
+  return <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
     pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }
@@ -232,13 +232,12 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
  * shows nothing: a dash or a "New" in a number column reads as a broken board.
  */
 function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
-  const before = useBefore(coin);
-  const tick = coin.tick ?? 0;
+  const before = useBefore(coin, tradeVisible);
   const lead = leadFigure(coin);
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
-    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={lead.text} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={tick} /> : null,
+    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null,
   };
 }
 

@@ -39,15 +39,15 @@ import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
-import { AllTimeHigh, useRaiseDollarHigh } from "./use-all-time-high.ts";
+import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
-import { candleBucketStart, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, candleIntervalMs, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
@@ -63,13 +63,13 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
-import { HIDDEN_AMOUNT, NO_VALUE, venueName } from "@blast/core/lib/format.ts";
+import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
 export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
@@ -152,9 +152,8 @@ function direction(candle: ChartCandlePage["candles"][number]): string {
 }
 
 function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCandlePage; label: string; source: ChartViewSource; quoteUsd?: string | null }>) {
-  const { amountsHidden } = useShellPrefs();
   const prices = poolPrices(source.memeDecimals, source.quoteDecimals, quoteUsd);
-  const price = (value: string) => candleTablePrice(prices, source, value, amountsHidden);
+  const price = (value: string) => candleTablePrice(prices, source, value);
   const onCandle = (cell: (candle: ChartCandlePage["candles"][number]) => string) => (row: Row) =>
     row.kind === "candle" ? cell(row.candle) : "";
   const columns: DataTableColumn<Row>[] = [
@@ -176,7 +175,7 @@ function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCa
     { header: "Low", numeric: true, cell: onCandle((candle) => price(candle.low)) },
     { header: "Close", numeric: true, cell: onCandle((candle) => price(candle.close)) },
     { header: "Direction", cell: onCandle(direction) },
-    { header: "Volume", numeric: true, cell: onCandle((candle) => candleTableVolume(candle.volumeQuote, source, amountsHidden)) },
+    { header: "Volume", numeric: true, cell: onCandle((candle) => candleTableVolume(candle.volumeQuote, source)) },
     {
       header: "Trades",
       numeric: true,
@@ -196,26 +195,32 @@ function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCa
   );
 }
 
-function candleTablePrice(prices: ReturnType<typeof poolPrices>, source: ChartViewSource, value: string, hidden: boolean) {
-  if (hidden) return HIDDEN_AMOUNT;
+function candleTablePrice(prices: ReturnType<typeof poolPrices>, source: ChartViewSource, value: string) {
   if (source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const exact = prices.price(value);
   return prices.usd ? `$${exact}` : `${exact} ${source.quoteSymbol}`;
 }
 
-function candleTableVolume(atoms: bigint, { quoteDecimals, quoteSymbol }: ChartViewSource, hidden: boolean) {
-  if (hidden) return HIDDEN_AMOUNT;
+function candleTableVolume(atoms: bigint, { quoteDecimals, quoteSymbol }: ChartViewSource) {
   if (quoteDecimals === null) return NO_VALUE;
   return `${shiftDecimal(atoms.toString(), -quoteDecimals)} ${quoteSymbol}`;
 }
 
-/** Says when a page may leave older candles unread: only a full page of a capped read. Live reads a fixed five-minute tape, never older history. */
-function limitedNote(page: ChartCandlePage, request: ChartRequest, range: ChartRange): string | null {
+const utcDay = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+const viewerDay = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+/**
+ * Says the chart starts later than the coin when a page may leave older candles unread: only a full page of a capped
+ * read. Live reads a fixed five-minute tape, never older history. A longer candle always reaches further back.
+ *
+ * The day is the one on the time axis: the viewer's own once the page is in their browser, and UTC for days and weeks,
+ * which start at 00:00 UTC. `pool`: a pool drawn after its curve, whose candles start the chart.
+ */
+function LimitedNote({ page, request, range, pool }: Readonly<{ page: ChartCandlePage; request: ChartRequest; range: ChartRange; pool: boolean }>) {
+  const hydrated = useHydrated();
   if (range === "live" || !pageTruncated(page, request)) return null;
-  const count = `${page.candles.length.toLocaleString("en-US")} candle${page.candles.length === 1 ? "" : "s"}`;
-  return range === "all"
-    ? `Newest ${count} · older history not loaded.`
-    : `Newest ${count} in range · older history not loaded.`;
+  const day = hydrated && candleIntervalMs(page.interval) < candleIntervalMs("1d") ? viewerDay : utcDay;
+  return <p className={styles.note}>{`${pool ? "Pool prices start" : "Chart starts"} ${day.format(page.candles[0]!.bucketStart)}. Pick a longer candle to see older prices.`}</p>;
 }
 
 /**
@@ -518,10 +523,10 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
 
 function ChartSourcePages({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   const { sources, shown, label, source, quoteUsd, request, controls } = view;
-  return <>{sources.map(({ name, section }) => shown(name) ? <SourceCandles key={name} name={name} section={section} label={label(name)} source={source} quoteUsd={quoteUsd} request={request} range={controls.range} /> : null)}</>;
+  return <>{sources.map(({ name, section }) => shown(name) ? <SourceCandles key={name} name={name} section={section} label={label(name)} source={source} quoteUsd={quoteUsd} request={request} range={controls.range} afterCurve={drawnAfterCurve(view, name)} /> : null)}</>;
 }
 
-function SourceCandles({ name, section, label, source, quoteUsd, request, range }: Readonly<{
+function SourceCandles({ name, section, label, source, quoteUsd, request, range, afterCurve }: Readonly<{
   name: ChartSourceName;
   section: SourceState | null;
   label: string;
@@ -529,6 +534,7 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range 
   quoteUsd?: string | null;
   request: ChartRequest;
   range: ChartRange;
+  afterCurve: boolean;
 }>) {
   const empty = name === "curve" ? "No bonding-curve trades in this range." : `No ${label} swaps in this range.`;
   return (
@@ -541,15 +547,12 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range 
         empty={empty}
         recovery="Chart history refreshes automatically."
       >
-        {(page) => {
-          const note = limitedNote(page, request, range);
-          return (
-            <>
-              {note ? <p className={styles.note}>{note}</p> : null}
-              <CandleTable page={page} label={label} source={source} quoteUsd={quoteUsd} />
-            </>
-          );
-        }}
+        {(page) => (
+          <>
+            <LimitedNote page={page} request={request} range={range} pool={afterCurve} />
+            <CandleTable page={page} label={label} source={source} quoteUsd={quoteUsd} />
+          </>
+        )}
       </DataState>
     </section>
   );
@@ -677,16 +680,16 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
   return <CreatorMarks value={kept.trades}>{children}</CreatorMarks>;
 }
 
-/** On phones only draw layers the viewer has explicitly enabled. */
-function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades") {
+/** On phones only draw layers the viewer has explicitly enabled, unless the choice starts `shown` there too. */
+function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades", shown = false) {
   const saved = useChartPreference(key);
   const phone = usePhoneLayout();
   const [chosen, setChosen] = useState<boolean>();
   return {
-    on: chosen ?? (phone ? saved === "shown" : saved !== "hidden"),
-    toggle(shown: boolean) {
-      setChosen(shown);
-      saveChartPreference(key, shown ? "shown" : "hidden");
+    on: chosen ?? (phone && !shown ? saved === "shown" : saved !== "hidden"),
+    toggle(next: boolean) {
+      setChosen(next);
+      saveChartPreference(key, next ? "shown" : "hidden");
     },
   };
 }
@@ -734,6 +737,9 @@ function useKeyLevels(view: ChartViewControls) {
   const ath = allTimeHigh?.price ?? null;
   const athUsd = allTimeHigh?.usd ?? null;
   useRaiseDollarHigh(coin, view.drawn, athUsd);
+  const trade = useCandleTrade();
+  const charted = view.drawn.some(({ page }) => page.poolKey === trade?.poolKey);
+  useRaiseHighByTrade(coin, charted ? trade : null, view.tradeUsd, view.source.quoteDecimals, allTimeHigh !== null);
   // Strings, not the context's object, so a page render that leaves them unchanged redraws no line.
   const graduationLevel = useContext(GraduationLevel);
   const graduation = graduationLevel?.price ?? null;
@@ -780,11 +786,23 @@ function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
   return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
 }
 
+/** The pool whose trades the Overlays menu sorts into groups; null for a chart outside a coin page. */
+function groupedPool(view: ChartViewControls): string | null {
+  if (!view.keepContext) return null;
+  if (view.venuePoolKey && view.shown("venue")) return view.venuePoolKey;
+  return view.shown("curve") ? view.source.curvePoolKey : null;
+}
+
+/** "Hide overlays" holds for the next coin too, on every chart with the Overlays `menu`: its button is the way back. */
+function useOverlaysShown(menu: boolean) {
+  const { on, toggle } = useShownPreference("overlays", true);
+  return [on || !menu, toggle] as const;
+}
+
 function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewControls; visible: boolean; children: ReactNode }>) {
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
-  const pool = view.venuePoolKey && view.shown("venue") ? view.venuePoolKey : view.shown("curve") ? source.curvePoolKey : null;
-  const levels = useTradeLevels({ expected: source.expected, pool: view.keepContext ? pool : null, quoteUsd: view.quoteUsd,
+  const levels = useTradeLevels({ expected: source.expected, pool: groupedPool(view), quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
   const averages = levels?.averages.on;
@@ -845,7 +863,7 @@ function useCompactLayout() {
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useOverlaysShown(groupedPool(view) !== null || creator !== undefined);
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
   const keyLevels = useKeyLevels(view);
@@ -898,9 +916,9 @@ function ChartLayers({ visible, dev, own, minTrade, keyLevels, indicators, child
   dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
   keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
 }>) {
-  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
+  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
     <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
-  </KeyLevels></MinTrade></ShowOwnTrades></ShowDevTrades>;
+  </KeyLevels></MinTrade></ShowGraduated></ShowOwnTrades></ShowDevTrades>;
 }
 
 function CompactFilters({ view, ranges, phone }: Readonly<{
@@ -1203,9 +1221,8 @@ function emptyHistory(view: ChartViewControls, { pageRanges, retained }: { pageR
 }
 
 function EmptyHistory({ view }: Readonly<{ view: ChartViewControls }>) {
-  const { amountsHidden } = useShellPrefs();
   const opening = compactOpeningPrice(view);
-  return <CoinHistoryEmpty opening={opening ? openingTitle(view, opening, amountsHidden) : undefined} />;
+  return <CoinHistoryEmpty opening={opening ? openingTitle(view, opening) : undefined} />;
 }
 
 function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewControls; traders: boolean; empty: boolean }>) {
@@ -1217,12 +1234,11 @@ function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewCo
 }
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
-  const { amountsHidden } = useShellPrefs();
   const autoRecover = useContext(CoinPageRanges) !== null;
   const opening = compactOpeningPrice(view);
   const visible = view.sources.filter(({ name }) => view.shown(name));
   const state = `${klineStyles.sized} ${styles.chartEmpty}`;
-  if (opening) return <EmptyState className={state} title={openingTitle(view, opening, amountsHidden)}>The chart starts with the first trade.</EmptyState>;
+  if (opening) return <EmptyState className={state} title={openingTitle(view, opening)}>The chart starts with the first trade.</EmptyState>;
   if (view.missingPriceUnits) return <EmptyState className={state} role="alert" title="Price units couldn’t load.">Reload the page to try again.</EmptyState>;
   if (!visible.length) return <EmptyState className={state} title="No chart series selected.">Open chart filters to show a series.</EmptyState>;
   if (loadingBars(view)) return <CompactPlotLoading />;
@@ -1251,10 +1267,13 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   return <EmptyState className={state} title="No chart history yet" />;
 }
 
-function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
-  const figure = amountsHidden ? HIDDEN_AMOUNT : figureText(opening, view.source, view.quoteUsd, view.marketCap);
+function openingTitle(view: ChartViewControls, opening: string): string {
+  const figure = figureText(opening, view.source, view.quoteUsd, view.marketCap);
   return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
+
+/** Whether a source is a pool whose curve is on the same chart, before it. */
+const drawnAfterCurve = (view: ChartViewControls, name: ChartSourceName) => name === "venue" && view.sources.length > 1;
 
 const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
 
@@ -1267,9 +1286,6 @@ const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candl
 
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   if (view.contextFrom !== undefined) return null;
-  return <>{view.sources.map(({ name, section }) => {
-    if (!hasData(section)) return null;
-    const note = limitedNote(section.data, view.request, view.controls.range);
-    return note ? <p className={styles.note} key={name}>{view.label(name)}: {note}</p> : null;
-  })}</>;
+  return <>{view.sources.map(({ name, section }) => hasData(section)
+    ? <LimitedNote key={name} page={section.data} request={view.request} range={view.controls.range} pool={drawnAfterCurve(view, name)} /> : null)}</>;
 }

@@ -11,11 +11,11 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
 import { recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency.tsx";
@@ -26,7 +26,7 @@ import styles from "./ChartLastTrade.module.css";
 const CUE_DURATION_MS = 1_000 + T3;
 
 /** `usd`: the trade's recorded dollar value, when the source has one. */
-type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string; pool?: string }>;
+type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount" | "trader"> & Readonly<{ usd?: string | null; venue?: string; pool?: string }>;
 
 /**
  * An accepted stream trade or the latest trade from activity history: on the newest candle of a coin's chart, or
@@ -46,8 +46,10 @@ export function ChartLastTrade({ placement, showAge = false, renderMarker }: Rea
   const trade = shown ? latestTrade(history, observed) : null;
   const cue = shown && trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const ownRate = useOwnQuoteRate(cue, shown, currency);
+  const hidesOwn = useHidesOwn();
   if (!shown) return null;
-  const largeBuy = isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
+  // The viewer's own trade, or one that may be theirs, says only "Buy" or "Sell" while they hide their balances.
+  const largeBuy = !hidesOwn(trade?.trader ?? null) && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
   const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
   if (!renderMarker) return content;
   const pool = trade === observed ? shown.pool : trade?.pool;
@@ -84,6 +86,7 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
     timestampMs: history.timestampMs,
     side: history.kind === "curve_buy" || history.kind === "venue_buy" ? "buy" : "sell",
     quoteAmount: history.amounts.quote!,
+    trader: history.actor,
     usd: recordedTradeUsd(history.volumeUsd),
     venue: history.kind === "venue_buy" || history.kind === "venue_sell" ? history.source?.split(":")[0] : undefined,
     pool: history.source ?? undefined,
@@ -110,7 +113,7 @@ function activityCue(trade: LastTrade | null, source: ChartTradeSource, cue: Cha
   if (!paid || paid.n <= BigInt(0) || !source.symbol) return null;
   const sameTrade = trade.cursor === source.trade?.cursor;
   return {
-    cursor: trade.cursor, kind: trade.side, amount: compactTradeValue(paid, source.symbol, "\u00a0"), fresh: cue !== null,
+    cursor: trade.cursor, kind: trade.side, amount: compactTradeValue(paid, source.symbol, "\u00a0"), trader: trade.trader ?? null, fresh: cue !== null,
     large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
     venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
   };
@@ -123,8 +126,7 @@ function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
   large: boolean;
   showAge: boolean;
 }>) {
-  const { amountsHidden } = useShellPrefs();
-  const status = useTradeNotice(cue, large && !amountsHidden);
+  const status = useTradeNotice(cue, large);
   const activity = activityCue(trade, source, cue, large);
   const showLabel = showAge && activity !== null;
   // SolidActivity stays mounted before the first event so it can tell a new print from history.

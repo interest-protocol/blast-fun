@@ -198,3 +198,41 @@ test("the coin headline rounds the same native fill as the activity list", async
   ));
   assert.equal(host.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +19.40\u00a0SUI");
 });
+
+// Fails if hidden balances leave the viewer's own trade in sight at the top of the page, or cover another trader's.
+test("while the viewer hides their balances, a trade that is or may be theirs says only Buy", async t => {
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+  const host = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(host);
+  dom.document.body.setAttribute("data-blast-ui", "");
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    setShellPref("amountsHidden", false);
+    dom.document.body.removeAttribute("data-blast-ui");
+  });
+  await act(() => setShellPref("amountsHidden", true));
+  const mine = `0x${"a".repeat(64)}`;
+  type Account = NonNullable<Parameters<typeof SocialAccountContext>[0]["value"]>;
+  const account = (status: string, wallet?: string) => ({ status, account: wallet ? { callsign: "kai", wallets: [{ address: wallet }] } : null }) as unknown as Account;
+  async function read(viewer: Account, trader: string | null) {
+    const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 2_000_000_000n, trader } as MarketTrade["trade"];
+    const source = { trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI" } as const;
+    await act(() => root.render(<SocialAccountContext value={viewer}>
+      <ChartTradeContext value={{ ...source, placement: "headline" }}><ChartLastTrade placement="headline" /></ChartTradeContext>
+      <ChartTradeContext value={source}><ChartLastTrade /></ChartTradeContext>
+    </SocialAccountContext>));
+    return ["[data-solid-activity]", "[data-trade-cue]"].map(part => host.querySelector(part)?.textContent);
+  }
+  const amounts = ["Buy +2\u00a0SUI", "Buy · 2\u00a0SUI"];
+  const words = ["Buy", "Buy"];
+  assert.deepEqual(await read(account("ready", mine), mine), words);
+  assert.deepEqual(await read(account("ready", mine), null), words, "nobody said whose trade it is");
+  assert.deepEqual(await read(account("ready", mine), `0x${"b".repeat(64)}`), amounts);
+  assert.deepEqual(await read(account("loading"), mine), words, "the account is not read yet");
+  assert.deepEqual(await read(account("error"), mine), words);
+  assert.deepEqual(await read(account("signed_out"), null), amounts, "a visitor owns no trade");
+  await act(() => setShellPref("amountsHidden", false));
+  assert.deepEqual(await read(account("ready", mine), mine), amounts);
+});

@@ -10,7 +10,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
+import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, sameRow, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -171,6 +171,20 @@ test("view: a measured zero fills a card cell but never adds a line of its own",
 });
 
 
+
+test("row: a coin nobody traded draws again when its move reaches 0.1% or leaves it, not for less", () => {
+  const still = coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] } });
+  // The figure it ranks by stays empty, so only the read's own move can draw the row.
+  const at = (bps: number) => ({ row: still, figures: { ...liveFigures(still), changeBps: null, readChangeBps: bps } });
+  const shown = (bps: number) => homeCoinView(still, at(bps).figures, { column: "new", hot: false, nowMs: NOW }).change;
+  assert.equal(shown(9), null);
+  assert.deepEqual(shown(10), { text: "+0.1%", dir: "up", bps: 10, untraded: true });
+  assert.equal(sameRow(at(4), at(9)), true);
+  assert.equal(sameRow(at(9), at(10)), false, "its move appears");
+  assert.equal(sameRow(at(10), at(19)), true, "+0.1% either way");
+  assert.equal(sameRow(at(10), at(-10)), false);
+  assert.equal(sameRow(at(-10), at(-9)), false, "its move goes away");
+});
 
 test("view: a coin nobody traded shows the dollar move beside its dollar market cap, marked as not its own", () => {
   const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] }, ...over });
@@ -796,6 +810,7 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   const near = (row: typeof sui, raised: string, raise_target: string) => { const shown = saleRaise({ ...row, sale: { ...sale, raised, raise_target } }, NOW)!; return [shown.raised, shown.target]; };
   assert.deepEqual(near(sui, "99970000000000", "100000000000000"), ["99.9K\u00a0SUI", "100K\u00a0SUI"], "just short of its target never reads as there");
   assert.deepEqual(near(usdc, "99970000000", "100000000000"), ["$99.9K", "$100K"]);
+  assert.deepEqual([saleRaise({ ...sui, allowlisted: true }, NOW)?.allowlisted, saleRaise({ ...sui, allowlisted: false }, NOW)?.allowlisted], [true, false]);
   assert.equal(saleRaise(coin("c"), NOW), null, "a curve coin is no presale");
   assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }, NOW), null, "a migrated sale is a coin");
 
