@@ -5,7 +5,7 @@ import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import clsx from "clsx";
 import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
-import { goldRing } from "./GoldGradient.tsx";
+import { goldRing } from "./gold-ring.ts";
 import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
 

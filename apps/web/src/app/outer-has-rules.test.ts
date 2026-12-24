@@ -11,8 +11,6 @@ import postcss from "postcss";
 
 const SRC = new URL("../", import.meta.url);
 const OUTER = /^(html|:root|body|#main|\.shell|\[data-blast-ui\]|\[data-app-shell\])(?![\w-])/;
-/** The sale page's phone bar, which only a sale page draws. */
-const KEPT = ["components/presale-pages/presales.module.css"];
 
 /** `a:has(b c) > d` → ["a:has(b c)", "d"]: the parts between the selector's own combinators, without `:global()`. */
 function parts(selector: string): string[] {
@@ -32,7 +30,7 @@ const marksOuterPart = (selector: string): boolean =>
   parts(selector).slice(0, -1).some((part) => part.includes(":has(") && OUTER.test(part));
 
 test("a :has() rule never styles what is inside the page's outer parts", () => {
-  const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css") && !KEPT.includes(file));
+  const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css"));
   const found: string[] = [];
   for (const file of files) {
     postcss.parse(readFileSync(new URL(file, SRC), "utf8")).walkRules((rule) => {
