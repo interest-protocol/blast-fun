@@ -20,6 +20,8 @@ export type QuickSellControl = Readonly<{
   /** The active wallet holds the coin; false or absent while it does not (or is unknown). */
   held?: boolean;
   busy?: boolean;
+  /** A sale of it was sent and has not settled: a press checks that one instead of selling. */
+  pending?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   onSell: (pct: PortfolioSellPct) => void;

@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
+import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
@@ -19,9 +20,6 @@ export type HomeSearchProps = Readonly<{
   coins: readonly HomeCoinView[];
   /** The page clock, for post ages. */
   nowMs: number;
-  /** The Hotkeys panel's key and opener, for the shortcut guide in Search. */
-  helpKey?: string;
-  onHotkeys?: () => void;
 }>;
 
 function storage(): Storage | null {
@@ -47,7 +45,9 @@ const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
 /** Home Search with keyboard navigation and locally remembered recent picks. */
-export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
+export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchProps) {
+  // The account menu's own Hotkeys entry, so Search has it on every page and from every opening.
+  const { onHotkeys, railKeys } = useHeaderExtras();
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
   const [opened, setOpen] = useState<boolean>();
@@ -140,7 +140,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs, helpKey, onHo
         setLitId(null);
         enterHeld.current = undefined;
       }}>
-      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} hotPending={hotPending} hotRetry={hotRetry} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel error={error} onRetry={retry} active={lit} groups={groups} helpKey={railKeys?.help} hot={hot} hotPending={hotPending} hotRetry={hotRetry} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);

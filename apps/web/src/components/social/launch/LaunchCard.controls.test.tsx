@@ -235,11 +235,11 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /Launch fee3 SUI/);
   assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /You signUp to 3 times/, "the post-quantum payment, and what Blast could not do itself");
   // Held while the draft underneath changes: what is let go is not what was read.
-  const key = (type: string) => act(async () => { confirm()!.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true, cancelable: true })); });
-  await key("keydown");
+  const key = (type: string) => confirm()!.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true, cancelable: true }));
+  await act(async () => { key("keydown"); });
   await act(async () => launchStore.set({ rules: { ...rules, creation_fee: "500000001" } }));
-  await key("keyup");
-  await act(async () => confirm()!.click());
+  // A browser clicks as the key lifts. A click that comes later is no longer that press.
+  await act(async () => { key("keyup"); confirm()!.click(); });
   assert.equal(launches, 0, "a press that began on other terms launches nothing");
   await act(async () => launchStore.set({ rules: quantum.rules }));
   const motion = recordAnimations();

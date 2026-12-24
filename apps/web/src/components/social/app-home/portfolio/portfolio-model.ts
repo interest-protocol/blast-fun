@@ -20,6 +20,7 @@ import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/hom
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
+import { spendableAtoms } from "../../coins/pay-route.ts";
 import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
@@ -199,9 +200,9 @@ export function moveOf(before: number | null, now: number | null): "up" | "down"
   return now > before ? "up" : "down";
 }
 
-/** The share of a balance a preset sells, in atoms: 100 % is the whole balance, exactly. */
-export function sellAtoms(balance: string, pct: PortfolioSellPct): bigint {
-  const atoms = BigInt(balance);
+/** The share of a balance a preset sells, in atoms: 100 % is the whole balance, exactly. SUI keeps the network fee. */
+export function sellAtoms(balance: string, pct: PortfolioSellPct, coinType: string): bigint {
+  const atoms = spendableAtoms({ coinType, atoms: BigInt(balance) });
   return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
 }
 

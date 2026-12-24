@@ -17,6 +17,10 @@ export type CoinShareModel = Readonly<{
   stage: "bonding" | "graduating" | "graduated" | "trading";
   /** Market caps: now, at the first trade, and when the curve fills. */
   cap: string | null;
+  /** The page's headline still waits for its price, so an opened card holds the market cap's place for it. */
+  capPending?: boolean;
+  /** The checkpoint of the viewer's own latest trade: a new one makes an open card take the figures again. */
+  ownTrade?: number | null;
   start: string | null;
   end: string | null;
   /** Bonding progress, 0 to 100. */
@@ -136,7 +140,7 @@ export function cardText(model: CoinShareModel, note: string) {
   const stage = STAGE[model.stage];
   const ticker = model.symbol.length <= 16 ? "$" + model.symbol : "$" + model.symbol.slice(0, 14) + "…";
   const name = model.name && model.name !== model.symbol ? model.name : "";
-  const cap = model.cap ?? "—";
+  const cap = (model.capPending ? null : model.cap) ?? "—";
   const burn = model.sellBurnBps ? burnText(model.sellBurnBps) : null;
   const progress = progressText(model);
   const lines = wrapNote(note, NOTE_WIDTH, NOTE_SIZE).map((text, i) => ({ id: i ? "second" : "first", text, squeeze: textWidth(text, NOTE_SIZE) > NOTE_WIDTH }));

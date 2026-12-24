@@ -103,6 +103,8 @@ export type ShellActionName =
   | "openWalletUnlink"
   | "openHomeSearch"
   | "openHomeSwap"
+  /** The Swap key pressed over the open portfolio. */
+  | "openSwapByKey"
   | "openSearch"
   | "openFund"
   | "openDeposit"

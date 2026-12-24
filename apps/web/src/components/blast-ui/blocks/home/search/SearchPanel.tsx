@@ -97,7 +97,7 @@ export type SearchPanelProps = Readonly<{
   hotRetry?: Readonly<{ waiting: boolean; run: () => void }>;
   /** A hot card was opened: remember it and close, as a result row does. */
   onOpenHot?: (coin: HotCoinCard, event: MouseEvent<HTMLAnchorElement>) => void;
-  /** The keyboard shortcut and action for opening Hotkeys. */
+  /** Opens Hotkeys, and its key on a page that hears it. */
   helpKey?: string;
   onHotkeys?: () => void;
 }>;
@@ -184,7 +184,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
         <span aria-hidden="true"><KeyChip>↑↓</KeyChip>Move</span>
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
         <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
-        {helpKey && onHotkeys ? (
+        {onHotkeys ? (
           <BoardAction surface="searchShortcut" aria-keyshortcuts={helpKey} onClick={onHotkeys}>Hotkeys</BoardAction>
         ) : null}
       </div>

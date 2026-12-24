@@ -342,6 +342,33 @@ test("going back keeps the money page's panel until its slide ends, and a page o
   }
 });
 
+/** On 2026-12-23 S did nothing while the portfolio was open, the place a trader decides to swap from. */
+test("the Swap key swaps from the open portfolio's coins, never from a money page or while typing", async () => {
+  const { root, dispose } = mountHome();
+  const heard: string[] = [];
+  const draw = (page: "deposit" | null) => act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
+    total: "$44.00", today: null, open: true, coins: [], page, onPage: noop, onSell: noop, onBuy: noop,
+    orders: <input aria-label="Amount" />, swapHotkey: "J", onSwapKey: () => heard.push("swap"), onOpenChange: () => heard.push("close"),
+  }} />));
+  const press = (key: string, on: string, init: KeyboardEventInit = {}) => act(async () => {
+    document.querySelector(on)!.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+  });
+  const close = '[aria-label="Close portfolio"]';
+  try {
+    await draw("deposit");
+    await press("j", close);
+    await draw(null);
+    await press("s", close);
+    await press("j", close, { ctrlKey: true });
+    await press("j", '[aria-label="Amount"]');
+    assert.deepEqual(heard, []);
+    await press("j", close);
+    assert.deepEqual(heard, ["close", "swap"], "the drawer steps aside for the swap");
+  } finally {
+    await dispose();
+  }
+});
+
 test("Deposit waits in its final frame, and nothing can be copied before the address is there", async () => {
   const { root, container, dispose } = mountHome();
   const address = `0x${"ab".repeat(32)}`;
