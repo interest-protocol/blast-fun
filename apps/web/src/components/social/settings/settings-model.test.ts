@@ -32,14 +32,10 @@ const SETTINGS: SocialSettingsResponse = {
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
 };
 
-test("UI-07: a switch is shown only when it decides something, and every shown one is stored", () => {
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), ["people_you_follow", "almost_full", "funded"]);
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People and coins you follow", "Near bonding (90%)", "Coin bonded"]);
-  for (const row of NOTIFICATION_ROWS) assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(row.key), row.key);
-  for (const gone of ["opens_soon", "last_hour", "claims_open", "unlocks", "call_moves"]) {
-    assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);
-    assert.equal(NOTIFICATION_ROWS.find((row) => row.key === gone), undefined, `${gone} is not shown`);
-  }
+test("UI-07: every stored switch the servers obey has one row, so nobody is left with an alert they cannot change", () => {
+  // `opens_soon` is stored and decides nothing: a follow always sends its alert.
+  const obeyed = NOTIFICATION_PREFERENCE_KEYS.filter((key) => key !== "opens_soon");
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key).toSorted(), obeyed.toSorted());
 });
 
 test("UI-07: wallet linking and failure feedback retain their copy", () => {

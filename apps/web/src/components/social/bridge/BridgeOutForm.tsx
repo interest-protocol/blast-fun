@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -323,7 +324,7 @@ function sourceBalance(balance: WalletCoinBalance, atoms: bigint | null, from: M
   if (balance.status !== "ready") return { balanceLabel: balance.status === "loading" ? <>Balance <SkeletonLine label="Checking balance" /></> : null, short: false };
   const { decimals } = MAYAN_BRIDGE_OUT_INPUTS[from];
   return {
-    balanceLabel: `Balance ${bridgeBalanceText(balance.atoms, decimals)} ${from}`,
+    balanceLabel: <>Balance <OwnAmount text={bridgeBalanceText(balance.atoms, decimals)} /> {from}</>,
     short: atoms !== null && atoms > balance.atoms,
   };
 }

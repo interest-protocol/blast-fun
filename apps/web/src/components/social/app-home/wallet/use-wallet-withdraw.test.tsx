@@ -221,3 +221,13 @@ test("a press sends nothing when the amount, the address, the wallet or the Undo
   await press();
   assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to] }) => [atoms, to]), [[2_500_000_000n, "0x" + "d".repeat(64)]], "the next press sends what is on screen");
 });
+
+test("Withdraw says no balance while balances are hidden", async (t) => {
+  document.body.dataset.blastUi = "";
+  document.body.dataset.amounts = "hidden";
+  t.after(() => { delete document.body.dataset.blastUi; delete document.body.dataset.amounts; });
+  const { host, form } = await ready(t);
+  assert.match(host.textContent!, /Available ••••/);
+  await act(async () => form().onChange());
+  assert.match(host.querySelector("li")!.textContent!, /^SUISui••••$/);
+});
