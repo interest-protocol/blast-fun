@@ -108,7 +108,7 @@ test("your coins and the withdraw list draw the check of our coin list or of the
   const coins = [usdc, { ...kestrel, verifiedTeam: true as const }, { ...lumen, coinType: listedType("BELL") }];
   for (const screen of [{ kind: "all" }, { kind: "pick", mode: "withdraw" }] as const) {
     const page = JSDOM.fragment(render([screen], { wallet: { ...READY, coins } as CoinSheetWallet }));
-    const checks = [...page.querySelectorAll(".coinVerified")].map((mark) => [mark.parentElement!.textContent!.trim(), mark.getAttribute("aria-label")]);
+    const checks = [...page.querySelectorAll(".k-vb")].map((mark) => [mark.parentElement!.textContent!.trim(), mark.getAttribute("aria-label")]);
     assert.deepEqual(checks.toSorted(), [["Kestrel", "Verified"], ["Lumen", "Verified community"]], screen.kind);
   }
 });

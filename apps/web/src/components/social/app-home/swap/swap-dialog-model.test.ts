@@ -80,9 +80,9 @@ test("the picker checks the original community coin, not a copy of its ticker", 
   const copy = { ...market("BELL", "+9%"), coin: { ...tradeCoin("BELL"), coin_type: type.replace(/^0x[^:]+/, "0x1") } };
   const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
   const label = "BELL, BELL, market cap $40.6K";
-  const said = [[true, `${label}, +3% 3h, Verified community`], [false, `${label}, +9%`]];
-  assert.deepEqual(view.groups[0]!.rows.map((row) => [!!row.coin.verifiedCommunity, row.label]), said);
-  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.label]), said);
+  const said = [[true, undefined, `${label}, +3% 3h, Verified community`], [false, "This is not the BELL listed on Blast", `${label}, +9%, Unverified`]];
+  assert.deepEqual(view.groups[0]!.rows.map((row) => [row.coin.verifiedCommunity, row.coin.warning, row.label]), said);
+  assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.warning, card.label]), said, "a Hot card says what its row says");
   assert.deepEqual(view.groups[0]!.rows.map((row) => row.sub), ["+3% 3h", "+9%"], "a move that covers less than a day says so");
 });
 
@@ -228,7 +228,7 @@ test("the picker checks a held coin our list or the server verified, not a copy 
   ] } as unknown as SocialPortfolio);
   const view = pickerView({ side: "pay", query: "", current: null, opposite: null, recent: [], held, markets: [], trending: [], results: null, hidden: false });
   const yours = view.groups.find(({ id }) => id === "yours")!.rows;
-  assert.deepEqual(yours.map((row) => [row.coin.symbol, row.coin.verified, row.label.endsWith(", verified")]), [
+  assert.deepEqual(yours.map((row) => [row.coin.symbol, row.coin.verified, row.label.endsWith(", Verified")]), [
     ["LEAF", true, true], ["LEAF", false, false], ["JOEY", true, true],
   ]);
 });

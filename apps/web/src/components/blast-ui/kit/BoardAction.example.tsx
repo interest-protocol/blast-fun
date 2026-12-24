@@ -16,7 +16,6 @@ const examples: KitExample[] = [
   { id: "board-wallet-details", title: "Wallet details", frame: "both", render: () => (<BoardAction surface="walletDetails">Details</BoardAction>) },
   { id: "board-wallet-recent", title: "Wallet recent", frame: "both", render: () => (<BoardAction surface="walletRecent">Recent</BoardAction>) },
   { id: "board-swap-pick", title: "Swap pick", frame: "both", render: () => (<BoardAction surface="swapPick">Select</BoardAction>) },
-  { id: "board-swap-row", title: "Swap row", frame: "both", render: () => (<BoardAction surface="swapRow">SUI</BoardAction>) },
   { id: "board-search-shortcut", title: "Search shortcut", frame: "both", render: () => (<BoardAction surface="searchShortcut">Search</BoardAction>) },
   { id: "board-navigation", title: "Navigation", frame: "both", render: () => (<BoardAction surface="navigation">Home</BoardAction>) },
   { id: "board-tab", title: "Tab", frame: "both", render: () => (<BoardAction surface="tab">Theses</BoardAction>) },

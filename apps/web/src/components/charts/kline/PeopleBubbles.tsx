@@ -516,6 +516,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
                 <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
                 <span className={styles.groupProfileName}>{who.name}</span>
               </KitButtonLink>}
+              {person.own && <span className={styles.you}>You</span>}
               {person.address !== null && <TraderWallet address={person.address} />}
               <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
