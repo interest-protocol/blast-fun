@@ -8,7 +8,7 @@ import { transform } from "lightningcss";
 import { chromium, type Locator, type Page } from "playwright-core";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { assertHomeRowButtons, assertLaunchRowLayout } from "./fixtures/phone-coin-row.ts";
+import { assertHomeRowButtons, assertLaunchRowLayout, assertLongTickerLines } from "./fixtures/phone-coin-row.ts";
 
 // Node's normal TSX hook stubs CSS modules. Load the real styles for this
 // fixture so a kit change can fail the contributor gate without a Next server.
@@ -78,5 +78,6 @@ test("Launches keeps one row height, one Buy size and stable trade targets in ei
     await assertRowFeedback(page, first, [first.locator("[data-press] button")]);
     await page.locator("main").evaluate(main => { main.dataset.phoneHome = ""; });
     await assertHomeRowButtons(page);
+    await assertLongTickerLines(page);
   }
 });
