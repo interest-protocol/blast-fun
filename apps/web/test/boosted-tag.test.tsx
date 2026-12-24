@@ -148,6 +148,7 @@ function readPlaces(tagged: [number, number][] | null) {
     const corners = [[left + 8, top + 2], [right - 8, top + 2], [left + 8, bottom - 2], [right - 8, bottom - 2]] as const;
     return {
       width,
+      right: Math.round(right),
       seen: clip(tag, words(tag)),
       offscreen: left >= innerWidth || top >= innerHeight,
       pressed: corners.every(([x, y]) => inTag(document.elementFromPoint(x, y)) === tag),
@@ -171,6 +172,7 @@ function readPlaces(tagged: [number, number][] | null) {
   return { tags, parts, pressed, answers, names, shown, coinLink };
 }
 
+/** Returns where each tag ends. */
 async function assertTagKeepsItsPlace(page: Page, css: string, plain: string, boosted: string, where: string) {
   await showMarkup(page, boosted, css);
   const after = await page.evaluate(readPlaces, null);
@@ -200,6 +202,7 @@ async function assertTagKeepsItsPlace(page: Page, css: string, plain: string, bo
   assert.deepEqual(opened.map(({ what }) => what), [], `${where}: a press on other words does not open the tag`);
   const taken = before.answers.filter((control) => control >= 0 && !before.coinLink[control] && after.shown[control]).map((control) => before.names[control]);
   assert.deepEqual([...new Set(taken)], [], `${where}: the tag takes no press from another control`);
+  return tags.map(({ right }) => right);
 }
 
 test("the Boosted tag has its own place: no words under it, and nothing moves when a boost begins or ends", async (t) => {
@@ -226,7 +229,13 @@ test("the Boosted tag has its own place: no words under it, and nothing moves wh
     const [plain, boosted] = [false, true].map((on) => renderToStaticMarkup(draw(parts, on)));
     for (const [order, css] of cssOrders(styles + POINTED).entries()) for (const width of order ? widths.slice(0, 1) : widths) {
       await page.setViewportSize({ width, height: 1200 });
-      await assertTagKeepsItsPlace(page, css, plain!, boosted!, `${name} at ${width}px, order ${order + 1}`).catch((e) => failures.push(String(e.message).slice(0, 420)));
+      const where = `${name} at ${width}px, order ${order + 1}`;
+      try {
+        const ends = await assertTagKeepsItsPlace(page, css, plain!, boosted!, where);
+        if (page === phone && draw !== strip) assert.equal(new Set(ends).size, 1, `${where}: the tags of a list share one column, not ${ends.join(", ")}`);
+      } catch (error) {
+        failures.push(String((error as Error).message).slice(0, 420));
+      }
     }
   }
   assert.deepEqual(failures, []);
