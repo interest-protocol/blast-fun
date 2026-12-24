@@ -1,13 +1,12 @@
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { isParQuote, quotePriceType } from "../contracts/create.ts";
 import { PRICE_WINDOW_MS, type SocialPriceHistory } from "../contracts/prices.ts";
-import { CATALOG_QUOTE_COINS } from "../portfolio/core-coins.ts";
+import { coreCoin } from "../coins/coin-catalog.ts";
 import { priceMedian, type MedianPoint } from "../prices/median.ts";
 
 export function launchPriceSource(quoteType: string) {
   if (isParQuote(quoteType)) return "par";
-  const type = quotePriceType(quoteType);
-  return CATALOG_QUOTE_COINS.some(coin => coin.coinType === type) ? "pool" : "pyth";
+  return coreCoin(quotePriceType(quoteType))?.priceSource === "pool" ? "pool" : "pyth";
 }
 
 const THREE_DAYS = 3 * PRICE_WINDOW_MS["24h"];

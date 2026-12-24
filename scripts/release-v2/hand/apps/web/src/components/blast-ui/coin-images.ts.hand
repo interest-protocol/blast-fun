@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 // A URL has one failure state across tabs, headers and portfolio rows. Retrying
 // after a short cooldown lets a transient image failure recover everywhere.

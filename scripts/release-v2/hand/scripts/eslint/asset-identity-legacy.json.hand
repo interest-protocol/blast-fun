@@ -10,8 +10,7 @@
     "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
     "packages/core/src/lib/sui/coin-types.ts": 2,
     "packages/core/src/modules/defillama/frontend-fees.ts": 2,
-    "packages/core/src/modules/social/contracts/create.ts": 6,
-    "packages/core/src/modules/social/portfolio/core-coins.ts": 46,
+    "packages/core/src/modules/social/contracts/create.ts": 2,
     "packages/core/src/modules/sponsor/aftermath-dao.ts": 1,
     "packages/core/src/modules/sponsor/framework-calls.ts": 4,
     "packages/server/scripts/bench-home-discover.ts": 1,
@@ -31,10 +30,8 @@
     "apps/web/src/components/launchpad/opening/OpeningRoundFacts.tsx SUI_TYPE",
     "apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts DCA_ORDER_PACKAGE",
     "apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts LIMIT_ORDER_PACKAGE",
-    "apps/web/src/components/social/coin-home/featured-coins.ts HOME_FEATURED_COINS",
     "apps/web/src/components/social/commit/commit-view.ts COMMIT_COIN_TYPES",
     "apps/web/src/components/social/launch/launch-store.ts DEFAULT_QUOTE",
-    "apps/web/src/modules/launchpad-coin/share-image.ts builtInLogos",
     "apps/workers/src/modules/fee-claims/value.ts SUI_TYPE",
     "apps/workers/src/modules/worker-runtime/address-balance.ts SUI",
     "packages/core/src/lib/sui/coin-types.ts SUI_COIN_TYPE",
@@ -44,21 +41,13 @@
     "packages/core/src/modules/defillama/accounting.ts SUI",
     "packages/core/src/modules/defillama/frontend-fees.ts CETUS_CONFIRM_EVENTS",
     "packages/core/src/modules/mission-control/card-renderer/presale-receipt.ts COIN_TYPE",
-    "packages/core/src/modules/social/contracts/create.ts CREATE_DEEP_QUOTE_TYPE",
-    "packages/core/src/modules/social/contracts/create.ts CREATE_HASHI_BTC_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts CREATE_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts CREATE_SUI_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts CREATE_TEST_SUI_QUOTE_TYPE",
-    "packages/core/src/modules/social/contracts/create.ts CREATE_USDSUI_QUOTE_TYPE",
-    "packages/core/src/modules/social/contracts/create.ts CREATE_WAL_QUOTE_TYPE",
     "packages/core/src/modules/social/contracts/create.ts TEST_SUI_COIN_TYPES",
     "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts MAYAN_BRIDGE_NETWORKS",
     "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts NATIVE_CONTRACT",
     "packages/core/src/modules/social/contracts/mayan-bridge-out.ts SUI_USDC_CURRENCY",
-    "packages/core/src/modules/social/create/model.ts dollars",
-    "packages/core/src/modules/social/portfolio/core-coins.ts BLAST_V1_COINS",
-    "packages/core/src/modules/social/portfolio/core-coins.ts CORE_COINS",
-    "packages/core/src/modules/social/portfolio/core-coins.ts MAJOR_POOL_KEYS",
     "packages/core/src/modules/social/portfolio/read.ts PORTFOLIO_COIN_TYPES",
     "packages/core/src/modules/social/trades/cetus-route.ts CETUS_DEFAULT_AGGREGATOR_V3",
     "packages/core/src/modules/social/trades/route-quote.ts symbols",
@@ -80,7 +69,6 @@
     "AFTERMATH_DAO",
     "CETUS_CONFIRM_EVENTS",
     "COMMIT_COIN_TYPES",
-    "CREATE_HASHI_BTC_QUOTE_TYPE",
     "CREATE_QUOTE_TYPE",
     "CREATE_SUI_QUOTE_TYPE",
     "CREATE_TEST_SUI_QUOTE_TYPE",
@@ -98,8 +86,6 @@
     "SUI_TYPE",
     "TEST_SUI_COIN_TYPES",
     "USDC_COIN_TYPE",
-    "builtInLogos",
-    "dollars",
     "publicCoins",
     "symbols"
   ],
@@ -112,9 +98,6 @@
     ],
     "COMMIT_COIN_TYPES": [
       "apps/web/src/components/social/commit/commit-view.ts"
-    ],
-    "CREATE_HASHI_BTC_QUOTE_TYPE": [
-      "packages/core/src/modules/social/contracts/create.ts"
     ],
     "CREATE_QUOTE_TYPE": [
       "packages/core/src/modules/social/contracts/create.ts"
@@ -171,12 +154,6 @@
     "USDC_COIN_TYPE": [
       "packages/core/src/lib/sui/coin-types.ts"
     ],
-    "builtInLogos": [
-      "apps/web/src/modules/launchpad-coin/share-image.ts"
-    ],
-    "dollars": [
-      "packages/core/src/modules/social/create/model.ts"
-    ],
     "publicCoins": [
       "apps/web/analytics/src/overview.ts"
     ],
@@ -191,13 +168,6 @@
     "USDC"
   ],
   "quoteSchemas": [],
-  "assetRegistries": [
-    "packages/core/src/modules/social/portfolio/core-coins.ts:114 MAJOR_POOL_KEYS",
-    "packages/core/src/modules/social/portfolio/core-coins.ts:17 identity list CORE_COINS",
-    "packages/core/src/modules/social/portfolio/core-coins.ts:5 identity list BLAST_V1_COINS",
-    "packages/core/src/modules/social/portfolio/core-coins.ts:94 identity list MAJOR_POOL_KEYS"
-  ],
-  "comparisons": [
-    "apps/web/src/components/social/coin-home/featured-coins.ts:7 identity list HOME_FEATURED_COINS"
-  ]
+  "assetRegistries": [],
+  "comparisons": []
 }

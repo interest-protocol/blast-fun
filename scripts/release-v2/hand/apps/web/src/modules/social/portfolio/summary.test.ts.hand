@@ -3,13 +3,14 @@ import test from "node:test";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { valueCommitments, type ValuedPosition } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
 import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "#web/components/social/use-shell-portfolio.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 const portfolio: SocialPortfolio = {
   balances: { sui: { atoms: "1000000000", usd: "4.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
@@ -153,12 +154,12 @@ test("a commitment in a quote we cannot price does not take its neighbours out o
     commitments: { committed_usd: "410.00", claimable_usd: "0.00" },
     coins: [],
   };
-  const other = row({ commitment: "5000000000", quote_symbol: "WAL", quote_type: CREATE_WAL_QUOTE_TYPE, quote_price: { usd_price: "2", as_of_ms: 1000 } });
+  const other = row({ commitment: "5000000000", quote_symbol: "WAL", quote_type: raiseType("WAL"), quote_price: { usd_price: "2", as_of_ms: 1000 } });
   // The one the title is about: a WAL commitment with no price anywhere --- not on the row, and not
   // in this read. The row above carries its own price, so it is valued and compared like any other;
   // only this one reaches the path where a position cannot be valued at all. Without it the test
   // named for an unpriceable quote had none in it.
-  const unpriceable = row({ commitment: "7000000000", quote_symbol: "WAL", quote_type: CREATE_WAL_QUOTE_TYPE, quote_price: null });
+  const unpriceable = row({ commitment: "7000000000", quote_symbol: "WAL", quote_type: raiseType("WAL"), quote_price: null });
   // 420 against 220: the SUI commitment 400 against 200, the WAL commitment held at its own $10 on
   // both sides, $10 of USDC, and the unpriceable commitment in neither total.
   const result = await summarizePortfolio(db, mixed, 1000, true, [row(), other, unpriceable]);
@@ -182,7 +183,7 @@ test("a commitment in a quote with no history is held at its real worth, not at 
   };
   const btc = row({
     commitment: "100000000", quote_symbol: "hashiBTC", quote_decimals: 8,
-    quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, quote_price: { usd_price: "50000", as_of_ms: 1000 },
+    quote_type: raiseType("hashiBTC"), quote_price: { usd_price: "50000", as_of_ms: 1000 },
   });
   const move = (await summarizePortfolio(db, big, 1000, true, [btc])).coin_summary?.move_24h;
   // The two cents the SUI gained, over a wallet of $50,000.04 rather than of four cents.
