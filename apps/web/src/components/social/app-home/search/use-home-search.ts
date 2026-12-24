@@ -12,6 +12,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
+import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
 import { feedItems, feedQuery } from "../../feed-query.ts";
 import { postView, type PostView } from "../../post/post-model.ts";
@@ -34,14 +35,15 @@ const NO_HOT_KEY = queryKeys.home.discover("search-closed");
 const DEBOUNCE_MS = 90;
 
 type Read = Readonly<{ key: string; error: unknown; coinsFailed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+const NO_COINS: readonly HomeCoinView[] = [];
 const EMPTY_READ: Read = { key: "", error: null, coinsFailed: false, answer: null, coins: [] };
 
 export type HomeSearchInput = Readonly<{
   raw: string;
   open: boolean;
   topic: SearchTopic;
-  /** Home's coins with their live figures: the first matches for a typed term. */
-  coins: readonly HomeCoinView[];
+  /** Reads Home's coins with their live figures: the first matches for a typed term. */
+  coins: () => readonly HomeCoinView[];
   picks: readonly SearchPanelRow[];
   nowMs: number;
 }>;
@@ -167,10 +169,11 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 }
 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins: readCoins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
+  const coins = useReadWhileOpen(open, readCoins) ?? NO_COINS;
 
   const coinRows = useCoinResults(coins, coinQuery, read.coins, topic, wantCoins, open && settled, read.coinsFailed);
 

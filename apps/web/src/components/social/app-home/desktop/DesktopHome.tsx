@@ -17,7 +17,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -143,7 +143,9 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     presetTrigger.ref.current?.focus({ preventScroll: true });
     presetTrigger.ref.current?.click();
   };
-  const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
+  // Read by Search and the Swap dialog while they are open.
+  const searchCoins = useCallback(() => boardCoins(board, figuresOf, nowMs).views, [board, figuresOf, nowMs]);
+  const markets = useCallback(() => boardCoins(board, figuresOf, nowMs).markets, [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
   const openDisplay = () => display?.setOpen(true);

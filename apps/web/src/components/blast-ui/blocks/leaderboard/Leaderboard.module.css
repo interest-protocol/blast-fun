@@ -759,7 +759,7 @@
 .ownerName strong {
   font: 550 0.875rem/1.25rem var(--font);
 }
-.ownerName:has(a, span) strong {
+.ownerName > :is(a, span) ~ strong {
   font-weight: 500;
   color: var(--muted);
 }
