@@ -10,7 +10,7 @@ it again. `--plan <file>` writes the decision for every file that differs; `--co
 | Area | Rule |
 | --- | --- |
 | `apps/web/` | `dev`'s version. What `main` deleted stays deleted unless the new website loads it. |
-| `apps/web/analytics/`, `loadtest/`, `scripts/partner-api-live/`, `scripts/defillama-publish.ts`, `test/partner-api/` | `main`'s: they belong to live services. |
+| `apps/web/analytics/`, `loadtest/`, `scripts/partner-api-live/`, `scripts/defillama-publish.ts`, `test/partner-api/` | `main`'s: they belong to live services. One line is `dev`'s: `partner-api-live/runtime.mjs` treats dev.blast.fun as a page-only build, which never holds a database address or operator token. |
 | `apps/backend-api/`, `apps/workers/`, `apps/db-backup/`, migrations, workflows, `render.yaml`, release scripts | `main`'s version. |
 | `packages/`, file the website does not load | `main`'s version. |
 | `packages/`, file only one side changed | That side's version. |
