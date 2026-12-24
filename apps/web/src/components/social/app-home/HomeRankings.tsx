@@ -6,6 +6,7 @@ import { Suspense, use, useEffect, type ReactNode } from "react";
 import { BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { buyModeSlots } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { useRankLoop } from "#web/components/blast-ui/blocks/home/use-rank-loop.ts";
 import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -24,7 +25,6 @@ import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
-import { useRankLoop } from "./use-rank-loop.ts";
 import { useHomeSeeds } from "./use-home-seeds.ts";
 import { topTenMove, useTopTen } from "./use-top-ten.ts";
 import styles from "./AppHomeScreen.module.css";
@@ -82,7 +82,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
   // Buy mode holds only the order, as the lists do: what a card says and trades stays live.
   const { page, pending, rows, shown, held, kept, promotionClock, hold, release } = useTopTen({ nowMs, live, trading, orderOnly: trades });
   // Keep the slide for each rank mounted when live updates reorder coins.
-  const strip = useRankLoop(useReducedMotion() || held, trades);
+  const { strip } = useRankLoop(useReducedMotion() || held, trades);
   return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
