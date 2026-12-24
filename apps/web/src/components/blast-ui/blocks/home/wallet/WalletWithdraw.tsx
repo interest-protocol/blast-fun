@@ -19,6 +19,7 @@ import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import dock from "../../../kit/window-dock.module.css";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
@@ -249,7 +250,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         value={view.amount}
       />
       {from ? <CopyAddress className={clsx(uiSlots.number, styles.from)} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}
-      <FieldBox className={kitSlots.walletRecipient} element="div">
+      <FieldBox className={clsx(kitSlots.walletRecipient, styles.to)} element="div">
         <FieldBoxInput
           aria-describedby={view.toBad ? ACTION_ID : LINE_ID}
           aria-invalid={view.toBad}
@@ -270,7 +271,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <div className={styles.send} data-ws-dock="">
+      <div className={clsx(dock.dock, styles.send)} data-ws-dock="">
         <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>
           {view.line.text}
           {/* A phone's field cuts an address and a name hides it, so the whole one is read here, beside the button. */}

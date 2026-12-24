@@ -11,6 +11,7 @@ import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
 import styles from "./Toasts.module.css";
 import { toastCopy } from "./toast-copy.ts";
+import { toastRegion } from "./toast-region.ts";
 
 export type ToastCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
@@ -37,6 +38,8 @@ export type ToastOptions = Readonly<{
   /** `neutral`: a cancel, nothing happened and nothing failed; a muted info glyph, and it closes on its timer. */
   tone?: "error" | "pending" | "neutral";
   action?: Readonly<{ label: string; onClick: () => void }>;
+  /** Something to do with what is confirmed, beside its link: "Copy link" for a coin's new name. The message stays, and keeps its time. */
+  also?: Readonly<{ label: string; onClick: () => void }>;
   /** Milliseconds before it closes on its own, for an offer that must expire (an Undo); otherwise the tone decides. */
   life?: number;
   /**
@@ -45,6 +48,9 @@ export type ToastOptions = Readonly<{
    */
   onShown?: () => void;
 }>;
+
+/** The id of every message about a copy: a second try replaces the first, also when the first one failed. */
+export const COPY_TOAST = "copy-value";
 
 export type ShowToast = (title: string, options?: ToastOptions) => void;
 
@@ -77,6 +83,7 @@ const NO_HOTKEY: string[] = [];
 /** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands beside the link of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
+  useEffect(() => toastRegion.isUp(), []);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>
@@ -126,11 +133,12 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
   return <span className={styles.tick}><CheckIcon /></span>;
 }
 
-/** The link under a message's words, and beside it, in the message of the viewer's own buy, what comes after one. */
-function ToastFoot({ href, link, transaction, tone, dismiss }: ToastOptions & Readonly<{ href: string; dismiss: () => void }>) {
+/** What is under a message's words: its link and what goes beside it. In the message of the viewer's own buy that is what comes after one. */
+function ToastFoot({ href, link, transaction, tone, also, dismiss }: ToastOptions & Readonly<{ dismiss: () => void }>) {
   const renderAfterBuy = useContext(AfterBuyContext);
-  const own = <ToastLink href={href} label={link} />;
-  if (!renderAfterBuy || transaction?.side !== "buy" || !transaction.coin || tone === "error") return own;
+  const own = href ? <ToastLink href={href} label={link} /> : null;
+  if (also) return <div className={styles.links}>{own}<ToastLinkButton onClick={also.onClick}>{also.label}</ToastLinkButton></div>;
+  if (!own || !renderAfterBuy || transaction?.side !== "buy" || !transaction.coin || tone === "error") return own;
   return <div className={styles.links}>{own}{renderAfterBuy({ coin: transaction.coin, confirmed: transaction.status === "confirmed", dismiss })}</div>;
 }
 
@@ -166,7 +174,7 @@ export function ToastBody({
       <span className={styles.text}>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
-        {options.href ? <ToastFoot {...options} dismiss={dismiss} href={options.href} /> : null}
+        <ToastFoot {...options} dismiss={dismiss} />
       </span>
       {options.action ? (
         <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">

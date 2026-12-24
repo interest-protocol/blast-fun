@@ -25,14 +25,12 @@ const orderNumber = z.number().int().min(0).max(10_000);
 
 const usdCutoff = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/);
 
-/** What blast-infra's `whale` and `top_trader` labels mean now: the settings its writer runs with. */
+/** What blast-infra's `whale` label means now: the settings its writer runs with. */
 const labelCutoffsSchema = z.object({
   /** One trade of at least this many dollars, on a coin's curve. */
   whale_curve_trade_usd: usdCutoff,
   /** The same in a pool: a graduated or a listed coin. */
   whale_pool_trade_usd: usdCutoff,
-  /** The last all-time rank by realized profit that is a top trader's. Without one we can read, the two sizes still stand. */
-  top_trader_rank_cutoff: z.number().int().positive().safe().optional().catch(undefined),
 }).readonly();
 export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
 
@@ -380,7 +378,7 @@ export function installedCoinCatalog(): CoinCatalog | null {
   return rows === null ? null : installCoinCatalog(rows);
 }
 
-/** The numbers behind the Whale and Smart Money labels, or undefined where the list does not say them. */
+/** The sizes behind the Whale label, or undefined where the list does not say them. */
 export function labelCutoffs(): LabelCutoffs | undefined {
   return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
 }

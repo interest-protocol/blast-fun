@@ -12,6 +12,7 @@ import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader, KitSheetClose
 import { Switch } from "../../kit/Switch.tsx";
 import { BackButton } from "../../PageBack.tsx";
 import { SkeletonBox } from "../../Skeleton.tsx";
+import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
@@ -21,7 +22,9 @@ type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; gr
 type Summary = Readonly<{ sample: number; levels: readonly Average[] }>;
 type Toggle = Readonly<{ on: boolean; toggle: (value: boolean) => void }>;
 type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
-type Groups = Readonly<{ smart: Filter; marks: Toggle }>;
+/** Smart Money's own list of wallets: how its read went, and the rule it states. */
+type SmartList = Readonly<{ list?: "loading" | "ready" | "failed"; rule?: SmartMoneyRule }>;
+type Groups = Readonly<{ smart: Filter & SmartList; marks: Toggle }>;
 
 type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
@@ -68,7 +71,7 @@ const NO_RECENT: Readonly<Record<AveragedGroup, string>> = {
   Whale: "No recent whale trades",
 };
 
-/** Both groups average the indexer's labels on the same newest trades. */
+/** Both groups average the same newest trades. */
 const FROM_SAMPLE = "From the last 100 trades";
 
 function levelMessage({ group, levels, loading, ready }: LevelStatus) {
@@ -152,10 +155,13 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 export function TradeLevelSettings({ on, toggle, result, pending, groups, place, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
   const status = (group: AveragedGroup) => ({ group, levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
+  const { list, rule } = groups?.smart ?? {};
+  const smart = status("Smart Money");
+  const smartStatus = { ...smart, loading: smart.loading || list === "loading", ready: smart.ready && list !== "failed" };
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={signalDetail("Smart Money")} />}
-    {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
+    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />}
+    {info && groups?.smart.on && <SummaryRow {...smartStatus} />}
     <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={signalDetail("Whale", place)} />
     {info && on && <SummaryRow {...status("Whale")} />}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}

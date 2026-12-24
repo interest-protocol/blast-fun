@@ -7,7 +7,7 @@ import { smartMoneyRule } from "./smart-money-rule.ts";
 /**
  * The one vocabulary for wallet tags: the activity tape, Holders, the chart and its legend all name and explain a tag
  * here. blast-infra decides each definition and can change its numbers without a web release, so no number is typed
- * here: a trade's own reasons carry its figures and the cutoff it met, and the coin list carries today's cutoffs.
+ * here: a trade's own reasons carry its figures and the cutoff it met, and the coin list carries today's whale sizes.
  */
 export type WalletTag = "deployer" | "whale" | "sniper" | "smart-money";
 
@@ -67,7 +67,7 @@ function tagDetail(tag: WalletTag, smartRule?: SmartMoneyRule, place?: TradePlac
 
 /**
  * What earned the tag. With the engine's reasons, the figures it judged and each cutoff; without, the generic line.
- * Smart Money states the rule the read that tagged it sends (`smartRule`), so its basis and cutoff are never typed here.
+ * Smart Money states its rule: the one the read that tagged it sends (`smartRule`), or the site's own.
  */
 export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: SmartMoneyRule): TagDescription {
   const facts: string[] = [];
@@ -87,11 +87,7 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
   return { name: WALLET_TAG_NAMES[tag], detail: tagDetail(tag, smartRule), facts };
 }
 
-/**
- * What a chart group means, for the chart of a pool or of a curve (`place`). The chart draws blast-infra's own labels,
- * so its Smart Money is the best by all-time realized profit, not the rule of a leaderboard read.
- */
-export function signalDetail(name: SignalName, place?: TradePlace): string {
-  const cutoff = labelCutoffs()?.top_trader_rank_cutoff;
-  return tagDetail(SIGNAL_CONCEPTS[name], cutoff === undefined ? undefined : { basis: "realized", cutoff }, place);
+/** What a chart group means, for the chart of a pool or of a curve (`place`). Smart Money: the rule its list was read with, or the site's own. */
+export function signalDetail(name: SignalName, place?: TradePlace, smartRule?: SmartMoneyRule): string {
+  return tagDetail(SIGNAL_CONCEPTS[name], smartRule, place);
 }

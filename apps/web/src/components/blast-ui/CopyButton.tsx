@@ -7,7 +7,7 @@ import { IconButton } from "./kit/IconButton.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, CopyIcon } from "./Icons";
 import { HoverTip } from "./kit/HoverTip.tsx";
-import { useToast } from "./Toasts";
+import { COPY_TOAST, useToast } from "./Toasts";
 import styles from "./CopyButton.module.css";
 
 /** The success word; the label also reserves its width through `data-copied-label`, so the two never drift. */
@@ -42,7 +42,7 @@ export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailur
     try {
       success = await onCopy() === true;
     } catch {
-      if (mounted.current) toast(failureMessage);
+      if (mounted.current) toast(failureMessage, { id: COPY_TOAST, tone: "error", life: 7000 });
     }
     pending.current = false;
     if (!success || !mounted.current) return;

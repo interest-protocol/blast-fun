@@ -108,19 +108,14 @@ test("holders are counted for a coin with a pool of its own, unless the list say
 });
 
 test("the list says what a whale is, and a number we cannot read never costs the list", () => {
-  const cutoffs = { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000", top_trader_rank_cutoff: 10 };
+  const cutoffs = { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" };
   const rows = (label_cutoffs: unknown) => LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs }));
   assert.equal(labelCutoffs(), undefined, "a list from before the field");
   installCoinCatalog(rows(cutoffs));
   assert.deepEqual(labelCutoffs(), cutoffs);
-  // The row of the indexer's own test (blast-infra, `src/coin_list.rs`): sizes in text, the rank a number.
-  const indexerRow = { whale_curve_trade_usd: "1.5", whale_pool_trade_usd: "3", top_trader_rank_cutoff: 1 };
-  installCoinCatalog(rows(indexerRow));
-  assert.deepEqual(labelCutoffs(), indexerRow);
-  for (const top_trader_rank_cutoff of [undefined, null, "ten"]) {
-    installCoinCatalog(rows({ ...cutoffs, top_trader_rank_cutoff }));
-    assert.deepEqual([labelCutoffs()?.whale_curve_trade_usd, labelCutoffs()?.whale_pool_trade_usd, labelCutoffs()?.top_trader_rank_cutoff], ["500", "1000", undefined], "the sizes stand without a rank");
-  }
+  // The row of the indexer's own test (blast-infra, `src/coin_list.rs`): sizes in text, and a rank that no screen reads.
+  installCoinCatalog(rows({ whale_curve_trade_usd: "1.5", whale_pool_trade_usd: "3", top_trader_rank_cutoff: 1 }));
+  assert.deepEqual(labelCutoffs(), { whale_curve_trade_usd: "1.5", whale_pool_trade_usd: "3" });
   for (const unread of [null, { ...cutoffs, whale_pool_trade_usd: "a lot" }]) {
     installCoinCatalog(rows(unread));
     assert.equal(labelCutoffs(), undefined);

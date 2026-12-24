@@ -153,7 +153,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const { BLAST_LEVELS } = await import("./level-study.ts");
   const { LevelControls } = await import("#web/components/launchpad/chart/use-trade-levels.ts");
   t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
-  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000", top_trader_rank_cutoff: 10 } })));
+  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" } })));
   const menu = { place: "pool" } as NonNullable<ContextType<typeof LevelControls>>;
   const media = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: true }));
@@ -201,6 +201,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   await act(async () => marker.click());
   const card = document.querySelector('[aria-label="Trades on this candle"]')?.textContent ?? "";
   assert.match(card, /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
+  assert.match(card, /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
   await act(async () => marker.click());
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
