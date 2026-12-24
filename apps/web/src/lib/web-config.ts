@@ -65,6 +65,8 @@ export type WebConfig = Readonly<{
   bridgeOut: boolean;
   /** The dev component catalog (`/dev/ui`) is on in every deployment but production. */
   catalog: boolean;
+  /** `BLAST_CATALOG_BUILD`: the check that opens every catalog frame, in a build of its own with no API. */
+  catalogCheck: boolean;
   /** The dev.blast.fun custom environment stays out of search results. */
   searchIndexingAllowed: boolean;
   /** New filters can use the published board until the shared Home API accepts them. */
@@ -125,6 +127,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     bridge,
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     catalog: !production,
+    catalogCheck: environment.BLAST_CATALOG_BUILD === "1",
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,
     legacyDevHomeBoard: canonicalDev,

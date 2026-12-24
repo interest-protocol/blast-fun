@@ -101,6 +101,8 @@ for (const [reason, why, rows] of [
   ["an empty list", /too_small/, []],
   ["a coin that is there twice", /coin_type is there twice/, [...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS[3]!, position: 99, raise_order: null, pools: [] }]],
   ["two coins under one raise number", /raise_order is there twice/, withRow("LEAF", { raise_order: 8 })],
+  ["a raise number a Home lane cannot carry", /raise_order too_big/, withRow("LEAF", { raise_order: 256 })],
+  ["two raise coins under one ticker", /two raise coins are called USDC/, withRow("LEAF", { symbol: "usdc" })],
   ["two coins in one wallet place", /wallet_order is there twice/, withRow("LEAF", { wallet_order: 0 })],
   ["two coins in one place", /position is there twice/, withRow("LEAF", { position: 0 })],
   ["a raise coin whose atoms are bigger than a cent", /cannot be raised in with 1 decimals/, withRow("CENT", { decimals: 1 })],

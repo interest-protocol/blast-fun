@@ -11,15 +11,20 @@ const READ_TIMEOUT_MS = 2_000;
 const LIST_MAX_BYTES = 1_000_000;
 const REFRESH_MS = 60_000;
 
+/** When this instance last had a good list from the API. */
+let readAt = 0;
+
 async function readFromApi(): Promise<readonly ListedCoinRow[]> {
   const response = await readPrivateBackendPage(LISTED_COINS_PATH, sharedPageRead, AbortSignal.timeout(READ_TIMEOUT_MS));
   const answer = JSON.parse(await boundedPageText(response, LIST_MAX_BYTES, "The coin list is unavailable.")) as Partial<ListedCoinsResponse> | null;
   // A list that is refused here never becomes the region's copy.
-  return withSitePictures(buildCoinCatalog(answer?.coins).rows);
+  const rows = withSitePictures(buildCoinCatalog(answer?.coins).rows);
+  readAt = Date.now();
+  return rows;
 }
 
-/** The region's last good list, for an instance that starts while the API is down. */
-const regionCopy = unstable_cache(readFromApi, ["listed-coins"], { revalidate: REFRESH_MS / 1_000 });
+/** The region's last good list, for an instance that starts while the API is down. An instance with a list writes that one. */
+const regionCopy = unstable_cache(async () => installedCoinCatalog()?.rows ?? readFromApi(), ["listed-coins"], { revalidate: REFRESH_MS / 1_000 });
 
 /** Installs what `read` answers. A failure leaves the list this instance has: pages that need none still open. */
 async function install(read: () => Promise<readonly ListedCoinRow[]>): Promise<void> {
@@ -49,7 +54,7 @@ export async function keepListedCoins(): Promise<void> {
   if (Date.now() - refreshedAt < REFRESH_MS) return;
   refreshedAt = Date.now();
   after(async () => {
-    await install(readFromApi);
+    if (Date.now() - readAt >= REFRESH_MS) await install(readFromApi);
     await regionCopy().catch(() => {});
   });
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import type { RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
-import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { MIGRATOR_POOL_KEY, type MigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinCatalogSlot } from "./coin-catalog-slot.ts";
 
 /**
@@ -24,7 +24,7 @@ const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
 const listedPoolSchema = z.object({
-  key: z.string().regex(POOL_KEY),
+  key: z.string().regex(MIGRATOR_POOL_KEY),
   quote_type: coinType,
   /** `chart`: the pool the price and the chart come from. `tape`: its trades are shown too. */
   role: z.enum(["chart", "tape"]),
@@ -56,7 +56,7 @@ export const listedCoinSchema = z.object({
    * A coin a creator may raise in. Home sends this number for a coin's quote, so it is never reused; and a saved draft in
    * a coin without one cannot be opened, so a coin keeps it. The launch policy on chain is what stops new raises.
    */
-  raise_order: orderNumber.nullable(),
+  raise_order: z.number().int().min(0).max(255).nullable(),
   wallet_order: orderNumber.nullable(),
   usd_stable: z.boolean(),
   price_source: z.enum(["pyth", "pool"]).nullable(),
@@ -101,11 +101,14 @@ export type ListedCoin = Readonly<{
   poolKey?: string;
 }>;
 
+/** The indexer follows a listed coin on these venues alone. */
+type ListedPoolKey = `${MigratorVenue}:0x${string}`;
+
 /**
  * A coin whose page is a pool page: its charted pool, every pool it trades in and the coin it is priced in.
  * `major`: priced in another coin than SUI.
  */
-export type ListedPoolCoin = ListedCoin & Readonly<{ poolKey: string; poolKeys: readonly [string, ...string[]]; quote: PoolQuote; major: boolean }>;
+export type ListedPoolCoin = ListedCoin & Readonly<{ poolKey: ListedPoolKey; poolKeys: readonly [ListedPoolKey, ...ListedPoolKey[]]; quote: PoolQuote; major: boolean }>;
 
 export type CoinCatalog = Readonly<{
   /** The rows as they arrived, to hand on. */
@@ -192,6 +195,10 @@ function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<strin
     if (row?.kind !== "ecosystem" || row.raise_order === null) throw new CoinCatalogInvalid(`${symbol} is missing`);
     if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
   }
+  // Create shows a raise coin by its ticker, with a dollar sign for USDC.
+  const tickers = rows.filter((row) => row.raise_order !== null).map((row) => row.symbol.toUpperCase());
+  const twice = tickers.find((ticker, index) => tickers.indexOf(ticker) !== index);
+  if (twice) throw new CoinCatalogInvalid(`two raise coins are called ${twice}`);
   // A raise is cut to cents and paid in 64-bit atoms, up to a billion coins.
   const unpayable = rows.find((row) => row.raise_order !== null && (row.decimals < 2 || row.decimals > 9));
   if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`);
@@ -239,10 +246,11 @@ function poolCoinOf(row: ListedCoinRow, rows: ReadonlyMap<string, ListedCoinRow>
   }
   const quote = rows.get(chart.quote_type);
   if (!quote || quote.kind === "test" || quote.coin_type === row.coin_type) throw new CoinCatalogInvalid(`${row.symbol} has a pool in an unlisted coin`);
+  const tapes = row.pools.filter((pool) => pool !== chart);
   return {
     ...listedCoinOf(row),
-    poolKey: chart.key,
-    poolKeys: [chart.key, ...row.pools.filter((pool) => pool !== chart).map((pool) => pool.key)],
+    poolKey: chart.key as ListedPoolKey,
+    poolKeys: [chart.key as ListedPoolKey, ...tapes.map((pool) => pool.key as ListedPoolKey)],
     quote: { coinType: quote.coin_type, symbol: quote.symbol, decimals: quote.decimals },
     major: quote.coin_type !== SUI_COIN_TYPE,
   };

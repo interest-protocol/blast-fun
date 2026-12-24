@@ -18,7 +18,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
-import { coinQuantity, priceText, publicPreferredCoins, type WalletCoinView } from "../../coins/coin-model.ts";
+import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
 /** An eligible Home board market and its lane and displayed figures. */
@@ -40,8 +40,9 @@ export type SwapPair = Readonly<{ pay: WalletCoinView; get: WalletCoinView | nul
 /** What opens the dialog: a coin to buy (`to`), a coin to sell (`from`), or neither (Swap). */
 export type SwapOpen = Readonly<{ from?: SocialTradeCoin; to?: SocialTradeCoin; side?: SwapSide }>;
 
-export const suiCoin = fromCatalog(() => publicPreferredCoins().find((coin) => coin.coinType === SUI_COIN_TYPE)!);
-export const usdcCoin = fromCatalog(() => publicPreferredCoins().find((coin) => coin.coinType === USDC_COIN_TYPE)!);
+/** Every list has these two. */
+export const suiCoin = fromCatalog(({ byType }) => emptyCoinView(byType.get(SUI_COIN_TYPE)!));
+export const usdcCoin = fromCatalog(({ byType }) => emptyCoinView(byType.get(USDC_COIN_TYPE)!));
 
 /** A cash row's coin (SUI or USDC by its type), as the Swap dialog takes it: the dialog fills in what you hold. */
 export function cashTradeCoin(coinType: string): SocialTradeCoin {

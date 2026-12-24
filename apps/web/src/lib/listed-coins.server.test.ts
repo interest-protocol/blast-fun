@@ -50,6 +50,18 @@ test("a visitor waits for the list only while the instance has none", async () =
   assert.equal(coreCoin(LEAF)?.name, "New Leaf");
 });
 
+test("the first page of an instance keeps the list of its start for the region, and reads nothing again", async () => {
+  await startListedCoins();
+  await keepListedCoins();
+  await site.later[0]!();
+  assert.equal(site.reads, 1);
+  assert.equal((site.region as unknown[]).length, LISTED_COIN_ROWS.length);
+  mock.timers.tick(60_000);
+  await keepListedCoins();
+  await site.later[1]!();
+  assert.equal(site.reads, 2);
+});
+
 test("a busy instance reads the list once a minute", async () => {
   installCoinCatalog(LISTED_COIN_ROWS);
   await Promise.all(Array.from({ length: 50 }, keepListedCoins));

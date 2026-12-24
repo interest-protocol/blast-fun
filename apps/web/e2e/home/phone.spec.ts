@@ -138,7 +138,7 @@ test("phone: the full address target stays clear of First buy, publication and S
     const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })
       .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
       .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
-    assert.brookEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
+    assert.deepEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
   }
 });
 
@@ -162,7 +162,7 @@ test("phone: loading a holding keeps the coin details and Buy in place", async t
   assert.equal(pending.length, 3);
   identity.resolve();
   await sell.waitFor();
-  assert.brookEqual(await geometry(), pending);
+  assert.deepEqual(await geometry(), pending);
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
@@ -197,11 +197,11 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
 
   await stub.tick({ symbol: "PICO", capPct: 0, holders: 0 });
   await coin.locator('[title*=" holders"]').waitFor({ state: "detached" });
-  assert.brookEqual(await geometry(), before);
+  assert.deepEqual(await geometry(), before);
   await stub.tick({ symbol: "PICO", capPct: 0, holders: 1200 });
   await coin.getByRole("link", { name: /\b1,200 holders\b/ }).waitFor();
   assert.equal(await count.locator(":scope > span[aria-hidden]").innerText(), "1,200");
-  assert.brookEqual(await geometry(), before);
+  assert.deepEqual(await geometry(), before);
   const number = await count.locator(":scope > span[aria-hidden]").boundingBox();
   const figures = await coin.locator(".lr-end").boundingBox();
   // Trending puts holders below the cap. A side-by-side row needs horizontal clearance.
@@ -337,7 +337,7 @@ test("phone: a Buy hidden behind the bottom fade cannot be pressed", async (t) =
       Array.from({ length: Math.floor(innerWidth / 8) }, (_, n) => document.elementFromPoint(n * 8, y))
         .some((hit) => Boolean(hit?.closest("[data-list-row]"))));
   });
-  assert.brookEqual(pressed, [false, false]);
+  assert.deepEqual(pressed, [false, false]);
 });
 
 test("phone: the server renders rows only for the saved phone lane, then both swipe neighbors become available", async (t) => {
@@ -352,7 +352,7 @@ test("phone: the server renders rows only for the saved phone lane, then both sw
     const doc = new DOMParser().parseFromString(html, "text/html");
     return [...new Set(Array.from(doc.querySelectorAll("[data-phone-home] [data-list-lane]"), el => el.getAttribute("data-list-lane")))];
   }, await response.text());
-  assert.brookEqual(lanes, ["graduating"]);
+  assert.deepEqual(lanes, ["graduating"]);
   for (const column of ["new", "graduating", "graduated"]) {
     await page.locator(`[data-phone-home] [data-list-lane="${column}"]`).first().waitFor({ state: "attached" });
   }
@@ -420,7 +420,7 @@ test("phone: the five navigation icons keep accessible names and Launch opens th
   await nav.getByRole("button", { name: "Profile menu", exact: true }).waitFor();
   assert.equal((await nav.innerText()).trim(), "", "the bar shows icons without text");
   const controls = nav.getByRole("link").or(nav.getByRole("button"));
-  assert.brookEqual(await controls.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
+  assert.deepEqual(await controls.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
     ["Home", "Swap", "Launch a coin", "Search", "Profile menu"]);
   assert.ok(await controls.evaluateAll((elements) => elements.every((element) => {
     const { width, height } = element.getBoundingClientRect();
@@ -583,7 +583,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(request.kind, "signTransaction");
     await home.expectNoDialog();
     assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
-    assert.brookEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
+    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
     assert.equal(await home.page.getByText(/No market|no_pool|did not connect/).count(), 0);
     await home.wallet.reject();
@@ -614,7 +614,7 @@ for (const frame of ["phone", "desktop"] as const) {
       if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
       await home.page.waitForTimeout(200);
     }
-    assert.brookEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
+    assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
     assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
   });
@@ -879,6 +879,6 @@ test("coin trading stays reachable as the tablet rail stacks", async (t) => {
     const box = await target.boundingBox();
     assert.ok(box && box.y >= 0 && box.y < height - 44 && box.x >= 0 && box.x + box.width <= width, `trade at ${width}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `overflow at ${width}`);
-    if (width < 980) assert.brookEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
+    if (width < 980) assert.deepEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
   }
 });
