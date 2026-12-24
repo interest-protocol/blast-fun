@@ -960,6 +960,11 @@
   height: 2.5rem;
   border-radius: var(--rd-m);
 }
+.listNote {
+  margin: 0 1.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
 .basis {
   display: flex;
   justify-content: end;
@@ -1131,6 +1136,9 @@
 @media (max-width: 760px) {
   .detail {
     padding: 1rem;
+  }
+  .listNote {
+    margin-inline: 1rem;
   }
   .updated {
     font-size: 0.875rem;
