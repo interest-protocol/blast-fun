@@ -21,7 +21,7 @@ function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
 }
 
 const coin = (over: Partial<Input> = {}) => buyModeCoin({
-  key: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
+  key: "cat", coinType: "0xa::c::C", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
 });
 
 test("each step sends exactly the amount the coin shows, on the row's own buy and Sell", () => {
@@ -69,6 +69,7 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
   const shown = coin({ row: null });
   assert.equal(shown.buy.blocked, shown.sell.blocked);
   assert.ok(shown.buy.blocked);
+  assert.equal(shown.coinType, coin().coinType, "it still shows a trade that is on its way");
 });
 
 test("a presale joins through its own sheet, with nothing to climb or sell", () => {

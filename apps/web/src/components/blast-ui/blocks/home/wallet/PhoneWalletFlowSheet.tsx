@@ -5,7 +5,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import type { HomeWallet } from "../../../portfolio.ts";
-import { CheckIcon } from "../../../kit/icons.tsx";
+import { CheckIcon } from "../../../Icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
@@ -44,7 +44,7 @@ export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, active
         {done ? (
           <div className="k-actions">
             <KitSheetClose className={kitSlots.primaryAction}>
-              <CheckIcon />
+              <CheckIcon strokeWidth={2.2} />
               Done
             </KitSheetClose>
           </div>

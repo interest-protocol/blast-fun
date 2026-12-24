@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle, BuyModeNews } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
-import { blastModeSwitch } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
+import { blastModeSwitch, claimBlastMode, turnOffBlastMode, turnOnBlastMode } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
@@ -18,8 +18,6 @@ function taken(target: EventTarget | null): boolean {
   return shortcutBlocked(target) || (target instanceof Element && target.closest("[data-sonner-toaster]") !== null);
 }
 
-const leave = () => blastModeSwitch.setState(false, true);
-
 /** Hears the mouse until the returned function runs. */
 function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>): () => void {
   const scope = new FeelScope(window);
@@ -29,7 +27,7 @@ function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: Stor
     focused: () => document.hasFocus() && !document.hidden,
     now: () => performance.now(),
     tell: (now) => news.setState(now, true),
-    leave,
+    leave: turnOffBlastMode,
   });
   scope.on(document, "visibilitychange", () => press.rest());
   return () => {
@@ -54,8 +52,10 @@ type BuyModeInput = Readonly<{
  * wallet or the live board is not here, it stays on and a coin says "Getting ready".
  */
 export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInput) {
-  const kept = useStore(blastModeSwitch);
-  const on = kept && place && !guest;
+  const mode = useStore(blastModeSwitch, (state) => state);
+  const signer = ready && wallet ? wallet : "";
+  const mine = !signer || !mode.wallet || signer === mode.wallet;
+  const on = mode.on && mine && place && !guest;
   const faces = useRef(new Map<Element, BuyModeFaceHandle>());
   const [news] = useState(() => createStore<BuyModeNews>()(() => null));
   const register = useCallback<BuyModeRegister>((element, face) => {
@@ -63,12 +63,16 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
     return () => { faces.current.delete(element); };
   }, []);
 
+  useLayoutEffect(() => {
+    if (signer) claimBlastMode(signer);
+  }, [signer, mode]);
+
   useEffect(() => on ? startBuyMode(faces.current, news) : undefined, [news, on]);
 
   /** The key and the menu entry. Says what it did, or null when Buy mode has no place here. */
   const toggle = (): string | null => {
-    if (kept) {
-      leave();
+    if (mode.on) {
+      turnOffBlastMode();
       return "Blast mode off";
     }
     if (guest) {
@@ -76,9 +80,8 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
       return "Sign in";
     }
     if (!place) return null;
-    blastModeSwitch.setState(true, true);
+    turnOnBlastMode();
     return "Blast mode on";
   };
-  const signer = ready && wallet ? wallet : "";
-  return { on, news, wallet: on ? signer : null, leave, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
+  return { on, news, wallet: on ? signer : null, leave: turnOffBlastMode, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
 }

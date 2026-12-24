@@ -11,7 +11,7 @@ import { CopyAddress } from "../../CopyAddress.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "../../Skeleton.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
-import { LockIcon, ScheduleIcon } from "../../kit/icons.tsx";
+import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { Tag } from "../../kit/Tag.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { ScheduleBadge } from "./ScheduleBadge.tsx";

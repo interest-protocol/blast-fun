@@ -2,13 +2,13 @@ import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "./DockSkel
 import type { KitExample } from "./kit/catalog/example.ts";
 import shell from "./AppShell.module.css";
 import styles from "./HomeDock.module.css";
-import { BoltIcon } from "./Icons.tsx";
+import { BoltIcon, PlusIcon } from "./Icons.tsx";
 import { DisclosureButton } from "./kit/DisclosureButton.tsx";
 
 function DockPreview({ accountReady = false }: { accountReady?: boolean }) {
   return <div className={shell.shell} data-kit="">
     <footer className={styles.dock} aria-label="Trading dock">
-      <span className={styles.launch}><span>+</span> Launch</span>
+      <span className={styles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</span>
       {accountReady ? <>
         <div className={styles.market}><DockPriceSkeleton /></div>
         <DockBalanceSkeleton />

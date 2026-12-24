@@ -247,7 +247,11 @@ export class BuyModePress {
       return;
     }
     const { clear } = face.coin();
-    if (clear) return clear();
+    if (clear) {
+      // Without the words it is another coin, which takes no press at once.
+      this.#places.set(face, this.#place(face));
+      return clear();
+    }
     const side = sideOf(event, mac);
     if (side === null) return this.#note(face, event.pointerType === "mouse" ? LEAVE_FIRST : MOUSE_ONLY);
     if (this.#refused(event, face, side)) return;

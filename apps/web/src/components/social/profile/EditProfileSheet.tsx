@@ -10,7 +10,7 @@ import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { UploadIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PROFILE_PICTURE_MAX_BYTES, type SocialProfileEdit, type SocialProfileEditRequest } from "@blast/core/web/contracts/profile-page.ts";
@@ -24,7 +24,6 @@ import type { ApiResult, SocialApiOptions } from "#web/components/social/social-
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { ProfileCoverEditor } from "#web/components/blast-ui/blocks/profile/ProfileCover.tsx";
 import { ProfileLinkIcon } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
-import { UploadIcon } from "./ProfileIcons";
 import { Avatar } from "./parts";
 import { EDIT_PROFILE_BUTTON, editRefusalMessage, linkChanges, linksAfter, nameCheck, normalizeDisplayName, preparePicture, type NameCheck, type PictureChange, type ProfileEditField } from "./edit-profile";
 import { saveProfileEdit, uploadProfileCover, uploadProfilePicture } from "./profile-client";

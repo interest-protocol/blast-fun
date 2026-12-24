@@ -45,19 +45,24 @@ export type BuyModeView =
 const UNDERWAY = { buy: "Buying", sell: "Selling" } as const;
 const DONE = { buy: "Bought", sell: "Sold" } as const;
 
-/** The trader's own trade, from the press to its answer: "Buying 2 SUI", then "Bought 2 SUI" or why it failed. */
+/** The trader's own trade, from the press to its answer: "Buying 2 SUI", then "Bought 2 SUI" or why nobody saw it done. */
 export function ownTradeView({ side, amount, end, why = "" }: OwnTrade): NonNullable<BuyModeView> {
-  if (end === "failed") return { note: splitDiagnostic(why).text, failed: true };
+  // Nobody saw it done: it failed, or nobody could say.
+  if (end && end !== "confirmed") return { note: splitDiagnostic(why).text, failed: true };
   const [words, is] = end ? [DONE, "done" as const] : [UNDERWAY, "underway" as const];
   return { side, text: `${words[side]} ${amount}`, step: 0, steps: 1, is };
 }
 
-/** The coin as it takes a press now. While its trade is on its way another press only says so; the moment it ends, the coin starts over. */
+/**
+ * The coin as it takes a press now. While its trade is on its way another press only says so. Until its trade is done
+ * the coin has other `terms`, so a press meant for words that just went away buys nothing.
+ */
 export function pressedCoin(coin: BuyModeCoin, trade: OwnTrade | undefined): BuyModeCoin {
-  if (trade?.end === "failed") return { ...coin, clear: () => forgetTrade(trade) };
-  if (!trade || trade.end) return coin;
+  if (!trade || trade.end === "confirmed") return coin;
+  const terms = `${coin.terms},${trade.id}`;
+  if (trade.end) return { ...coin, terms, clear: () => forgetTrade(trade) };
   const blocked = `Already ${UNDERWAY[trade.side].toLowerCase()}, one click is enough`;
-  return { ...coin, terms: `${coin.terms},${trade.id}`, buy: { ...coin.buy, blocked }, sell: { ...coin.sell, blocked } };
+  return { ...coin, terms, buy: { ...coin.buy, blocked }, sell: { ...coin.sell, blocked } };
 }
 
 /** One coin on screen: its trades as they are now, where it stands, and what it shows. */

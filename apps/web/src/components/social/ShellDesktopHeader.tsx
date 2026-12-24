@@ -67,6 +67,7 @@ export type ShellDesktopHeaderProps = Readonly<{
  */
 export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
   const onPhone = useOnPhone();
+  useKeptBlastMode(props.session.accountState === "guest");
   if (onPhone === true) return null;
   return <DesktopHeaderChrome {...props} live={onPhone === false} />;
 }
@@ -79,7 +80,6 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
   const { accountState, switchingWallet, signedIn } = session;
-  useKeptBlastMode(accountState === "guest");
 
   const logOut = () => {
     void viewer.signOut?.().catch((error: unknown) => {

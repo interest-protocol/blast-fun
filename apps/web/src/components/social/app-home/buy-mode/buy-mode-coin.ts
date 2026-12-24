@@ -40,8 +40,9 @@ function whyNoSell(symbol: string, sell: QuickSellControl | undefined, busy: boo
  * One coin's two buttons in Buy mode, on the paths its own ⚡ and Sell use (`tap`, `sell.onSell`). `row` is null
  * for a coin the list can only show: it trades nothing and says so, rather than opening under a click meant to buy.
  */
-export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
+export function buyModeCoin({ key, coinType, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
   key: string;
+  coinType: string;
   symbol: string;
   href: string;
   /** The wallet that signs, "" while it is not known. */
@@ -57,7 +58,7 @@ export function buyModeCoin({ key, symbol, href, wallet, row, quick, nowMs, trad
 }>): BuyModeCoin {
   const buyOf = (by: string) => row && rowBuy(row, by === "1" ? quick : { ...quick, amount: times(quick.amount, by) }, nowMs, trading, balances);
   const first = buyOf("1");
-  const coin = { key, coinType: row ? coinKey(row.coin_type) ?? row.coin_type : "", symbol, href, wallet, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, href, wallet, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
   if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
   const busy = buying || Boolean(sell?.busy);

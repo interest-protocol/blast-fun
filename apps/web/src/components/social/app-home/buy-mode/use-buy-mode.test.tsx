@@ -10,7 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { BuyModeBar, BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { useRankHold } = await import("#web/components/blast-ui/blocks/home/use-rank-hold.ts");
-const { SAME_VISIT_MS, blastModeSwitch, useKeptBlastMode } = await import("#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts");
+const { RELOAD_MS, blastModeSwitch, turnOffBlastMode, useKeptBlastMode } = await import("#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts");
 const { DesktopHeader } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx");
 const { HeaderExtrasProvider, usePublishHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
 const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
@@ -18,7 +18,7 @@ const { useBuyMode } = await import("./use-buy-mode.ts");
 const { SENT_MS, SETTLE_MS } = await import("./buy-mode-press.ts");
 
 type Mode = ReturnType<typeof useBuyMode>;
-type Test = { after: (run: () => unknown) => void };
+type Test = Pick<import("node:test").TestContext, "after" | "mock">;
 type Draw = Readonly<{ place?: boolean; ready?: boolean; guest?: boolean; wallet?: string; coins?: readonly string[] }>;
 
 /** The list under the mode, as Home draws it: held in place by the mouse. */
@@ -50,7 +50,7 @@ async function open(t: Test) {
   const root = createRoot(page);
   t.after(async () => {
     await act(async () => root.unmount());
-    blastModeSwitch.setState(false, true);
+    turnOffBlastMode();
     ownTrades.setState(new Map(), true);
     window.sessionStorage.clear();
   });
@@ -68,8 +68,15 @@ async function open(t: Test) {
   };
   /** A frame with the latest words was on screen. */
   const seen = () => act(() => new Promise<void>((done) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => done())); }));
+  /** Leaves the page and opens it again, with only what the tab stored. */
+  const load = async (type: "reload" | "navigate") => {
+    t.mock.method(performance, "getEntriesByType", () => [{ type }]);
+    await act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
+    await act(async () => root.render(null));
+    await draw();
+  };
   return {
-    draw, mouse, notes, page, said, sent,
+    draw, load, mouse, notes, page, said, sent,
     on: () => mode.on,
     row: (key: string) => page.querySelector(`[data-list-row="${key}"]`)!,
     order: () => [...page.querySelectorAll("[data-list-row]")].map((row) => row.getAttribute("data-list-row") + (row.hasAttribute("inert") ? " gone" : "")),
@@ -177,7 +184,7 @@ test("the mode stays on until the trader turns it off: on another page, in anoth
   await draw({ place: false });
   assert.equal(on(), false, "where the clicks do not trade, no coin listens");
   assert.equal(face(), null);
-  assert.equal(blastModeSwitch.getState(), true);
+  assert.equal(blastModeSwitch.getState().on, true);
   await draw();
   assert.equal(on(), true, "and Home still has it on");
   const hidden = t.mock.getter(document, "hidden", () => true);
@@ -212,45 +219,55 @@ test("a page whose clicks do not trade shows that the mode is still on, and a pr
   assert.equal(sign(), null, "Home has the bar and the frame");
   await draw("coin");
   await act(async () => sign()!.click());
-  assert.equal(blastModeSwitch.getState(), false);
+  assert.equal(blastModeSwitch.getState().on, false);
   assert.equal(sign(), null);
 });
 
-test("a reload keeps the mode, a new visit and a copied tab start without it, and signing out ends it", async (t) => {
+test("only a reload keeps the mode: every other new page starts without it, and so does a guest", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
-  const { draw, on, toggle } = await open(t);
-  const leave = () => act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
-  /** The page starts over, with only what the tab stored. */
-  const load = () => act(async () => {
-    blastModeSwitch.setState(false, true);
-    window.dispatchEvent(new window.Event("pageshow"));
-  });
-  await leave();
-  await load();
+  const { draw, load, on, toggle } = await open(t);
+  await load("reload");
   assert.equal(on(), false, "nothing was on");
   await toggle();
-  await load();
-  assert.equal(on(), false, "a copy of a tab still open");
-  await toggle();
-  await leave();
-  t.mock.timers.setTime(1_000_000 + SAME_VISIT_MS - 1);
-  await load();
+  await load("reload");
   assert.equal(on(), true);
-  await leave();
-  t.mock.timers.setTime(1_000_000 + 2 * SAME_VISIT_MS);
-  await load();
-  assert.equal(on(), false);
+  await load("navigate");
+  assert.equal(on(), false, "a link or a bookmark finds what the page left behind");
+  await load("reload");
+  assert.equal(on(), false, "and takes it away");
+  await toggle();
+  await act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
+  assert.equal(on(), false, "Back can bring the page as it was");
+  t.mock.timers.setTime(1_000_000 + RELOAD_MS);
+  await load("reload");
+  assert.equal(on(), false, "a reload that late is a new visit");
   await toggle();
   await draw({ guest: true });
   await draw();
   assert.equal(on(), false);
 });
 
+test("the mode never passes to another wallet, and a reload while a trade is on its way ends it", async (t) => {
+  const { draw, load, on, toggle } = await open(t);
+  await draw({ wallet: "" });
+  await toggle();
+  await draw();
+  assert.equal(on(), true, "turned on before the wallet was known");
+  await draw({ wallet: "0xother" });
+  assert.equal(on(), false);
+  await draw();
+  assert.equal(on(), false);
+  await toggle();
+  await act(async () => { showTrade({ side: "buy", coin: "cat", symbol: "CAT", wallet: "0xme", amount: "2 SUI" }); });
+  await load("reload");
+  assert.equal(on(), false, "no coin would know of the trade");
+});
+
 test("a trade shows on its coin from the click to the answer, and a second click meanwhile buys nothing", async (t) => {
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { face, mouse, page, row, seen, sent, status, toggle } = await open(t);
+  const { face, mouse, page, quiet, row, seen, sent, status, toggle } = await open(t);
   const cat = { side: "buy", coin: "cat", symbol: "CAT", wallet: "0xme", amount: "2 SUI" } as const;
   await toggle();
   now += SETTLE_MS;
@@ -277,6 +294,19 @@ test("a trade shows on its coin from the click to the answer, and a second click
   await click();
   assert.deepEqual(sent, [], "a click on the reason only takes it away");
   assert.equal(face()?.textContent, "");
+  await click();
+  assert.deepEqual(sent, [], "and one made before the eye saw it go");
+  await quiet();
+  await act(async () => { end = showTrade(cat); end("unknown", "Couldn’t check the buy"); });
+  assert.equal(face()?.textContent, "Couldn’t check the buyCAT", "nobody saw it done, so it does not say Bought");
+  // The reason goes by itself, right under the mouse.
+  await act(async () => ownTrades.setState(new Map(), true));
+  await click();
+  assert.deepEqual(sent, []);
+  now += SETTLE_MS;
+  await quiet();
+  await click();
+  assert.deepEqual(sent, [0]);
 });
 
 test("signed out it asks to sign in, and where it has no place the key does nothing", async (t) => {

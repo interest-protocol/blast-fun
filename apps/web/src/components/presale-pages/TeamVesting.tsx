@@ -7,7 +7,7 @@ import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { ScheduleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import SchedulePlot from "#web/components/vesting/SchedulePlot.tsx";

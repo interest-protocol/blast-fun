@@ -36,8 +36,7 @@ import {
   type WalletCoinView,
 } from "./coin-model";
 import styles from "./coins.module.css";
-import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KnowCheckIcon, SearchIcon } from "./CoinPickerIcons";
+import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   canTrade,
   noMatchText,
@@ -607,7 +606,7 @@ function PickerCoin({
         </>}
       </span>
       <span className={styles.qtick}>
-        {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
+        {coin.coinType === current?.coinType ? <CheckIcon strokeWidth={2.6} /> : null}
       </span>
       {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
       {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}
