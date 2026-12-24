@@ -1,6 +1,7 @@
 {
   "drop": [
-    "apps/web/public/share/joey-x.jpg"
+    "apps/web/public/share/joey-x.jpg",
+    "scripts/git-env.mjs"
   ],
   "main": [
     "packages/core/src/lib/web-security/rate-limits.ts",
@@ -33,13 +34,13 @@
     "packages/core/src/modules/live/live.test.ts",
     "packages/server/package.json",
     "apps/web/src/modules/social/claims/claims.integration.test.ts",
-    "apps/web/src/modules/social/commit/commits.integration.test.ts",
     "apps/web/src/modules/social/create/create.integration.test.ts",
     "apps/web/src/modules/social/portfolio/vesting.integration.test.ts",
     "apps/web/src/modules/social/trades/swap.integration.test.ts",
     "apps/web/src/modules/social/trades/coin-list.test.ts",
     "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts",
-    "apps/web/src/modules/social/portfolio/runtime.test.ts"
+    "apps/web/src/modules/social/portfolio/runtime.test.ts",
+    "packages/core/src/modules/social/trades/cetus-route.test.ts"
   ],
   "dev": [
     "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
@@ -58,7 +59,6 @@
     "scripts/catalog-coverage.test.mjs",
     "scripts/compare-pixels.test.mjs",
     "scripts/contributor-checks.sh",
-    "scripts/contributor-checks.test.mjs",
     "scripts/contributor-pre-push.sh",
     "scripts/contributor-summary.mjs",
     "scripts/eslint/fixed-sleeps-allowed.json",
@@ -69,22 +69,15 @@
     "scripts/eslint/ssr-style.mjs",
     "scripts/external-coins.test.mjs",
     "scripts/external-coins/",
-    "scripts/git-env.mjs",
     "scripts/guide-names.mjs",
     "scripts/guide-names.test.mjs",
     "scripts/install-contributor-hook.sh",
-    "scripts/lint-ui-kit.mjs",
     "scripts/loading-words.test.mjs",
     "scripts/react-doctor-complexity-legacy.json",
-    "scripts/react-doctor-gate.mjs",
-    "scripts/react-doctor-gate.test.mjs",
     "scripts/shared-patterns-css-legacy.json",
     "scripts/shared-patterns.test.mjs",
-    "scripts/ssr-style.test.mjs",
     "scripts/test-tsx-hooks.mjs",
     "scripts/ui-kit-rules.mjs",
-    "scripts/ui-kit.test.mjs",
-    "scripts/unreachable-ui.mjs",
     "scripts/unreachable-ui.test.mjs",
     "scripts/unused-css.mjs",
     "scripts/unused-css.test.mjs",
@@ -108,6 +101,10 @@
     "packages/core/src/modules/live/live.test.ts"
   ],
   "hand": {
+    "README.md": {
+      "main": "938761c3e8bb759f15629417b930822392bae905",
+      "dev": "333995efc749c3c3818aeb706c6b9264928baa0d"
+    },
     "apps/web/e2e/stub/server.ts": {
       "main": null,
       "dev": "eca1ed1c34d0f473a63192fc02ef04151f727b7c"
@@ -119,6 +116,14 @@
     "apps/web/package.json": {
       "main": "c45b8a807c5f4757fc31a92ab5024940fd855b6c",
       "dev": "01c88b949ca7e58f74b062251a726d322cfaca3f"
+    },
+    "apps/web/src/app/telegram/owner-buy.ts": {
+      "main": null,
+      "dev": "ef2c7902f79cb886c8623ead45f3517b1dc10b0a"
+    },
+    "apps/web/src/components/auth/privy-session.ts": {
+      "main": "e7286f0c7901d03310779078eeacda9d9dc02a8c",
+      "dev": "22ab0dd053be14eb8f8980f8c5e1ed4d98a5518b"
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": {
       "main": null,
@@ -151,6 +156,14 @@
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
       "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
+    },
+    "apps/web/src/components/blast-ui/device-prefs.ts": {
+      "main": "96f2111af8a5abe7f658cde228cae373ea03c200",
+      "dev": "f2e1856260a9396231fb0ea4d14fa7782ce15c2b"
+    },
+    "apps/web/src/components/launchpad/activity/activity-client.test.ts": {
+      "main": "cd9a8db8724d4df0acb2d33c4f168354d604b1bb",
+      "dev": "9ee9a88212982ffaa20d1dda764dd08dcf1cc78a"
     },
     "apps/web/src/components/launchpad/chart/chart-live-price.ts": {
       "main": "e6a3d37d9d5d4c5707fdb3e21344a076bcf73628",
@@ -220,9 +233,21 @@
       "main": "514d6c176500e8e88206d0f11912d60b4cf82abb",
       "dev": "72d8ade54c897fa2c6bd03f6914efb9521c68c97"
     },
+    "apps/web/src/components/mission-control/privy-embedded-wallet.ts": {
+      "main": "4175cb504c21b8739936990b20df4e52c1a974ab",
+      "dev": "568e20b86e7f8dbae01c3452618ab3070a73c9ca"
+    },
+    "apps/web/src/components/mission-control/privy-sui-wallet.ts": {
+      "main": "2a4f4b12ee1840df010a5fe484964912cd8a7f65",
+      "dev": "b89e9be5d397ce734486f548fcb59363f5a2b610"
+    },
     "apps/web/src/components/presale-pages/BuyerVestingCard.tsx": {
       "main": "7760cbe645911f071b9a6ee05a1bdd2842960b2f",
       "dev": "6891fce3478b4f21a9703dd2c5ce668db9ff7738"
+    },
+    "apps/web/src/components/presale/providers/PrivySessionRuntime.tsx": {
+      "main": "673a986d0a318e0efe2d67acce4ce49e147f6e97",
+      "dev": "b8f6c86f3e5f8735c818b9bf1ce6aabb212a7965"
     },
     "apps/web/src/components/sign-in/SignIn.test.tsx": {
       "main": "008a95a878e5372c293557887c7735657c5834d8",
@@ -292,6 +317,10 @@
       "main": null,
       "dev": "f282b4b5ca190984f57314cf2caf60e5762f3d89"
     },
+    "apps/web/src/components/social/coins/load-privy-key.ts": {
+      "main": null,
+      "dev": "c16a13be446a516b6498e8b789819c2bad4e8162"
+    },
     "apps/web/src/components/social/create/create.test.tsx": {
       "main": "8dffee39988354481268d0e8e56d96af13e7cad9",
       "dev": "0b3ecde776c6806817d370ce43cce7d20cac26f6"
@@ -308,6 +337,26 @@
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
       "dev": "b47c4d7c6ca4ca4cdb726c375f9a93e93f76ccaf"
     },
+    "apps/web/src/components/social/settings/WalletUnlinkHost.tsx": {
+      "main": null,
+      "dev": "934aaf6b80697094625eb620bffaee00596a41c0"
+    },
+    "apps/web/src/components/social/settings/settings-client.test.ts": {
+      "main": "afcee669aa996cbd7c32f9300e2043bcac2cdac6",
+      "dev": "0b497fc54a0482b5728737c107681d4696b8bad0"
+    },
+    "apps/web/src/components/social/settings/settings-model.ts": {
+      "main": "76a42f6f8855129533d1959c5c47bcc5837192db",
+      "dev": "7ce55ecccc09efe9b947256c3b61f1c2e2ea85f2"
+    },
+    "apps/web/src/components/telegram/offline-auto.ts": {
+      "main": null,
+      "dev": "36ceafd4b341ebb7d2942b4ea937e37f2935cd4b"
+    },
+    "apps/web/src/components/telegram/sign-ai-buy.ts": {
+      "main": null,
+      "dev": "40a7e2b30a02b86bd0d0ee7a9da490f516f3cfe7"
+    },
     "apps/web/src/lib/web-security/page-cache.test.ts": {
       "main": "b7d26a8ed11f0dcff06acba35e288cbc5a5a979c",
       "dev": "b392d2f876858a03a28d01b2688863de98df90eb"
@@ -315,6 +364,10 @@
     "apps/web/src/lib/web-security/page-cache.ts": {
       "main": "a6b45d421ddc9507a42cebbdc9520b73fdcf4165",
       "dev": "94d3c71616b31ecfc02f03b717a78abc99faaa46"
+    },
+    "apps/web/src/lib/web-security/web-security.test.ts": {
+      "main": "ebc5fbe155e3e3c20038e76070e720156dfb8a09",
+      "dev": "28914da53d947894c5d4ed5b2df686052051076c"
     },
     "apps/web/src/modules/launchpad-coin/share.test.ts": {
       "main": "65360376a67c5b0fe8fba9227b31d0687a9b10ed",
@@ -324,6 +377,10 @@
       "main": "74de35ed00d53d32fede6d52521c57c6e770586b",
       "dev": "8beb97cd66c96f4f853afb162d2a515ee0c5ee6e"
     },
+    "apps/web/src/modules/social/commit/commits.integration.test.ts": {
+      "main": "40ad9712dc61f854e5d9d60910bc4d67e4443172",
+      "dev": "27339c23def8d3b4a1ef6e19535e57c794344d97"
+    },
     "apps/web/src/modules/social/portfolio/portfolio.integration.test.ts": {
       "main": "bb2115dfe6790a42159b0aed6a0ac0a0efca442f",
       "dev": "c1f19f7a9bf7dd064c4775f3c0ce53fd819f4f3d"
@@ -331,6 +388,30 @@
     "apps/web/src/modules/social/portfolio/summary.test.ts": {
       "main": "f32b9f29d9f71dec5bc7315fdb3eb77f1bada96c",
       "dev": "243901a7c54004cd0197b366d1fe75e5c5ccd921"
+    },
+    "docs/README.md": {
+      "main": "9a4d578bb7d637f7562261d23d19eb6aea9b70c9",
+      "dev": null
+    },
+    "docs/design-system/REDESIGN-DATA-GAPS.md": {
+      "main": null,
+      "dev": "91b1d9bd290bb60512ae9576c6a29a0e943e6669"
+    },
+    "docs/design-system/UI-CATALOG.md": {
+      "main": null,
+      "dev": "0b4d4eb5afc3dd67bb325b5277888b5f6e660210"
+    },
+    "docs/launchpad/coin-page.md": {
+      "main": "982904410ae319adce0d94492abecdc9e41c4c82",
+      "dev": "111fd55b77ba3edf437b84f1cbc126570bfbad33"
+    },
+    "docs/social/audio.md": {
+      "main": "4f630261ce243ed34c209addc96d9870ab483575",
+      "dev": "d02a678de53a0dc80e4e391008c7afcbba35f9f8"
+    },
+    "docs/social/mayan-bridge-in.md": {
+      "main": null,
+      "dev": "bdf7c17664cf5ca1617387ed1e4d846ec5cb1eca"
     },
     "package-lock.json": {
       "main": "f9c6c2deee72b3ad4463e3df4087205ddac6936c",
@@ -484,12 +565,28 @@
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
       "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
     },
+    "packages/server/src/modules/social/home/home.integration.test.ts": {
+      "main": "4edd5e8efc7895873e380e140d26469d5e50066b",
+      "dev": "6f6506364820b4260a46effe63af5c1eadc6ab9a"
+    },
     "scripts/check-page-cache.mjs": {
       "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",
       "dev": "e04703d5367128e8566a89d649524d114aa3a219"
     },
+    "scripts/contributor-checks.test.mjs": {
+      "main": null,
+      "dev": "3aa72e30f5c1c8407c2fafe1b1a16f3c028a2c86"
+    },
+    "scripts/docs-reachable.test.mjs": {
+      "main": "ead09d35bc856d241f7f9b180cb109edc8313ad3",
+      "dev": null
+    },
     "scripts/eslint/asset-identity-legacy.json": {
       "main": "e2536662e94bb134ddc5ffb2d6d3cb0ca666a12f",
+      "dev": null
+    },
+    "scripts/eslint/docs-unreachable-ledger.json": {
+      "main": "23bb4b3484ccb9552c3ffed693c50c0afb003f7d",
       "dev": null
     },
     "scripts/eslint/non-web.mjs": {
@@ -504,9 +601,33 @@
       "main": "a1f64685e2d5a97fb086673205b404028bafa83b",
       "dev": "6f911a65088f49d4528f64949edc14e1589dc6e6"
     },
+    "scripts/lint-ui-kit.mjs": {
+      "main": null,
+      "dev": "5479be6ead85021c43cbdc0b510dae37fda16607"
+    },
+    "scripts/react-doctor-gate.mjs": {
+      "main": null,
+      "dev": "07d90faa38326e36f4883d583a7957511c5fad59"
+    },
+    "scripts/react-doctor-gate.test.mjs": {
+      "main": null,
+      "dev": "dcd611ca01b18994cfc94e9cb72f83fbb7bf36b7"
+    },
+    "scripts/ssr-style.test.mjs": {
+      "main": null,
+      "dev": "499f58dd488c8075b1d01f555b07694573475c76"
+    },
+    "scripts/ui-kit.test.mjs": {
+      "main": null,
+      "dev": "40a5c4785e4c420cb3ccc0c9635809901de94f37"
+    },
     "scripts/ui-language.test.mjs": {
       "main": "ab7e725a1fc6e9518c8e85f34b259c8530b1e6c9",
       "dev": null
+    },
+    "scripts/unreachable-ui.mjs": {
+      "main": null,
+      "dev": "ac171e75ec060a5f25ac090fdd7f091fea7dc863"
     }
   }
 }
