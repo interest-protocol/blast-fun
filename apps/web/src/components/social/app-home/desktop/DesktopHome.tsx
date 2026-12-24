@@ -224,7 +224,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      <BuyModeBar on={buyMode.on} news={buyMode.news} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
+      <BuyModeBar on={buyMode.on} news={buyMode.news} wallet={address ?? ""} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>

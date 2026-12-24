@@ -78,7 +78,7 @@ function SeededRankings({ topSeed, ...ranking }: Rankings & Required<Pick<AppHom
 }
 
 function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
-  const trades = Boolean(ctx?.buyMode);
+  const trades = typeof ctx?.buyMode === "string";
   // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, live, trading);
   const pending = page.compact.length > 0;
@@ -111,7 +111,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
           {shown.leaders.map(({ coin, rank }) => (
             <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))}>
-              {ctx?.buyMode && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(homeCoinKey(coin))} />}
+              {ctx && trades && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(homeCoinKey(coin))} />}
             </Leader>
           ))}
         </PaidTrending>
