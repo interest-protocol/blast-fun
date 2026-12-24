@@ -6,11 +6,15 @@ import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { environmentManager } = await import("@tanstack/react-query");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SaleArriving } = await import("./SaleArriving");
 const { isNewPresale, newPresaleHref } = await import("./new-presale.ts");
 const { fixtureDetail } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+
+// The page asks again on a timer, which the query library only starts in a browser.
+environmentManager.setIsServer(() => false);
 
 test("a presale our server has not listed yet waits on its own page, then becomes it at its plain address", async (t) => {
   const detail = fixtureDetail("tide");
