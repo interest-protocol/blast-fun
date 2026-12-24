@@ -216,20 +216,23 @@ export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): Ho
   return parsed.success ? parsed.data : null;
 }
 
+/** The rows a lane can carry. A coin type may be longer than the stream takes, and one such row would refuse all three lanes. */
+const streamable = (rows: readonly AppHomeCoin[] = []) => rows.filter(({ coin_type }) => displayPriceCoinSchema.safeParse(coin_type).success);
+
 /**
  * The lanes from app Home reads: each coin once per lane (first seen wins its identity; each window adds
  * its volume), each window's order as ids. A window without a read has an empty order. A coin with a paid
  * place that its column's rows leave out joins the coins and no order: its numbers stream, and the tab seats it.
  */
 export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
-  const promoted = HOME_WINDOWS.flatMap((window) => (reads[window]?.promoted ?? []).map((row) => ({ row, window })));
+  const promoted = HOME_WINDOWS.flatMap((window) => streamable(reads[window]?.promoted).map((row) => ({ row, window })));
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of reads[window]?.columns[column] ?? []) {
+      for (const row of streamable(reads[window]?.columns[column])) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;

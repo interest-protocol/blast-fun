@@ -196,4 +196,8 @@ test("a paid coin its column leaves out joins that lane's coins and none of its 
   const full = homeLanesOf({ "5m": read(twenty(100), []), "1h": read(twenty(200), []), "6h": read(twenty(300), []), "24h": read(twenty(400), [row(2)]) }, 5);
   assert.equal(full.new.coins.length, 80);
   homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision: 1, clock_ms: 5, lanes: full });
+  // Sui allows names of 128 characters, so a type can be longer than the 320 the stream takes.
+  const long = row(5, { coin_type: `0x${hex(5)}::${"m".repeat(126)}::${"C".repeat(126)}` });
+  const kept = homeLanesOf({ "24h": read([long, listed], [long, row(2)]) }, 5);
+  assert.deepEqual([kept.new.coins.map(({ sym }) => sym), kept.new.order["24h"]], [["C1", "C2"], [0]], "one long type never stops the lanes");
 });

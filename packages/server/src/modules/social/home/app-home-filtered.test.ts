@@ -151,6 +151,15 @@ test("each paid coin is in its own column, earliest payer first, a quiet curve a
   ]);
 });
 
+test("a paid coin moves to Graduated with the first list that knows it graduated", () => {
+  const migrated = graduate(A1, { cap: 5_000, facts: { presale_id: "0xa1" } });
+  const paid = paidLaneCoins({
+    curves: base([curve("busy", 9_000, { cap: 5_000 })]), all: base([]),
+    sales: { ...base([migrated, graduate("busy", { cap: 5_000 })]), promotions: [paidUntil("0xa1"), paidUntil("busy")] },
+  });
+  assert.deepEqual(paid.map(({ column, candidate }) => [column, candidate.coinType]), [["graduated", A1], ["graduated", "busy"]]);
+});
+
 test("a paid coin under the dust line, one of no column and a fifth one take no place", () => {
   const coins = ["one", "two", "three", "four", "five"];
   const paid = paidLaneCoins({

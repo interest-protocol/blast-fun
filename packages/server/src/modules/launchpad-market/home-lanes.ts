@@ -417,7 +417,9 @@ export class HomeLanes {
     lane.ids = ids;
     lane.indexed = Object.fromEntries(HOME_WINDOWS.map((window) => [window, membership.order[window].map((index) => byIndex[index]!)])) as Record<HomeWindow, number[]>;
     this.#rank(lane);
-    for (const [key, id] of lane.ids) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
+    // A coin the read gives no place (a paid one) leaves the watermark alone: a launch older than it may still be missing here.
+    const placed = new Set(HOME_WINDOWS.flatMap((window) => lane.indexed[window]));
+    for (const [key, id] of lane.ids) if (placed.has(id)) this.#bornAt(lane, lane.coins.get(id)?.born ?? 0, key);
   }
 
   /** Moves the watermark up to `born`, and notes `key` as taken there. */

@@ -285,11 +285,11 @@ async function assembleBoards(
   const { marketCheckpoint } = newest;
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
-  // A lane's sales, and a paid coin the fullest curves leave out, come from the sales base: they are assembled with
-  // its commits and trades, not the curves'.
-  const listedCurves = new Set(bases.curves.candidates);
+  // A lane's sales, and a paid coin that the lane's own base leaves out, come from the sales base: they are assembled
+  // with its commits and trades.
+  const listed = new Set([...bases.curves.candidates, ...bases.all.candidates]);
   const sourceOf = (column: AppHomeColumn, candidate: Candidate) =>
-    column !== "graduated" && bases.sales !== undefined && !listedCurves.has(candidate) ? bases.sales : baseOf[column];
+    bases.sales !== undefined && !listed.has(candidate) ? bases.sales : baseOf[column];
   const assemble = (base: HomeDiscoverBase, candidates: readonly Candidate[], step: string) => {
     const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
     return readStep("app_home", step, () => assembleCoins(db.replica, {

@@ -137,9 +137,12 @@ export function appHomeColumns(
 export function paidLaneCoins(bases: AppHomeBases<ColumnBase>): readonly PaidLaneCoin[] {
   const { candidates = [], promotions = [] } = bases.sales ?? {};
   if (promotions.length === 0) return [];
-  const listed = new Set(bases.curves.candidates.map(({ coinType }) => coinType));
-  const quiet = candidates.filter(({ coinType }) => !listed.has(coinType));
-  const lanes = settledLanes({ ...bases, curves: { ...bases.curves, candidates: [...bases.curves.candidates, ...quiet] } }, () => () => true);
+  const curves = new Set(typesOf(bases.curves.candidates));
+  const graduated = new Set(typesOf(bases.all.candidates.filter(({ facts }) => isGraduated(facts))));
+  // The list is cached apart too, so it can be the first to know that a coin graduated.
+  const more = candidates.filter(({ coinType, facts }) => !(isGraduated(facts) ? graduated : curves).has(coinType));
+  const withMore = (base: ColumnBase) => ({ ...base, candidates: [...base.candidates, ...more] });
+  const lanes = settledLanes({ ...bases, curves: withMore(bases.curves), all: withMore(bases.all) }, () => () => true);
   const byKey = new Map(APP_HOME_COLUMNS.flatMap((column) => lanes[column].map((candidate) => [keyOf(candidate), { column, candidate }] as const)));
   return promotions.flatMap(({ coinKey, endsAtMs }) => {
     const coin = byKey.get(coinKey);
