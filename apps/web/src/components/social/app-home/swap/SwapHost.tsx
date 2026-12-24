@@ -13,7 +13,8 @@ import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { cashTradeCoin, withRecent, type SwapMarket, type SwapOpen } from "./swap-dialog-model.ts";
-import { SwapSession, warmAggregator } from "./SwapSession.tsx";
+import { SwapSession } from "./SwapSession.tsx";
+import { warmAggregator } from "./swap-aggregator-code.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 type SwapOpener = SwapOpen & Readonly<{ fromShortcut?: boolean }>;

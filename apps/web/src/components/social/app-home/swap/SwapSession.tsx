@@ -46,6 +46,7 @@ import {
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
+import { loadAggregator } from "./swap-aggregator-code.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
 import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
@@ -57,16 +58,10 @@ const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
   () => ({ default: TradingUnavailable }),
 ));
 
-const loadAggregator = () => import("./SwapAggregator.tsx");
 const AggregatorSwap = lazy(() => loadAggregator().then(
   ({ AggregatorSwap }) => ({ default: AggregatorSwap }),
   () => ({ default: TradingUnavailable }),
 ));
-
-/** Ordinary swaps are the common press: their code is here before it, once the page has settled. */
-export function warmAggregator() {
-  loadAggregator().catch(() => undefined);
-}
 
 type ControlledView = Readonly<{ pair: SwapPair; children: (controls: SwapControls) => ReactNode }>;
 
