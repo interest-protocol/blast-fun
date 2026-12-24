@@ -109,7 +109,7 @@
     },
     "apps/web/src/components/launchpad/chart/chart-live-price.ts": {
       "main": "e6a3d37d9d5d4c5707fdb3e21344a076bcf73628",
-      "dev": "e8f798a8f046d6555af90f87962ca949f24be54a"
+      "dev": "affc6f279677c0e5352b0d43496077603bed25c3"
     },
     "apps/web/src/components/launchpad/coin/CoinSlots.tsx": {
       "main": "8df7c35a48582c45490b64c83268fa066279667f",
@@ -201,7 +201,7 @@
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.live.test.tsx": {
       "main": "970032bdae1aa6230f88409433de9b077b024270",
-      "dev": "6fe51eb1722bb317d67a9bfc55672b7309b45d52"
+      "dev": "f0a5af541a09d0e18c91bb42bb5e88a1f2265e1f"
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.test.tsx": {
       "main": "9f6424706c4edd2e5e37fa4d7450254bb06a8391",
@@ -209,7 +209,7 @@
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
       "main": "051d832f620ac489d194033ab621874478bdc0c8",
-      "dev": "48a02bfb5d41544708006202f00921ee6fe144bd"
+      "dev": "f070da1804f0ed5e82126d20a0d1751b02f0b192"
     },
     "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx": {
       "main": "60b0264ee75cabf3ae05eda5590397dce5f3b549",
@@ -274,6 +274,10 @@
     "packages/core/src/modules/launchpad-contract/venue-history.ts": {
       "main": "0c0bb8b8c3d41482a2d90b409ac3c8f144a60cec",
       "dev": "1e35f62ec6757f743beecc7092224546d701584b"
+    },
+    "packages/core/src/modules/read-routing/market-data.ts": {
+      "main": "12f66f108d6e87be2cee22375b64867b7ad002bb",
+      "dev": "aa31ac460e018e90d8ce9bb4a450921ba7ddba11"
     },
     "packages/core/src/modules/social/contracts/app-home-filters.ts": {
       "main": "f5f5465a306341c2e531b7039b7e1a5c734d3207",
@@ -353,7 +357,7 @@
     },
     "packages/core/src/modules/social/create/model.ts": {
       "main": "b3f85670261298316dfa59f475ebc6210decfd52",
-      "dev": "3d97e6b3d3945c3def981df8c1f4e4bfa02a5deb"
+      "dev": "bbae9881e5116fb96f7e949e361c8b7041206108"
     },
     "packages/core/src/modules/social/launch/model.ts": {
       "main": "ca940524f2354f69dc509242828097b6704eb53f",

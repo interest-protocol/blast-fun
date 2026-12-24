@@ -89,7 +89,7 @@ import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
-import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
@@ -896,7 +896,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day: changeBps, stats,
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
-  const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
+  const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
@@ -941,15 +942,26 @@ function useHeaderFactsShown(chart: ReactNode) {
   return !!chart && !narrow;
 }
 
+/**
+ * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does. With
+ * no headline price it is the curve's price as the page read it, never one from before the viewer's own trade.
+ */
+function useSharePrice(launchId: string, view: View, checkpoint: number | null, read: ChartPriceRead | null, priced: boolean) {
+  const ownTrade = useOwnTradeCheckpoint(launchId);
+  const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
+  const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
+  return { price: read?.price ?? curvePrice, capPending: priced && read === null, ownTrade };
+}
+
 /** The share card's facts, from the figures the page already shows. */
-function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: string | null | undefined, rate: string | null | undefined) {
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined) {
   const { identity, curve } = view;
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
     lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
     terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
-    price: price ?? (view.lifecycle === "migrated" ? null : view.economics?.price), rate,
+    ...price, rate,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });
 }
