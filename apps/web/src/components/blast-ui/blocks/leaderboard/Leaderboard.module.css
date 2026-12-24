@@ -812,7 +812,7 @@
 .results[data-rows="2"] {
   --count: 2;
 }
-/* A coin's own sales open under its line: the list grows with them, up to most of the screen. */
+/* A coin's sales open under its line: the list grows with them, up to most of the screen. */
 .results:has(.sales) {
   height: auto;
   max-height: max(calc(var(--t-sale-height) * var(--count)), 75dvh);

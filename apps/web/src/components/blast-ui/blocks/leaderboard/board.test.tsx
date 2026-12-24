@@ -467,7 +467,7 @@ test("an opened account shows what its figure is made of: wins, losses and what 
   assert.deepEqual(watched[1], []);
 });
 
-test("a coin's line opens its own sales, one coin at a time", async (t) => {
+test("a coin's line opens its own sales and leaves the other lines as they are", async (t) => {
   const asked = mockSales(t, (args) => {
     if (args.get("coin") !== sale.coin) return { ...accountSample("mira"), trades: [] };
     return args.has("before")
@@ -495,7 +495,7 @@ test("a coin's line opens its own sales, one coin at a time", async (t) => {
 
   await click(toggle("ORBIT"));
   await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "no single sales");
-  assert.equal(history.querySelector('section[aria-label="Sales of $SUI"]'), null);
+  assert.deepEqual(rows(sales).length, 2, "the coin opened before stays open");
   await click(tab(history, "Losses"));
   await click(tab(history, "Wins"));
   assert.equal(history.querySelector('section[aria-label^="Sales of"]'), null);

@@ -1,7 +1,7 @@
 import { SOCIAL_HOME_TRADERS_PATH } from "./home.ts";
 
 /** How many coins each of an account's three lists carries. `total` and `usd` count them all. */
-export const TRADER_RESULT_COINS = 100;
+export const TRADER_RESULT_COINS = 50;
 
 type TraderCoin = {
   coin_type: string;
@@ -35,8 +35,8 @@ export type TraderResultList<Coin> = { usd: string; total: number; coins: Coin[]
 /**
  * `GET /api/social/home/traders?results=<callsign>`: what a listed account's live figure is the sum of, from the same
  * calculation. `wins.usd`, `losses.usd` and `holding.usd` add up to `pnl_usd` to the cent. The biggest win and the
- * biggest loss come first, and the held coin worth the most. 404 when the account is not listed, or its figure was
- * last complete before the lists were kept.
+ * biggest loss come first, and the held coin worth the most. 404 when the account is not listed, or no lists that add
+ * up to its figure are kept.
  */
 export type HomeTraderResults = {
   pnl_usd: string;

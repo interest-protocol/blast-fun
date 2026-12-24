@@ -3,7 +3,6 @@
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
 import {
-  Fragment,
   useEffect,
   useId,
   useRef,
@@ -304,44 +303,6 @@ function SaleRow({ p, t }: { p: AccountPlayer; t: Fill }) {
   );
 }
 
-function SoldRow({
-  coin,
-  panel,
-  open,
-  toggle,
-}: {
-  coin: TraderSoldCoin;
-  /** The ID of the coin's sales, shown while the row is open. */
-  panel: string;
-  open: boolean;
-  toggle: () => void;
-}) {
-  const { ref, supply } = useSupply(coin.coin_type);
-  return (
-    <TradeRow
-      ref={ref}
-      coin={coin}
-      name="sold"
-      date={<Day verb="Sold" day={coin.sold_on}>{plural(coin.sales, "sale", "sales")}</Day>}
-      entry={soldSide("Avg. entry MC", "Cost", coin.cost_usd, coin.amount, supply)}
-      exit={soldSide("Exit MC", "Sold", coin.sold_usd, coin.amount, supply)}
-      pnl={coin.pnl_usd}
-      pct={returnOn(coin.pnl_usd, coin.cost_usd)}
-      action={
-        <DisclosureButton
-          className={toolbar.action}
-          aria-expanded={open}
-          aria-controls={open ? panel : undefined}
-          aria-label={"Sales of " + coin.symbol}
-          onClick={toggle}
-        >
-          Sales
-        </DisclosureButton>
-      }
-    />
-  );
-}
-
 /** A coin still held. Its cost and result are the bought part's: coins somebody sent have neither. */
 function HeldRow({ coin, pending }: { coin: HeldNow; pending: boolean }) {
   const units = (atoms: string) => compactFigure(atoms, coin.decimals) ?? NO_FIGURE;
@@ -537,25 +498,38 @@ function coversAll(trades: readonly Fill[], coin: TraderSoldCoin) {
   return trades.reduce((sum, t) => sum + BigInt(t.amount ?? 0), 0n) >= BigInt(coin.amount);
 }
 
-/** The coins sold. One at a time opens to its single sales. */
-function SoldRows({ p, coins }: { p: AccountPlayer; coins: readonly TraderSoldCoin[] }) {
-  const [openCoin, open] = useState<string>();
+/** A coin sold, all its sales in one line. "Sales" opens them one by one; another line stays as it is, so the pressed button never moves. */
+function SoldRow({ p, coin }: { p: AccountPlayer; coin: TraderSoldCoin }) {
+  const [open, toggle] = useState(false);
   const panel = useId();
-  return coins.map((coin) => {
-    const shown = openCoin === coin.coin_type;
-    return (
-      <Fragment key={coin.coin_type}>
-        <SoldRow
-          coin={coin}
-          panel={panel}
-          open={shown}
-          toggle={() => open(shown ? undefined : coin.coin_type)}
-        />
-        {/* A new sale of the coin reads its list again. */}
-        {shown && <CoinSales key={coin.amount} id={panel} p={p} coin={coin} />}
-      </Fragment>
-    );
-  });
+  const { ref, supply } = useSupply(coin.coin_type);
+  return (
+    <>
+      <TradeRow
+        ref={ref}
+        coin={coin}
+        name="sold"
+        date={<Day verb="Sold" day={coin.sold_on}>{plural(coin.sales, "sale", "sales")}</Day>}
+        entry={soldSide("Avg. entry MC", "Cost", coin.cost_usd, coin.amount, supply)}
+        exit={soldSide("Exit MC", "Sold", coin.sold_usd, coin.amount, supply)}
+        pnl={coin.pnl_usd}
+        pct={returnOn(coin.pnl_usd, coin.cost_usd)}
+        action={
+          <DisclosureButton
+            className={toolbar.action}
+            aria-expanded={open}
+            aria-controls={open ? panel : undefined}
+            aria-label={"Sales of " + coin.symbol}
+            onClick={() => toggle(!open)}
+          >
+            Sales
+          </DisclosureButton>
+        }
+      />
+      {/* A new sale of the coin reads its list again. */}
+      {open && <CoinSales key={coin.amount} id={panel} p={p} coin={coin} />}
+    </>
+  );
 }
 
 /** What the figure is the sum of: the coins sold at a gain, those sold at a loss, and those still held. */
@@ -576,6 +550,10 @@ export function History({
   const { total, coins } = results[list];
   // Every list keeps the height of the longest one, so a tab moves nothing.
   const rows = Math.min(2, Math.max(1, ...LISTS.map((name) => results[name].total)));
+  const lines =
+    list === "holding"
+      ? results.holding.coins.map((coin) => <HeldRow key={coin.coin_type} coin={coin} pending={pending} />)
+      : results[list].coins.map((coin) => <SoldRow key={coin.coin_type} p={p} coin={coin} />);
   return (
     <section className={styles.detail} aria-label={"Trades by @" + p.callsign}>
       <Trader p={p} wins={results.wins.total} losses={results.losses.total} />
@@ -608,11 +586,7 @@ export function History({
       <div className={styles.results} ref={box} data-rows={rows}>
         {total > 0 ? (
           <div key={list}>
-            {list === "holding" ? (
-              results.holding.coins.map((coin) => <HeldRow key={coin.coin_type} coin={coin} pending={pending} />)
-            ) : (
-              <SoldRows p={p} coins={results[list].coins} />
-            )}
+            {lines}
             {total > coins.length && (
               <p className={styles.endNote}>+{total - coins.length} more</p>
             )}
