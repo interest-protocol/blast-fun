@@ -61,7 +61,7 @@
 [data-blast-ui] .toggle.toggle.toggle { --control-pad-start: 0; --control-pad-end: 0; inline-size: calc(100% - 2 * var(--amount-inset)); max-inline-size: none; margin-inline: var(--amount-inset); color: var(--muted); font-size: .8125rem; }
 
 /* The message and the button. The form picks the side where the button stays put (`useStillButton`). */
-.end { display: flex; flex-direction: column; }
+.end { display: flex; flex-direction: column; reading-flow: flex-visual; }
 .end > * { min-inline-size: 0; }
 .end[data-said="none"] > :first-child { display: none; }
 .end[data-said="under"] > :first-child { order: 1; }

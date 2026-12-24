@@ -149,4 +149,34 @@ test("a message stands on the side that leaves the button where it was pressed, 
   await render(form());
   await render(form({ error: "The price moved." }));
   assert.equal(said(), "over", "a message under a floating bar would not be read");
+  covered = false;
+  await render(form());
+  await render(form({ error: "The price moved." }));
+  covered = true;
+  await render(form({ error: "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly." }));
+  assert.equal(said(), "over", "longer words that reach under the bar move over the button");
+
+  covered = false;
+  await render(form());
+  t.mock.property(window, "visualViewport", { offsetTop: 0, height: 480 } as VisualViewport);
+  await render(form({ error: "The price moved." }));
+  assert.equal(said(), "over", "a message behind a phone's keyboard would not be read");
+});
+
+test("a message with a link stands over the button where Tab would reach the link after it", async (t) => {
+  const { host, render } = mount(t);
+  const said = () => host.querySelector<HTMLElement>("[data-said]")?.dataset.said;
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+    return new window.DOMRect(0, this.closest<HTMLElement>("[data-said]")?.dataset.said === "over" ? 532 : 500, 300, 44);
+  });
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => host.querySelector("[role=status]") });
+  t.after(() => { Reflect.deleteProperty(document, "elementFromPoint"); });
+  const link = { notice: <>Buy confirmed. <a href="https://suiscan.xyz/mainnet/tx/1">View transaction</a></> };
+
+  await render(form(link));
+  assert.equal(said(), "over");
+  await render(form());
+  t.mock.method(CSS, "supports", (property: string) => property === "reading-flow");
+  await render(form(link));
+  assert.equal(said(), "under", "a browser that reads in the order it shows");
 });

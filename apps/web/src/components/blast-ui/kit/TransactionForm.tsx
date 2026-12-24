@@ -85,19 +85,28 @@ function useClearDock(form: RefObject<HTMLElement | null>): void {
   }, [form]);
 }
 
-/** Whether all of it can be read here: inside the window, and under no bar that floats over the page. */
+/** Whether all of it can be read here: inside what a phone's keyboard leaves of the window, and under no bar that floats over the page. */
 function inSight(message: Element): boolean {
   const { left, width, bottom } = message.getBoundingClientRect();
+  const seen = window.visualViewport;
+  if (seen && bottom > seen.offsetTop + seen.height) return false;
   return message.contains(document.elementFromPoint?.(left + width / 2, bottom - 1) ?? null);
+}
+
+/** Whether Tab reaches its link in the order the eye does: under the button only where the browser reads as it shows (`.end`). */
+function inOrder(message: Element): boolean {
+  return !message.querySelector("a") || CSS.supports("reading-flow", "flex-visual");
 }
 
 /**
  * A message stands over or under the button, wherever the button moves least: a second tap must land on it again.
  * In a page the button holds still over its message. Where the form is held at its foot (a phone's sheet, a card
- * pinned in a low window) it holds still under it. Chosen as the message appears, and kept while it shows.
+ * pinned in a low window) it holds still under it. Chosen as the message appears, and kept while it shows, unless
+ * new words are out of sight there. `state`: what it says, "" for nothing.
  */
-function useStillButton(says: boolean): RefObject<HTMLDivElement | null> {
+function useStillButton(state: string): RefObject<HTMLDivElement | null> {
   const end = useRef<HTMLDivElement>(null);
+  const says = state !== "";
   useLayoutEffect(() => {
     const box = end.current;
     const [message, button] = box?.children ?? [];
@@ -109,8 +118,13 @@ function useStillButton(says: boolean): RefObject<HTMLDivElement | null> {
     const before = buttonAt("none");
     const over = Math.abs(buttonAt("over") - before);
     const under = Math.abs(buttonAt("under") - before);
-    if (under >= over || !inSight(message)) box.dataset.said = "over";
+    if (under >= over) box.dataset.said = "over";
   }, [says]);
+  useLayoutEffect(() => {
+    const box = end.current;
+    const message = box?.firstElementChild;
+    if (state && box?.dataset.said === "under" && message && !(inSight(message) && inOrder(message))) box.dataset.said = "over";
+  }, [state]);
   return end;
 }
 
@@ -124,7 +138,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
   const id = useId();
   const form = useRef<HTMLElement>(null);
   useClearDock(form);
-  const foot = useStillButton(saidState(error, notice) !== "");
+  const foot = useStillButton(saidState(error, notice));
   const message = `${id}-message`;
   const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;

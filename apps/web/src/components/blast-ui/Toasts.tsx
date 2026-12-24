@@ -161,13 +161,51 @@ function clearTradeButton(list: HTMLElement): void {
   }
 }
 
+/**
+ * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, or the
+ * trader opens another page. Looked at once a frame. Returns how to stop.
+ */
+function keepClear(list: HTMLElement): () => void {
+  let frame = 0;
+  let card: HTMLElement | null = null;
+  const look = () => {
+    clearTradeButton(list);
+    const now = document.getElementById("coin-trade");
+    if (now === card) return;
+    if (card) sizes.unobserve(card);
+    if (now) sizes.observe(now);
+    card = now;
+  };
+  const moved = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(look);
+  };
+  // A card that leaves with its page is a new size too, and the page says when the next one has its own.
+  const sizes = new ResizeObserver(moved);
+  sizes.observe(document.body);
+  window.addEventListener("scroll", moved, { capture: true, passive: true });
+  window.addEventListener("resize", moved);
+  return () => {
+    cancelAnimationFrame(frame);
+    sizes.disconnect();
+    window.removeEventListener("scroll", moved, { capture: true });
+    window.removeEventListener("resize", moved);
+  };
+}
+
+const listOf = (words: HTMLElement | null) => words?.closest<HTMLElement>("[data-sonner-toaster]") ?? null;
+
 /** A message's words. On every render of them: a message that grows, or a second one, can reach the trade button too. */
 function ToastWords(props: ComponentPropsWithRef<"span">) {
   const words = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const list = words.current?.closest<HTMLElement>("[data-sonner-toaster]");
+    const list = listOf(words.current);
     if (list) clearTradeButton(list);
   });
+  useEffect(() => {
+    const list = listOf(words.current);
+    return list ? keepClear(list) : undefined;
+  }, []);
   return <span {...props} className={styles.text} ref={words} />;
 }
 
