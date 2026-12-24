@@ -130,7 +130,7 @@ export function KitSheetPopup({ variant, layout, wide, className, children, cont
         ref={setScrim}
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />
-      <Dialog.Viewport className={styles.viewport} data-kit="" ref={layout ? followVisualViewport : undefined}>
+      <Dialog.Viewport className={styles.viewport} data-kit="" ref={followVisualViewport}>
         <Dialog.Popup
           {...popup}
           className={desktop

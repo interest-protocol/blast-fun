@@ -35,7 +35,7 @@
 }
 
 /* The head stays as tall as with Close, whose touch area hangs out the same way. */
-.back, [data-blast-ui] :global(.k-head.rf-hd > .k-btn) { margin-block: -.25rem; }
+.back, .viewport :global(.k-head.rf-hd > .k-btn) { margin-block: -.25rem; }
 
 /* A step with its own way back keeps Close at the other end. */
 [data-blast-ui] :global(.k-head.rf-hd) > .endClose.endClose { justify-self: end; }

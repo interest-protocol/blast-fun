@@ -3,6 +3,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 import type { Page } from "playwright-core";
+import type { ReactNode } from "react";
 
 import { installTestDom } from "./fixtures/social/test-dom.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
@@ -26,7 +27,7 @@ const noop = () => {};
  * a step that draws its own head, and the coin page's trade sheet, which is the older `Sheet`.
  */
 async function loadSheets() {
-  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet] = await Promise.all([
+  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow] = await Promise.all([
     import("../src/components/blast-ui/Appearance.tsx"),
     import("../src/components/blast-ui/AudioMenu.tsx"),
     import("../src/components/blast-ui/controls.ts"),
@@ -39,9 +40,10 @@ async function loadSheets() {
     import("../src/components/blast-ui/blocks/home/swap/SwapDialog.module.css"),
     import("../src/components/blast-ui/blocks/vesting/CreationReview.module.css"),
     import("../src/components/blast-ui/kit/KitButton.tsx"),
-    import("../src/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx"),
+    import("../src/components/blast-ui/blocks/home/bridge/example-bridge.tsx"),
     import("../src/components/launchpad/trade/TradeSheet.tsx"),
     import("../src/components/blast-ui/blocks/home/wallet/example-wallet.tsx"),
+    import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx"),
   ]);
   const { HomeAppearanceMenu } = controls;
   const { KitWindow, KitWindowPopup } = kitWindow;
@@ -63,7 +65,9 @@ async function loadSheets() {
     Overlays: <sheet.KitSheet open><sheet.KitSheetPopup>
       <sheet.KitSheetHeader end={<button.KitButton size="lg" variant="text">Info</button.KitButton>} title="Overlays" />Rows
     </sheet.KitSheetPopup></sheet.KitSheet>,
-    "Bridge coins": bridge.default.find(({ id }) => id === "bridge-phone-pick")!.render(),
+    "Bridge coins": <flow.PhoneWalletFlowSheet activeWallet={null} onOpenChange={noop} open tab="bridge">
+      <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />
+    </flow.PhoneWalletFlowSheet>,
     Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
     Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
@@ -76,42 +80,59 @@ const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   "Bridge coins": ["Back"], Withdraw: ["Back"],
 };
 
-test("every phone sheet has its handle, title and buttons in one place, and Withdraw keeps its button above the keyboard", async (t) => {
+/** The sheet's markup once open. `keyboard` is the height a software keyboard leaves of the screen. */
+async function draw(sheet: ReactNode, keyboard?: number) {
+  const visualViewport = keyboard && { offsetTop: 0, height: keyboard, addEventListener() {}, removeEventListener() {} };
+  Object.assign(window, { visualViewport });
+  const mount = document.body.appendChild(document.createElement("div"));
+  mount.dataset.blastUi = "";
+  const root = createRoot(mount);
+  await act(async () => root.render(sheet));
+  const html = document.querySelector('[role="dialog"]')!.parentElement!.outerHTML.replaceAll(/ data-starting-style=""/g, "");
+  await act(async () => root.unmount());
+  mount.remove();
+  return html;
+}
+
+test("every phone sheet has its handle, title and buttons in one place, and Withdraw stays above the keyboard", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const { parts: sheets, styles } = await withStyles(loadSheets);
   const drawn = new Map<string, string>();
-  for (const [name, sheet] of Object.entries(sheets)) {
-    const mount = document.body.appendChild(document.createElement("div"));
-    mount.dataset.blastUi = "";
-    const root = createRoot(mount);
-    await act(async () => root.render(sheet));
-    drawn.set(name, document.querySelector('[role="dialog"]')!.parentElement!.outerHTML.replaceAll(/ data-starting-style=""/g, ""));
-    await act(async () => root.unmount());
-    mount.remove();
-  }
+  for (const [name, sheet] of Object.entries(sheets)) drawn.set(name, await draw(sheet));
   const page = await browser.newPage({ hasTouch: true, isMobile: true });
-  for (const css of cssOrders(styles)) for (const [width, height] of [[390, 844], [320, 560]] as const) {
+  for (const [width, height, keyboard] of [[390, 844, 400], [320, 560, 270]] as const) {
+    const typing = await draw(sheets.Withdraw, keyboard);
     await page.setViewportSize({ width, height });
-    for (const [name, html] of drawn) {
-      await showMarkup(page, html, css);
-      const head = await readHead(page);
-      // The middles, from the sheet's top: the handle at 8 px, then 24 px to a 36 px row.
-      assert.deepEqual(head, {
-        handle: 11, title: 42,
-        buttons: BUTTONS[name]!.map(button => ({ button, y: 42, side: button === "Back" ? 12 : 16, answers: true })),
-      }, `${name} at ${width} px`);
+    for (const css of cssOrders(styles)) {
+      for (const [name, html] of drawn) {
+        await showMarkup(page, html, css);
+        // The middles, from the sheet's top: the handle at 8 px, then 24 px to a 36 px row.
+        assert.deepEqual(await readHead(page), {
+          handle: 11, title: 42,
+          buttons: BUTTONS[name]!.map(button => ({ button, y: 42, side: button === "Back" ? 12 : 16, answers: true })),
+        }, `${name} at ${width} px`);
+      }
+      await showMarkup(page, typing, css);
+      const { field, dock, button } = await readWithdraw(page);
+      assert.ok(field <= dock, `the address stays above Withdraw at ${width} px: ${field} over ${dock}`);
+      assert.ok(button < keyboard, `Withdraw stays above the keyboard at ${width} px: ${button} of ${keyboard}`);
     }
-    // What a keyboard leaves of each phone.
-    await page.setViewportSize({ width, height: width === 390 ? 400 : 270 });
-    await showMarkup(page, drawn.get("Withdraw")!, css);
-    assert.ok(await page.evaluate(() => {
-      const send = document.querySelector(".ws-go button")!;
-      const { left, right, bottom } = send.getBoundingClientRect();
-      return bottom < innerHeight && send.contains(document.elementFromPoint((left + right) / 2, bottom - 2));
-    }), `Withdraw's button stays above the keyboard at ${width} px`);
   }
 });
+
+/** With the address scrolled into view: where it ends, where Withdraw's part starts, and where its button ends. */
+function readWithdraw(page: Page) {
+  return page.evaluate(() => {
+    const field = [...document.querySelectorAll<HTMLElement>('[role="dialog"] input')].at(-1)!;
+    field.scrollIntoView({ block: "nearest" });
+    return {
+      field: field.getBoundingClientRect().bottom,
+      dock: document.querySelector("[data-ws-dock]")!.getBoundingClientRect().top,
+      button: document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().bottom,
+    };
+  });
+}
 
 /** From the sheet's top to the middle of its handle, title and buttons, and whether each button answers over 44 px. */
 function readHead(page: Page) {
@@ -131,7 +152,7 @@ function readHead(page: Page) {
       buttons: buttons.map((button) => {
         const { left, right, top, width, height } = button.getBoundingClientRect();
         const [x, y] = [left + width / 2, top + height / 2];
-        const answers = [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest("button") === button);
+        const answers = [[-21.9, 0], [21.9, 0], [0, -21.9], [0, 21.9]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest("button") === button);
         return { button: button.ariaLabel!.split(" ")[0]!, y: middle(button.getBoundingClientRect()), side: Math.round(Math.min(left - box.left, box.right - right)), answers };
       }),
     };
