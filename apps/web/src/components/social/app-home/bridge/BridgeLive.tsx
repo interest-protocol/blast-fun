@@ -28,6 +28,7 @@ import {
   bridgeAmountField,
   bridgeBalanceText,
   DESTINATIONS,
+  destinationOf,
   displayAmount,
   lineSignature,
   presetField,
@@ -738,7 +739,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, {
     chain,
     pay: {
       symbol: from,
-      logo: from === "SUI" ? DESTINATIONS[0].logo : DESTINATIONS[1].logo,
+      logo: destinationOf(from).logo,
       chain: "sui",
     },
     get: { symbol: output.symbol, logo: outLogo, chain },

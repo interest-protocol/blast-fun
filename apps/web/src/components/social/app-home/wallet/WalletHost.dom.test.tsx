@@ -34,7 +34,7 @@ type Page = "bridge" | "deposit";
 type Server = { made: boolean; reads: number; hangs: "wallet" | "privy" | null };
 
 /** A signed-in account without a wallet. `create` is Privy's answer; `made` is whether the server finds a wallet now. */
-async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null) {
+async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null, bridge = true) {
   const server: Server = { made: false, reads: 0, hangs };
   const native = globalThis.setTimeout;
   const timers = new Map<number | undefined, () => void>();
@@ -67,7 +67,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
           <PrivySourceWalletsContext value={store}>
             <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
-                <BridgeProvider enabled><WalletHost frame="desktop" /></BridgeProvider>
+                <BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider>
               </SocialAccountContext>
             </SocialViewerProvider>
           </PrivySourceWalletsContext>
@@ -95,6 +95,19 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     ready: () => page === "bridge" ? isOff(button("Connect Base wallet") ?? null) === false : document.body.textContent?.includes(ADDRESS),
   };
 }
+
+test("where Bridge is off, the wallet offers no way to it", async (t) => {
+  const made = async (server: Server) => { server.made = true; };
+  const on = await newAccount(t, "deposit", made);
+  await waitFor(on.ready, "the page with its wallet");
+  assert.match(on.text(), /Other chain\? Bridge/);
+  assert.equal(document.querySelectorAll('[role="tab"]').length, 3);
+  await on.close();
+  const off = await newAccount(t, "deposit", made, null, false);
+  await waitFor(off.ready, "the page with its wallet");
+  await waitFor(() => document.querySelectorAll('[role="tab"]').length === 2, "only Deposit and Withdraw");
+  assert.doesNotMatch(off.text(), /Bridge/);
+});
 
 for (const page of ["bridge", "deposit"] as const) {
   test(`${page} opened first makes the new account's wallet, once`, async (t) => {

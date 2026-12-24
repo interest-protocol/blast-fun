@@ -10,7 +10,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
@@ -35,7 +35,7 @@ import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
+import { WALLET_TAB_LABEL, WalletTabs } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -413,12 +413,13 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
 /** A money page inside the drawer: back to your coins beside the three pages as tabs, which name it, then its panel. */
 function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; body: DesktopPortfolioProps["pageBody"]; live: boolean; onPage: (page: WalletTab | null) => void }>) {
   const panel = useRef<HTMLDivElement>(null);
+  const offered = useContext(WalletTabs);
   useSlideIn(panel, PAGES.findIndex((each) => each.value === page));
   return (
     <>
       <div className={styles.pageHead}>
         <BackButton aria-label="Back to your coins" onClick={() => onPage(null)} />
-        <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
+        <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES.filter(({ value }) => offered.includes(value))} onValueChange={onPage} value={page} />
       </div>
       <div aria-labelledby={`pf-tab-${page}`} className={clsx("ws-pn", styles.pageBody)} id="pf-panel" ref={panel} role="tabpanel">
         {body?.(live)}
@@ -430,6 +431,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
 /** The drawer's home: the total, the money buttons, then your coins. */
 function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletTab) => void; onSwap?: (key: string) => void }>) {
   const { coins } = portfolio;
+  const offered = useContext(WalletTabs);
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
@@ -437,7 +439,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
-          {PAGES.map((each) => (
+          {PAGES.filter(({ value }) => offered.includes(value)).map((each) => (
             <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
           ))}
         </div>

@@ -419,9 +419,9 @@ test("the start of a verified coin's name finds it, checks first, before the ser
 });
 
 test("a coin only the catalog answers asks for no market", () => {
-  // hashiBTC trades in a pool of a major coin, which its catalog entry does not name.
-  assert.equal(listedCoins("hashibtc", []).length, 1);
-  assert.deepEqual(listedMarketBatches(listedCoins("hashibtc", [])), []);
+  // hashiBTC's entry names its pool, as on the live servers, so its market is read.
+  const hashi = listedCoins("hashibtc", []);
+  assert.deepEqual(listedMarketBatches(hashi), [[hashi[0]!.coinType]]);
   const catalog = listedCoins("haedal", []);
   assert.equal(catalog.length, 1);
   assert.deepEqual(listedMarketBatches(catalog), []);

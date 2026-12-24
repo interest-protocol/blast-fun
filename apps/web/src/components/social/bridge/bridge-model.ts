@@ -94,6 +94,11 @@ export const DESTINATIONS: readonly DestinationToken[] = [
   },
 ];
 
+/** The coin a Bridge form names, by its symbol. */
+export function destinationOf(symbol: DestinationToken["symbol"]): DestinationToken {
+  return DESTINATIONS.find((option) => option.symbol === symbol)!;
+}
+
 /** Validate before parsing so signs, exponents and excess precision cannot change a send. */
 export function parseBridgeAmount(text: string, decimals: number): { atoms: bigint | null; error?: string } {
   const value = text.trim();

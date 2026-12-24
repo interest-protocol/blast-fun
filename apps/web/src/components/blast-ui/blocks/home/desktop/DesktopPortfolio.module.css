@@ -134,7 +134,7 @@
 .pageBody [data-ws-step] :global(.ws-cht) { flex-direction: row; gap: 0.5rem; block-size: 2.5rem; padding: 0 0.5rem; }
 
 /* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */
-.io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
+.io { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
 .io > * { min-width: 0; }
 
 /* Keep the space for Coin, Value and Gain independent of the trade preset. */

@@ -233,7 +233,7 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
 }
 
 /** The people the viewer follows now, as the read reports them. It replaces whoever was known. */
-export function setFollowedNames(people: SocialFollowingWallets["people"]): void {
+export function setFollowedNames(people: NonNullable<SocialFollowingWallets["people"]>): void {
   followed = new Map(people.map(({ wallet, actor }) => [wallet, nameOf(actor.callsign, actor.avatar_url)]));
   republish();
 }

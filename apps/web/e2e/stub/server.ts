@@ -202,8 +202,8 @@ setInterval(() => {
 let admissionOffsetMs = 0;
 let homeHttpUnavailable = false;
 const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
-  args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
-}, "stub", 100, "24h");
+  args[1] === homeRankSnapshotKey("stub") ? rankWire : null,
+}, "stub", 100);
 const socket = createLiveSocket({
   host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
   ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }),

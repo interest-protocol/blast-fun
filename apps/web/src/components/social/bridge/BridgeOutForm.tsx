@@ -62,7 +62,7 @@ import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx";
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
-import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
+import { bridgeBalanceText, CHAINS, DESTINATIONS, destinationOf, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, pressSignal, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { useBridgeSubmissions, BridgeFooter } from "./RecentBridges.tsx";
@@ -484,7 +484,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     setNotice(null);
     const agreed = confirmed?.approval ?? approval;
     const terms: BridgeTransferTerms = {
-      send: { amount: decimal(ask.amountIn64, input.decimals), asset: DESTINATIONS[from === "SUI" ? 0 : 1], chain: "Sui" },
+      send: { amount: decimal(ask.amountIn64, input.decimals), asset: destinationOf(from), chain: "Sui" },
       receive: {
         asset: info.tokens[to === "native" ? 0 : 1], chain: info.label, estimated,
         floor: decimal(agreed.minimumOut, output.decimals), mayChange: estimatesBridgeOutReceipt(ask),
