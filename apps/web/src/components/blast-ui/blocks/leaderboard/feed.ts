@@ -24,9 +24,6 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   if (!res.ok) throw Error("Read failed");
   return res.json();
 }
-export async function leaderboard(signal: AbortSignal) {
-  return read<SmartMoneyPage>(SMART_MONEY_PATH + "?leaderboard=1", signal);
-}
 /** The all-time account ranking. The window only scopes each row's coin details. */
 export async function traders(query: BoardQuery, signal: AbortSignal) {
   return read<HomeTradersPage>(

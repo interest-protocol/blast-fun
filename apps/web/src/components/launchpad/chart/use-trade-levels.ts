@@ -4,6 +4,7 @@ import { readPoolTrades } from "@blast/core/modules/launchpad-contract/venue-his
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
 import { canPriceLevels, LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket } from "#web/components/charts/kline/trade-levels.ts";
 import { useCirculating } from "./chart-market-cap.ts";
@@ -31,7 +32,7 @@ function initialDisplay(saved: string | null, savedAverages: string | null, lega
   return { restore };
 }
 
-/** Whale and Smart Money levels and markers, both from the indexer's labels on the pool's latest 100 swaps. */
+/** Whale and Smart Money levels and markers over the pool's latest 100 swaps: the indexer's whales, and the wallets of the site's Smart Money list. */
 export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Readonly<{
   pool: string | null;
   expected: ExpectedDeployment | null;
@@ -58,8 +59,10 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
   };
   const showMarks = marks.on;
   const { history, live, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
+  const list = useSmartMoney(!!pool && smart.on);
+  const smartWallets = useMemo(() => new Set(list.data?.wallets.flatMap(({ wallet }) => wallet ?? [])), [list.data]);
   const shown = { Whale: whale.on, "Smart Money": smart.on };
-  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap, showMarks }) : null;
+  const tape = pool && history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap, showMarks }, smartWallets) : null;
   const result = tape && { sample: tape.sample, levels: tape.levels.filter(level => level.group && shown[level.group]) };
   function rememberDisplay(action: (enabled: boolean) => void) {
     return (enabled: boolean) => {
@@ -68,7 +71,9 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
       action(enabled);
     };
   }
-  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle) }, marks };
+  // A list read once stays while a later read fails, so no mark blinks.
+  const unread = list.isError ? "failed" as const : "loading" as const;
+  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle), list: list.data ? "ready" as const : unread, rule: list.data?.smartRule }, marks };
   return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages } : null;
 }
 

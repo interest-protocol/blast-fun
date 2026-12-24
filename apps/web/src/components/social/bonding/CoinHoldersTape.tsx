@@ -18,14 +18,13 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { HolderResults } from "#web/components/blast-ui/blocks/coin/HolderResults.tsx";
-import { leaderboard } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
-import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { readLaunchTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
+import { useSmartMoney } from "./use-smart-money.ts";
 import { useWalletHolders, useWalletHolding, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
 const BATCH = 50;
@@ -180,21 +179,9 @@ async function classifiedTrades(source: WalletSource, firstRead: boolean) {
   return { rows, asOfMs: page.provenance.timestampMs };
 }
 
-/** The leaderboard read's rule on a server that does not stamp one (`smart-money.ts`: net > 0, top 50 by net). */
-const LEADERBOARD_READ_BEFORE_RULE: SmartMoneyRule = { basis: "net", cutoff: 50 };
-
 function useHolderTags(source: WalletSource | null | undefined, visible: boolean) {
   const client = useAppQueryClient();
-  const scores = useQuery({
-    queryKey: [...queryKeys.public, "holder-smart-money"],
-    enabled: visible,
-    queryFn: async ({ signal }) => {
-      const page = await leaderboard(signal);
-      // A server from before `smartRule` serves this read's own rule: its top 50 by net, in profit.
-      return { asOfMs: page.asOfMs, smartRule: page.smartRule ?? LEADERBOARD_READ_BEFORE_RULE, wallets: page.wallets.filter(row => row.smart && row.wallet) };
-    },
-    retry: false, gcTime: 0, staleTime: 90_000, refetchInterval: query => pollInterval(60_000, query),
-  }, client);
+  const scores = useSmartMoney(visible);
   const trades = useQuery({
     queryKey: [...queryKeys.public, "holder-trades", source?.launchId, source?.expected?.deployment],
     enabled: visible && !!source,
