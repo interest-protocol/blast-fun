@@ -2574,6 +2574,50 @@ test("a new pool and trade cues without a pool of their own go out in one set", 
   assert.deepEqual(sets.map(({ pools, trade_cues }) => [pools.length, trade_cues]), [[2, true]]);
 });
 
+// This fails if a swap tape the relay refuses, as it does not list the coin yet, holds back the next coin's live prices,
+// if the page asks for that tape again before its wait ends, or if it never does.
+test("a coin the relay does not list yet waits alone: the next coin's pool and tape go out at once", async () => {
+  const s = setup();
+  const open = (coin: string, pool: string) => {
+    const parts = [
+      s.hub.subscribe({ pools: [pool], expected: null, listener: { state() {} } }),
+      s.hub.subscribe({ pools: [], swapCoin: coin, expected: null, listener: { state() {}, coinTape() {} } }),
+    ];
+    return () => parts.forEach((part) => part.stop());
+  };
+  const [brook, bell] = [listedType("BROOK"), listedType("BELL")];
+  s.hub.subscribe({ pools: [CURVE], expected: null, listener: watcher().listener });
+  const source = s.source();
+  homeHello(source);
+  const asked = () => source.sets().map(({ pools, swap_coin }) => [pools.toSorted(), swap_coin]);
+  const refuse = (pools: string[]) => source.answer({ reason: "coin", retry_ms: 60_000, held: { pools, price_coins: [], presale: null } });
+  const leaveBrook = open(brook, VENUE);
+  await settle();
+  refuse([CURVE, VENUE]);
+  const first = [[CURVE, VENUE].toSorted(), brook];
+  assert.deepEqual(asked(), [first], "the rest streams, so nothing is asked again");
+
+  s.advance(10_000);
+  leaveBrook();
+  const leaveBell = open(bell, OTHER);
+  await settle();
+  const second = [[CURVE, OTHER].toSorted(), bell];
+  assert.deepEqual(asked(), [first, second], "both at once, in one set");
+  refuse([CURVE, OTHER]);
+  s.advance(59_999);
+  assert.equal(asked().length, 2, "the first coin's wait does not end the second one's");
+  s.advance(1);
+  assert.deepEqual(asked(), [first, second, second]);
+  refuse([CURVE, OTHER]);
+
+  source.emit("error");
+  s.advance(RECONNECT_MIN_MS);
+  homeHello(s.source());
+  await settle();
+  assert.equal(s.source().sets().at(-1)?.swap_coin, bell, "a new socket asks at once");
+  leaveBell();
+});
+
 // This fails if a refusal of a `set` that added no pool sends the same one again at once, even when it is answered
 // after the wait ended, or if `rate` lets lanes through.
 test("a refusal for the number of sets, or of a set that added no pool, stops everything until its wait ends", async () => {
