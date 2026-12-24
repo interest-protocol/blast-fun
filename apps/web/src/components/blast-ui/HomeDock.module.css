@@ -26,6 +26,7 @@
 .quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
 .quote b, .cash span { color:var(--ink); font-weight:550; }
 .dock .cash.cash, .quote { font-variant-numeric:tabular-nums; }
+/* At every width it holds the two longest figures (999,999), so dots in their place move nothing in the dock. */
 .dock .cash.cash { display:flex; align-items:center; justify-content:center; min-width:20.25rem; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
 .dock .cash .balanceSlots { gap:inherit; }
 .dock .cash .available { color:var(--ink-2); font-weight:500; }
@@ -43,7 +44,6 @@
   .dock .quote, .dock .cash .available { display:none; }
 }
 @media (width < 880px) {
-  .dock .cash.cash { min-width:12rem; }
   .dock .preset.preset { min-width:11.5rem; }
   .dock .presetPlaceholder { width:11.5rem; }
 }

@@ -61,9 +61,9 @@ export function PresetPopover({ balances, trigger, payKey, ...shown }: Readonly<
 /** The button that says what one ⚡ press spends and opens the settings above itself. */
 export function PresetChip({ trigger, presetKey, className, ...props }: Readonly<{ trigger: KitPopoverTriggerProps; presetKey?: string; className?: string; "data-guide-preset"?: "" }>) {
   const [quick] = usePresetPrefs();
-  const { amountsHidden } = useShellPrefs();
   return <KitPopoverTrigger {...trigger} {...props} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
     render={<DisclosureButton size="chip" className={clsx(styles.chip, className)} leadingIcon={<BoltIcon className={styles.bolt} />}>
-      <span className={styles.label}>Buy preset</span> <b>{amountsHidden ? HIDDEN_AMOUNT : quick.amount} {quickPayCoin(quick.pay).symbol}</b>
+      {/* What one press spends, not a balance: it stays readable while balances are hidden. */}
+      <span className={styles.label}>Buy preset</span> <b>{quick.amount} {quickPayCoin(quick.pay).symbol}</b>
     </DisclosureButton>} />;
 }

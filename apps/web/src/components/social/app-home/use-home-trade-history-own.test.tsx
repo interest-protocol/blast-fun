@@ -175,9 +175,10 @@ test("while the viewer hides their money, the pop of their own trade tells none 
   page.setAttribute("data-amounts", "hidden");
   const home = await mountLive(MINE);
   t.after(async () => { await home.close(); page.remove(); forgetOwnTrades(); });
+  const said = () => popView(home.pop!).text;
   const says = async (over: Record<string, unknown>) => {
     await home.trade(cue(over));
-    return popView(home.pop!).text;
+    return said();
   };
   const curve = { side: "sell", pool_key: `blast_curve:0x${"d".repeat(64)}` };
   assert.equal(await says({ cursor: "50:1:0:0", actor: MINE_ADDRESS }), "Buy", "known by its address");
@@ -185,9 +186,12 @@ test("while the viewer hides their money, the pop of their own trade tells none 
   assert.equal(await says({ cursor: "51:1:0:0", ...curve }), "Sell", "known by its receipt");
   assert.equal(home.pop!.sellPosition, undefined, "nor does its return follow");
   assert.equal(await says({ cursor: "52:1:0:0", actor: MINE_ADDRESS, usd: null }), "Buy", "nor what it paid in SUI");
-  assert.equal(await says({ cursor: "53:1:0:0", actor: OTHER_ADDRESS }), "+$2", "another trader's money is no secret");
+  assert.equal(await says({ cursor: "53:1:0:0" }), "Buy", "one that nobody has named may be the viewer's");
+  assert.equal(await says({ cursor: "54:1:0:0", actor: OTHER_ADDRESS }), "+$2", "another trader's money is no secret");
   await act(async () => setShellPref("amountsHidden", false));
-  assert.equal(await says({ cursor: "54:1:0:0", actor: MINE_ADDRESS }), "+$2", "and neither is the viewer's, once shown");
+  assert.equal(await says({ cursor: "55:1:0:0", side: "sell", actor: MINE_ADDRESS }), "−$2", "and neither is the viewer's, once shown");
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.equal(said(), "Sell", "the eye hides it from a pop that is still up");
 });
 
 test("a fill the viewer has no receipt for reaches the tape", async () => {

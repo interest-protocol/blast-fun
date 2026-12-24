@@ -35,7 +35,8 @@ type HomeDockProps = {
   portfolioKey?: string;
 };
 
-function AvailableBalances({ balances, loading, onPortfolio, portfolioKey, amountsHidden }: Pick<HomeDockProps, "balances" | "loading" | "onPortfolio" | "portfolioKey"> & { amountsHidden: boolean }) {
+function AvailableBalances({ balances, loading, onPortfolio, portfolioKey }: Pick<HomeDockProps, "balances" | "loading" | "onPortfolio" | "portfolioKey">) {
+  const { amountsHidden } = useShellPrefs();
   if (loading && !onPortfolio) return <DockBalanceSkeleton />;
   return <KitButton type="button" variant="text" className={styles.cash} onClick={onPortfolio}
     aria-disabled={!onPortfolio || undefined} aria-keyshortcuts={onPortfolio && portfolioKey ? keyShortcuts(portfolioKey) : undefined}>
@@ -51,7 +52,6 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey, amoun
 }
 
 export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
-  const { amountsHidden } = useShellPrefs();
   return <div className={styles.kit} data-kit=""><footer className={clsx(styles.place, styles.dock)} data-shell-dock="" aria-label="Trading dock">
     <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</Link>
     {!guest && !ready && loading && <DockSkeleton />}
@@ -61,7 +61,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready
           {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 && <><PayMark pay="SUI" alt="SUI" /> <b>${suiPrice.toFixed(4)}</b></>}
         </span>}
       </div>
-      <AvailableBalances balances={balances} loading={loading} onPortfolio={onPortfolio} portfolioKey={portfolioKey} amountsHidden={amountsHidden} />
+      <AvailableBalances balances={balances} loading={loading} onPortfolio={onPortfolio} portfolioKey={portfolioKey} />
       <PresetChip className={styles.preset} data-guide-preset="" presetKey={presetKey} trigger={presetTrigger} />
     </>}
   </footer></div>;
