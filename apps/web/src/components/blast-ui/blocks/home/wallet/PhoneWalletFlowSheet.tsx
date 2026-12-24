@@ -1,7 +1,6 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import type { HomeWallet } from "../../../portfolio.ts";
@@ -35,7 +34,7 @@ export type PhoneWalletFlowSheetProps = Readonly<{
 export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false }: PhoneWalletFlowSheetProps) {
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup className={clsx(tab === "bridge" && styles.bridge)} id="ws-sheet" initialFocus={focusFirst}>
+      <KitSheetPopup className={tab === "deposit" ? undefined : styles[tab]} id="ws-sheet" initialFocus={focusFirst}>
         <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
           {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
