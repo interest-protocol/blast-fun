@@ -312,8 +312,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const quickSell: Portfolio["quickSell"] = source => typeof source === "string"
     ? sellControl(source) : sellControl(source.coin_type, source);
 
-  /** The wallet was read to the end: only then is a coin that is not in it one the trader does not hold. */
-  const walletKnown = owner !== null && confirmed !== null;
   const sellControl = (coinType: string, source?: AppHomeCoin): ReturnType<Portfolio["quickSell"]> => {
     const coin = held(coinType) ?? listed(coinType);
     const key = owner && coin ? saleKey(owner, coin.coin_type) : null;
@@ -331,7 +329,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       // A sale waiting on settlement keeps its Sell: a second press rechecks it and frees the reservation.
       held: available || pending,
-      known: walletKnown,
+      known: readToTheEnd(owner, confirmed),
       pending,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
@@ -400,6 +398,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
+}
+
+/** Only then is a coin that is not in the wallet one the trader does not hold. */
+function readToTheEnd(owner: string | null, confirmed: readonly PortfolioCoin[] | null | undefined): boolean {
+  return owner !== null && Boolean(confirmed);
 }
 
 function sheetSale(board: PortfolioInput["board"], coin: PortfolioCoin | null, pending: boolean) {

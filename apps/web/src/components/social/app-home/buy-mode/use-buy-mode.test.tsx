@@ -4,7 +4,7 @@ import test from "node:test";
 import { installTestDom, setInputValue, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
-const { act, useLayoutEffect, useState } = await import("react");
+const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
 const { useKitPopoverTrigger } = await import("#web/components/blast-ui/kit/KitPopover.tsx");
@@ -18,6 +18,7 @@ const { HeaderExtrasProvider, usePublishHeaderExtras } = await import("#web/comp
 const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { HomeBlastBar } = await import("./HomeBlastBar.tsx");
 const { useBuyMode } = await import("./use-buy-mode.ts");
+const { useAmountDraft } = await import("./use-amount-draft.ts");
 const { SENT_MS, SETTLE_MS } = await import("./buy-mode-press.ts");
 
 type Mode = ReturnType<typeof useBuyMode>;
@@ -41,15 +42,15 @@ async function open(t: Test) {
   const bought: string[] = [];
   function Page({ place = true, ready = true, guest = false, wallet = "0xme", coins = ["cat"], held = null }: Draw) {
     const [quick] = usePresetPrefs();
-    const [blank, setBlank] = useState(false);
     const presetTrigger = useKitPopoverTrigger();
     const says = `Buy ${quick.amount} ${quick.pay.toUpperCase()}`;
-    const side = { steps: [says], covered: 1, blocked: blank ? "Type an amount first" : undefined, send: (step: number) => { sent.push(step); bought.push(says); } };
     useKeptBlastMode(guest);
     const now = useBuyMode({ place, ready, wallet: wallet || undefined, guest, onSignIn: () => said.push("sign in") });
+    const { blank, ...typing } = useAmountDraft(now.on);
+    const side = { steps: [says], covered: 1, blocked: blank ? "Type an amount first" : undefined, send: (step: number) => { sent.push(step); bought.push(says); } };
     useLayoutEffect(() => keep(now));
     return <>
-      {now.on && <HomeBlastBar aim={now.aim} balances={{ sui: "4200000000", usdc: "2360000" }} news={now.news} onBlank={setBlank} onExit={now.leave} presetTrigger={presetTrigger} wallet={wallet} />}
+      {now.on && <HomeBlastBar {...typing} aim={now.aim} balances={{ sui: "4200000000", usdc: "2360000" }} news={now.news} onExit={now.leave} presetTrigger={presetTrigger} wallet={wallet} />}
       <BuyModeFaces value={now.register}><List coins={coins} held={held} side={side} wallet={wallet} /></BuyModeFaces>
     </>;
   }
@@ -207,6 +208,27 @@ test("the amount field keeps its keys until a coin is traded, and Escape leaves 
   assert.deepEqual([on(), document.activeElement === field()], [true, false]);
   await escape();
   assert.equal(on(), false);
+});
+
+test("an empty amount goes with the bar: the mode starts again on the setting itself", async (t) => {
+  const { bar, bought, mouse, quiet, row, toggle } = await open(t);
+  t.mock.method(document, "hasFocus", () => true);
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const field = () => bar()!.querySelector("input")!;
+  await toggle();
+  await act(async () => {
+    setInputValue(field(), "");
+    field().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  assert.ok(bar()!.querySelector("[data-blank]"), "it says the field holds no amount");
+  await toggle();
+  await toggle();
+  assert.notEqual(field().value, "");
+  now += SETTLE_MS;
+  await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
+  await quiet();
+  assert.deepEqual(bought, [`Buy ${field().value} SUI`]);
 });
 
 test("the bar says there is none to sell only on a coin the wallet is known not to hold", async (t) => {
