@@ -1037,10 +1037,12 @@ async function runLaunch(
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Reuse fresh reads. A draft can stay open long past the wallet cache lifetime.
   const reader = walletCoinBalanceReader(queries, api().getAccessToken, () => () => sameDraft() && launchStore.get().selfAddress === creator);
-  const coins: string[] = [SUI_COIN_TYPE];
-  if (current.draft.first_buy > 0 && current.draft.quote_type !== SUI_COIN_TYPE) coins.push(current.draft.quote_type);
+  const paysInQuote = current.draft.first_buy > 0 && current.draft.quote_type !== SUI_COIN_TYPE;
   try {
-    await Promise.all(coins.map(coin => reader.read(creator, coin)));
+    await Promise.all([
+      reader.read(creator, SUI_COIN_TYPE),
+      paysInQuote ? reader.read(creator, current.draft.quote_type) : null,
+    ]);
   } catch {
     throw new PaymentChanged();
   }
