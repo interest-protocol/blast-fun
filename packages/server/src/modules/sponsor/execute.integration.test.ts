@@ -620,6 +620,8 @@ test(
   async () => {
     await withDatabase(async (setup) => {
       const reservation = await reserve(setup);
+      // Prepared before the first is sent: until that one is answered, no other buy of the sale is prepared.
+      const other = await reserve(setup);
       const store = new PostgresSponsorExecutions(setup.pool);
       const row = await store.find(reservation.id, DID);
       assert.ok(row);
@@ -643,7 +645,6 @@ test(
       );
       assert.equal((await store.find(reservation.id, DID))?.state, "submitted");
 
-      const other = await reserve(setup);
       const expiresAt = (await store.find(other.id, DID))?.expiresAt;
       assert.ok(expiresAt);
       assert.equal(await store.expire(other.id, DID, expiresAt), true);
