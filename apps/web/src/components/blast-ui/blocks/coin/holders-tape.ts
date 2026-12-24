@@ -13,6 +13,9 @@ import type { HolderService } from "./service-wallets.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
+/** What List and Map say until a coin's holders have all been read once. It names no time: a count can wait its turn. */
+export const COUNTING_HOLDERS = "Still counting this coin’s holders";
+
 export function compactBalance(amount: string) {
   const value = exactDecimal(amount.replaceAll(",", ""));
   if (!value) return amount;

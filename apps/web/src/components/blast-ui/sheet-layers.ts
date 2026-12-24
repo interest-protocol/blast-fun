@@ -1,9 +1,9 @@
 /**
  * The page's modal sheets as one stack, in the order they opened (OA-31).
- * Every sheet — the shared `Sheet` and the settings page's link-a-wallet
- * sheet — opens, closes and leaves through here, so that with two on the
- * page at once (one still closing as the next opens, or sign-in over a
- * sale):
+ * Every sheet — the shared `Sheet`, the settings page's link-a-wallet
+ * sheet and a kit window that stands over others (`onTop`) — opens, closes
+ * and leaves through here, so that with two on the page at once (one still
+ * closing as the next opens, or sign-in over a sale):
  *
  * - the newest is drawn on top and is the one Escape and Tab belong to; a
  *   closing sheet keeps its place in the stack but is no longer a layer;
@@ -21,6 +21,8 @@ const TOP_Z = 89;
 
 export type SheetLayer = Readonly<{
   scrim: HTMLElement;
+  /** A kit window's own dimming, which is no parent of its sheet: drawn right under it. */
+  backdrop?: HTMLElement;
   sheet: HTMLElement;
   /** Where focus goes back, first choice first. */
   returns: readonly HTMLElement[];
@@ -34,12 +36,19 @@ function restack(): void {
   const top = stack.findLastIndex((entry) => entry.open);
   stack.forEach((entry, index) => {
     entry.scrim.style.zIndex = String(Math.min(BASE_Z + index, TOP_Z));
+    if (entry.backdrop) entry.backdrop.style.zIndex = entry.scrim.style.zIndex;
     entry.sheet.toggleAttribute("inert", entry.open && index < top);
   });
 }
 
+let locked = false;
+
+/** For the sheets only: a kit window locks the page by itself, also from the moment a sheet under it closes first. */
 function lockScroll(): void {
-  document.body.style.overflow = stack.some((entry) => entry.open) ? "hidden" : "";
+  const lock = stack.some((entry) => entry.open && !entry.backdrop);
+  if (!lock && !locked) return;
+  locked = lock;
+  document.body.style.overflow = lock ? "hidden" : "";
 }
 
 /** Where focus goes back when a sheet opening now closes: the focused control, then its own sheet's targets. */
@@ -85,4 +94,10 @@ export function removeSheetLayer(sheet: HTMLElement): HTMLElement | null {
 /** Whether this sheet is the newest open one: Escape and Tab are its. */
 export function isTopSheet(sheet: HTMLElement): boolean {
   return stack.findLast((entry) => entry.open)?.sheet === sheet;
+}
+
+/** Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys. */
+export function privyDialogOwnsKey(event: Event): boolean {
+  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
+    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
 }

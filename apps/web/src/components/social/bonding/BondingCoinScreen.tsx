@@ -16,7 +16,7 @@ import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetad
 import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, coreCoin, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { communityMarks, countsHolders, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -1568,8 +1568,7 @@ function LegacyPhoneChecks({ show, ...props }: LegacyCheckProps & Readonly<{ sho
 
 /** A listed coin can have tracked balances without Blast launch checks. */
 function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: boolean) {
-  const coin = coreCoin(props.coinType);
-  const tracked = !major && coin && "poolKey" in coin && !("holderCoverage" in coin && coin.holderCoverage === "untracked");
+  const tracked = !major && countsHolders(props.coinType);
   return {
     ...(graduated ? { verdict: <LegacyCheckVerdict {...props} />, checks: <LegacyChecks {...props} /> } : {}),
     holderMap: graduated || tracked ? { coinType: props.coinType, expected: null, units: props.units, dev: null } : undefined,

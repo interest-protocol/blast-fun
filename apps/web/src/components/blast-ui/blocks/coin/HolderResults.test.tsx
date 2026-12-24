@@ -27,6 +27,15 @@ test("a coin whose fee cap moved names the Dev and the launcher, each with its o
   assert.match(html, /Dev holding.*0xdddd.*>1K<.*5%.*Launcher holding.*0xaaaa.*>30<.*1\.6%/);
 });
 
+test("a coin whose first count is running is loading, never a coin that nobody holds", () => {
+  const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+  const draw = (counting: boolean, isError = false) => renderToStaticMarkup(<HolderResults data={none} isError={isError} isPending={false} counting={counting} retry={() => {}} />);
+  assert.match(draw(true), /Holders are loading.*Still counting this coin’s holders\./);
+  assert.doesNotMatch(draw(true), /No holders reported|Retry/);
+  assert.match(draw(true, true), /Still counting this coin’s holders\..*Holders delayed\. Showing the last update\..*Retry/, "a refresh that failed still says so");
+  assert.match(draw(false), /No holders reported/);
+});
+
 test("the dev's line keeps its place whether the balance is unknown, held or sold", () => {
   assert.match(line({ ...dev, balance: null }), /Dev holding.*—.*No figure/, "a failed read has no figure to wait for");
   const unread = line({ ...dev, balance: null, waiting: true });

@@ -123,6 +123,11 @@
   scroll-padding-block: 0.25rem 0.5rem;
 }
 
+[data-blast-ui] .dialog .pickRow[data-current] { background-color: var(--board-fill-high); }
+/* The name gives way to a long figure first, down to its least width, and then the figure ends in dots. */
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) { flex-shrink: 1; min-width: 0; font-size: 0.875rem; white-space: nowrap; }
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
 .pickList:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
@@ -240,19 +245,6 @@
     text-align: start;
   }
 
-  [data-blast-ui] .dialog :global(.sw-row .sw-ci) {
-    flex: none;
-    inline-size: 2rem;
-    block-size: 2rem;
-    border-radius: 50%;
-    object-fit: contain;
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row .k-tile) {
-    --k-s: 2rem;
-    --k-r: 50%;
-  }
-
   [data-blast-ui] .dialog :global(.sw-rv) {
     display: flex;
     flex-direction: column;
@@ -272,9 +264,5 @@
     margin: 1rem 0;
     text-align: center;
     color: var(--muted);
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row[aria-current="true"]) {
-    background-color: var(--board-fill-high);
   }
 }

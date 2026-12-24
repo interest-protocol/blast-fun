@@ -89,7 +89,7 @@ test("the phone's strip is Home's Top 10: the same coins, order, moves and paid 
   assert.equal(row().querySelector("a")?.getAttribute("aria-label"), "#1 C, +9.0%. Open C");
 });
 
-test("the strip's order holds from the first touch until the swipe has come to rest", async (t) => {
+test("the strip's order holds from the first touch until the finger has left", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
   const { finger, names, read } = await strips(t, [coin("ONE", 300), coin("THREE", 200)]);
@@ -100,14 +100,12 @@ test("the strip's order holds from the first touch until the swipe has come to r
   assert.equal(names(), "ONE THREE", "the browser took the pointer for the scroll; the finger is still down");
   await finger("touchend");
   await pass(150);
-  await finger("scroll");
-  await pass(150);
-  assert.equal(names(), "ONE THREE", "still gliding");
+  assert.equal(names(), "ONE THREE");
   await pass(50);
   assert.equal(names(), "THREE ONE");
 });
 
-test("the strip's order lets go when its finger lifts while another stays on the page, and when its tab closes under a swipe", async (t) => {
+test("the strip's order lets go when its finger lifts while another stays on the page, and when its tab closes under a finger", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
   const { finger, names, open, read } = await strips(t, [coin("ONE", 300), coin("THREE", 200)]);
@@ -118,7 +116,7 @@ test("the strip's order lets go when its finger lifts while another stays on the
   await pass(1);
   assert.equal(names(), "THREE ONE");
 
-  await finger("scroll");
+  await finger("touchstart", "row");
   await open("trending");
   await read([coin("ONE", 600), coin("THREE", 500)]);
   await pass(1);

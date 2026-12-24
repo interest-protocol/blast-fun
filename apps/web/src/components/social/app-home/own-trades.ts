@@ -18,7 +18,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 const OWN_TRADE_MS = 60_000;
 
 /** A receipt: the coin and side it is for, when it was shown, and the transaction it turned out to be. */
-type OwnTrade = Readonly<{ coinType: string; key: string; atMs: number; tx?: string }>;
+type OwnTrade = Readonly<{ key: string; atMs: number; tx?: string }>;
 
 /** One toast and one claim per transaction: its fill, or how a sent trade ended, updates the toast already up. */
 export const tradeToastId = (digest: string) => `trade:${digest}`;
@@ -35,12 +35,7 @@ const tradeKey = (coinType: string, side: string) => `${coinKey(coinType) ?? coi
 export function claimOwnTrade(receiptId: string, coinType: string, side: "buy" | "sell", atMs = Date.now()) {
   const key = tradeKey(coinType, side);
   if (claims.get(receiptId)?.key === key) return;
-  claims.set(receiptId, { coinType, key, atMs });
-}
-
-/** The coin the trade of this receipt was for. */
-export function ownTradeCoin(receiptId: string): string | null {
-  return claims.get(receiptId)?.coinType ?? null;
+  claims.set(receiptId, { key, atMs });
 }
 
 /** The trade failed on Sui: no fill of the viewer's is coming, so its receipt answers for no report. */

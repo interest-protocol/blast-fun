@@ -2,6 +2,7 @@
 
 import { HOME_HOLDERS_MAX, type HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { SOCIAL_LIMITS } from "@blast/core/modules/launchpad-social/limits.ts";
+import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useContext, useMemo, useState } from "react";
@@ -248,7 +249,11 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const dev = useWalletHolding(source, "dev", coinType, inView, snapshot, pageWith(source?.dev?.address), failed);
   const launcher = useWalletHolding(source, "launcher", coinType, inView, snapshot, pageWith(source?.launcher?.address), failed);
   const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(viewer), observe, theses };
-  if (!showWallets) return { ...common, ...ranking };
+  if (!showWallets) {
+    // A coin that trades has holders, so an answer without any is a count that has not ended.
+    const counting = ranking.pages[0]?.data?.holders.length === 0 && countsHolders(coinType);
+    return { ...common, ...ranking, counting };
+  }
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };
   return { ...common, ...walletPaging(snapshot, holders), data };

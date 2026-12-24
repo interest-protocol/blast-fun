@@ -4,6 +4,8 @@ import test from "node:test";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+// A viewer 14 hours ahead of UTC, so a day in their own zone is never UTC's by chance.
+process.env.TZ = "Pacific/Kiritimati";
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { act } = await import("react");
@@ -575,6 +577,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(eye().textContent, "Hide overlays");
     await act(async () => eye().click());
     assert.equal(eye().textContent, "Show overlays");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.overlays"), "hidden", "the next coin opens without them too");
     assert.ok(dev.closest("[inert]"));
     await act(async () => eye().click());
     assert.equal(dev.closest("[inert]"), null);
@@ -634,6 +637,52 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     container.remove();
     window.localStorage.removeItem(preference);
     for (const key of [...switches, "wallet-tags"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+test("overlays hidden on another coin stay hidden where the menu can bring them back, and nowhere else", async () => {
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { AllTimeHigh } = await import("./use-all-time-high.ts");
+  const { init } = await import("klinecharts");
+  window.localStorage.setItem("blast.coin-chart.overlays", "hidden");
+  const at = 1_790_337_600_000;
+  const candle = { bucketStart: at, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 };
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const show = async (keepContext: boolean, interval: "5m" | "1d" = "5m") => {
+    const root = createRoot(container);
+    const controls = { interval, range: "all" } as const;
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}><AllTimeHigh value={{ price: "3", usd: null }}>
+        <ChartView compact keepContext={keepContext}
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: `${interval}|all`, curve: {
+            state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval, migration: null, candles: [candle], truncated: true },
+            provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: at, observedAt: at, lagMs: 0 },
+          }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, at + 60_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </AllTimeHigh></CoinPageRanges></ChartCoin></WalletTradesProvider>
+    </AppRouterContext>));
+    const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "the plot");
+    const chart = init(plot)!;
+    await waitFor(() => chart.getDataList().length > 0, "its candle");
+    const shown = {
+      lines: chart.getOverlays({ groupId: "key-levels" }).length,
+      button: container.querySelector('[aria-label="Overlays off"]')?.textContent,
+      note: /(?:Chart|Pool prices) starts? [^.]+/.exec(container.textContent ?? "")?.[0],
+    };
+    await act(async () => root.unmount());
+    return shown;
+  };
+  try {
+    // 25 September 12:00 UTC is the 26th for this viewer; a day's candle starts at 00:00 UTC, so it keeps UTC's day.
+    assert.deepEqual(await show(true), { lines: 0, button: "Overlays off", note: "Chart starts Sep 26, 2026" });
+    assert.deepEqual(await show(false), { lines: 1, button: undefined, note: "Chart starts Sep 26, 2026" });
+    assert.equal((await show(false, "1d")).note, "Chart starts Sep 25, 2026");
+  } finally {
+    container.remove();
+    window.localStorage.removeItem("blast.coin-chart.overlays");
   }
 });
 
