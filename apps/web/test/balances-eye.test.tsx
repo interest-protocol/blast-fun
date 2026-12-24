@@ -59,6 +59,7 @@ function read(page: Page) {
     const [x, y] = [left + width / 2, top + height / 2];
     const total = sheet.querySelector(".wl-v, .num")!.getBoundingClientRect();
     return {
+      move: Math.round(sheet.querySelector(".k-delta")!.getBoundingClientRect().left),
       stands: [...sheet.querySelectorAll("button, li, .wl-bal")].filter(each => each.checkVisibility())
         .map(each => [each === eye ? "eye" : each.tagName, Math.round(each.getBoundingClientRect().top), Math.round(each.getBoundingClientRect().left)]),
       room: total.right <= left && total.left >= box.left && left + width <= box.right,
@@ -98,7 +99,7 @@ test("hiding balances moves nothing in the portfolio, on a phone or a desktop, a
   const touch = await browser.newPage({ hasTouch: true, isMobile: true });
   const mouse = await browser.newPage();
   const screens = [[touch, phone, 320, 560], [touch, phone, 390, 844], [mouse, desktop, 1280, 800]] as const;
-  for (const [page, sheet, width, height] of screens) for (const total of [44, 12_345_678.9]) {
+  for (const [page, sheet, width, height] of screens) for (const total of [44, 14_251.95, 12_345_678.9]) {
     await page.setViewportSize({ width, height });
     const [shown, hidden] = [await draw(sheet(total, false)), await draw(sheet(total, true))];
     for (const css of cssOrders(styles)) {
@@ -106,7 +107,10 @@ test("hiding balances moves nothing in the portfolio, on a phone or a desktop, a
       const before = await read(page);
       await showMarkup(page, hidden, css);
       const at = `$${total} at ${width} px`;
-      assert.deepEqual(await read(page), before, `every button and row stays, ${at}`);
+      const after = await read(page);
+      assert.deepEqual({ ...after, move: before.move }, before, `every button and row stays, ${at}`);
+      // The phone centres the move under the total. In the drawer it stands beside the total, which keeps a width of its own.
+      assert.ok(page === touch || total > 100_000 || after.move === before.move, `the 24h move stays beside the total, ${at}`);
       assert.ok(before.room, `the total and the eye fit side by side, ${at}`);
       if (page === touch) assert.ok(before.answers, `44 px to press, ${at}`);
     }
