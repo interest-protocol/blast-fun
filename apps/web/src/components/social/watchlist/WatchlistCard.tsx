@@ -17,7 +17,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
-import { ChevIcon } from "../profile/ProfileIcons";
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCommitClock } from "../commit/commit-clock";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
@@ -139,7 +139,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
         {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
         {presale.phase === "pending" ? <WatchlistOpening start={presale.start_ms} /> : <WatchlistTime presale={presale} serverNowMs={nowMs} />}
       </span>
-      <ChevIcon className={styles.chev} />
+      <NextIcon className={styles.chev} />
     </Link>
   );
 }

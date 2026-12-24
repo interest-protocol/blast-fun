@@ -29,7 +29,7 @@ import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeQuote, type TradeFee
 import { amountWith, type WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { CoinChip } from "./CoinChip";
-import { FlipIcon } from "./CoinPickerIcons";
+import { FlipIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
 import { quoteDiagnostic, canTrade, coinQuoteFacts, flippedField, HIGH_IMPACT, payoutRows, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, type Review, type SwapWalletFee } from "./swap-model";

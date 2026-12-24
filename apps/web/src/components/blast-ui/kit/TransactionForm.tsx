@@ -10,7 +10,7 @@ import { DiagnosticText } from "../DiagnosticText.tsx";
 import { SkeletonText } from "../Skeleton.tsx";
 import { DisclosureButton } from "./DisclosureButton.tsx";
 import { SmoothHeight, useLeaving, useStateReveal } from "./form-motion.tsx";
-import { AlertIcon } from "./icons-overlay.tsx";
+import { AlertCircleIcon } from "../Icons.tsx";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 import styles from "./TransactionForm.module.css";
 
@@ -209,7 +209,7 @@ export function FormSection({ icon, id, label, value, warning, open, onToggle, c
   return <div>
     <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} leadingIcon={icon} onClick={onToggle}>
       <span>{label}</span>
-      <span data-warning={warning ? "" : undefined}>{warning ? <><AlertIcon />{warning}</> : value}</span>
+      <span data-warning={warning ? "" : undefined}>{warning ? <><AlertCircleIcon strokeWidth={2.2} />{warning}</> : value}</span>
     </DisclosureButton>
     <Collapse {...panel} id={id} open={open}><div className={styles.more}>{children}</div></Collapse>
   </div>;

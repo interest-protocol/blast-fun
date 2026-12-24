@@ -3,11 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { DataList } from "../../DataList.tsx";
-import { SearchIcon, WalletIcon } from "../../Icons.tsx";
+import { ChevronDownIcon, SearchIcon, WalletIcon } from "../../Icons.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { CopyControl } from "../../kit/CopyControl.tsx";
-import { ChevronDownIcon } from "../../kit/icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
@@ -86,7 +85,7 @@ export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = f
       </div>)}
       <div className={styles.line} data-more={more > 0 ? "all" : "phone"}>
         <BoardAction aria-haspopup="dialog" className={styles.pick} onClick={() => setOpen(true)} surface="plain">
-          <span className={styles.full}>{more} more</span><span className={styles.short}>{addresses.length - 1} more</span><ChevronDownIcon />
+          <span className={styles.full}>{more} more</span><span className={styles.short}>{addresses.length - 1} more</span><ChevronDownIcon className="k-chd" />
         </BoardAction>
       </div>
     </div>

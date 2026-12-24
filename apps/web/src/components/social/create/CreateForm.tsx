@@ -35,8 +35,7 @@ import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
-import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
-import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, CloseIcon, LockIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { draftMoney, draftShort, draftTarget, premiumText, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, SplitSummary, useFold, type Fold } from "./fields";
@@ -188,7 +187,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
           <ButtonBase aria-label={logo ? "Replace logo" : "Upload logo"} className={cx(createSlots.logo)} data-cr-upload="" onClick={() => fileInput.current?.click()}>
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}>
-              <UploadIcon />
+              <UploadIcon strokeWidth={2} />
             </span>
           </ButtonBase>
           <FileField accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={pick} ref={fileInput} />
@@ -199,7 +198,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
           <CrField error={<CrErr message={form.shown("name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
             <Field form={form} id={`${ids}-name`} label="Name" maxLength={32} path="name" placeholder="e.g. Meridian" size="lg" type="text" />
           </CrField>
-          <CrField error={<CrErr message={form.shown("symbol")} path="symbol" />} help={symbolOk && !form.shown("symbol") ? <span className={cx("cr-ok")}><DoneIcon />Available</span> : undefined} htmlFor={`${ids}-sym`} label="Ticker">
+          <CrField error={<CrErr message={form.shown("symbol")} path="symbol" />} help={symbolOk && !form.shown("symbol") ? <span className={cx("cr-ok")}><CheckIcon strokeWidth={2.2} />Available</span> : undefined} htmlFor={`${ids}-sym`} label="Ticker">
             <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={10} path="symbol" placeholder="e.g. MRDN" pre="$" size="lg" type="sym" />
           </CrField>
         </div>
@@ -440,7 +439,7 @@ function RaiseAdvancedCard({ form }: Readonly<{ form: Form }>) {
 function ReachLine({ ok, children }: Readonly<{ ok: boolean; children: ReactNode }>) {
   return (
     <span className={cx("cr-check-line", ok ? "ok" : "todo")}>
-      {ok ? <DoneIcon /> : <i />}
+      {ok ? <CheckIcon strokeWidth={2.2} /> : <i />}
       <span>{children}</span>
     </span>
   );
@@ -601,7 +600,7 @@ function Locked({ text }: Readonly<{ text: string }>) {
   return (
     <span className={cx("cr-tile-value locked")}>
       {text}
-      <span aria-label="Locked, set by Blast" className={cx("cr-lock")} role="img"><LockIcon /></span>
+      <span aria-label="Locked, set by Blast" className={cx("cr-lock")} role="img"><LockIcon strokeWidth={2} /></span>
     </span>
   );
 }

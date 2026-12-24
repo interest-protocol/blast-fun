@@ -5,7 +5,7 @@ import { DataList, DataRow, ListDay, ListSwitch, MissingRows, NoMatches, RowGain
 import { EmptyState } from "./EmptyState.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 import { Tile } from "./kit/Tile.tsx";
-import { ShareIcon } from "./blocks/profile/identity-actions.tsx";
+import { ShareIcon } from "./Icons.tsx";
 
 const VIEWS = [{ value: "all", label: "All" }, { value: "Bought", label: "Bought" }, { value: "Sold", label: "Sold" }] as const;
 type View = (typeof VIEWS)[number]["value"];

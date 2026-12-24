@@ -6,7 +6,7 @@ import { KitMenuSeparator } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { walletLabel } from "./wallet-label.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
-import { BookIcon, EyeIcon, InfoIcon, PieIcon, SunIcon } from "../../../Icons.tsx";
+import { BellIcon, BoltIcon, BookIcon, EyeIcon, InfoIcon, LeaderboardIcon, PieIcon, SlidersIcon, SoundIcon, SunIcon, UserIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, type RefObject, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -18,16 +18,13 @@ import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetHeader, KitSheetPopu
 import { type ServiceHealthView, StatusDetails, StatusIcon } from "../../../ServiceStatus.tsx";
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { BlastMenuTrigger } from "../../../BlastMenu.tsx";
-import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
-import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { MORE_TOOLS } from "../../../more-tools.ts";
 import { useDisplayFromMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileActions = Menu.Root.Actions;
@@ -122,21 +119,21 @@ function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: 
     {!onSignIn && <AccountIdentity className={styles.account} href={profileHref} id={identityId} viewer={viewer} />}
     {portfolio && <PortfolioItem {...portfolio} />}
     {onSignIn ? (
-      <MenuButton icon={<PersonGlyph size={20} />} label="Sign in" onClick={onSignIn} />
-    ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+      <MenuButton icon={<UserIcon size={20} />} label="Sign in" onClick={onSignIn} />
+    ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<UserIcon size={20} />} label="Profile" prefetch /> : null}
   </>;
 }
 
 function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unread }: Pick<PhoneProfileMenuProps, "notificationsHref" | "onQuickBuySettings" | "profileHref" | "unread"> & { guest: boolean }) {
   const settings = profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH;
   return <>
-    {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Signals" unread={unread} /> : null}
+    {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<BellIcon size={20} />} label="Signals" unread={unread} /> : null}
     {!guest && onQuickBuySettings ? (
-      <MenuButton aria-label="Quick buy settings" icon={<MenuBolt />} label="Quick buy" onClick={onQuickBuySettings} />
+      <MenuButton aria-label="Quick buy settings" icon={<BoltIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
     {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
-    {!guest && <MenuLink href={settings} icon={<SettingsIcon size={20} />} label="Settings" />}
+    {!guest && <MenuLink href={settings} icon={<SlidersIcon size={20} />} label="Settings" />}
   </>;
 }
 
@@ -150,7 +147,7 @@ function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileM
   return (
     <>
       <span aria-hidden="true" className={styles.face}>
-        {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}
+        {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><UserIcon size={15} /></AccountFace>}
       </span>
       {unread && !pending ? <span aria-hidden="true" className={styles.alert} /> : null}
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BoltIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "#web/components/blast-ui/DockSkeleton.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
@@ -54,7 +54,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready
   const { amountsHidden } = useShellPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
   return <div className={styles.kit} data-kit=""><footer className={styles.dock} data-shell-dock="" aria-label="Trading dock">
-    <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
+    <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</Link>
     {!guest && !ready && loading && <DockSkeleton />}
     {ready && presetTrigger && <>
       <div className={styles.market}>
