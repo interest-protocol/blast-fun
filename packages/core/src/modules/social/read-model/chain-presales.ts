@@ -1,13 +1,15 @@
 import { saleLifecycleAt, type PresalePhase } from "../contracts/presales.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "../contracts/create.ts";
+import { liveOriginSql } from "./test-markets.ts";
 
 /** Complete sale identities only. Derived readers inline without owning chain schema. */
-export const SHOWN_PRESALES = `(SELECT * FROM chain_read_v1.presales
+export const RECEIPT_PRESALES = `(SELECT * FROM chain_read_v1.presales
     WHERE sale_decimals IS NOT NULL AND quote_decimals IS NOT NULL AND quote_symbol IS NOT NULL AND venue IS NOT NULL)`;
 
-/** Use for public discovery, where test markets cannot occupy a page or shortlist. */
-export const PUBLIC_PRESALES = `(SELECT * FROM ${SHOWN_PRESALES} p
-    WHERE p.quote_type IS DISTINCT FROM '${CREATE_TEST_SUI_QUOTE_TYPE}')`;
+/** Filter the input to all market readers, before counts, ordering and limits.
+ * Raw transaction history keeps the original identities. */
+export const SHOWN_PRESALES = `(SELECT * FROM ${RECEIPT_PRESALES} sale
+    WHERE ${liveOriginSql("sale.sale_token", "sale.quote_type")})`;
+export const PUBLIC_PRESALES = SHOWN_PRESALES;
 
 /** Filtering happens inside the source, before callers order or limit their page. */
 export const SHOWN_ACTIVITY = `(SELECT activity.* FROM chain_read_v1.activity activity

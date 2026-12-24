@@ -11,6 +11,13 @@
    inset, so its pressed fill still clears what is inside it and runs into the page's gutter. */
 .rows { margin-inline: -.5rem -.25rem; }
 
+/* The pager's own area is what a finger can swipe, so it takes the height its column has left. What stands
+   under the last row is inside the lane, where it stays under that row. */
+.fill { display: flex; flex-direction: column; flex: 1 0 auto; }
+.pager { flex: 1 0 auto; }
+.under { grid-column: 1 / -1; }
+.under:empty { display: none; }
+
 /* Keep neighboring lanes swipeable without letting their rows set the pager height. */
 [data-blast-ui] .pager > [inert] {
   contain: size;

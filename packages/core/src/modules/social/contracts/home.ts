@@ -107,7 +107,9 @@ export const SOCIAL_HOME_FOLLOWING_PATH = "/api/social/me/home/following";
 export const HOME_MOBILE_MARKET_PARAM = "mobile_market";
 export const HOME_ROLLING_CHANGE_PARAM = "rolling_change";
 export const HOME_DEX_VOLUME_PARAM = "dex_volume";
+/** Opts Discover and the app Home into `HomeCoin.dex_swaps`: physical Cetus and Bluefin swap counts. */
 export const HOME_DEX_SWAPS_PARAM = "dex_swaps";
+/** With `HOME_DEX_SWAPS_PARAM`, also carry the verified buy/sell split (`HomeCoin.dex_swaps.sides`). */
 export const HOME_DEX_SIDES_PARAM = "dex_sides";
 /**
  * With `dex_swaps=1` on a 24h read, opts into `HomeCoin.dex_swaps_1h`. A tab loaded before the field
@@ -144,10 +146,10 @@ export const HOME_WINDOW_OPEN_PARAM = "window_open";
  */
 export const HOME_CURVE_PARAM = "curve";
 /**
- * Opts Trending (`sort=trending`, or the older `sort=relevant`) into presales
- * that are not trading yet: upcoming, live, and ended within the window, each
- * carrying `HomeCoin.sale.savers`; and into live bonding curves with at least
- * one trade in the window, in the same order. Home sends it; other sorts
+ * Opts Trending (`sort=relevant`) into presales that are not trading yet:
+ * upcoming, live, and ended within the window, each carrying
+ * `HomeCoin.sale.savers`; and into live bonding curves with at least one
+ * trade in the window, ranked on the same score. Home sends it; other sorts
  * ignore it.
  */
 export const HOME_PRESALES_PARAM = "presales";
@@ -277,10 +279,14 @@ export function isHomeTrendingWindow(value: unknown): value is HomeTrendingWindo
  *   newest launch first.
  *
  * A Blast coin whose raise, curve target or market cap is under $1,000
- * (`HOME_DUST_USD`) is left out of every order and every stage but `new`.
+ * (`HOME_DUST_USD`) is left out of every order and every stage but `new`; a
+ * graduated coin's market cap line is $500 instead.
  */
 export const HOME_SORTS = ["relevant", "trending", "newest", "held", "progress", "market_cap", "last_trade"] as const;
 export type HomeSort = (typeof HOME_SORTS)[number];
+
+/** Home's Trending orders: `trending` (the window's volume) and the legacy `relevant` score. Only these take presales. */
+export const isTrendingSort = (sort: HomeSort) => sort === "trending" || sort === "relevant";
 export const HOME_DEFAULT_SORT: HomeSort = "relevant";
 
 export const homeSortSchema = z.enum(HOME_SORTS);
@@ -299,11 +305,12 @@ export function isHomeSort(value: unknown): value is HomeSort {
  * migrated, sales that migrated, and Blast V1 coins. Ecosystem (catalog)
  * coins never graduated here, so they list on Trending only (Jose,
  * 2026-11-28); a sale or a curve still filling is left out.
- * `new`: coins launched in the last `HOME_NEW_AGES` span (7 days), newest
+ * `new`: coins launched in the last `HOME_NEW_SPAN_MS` (14 days), newest
  * first, at most `HOME_NEW_LIMIT`: live bonding curves by their curve's
  * creation, curve coins that migrated by the same time, sales by their
  * migration. A live curve under the dust line is still listed (a fresh curve
- * is small by nature); a sale or a graduated coin under it is not. `age` narrows it to `1h`, `24h` or `7d`; any other age is 7 days.
+ * is small by nature). A sale or a graduated coin under it is not.
+ * `age` can narrow the two-week default to `1h`, `24h` or `7d`.
  */
 export const HOME_STAGES = ["all", "new", "almost", "graduated"] as const;
 export type HomeStage = (typeof HOME_STAGES)[number];
@@ -315,14 +322,14 @@ export function isHomeStage(value: unknown): value is HomeStage {
 }
 
 /** The launch-age filter: coins that started trading within the period, or every coin. */
-export const HOME_AGES = ["1h", "24h", "7d", "30d", "all"] as const;
+export const HOME_AGES = ["1h", "24h", "7d", "14d", "30d", "all"] as const;
 export type HomeAge = (typeof HOME_AGES)[number];
-/** The ages the Launched filter offers on every list but New: an hour is New's alone. */
+/** The ages the Launched filter offers outside New. */
 export const HOME_LAUNCHED_AGES = ["24h", "7d", "30d", "all"] as const satisfies readonly HomeAge[];
 /** New's ages (`stage=new`), its one control; the last is the span its read covers. */
-export const HOME_NEW_AGES = ["1h", "24h", "7d"] as const satisfies readonly HomeAge[];
+export const HOME_NEW_AGES = ["1h", "24h", "7d", "14d"] as const satisfies readonly HomeAge[];
 export type HomeNewAge = (typeof HOME_NEW_AGES)[number];
-export const HOME_NEW_DEFAULT_AGE: HomeNewAge = "24h";
+export const HOME_NEW_DEFAULT_AGE = "14d" satisfies HomeNewAge;
 export const isHomeNewAge = (value: unknown): value is HomeNewAge => (HOME_NEW_AGES as readonly unknown[]).includes(value);
 /**
  * The most coins New holds: the newest launches in its span. Measured on
@@ -330,13 +337,14 @@ export const isHomeNewAge = (value: unknown): value is HomeNewAge => (HOME_NEW_A
  * them on one day), so a day fits with room and a week keeps its newest.
  */
 export const HOME_NEW_LIMIT = 100;
-/** The span New's read covers: its widest age, 7 days. */
-export const HOME_NEW_SPAN_MS = 7 * 86_400_000;
+/** The same launch cutoff applies to Discover and App Home. */
+export const HOME_NEW_SPAN_MS = 14 * 86_400_000;
 export const HOME_AGE_MS: Readonly<Record<HomeAge, number | null>> =
   Object.freeze({
     "1h": 3_600_000,
     "24h": 86_400_000,
     "7d": 7 * 86_400_000,
+    "14d": HOME_NEW_SPAN_MS,
     "30d": 30 * 86_400_000,
     all: null,
   });
@@ -538,7 +546,6 @@ export type HomeQuery = Readonly<{
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
 export type HomeV1Query = HomeQuery & Readonly<{ window: HomeV1Window }>;
 
-
 export const HOME_DEFAULT_QUERY: HomeV1Query = Object.freeze({
   window: HOME_DEFAULT_WINDOW,
   sort: HOME_DEFAULT_SORT,
@@ -566,9 +573,6 @@ export function socialHomePath(query: Partial<HomeQuery>): string {
   const text = params.toString();
   return text ? `${SOCIAL_HOME_PATH}?${text}` : SOCIAL_HOME_PATH;
 }
-
-/** The orders Trending reads: the window's dollars now, Relevant for tabs opened before. Only these take `HOME_PRESALES_PARAM`. */
-export const isTrendingSort = (sort: HomeSort) => sort === "trending" || sort === "relevant";
 
 /** The stage, the filters and, on Trending only, the presales flag, in `socialHomePath`'s order. */
 function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {

@@ -1,7 +1,7 @@
 # Boosted coins
 
 Someone pays SUI and a coin holds one of Trending's paid spots for a day. Traders
-see a gold megaphone named **Boosted**; the code says promotion. It has nothing to do with the
+see the word **Boosted**; the code says promotion. It has nothing to do with the
 leverage product called Boosts: nothing is borrowed. It is an ordinary purchase
 of an ordinary row in an ordinary list.
 
@@ -11,21 +11,10 @@ Spot 1 on Trending is never for sale. The coin at the top is always the one
 that earned it. Money reaches spots 2, 3, 4 and 5, and four coins can hold a
 paid spot at once.
 
-A boosted coin is the same card every other coin gets, with a gold megaphone on
-its picture (Jose, 2026-12-24: an icon, not the word). The mouse over it, or a tap,
-says "Boosted. Someone paid for this place. A boost counts on Trending, Top 10 and
-Launches. First place is always earned." A screen reader gets the same words, and
-Home's guide explains the icon too. There is no separate card. The rows a paid
+A boosted coin is the same card every other coin gets, with a **Boosted** tag.
+Tapping the tag says that someone paid for the spot and that first place is
+always earned (Jose, 2026-12-22). There is no separate card. The rows a paid
 coin passes each move down one, in their own order.
-
-The megaphone means a paid place and nothing else. The rocket is the like on a
-thesis and the Graduated mark, and the bolt means buy.
-
-It stands on the picture on every surface: the lower right corner in the Top 10
-strip, the phone rows, the table and the Launches columns, and the left edge under
-HOT on the picture cards, where the price line has that corner. So nothing moves when a boost begins or
-ends, no figure gives up its room, and the middle of the picture still opens the
-coin. `apps/web/test/boosted-mark.test.tsx` checks every place.
 
 A paid coin goes straight to the best free spot: 2, then 3, 4 and 5, earliest
 payer first. Paying never costs a coin its place: one that earned third keeps
@@ -43,7 +32,7 @@ boost and the coin's own link ([coin names](coin-names.md)). It tells everyone
 whether the coin is boosted and until when, what a day costs, and lets anyone pay.
 
 A client asks for paid spots with `promoted=1` (`HOME_PROMOTED_PARAM`), and only
-one that shows the megaphone may send it. A client that does not send it, like the old
+one that shows the tag may send it. A client that does not send it, like the old
 site, gets Trending with no paid coin in it, so a paid row never shows up
 unmarked.
 
@@ -68,10 +57,10 @@ anywhere. The day they paid for runs its course.
 
 ## What it costs
 
-25 SUI for 24 hours, four spots at a time. The price, the number of spots and
-the length of a day are configuration (`BLAST_PROMOTION_PRICE_SUI`,
-`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`), so the price can move without
-a deploy. Every order records which price list it was bought from, so changing
+25 SUI for 24 hours, four spots at a time. The admin website changes the price
+([prices](../admin/prices.md)). Until it sets one, the price is configuration, like
+the number of spots and the length of a day (`BLAST_PROMOTION_PRICE_SUI`,
+`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`). Every order records which price list it was bought from, so changing
 the price never rewrites what an old order cost. The spots setting can only
 narrow what the product allows; it can never add a spot, and never spot 1.
 
@@ -181,6 +170,24 @@ why an expired order settles at all, and why the buy path now revives one
 before selling anything: the money arrived, so the day is owed whenever they
 come back for it.
 
+They do not have to come back. Every minute each API server takes up to ten
+payments that were sent and whose time ran out, and whose order still waits
+(`settle-unanswered.ts`, shared with coin names). It asks Sui about one that has
+no answer: one that landed starts its day, and one that a node ten minutes past
+its time does not have is closed as never sent. One that is known to have landed
+is tried again for a day after its time. The same pass closes the orders whose
+time ran out unpaid.
+
+Sui nodes drop a transaction after about 14 days, so a transaction that is
+missing a week past its time no longer proves that nobody paid. If no node
+answered for that long, the payment stays open: its buyer cannot buy that boost,
+or any name, and `social.sale_payment` counts it as `outcome: "unknown"` every
+minute. Look its digest up in an explorer, and only while the reservation is
+still `submitted` or `unconfirmed`, set it to `executed` with
+`effects_status = 'success'`, its `gas_used` and `completed_at`, or to `expired`
+if nobody paid. The buyer's next try then gives them what they paid for, or sells
+it. The same count for a few minutes only means that the node is not answering.
+
 What is left after that is the one case where a payment arrives and no day can
 be given: the hold lapsed, the buyer came back later, and by then all four
 spots were taken. A fifth paid day would be a spot we cannot show, so the order
@@ -230,8 +237,8 @@ the withdrawal policy — a second check on bytes the server itself built.
 Three settings, in this order:
 
 1. Migrate, then deploy, and wait until every old instance is gone: older code
-   ignores the list of test buyers. `0219_promoted_coins` and `0228_boost_again`
-   have to be on the database Home reads, and Home's role has to be able to read
+   ignores the list of test buyers. `0219_promoted_coins`, `0228_boost_again` and
+   `0229_admin_controls` have to be on the database Home reads, and Home's role has to be able to read
    the table. To roll back, unset the treasury first.
 2. `BLAST_PROMOTED_SPOTS_READ=1` shows paid spots. Off, Home never reads the table.
    A read that fails costs the spots and nothing else: Home answers without them.
@@ -261,6 +268,9 @@ shares each coin's answer, and behind it one read of all the spots serves every
 coin for ten seconds. At 10,000 visible coin pages that is about 170 requests a
 second at the edge and one pair of small queries every ten seconds.
 
+Settling unanswered payments is one small query a minute on each API server, and
+one node call for each payment still waiting, ten at most, and two small updates.
+
 ## Operating it
 
 `BLAST_PROMOTIONS_PAUSED=1` stops selling. Nothing more can be bought, and the
@@ -284,7 +294,8 @@ The `GET` list also carries, for every recent order, what the gas pool recorded
 for its payment. An order the gas pool recorded as a success that never became
 a day is money we hold with nothing to show for it, and the list flags it. That
 is the one thing on this page to act on without being asked: settle it if a
-spot is free, or refund it.
+spot is free, or refund it. Refund only an order more than two days old: the
+job above gives it the first spot that opens for a day after its payment's time.
 
 One hole in that flag, named here because the list is what we would act on: it
 reads the gas pool's own record, so a payment the pool never finished recording
@@ -305,7 +316,8 @@ a reader deserves to know which ones are closed by code and which by a person.
   order at full price. The buy path now looks for their own lapsed order for
   that coin first and revives the day they paid for. While a payment is still in
   flight it sells nothing at all: signing again is the one thing that must not
-  happen there.
+  happen there. A payment whose answer was lost gets it within minutes, long
+  before a node drops the transaction and it would look as if nobody had paid.
 - **A fifth day on four spots.** Settling a lapsed hold that nothing had swept
   skipped the capacity check. Settling now sweeps under the same lock the claim
   takes, so a lapsed order is held to the same count as a new one.
@@ -335,7 +347,6 @@ to settle when a spot frees or to refund. It is visible rather than impossible.
 - Placement on Trending: `promotedOrder` in the contract, applied when a Trending
   traversal starts (`trending-pages.ts`), so its later pages keep the same seats.
 - The paid coins of the Launches columns: `paidLaneCoins` in
-  `packages/server/src/modules/social/home/app-home-filtered.ts` on main, and their
-  seats in `apps/web/src/components/social/app-home/paid-places.ts`.
+  `packages/server/src/modules/social/home/app-home-filtered.ts`.
 - The payment that reaches the gas pool: the `promote` intent in
   `packages/core/src/modules/sponsor/intents.ts`.

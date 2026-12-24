@@ -14,17 +14,17 @@ import { walletChallengeMessageSchema, walletChallengeSignatureSchema, walletTim
  *    personal-message challenge through Mission Control's wallet-challenge
  *    service (action `link_wallet`, bound to the account, this site's origin
  *    and the address; it expires after 5 minutes). Answer
- *    `SocialWalletChallenge` (201). An address another account already holds,
- *    through any wallet source, is `409 wallet_taken` before anything is
- *    signed.
+ *    `SocialWalletChallenge` (201), the same for every address: whether an
+ *    account holds it is answered only once the caller has proved it (3).
  * 2. The wallet signs `message` as a Sui personal message.
  * 3. `POST /api/social/me/wallets { challenge_id, address, message,
  *    signature, wallet? }` verifies the signature (Ed25519, secp256k1,
  *    secp256r1, multisig or zkLogin) and links the address: answer
  *    `SocialWalletLinked` (201, or 200 when the address was already the
  *    caller's). A wrong, reused or expired signature, or a message that is not
- *    the challenge's, is `400 invalid_signature` and links nothing. An address
- *    another account holds is `409 wallet_taken`.
+ *    the challenge's, is `400 invalid_signature` and links nothing. A proven
+ *    address another account holds, through any wallet source, is
+ *    `409 wallet_taken`.
  *
  * The challenge service keeps only hashes of the message and its nonce, so
  * the client sends the message (and its address) back with the signature;

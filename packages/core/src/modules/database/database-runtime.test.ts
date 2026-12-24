@@ -338,7 +338,7 @@ test("an autocommit read is one statement, resent once on a fresh client after a
   assert.deepEqual(
     capture.metrics,
     [
-      { level: 30, metric: "db.read_retry", error: "Error", module: "season" },
+      { level: 30, metric: "db.read_retry", error: "PgConnectionTerminated", module: "season" },
       { level: 30, metric: "db.read", attempts: 2, label: "season.status", module: "season", outcome: "ok" },
     ],
   );

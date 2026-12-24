@@ -7,7 +7,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import styles from "./Coin.module.css";
-import { describeReason, venueMarketCatchingUp } from "./coin-view";
+import { capitalized, describeReason, venueMarketCatchingUp } from "./coin-view";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { venueName } from "@blast/core/lib/format.ts";
@@ -104,7 +104,7 @@ export function CoinExecution({ page, actions = {}, market = null }: Readonly<{
     case "unverified":
       return (
         <div className={styles.execution} data-availability={availability.kind}>
-          <p className={styles.executionState}>Trading is unavailable. {availability.reason}</p>
+          <p className={styles.executionState}>Trading is unavailable. {capitalized(describeReason(availability.reason))}.</p>
           <ClosedTrading />
           <Pending>Nothing can be signed until the launch object can be read. Reload the page to try again.</Pending>
         </div>

@@ -1,6 +1,6 @@
 # Presale outcome registration
 
-The presale page records each commit as a verified outcome (contract section 3.6, T-017 of the presale backend workflow). The rules are the launchpad's, in [`docs/launchpad/telemetry.md`](../launchpad/telemetry.md), applied to the presale's `Committed` event. The code is in `apps/web/src/modules/presale/outcomes/`.
+The presale page records each commit as a verified outcome (contract section 3.6, T-017 of the presale backend workflow). The rules are the launchpad's, in `packages/server/src/modules/launchpad-telemetry/outcomes.ts`, applied to the presale's `Committed` event. The code is in `packages/server/src/modules/presale/outcomes/`.
 
 ## Rules
 

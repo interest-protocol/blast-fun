@@ -148,5 +148,5 @@ function Bidders({ bidders }: Readonly<{ bidders: BidderCount }>) {
       setPushed((previous) => previous && (previous.provenance.checkpoint ?? -1) >= (round.provenance.checkpoint ?? -1) ? previous : round));
   }, [poolKey, network, deployment]);
   const { count, stale } = liveBidderCount(bidders, pushed);
-  return `${count} (indexed${stale ? "; may be behind" : ""})`;
+  return `${count}${stale ? " (may be behind)" : ""}`;
 }

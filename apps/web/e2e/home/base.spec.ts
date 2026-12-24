@@ -462,13 +462,13 @@ test("phone: a long trader name leaves the amount, symbol and balance in view", 
     for (const account of accounts) assert.deepEqual(account, accounts[0]);
     const lines = await page.locator("[data-shell-strip] a.tk-hit").evaluateAll(links => links.map(link => {
       const area = link.getBoundingClientRect();
-      const parts = link.querySelectorAll(".tk-in > b");
-      return parts.length === 2 && [...parts].every(part => {
+      const parts = link.querySelectorAll(".tk-in .k-tile, .tk-in b");
+      return parts.length === 3 && [...parts].every(part => {
         const box = part.getBoundingClientRect();
         return box.width > 0 && box.left >= area.left && box.right <= area.right && box.bottom <= area.bottom;
       });
     }));
-    assert.deepEqual(lines, [true, true], width + "px buy and sale");
+    assert.deepEqual(lines, [true, true], width + "px buy and sale: the coin's picture, its symbol and the amount");
   }
 });
 
@@ -501,33 +501,37 @@ test("phone: the portfolio button keeps its figures whole", async (t) => {
   }
 });
 
-test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when it cannot fit, never cut", async (t) => {
+test("phone: a trade message fills the row at one height, and only a long name is ever cut", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
   const measure = async (id: string) => {
     await page.goto(`/dev/ui/frame/${id}`, { waitUntil: "load" });
     const pill = page.locator("[data-home-live-trade] .tk");
     await pill.waitFor();
     return pill.evaluate((element) => {
-      const symbol = element.querySelector(".tk-in:not(.tk-out) > .ticker")!;
-      const who = element.querySelector(".tk-in:not(.tk-out) > .tk-who")!;
-      const box = element.getBoundingClientRect(), mark = symbol.getBoundingClientRect();
+      const line = element.querySelector(".tk-in:not(.tk-out)")!;
+      const who = line.querySelector(".tk-who")!;
+      const box = element.getBoundingClientRect(), strip = element.closest("[data-home-live-trade]")!, room = getComputedStyle(strip);
       return {
-        pill: Math.round(box.height),
-        lines: Math.round(mark.height / parseFloat(getComputedStyle(symbol).lineHeight)),
-        inside: mark.left >= box.left - 0.5 && mark.top >= box.top - 0.5 && mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5,
+        height: Math.round(box.height),
+        fills: Math.abs(box.width - (strip.clientWidth - parseFloat(room.paddingInlineStart) - parseFloat(room.paddingInlineEnd))) < 1,
+        // The coin's picture, its symbol, the amount and the verb.
+        whole: [...line.querySelectorAll(".k-tile, b, .tk-who + span")].every((part) => {
+          const mark = part.getBoundingClientRect();
+          return part.scrollWidth <= part.clientWidth + 1 && mark.left >= box.left - 0.5 && mark.top >= box.top - 0.5 && mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5;
+        }),
         whoCut: who.scrollWidth > who.clientWidth,
       };
     });
   };
-  for (const width of [390, 320]) {
+  for (const width of [430, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    assert.equal((await measure("phone-ticker-kept")).pill, 36, `${width}: one line is the board's 36px pill`);
-    const long = await measure("phone-ticker-long");
-    if (width === 390) assert.deepEqual([long.lines, long.pill], [1, 36], "390: a symbol that fits once the handle shrinks stays one line");
-    assert.ok(long.inside, `${width}: the long symbol is whole inside the pill`);
-    const worst = await measure("phone-ticker-worst");
-    assert.ok(worst.lines <= 3, `${width}: a large amount leaves room for the ticker`);
-    assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
+    const { height } = await measure("phone-ticker-kept");
+    assert.ok(height >= 44, `${width}: ${height}px`);
+    for (const id of ["phone-ticker-unnamed-sale", "phone-ticker-sale-result", "phone-ticker-long", "phone-ticker-worst"]) {
+      const { whoCut, ...line } = await measure(id);
+      assert.deepEqual(line, { height, fills: true, whole: true }, `${width}: ${id}`);
+      if (id !== "phone-ticker-long" && id !== "phone-ticker-worst") assert.equal(whoCut, false, `${width}: ${id} names the trader whole`);
+    }
     assert.equal(await page.getByRole("button", { name: "Trade details" }).count(), 0);
     await page.getByRole("link", { name: /9,999,999,999\.5 USDC/ }).waitFor();
   }
@@ -1137,20 +1141,20 @@ for (const frame of FRAMES) {
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
       await lastSale.waitFor({ state: "hidden" });
-      const movers = home.page.getByRole("list", { name: /Coins moving/ });
-      await movers.waitFor();
-      const quoteFits = await movers.evaluate(strip => {
+      const topTen = home.page.getByRole("list", { name: "Top 10 trending coins" });
+      await topTen.waitFor();
+      const quoteFits = await topTen.evaluate(strip => {
         const first = strip.querySelector("li a");
-        const change = first?.querySelector(".num")?.getBoundingClientRect();
+        const change = first?.querySelector(".k-delta")?.getBoundingClientRect();
         const tile = first?.querySelector(".k-tile")?.getBoundingClientRect();
         return change && tile && change.width > 0 && tile.width > 0 && tile.width === tile.height
           && change.right <= strip.getBoundingClientRect().right + 1;
       });
-      assert.ok(quoteFits, "the first mover has a square icon and its whole percentage fits at 320px");
+      assert.ok(quoteFits, "the first coin has a square icon and its whole percentage fits at 320px");
       assert.deepEqual(await slotBounds(), slot, "the market returns in the same slot");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
-      await movers.waitFor();
+      await topTen.waitFor();
       assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the tabs stay put");
       await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
       await home.row("AUG").waitFor();

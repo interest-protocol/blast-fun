@@ -12,15 +12,22 @@ export function verifiedTeamSql(presaleId: string, coinType: string): string {
     OR EXISTS (SELECT 1 FROM social_coin_trust vc WHERE vc.coin_type = ${coinType}))`;
 }
 
-/** The curve coin page's flag: the launch's coin has a `social_coin_trust` row. Two key probes (the curve's pool key, then the coin type) per page read. */
-export async function readLaunchVerifiedTeam(launchId: string, database?: ReadableDatabase): Promise<boolean> {
+/** What `social_coin_trust` says about a curve coin: the verified flag and the team's official X handle, if the admin website set one. */
+export type LaunchCoinTrust = Readonly<{ verified: boolean; officialX: string | null }>;
+
+/** The curve coin page's mark: the launch's coin has a `social_coin_trust` row. Two key probes (the curve's pool key, then the coin type) per page read. */
+export async function readLaunchCoinTrust(launchId: string, database?: ReadableDatabase): Promise<LaunchCoinTrust> {
   const db = database ?? autocommitReader(primaryPool(), "social", { label: "social.launch_verified_team" });
-  const { rows } = await db.read<{ verified: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM chain_read_v1.pools p JOIN social_coin_trust vc ON vc.coin_type = p.coin_type
-      WHERE p.pool_key = 'blast_curve:' || $1 AND p.venue = 'blast_curve') AS verified`,
+  const { rows } = await db.read<{ official_x: string | null }>(
+    `SELECT vc.official_x FROM chain_read_v1.pools p JOIN social_coin_trust vc ON vc.coin_type = p.coin_type
+      WHERE p.pool_key = 'blast_curve:' || $1 AND p.venue = 'blast_curve'`,
     [launchId],
   );
-  return rows[0]?.verified === true;
+  return { verified: rows.length > 0, officialX: rows[0]?.official_x ?? null };
+}
+
+export async function readLaunchVerifiedTeam(launchId: string, database?: ReadableDatabase): Promise<boolean> {
+  return (await readLaunchCoinTrust(launchId, database)).verified;
 }
 
 /** The worker's publication transaction for a confirmed post-quantum Blast launch. */

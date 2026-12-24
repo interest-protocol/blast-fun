@@ -4,6 +4,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { git } from './eslint/git-env.mjs';
 
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'contributor-'));
@@ -32,8 +33,8 @@ fi
   for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
   env.GIT_CONFIG_GLOBAL = '/dev/null';
   const run = (command, ...args) => spawnSync(command, args, { cwd, env, encoding: 'utf8' });
-  assert.equal(run('git', 'init', '-q').status, 0);
-  assert.equal(run('git', '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base').status, 0);
+  git(['init', '-q'], { cwd });
+  git(['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'base'], { cwd });
   return { run, cwd, summary };
 }
 

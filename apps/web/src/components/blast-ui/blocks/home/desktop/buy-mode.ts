@@ -53,10 +53,11 @@ export type BuyModeView =
   | Readonly<{ note: string; failed?: true }>
   | null;
 
-/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in or the trader hides their amounts. */
+/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in or the trader hides their amounts. Only "Bought" when other coins paid and the trader hides how much. */
 function doneText({ side, amount, ...trade }: OwnTrade, amountsHidden: boolean): string {
   const verb = TRADE_VERBS[side].confirmed;
   const money = amountsHidden ? undefined : trade.money;
+  if (!money && side === "buy" && trade.routed && trade.money) return verb;
   return side === "sell" && money ? `${verb} for ${money}` : `${verb} ${money ?? amount}`;
 }
 

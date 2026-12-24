@@ -50,6 +50,7 @@ import {
   capsNetStorage,
   hasDailySponsorshipLimit,
   namesPresale,
+  recordsBudgetAttempt,
   recoversByKey,
   sponsorPolicyKind,
   type KeyedSponsorIntent,
@@ -72,12 +73,20 @@ export const SPONSOR_KIND_MAX_BYTES = 16 * 1_024;
 /** The smallest gas budget the route reserves, in MIST. */
 export const SPONSOR_MIN_GAS_BUDGET_MIST = 2_000_000n;
 /**
- * The default per-transaction cap, `SPONSOR_MAX_GAS_MIST`: 0.5 SUI. The
+ * The default per-transaction cap, `PRESALE_SPONSOR_MAX_GAS_MIST`: 0.5 SUI. The
  * cap holds the gross cost (computation + storage before the rebate), and an
  * aggregator route split over six or more pools rewrites enough large pool
  * objects to pass 50,000,000 even though the rebate returns nearly all of it.
  */
 export const SPONSOR_DEFAULT_MAX_GAS_MIST = 500_000_000n;
+/**
+ * The cap for a launch or presale creation step, which the server builds itself. Since Sui
+ * protocol 147 (mainnet epoch 1345, 2026-12-18) publishing the coin template costs about
+ * 1.1 SUI and the node refuses a smaller budget outright, so the general cap cannot cover it.
+ * The budget sent is still the simulated cost plus a fifth; this only bounds it. The gas
+ * pool's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST` must be at least this.
+ */
+export const SPONSOR_CREATE_GAS_CAP = 2_000_000_000n;
 /**
  * The most storage a kind the policy checked may leave the sponsor paying for,
  * net of its rebate (about ten new objects); kinds the server built and trusts
@@ -95,7 +104,7 @@ const BODY_LIMIT_BYTES = 32 * 1_024;
 export type SponsorConfig = Readonly<{
   /** `PRESALE_SPONSOR_ADDRESS`: the sponsor whose address balance pays the gas (the gas owner). */
   sponsorAddress: string;
-  /** `SPONSOR_MAX_GAS_MIST`: the per-transaction gas cap of every sponsored intent but `bridge_out`. */
+  /** `PRESALE_SPONSOR_MAX_GAS_MIST`: the per-transaction gas cap. */
   maxGasMist: bigint;
   /** `PRESALE_SPONSOR_SWAP_TARGETS`, parsed. */
   swapTargets: readonly SponsorSwapTarget[];
@@ -110,9 +119,8 @@ export type SponsorConfig = Readonly<{
 /**
  * The sponsor settings, parsed once at boot: null while
  * `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers `service_unavailable`);
- * otherwise that address, `SPONSOR_MAX_GAS_MIST` (default 500,000,000; at
- * least 2,000,000; the older `PRESALE_SPONSOR_MAX_GAS_MIST` is read when it is
- * unset), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
+ * otherwise that address, `PRESALE_SPONSOR_MAX_GAS_MIST` (default 500,000,000;
+ * at least 2,000,000), `PRESALE_SPONSOR_SWAP_TARGETS`, and Blast's `tradeFee`.
  * An invalid value throws, naming the variable and never repeating its value.
  */
 export function sponsorConfigFromEnvironment(
@@ -122,17 +130,15 @@ export function sponsorConfigFromEnvironment(
   const address = environment.PRESALE_SPONSOR_ADDRESS?.trim() ?? "";
   if (address === "") return null;
   if (!isValidSuiAddress(address)) throw new Error("PRESALE_SPONSOR_ADDRESS must be a Sui address.");
-  // The cap covers every sponsored intent; the presale-era name stays as a fallback until deployments move.
-  const capVariable = environment.SPONSOR_MAX_GAS_MIST?.trim() ? "SPONSOR_MAX_GAS_MIST" : "PRESALE_SPONSOR_MAX_GAS_MIST";
   const cap =
-    environment[capVariable]?.trim() ||
+    environment.PRESALE_SPONSOR_MAX_GAS_MIST?.trim() ||
     SPONSOR_DEFAULT_MAX_GAS_MIST.toString();
   if (
     !/^[1-9][0-9]{0,15}$/.test(cap) ||
     BigInt(cap) < SPONSOR_MIN_GAS_BUDGET_MIST ||
     BigInt(cap) > BigInt(Number.MAX_SAFE_INTEGER)
   )
-    throw new Error(`${capVariable} must be a whole number of MIST from ${SPONSOR_MIN_GAS_BUDGET_MIST} to ${Number.MAX_SAFE_INTEGER}.`);
+    throw new Error(`PRESALE_SPONSOR_MAX_GAS_MIST must be a whole number of MIST from ${SPONSOR_MIN_GAS_BUDGET_MIST} to ${Number.MAX_SAFE_INTEGER}.`);
   let swapTargets: SponsorSwapTarget[];
   try {
     swapTargets = parseSwapTargets(environment[SWAP_TARGETS_ENV]);
@@ -373,7 +379,11 @@ type SponsorTarget = {
     presaleId: Intent extends PresaleSponsorIntent ? string : null;
     /** Internal durable withdrawal identity; the public sponsor route never accepts this field. */
     reservationId?: Intent extends KeyedSponsorIntent ? string : never;
-    validBeforeMs?: Intent extends "bridge_out" ? number : never;
+    /**
+     * The latest the reservation may live: the Mayan bridge's signed quote,
+     * or a routed launch creation's trade quotes plus a little grace.
+     */
+    validBeforeMs?: Intent extends "bridge_out" | "create" ? number : never;
   }>;
 }[SponsorIntent];
 
@@ -408,6 +418,7 @@ async function recoverReservation(reservations: SponsorReservationStore, request
   if (!reservations.completed) throw new PresaleRouteError("service_unavailable");
   const retained = await reservations.completed(request.reservationId);
   if (!retained) {
+    if (!recordsBudgetAttempt(intent)) return null;
     if (!reservations.budgetAttempt) throw new PresaleRouteError("service_unavailable");
     const attempt = await reservations.budgetAttempt(request.reservationId);
     if (attempt?.state === "refused" && attempt.refusalReason) throw new KeyedSponsorRefusal(attempt.refusalReason);
@@ -566,6 +577,28 @@ async function retainedReservation(
   return recoverReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
 }
 
+/**
+ * Two asks for one order can build at once: the first to claim wins, and the other
+ * answers its bytes. A budgeted intent has its own reconciliation (`requireKeyedClaim`).
+ */
+async function firstAnswer(dependencies: PresaleSponsorServiceDependencies, request: SponsorKindRequest): Promise<SponsorResponse | null> {
+  return recordsBudgetAttempt(request.intent) ? null : retainedReservation(dependencies, request);
+}
+
+/** Step 6: at most two open reservations. Answers when the slot that filled the account is this very order's. */
+async function requireOpenSlot(
+  dependencies: PresaleSponsorServiceDependencies,
+  request: SponsorKindRequest,
+  did: string,
+  now: Date,
+): Promise<SponsorResponse | null> {
+  const open = await dependencies.reservations.open(did, now);
+  if (open.count < MAX_OPEN_SPONSOR_RESERVATIONS) return null;
+  const first = await firstAnswer(dependencies, request);
+  if (first) return first;
+  throw openCapExceeded(open.nextExpiry, now);
+}
+
 /** Step 5: the intent's target policy. Server-built kinds (`trusted`, and `sponsorServerCommit`'s) never reach the public route. */
 async function policyDecision(inputs: PolicyInputs) {
   const { body, kind } = inputs;
@@ -704,32 +737,36 @@ async function firstKeyedBudgetAttempt(
   throw new PresaleRouteError("service_unavailable", { retryAfterSeconds: 60 });
 }
 
-/** Step 9b's shared budgets. A keyed withdrawal records a definite refusal before it answers. */
+/** Step 9b's shared budgets. A recorded attempt (`attemptId`) keeps a definite refusal before it answers. */
 async function countBudgets(
   dependencies: PresaleSponsorServiceDependencies,
   request: SponsorKindRequest,
+  attemptId: string | undefined,
   ipCounted: boolean,
   clock: () => Date,
 ): Promise<void> {
   try {
     await countSponsorBudgets(dependencies.limits, request, ipCounted);
   } catch (error) {
-    if (request.reservationId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
-      await refuseKeyedAttempt(dependencies, request.reservationId, error.bucket as SponsorBudgetRefusal, clock());
+    if (attemptId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
+      await dependencies.reservations.refuseBudgetAttempt!(attemptId, error.bucket as SponsorBudgetRefusal, clock());
+      throw new KeyedSponsorRefusal(error.bucket as SponsorBudgetRefusal);
     }
     // A thrown limiter error leaves consumption ambiguous; never reset or recount it.
     throw error;
   }
 }
 
-/** A definite refusal finalizes the keyed attempt without counting its budgets again. */
-async function refuseKeyedAttempt(
+/** A recorded attempt whose slot claim failed records the refusal, so its identity never retries the budgets. */
+async function requireKeyedClaim(
   dependencies: PresaleSponsorServiceDependencies,
-  reservationId: string,
-  reason: SponsorBudgetRefusal,
-  now: Date,
-): Promise<never> {
-  await dependencies.reservations.refuseBudgetAttempt!(reservationId, reason, now);
+  attemptId: string,
+  status: Awaited<ReturnType<SponsorReservationStore["claim"]>>["status"],
+  clock: () => Date,
+): Promise<void> {
+  if (status === "claimed") return;
+  const reason = status === "full" ? "open_reservations" : "claim_busy";
+  await dependencies.reservations.refuseBudgetAttempt!(attemptId, reason, clock());
   throw new KeyedSponsorRefusal(reason);
 }
 
@@ -767,17 +804,15 @@ async function requireDailyExecution(
   });
 }
 
-/** Step 10's outcomes: a refused keyed claim is recorded; a full or busy slot refuses. */
+/** Step 10's outcomes: a refused claim is kept on its recorded attempt; a full or busy slot refuses. */
 async function requireClaimed(
   dependencies: PresaleSponsorServiceDependencies,
-  reservationId: string | undefined,
+  attemptId: string | undefined,
   claim: SponsorClaimResult,
   claimedAt: Date,
   clock: () => Date,
 ): Promise<Extract<SponsorClaimResult, { status: "claimed" }>> {
-  if (reservationId !== undefined && claim.status !== "claimed") {
-    await refuseKeyedAttempt(dependencies, reservationId, claim.status === "full" ? "open_reservations" : "claim_busy", clock());
-  }
+  if (attemptId !== undefined) await requireKeyedClaim(dependencies, attemptId, claim.status, clock);
   if (claim.status === "full")
     throw openCapExceeded(claim.nextExpiry, claimedAt);
   // Another request of this account held the claim lock past the lock timeout (B-005).
@@ -821,13 +856,12 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).
     const checkedAt = clock();
-    const open = await dependencies.reservations.open(did, checkedAt);
-    if (open.count >= MAX_OPEN_SPONSOR_RESERVATIONS)
-      throw openCapExceeded(open.nextExpiry, checkedAt);
+    const answered = await requireOpenSlot(dependencies, request, did, checkedAt);
+    if (answered) return answered;
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
-    const cap = body.intent === "bridge_out" ? MAYAN_BRIDGE_OUT_GAS_CAP : config.maxGasMist;
+    const cap = sponsorGasCap(body.intent, config.maxGasMist);
     const { price, epoch } = await dependencies.chain.gasContext({ signal });
     const expiration = {
       epoch,
@@ -852,20 +886,21 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     ]);
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
-    if (!hasBridgeOutSigningTime(body.validBeforeMs, clock())) throw new PresaleRouteError("service_unavailable");
-    if (request.reservationId !== undefined) {
-      const completed = await firstKeyedBudgetAttempt(dependencies, request, request.reservationId, clock());
+    checkSigningTime(body.intent, body.validBeforeMs, clock);
+    // Only an intent with shared budgets records its one attempt at them; a boost or a name is keyed by its order alone.
+    const attemptId = recordsBudgetAttempt(body.intent) ? request.reservationId : undefined;
+    if (attemptId !== undefined) {
+      const completed = await firstKeyedBudgetAttempt(dependencies, request, attemptId, clock());
       if (completed) return completed;
     }
     // Step 9b: the shared budgets, only now that the kind is allowed and simulates within the cap.
-    await countBudgets(dependencies, request, options.ipCounted, clock);
+    await countBudgets(dependencies, request, attemptId, options.ipCounted, clock);
 
     // Legacy flows claim and complete in separate short writes. A keyed
-    // withdrawal stores its reservation, bytes and budget completion atomically.
+    // request stores its reservation and bytes, and completes its recorded attempt, atomically.
     // Nothing is reserved elsewhere: the sponsor address balance pays at execute.
-    const transactionBytes = build(budget);
     const claimedAt = clock();
-    await requireClaimSigningTime(dependencies, request, claimedAt);
+    const transactionBytes = build(budget);
     const normalExpiry = claimedAt.getTime() + SPONSOR_RESERVATION_SECONDS * 1_000 - SPONSOR_EXPIRY_MARGIN_MS;
     const expiresAt = new Date(Math.min(normalExpiry, body.validBeforeMs ?? normalExpiry));
     const completion = { txBytes: transactionBytes, digest: TransactionDataBuilder.getDigestFromBytes(transactionBytes), expiresAt };
@@ -882,7 +917,9 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       },
       claimedAt,
     );
-    const claim = await requireClaimed(dependencies, request.reservationId, claimResult, claimedAt, clock);
+    const first = claimResult.status === "claimed" ? null : await firstAnswer(dependencies, request);
+    if (first) return first;
+    const claim = await requireClaimed(dependencies, attemptId, claimResult, claimedAt, clock);
 
     // Keyed workflows insert the bytes with the reservation. A crash cannot leave
     // an ambiguous gas reservation before its bytes are durable. There is no external
@@ -904,19 +941,21 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
   };
 }
 
-function hasBridgeOutSigningTime(validBeforeMs: number | undefined, now: Date) {
-  return validBeforeMs === undefined || validBeforeMs > now.getTime() + 10_000;
+/** The intent's gas cap: the Mayan bridge's own, a creation step's, else the configured one. */
+function sponsorGasCap(intent: SponsorIntent, configured: bigint): bigint {
+  if (intent === "bridge_out") return MAYAN_BRIDGE_OUT_GAS_CAP;
+  return intent === "create" ? SPONSOR_CREATE_GAS_CAP : configured;
 }
 
-async function requireClaimSigningTime(
-  dependencies: PresaleSponsorServiceDependencies,
-  request: SponsorKindRequest,
-  now: Date,
-): Promise<void> {
-  if (hasBridgeOutSigningTime(request.validBeforeMs, now)) return;
-  // The budgets were counted, but the wallet no longer has time to sign.
-  if (request.reservationId !== undefined) await refuseKeyedAttempt(dependencies, request.reservationId, "claim_busy", now);
-  throw new PresaleRouteError("service_unavailable");
+/**
+ * Refuses bytes that could not be signed in time: the bridge keeps ten
+ * seconds for the Mayan quote, any other capped intent only needs time left.
+ */
+function checkSigningTime(intent: SponsorIntent, validBeforeMs: number | undefined, clock: () => Date) {
+  const margin = intent === "bridge_out" ? 10_000 : 0;
+  if (validBeforeMs !== undefined && validBeforeMs <= clock().getTime() + margin) {
+    throw new PresaleRouteError("service_unavailable");
+  }
 }
 
 /**

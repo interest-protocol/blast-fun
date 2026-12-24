@@ -19,7 +19,20 @@ const BATCH = 500;
 // A first publication or rebuild may need a bounded replay from the deployment floor.
 const MAX_EVENTS = 1_000_000;
 
+export class ReplayLimitReached extends Error {
+  readonly date: string;
+  readonly fromCheckpoint: string;
+
+  constructor(endMs: number, fromCheckpoint: string) {
+    const date = new Date(endMs - 1).toISOString().slice(0, 10);
+    super(`DefiLlama event replay limit reached for the interval on ${date} UTC ending ${new Date(endMs).toISOString()}`);
+    this.date = date;
+    this.fromCheckpoint = fromCheckpoint;
+  }
+}
+
 type CollectOptions = {
+  allowPrimarySource?: boolean;
   archive?: Pick<SuiGraphQLClient, "query">;
   frontendFeeHistory?: readonly FrontendFeePolicy[];
   replayBase?: ReplayBase;
@@ -91,6 +104,7 @@ async function collectInterval(
     cut = await requireSourceCut(
       client, profile, start, end, fromCheckpoint,
       options.sourceFingerprint ?? profile.deployment_fingerprint,
+      options.allowPrimarySource ?? false,
     );
     if (base) {
       const verified = await readSource<{ digest: string }>(
@@ -151,13 +165,15 @@ async function requireSourceCut(
   end: number,
   fromCheckpoint: string,
   sourceFingerprint: string,
+  allowPrimarySource: boolean,
 ): Promise<Snapshot["source"]> {
   const recovery = await readSource<{ replica: boolean }>(
     client,
     "SELECT pg_is_in_recovery() AS replica",
   );
   if (!recovery.rows[0]?.replica) {
-    throw new Error("DefiLlama source must be a physical read replica");
+    if (!allowPrimarySource) throw new Error("DefiLlama source must be a physical read replica");
+    await client.query("SET LOCAL ROLE blast_defillama_source");
   }
   const first = await readSource<{ timestamp_ms: string }>(
     client,
@@ -240,7 +256,7 @@ async function replayReceipts(
     );
     seen += page.rows.length;
     if (seen > MAX_EVENTS) {
-      throw new Error("DefiLlama replay limit reached; no publication was made");
+      throw new ReplayLimitReached(end, fromCheckpoint);
     }
     for (const row of page.rows) {
       accounting.apply(row);

@@ -4,10 +4,10 @@ import {
   type LaunchSummary,
 } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import type { DiscoveryOpeningRound, DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 
 export function isPublicLaunch(launch: LaunchSummary): boolean {
-  return !TEST_SUI_COIN_TYPES.includes(launch.coinType) && !TEST_SUI_COIN_TYPES.includes(launch.quoteType);
+  return !isTestMarket(launch.coinType, launch.quoteType);
 }
 
 /** A launch as a display row: blast-infra's facts, progress from the SDK over its raw inputs. */

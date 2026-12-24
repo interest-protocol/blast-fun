@@ -12,7 +12,7 @@ workers="$(docker run --rm --network none "$image" /app/apps/workers/start.sh --
 [[ -n "$workers" ]]
 while read -r worker _; do
   status=0
-  output="$(docker run --rm --network none --env BLAST_SOCIAL_ENABLED=true --env TELEGRAM_MODE=dry-run "$image" /app/apps/workers/start.sh "$worker" 2>&1)" || status=$?
+  output="$(docker run --rm --network none --env BLAST_SOCIAL_ENABLED=true "$image" /app/apps/workers/start.sh "$worker" 2>&1)" || status=$?
   if [[ "$status" != 1 ]] || ! grep -Eq '"metric":"(social\.)?worker\.config_error"' <<< "$output"; then
     printf '%s failed configuration smoke check (exit %s)\n' "$worker" "$status" >&2
     exit 1

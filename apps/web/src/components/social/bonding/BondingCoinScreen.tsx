@@ -93,7 +93,8 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
-import { ChartPriceLaunch, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
+import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
@@ -366,7 +367,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const waiting = pending && priced;
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId, waiting);
   useCoinTabTitle(units?.symbol, capUsd);
-  const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
+  const asOf = read?.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(waiting)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
@@ -469,7 +470,7 @@ const NOTHING_LEFT = 0n;
  * on the list it came from and the page it opens.
  *
  * The board draws the bar by setting `--p` on the element. Production sends
- * `style-src-attr 'unsafe-hashes'` with two fixed texts (`web-security/browser-policy.ts`),
+ * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
  * so an inline custom property is dropped on the way out and the bar would be empty in the server's
  * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
  * true length in the first paint. The look is the board's.
@@ -800,7 +801,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
     </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<KitButtonLink href={`/coin/${page.launchId}`}>Reload</KitButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
-    {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">The index is catching up with this launch. Trading follows its current chain state.</p> : null}
+    {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">Live data is catching up with this launch. Trading follows the latest chain read.</p> : null}
   </>;
 }
 
@@ -892,8 +893,10 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view } =
     useMarketFigures(page, snapshot, poolKey, checkpoint, expected);
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
-  // The best known price at once; after the viewer's own trade, only one that includes it.
-  const priceRead = useChartPriceRead(poolKey, null, page.launchId);
+  // The best known price at once; after the viewer's own trade, only one that includes it. A trade
+  // newer than the page means the curve has left its opening price.
+  const traded = useTradedSince(snapshot.identity.coinType, poolKey, checkpoint);
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, traded));
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);

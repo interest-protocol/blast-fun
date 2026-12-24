@@ -1,3 +1,5 @@
+import { liveCoinSql, liveOriginSql, visibleSaleSql as visibleSale } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { exactPool } from "@blast/server/config/exact-pool.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
 import type {
   ModuleTransaction,
@@ -14,7 +16,8 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { readSummaries, summaryOf } from "../presales/summary.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { isPriceOnlyCoin, priceOnlySql } from "@blast/server/modules/social/home/sources.ts";
 type Social = ModuleTransaction<"social">;
 /**
  * A page cursor: the row's time in microseconds (exact, unlike a JS date),
@@ -40,6 +43,8 @@ export function encodeWatchlistCursor(cursor: WatchlistCursor): string {
   return Buffer.from(JSON.stringify(parts)).toString("base64url");
 }
 
+const visibleKey = `${visibleSale("w.presale_id")} AND ${liveCoinSql("w.presale_id")}`;
+
 /**
  * One page of the watchlist and its total, in one statement. Stars newest
  * first (`social_watchlist_page_idx`, keyset in the index condition), each
@@ -57,10 +62,10 @@ export function encodeWatchlistCursor(cursor: WatchlistCursor): string {
 export const WATCHLIST_ENTRIES_SQL = `
   SELECT t.total, u.presale_id, (extract(epoch FROM u.created_at) * 1000000)::bigint::text AS at_us, u.starred, u.followed
   FROM (
-    SELECT (SELECT count(*) FROM social_watchlist WHERE account_id = $1::uuid AND presale_id NOT LIKE '%::%')::int
+    SELECT (SELECT count(*) FROM social_watchlist w WHERE account_id = $1::uuid AND presale_id NOT LIKE '%::%' AND ${visibleSale("w.presale_id")})::int
       + CASE WHEN $2::boolean THEN (
           SELECT count(*) FROM social_follows f
-          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale'
+          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
             AND NOT EXISTS (SELECT 1 FROM social_watchlist w WHERE w.account_id = $1::uuid AND w.presale_id = f.target_id)
         )::int ELSE 0 END AS total
   ) t
@@ -71,14 +76,14 @@ export const WATCHLIST_ENTRIES_SQL = `
          WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND f.target_id = w.presale_id
        ) AS followed
      FROM social_watchlist w
-     WHERE w.account_id = $1::uuid AND w.presale_id NOT LIKE '%::%'
+     WHERE w.account_id = $1::uuid AND w.presale_id NOT LIKE '%::%' AND ${visibleSale("w.presale_id")}
        AND ($3::int IS NULL OR ($3::int = 0 AND (w.created_at, w.presale_id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::text)))
      ORDER BY w.created_at DESC, w.presale_id DESC
      LIMIT $6)
     UNION ALL
     (SELECT 1, f.target_id, f.created_at, false, true
      FROM social_follows f
-     WHERE $2::boolean AND f.follower_account_id = $1::uuid AND f.target_kind = 'presale'
+     WHERE $2::boolean AND f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
        AND ($3::int IS DISTINCT FROM 1 OR (f.created_at, f.target_id) < ('epoch'::timestamptz + $4::bigint * interval '1 microsecond', $5::text))
        AND NOT EXISTS (SELECT 1 FROM social_watchlist w WHERE w.account_id = $1::uuid AND w.presale_id = f.target_id)
      ORDER BY f.created_at DESC, f.target_id DESC
@@ -139,10 +144,19 @@ export async function readWatchlistEntries(
   };
 }
 
-/** Every saved key, sales and curve coins, newest first. */
+/**
+ * Every followed coin's key, sales and curve coins, newest first. A sale followed from the production sale page is a
+ * `social_follows` row: it is the same follow, so it counts here once and `unstar` takes it away.
+ */
 const KEYS_SQL = `
-  SELECT presale_id FROM social_watchlist WHERE account_id = $1::uuid
-  ORDER BY created_at DESC, presale_id DESC
+  SELECT k.presale_id FROM (
+    SELECT w.presale_id, w.created_at FROM social_watchlist w WHERE w.account_id = $1::uuid AND ${visibleKey}
+    UNION ALL
+    SELECT f.target_id, f.created_at FROM social_follows f
+    WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
+  ) AS k
+  GROUP BY k.presale_id
+  ORDER BY min(k.created_at) DESC, k.presale_id DESC
   LIMIT ${SOCIAL_WATCHLIST_LIMIT}`;
 
 /** One page of the watchlist's sales with each presale's list summary, exactly as the route answers it. */
@@ -218,23 +232,28 @@ function isCoinKey(key: string): boolean {
   return key.includes("::");
 }
 
-/** Presales own their watchlist key, including when the presale is hidden. */
+/**
+ * Presales own their watchlist key, including when the presale is hidden. A curve coin counts from its
+ * curve's creation: its launch vault only exists once the curve migrates. A curated coin with no market here
+ * (SUI) counts while the indexer keeps a price for it, the same test its Home row passes.
+ */
 const STANDALONE_COIN_EXISTS_SQL = `
   SELECT 1
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
-    AND ($2::boolean OR EXISTS (
-      SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch'
+  WHERE ${liveCoinSql("$1::text")} AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
+    AND ($2::boolean OR ($3::boolean AND ${priceOnlySql("$1::text")}) OR EXISTS (
+      SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")}
+    ) OR EXISTS (
+      SELECT 1 FROM chain_read_v1.pools lp WHERE lp.coin_type = $1 AND lp.venue = 'blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")}
     ))`;
 
-/** A curated pool coin with its own coin page; majors such as SUI are not starred. */
-function isWatchablePoolCoin(key: string): boolean {
-  const coin = indexedPoolCoin(key);
-  return coin?.coinType === key && !coin.major;
+/** A curated coin with a tracked pool of its own. */
+function isTrackedPoolCoin(key: string): boolean {
+  return key === exactPool()?.coinType || trackedPoolCoins().some((coin) => coin.coinType === key);
 }
 
 async function savedCoinExists(social: Social, key: string): Promise<boolean> {
   if (!isCoinKey(key)) return presaleExists(social, key);
-  const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isWatchablePoolCoin(key)]);
+  const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isTrackedPoolCoin(key), isPriceOnlyCoin(key)]);
   return rowCount !== null && rowCount > 0;
 }
 
@@ -242,14 +261,15 @@ async function savedCoinExists(social: Social, key: string): Promise<boolean> {
  * Stars `presaleId` (a presale id, or a standalone coin's type) for `accountId`,
  * idempotently. The account row is locked first (`FOR NO KEY UPDATE`, as follows do), so concurrent stars by one
  * account count one at a time and the limit holds; a star already there is a
- * success at any count and keeps its time.
+ * success at any count and keeps its time. Starring a sale is following it, so
+ * it writes the follow too.
  */
 export async function star(social: Social, accountId: string, presaleId: string): Promise<void> {
   if (!(await savedCoinExists(social, presaleId))) throw new SocialRouteError("not_found");
   await lockSocialAccount(social, accountId);
   const current = await social.read<{ total: number; present: boolean }>(
     `SELECT count(*)::int AS total, COALESCE(bool_or(presale_id = $2), false) AS present
-     FROM social_watchlist WHERE account_id = $1`,
+     FROM social_watchlist w WHERE account_id = $1 AND ${visibleKey}`,
     [accountId, presaleId],
   );
   const { total, present } = current.rows[0]!;
@@ -260,6 +280,15 @@ export async function star(social: Social, accountId: string, presaleId: string)
     "INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     [accountId, presaleId],
   );
+  // The sale page's "Interested" counts `social_follows`, which the read replica may see.
+  if (!isCoinKey(presaleId)) {
+    await social.write(
+      "social_follows",
+      `INSERT INTO social_follows (follower_account_id, target_kind, target_id, source)
+       VALUES ($1, 'presale', $2, 'user') ON CONFLICT DO NOTHING`,
+      [accountId, presaleId],
+    );
+  }
 }
 
 export async function unstar(social: Social, accountId: string, presaleId: string): Promise<void> {
@@ -268,4 +297,11 @@ export async function unstar(social: Social, accountId: string, presaleId: strin
     "DELETE FROM social_watchlist WHERE account_id = $1 AND presale_id = $2",
     [accountId, presaleId],
   );
+  if (!isCoinKey(presaleId)) {
+    await social.write(
+      "social_follows",
+      "DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = $2",
+      [accountId, presaleId],
+    );
+  }
 }

@@ -623,6 +623,8 @@ test(
       const store = new PostgresSponsorExecutions(setup.pool);
       const row = await store.find(reservation.id, DID);
       assert.ok(row);
+      assert.deepEqual(await store.findForSender(reservation.id, row.sender), row, "the paying wallet finds it from any sign-in");
+      assert.equal(await store.findForSender(reservation.id, DID), null);
       const justBefore = new Date(row.expiresAt.getTime() - 1);
       assert.equal(
         await store.expire(reservation.id, DID, justBefore),

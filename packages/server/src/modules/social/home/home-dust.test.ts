@@ -5,7 +5,7 @@ import { HOME_DEFAULT_QUERY, HOME_NEW_LIMIT } from "@blast/core/modules/social/c
 import { curveOf, homeDiscoverBaseKey, isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
 import { homeNewCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
-import { decodeHomeCursor, encodeHomeCursor, HOME_DUST_USD, homeOrder, pageOf, passesFilters, type Rankable } from "@blast/server/modules/social/home/rank.ts";
+import { decodeHomeCursor, encodeHomeCursor, HOME_DUST_USD, HOME_GRADUATED_DUST_USD, homeOrder, pageOf, passesFilters, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 
 const base = { tracked_pool_only: false, lifecycle: "migrated", raise_target: "0", quote_decimals: 9, quote_price_usd: "2" as string | null, raised: "0", graduation_target: null as string | null };
 const sale = (raised: string, quotePrice: string | null = "2") => ({ ...base, presale_id: "0xsale", raised, quote_price_usd: quotePrice });
@@ -29,6 +29,17 @@ test("dust: a raise (a sale's, or a curve's graduation target) or a market cap u
   assert.equal(dust(curve, HOME_DUST_USD - 0.01, "8000000000000"), true);
   assert.equal(dust(curve, null), false, "a curve coin with no known target or market cap is unknown, not small");
   assert.equal(dust(catalog, 3, "1"), false, "catalog coins are not launched on Blast");
+});
+
+test("dust: a graduated coin's lower line keeps a $559 graduate and still drops a $160 one", () => {
+  const graduated = (marketCapUsd: number) => isBlastDust({ ...curve, graduation_target: "8000000000000" }, marketCapUsd, HOME_GRADUATED_DUST_USD);
+  assert.equal(HOME_GRADUATED_DUST_USD, 500);
+  assert.equal(graduated(559), false);
+  assert.equal(graduated(HOME_GRADUATED_DUST_USD), false, "exactly the line is kept");
+  assert.equal(graduated(HOME_GRADUATED_DUST_USD - 0.01), true);
+  assert.equal(graduated(160), true);
+  assert.equal(dust(curve, 559, "8000000000000"), true, "every other coin keeps the $1,000 line");
+  assert.equal(isBlastDust({ ...curve, graduation_target: "499500000000" }, 50_000, HOME_GRADUATED_DUST_USD), true, "a $999 graduation target is still dust: the lower line is for market cap only");
 });
 
 const idle = { breadth: 0, activity: 0, recency: 0, volume: 0 };
@@ -167,7 +178,6 @@ test("New has its own capped base and key; its age narrows that base", () => {
   const context = { nowMs: 0, hiddenKinds: [], terms: null };
   const key = (stage: "all" | "new" | "almost" | "graduated") => homeDiscoverBaseKey("24h", stage, context);
   assert.notEqual(key("new"), key("all"));
-  assert.notEqual(key("new"), homeDiscoverBaseKey("24h", "new", { ...context, includePostQuantum: true }));
   assert.notEqual(key("new"), key("almost"));
   assert.equal(key("graduated"), key("all"), "Graduated filters the whole list");
   assert.match(homeNewCoinSources("$3::bigint"), new RegExp(`ORDER BY n\\.launched_ms DESC,n\\.source_id\\s+LIMIT ${HOME_NEW_LIMIT}\\)$`));

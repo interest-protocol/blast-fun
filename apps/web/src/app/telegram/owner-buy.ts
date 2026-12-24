@@ -1,5 +1,5 @@
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
-import { privySuiSigner } from "#web/components/mission-control/privy-sui-wallet.ts";
+import { loadPrivyKey } from "#web/components/social/coins/load-privy-key.ts";
 import type { BuyView } from "#web/components/blast-ui/TelegramPanel.tsx";
 import { linkedAIAccount, type LinkStatus, type ReviewedAiBuy, type telegramClient } from "#web/components/telegram/client.ts";
 import { linkedSigner, signReviewedAiBuy } from "#web/components/telegram/sign-ai-buy.ts";
@@ -50,15 +50,16 @@ export async function reviewBuy(
   const target = { userId, address: status.aiWallet.address, mainAddress: status.address };
   let walletId: string;
   try {
-    const wallet = linkedSigner(await runtime.refreshUser(), target);
+    const key = await loadPrivyKey();
+    const wallet = linkedSigner(key, await runtime.refreshUser(), target);
     walletId = wallet.id;
     // Validate the public key locally without granting this preflight a signing callback.
-    const signer = privySuiSigner(wallet, () => { throw Error("Read only"); });
+    const signer = key.privySuiSigner(wallet, () => { throw Error("Read only"); });
     if (signer.toSuiAddress() !== target.address) return { phase: "stale" };
     if (!(await refreshOwner(api, status))) return { phase: "unavailable" };
     const active = currentRuntime();
     if (!active?.authenticated) return { phase: "stale" };
-    const linked = linkedSigner(active.user, target);
+    const linked = linkedSigner(key, active.user, target);
     if (linked.id !== walletId || linked.publicKey !== wallet.publicKey) return { phase: "stale" };
   } catch {
     return { phase: "stale" };

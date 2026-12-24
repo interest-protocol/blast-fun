@@ -24,7 +24,7 @@ import {
   post,
   sponsorBody,
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
-import { createSponsorService } from "./service.ts";
+import { createSponsorService, SPONSOR_CREATE_GAS_CAP } from "./service.ts";
 
 function fixture(allowed = true) {
   const chain = fixtureChain();
@@ -48,7 +48,7 @@ function fixture(allowed = true) {
     }),
     clock: () => CLOCK,
   });
-  return { sponsor, reservations, limits };
+  return { sponsor, reservations, limits, chain };
 }
 
 async function creation() {
@@ -154,4 +154,32 @@ test("public sponsor requests cannot authorize arbitrary creation kinds", async 
     "target_not_allowed",
   );
   assert.equal(h.reservations.rows.length, 0);
+});
+
+test("a routed launch creation's reservation ends at the deadline it names, and one already past is refused", async () => {
+  const f = fixture();
+  const request = { ...(await creation()), intent: "create" as const, presaleId: null };
+  const normal = await fixture().sponsor.sponsor(request);
+  const deadline = CLOCK.getTime() + 25_000;
+  assert.ok(deadline < normal.expires_at_ms, "the deadline is sooner than the usual reservation");
+  const capped = await f.sponsor.sponsor({ ...request, validBeforeMs: deadline });
+  assert.equal(capped.expires_at_ms, deadline);
+  // Unlike the bridge, a creation keeps no signing margin: any time left will do.
+  assert.equal((await fixture().sponsor.sponsor({ ...request, validBeforeMs: CLOCK.getTime() + 1 })).expires_at_ms, CLOCK.getTime() + 1);
+  await assert.rejects(fixture().sponsor.sponsor({ ...request, validBeforeMs: CLOCK.getTime() }), { code: "service_unavailable" });
+});
+
+test("a creation step simulates at its own cap, so a coin publish costing more than the general cap is sponsored", async () => {
+  const f = fixture();
+  // Sui protocol 147: publishing the coin template costs about 1.1 SUI, far over the general cap.
+  f.chain.state.simulation = { status: "success", gasUsed: { computationCost: 1_080_100_000n, storageCost: 16_545_200n } };
+  const result = await f.sponsor.sponsor({ ...(await creation()), intent: "create" as const, presaleId: null });
+  assert.equal(BigInt(bcs.TransactionData.parse(f.chain.state.simulated[0]!).V1!.gasData.budget), SPONSOR_CREATE_GAS_CAP);
+  const budget = BigInt(bcs.TransactionData.parse(fromBase64(result.transaction_bytes)).V1!.gasData.budget);
+  assert.equal(budget, (1_096_645_200n * 6n + 4n) / 5n, "the simulated cost plus a fifth, not the cap");
+  // Every other server-built intent keeps the general cap.
+  const vesting = fixture();
+  vesting.chain.state.simulation = f.chain.state.simulation;
+  await assert.rejects(vesting.sponsor.sponsor({ ...(await creation()), intent: "vesting" as const, presaleId: null }), { code: "dry_run_failed" });
+  assert.equal(BigInt(bcs.TransactionData.parse(vesting.chain.state.simulated[0]!).V1!.gasData.budget), CAP);
 });

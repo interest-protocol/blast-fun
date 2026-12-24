@@ -61,7 +61,7 @@ const gatePrimed = new Set();
 
 /**
  * Loads one page per VU, as a browser does before it calls the API, so the
- * VU's cookie jar holds the API gate cookie (docs/security/bot-protection.md)
+ * VU's cookie jar holds the API gate cookie (apps/web/src/lib/web-security/api-gate.ts)
  * and every later `/api/*` request carries it. Cookies are per host, not per
  * port, so one page covers every app instance. Not counted in any step.
  */

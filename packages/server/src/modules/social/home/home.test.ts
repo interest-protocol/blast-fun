@@ -8,7 +8,7 @@ import { activityOf, addDecimal, amountOf, countsOf, participantOf, previewOf, q
 import { decodeCursor, encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { newHoldersOf, topHoldersOf } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf } from "@blast/server/modules/social/home/fdv.ts";
-import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
+import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, relevanceSlots, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 import type { GroupedRow, SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { eventOf, parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { traderPortfolioOf } from "@blast/server/modules/social/home/traders.ts";
@@ -224,12 +224,6 @@ test("orders are total and deterministic; paging skips the cursor's position and
   // Trending: the window's dollars first (one wallet's $900 outranks four people's $0), breadth next.
   const whale = rankable("w", { score: 13, inputs: { breadth: 1, activity: 3, recency: 0, volume: 900 }, latestMs: 50 });
   assert.deepEqual([a, whale, c].sort(homeOrder("trending")).map((row) => row.coinType), ["w", "a", "c"]);
-  // Trending's default (2026-12-08): an outside coin's $85K in its tracked pool leads a Blast coin's $151 from 3 people,
-  // though only Blast coins have counted participants; Relevant put the $151 coin first.
-  const outside = rankable("deep", { score: 1_500, inputs: { breadth: 0, activity: 0, recency: 0, volume: 85_493 }, latestMs: null });
-  const blast = rankable("nogas", { score: 4_515, inputs: { breadth: 3, activity: 3, recency: 2, volume: 151 }, latestMs: 900 });
-  assert.deepEqual([blast, outside].sort(homeOrder("relevant")).map((row) => row.coinType), ["nogas", "deep"]);
-  assert.deepEqual([blast, outside].sort(homeOrder("trending")).map((row) => row.coinType), ["deep", "nogas"]);
   const first = pageOf([a, b, c, d, e], "relevant", null, 2);
   assert.deepEqual(first.page.map((row) => row.coinType), ["b", "a"]);
   assert.ok(first.nextCursor);
@@ -269,6 +263,16 @@ test("filters: unknown data never passes a numeric filter", () => {
   assert.equal(passesFilters(HOME_DEFAULT_QUERY, { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), true);
 });
 
+test("New includes second-week launches only in the two-week range", () => {
+  const day = 86_400_000;
+  const nowMs = 100 * day;
+  const candidate = { participants: 0, launchedMs: nowMs - 9 * day, tradable: false, knownDeployer: false, graduated: false, progressBps: 100, nowMs };
+  const query = parseHomeQuery(new URLSearchParams("stage=new&sort=newest&age=14d"));
+  assert.equal(passesFilters(query, candidate), true);
+  assert.equal(passesFilters({ ...query, age: "7d" }, candidate), false);
+  assert.equal(passesFilters(query, { ...candidate, launchedMs: nowMs - 14 * day - 1 }), false);
+});
+
 test("filters: Known deployer only keeps the coins with the badge", () => {
   const query = { ...HOME_DEFAULT_QUERY, knownDeployer: true };
   const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: 0 };
@@ -291,6 +295,31 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   for (const bad of ["ranked=yes", "ranked=1&ranked=1", "window=2h", "window=7d", "sort=cap", "min_participants=-1", "min_participants=1.5", "min_participants=99999999", "age=1d", "tradable=yes", "known_deployer=yes", "known_deployer=1&known_deployer=1", "limit=0", "limit=51", "limit=abc", "window=1h&window=24h", "cursor=", "page=0", "page=1.5", "page=10000", "page=x", "page=2&cursor=abc"]) {
     assert.throws(() => parseHomeQuery(new URLSearchParams(bad)), invalid, bad);
   }
+});
+
+test("community eligibility is opt-in for each Trending order and window", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "newest", "market_cap"]) {
+      assert.equal(parse(`community_only=1&window=${window}&sort=${sort}`).communityOnly, true);
+    }
+  }
+  assert.deepEqual(parse("community_only=0"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("community_only=yes"), invalid);
+  assert.throws(() => parse("community_only=1&community_only=0"), invalid);
+});
+
+test("only a day of Trending with swap counts can opt out of zero trades", () => {
+  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
+  const optIn = "hide_zero_trades=1&dex_swaps=1";
+  for (const sort of ["trending", "relevant"]) assert.equal(parse(`${optIn}&sort=${sort}`).hideZeroTrades, true);
+  for (const suffix of ["&window=1h", "&stage=graduated", "&sort=market_cap"]) {
+    assert.deepEqual(parse(optIn + suffix), parse("dex_swaps=1" + suffix));
+  }
+  assert.deepEqual(parse("hide_zero_trades=1"), HOME_DEFAULT_QUERY);
+  assert.deepEqual(parse("hide_zero_trades=0&dex_swaps=1"), HOME_DEFAULT_QUERY);
+  assert.throws(() => parse("hide_zero_trades=yes"), invalid);
+  assert.throws(() => parse(`${optIn}&hide_zero_trades=1`), invalid);
 });
 
 test("FDV: price × supply ÷ 10^decimals to two places, exact; null without a price or supply", () => {
@@ -365,14 +394,10 @@ test("a trader's portfolio: the value of its sale coins at fresh prices, and the
   assert.equal(portfolio(held, outside).pnl_usd, "5.00");
 });
 
-test("community eligibility is opt-in for each Trending order and window", () => {
-  const parse = (query: string) => parseHomeQuery(new URLSearchParams(query));
-  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
-    for (const sort of ["trending", "newest", "market_cap"]) {
-      assert.equal(parse(`community_only=1&window=${window}&sort=${sort}`).communityOnly, true);
-    }
-  }
-  assert.deepEqual(parse("community_only=0"), HOME_DEFAULT_QUERY);
-  assert.throws(() => parse("community_only=yes"), invalid);
-  assert.throws(() => parse("community_only=1&community_only=0"), invalid);
+test("1m freshness ages a trade by the read's clock; the longer windows keep the whole-minute clock", () => {
+  const toMs = 60_000_000_000 + 30_000;
+  const candidate = { inputs: { breadth: 1, volume: 0 }, latestMs: toMs - 30_000 };
+  assert.equal(relevanceSlots(candidate, "1m", toMs).freshness, 0.5, "half the minute has passed, not all of it");
+  assert.equal(relevanceSlots(candidate, "1h", toMs).freshness, 1 - 60_000 / 3_600_000);
 });
+

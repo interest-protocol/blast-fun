@@ -6,9 +6,16 @@ import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { LinkStatus } from "#web/components/telegram/client.ts";
-import type { SuiRecoveryTarget } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { answerInTime } from "#web/lib/answer-in-time.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
+
+/** The AI wallet a person asked to recover, as the server verified it. */
+export type SuiRecoveryTarget = Readonly<{
+  userId: string;
+  mainAddress: string;
+  walletId: string;
+  address: string;
+}>;
 
 /**
  * Privy's SDK once it has loaded and started: its session and the actions

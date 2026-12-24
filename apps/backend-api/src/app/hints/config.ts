@@ -3,7 +3,6 @@ import { requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { marketStreamEnabled } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { homeRankWindowSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import {
   blastInfraApiKey,
   blastInfraSocketUrl,
@@ -46,7 +45,6 @@ export function hintsConfig(environment: Environment = process.env) {
   const fleet = validateBackendFleet(environment, {
     role: "hints",
     maxHintStreams: transport.maxHintStreams,
-    maxInflight: transport.maxInflight,
   });
   if (!blastInfraApiKey(environment)) {
     throw new Error("Hints backend requires an infra API key.");
@@ -64,24 +62,14 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  const homeRankWindow = homeRankWindowSchema
-    .default("1h")
-    .parse(environment.BLAST_HOME_RANK_WINDOW);
-  if (
-    homeRankEnabled &&
-    (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
-  ) {
-    throw new Error(
-      "Home rank streaming requires a live host and public social and trading visibility.",
-    );
-  }
   const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
   if (
-    homeLanesEnabled &&
+    (homeRankEnabled || homeLanesEnabled) &&
     (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
   ) {
+    const feature = homeRankEnabled ? "rank" : "lanes";
     throw new Error(
-      "Home lanes streaming requires a live host and public social and trading visibility.",
+      `Home ${feature} streaming requires a live host and public social and trading visibility.`,
     );
   }
   const siteOrigin = requiredSiteOrigin(environment);
@@ -94,7 +82,6 @@ export function hintsConfig(environment: Environment = process.env) {
   return {
     ...transport,
     homeRankEnabled,
-    homeRankWindow,
     homeRankSiteOrigins,
     homeLanesEnabled,
     liveHost,

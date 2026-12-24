@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { socialExplorerSchema } from "./settings.ts";
 
 /**
  * The per-account transaction log (social feed R3-27; FEATURE-MAP-R3 §15.9
@@ -186,7 +185,7 @@ export const socialPublishedTransactionsPageSchema = z
           explorer_url: z
             .string()
             .regex(
-              /^https:\/\/((suiscan\.xyz\/mainnet\/tx|suivision\.xyz\/txblock|tide\.ad\/tx)\/[1-9A-HJ-NP-Za-km-z]{32,44}|devxplorer\.io\/\?search=[1-9A-HJ-NP-Za-km-z]{32,44}&network=mainnet)$/,
+              /^https:\/\/(suiscan\.xyz\/mainnet\/tx|suivision\.xyz\/txblock)\/[1-9A-HJ-NP-Za-km-z]{32,44}$/,
             )
             .nullable(),
         }),
@@ -201,7 +200,7 @@ export const socialPublishedTransactionsPageSchema = z
         .refine((value) => [...value].length <= 200)
         .register(transactionsSchemaMetadata, { minLength: 1, maxLength: 200 }),
     ]),
-    explorer: socialExplorerSchema,
+    explorer: z.enum(["suiscan", "suivision"]),
   })
   .register(transactionsSchemaMetadata, {
     title: "Transaction log page",

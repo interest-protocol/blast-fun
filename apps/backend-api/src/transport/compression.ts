@@ -1,24 +1,4 @@
-/**
- * Gzip on the hop to the frontend relay.
- *
- * Home's answer carries every row's price, market cap, holders and volume, and
- * until now it crossed from Render to Vercel raw: nothing in the transport
- * compressed, and both relays asked for `identity`. The relay client already
- * handles a compressed answer — native fetch decodes the body and the client
- * drops the upstream `content-encoding` and length
- * (`packages/core/src/modules/backend-api/relay-client.ts`) — and the signed
- * admission never covers `accept-encoding`, so nothing else has to change.
- *
- * The body is piped, never buffered, so a response that holds its admission
- * until the last chunk leaves (`lifetime.ts`) keeps doing exactly that.
- *
- * Gzip does buffer the bytes themselves: without a flush between chunks, a
- * body written piece by piece arrives only when it ends. No handler streams an
- * answer today, so nothing waits on this, but a future streamed JSON or CSV
- * answer would need a flush or an exemption here.
- */
-
-/** Only text answers compress. A PNG or a gRPC frame is already packed. */
+// Compress text on the relay hop. Streaming routes need an explicit flush or exemption.
 const COMPRESSIBLE = /^(?:application\/json|text\/plain|text\/csv)\b/;
 
 /** A status that carries no body of its own. */
@@ -31,11 +11,8 @@ const BODYLESS = new Set([204, 205, 304]);
  * because the wildcard stands only for the encodings the caller did not name.
  */
 export function acceptsGzip(header: string | null): boolean {
-  if (!header) {
-    return false;
-  }
-  let wildcard: number | undefined;
-  for (const part of header.split(",")) {
+  let wildcard = 0;
+  for (const part of header?.split(",") ?? []) {
     const [token, ...parameters] = part.split(";");
     // The space in `gzip ;q=0` is allowed, so the name is trimmed on its own:
     // an untrimmed `"gzip "` would miss the refusal and let the wildcard win.
@@ -48,7 +25,7 @@ export function acceptsGzip(header: string | null): boolean {
       wildcard = quality;
     }
   }
-  return wildcard !== undefined && wildcard > 0;
+  return wildcard > 0;
 }
 
 /**
@@ -61,9 +38,6 @@ function weight(parameters: string[]): number {
   const quality = parameters
     .map((parameter) => /^\s*q=([^\s;]*)/i.exec(parameter)?.[1])
     .find((value) => value !== undefined);
-  if (quality === undefined) {
-    return 1;
-  }
   const parsed = Number(quality);
   return Number.isNaN(parsed) ? 1 : parsed;
 }

@@ -28,6 +28,7 @@ export type AnalyticsDay = {
   date: string;
   volume: NonNullable<Summary["daily_launch_stats"]>["volume"] | null;
   revenue: DailyFees["dailyRevenue"] | null;
+  unresolved_protocol?: { source: string; coin_type: string; amount: string }[] | null;
 };
 
 function feedKey(profile: Profile): string {
@@ -132,6 +133,28 @@ export async function publishedFeeHours(pool: Pool, profile: Profile, starts: re
   return new Map(rows.map((row) => [row.summary.start_timestamp, row]));
 }
 
+/** The first daily publication anchors this feed's verified backfill. Only inspect the reporting database. */
+export async function oldestUnpublishedDay(pool: Pool, profile: Profile, through: string): Promise<string | undefined> {
+  const { rows } = await pool.query<{ date: string }>(
+    `WITH baseline AS (
+       SELECT coalesce(min(date), $2::date) AS first_day FROM defillama.snapshots WHERE feed_key = $1
+     ), days AS (
+       SELECT first_day + offset_days AS day
+       FROM baseline CROSS JOIN LATERAL generate_series(0, $2::date - first_day) AS offset_days
+     )
+     SELECT to_char(day, 'YYYY-MM-DD') AS date FROM days
+     LEFT JOIN LATERAL (
+       SELECT summary FROM defillama.snapshots WHERE feed_key = $1 AND date = day
+       ORDER BY revision DESC LIMIT 1
+     ) AS latest ON true
+     WHERE jsonb_typeof(latest.summary->'daily_fees') IS DISTINCT FROM 'object'
+        OR jsonb_typeof(latest.summary->'daily_launch_stats') IS DISTINCT FROM 'object'
+     ORDER BY day LIMIT 1`,
+    [feedKey(profile), through],
+  );
+  return rows[0]?.date;
+}
+
 export type ReplayBase = {
   source: Snapshot["source"];
   state: NonNullable<Snapshot["native_replay"]>;
@@ -159,7 +182,7 @@ export function reportingReads(pool: Pool, profile: Profile) {
   const feed = feedKey(profile);
   return {
     feeHours: (starts: readonly number[]) => publishedFeeHours(pool, profile, starts),
-    async analyticsDays(through: string): Promise<AnalyticsDay[]> {
+    async analyticsDays(through: string, includeProtocolBounds = false): Promise<AnalyticsDay[]> {
       const { rows } = await pool.query<AnalyticsDay>(
         `SELECT to_char(latest.date,'YYYY-MM-DD') AS date,
            CASE WHEN latest.summary #>> '{scope_coverage,launchpad,volume,status}' = 'complete'
@@ -175,6 +198,18 @@ export function reportingReads(pool: Pool, profile: Profile) {
            END AS volume,
            CASE WHEN latest.date > $2::date - 30
              THEN latest.summary->'daily_fees'->'dailyRevenue' END AS revenue
+           ${includeProtocolBounds ? `, CASE WHEN latest.date > $2::date - 30 THEN (
+               SELECT jsonb_agg(jsonb_build_object(
+                 'source',i.payload->>'component',
+                 'coin_type',i.payload->>'coin_type',
+                 'amount',i.payload #>> '{evidence,protocol_accrued}'
+               ))
+               FROM defillama.items i
+               WHERE i.snapshot_id=latest.id
+                 AND i.payload @> '{"included_in_totals":true,"metrics":{"revenue":null}}'
+                 AND i.payload->>'underlying_venue_overlap' IS DISTINCT FROM 'true'
+                 AND i.payload #>> '{evidence,protocol_accrued}' IS NOT NULL
+             ) END AS unresolved_protocol` : ""}
          FROM (
            SELECT DISTINCT ON (s.date) s.id,s.date,s.summary
            FROM defillama.snapshots s

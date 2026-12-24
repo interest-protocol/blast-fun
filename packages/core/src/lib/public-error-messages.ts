@@ -43,7 +43,7 @@ export const LEGACY_ERROR_MESSAGES = {
   "CREW_ACCESS_DENIED": "Crew access could not be restored.",
   "CREW_ACCESS_UNAVAILABLE": "Crew access is temporarily unavailable.",
   "CSRF_INVALID": "The request could not be verified.",
-  "CURSOR_INVALID": "The recruit cursor is invalid.",
+  "CURSOR_INVALID": "This page token is invalid. Start again from the first page.",
   "DISPLAY_NAME_INVALID": "Display name must be 100 characters or fewer.",
   "IDEMPOTENCY_CONFLICT": "That completion key was already used for another request.",
   "IDENTITY_ALREADY_EXISTS": "That verified identity already has a profile.",

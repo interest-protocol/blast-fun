@@ -1,79 +1,56 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { encodeHomeRankSnapshot, homeRankKind, type HomeRankSnapshot, type HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { encodeHomeRankSnapshot, type HomeRankSnapshot } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { HOME_DEFAULT_QUERY, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
-import { isFillingCurve, readHomeDiscoverBase, selectHomeDiscoverPage, type HomeDiscoverBase, type HomeReadContext } from "./coins.ts";
-import { readHomeRecentVolumes } from "./dex-volume.ts";
+import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
+
+// Home always counts the last 24 hours (HOME_DEFAULT_QUERY's window).
+const query = { ...HOME_DEFAULT_QUERY, presales: true } as const;
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
-export type HomeRankSource = Readonly<{
-  snapshot: HomeRankSnapshot;
-  asOf: AsOf;
-  recentVolume?: ReadonlyMap<string, HomeRecentVolume>;
-  trendingSeed?: HomeCoinsPage;
-}>;
+export type HomeRankSource = Readonly<{ snapshot: HomeRankSnapshot; asOf: AsOf }>;
 
 /** Read rank and Home's slowest committed pipeline time from the same replica snapshot. */
 export async function readDiscoverRankSource(
   db: ReadableDatabase,
-  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume" | "includePromoted">,
+  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches">,
   revision: number,
-  window: HomeRankWindow = "1h",
-  { sharedBase, seedTrending = false }: Readonly<{ sharedBase?: HomeDiscoverBase; seedTrending?: boolean }> = {},
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
-  // Trending's order: the window's dollars first (`homeOrder("trending")`), the same for Blast and outside coins.
-  const query = { ...HOME_DEFAULT_QUERY, window, sort: "trending" as const, presales: true };
-  // The live rank is what the browser orders its rows by, so it has to carry
-  // Trending's paid spots too; a rank without them would undo the placement a
-  // moment after the page loads. `includePromoted` comes from the caller,
-  // because the Dev publisher reads a replica without that table.
-  const base = sharedBase ?? await readHomeDiscoverBase(db, window, query.stage, {
+  const base = await readHomeDiscoverBase(db, query.window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
-    includeDexVolume: true, includeCurve: true,
+    includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true,
   });
-  // The HTTP seed can show two more rows than the compact socket ranking.
-  const { page, total } = selectHomeDiscoverPage(base, seedTrending ? { ...query, limit: HOME_TRENDING_SEED_QUERY.limit } : query, null);
-  const trading = context.includeRecentVolume
-    ? page.filter(({ facts }) => isFillingCurve(facts) || facts.lifecycle === "migrated")
-    : [];
-  const volumeByType = await readHomeRecentVolumes(db, trading.map(({ facts }) => facts), base.bounds, base.kinds);
-  const recentVolume = new Map(trading.flatMap(({ coinType, facts }) => {
-    const volume = volumeByType.get(coinType);
-    return volume ? [[facts.presale_id ?? coinType, volume] as const] : [];
-  }));
-  const rows = page.slice(0, query.limit).map((candidate): HomeRankSnapshot["rows"][number] => {
+  const { page, total } = selectHomeDiscoverPage(base, query, null);
+  const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;
     const market = base.dexVolumes?.get(candidate.coinType);
     const dex = market?.volume;
+    // The base's DEX read counted the swaps in the same scan as their volume.
     const trades = candidate.sale ? null : market?.swaps.count ?? null;
     const sides = base.sides.filter(row => row.sale === key);
     const amounts = ["trade_buy", "trade_sell", "presale_commit"].flatMap(kind => totalsOf(sides.filter(row => row.kind === kind)));
     const priced = amounts.flatMap(amount => amount.usd === null ? [] : [amount.usd]);
     const volume = dex ? dex.usd : priced.length ? priced.reduce(addDecimal) : null;
-    const shortVolume = recentVolume.get(key);
     return {
       key, coin_type: candidate.coinType, ...coinLabel({ coinType: candidate.coinType, symbol: candidate.facts.symbol, name: candidate.facts.name }),
       icon_url: candidate.facts.icon_url || null, lifecycle: candidate.facts.lifecycle, venue: candidate.facts.venue, score: candidate.score,
       volume_source: dex ? "dex_volume" : "activity",
       volume_usd: volume, volume_complete: dex?.usd_complete ?? (volume !== null && amounts.every(amount => amount.usd_complete)),
       volume_below_cent: !dex && volume !== null && !/[1-9]/.test(volume) && amounts.some(amount => amount.usd !== null && /[1-9]/.test(amount.atoms)),
-      ...(shortVolume && { volume_5m: shortVolume }),
       activity_events: Number(candidate.counts?.events ?? 0), participants: Number(candidate.counts?.participants ?? 0),
       // The physical-swap view lacks trader identities. Only an empty covered window proves zero traders.
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
       ...(trades !== null && market?.swaps.sides && { trade_sides: market.swaps.sides }),
     };
   });
-  const snapshot: HomeRankSnapshot = { kind: homeRankKind(window), revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
+  const snapshot: HomeRankSnapshot = { kind: "home_discover_24h", revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
     presale_checkpoint: base.bounds.presaleCheckpoint, total, rows };
-  return { snapshot, asOf: base.asOf, ...(seedTrending && { recentVolume }) };
+  return { snapshot, asOf: base.asOf };
 }
 
 /** The one-shot projection can also compare historical source cuts. */

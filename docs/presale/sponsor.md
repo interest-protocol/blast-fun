@@ -2,7 +2,7 @@
 
 `POST /api/presale/sponsor` gives a signed-in user's page full transaction bytes for its own wallet: a Privy account's embedded wallet, or the address of an outside wallet's sign-in session (Slush, Nightly and the others; owner ruling 2026-11-20, which reverses OA-17). Blast's sponsor is the gas owner, and the sponsor's **address balance** pays: the bytes list no gas coins (an empty payment) and carry a `ValidDuring` expiration, as Sui requires for address-balance gas. There is no coin pool, no Redis and no reservation outside this table. The page has the user sign the bytes. The web app signs nothing: the sponsor service ([blast-gas-pool](https://github.com/interest-protocol/blast-gas-pool) `server.ts`, Render service `gas-pool`) re-checks the bytes and co-signs inside execute ([Execute](#execute), T-018). The design follows [Onara](https://github.com/unconfirmedlabs/onara). This comes from T-016 of the presale backend workflow. It builds on the foundation in [`foundation.md`](foundation.md).
 
-Code: `packages/server/src/modules/sponsor/` (`service.ts`, `chain.ts`, `reservations.ts`, `runtime.ts`; execute: `execute.ts`, `executions.ts`, `pool-execute.ts`) and `apps/web/src/app/api/presale/sponsor/route.ts`, `apps/web/src/app/api/presale/sponsor/[reservation_id]/execute/route.ts`.
+Code: `packages/server/src/modules/sponsor/` (`service.ts`, `chain.ts`, `reservations.ts`, `runtime.ts`; execute: `execute.ts`, `executions.ts`, `pool-execute.ts`) and `apps/web/src/app/api/presale/sponsor/[reservation_id]/execute/route.ts`.
 
 ## Contract
 
@@ -87,7 +87,7 @@ After step 5 the route answers only 200 or `execution_unconfirmed`. A submission
 | Variable | Meaning |
 | --- | --- |
 | `PRESALE_SPONSOR_ADDRESS` | The sponsor's address (its address balance pays the gas). Required. |
-| `SPONSOR_MAX_GAS_MIST` | The per-transaction cap for every sponsored transaction except the Mayan bridge-out (`MAYAN_BRIDGE_OUT_GAS_CAP`). Default 500,000,000 (0.5 SUI); the older `PRESALE_SPONSOR_MAX_GAS_MIST` is read when it is unset; at least 2,000,000. Must not exceed the service's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST`. |
+| `PRESALE_SPONSOR_MAX_GAS_MIST` | The per-transaction cap. Default 500,000,000 (0.5 SUI); at least 2,000,000. Must not exceed the service's `GAS_POOL_MAX_SUI_PER_REQUEST_MIST`. Server-built creation steps (`create`) use their own cap, `SPONSOR_CREATE_GAS_CAP` (2 SUI, a constant), since Sui protocol 147 made a coin publish cost about 1.1 SUI; the pool's limit must be at least that too. |
 | `PRESALE_SPONSOR_SWAP_TARGETS` | The Cetus swap targets the commit intent sponsors (T-015). |
 | `PRESALE_GAS_POOL_URL`, `PRESALE_GAS_POOL_TOKEN` | The sponsor service's base URL (http or https) and bearer token (its `GAS_STATION_AUTH`). |
 

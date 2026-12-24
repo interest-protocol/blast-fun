@@ -16,10 +16,10 @@ import { socialAddressSchema, socialCoinTypeSchema, socialDigestSchema, socialUu
  *   the coin at the top of a list is always the one that earned it.
  * - **Four spots, one day, 25 SUI each** (`PROMOTION_DEFAULT_*`, overridable
  *   by configuration so the price can move without a deploy of this file).
- * - **The same card, marked Boosted** (Jose 2026-12-22, an icon since
- *   2026-12-24). A promoted coin is the ordinary row in the ordinary list with a
- *   gold megaphone on its picture; tapping it says that someone paid for the
- *   spot. Only a client that shows the mark asks for paid spots (`HOME_PROMOTED_PARAM`). Never a separate card.
+ * - **The same card, marked Boosted** (Jose 2026-12-22). A promoted coin is the
+ *   ordinary row in the ordinary list with a Boosted tag; tapping it says that
+ *   someone paid for the spot. Only a client that shows the tag asks for paid
+ *   spots (`HOME_PROMOTED_PARAM`). Never a separate card.
  * - **Anyone can pay, and pay again.** The coin page shows everyone whether the
  *   coin is boosted and until when, and sells the next day while this one runs
  *   (`promotionRenewable`).

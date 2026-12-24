@@ -46,8 +46,15 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
       profiles: { [traderProfileKey(first)]: profile },
       sellReturns: { [first.position]: gain, [second.position]: loss },
     });
-    assert.deepEqual(await tape("170:0:3:0"), { profile: null, sellReturn: loss }, "unlinked wallet");
-    for (const n of [4, 5, 9]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile: null }, "private, pre-sharing or hidden");
+    for (const n of [3, 4, 5]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile: null, sellReturn: loss }, "every unnamed wallet answers alike");
+    const batched = [];
+    for (const [n, wallet] of [[3, activityWallets.anonymous], [4, activityWallets.private], [5, activityWallets.late]] as const) {
+      const position = `170:0:${n}:0`;
+      batched.push(JSON.stringify(await batch([{ address: wallet, timestampMs, position }])).replaceAll(wallet, "the wallet").replaceAll(position, "the sale"));
+    }
+    assert.ok(batched[0]!.includes(loss.proceedsAtoms));
+    assert.deepEqual(batched.slice(1), [batched[0], batched[0]]);
+    assert.deepEqual(await tape("170:0:9:0"), { profile: null }, "hidden coin");
     for (const n of [6, 7, 8]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile }, "buy, migrated swap or unknown");
     assert.deepEqual((await batch([{ ...first, timestampMs: now }, { ...second, address: activityWallets.anonymous }])).sellReturns, {});
     assert.deepEqual((await batch([first], false)).sellReturns, {});
@@ -55,11 +62,10 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(1)]);
     assert.deepEqual(await tape(first.position), { profile });
     assert.deepEqual((await batch([first])).sellReturns, {});
-    // A second, private owner removes the address from the canonical owner view.
-    // It must not be treated as an unlinked, public wallet by either route.
+    // A second owner removes the address from the canonical owner view: it is unnamed, and answers as any unnamed wallet.
     await admin.query("INSERT INTO presale_embedded_wallets (privy_did,address) VALUES ($1,$2)", ["did:privy:activity-private", address]);
-    assert.deepEqual(await tape(first.position), { profile: null }, "conflicting owners");
-    assert.deepEqual((await batch([first])).sellReturns, {}, "conflicting owners");
+    assert.deepEqual(await tape(first.position), { profile: null, sellReturn: gain }, "conflicting owners");
+    assert.deepEqual((await batch([first])).sellReturns, { [first.position]: gain }, "conflicting owners");
     await admin.query("DELETE FROM presale_embedded_wallets WHERE address = $1", [address]);
     await admin.query("DROP VIEW chain_read_v1.curve_sell_returns");
     assert.deepEqual(await tape(first.position), { profile }, "older indexer keeps the name");

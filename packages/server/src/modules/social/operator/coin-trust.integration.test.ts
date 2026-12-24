@@ -9,7 +9,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { readLaunchVerifiedTeam, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { readLaunchCoinTrust, readLaunchVerifiedTeam, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { createAdminVerifiedMarkRoute } from "@blast/server/modules/social/admin-verified/route.ts";
 
 /**
@@ -101,7 +101,7 @@ test("R3-23 coin trust: the admin route marks a Blast curve coin for the coin pa
     assert.deepEqual(listed.result.coins.map((row) => [row.coin_type, row.verified_by]), [[COIN, "admin-console"]]);
     const panel = await (await route(new Request("https://backend.test/api/admin/verified-mark"))).json() as { coins: unknown[]; presales: unknown[]; truncated: boolean };
     assert.deepEqual(panel.coins.map((row) => ({ ...(row as object), verified_at_ms: null })), [
-      { target: COIN, name: "Meme", symbol: "MEME", verified_by: "admin-console", verified_at_ms: null, note: "Jose: video call with the team (OPS-9)" },
+      { target: COIN, name: "Meme", symbol: "MEME", verified_by: "admin-console", verified_at_ms: null, note: "Jose: video call with the team (OPS-9)", official_x: null },
     ]);
     assert.deepEqual([panel.presales, panel.truncated], [[], false]);
     assert.equal((await mark({ kind: "coin", target: COIN, verified: true, reason: "again" })).body.changed, false, "a repeat is a logged no-op");
@@ -125,6 +125,67 @@ test("R3-23 coin trust: the admin route marks a Blast curve coin for the coin pa
     // 0165: the web role appends log rows; it never rewrites or deletes one.
     await assert.rejects(web.query("DELETE FROM social_operator_log"), /permission denied/);
     await assert.rejects(web.query("UPDATE social_operator_log SET reason = 'rewritten'"), /permission denied/);
+  } finally {
+    await web.end();
+    await admin.end();
+  }
+});
+
+test("0208: the admin route sets and clears a marked coin's official X, shown on the coin page, logged; an unmarked coin refuses", { skip }, async () => {
+  const { url } = await freshTestDatabase();
+  const admin = createPool(url, { max: 2 });
+  const web = createRuntimePool(urlAs(url, "blast_web"), POOL, "coin-x-web");
+  try {
+    await admin.query(`INSERT INTO coins (coin_type, decimals, launcher, creator, metadata, pool_key, created_checkpoint, created_at_ms)
+      VALUES ($1, 9, '0xc0ffee', '0xc0ffee', '{"name":"Meme","symbol":"MEME","description":"","icon_url":""}', $2, 900, 1790000000000)`, [COIN, `blast_curve:${LAUNCH}`]);
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      VALUES ($1, 'blast_curve', $2, '0x2::sui::SUI', 'live', 900, 1790000000000)`, [`blast_curve:${LAUNCH}`, COIN]);
+    const reader = autocommitReader(web, "social", { label: "test.coin_x" });
+    const route = createAdminVerifiedMarkRoute(() => web);
+    const post = async (body: unknown): Promise<Answer> => {
+      const response = await route(new Request("https://backend.test/api/admin/verified-mark", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }));
+      return { status: response.status, body: await response.json() as Record<string, unknown> };
+    };
+    const x = (x_handle: string | null, reason = "Jose: official X") => post({ kind: "coin", target: COIN, x_handle, reason });
+
+    // Only a marked coin can carry one.
+    assert.equal((await x("69xsui")).status, 404);
+    assert.deepEqual(await readLaunchCoinTrust(LAUNCH, reader), { verified: false, officialX: null });
+
+    assert.equal((await post({ kind: "coin", target: COIN, verified: true, reason: "Jose: known" })).status, 200);
+    assert.deepEqual(await readLaunchCoinTrust(LAUNCH, reader), { verified: true, officialX: null });
+
+    const set = await x("https://x.com/69xsui?s=20");
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    assert.deepEqual({ ...set.body, log_id: null }, { kind: "coin", target: COIN, x_handle: "69xsui", changed: true, log_id: null });
+    assert.deepEqual(await readLaunchCoinTrust(LAUNCH, reader), { verified: true, officialX: "69xsui" });
+    assert.equal((await x("@69xsui")).body.changed, false, "a repeat is a logged no-op");
+
+    const panel = await (await route(new Request("https://backend.test/api/admin/verified-mark"))).json() as { coins: { official_x: string | null }[] };
+    assert.deepEqual(panel.coins.map((row) => row.official_x), ["69xsui"]);
+
+    // The web role changes only the handle on an existing mark.
+    await assert.rejects(web.query("UPDATE social_coin_trust SET note = 'rewritten'"), /permission denied/);
+    await assert.rejects(web.query("UPDATE social_coin_trust SET official_x = 'not a handle!'"), /violates check constraint/);
+
+    assert.equal((await x(null, "Wrong account")).body.changed, true);
+    assert.deepEqual(await readLaunchCoinTrust(LAUNCH, reader), { verified: true, officialX: null });
+
+    const { rows } = await admin.query<{ action: string; before: unknown; after: unknown; reason: string }>(
+      "SELECT action, before, after, reason FROM social_operator_log WHERE target = $1 AND action LIKE 'coin.x.%' ORDER BY acted_at, log_id", [COIN]);
+    const handle = (official_x: string | null) => ({ official_x });
+    assert.deepEqual(rows, [
+      { action: "coin.x.set", before: handle(null), after: handle("69xsui"), reason: "Jose: official X" },
+      { action: "coin.x.set", before: handle("69xsui"), after: handle("69xsui"), reason: "Jose: official X" },
+      { action: "coin.x.clear", before: handle("69xsui"), after: handle(null), reason: "Wrong account" },
+    ]);
+
+    // Clearing the mark takes the handle with it.
+    assert.equal((await x("69xsui")).status, 200);
+    assert.equal((await post({ kind: "coin", target: COIN, verified: false, reason: "Team changed" })).status, 200);
+    assert.deepEqual(await readLaunchCoinTrust(LAUNCH, reader), { verified: false, officialX: null });
   } finally {
     await web.end();
     await admin.end();

@@ -42,13 +42,10 @@ export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<
  * written on, when, and its rockets. Opt-in because the holder object is strict, so a tab loaded
  * before those fields existed would refuse the whole page over a key it does not know -- a caller
  * that does not ask gets no keys at all, not nulls.
- *
- * The third argument is `exits`, which this caller never wants. `main` carries a different shape of
- * `socialHomeHoldersPath` whose third argument is an options object, so a positional `true` there
- * means something else entirely with no type error. Named options here, positional only at the call.
  */
 export function fetchCoinHolders(coinType: string, signal: AbortSignal, options: Readonly<{ limit?: number; afterRank?: number; why?: boolean; insights?: boolean; averageBuy?: boolean; holderWallet?: boolean; allTraders?: boolean; buys?: boolean }> = {}): Promise<HomeHoldersPage> {
-  const path = socialHomeHoldersPath(coinType, options.limit ?? HOME_HOLDERS_DEFAULT, false, options.why === true, options.insights === true, options.averageBuy === true, options.holderWallet === true, options.afterRank, options.allTraders === true, options.buys === true);
+  const { limit = HOME_HOLDERS_DEFAULT, ...asked } = options;
+  const path = socialHomeHoldersPath(coinType, limit, asked);
   return readMarketJson<HomeHoldersPage>(path, "The holders", homeHoldersPageSchema, signal);
 }
 

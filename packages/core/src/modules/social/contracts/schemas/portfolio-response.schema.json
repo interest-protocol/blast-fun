@@ -521,7 +521,7 @@
                 {
                   "type": "string",
                   "maxLength": 512,
-                  "pattern": "^(/claims|/portfolio/vestings|https://[^\\s/?#@:]+(/[^\\s#]*)?)$"
+                  "pattern": "^(\\/claims|\\/portfolio\\/vestings|https:\\/\\/[^\\s\\/?#@:]+(\\/[^\\s#]*)?)$"
                 }
               ]
             }

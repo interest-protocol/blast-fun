@@ -66,7 +66,7 @@ test("coin loops preserve frames in a bounded sibling while the public URL stays
       return { url: "https://assets.example/" + path };
     } }, CREATE_LOGO_FOLDER, result);
     assert.match(url!, /create-logos\/[a-f0-9]{64}\.poster\.webp$/);
-    assert.equal(paths[0], paths[1]!.replace(".poster.", ".motion."));
+    assert.equal(paths[1], paths[0]!.replace(".poster.", ".motion."));
     urls.add(url!);
     assert.equal((await sanitizeSquareImage(bytes, "image/" + format, PROFILE_PICTURE_IMAGE)).ok, false);
   }
@@ -75,4 +75,16 @@ test("coin loops preserve frames in a bounded sibling while the public URL stays
     await source(255, 61).gif({ delay: 50 }).toBuffer()]) {
     assert.deepEqual(await sanitizeSquareImage(bytes, "image/gif", CREATE_LOGO_IMAGE), { ok: false, reason: "animated" });
   }
+});
+
+test("a failed motion upload retires its draft poster and never returns a broken pair", async () => {
+  const key = "create-logos/draft/" + "a".repeat(64) + ".webp";
+  const retired: string[] = [];
+  const url = await storeSquareImage({ async write(path) {
+    if (path.endsWith(".motion.webp")) throw new Error("offline");
+    return { url: "https://assets.example/" + path };
+  } }, CREATE_LOGO_FOLDER, { bytes: Buffer.from("poster"), motion: Buffer.from("loop"), contentType: "image/webp" },
+  key, async poster => { retired.push(poster); });
+  assert.equal(url, null);
+  assert.deepEqual(retired, ["https://assets.example/" + key.replace(".webp", ".poster.webp")]);
 });

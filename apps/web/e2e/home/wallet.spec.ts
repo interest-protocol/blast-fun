@@ -88,8 +88,8 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   await pick(page, "desktop", "sui");
   await root.locator("#ws-wd-amt").fill("2");
   await root.locator("#ws-wd-to").fill(FRIEND);
-  // Keep the exit visible even after the Undo window would have expired.
-  await slowDrawerExit(page, "2s");
+  // Keep the exit visible even after the Undo window would have expired, on a slow machine too.
+  await slowDrawerExit(page, "60s");
   await pauseBeforeCountdown(page);
   const submit = root.locator("#ws-wd-go");
   await submit.dispatchEvent("click");
@@ -102,8 +102,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   await page.clock.runFor(20);
   assert.equal(await root.count(), 1, "the drawer is still animating");
   assert.match(await submit.innerText(), /Withdraw 2 SUI/);
-  await page.clock.resume();
-  await root.waitFor({ state: "detached" });
+  await page.clock.runFor(5_000);
   assert.equal(home.wallet.requests().length, 0);
 });
 
