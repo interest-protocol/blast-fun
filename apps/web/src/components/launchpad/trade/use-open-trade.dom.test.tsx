@@ -184,7 +184,7 @@ test("a sponsor that refuses the signed trade, and an account that changes after
 /** What Blast's sponsor answers: the buy as asked, with its own gas. */
 async function sponsoredBuy(client: Awaited<ReturnType<typeof lostBuy>>["fixture"]["client"], sender: string, asked: Readonly<{ amount: string; min_out: string }>) {
   const tx = new LaunchpadTransactions(launchpadDeployment(defineBlastDeployment(NON_PRODUCTION_MANIFEST))).buy({
-    launch: { objectId: TRADE_LAUNCH_ID, initialSharedVersion: "12", mutable: true }, memeType: TRADE_MEME_TYPE, quoteType: CREATE_TEST_SUI_QUOTE_TYPE,
+    launch: { objectId: TRADE_LAUNCH_ID, initialSharedVersion: "12" }, memeType: TRADE_MEME_TYPE, quoteType: CREATE_TEST_SUI_QUOTE_TYPE,
     recipient: sender, quoteAmount: BigInt(asked.amount), minMemeOut: BigInt(asked.min_out), useGasCoin: false,
   });
   tx.setSender(sender);
