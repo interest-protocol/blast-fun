@@ -110,6 +110,7 @@ for (const [reason, why, rows] of [
   ["two chart pools", /one chart pool/, withRow("LEAF", { pools: [pool("a8", SUI_COIN_TYPE, "chart"), pool("a9", SUI_COIN_TYPE, "chart")] })],
   ["pools in two pay coins", /one quote for all/, withRow("BROOK", { pools: [pool("a3", SUI_COIN_TYPE, "chart"), pool("a4", USDC_COIN_TYPE, "tape")] })],
   ["a pool in a coin the list does not have", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", `0x${"99".padStart(64, "0")}::x::X`, "chart")] })],
+  ["a pool in play money", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", listedType("TEST_SUI"), "chart")] })],
   ["a coin priced in itself", /unlisted coin/, withRow("LEAF", { pools: [pool("a9", listedType("LEAF"), "chart")] })],
   ["decimals that are text", /decimals invalid_type/, withRow("CENT", { decimals: "2" })],
   ["missing decimals", /decimals invalid_type/, withRow("CENT", { decimals: undefined })],

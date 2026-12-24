@@ -238,7 +238,7 @@ function poolCoinOf(row: ListedCoinRow, rows: ReadonlyMap<string, ListedCoinRow>
     throw new CoinCatalogInvalid(`${row.symbol} needs one chart pool, and one quote for all its pools`);
   }
   const quote = rows.get(chart.quote_type);
-  if (!quote || quote.coin_type === row.coin_type) throw new CoinCatalogInvalid(`${row.symbol} has a pool in an unlisted coin`);
+  if (!quote || quote.kind === "test" || quote.coin_type === row.coin_type) throw new CoinCatalogInvalid(`${row.symbol} has a pool in an unlisted coin`);
   return {
     ...listedCoinOf(row),
     poolKey: chart.key,

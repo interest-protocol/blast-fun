@@ -13,9 +13,9 @@ const REFRESH_MS = 60_000;
 
 async function readFromApi(): Promise<readonly ListedCoinRow[]> {
   const response = await readPrivateBackendPage(LISTED_COINS_PATH, sharedPageRead, AbortSignal.timeout(READ_TIMEOUT_MS));
-  const { coins } = JSON.parse(await boundedPageText(response, LIST_MAX_BYTES, "The coin list is unavailable.")) as ListedCoinsResponse;
+  const answer = JSON.parse(await boundedPageText(response, LIST_MAX_BYTES, "The coin list is unavailable.")) as Partial<ListedCoinsResponse> | null;
   // A list that is refused here never becomes the region's copy.
-  return withSitePictures(buildCoinCatalog(coins).rows);
+  return withSitePictures(buildCoinCatalog(answer?.coins).rows);
 }
 
 /** The region's last good list, for an instance that starts while the API is down. */

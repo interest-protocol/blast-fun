@@ -11,7 +11,11 @@ import { createBackendHttp } from "../server.ts";
 import { serveBackend, type BackendServerOptions } from "../../transport/server.ts";
 import type { hintsConfig } from "./config.ts";
 
-export const HINTS_READINESS_DEPENDENCIES = Object.freeze(["quota-redis", "private-replay-redis", "coin-list"]);
+export const HINTS_READINESS_DEPENDENCIES = Object.freeze([
+  "quota-redis",
+  "private-replay-redis",
+  "coin-list",
+]);
 
 type OwnedRedis = RedisCommands & Readonly<{ close(): void }>;
 

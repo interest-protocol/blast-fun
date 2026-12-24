@@ -131,8 +131,8 @@ function groupRank(label: string): number {
 
 /** The coins the sheet lists, in the gate's order: those offered now, and the draft's own. */
 export function pickerQuotes(offered: readonly string[], draft: Pick<CreateDraft, "quote_type">): readonly CreateQuote[] {
-  const current = draftQuote(draft).quote_type;
-  return createQuotes().filter((quote) => offered.includes(quote.quote_type) || quote.quote_type === current);
+  const shown = new Set([...offered, draftQuote(draft).quote_type]);
+  return createQuotes().filter((quote) => shown.has(quote.quote_type));
 }
 
 /** Coin selection comes first; either verified venue can support a pick. */
