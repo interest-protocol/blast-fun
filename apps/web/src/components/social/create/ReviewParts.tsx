@@ -59,7 +59,7 @@ export function ReviewGroups({ groups }: Readonly<{ groups: readonly ReviewGroup
   return <>{groups.map(({ title, value, split, rows, payees, said = [], warning }, index) => (
     <FormSection id={`${id}-${index}`} key={title} label={title} onToggle={() => setOpen(open === title ? null : title)} open={open === title} value={value} warning={warning}>
       <Said words={said} />
-      {split ? <AllocationDonut label={title} note={split.note} portions={split.portions.filter(({ bps }) => bps > 0)} /> : null}
+      {split ? <AllocationDonut label={title} note={split.note} portions={split.portions} settled /> : null}
       <FactRows rows={[...rows, ...payees.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
     </FormSection>
   ))}</>;

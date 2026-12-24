@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Locator } from "playwright-core";
 
 import { openHome } from "../lib/home.ts";
-import { pressStays, still, walkFields, type FieldCase } from "../lib/steady.ts";
+import { pressHolds, pressStays, still, walkFields, type FieldCase } from "../lib/steady.ts";
 
 const SIZES = [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 1440, height: 900 }] as const;
 const WALLET = `0x${"1".repeat(64)}`;
@@ -82,7 +82,10 @@ for (const viewport of SIZES) {
       address("fee_recipients.1", WALLET),
       ["fee_recipients.1.bps", "10", [""]],
     ]);
-    for (const name of ["At scheduled end", "14 days", "30 days"]) await pressStays(form, name, form.getByRole("radio", { name, exact: true }).last());
+    const choice = (group: string, name: string) => form.getByRole("radiogroup", { name: group, exact: true }).getByRole("radio", { name, exact: true });
+    for (const [group, name] of [["Launch timing", "At target"], ["Launch timing", "At scheduled end"], ["Launch window", "14 days"], ["Launch window", "30 days"]] as const) await pressStays(form, name, choice(group, name));
+    // These choose which fields there are, so only what stands above them must stay.
+    for (const [group, name] of [["Who can join once limits lift", "Same wallets"], ["Who can join once limits lift", "Anyone"], ["Who can join", "Allowlist"], ["Who can join", "Anyone"]] as const) await pressHolds(form, name, choice(group, name));
 
     await go("Continue to details");
     await openFolds(form);

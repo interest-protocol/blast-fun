@@ -339,7 +339,7 @@ export type IssueContext = Readonly<{
 export function allowlistReachIssue(draft: CreateDraft, allowlist: CreateAllowlistSummary | null): CreateIssue | null {
   if (draft.eligibility !== "allowlist" || draft.lift || !(draft.target > 0) || !allowlist || !allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) return null;
   if (reaches(Number((allowlist.max_cap + 0.01).toFixed(2)), allowlist.leaf_count, draft.target)) return null;
-  return { section: "join", path: "allowlist", message: `These wallets can only raise ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}` };
+  return { section: "join", path: "allowlist", message: `The list only raises ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}` };
 }
 
 /**
