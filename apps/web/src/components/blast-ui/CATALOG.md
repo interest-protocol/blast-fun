@@ -1064,7 +1064,7 @@ Text tabs with a sliding underline, keyboard navigation and optional unread dots
 | Example | Title | Frame |
 | --- | --- | --- |
 | `underline-tabs-home` | Home lists with unread posts | both |
-| `underline-tabs-hints` | Names a newcomer may not know | both |
+| `underline-tabs-hints` | Order types while the wallet signs one | both |
 | `underline-links` | Places with a count each | both |
 | `underline-links-loading` | Counts still loading | both |
 
@@ -2061,7 +2061,7 @@ One Blast identity above the menu actions, independent of the selected signer.
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
 
-Independent filters for coins in this wallet and recent buys by followed traders.
+Independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -3306,7 +3306,7 @@ A choice that can never be undone after creation (who receives the coins, a sche
 
 [blocks/vesting/ReviewIdentifier.tsx](blocks/vesting/ReviewIdentifier.tsx) · examples [blocks/vesting/ReviewIdentifier.example.tsx](blocks/vesting/ReviewIdentifier.example.tsx) · `/dev/ui#blocks/vesting/ReviewIdentifier`
 
-A review row: the short identifier shows its full value on hover and copies it in one press.
+A review row: one press copies the full value.
 
 | Example | Title | Frame |
 | --- | --- | --- |

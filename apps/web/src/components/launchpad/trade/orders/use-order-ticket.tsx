@@ -124,7 +124,7 @@ const dcaLimitWay = (side: OrderSide): Way => (side === "buy" ? "above" : "below
 type Span = Readonly<{ count: string; unit: string }>;
 const spanMs = ({ count, unit }: Span) => wholeNumber(count) * Number(unit);
 
-type Balances = Readonly<{ quote: bigint; meme: bigint | null }> | null;
+type Balances = Readonly<{ quote: bigint | null; meme: bigint | null }>;
 type LimitState = Readonly<{ target: Target; stopOn: boolean; stop: Target; expiry: Span }>;
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: Span; capOn: boolean; cap: Target }>;
 
@@ -163,7 +163,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const funds: OrderFunds = {
     pay, swapping, balance, spendable: orderSpendable(side, balance, reserve), keeper, feeBps: orderFee()?.feeBps ?? 0,
     // A buy in SUI already keeps its gas back; a buy in another coin leaves the gas to the wallet's dry run.
-    sui: side === "sell" && paysSui ? balances?.quote ?? null : null,
+    sui: side === "sell" && paysSui ? balances.quote : null,
   };
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
@@ -187,7 +187,7 @@ function spentBalance(side: OrderSide, swapping: boolean, payBalance: bigint | n
   return payBalance ?? (swapping ? null : sideBalance(side, balances));
 }
 
-const sideBalance = (side: OrderSide, balances: Balances) => (balances === null ? null : side === "buy" ? balances.quote : balances.meme);
+const sideBalance = (side: OrderSide, balances: Balances) => (side === "buy" ? balances.quote : balances.meme);
 
 const orderBlock = (mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: OrderFunds): OrderBlock | null =>
   mode === "limit" ? limitBlock(market, drafts.limitDraft, funds) : dcaBlock(market, drafts.dcaDraft, funds);
@@ -405,14 +405,14 @@ const amountLabel = (mode: OrderMode, side: OrderSide) => (mode === "dca" ? (sid
  * (the first order also signs Aftermath's terms once, free); the wallet pays the network fee and the
  * order's keeper gas.
  */
-export function useOrderTicket({ id, mode, side, market, placing, balances, payUnit, iconUrl }: Readonly<{
+export function useOrderTicket({ id, mode, side, market, placing, balances: listed, payUnit, iconUrl }: Readonly<{
   id: string;
   mode: OrderMode;
   side: OrderSide;
   market: OrderMarket;
   placing: Placing;
-  /** The wallet's quote coin (`quote`) and coin (`meme`) balances, null while read. */
-  balances: Balances;
+  /** What the page knows of the wallet's quote coin (`quote`) and coin (`meme`): null while read, or where it never read one. */
+  balances: Balances | null;
   /** The coin a sell pays with; a buy picks its own. */
   payUnit: ReactNode;
   /** The traded coin's own logo, beside its amounts. */
@@ -425,6 +425,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
     setTyped(amount);
     if (last.kind === "failed") setPhase(IDLE);
   };
+  const balances = useHeldCoins(market, side, listed);
   const payChoice = usePayChoice(market, side, balances, typed.trim() !== "");
   const pay = payChoice.coin;
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
@@ -699,11 +700,11 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const wallet = useWalletCoins();
   const address = useActiveWallet().wallet?.address ?? "";
   // Short means no order at all can be placed from it: SUI keeps one order's keeper gas and the network fee.
-  const ownSpendable = orderSpendable("buy", balances?.quote ?? null, sameCoin(own.type, SUI_TYPE) ? keeperSui(1) : null);
+  const ownSpendable = orderSpendable("buy", balances.quote, sameCoin(own.type, SUI_TYPE) ? keeperSui(1) : null);
   const routedDefault = useSettledPayDefault(side === "buy" ? defaultPayCoin(own.type, ownSpendable, wallet.status === "ready" ? wallet.coins : null) : undefined, editing, address);
   const chosen = side === "buy" ? orderPayChoice(own.type, picked, routedDefault.coin) : null;
   const coin: PayCoin = chosen ? { type: normalizeStructTag(chosen.coinType), symbol: chosen.symbol, decimals: chosen.decimals, iconUrl: chosen.iconUrl, price: chosen.price } : own;
-  const balance = usePayBalance(coin);
+  const balance = usePayBalance(coin.type);
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
   return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
@@ -722,10 +723,19 @@ function useFreshPayBalance() {
 /** `atoms`: null while read. `retry`: reads again after a read that failed. */
 type PayBalance = Readonly<{ atoms: bigint | null; retry: (() => void) | null }>;
 
-/** The wallet’s balance of the coin the order pays with. */
-function usePayBalance(coin: PayCoin): PayBalance {
+/**
+ * The order's two coins as the wallet holds them. The quote coin is read from the wallet itself, for a buy that pays with it
+ * and for a sell whose gas is SUI: a page can open without the wallet's coins. The page's own figure covers the wait.
+ */
+function useHeldCoins(market: OrderMarket, side: OrderSide, listed: Balances | null): Balances {
+  const quote = usePayBalance(market.quoteType, side === "buy" || sameCoin(market.quoteType, SUI_TYPE));
+  return { quote: quote.atoms ?? listed?.quote ?? null, meme: listed?.meme ?? null };
+}
+
+/** The wallet’s balance of a coin the order spends. */
+function usePayBalance(coinType: string, wanted = true): PayBalance {
   const address = useActiveWallet().wallet?.address ?? null;
-  const read = useWalletCoinBalance(address, coin.type, true);
+  const read = useWalletCoinBalance(address, coinType, wanted);
   if (read.status === "unavailable") return { atoms: null, retry: read.retrying ? null : read.retry };
   // While it is read again the last figure stays up, so nothing on the ticket comes and goes; a swap reads its balance afresh before it spends.
   return { atoms: read.status === "loading" ? read.lastAtoms ?? null : read.atoms, retry: null };

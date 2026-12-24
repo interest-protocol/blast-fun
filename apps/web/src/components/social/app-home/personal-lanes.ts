@@ -3,6 +3,7 @@ import { APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppH
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { blastV1Coin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
+import { inFollowing } from "./app-home-following.ts";
 import { livePosition, statKey, type LiveStat, type LiveStats } from "./app-home-live.ts";
 import type { HomeLanes } from "./use-home-board.ts";
 
@@ -25,10 +26,7 @@ const ORDER: Readonly<Record<AppHomeColumn, (a: Placed, b: Placed) => number>> =
  */
 export function coinsPastLanes(lanes: HomeLanes, own: readonly AppHomeCoin[], members: ReadonlySet<string> | null): readonly AppHomeCoin[] {
   const shown = new Set(APP_HOME_COLUMNS.flatMap((column) => lanes[column]?.map((row) => statKey(row.coin_type)) ?? []));
-  return own.filter((row) => {
-    const key = statKey(row.coin_type);
-    return members?.has(key) && !shown.has(key) && launchedHere(row);
-  });
+  return own.filter((row) => members && inFollowing(members, row) && !shown.has(statKey(row.coin_type)) && launchedHere(row));
 }
 
 /**

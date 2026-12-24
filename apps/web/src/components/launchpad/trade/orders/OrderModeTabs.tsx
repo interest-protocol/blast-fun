@@ -14,12 +14,10 @@ import { publishSigner, useMarketFigures } from "./order-store.ts";
 export type TicketMode = "market" | "limit" | "dca";
 const MODES = ["market", "limit", "dca"] as const;
 const NAMES = { market: "Market", limit: "Limit", dca: "DCA" } as const;
-/** For someone who has never placed one (Jose, 2026-12-23). */
-const HINTS = { market: "Now", limit: "At your target", dca: "Over time" } as const;
 
-/** The row itself. The card that is still loading draws it too, so it stands there from the first frame. */
+/** The row itself: names only, people know what they mean (Jose, 2026-12-24). The card that is still loading draws it too, so it stands there from the first frame. */
 export function OrderModeTabs({ mode, onMode, locked }: Readonly<{ mode: TicketMode; onMode: (mode: TicketMode) => void; locked?: boolean }>) {
-  return <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} locked={locked} onTab={onMode} />;
+  return <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} locked={locked} onTab={onMode} />;
 }
 
 type TradedAsset = Readonly<{ symbol: string; decimals: number; coinType?: string; quote: Readonly<{ coinType: string; symbol: string; decimals: number }> }>;

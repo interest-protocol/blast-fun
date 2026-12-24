@@ -10,7 +10,9 @@ import { LaunchFilterControls } from "#web/components/blast-ui/blocks/home/Launc
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { inFollowing } from "./app-home-following";
 import { statKey, type Board } from "./app-home-live";
+import { HomeRetry } from "./HomeRetry";
 import type { Portfolio } from "./portfolio/use-portfolio";
 import { useLaunchFollows, useSignedOut } from "./use-following-rows";
 import styles from "./LaunchFilters.module.css";
@@ -22,9 +24,8 @@ type Lanes = Record<AppHomeColumn, Board[AppHomeColumn] | null>;
 export function filterLaunches(lanes: Lanes, held?: Positions, followed?: ReadonlySet<string> | null): Lanes {
   if (held === undefined && followed === undefined) return lanes;
   const select = (rows: Lanes[AppHomeColumn]) => rows?.filter(row => {
-    const id = statKey(row.coin_type);
-    return (held === undefined || (typeof held !== "string" && held.has(id))) &&
-      (followed === undefined || followed?.has(id));
+    return (held === undefined || (typeof held !== "string" && held.has(statKey(row.coin_type)))) &&
+      (followed === undefined || (followed !== null && inFollowing(followed, row)));
   }) ?? null;
   return { new: select(lanes.new), graduating: select(lanes.graduating), graduated: select(lanes.graduated) };
 }
@@ -37,6 +38,12 @@ function filterNotice(error: string | null, waiting: boolean, clear: () => void)
     </EmptyState>;
   }
   return waiting ? <LoadingIndicator className={styles.notice} label="Filtering launches" /> : null;
+}
+
+/** What a Following list on screen leaves out: a half that did not load, with its Retry, or the results past the cap. */
+function followingNotice(follows: ReturnType<typeof useLaunchFollows>) {
+  if (follows.gap) return <div className={styles.notice} role="status">{follows.gap} <HomeRetry failed fetching={follows.fetching} name="Following" onRetry={follows.refetch} /></div>;
+  return follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null;
 }
 
 function filterStatus(positions: Positions | undefined, followed: boolean, follows: ReturnType<typeof useLaunchFollows>) {
@@ -70,7 +77,7 @@ function selectFilters(held: boolean, followed: boolean) {
   window.dispatchEvent(new Event(changed));
 }
 
-/** Only share the switches. Each viewer reads their own wallet and followed traders. */
+/** Only share the switches. Each viewer reads their own wallet, and the coins and people they follow. */
 export function useLaunchSwitches(enabled: boolean) {
   const search = useSyncExternalStore(subscribe, () => window.location.search, () => "");
   const params = new URLSearchParams(search);
@@ -111,10 +118,9 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
     onFollowed={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)} />;
   // A holdings refresh can briefly return pending. Only a different selection owns a new order.
   const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
-  const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
-    (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
+  const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ?? followingNotice(follows);
   // The coins both switches keep, once each has settled.
-  const members = useMemo(() => launchMembers(heldKeys, followedKeys), [heldKeys, followedKeys]);
+  const members = useMemo(() => launchMembers(heldKeys, followedKeys, positionPresales), [heldKeys, followedKeys, positionPresales]);
   // The same coins after a refresh are the same read, so their ids keep one identity.
   const ids = launchReadIds(members, [positionPresales, follows.presaleIds]).join();
   const readIds = useMemo(() => new Set(ids ? ids.split(",") : []), [ids]);
@@ -124,10 +130,10 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }
 
-/** Every coin the switches keep, on a lane or not; null while both are off or one has not settled. */
-export function launchMembers(held: Positions | undefined, followed: ReadonlySet<string> | null | undefined): ReadonlySet<string> | null {
+/** Every coin the switches keep, on a lane or not; null while both are off or one has not settled. `presales`: the sale each held coin came from. */
+export function launchMembers(held: Positions | undefined, followed: ReadonlySet<string> | null | undefined, presales?: ReadonlyMap<string, string>): ReadonlySet<string> | null {
   if (typeof held === "string" || followed === null) return null;
-  if (held && followed) return new Set([...held].filter((key) => followed.has(key)));
+  if (held && followed) return new Set([...held].filter((key) => inFollowing(followed, { coin_type: key, presale_id: presales?.get(key) })));
   return held ?? followed ?? null;
 }
 

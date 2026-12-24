@@ -93,7 +93,7 @@ export type AppHomePrefs = Readonly<{
   trendingWindow: TrendingWindow;
   /** Trending's Filters (its ranges). */
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
-  /** Trending's Following chip: only the coins the traders you follow bought, on both boards and both views. */
+  /** Trending's Following chip: only the coins you follow and the coins people you follow bought, on both boards and both views. */
   following: boolean;
   /** Only the choice of list is saved on the device. Membership belongs to the account. */
   myCoins?: boolean;

@@ -24,8 +24,8 @@ export function PersonalListEmpty({ mine, missing, onAll, why }: Readonly<{
   onAll: () => void;
   why: "none" | "quiet";
 }>) {
-  if (!mine) return <FollowingEmpty onAll={onAll} why={why} />;
   if (missing.length) return null;
+  if (!mine) return <FollowingEmpty onAll={onAll} why={why} />;
   return <HomeEmpty title="No coins followed yet"
     action={<KitButton onClick={onAll} size="lg" variant="primary">Browse coins</KitButton>} />;
 }
@@ -41,10 +41,11 @@ function UnavailableCoin({ id }: Readonly<{ id: string }>) {
   </li>;
 }
 
-export function MyCoinsNotice({ missing, partial }: Readonly<{ missing: readonly string[]; partial: boolean }>) {
+/** What My coins or Following leaves out: the part that did not load, and your followed coins the market cannot name now. */
+export function PersonalListNotice({ missing, gap }: Readonly<{ missing: readonly string[]; gap: string | null }>) {
   const [open, setOpen] = useState(false);
   return <>
-    {partial && <p role="status" className="k-row-sub">Some of your coins couldn’t refresh.</p>}
+    {gap && <p role="status" className="k-row-sub">{gap}</p>}
     {missing.length > 0 && <details className={styles.missing} onToggle={event => setOpen(event.currentTarget.open)}>
       <DisclosureSummary inline>{missing.length === 1 ? "1 coin unavailable" : `${missing.length} coins unavailable`}</DisclosureSummary>
       {open && <ul>{missing.map(id => <UnavailableCoin key={id} id={id} />)}</ul>}
