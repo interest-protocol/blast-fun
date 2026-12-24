@@ -804,7 +804,7 @@ test("a no to the order after its swap landed is a cancel, and says what the swa
 /** The transaction Aftermath sends for a DCA: the one call Blast allows, paying `recipient`. */
 async function dcaKind(recipient: string) {
   const transaction = new Transaction();
-  transaction.moveCall({ target: ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
+  transaction.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
   return toBase64(await transaction.build({ onlyTransactionKind: true }));
 }
 

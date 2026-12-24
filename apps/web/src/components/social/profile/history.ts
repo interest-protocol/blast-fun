@@ -18,7 +18,7 @@ function row(event: HistoryEvent, coverage: string) {
 
 /** Build only complete exports. Discard all pages on a refusal, an account switch or a repeated cursor. */
 export async function historyCsv(read: (before: string | null) => Promise<AccountHistory>, active: () => boolean) {
-  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Quote decimals,Quote symbol,Refund atoms,Event USD,Venue,Transaction,Counterparty,Settlement,Coin transfers from checkpoint,Receipt index through checkpoint,Event ID\r\n"];
+  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Quote decimals,Quote symbol,Refund atoms,Event USD,Venue,Transaction,Counterparty,Settlement,Coin transfers from block,Receipts through block,Event ID\r\n"];
   let cursor: string | null = null;
   let coverage: string | undefined;
   const seen = new Set<string>();
