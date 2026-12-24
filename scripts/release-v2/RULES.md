@@ -107,6 +107,13 @@ Settled after the first run of all checks on GitHub (24 December):
 - The document lists lost every entry that is gone or linked, and their limit went down with them.
 - `cetus-route.test.ts` is `main`'s only: `dev`'s differs by the newer Cetus library, which the release does not take.
 
+Settled with the one coin list (#1603 on `main`, #1616 on `dev`):
+
+- The shared coin list code (`packages/core/.../social/coins/`) is `dev`'s, the newer one. On the servers only `listed-route.ts` is `dev`'s:
+  `main`'s `wallet.ts` and `route.ts` are newer (fresh prices only, no test coins).
+- `coin-text-policy.ts` and `minimum-raise.ts` are `dev`'s, so the website and the servers refuse the same names and say the same sentence.
+- `main`'s tests of real coins run on the made-up coins of `listed-coins.ts`; `raise-type.ts` and every coin list in the code are gone.
+
 Two checks, for this release only, with Jose's yes (24 December). Both go with the first pull request after `dev` restarts from `main`:
 
 - The React check (`contributor.yml`) compares #1606 and its queue run with the `dev` commit the release was made from. No other pull request is touched.

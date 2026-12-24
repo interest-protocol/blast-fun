@@ -136,8 +136,8 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
 test("a ranked search puts real coins above copies, then the most traded in 24 hours, and cuts the page last", async (t) => {
   const launch = (n: number, symbol: string, more: object = {}) => ({ coin_type: `${id(n)}::coin::C${n}`, launch_id: id(n), symbol, name: symbol, icon_url: null, decimals: 9, verified_team: false, ...more });
   const sale = (n: number, symbol: string, more: object = {}) => ({ presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
-  const launches = [launch(1, "CAT"), launch(2, "CATI"), launch(3, "BCAT"), launch(4, "BCAT")];
-  const sales = [sale(5, "ZCAT", { verified_team: true }), sale(6, "ACAT"), sale(7, "MCAT")];
+  const launches = [launch(1, "YAK"), launch(2, "YAKI"), launch(3, "BYAK"), launch(4, "BYAK")];
+  const sales = [sale(5, "ZYAK", { verified_team: true }), sale(6, "AYAK"), sale(7, "MYAK")];
   const traded: Record<string, string> = { [launches[3]!.coin_type]: "812.5", [sales[2]!.sale_token]: "240" };
   let volumeReads = 0;
   let watermark = Promise.resolve();
@@ -163,13 +163,13 @@ test("a ranked search puts real coins above copies, then the most traded in 24 h
     assert.equal(page.next_cursor, null);
     return page.coins.map((coin) => `${coin.symbol} ${Number(coin.launch_id ?? coin.presale_id)}`);
   };
-  const ranked = ["CAT 1", "ZCAT 5", "BCAT 4", "MCAT 7", "CATI 2", "BCAT 3", "ACAT 6"];
-  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume"), ranked);
-  assert.deepEqual(await search(dbWith("read"), "?q=cat&include_launch=1&sort=volume&limit=3"), ranked.slice(0, 3), "a small page is the top of the full one");
-  const unranked = ["CAT 1", "ZCAT 5", "CATI 2", "BCAT 3", "BCAT 4", "ACAT 6", "MCAT 7"];
-  assert.deepEqual(await search(dbWith("fails"), "?q=cat&include_launch=1&sort=volume"), unranked, "no volume, no failed search");
+  const ranked = ["YAK 1", "ZYAK 5", "BYAK 4", "MYAK 7", "YAKI 2", "BYAK 3", "AYAK 6"];
+  assert.deepEqual(await search(dbWith("read"), "?q=yak&include_launch=1&sort=volume"), ranked);
+  assert.deepEqual(await search(dbWith("read"), "?q=yak&include_launch=1&sort=volume&limit=3"), ranked.slice(0, 3), "a small page is the top of the full one");
+  const unranked = ["YAK 1", "ZYAK 5", "YAKI 2", "BYAK 3", "BYAK 4", "AYAK 6", "MYAK 7"];
+  assert.deepEqual(await search(dbWith("fails"), "?q=yak&include_launch=1&sort=volume"), unranked, "no volume, no failed search");
   volumeReads = 0;
-  assert.deepEqual(await search(dbWith("read", { launches: [launches[0]!], sales: [] }), "?q=cat&include_launch=1&sort=volume"), ["CAT 1"]);
+  assert.deepEqual(await search(dbWith("read", { launches: [launches[0]!], sales: [] }), "?q=yak&include_launch=1&sort=volume"), ["YAK 1"]);
   assert.equal(volumeReads, 0, "one coin has no order to settle");
   // An ecosystem coin the search names is ranked with the rest, so every page size starts the same way.
   const suix = launch(8, "SUIX", { verified_team: true });
@@ -180,14 +180,14 @@ test("a ranked search puts real coins above copies, then the most traded in 24 h
   assert.deepEqual(full.slice(0, 2), ["SUI", "SU"]);
   assert.ok(full.indexOf("SUIX") < full.indexOf("suiTETHER"), "a checked team stands above an unmarked catalog coin");
   for (const limit of [1, 5]) assert.deepEqual(await symbols(`?q=su&limit=${limit}`), full.slice(0, limit));
-  assert.deepEqual(parseTradeCoinListQuery(url("?q=cat&sort=price")), parseTradeCoinListQuery(url("?q=cat")), "an order it does not know changes nothing");
+  assert.deepEqual(parseTradeCoinListQuery(url("?q=yak&sort=price")), parseTradeCoinListQuery(url("?q=yak")), "an order it does not know changes nothing");
 
   // Past its budget the page answers without volumes, and the volume query never starts.
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let release = () => {};
   watermark = new Promise<void>((resolve) => { release = resolve; });
   volumeReads = 0;
-  const late = search(dbWith("read"), "?q=cat&include_launch=1&sort=volume");
+  const late = search(dbWith("read"), "?q=yak&include_launch=1&sort=volume");
   await new Promise((resolve) => setImmediate(resolve));
   t.mock.timers.tick(1_000);
   assert.deepEqual(await late, unranked);
