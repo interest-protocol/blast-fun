@@ -7,7 +7,7 @@ import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "re
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
-import { quickCurvePayment } from "./quick-swap";
+import { quickCurvePayment, type CurvePayment } from "./quick-swap";
 import { quickBaseRoute, quickCurveExactOut, readQuickWallet, reviewAction } from "./quick-pay-route";
 import type { TradeAction } from "../coins/swap-model";
 import { amountWithSymbol, sameCoinType } from "../coins/pay-route";
@@ -34,6 +34,10 @@ export type QuickBuyJob = Readonly<{
   id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
   /** The press's toast (`showTradeStarted`). */
   toast: string;
+  /** Whether it still waits for the wallet's trades before it. */
+  waits: () => boolean;
+  /** Aborted when its page is left. */
+  left?: AbortSignal;
 }>;
 
 /**
@@ -96,7 +100,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
+        <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive} onTurn={job.show}>
           <CurveRun client={chain.client} direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -142,7 +146,7 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
     const fail = (message: string) => stop({ kind: "failed", message });
     if (!isCurrentWallet()) return fail(NOT_SENT);
     preparing.current = true;
-    const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: Pick<CurveTradeInput, "payment" | "minimumOut">, spend?: Readonly<{ amount: string; paid: string }>) => {
+    const submit = (balanceTypes: NonNullable<CurveTradeInput["balanceTypes"]>, routed?: CurvePayment, spend?: Readonly<{ amount: string; paid: string }>) => {
       if (!live.current || settled.current) return;
       if (!isCurrentWallet()) return fail(NOT_SENT);
       paid.current = spend?.paid;
@@ -191,7 +195,7 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
       // The other base coin is the curve's own quote coin: it pays the curve directly.
       if (sameCoinType(curve.quoteType, plan.coin.coinType)) return submit(balanceTypes, undefined, spend);
       const payment = await quickCurvePayment(tradeKit, job.buy, curve, { coinType: plan.coin.coinType, symbol: plan.coin.symbol, decimals: plan.coin.decimals, atoms: plan.atoms });
-      return submit(balanceTypes, payment, { ...spend, paid: `${spend.paid} → ${amountWithSymbol(BigInt(payment.payment!.quoteAmount), quoteCoin.decimals, quoteCoin.symbol)}` });
+      return submit(balanceTypes, payment, { ...spend, paid: `${spend.paid} → ${amountWithSymbol(BigInt(payment.payment.quoteAmount), quoteCoin.decimals, quoteCoin.symbol)}` });
     }
     function isCurrentWallet() {
       const address = signers.current()?.address;
