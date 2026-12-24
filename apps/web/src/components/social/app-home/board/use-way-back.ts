@@ -27,14 +27,14 @@ export function useWayBack(onCover: (covered: boolean) => void, onGone: () => vo
     if (navigator.userActivation?.isActive) step();
     else for (const press of ["pointerup", "keyup"]) window.addEventListener(press, step, { capture: true, once: true, signal });
     window.addEventListener("popstate", () => { if (!onTop()) left(); }, { signal });
-    keepLists({ signal });
+    keepLists(signal);
     return () => listening.abort();
   }, [open]);
   const leave = () => {
     if (!open) return;
     close();
     if (!onTop()) return;
-    keepLists({ once: true });
+    keepLists();
     window.history.back();
   };
   return {

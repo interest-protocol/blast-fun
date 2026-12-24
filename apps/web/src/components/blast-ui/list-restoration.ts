@@ -16,6 +16,8 @@ let traversedEntry: {
   snapshot?: Readonly<{ lists: unknown; content: unknown }>;
 } | undefined;
 let checkedDocumentTraversal = false;
+/** How many layers lie over Home, each a step of its own (`keepLists`). */
+let layers = 0;
 
 function recordTraversal(state: { blastLists?: unknown; blastListContent?: unknown } | null): void {
   // The router can replace the entry before it mounts the destination.
@@ -29,7 +31,7 @@ function recordTraversal(state: { blastLists?: unknown; blastListContent?: unkno
 export function useListTraversal(matchesPath: (pathname: string) => boolean): void {
   useLayoutEffect(() => {
     const traversed = (event: PopStateEvent) => {
-      if (!matchesPath(window.location.pathname)) return;
+      if (layers || !matchesPath(window.location.pathname)) return;
       recordTraversal(event.state);
       // The router may have mounted the destination during this event.
       window.dispatchEvent(new window.Event(LIST_TRAVERSAL_EVENT));
@@ -39,9 +41,18 @@ export function useListTraversal(matchesPath: (pathname: string) => boolean): vo
   }, [matchesPath]);
 }
 
-/** For a layer that is a step of its own over the page: its way back is no return to a list, because the list never went away. */
-export function keepLists(until: Pick<AddEventListenerOptions, "once" | "signal">): void {
-  window.addEventListener(LIST_TRAVERSAL_EVENT, (event) => event.stopImmediatePropagation(), { ...until, capture: true });
+/**
+ * For a layer that is a step of its own over Home: its way back is no return to Home's lists, because they never went
+ * away. Holds until `signal` ends, or without one for the next step.
+ */
+export function keepLists(signal?: AbortSignal): void {
+  layers += 1;
+  // The return that led here is over: a list whose effects start again must not repeat it.
+  traversedEntry = undefined;
+  // Not before every list has heard of the step: browsers differ in whom they tell first.
+  const lift = () => { window.setTimeout(() => { layers -= 1; }); };
+  if (signal) signal.addEventListener("abort", lift, { once: true });
+  else window.addEventListener("popstate", lift, { once: true });
 }
 
 function currentTraversal() {
@@ -378,14 +389,15 @@ export function useListContent<T>(
       if (saved !== undefined) current.current.restore(saved);
       else if (visitRef) current.current.restore(initial.current);
     };
+    const step = () => { if (!layers) back(); };
     if (restoreTraversedLists() || (restoreOnMount && !visitRef)) back();
     window.addEventListener("blast:capture-content", capture);
     window.addEventListener(LIST_TRAVERSAL_EVENT, back);
-    window.addEventListener("popstate", back);
+    window.addEventListener("popstate", step);
     return () => {
       window.removeEventListener("blast:capture-content", capture);
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
-      window.removeEventListener("popstate", back);
+      window.removeEventListener("popstate", step);
     };
   }, [identity, restoreOnMount, visitRef]);
 

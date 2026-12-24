@@ -36,6 +36,8 @@ export type PhoneQuickBuySheetProps = Readonly<{
   note: QuickBuyNote | null;
   /** What each buy costs in dollars ("$36.20", null without a price) and how many the wallet covers; null hides the receipt. */
   receipt: Readonly<{ each: string | null; left: string }> | null;
+  /** The phone's Profile menu opened it, so the arrow leads there again. The board opens it from its own Buy. */
+  fromMenu?: boolean;
 }>;
 
 const COINS: readonly PayCoin[] = ["SUI", "USDC"];
@@ -50,7 +52,7 @@ function CoinMark({ coin, size }: Readonly<{ coin: PayCoin; size: 14 | 18 | 20 }
  * with its presets, what one buy costs and how many the wallet covers, and Done. It only sets the
  * amount; a buy stays one tap. Every change applies as it is made.
  */
-export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, amountsHidden = false, low, note, receipt }: PhoneQuickBuySheetProps) {
+export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, amountsHidden = false, low, note, receipt, fromMenu = true }: PhoneQuickBuySheetProps) {
   const payLabel = useId();
   const field = useId();
   const noteId = useId();
@@ -59,7 +61,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
-        <KitSheetHeader icon={<BoltIcon size={20} />} onBack={back} title="Quick Buy Settings" />
+        <KitSheetHeader icon={<BoltIcon size={20} />} onBack={fromMenu ? back : undefined} title="Quick Buy Settings" />
         <div className={styles.body}>
           <div className="flt-g">
             <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>

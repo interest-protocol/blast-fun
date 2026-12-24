@@ -167,7 +167,7 @@ export function BoardScreen({ onCover, onGone, ...input }: BoardScreenProps) {
         />
       </BuyModeFaces>
       <span className="vh" ref={announcement} role="status" />
-      {spends === "finger" && <QuickBuySheet />}
+      {spends === "finger" && <QuickBuySheet fromMenu={false} />}
     </BoardView>
   );
 }

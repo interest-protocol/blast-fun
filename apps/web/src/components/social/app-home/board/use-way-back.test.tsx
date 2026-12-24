@@ -4,9 +4,9 @@ import test, { type TestContext } from "node:test";
 import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
-const { act, useLayoutEffect } = await import("react");
+const { Activity, act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { useListTraversal } = await import("#web/components/blast-ui/list-restoration.ts");
+const { useListContent, useListRestoration, useListTraversal } = await import("#web/components/blast-ui/list-restoration.ts");
 const { useWayBack } = await import("./use-way-back.ts");
 
 type Way = ReturnType<typeof useWayBack>;
@@ -58,17 +58,27 @@ test("Exit takes the same step back, once, and what comes after waits until the 
 
 const waysOut: Readonly<Record<string, (way: Way) => void>> = { Back: () => window.history.back(), Exit: (way) => way.leave() };
 for (const [name, go] of Object.entries(waysOut)) test(`Home never went away under the board: ${name} restores none of its lists, the next return does`, async (t) => {
-  let restored = 0;
-  const count = () => { restored += 1; };
-  window.addEventListener("blast:list-traversal", count);
-  t.after(() => window.removeEventListener("blast:list-traversal", count));
-  const { way } = await open(t);
+  const restored: string[] = [];
+  function List() {
+    useListContent("rows", 40, (rows) => { restored.push(`${rows} rows`); });
+    return <div ref={useListRestoration("home", null, () => { restored.push("place"); }, { restoreOnMount: "history-traversal" })} />;
+  }
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const home = (mode: "visible" | "hidden") => act(async () => root.render(<Activity mode={mode}><List /></Activity>));
+  await home("visible");
+  const left = { blastLists: { home: { value: null, position: { top: 0, left: 0, row: null, offset: 0, focus: null } } }, blastListContent: { rows: 20 } };
+  const { way } = await open(t, { state: left });
+  restored.length = 0;
   await act(async () => go(way()));
   await waitFor(() => !onTop() && !way().open, "the board to close");
-  assert.equal(restored, 0);
+  // React starts the effects of a list again when something in Home had to wait.
+  await home("hidden");
+  await home("visible");
+  assert.deepEqual(restored, []);
   window.history.pushState({ __NA: true }, "");
   window.history.back();
-  await waitFor(() => restored === 1, "the lists of a real return");
+  await waitFor(() => restored.includes("20 rows") && restored.includes("place"), "the lists of a real return");
 });
 
 test("after a hold the step waits for the finger to lift: without a press Safari's Back would leave the site", async (t) => {

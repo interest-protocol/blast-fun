@@ -11,7 +11,7 @@ import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
-import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
+import { PhoneQuickBuySheet, type PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -117,7 +117,7 @@ const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
  * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
  * uses. A good amount saves as it is typed; closing with none keeps the last good one.
  */
-export function QuickBuySheet() {
+export function QuickBuySheet({ fromMenu }: Pick<PhoneQuickBuySheetProps, "fromMenu">) {
   const [quick, setPreset] = usePresetPrefs();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(quick.amount);
@@ -155,6 +155,7 @@ export function QuickBuySheet() {
     amountsHidden={amountsHidden}
     balances={amountsHidden ? { SUI: view.balances.SUI && HIDDEN_AMOUNT, USDC: view.balances.USDC && HIDDEN_AMOUNT } : view.balances}
     coin={coin}
+    fromMenu={fromMenu}
     onAmount={onAmount}
     onCoin={onCoin}
     onOpenChange={(next) => {
