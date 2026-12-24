@@ -8,6 +8,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { cx } from "../create/cx";
+import { launchPageDock } from "./launch-end.tsx";
 import { lcx, launchSlots } from "./lcx";
 import styles from "./launch-card.module.css";
 
@@ -27,7 +28,7 @@ export function LaunchLoadingFields() {
   return (
     <SkeletonRegion className={clsx(kitSlots.card, styles.card, lcx(launchSlots.wait))} label="Loading launch settings">
       <LaunchOverview loading />
-      <TransactionForm aria-label="Coin launch" facts={waitingFacts} waiting action={{ verb: "Launch", waiting: true, onPress: () => undefined }}
+      <TransactionForm aria-label="Coin launch" dock={launchPageDock} facts={waitingFacts} waiting action={{ verb: "Launch", waiting: true, onPress: () => undefined }}
         inputs={<>
           <div className={styles.identity}>
             <SkeletonBox className={clsx(styles.logoCol, styles.waitLogo)} />

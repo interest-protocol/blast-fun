@@ -152,7 +152,7 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
       await navigator.clipboard.writeText(value);
       toast(message);
     } catch {
-      toast("Copying isn't allowed here");
+      toast("Copying isn't allowed here", { tone: "error" });
     }
   }
   return (

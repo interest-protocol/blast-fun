@@ -5,6 +5,7 @@ import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments"
 
 import { createActionController, type SignerSource } from "../transaction/controller.ts";
 import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { amtExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { routedPaidText } from "#web/components/social/coins/pay-route.ts";
 import { curveTradeTitle, describeCompletedTrade, readCompletedTrade, routedPaymentOf, withRoutedPayment } from "./completed-trade.ts";
 import { curveTradeAdapter } from "./curve-adapter.ts";
@@ -37,14 +38,15 @@ test("a buy that reaches the graduation target reports the SUI actually paid, ne
   assert.equal(read.status, "ok");
   if (read.status !== "ok" || read.trade.kind !== "Bought") return assert.fail("no Bought");
   assert.ok(read.trade.quoteRefund > 0n);
-  // `Bought.quote_in` is the SUI kept by the curve, already net of the refund: the review's "You pay".
+  // `Bought.quote_in` is the SUI kept by the curve, already net of the refund: the review's "You pay", which has every decimal.
   const message = describeCompletedTrade(read.trade, "TOAD", 9);
-  assert.match(message, new RegExp(`for ${facts["quote-in"]!.replace(/[.]/g, "\\.")}\\.$`));
+  const [paid, unit] = facts["quote-in"]!.split(" ");
+  assert.ok(message.endsWith(` for ${amtExact(exactDecimal(paid!.replaceAll(",", ""))!)} ${unit}.`), message);
   assert.match(message, /^Bought [\d,.]+ TOAD for /);
 });
 
 test("a sale reports the coin sold and the SUI received", () => {
-  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 1_000_000_000_000_000n, quoteOutNet: 5_616_370_951n }, "TOAD", 9), "Sold 1,000,000 TOAD for 5.616370951 SUI.");
+  assert.equal(describeCompletedTrade({ kind: "Sold", memeIn: 1_000_000_000_000_000n, quoteOutNet: 5_616_370_951n }, "TOAD", 9), "Sold 1,000,000 TOAD for 5.61 SUI.");
 });
 
 test("a completed curve trade's toast says what filled", () => {

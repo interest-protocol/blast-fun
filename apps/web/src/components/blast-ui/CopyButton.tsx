@@ -44,7 +44,7 @@ export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailur
     try {
       success = await onCopy() === true;
     } catch {
-      if (mounted.current) toast(failureMessage);
+      if (mounted.current) toast(failureMessage, { tone: "error" });
     }
     pending.current = false;
     if (!success || !mounted.current) return;

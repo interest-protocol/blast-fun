@@ -7,13 +7,13 @@ export async function shareSale(url: string, name: string, toast: ShowToast): Pr
       await navigator.clipboard.writeText(url);
       toast("Link copied");
     } catch {
-      toast("Copying isn't allowed here");
+      toast("Copying isn't allowed here", { tone: "error" });
     }
     return;
   }
   try {
     await navigator.share({ url, title: `${name} on Blast` });
   } catch (error) {
-    if (!(error instanceof DOMException && error.name === "AbortError")) toast("Sharing isn't allowed here");
+    if (!(error instanceof DOMException && error.name === "AbortError")) toast("Sharing isn't allowed here", { tone: "error" });
   }
 }

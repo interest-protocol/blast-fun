@@ -78,7 +78,7 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
       if (signal.aborted) return false;
       if (result.status !== "ok") {
         failed = true;
-        toast(diagnosticMessage("Older signals couldn’t load. Try again.", result));
+        toast(diagnosticMessage("Older signals couldn’t load. Try again.", result), { id: "older-signals", tone: "error" });
         break;
       }
       pages.push(result.body);

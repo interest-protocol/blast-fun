@@ -12,7 +12,16 @@
 }
 .card :is(input, textarea, select, button) {
   /* A field that is wrong comes into view with its name above it. */
-  scroll-margin-block: calc(var(--stick-top, 5rem) + 1.75rem) calc(max(var(--shell-phone-nav-height, 0px), var(--shell-dock-clearance, 0px)) + 1.5rem);
+  scroll-margin-block: calc(var(--stick-top, 5rem) + 1.75rem) calc(max(var(--shell-phone-nav-height, 0px), var(--shell-dock-clearance, 0px)) + 6rem);
+}
+/* The page's button rests on the bar at the bottom and fades what scrolls under it. Its own room is taken back, so at the end of the form it stands where it always did. */
+.dock {
+  position: sticky;
+  bottom: var(--shell-phone-nav-height, var(--shell-dock-clearance, 0px));
+  z-index: 5;
+  margin-block: -1.3125rem -.75rem;
+  padding-block: 1.3125rem .75rem;
+  background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem);
 }
 .identity {
   display: grid;
@@ -142,7 +151,7 @@
   gap: 0 .75rem;
   align-items: center;
 }
-.buy label { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.buy label { flex: none; white-space: nowrap; color: var(--ink); font-size: .9375rem; font-weight: 650; }
 .progress { margin-inline-start: var(--blast-space-2); color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
 /* The name and a balance's line fill the field's 44px together, also while the balance is read. Without a balance the name stands alone, centered. */
@@ -226,6 +235,7 @@
     background: none;
     outline: none;
   }
+  .dock { background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem); }
   /* A phone sheet closes from its left corner: a coin with no banner over it stands beside that. */
   .reviewCoin:first-child { padding-inline-start: 3rem; }
   .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { isValidElement, type ReactElement, type ReactNode } from "react";
@@ -287,4 +287,12 @@ test("a trade sounds with the toast that says how it ended, never while it is on
   stop();
   toasted("e", "confirmed");
   assert.deepEqual(heard, [["buy", "a"], ["error", "b"]]);
+});
+
+test("no failure is shown with the green check", () => {
+  const root = new URL("../../", import.meta.url);
+  const files = globSync("**/*.{ts,tsx}", { cwd: root }).filter((file) => !/\.(test|example)\./.test(file));
+  const calls = files.flatMap((file) => [...readFileSync(new URL(file, root), "utf8").matchAll(/\btoast\((?:publicErrorMessage|diagnosticMessage)\([^;]*;/g)].map(([call]) => ({ file, call })));
+  assert.ok(calls.length > 5, `only ${calls.length} calls found: the pattern no longer reads them`);
+  assert.deepEqual(calls.filter(({ call }) => !call.includes("tone:")), []);
 });
