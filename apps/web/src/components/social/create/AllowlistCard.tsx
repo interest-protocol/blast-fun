@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CrErr, CrSwitch } from "./fields";
+import { CrErr, CrMessage, CrSwitch } from "./fields";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 
@@ -44,8 +44,8 @@ export function AllowlistCard({ actions, busy, count, error, input, onUpload, sy
         {input}
       </div>
     </div>
-    <CrErr message={error} path="allowlist" />
-    <div className={cx("cr-holder-row")}><div><span className={cx("cr-allowlist-heading")}><b>Include Blast card holders</b><Info label="How card holders are added">Adds one wallet per card holder, using Privy first, then Slush. New wallets get the average CSV limit, rounded down to the smallest {symbol} unit. Existing limits stay as entered.</Info></span>{actions?.holderSummary ? <span className={cx("cr-holder-summary")}>{actions.holderSummary}</span> : null}</div><CrSwitch checked={actions?.includeHolders ?? false} disabled={pending || !actions?.canToggle} label="Include Blast card holders" onChange={(value) => actions?.onToggle(value)} /></div>
+    <CrMessage><CrErr message={error} path="allowlist" /></CrMessage>
+    <div className={cx("cr-holder-row")}><div><span className={cx("cr-allowlist-heading")}><b>Include Blast card holders</b><Info label="How card holders are added">Adds one wallet per card holder, using Privy first, then Slush. New wallets get the average CSV limit, rounded down to the smallest {symbol} unit. Existing limits stay as entered.</Info></span><span className={cx("cr-holder-summary")}>{actions?.holderSummary ?? "One wallet per holder, at the average limit"}</span></div><CrSwitch checked={actions?.includeHolders ?? false} disabled={pending || !actions?.canToggle} label="Include Blast card holders" onChange={(value) => actions?.onToggle(value)} /></div>
   </div>;
 }
 

@@ -89,7 +89,8 @@ async function loadSheets() {
     "Withdraw name": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="name" />,
     Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
-  return { phones, desktop };
+  const bridging = (frame: "desktop" | "phone", amount: string) => <bridge.BridgeDemoExample frame={frame} start={{ amount, wallet: { name: "MetaMask", family: "evm", net: "base" } }} />;
+  return { phones, desktop, bridging };
 }
 
 const load = () => withStyles(loadSheets);
@@ -181,6 +182,29 @@ test("a short desktop window keeps Withdraw, its reason and the whole address in
   }
 });
 
+/** On 2026-12-24 a 550 px high window, or a phone's keyboard, left Bridge's button under the window's edge, with nothing to say so. */
+test("Bridge's button stays in view in a short window and over the keyboard, clear of the fields", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { bridging }, styles } = await styledSheets();
+  const page = await browser.newPage();
+  for (const [frame, width, height, keyboard] of [["desktop", 1400, 550], ["desktop", 1400, 900], ["phone", 390, 844, 508], ["phone", 320, 568, 308]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const amount of ["", "100", "1000"]) {
+      const html = await draw(bridging(frame, amount), keyboard);
+      for (const css of cssOrders(styles)) {
+        await showMarkup(page, html, css);
+        const at = `${amount || "nothing"} to bridge at ${width} x ${keyboard ?? height}`;
+        const { room, answers, amountEnd, coinEnd, dock, details } = await page.evaluate(readBridge);
+        assert.ok(room >= 16 && answers, `the button stands inside its window with ${at}: ${room} px over its edge`);
+        assert.ok(amountEnd <= dock, `the amount is clear of the button with ${at}`);
+        assert.ok(coinEnd <= dock, `the coin that arrives scrolls clear of the button with ${at}`);
+        assert.ok(details, `what follows the button takes a press with ${at}`);
+      }
+    }
+  }
+});
+
 test("Deposit opens at its title while the address is still being read", async () => {
   const { PhoneWalletFlowSheet } = await import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx");
   const { WalletDeposit } = await import("../src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx");
@@ -231,6 +255,22 @@ function readWithdraw(page: Page) {
       button: document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().bottom,
     };
   });
+}
+
+/** Bridge as it opens: its button and amount. Then the coin that arrives scrolled into view, and at the end what follows the button. Run in the page. */
+function readBridge() {
+  const box = (element: Element) => element.getBoundingClientRect();
+  const hit = (element: Element) => element.contains(document.elementFromPoint(box(element).left + box(element).width / 2, box(element).top + box(element).height / 2));
+  const window = document.querySelector('[role="dialog"]')!;
+  const place = document.querySelector("[data-ws-dock]")!;
+  const button = place.querySelector("button")!;
+  const opened = { room: box(window).bottom - box(button).bottom, answers: hit(button), amountEnd: box(window.querySelector("input")!).bottom, dock: box(place).top };
+  const coin = window.querySelector('[data-ws-opens="get"]')!;
+  coin.scrollIntoView({ block: "nearest" });
+  const coinEnd = box(coin).bottom - box(place).top + opened.dock;
+  window.scrollTop = window.scrollHeight;
+  const recent = [...window.querySelectorAll('[aria-label="Recent bridges"] button, [aria-expanded]')];
+  return { ...opened, coinEnd, details: recent.length > 0 && recent.every(hit) };
 }
 
 /** From the sheet's top to the middle of its handle, title and buttons, and whether each button answers over 44 px. */

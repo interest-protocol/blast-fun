@@ -1,6 +1,6 @@
 /*
  * A form's button, with what must be read before the press, stays in view at its window's foot while the form scrolls
- * behind it, and rests in its own place once the form fits. Withdraw's and Swap's, in the phone's sheet, the desktop's
+ * behind it, and rests in its own place once the form fits. Withdraw's, Swap's and Bridge's, in the phone's sheet, the desktop's
  * window and the portfolio drawer. `--sheet-px` is the window's own padding, which the ground fills, short of its edge line.
  */
 .dock {

@@ -220,12 +220,10 @@ where it stands now.
     is neutral ink, with no glow. A button that says "Successful" keeps its
     own fill (#1347).
     Stage colours come from `.status` with `data-tone`.
-  - Use ink and grey for neutral comparisons. A split's shades go by
-    place, not by category (`splitShades`): each visible segment takes the
-    next of ink, `--ink-tint-2`, `--ink-tint-1`, `--ink-tint-3`, so dark and
-    light alternate and neighbours differ by 3:1 or more in both themes
-    (values in `blast-ui.css`). Segments sit 2px apart, and a tiny share
-    still shows at least 0.5rem wide (2026-11-14 flows pass).
+  - Use ink and grey for neutral comparisons.
+  - A split is one ring everywhere (`AllocationDonut`): a coin's page, a form as
+    it is typed, its review and a presale's page. Whoever takes part, the pool and
+    Blast keep one colour each; other wallets take the `--allocation-color-*` in order.
 - **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
   (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
   `--ease-drawer` for sheets and sidebars; script reads the same values from
