@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
-import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { watchEarlyBuy } from "./early-quick-buy.ts";
 
 const { document } = installTestDom();
@@ -96,6 +96,9 @@ test("the words for an early press come when the page can show them, and never l
   const { answerEarlyBuy } = await import("./quick-buy-wallet.ts");
   const server = paint(renderToString(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Paper Moon" onClick={() => {}} signs />));
   await press(server.querySelector("button")!);
+  // The test's events keep a time of their own.
+  let sincePress = 1_900;
+  t.mock.method(performance, "now", () => pressedAt + sincePress);
   const early = answerEarlyBuy(pressedAt);
   await act(async () => {});
   assert.equal(toast.getToasts().length, 0, "nothing waits for a page that has not started");
@@ -103,8 +106,9 @@ test("the words for an early press come when the page can show them, and never l
   const root = await act(async () => hydrateRoot(host, <ToastProvider>Home</ToastProvider>, { onRecoverableError: () => {} }));
   t.after(async () => { toast.dismiss(); await act(async () => root.unmount()); host.remove(); server.remove(); });
   await act(async () => early);
-  assert.match(document.body.textContent!, /Loading your account\. Try again in a moment\./);
+  await waitFor(() => document.body.textContent!.includes("Loading your account. Try again in a moment."), "the words for the early press");
   toast.dismiss();
-  await act(async () => answerEarlyBuy(pressedAt - 2_000));
+  sincePress = 2_000;
+  await act(async () => answerEarlyBuy(pressedAt));
   assert.equal(toast.getToasts().length, 0, "two seconds on, the page may be ready");
 });
