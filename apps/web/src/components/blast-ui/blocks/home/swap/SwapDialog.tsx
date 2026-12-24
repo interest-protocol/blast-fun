@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { focusForTyping } from "../focus-for-typing.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { CoinLine } from "../../../CoinLine.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
@@ -42,6 +43,8 @@ export type SwapCoin = Readonly<{
   logo: string | null;
   verified?: boolean;
   verifiedCommunity?: boolean;
+  /** Why its ticker cannot be trusted: it looks like a listed coin's. */
+  warning?: string;
   /** No logo: the generated art (desktop rows' look) unless a tint is given. */
   tone?: TileTone;
 }>;
@@ -56,7 +59,7 @@ export type SwapPickRow = Readonly<{
   /** Your amount and ticker, else the day's change. */
   sub: string;
   dir: SwapDir;
-  /** "Stone Cut, STONE, you hold $2,677.68" or "Drift, DRIFT, market cap $1.2M". */
+  /** "STONE, Stone Cut, you hold $2,677.68" or "DRIFT, Drift, market cap $1.2M". */
   label: string;
   /** The coin already on the side being picked. */
   current: boolean;
@@ -388,19 +391,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
             {group.id === "trending" && picker.trendingFeedback
               ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows={group.rows.length > 0} onRetry={onTrendingRetry} />
               : null}
-            {group.rows.map((row) => (
-              <BoardAction surface="swapRow" aria-current={row.current} aria-label={row.label} key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
-                <CoinFace coin={row.coin} lazy />
-                <span className="k-row-main">
-                  <span className="k-row-title">{row.coin.name}{row.coin.verified || row.coin.verifiedCommunity ? <> <VerifiedMark labelled={false} /></> : null}</span>
-                  <span className="k-row-sub">{row.coin.symbol}</span>
-                </span>
-                <span className="sw-rv num">
-                  <span>{row.top}</span>
-                  <span className="sw-r2" data-dir={row.dir}>{row.sub}</span>
-                </span>
-              </BoardAction>
-            ))}
+            {group.rows.map((row) => <PickRow key={row.coin.key} row={row} onPress={() => onChoose(row.coin.key, picker.side)} />)}
           </section>
         ))}
         {noRows || (!browsing && feedback?.message) ? (
@@ -412,6 +403,18 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
       </div>
     </div>
   );
+}
+
+function PickRow({ row, onPress }: Readonly<{ row: SwapPickRow; onPress: () => void }>) {
+  const { key, symbol, name, logo, verified = false, verifiedCommunity = false, warning } = row.coin;
+  return <div className={clsx("k-row sw-row", styles.pickRow)} data-current={row.current || undefined}>
+    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, warning }}
+      press={{ label: row.label, current: row.current, onPress }} />
+    <span className="sw-rv num">
+      <span>{row.top}</span>
+      <span className="sw-r2" data-dir={row.dir}>{row.sub}</span>
+    </span>
+  </div>;
 }
 
 function PickerStatus({ empty, feedback, scope, onReset }: Readonly<{
@@ -484,13 +487,13 @@ function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; la
 }
 
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
-function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) {
+function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   if (url) {
     // Public metadata can use any HTTPS host; the place's rule sizes it.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img alt="" className="sw-ci" height={28} loading={lazy ? "lazy" : undefined} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
+    return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
 }
