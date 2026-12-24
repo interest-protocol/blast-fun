@@ -30,13 +30,13 @@ test("only a pending market uses the skeleton and a live trade takes priority", 
   assert.ok(host.querySelector('a[aria-label^="maya bought"]'));
 });
 
-test("trades and movers use the hosted mark only for the matching coin type", () => {
+test("trades and the Top 10 use the hosted mark only for the matching coin type", () => {
   const logo = "https://example.test/issuer.png";
   for (const [key, expected] of [[listedType("BROOK"), "/blast-ui/coins/wal.webp"], ["0x1::brook::BROOK", logo]] as const) {
     const coin = { symbol: "BROOK", name: "Brook", href: "/coin/brook", logo, toneKey: key };
     const trade = renderToStaticMarkup(<PhoneTicker buy={{ ...named("1", "maya"), coin }} />);
-    const movers = renderToStaticMarkup(<PhoneTicker buy={null} movers={[{ ...coin, key, change: null }]} />);
-    for (const html of [trade, movers]) assert.ok(html.includes(`src="${expected}"`));
+    const topTen = renderToStaticMarkup(<PhoneTicker buy={null} leaders={[{ ...coin, key, rank: 1, change: null }]} />);
+    for (const html of [trade, topTen]) assert.ok(html.includes(`src="${expected}"`));
   }
 });
 
@@ -76,7 +76,7 @@ test("the phone ticker shows a gain even on a sell and removes it when the publi
   assert.equal(host.querySelector("[data-result]"), null);
 });
 
-test("a press on the strip hands its coin to the page's frame, from a trade and from a moving coin", async () => {
+test("a press on the strip hands its coin to the page's frame, from a trade and from the Top 10", async () => {
   const coin = { symbol: "ORBIT", name: "Orbit", href: "/coin/orbit", logo: null };
   // Node resolves Link's Pages entry, so it asks this router.
   const router = {
@@ -87,7 +87,7 @@ test("a press on the strip hands its coin to the page's frame, from a trade and 
   const Frame = () => <output>{useOpeningCoin()?.name}</output>;
   const strips: PhoneTickerProps[] = [
     { buy: { ...named("1", "maya"), coin } },
-    { buy: null, movers: [{ ...coin, key: "orbit", change: null, opening: coin }] },
+    { buy: null, leaders: [{ ...coin, key: "orbit", rank: 1, change: null, opening: coin }] },
   ];
   for (const strip of strips) {
     const host = document.createElement("div");

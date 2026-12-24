@@ -188,6 +188,7 @@ import blocksHomePhonePhoneQuickBuySheet from "#web/components/blast-ui/blocks/h
 import blocksHomePhonePhoneTabBar from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.example.tsx";
 import blocksHomePhonePhoneTabs from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.example.tsx";
 import blocksHomePhonePhoneTicker from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.example.tsx";
+import blocksHomePhoneStripLine from "#web/components/blast-ui/blocks/home/phone/StripLine.example.tsx";
 import blocksHomePhoneTrendingBar from "#web/components/blast-ui/blocks/home/phone/TrendingBar.example.tsx";
 import blocksHomePortfolioBalancesEye from "#web/components/blast-ui/blocks/home/portfolio/BalancesEye.example.tsx";
 import blocksHomePortfolioPortfolioSell from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.example.tsx";
@@ -445,6 +446,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomePhonePhoneTabBar, { component: "PhoneTabBar", path: "src/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneTabs, { component: "PhoneTabs", path: "src/components/blast-ui/blocks/home/phone/PhoneTabs.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneTicker, { component: "PhoneTicker", path: "src/components/blast-ui/blocks/home/phone/PhoneTicker.tsx", layer: 3 }),
+  ...withSource(blocksHomePhoneStripLine, { component: "StripLine", path: "src/components/blast-ui/blocks/home/phone/StripLine.tsx", layer: 3 }),
   ...withSource(blocksHomePhoneTrendingBar, { component: "TrendingBar", path: "src/components/blast-ui/blocks/home/phone/TrendingBar.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioBalancesEye, { component: "BalancesEye", path: "src/components/blast-ui/blocks/home/portfolio/BalancesEye.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioPortfolioSell, { component: "PortfolioSell", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx", layer: 3 }),

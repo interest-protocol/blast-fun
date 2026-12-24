@@ -4,7 +4,7 @@ import test from "node:test";
 
 /**
  * Every state of the ticker slot is the same height, so the tabs under it never move: the trade
- * pill, the coins moving now, the "Launch a coin" cue and the empty line before the board answers.
+ * pill, the Top 10, the "Launch a coin" cue and the empty line before the board answers.
  *
  * The slot's height is the kit's `.tk-hit` minimum (44px). A block size on `.quiet` would sit on
  * that same element at the same specificity and, loading after kit.css, win: the row shortened by
@@ -27,7 +27,7 @@ test("the quiet slot sets no height of its own, so the kit's 44px holds", () => 
 });
 
 test("a link in the quiet slot is a 44px touch target", () => {
-  for (const selector of ["[data-blast-ui] .mover", "[data-blast-ui] .start"]) {
+  for (const selector of ["[data-blast-ui] .leader", "[data-blast-ui] .start"]) {
     assert.match(body(CSS, selector), /min-block-size:\s*44px/, selector);
   }
 });

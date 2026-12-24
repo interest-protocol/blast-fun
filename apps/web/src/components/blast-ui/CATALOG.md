@@ -2118,7 +2118,7 @@ The stage's looping mark, decoration beside the stage's name: hidden from assist
 
 [blocks/home/TickerHintLine.tsx](blocks/home/TickerHintLine.tsx) · examples [blocks/home/TickerHintLine.example.tsx](blocks/home/TickerHintLine.example.tsx) · `/dev/ui#blocks/home/TickerHintLine`
 
-One market event on Home's live pill: its icon in the ball a trader's face takes on a trade, then the coin, then the phrase with its figure in the event's colour.
+One market event on Home's live pill: the coin and a short phrase with its figure in the event's colour, and the event's icon in a ball.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2520,22 +2520,36 @@ The phone Home ticker links to the traded coin.
 | --- | --- | --- |
 | `phone-ticker` | Ticker, latest buy | phone |
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
-| `phone-ticker-named` | Ticker, a Blast account (callsign and picture) | phone |
-| `phone-ticker-named-no-picture` | Ticker, a Blast account with no picture: their initial on their own tint | phone |
+| `phone-ticker-named` | Ticker, a Blast account (callsign) | phone |
+| `phone-ticker-named-no-picture` | Ticker, a short callsign | phone |
 | `phone-ticker-named-long` | Worst case: the longest callsign a Blast account can have | phone |
 | `phone-ticker-hints` | Ticker, market events: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | phone |
 | `phone-ticker-hint-worst` | Worst case: a market event on a 32-character ticker (wraps, never cut) | phone |
 | `phone-ticker-hint-live` | Ticker, a market event takes the pill, a stronger one follows, then the trade returns (3 s each) | phone |
+| `phone-ticker-unnamed-sale` | Ticker, a sale by a wallet the feed does not name | phone |
+| `phone-ticker-sale-result` | Ticker, a sale with its result | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
 | `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
-| `phone-ticker-movers` | Ticker, no trade yet: the coins moving now | phone |
-| `phone-ticker-one-mover` | Ticker, no trade yet and one coin moving | phone |
+| `phone-ticker-loading` | Ticker, no trade yet and the Top 10 loading | phone |
+| `phone-ticker-movers` | Ticker, no trade on show: Home’s Top 10, with a paid place | phone |
+| `phone-ticker-one-mover` | Ticker, a Top 10 of one coin | phone |
 | `phone-ticker-start` | Ticker, a board with nothing on it: the one thing to do | phone |
-| `phone-ticker-movers-worst` | Worst case: a 32-character ticker and a four-figure move with no trade yet | phone |
+| `phone-ticker-retry` | Ticker, no trade yet and the Top 10 did not load | phone |
+| `phone-ticker-movers-worst` | Worst case: a 32-character ticker, a four-figure move and a move over a shorter time in the Top 10 | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
+
+### StripLine
+
+[blocks/home/phone/StripLine.tsx](blocks/home/phone/StripLine.tsx) · examples [blocks/home/phone/StripLine.example.tsx](blocks/home/phone/StripLine.example.tsx) · `/dev/ui#blocks/home/phone/StripLine`
+
+One message on the phone's strip, a trade or a market event: the coin's picture, what happened (`before` the symbol and `after` it), and at the right end how much, or the event's mark.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `strip-line` | Strip message, a short symbol and one that takes the smaller text | phone |
 
 ### TrendingBar
 
