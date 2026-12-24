@@ -1,5 +1,6 @@
 "use client";
 
+import { PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "#web/components/blast-ui/DockSkeleton.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
@@ -12,7 +13,7 @@ import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { PresetChip } from "./PresetPopover";
+import { PresetChip } from "./PresetPopover.tsx";
 
 function PayMark({ pay, alt = "" }: { pay: keyof typeof PAY_COIN_ICON; alt?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- Local 14px SVG, as in the Quick Buy sheet.
@@ -50,7 +51,7 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey, amoun
 export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready, presetTrigger, launchKey, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const { amountsHidden } = useShellPrefs();
   return <div className={styles.kit} data-kit=""><footer className={styles.dock} data-shell-dock="" aria-label="Trading dock">
-    <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><span aria-hidden="true">+</span> Launch</Link>
+    <Link aria-label="Launch" href={LAUNCH_PATH} data-header-launch="" aria-keyshortcuts={launchKey && keyShortcuts(launchKey)} className={styles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</Link>
     {!guest && !ready && loading && <DockSkeleton />}
     {ready && presetTrigger && <>
       <div className={styles.market}>

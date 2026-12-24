@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon } from "../Icons.tsx";
 import clsx from "clsx";
 
 export type SortButtonProps = Readonly<{
@@ -21,11 +22,8 @@ export function SortButton({ label, spoken, sort, onSort, className }: SortButto
   return (
     <button aria-label={`Sort by ${spoken ?? label.toLowerCase()}${way}`} aria-pressed={sort !== null} className={clsx("ct-sort", className)} onClick={onSort} type="button">
       <span>{label}</span>
-      {sort === null ? null : (
-        <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
-          <path d={sort === "asc" ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"} />
-        </svg>
-      )}
+      {sort === "asc" && <ArrowUpIcon strokeWidth={2} />}
+      {sort === "desc" && <ArrowDownIcon strokeWidth={2} />}
     </button>
   );
 }

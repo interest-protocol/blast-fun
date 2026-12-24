@@ -15,7 +15,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useServedBalance, useServedPress } from "./use-served-balance";
-import { PresetPopover, type PayBalances } from "./PresetPopover";
+import { PresetPopover, type PayBalances } from "./PresetPopover.tsx";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";

@@ -1,5 +1,6 @@
 "use client";
 
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -47,14 +48,6 @@ const PHASE_LABEL: Readonly<Record<PresalePhase, string>> = {
   trading: "Trading",
   cancelled: "Cancelled",
 };
-
-function Chevron() {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-      <path d="m9 6 6 6-6 6" />
-    </svg>
-  );
-}
 
 /** The head: the mark, the name, the symbol, the stage chip and the countdown. */
 function SaleHead({ detail, nowMs }: Readonly<{ detail: CommitSaleRead; nowMs: number }>) {
@@ -207,7 +200,7 @@ export function CommitDialog({
             details={
               <Link className={styles.sheetLink} href={`/presale/${detail.presale.presale_id}`} onClick={onRequestClose}>
                 Open the presale page
-                <Chevron />
+                <NextIcon />
               </Link>
             }
             active={open}

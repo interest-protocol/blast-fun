@@ -5,11 +5,10 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords } from "@blast/core/web/format.ts";
 import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
-import { DotsIcon } from "#web/components/blast-ui/Icons.tsx";
+import { DotsIcon, SearchIcon, SlidersIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldBox, FieldGroup, FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { FiltersIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger, KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
@@ -118,7 +117,7 @@ function MapFilters(props: ToolsProps) {
   const phone = usePhoneLayout();
   const { filter, onFilter } = props;
   const on = filterCount(filter);
-  const trigger = <IconButton tone="matte" dot={on > 0} aria-label={on ? `Filters, ${on} on` : "Filters"} title="Filters"><FiltersIcon /></IconButton>;
+  const trigger = <IconButton tone="matte" dot={on > 0} aria-label={on ? `Filters, ${on} on` : "Filters"} title="Filters"><SlidersIcon /></IconButton>;
   const reset = <KitButton variant="text" size="sm" disabled={!on} onClick={() => onFilter(NO_FILTER)}>Reset</KitButton>;
   if (phone) return <KitSheet>
     <KitSheetTrigger render={trigger} />

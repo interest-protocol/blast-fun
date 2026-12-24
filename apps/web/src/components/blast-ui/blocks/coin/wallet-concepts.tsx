@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { UserIcon } from "../../Icons.tsx";
-import { LOCK_SHAPE } from "../../kit/icons.tsx";
+import { LOCK_SHAPE, UserIcon } from "../../Icons.tsx";
 import styles from "./wallet-concepts.module.css";
 
 /**

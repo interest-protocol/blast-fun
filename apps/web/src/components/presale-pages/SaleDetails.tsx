@@ -17,7 +17,7 @@ import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts
 import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type SocialSaleMetadataResponse } from "@blast/core/web/contracts/sales.ts";
 import { saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 
-import { UploadIcon } from "./PresaleIcons";
+import { UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";

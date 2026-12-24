@@ -4,13 +4,10 @@ import clsx from "clsx";
 import type { FocusEvent, MouseEventHandler, ReactNode } from "react";
 
 import { EmptyState } from "../../EmptyState.tsx";
-import { HelmetMark, BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
-import { LockIcon } from "../../kit/icons.tsx";
-import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
+import { CollectIcon, DocIcon, HelmetMark, HistoryIcon, InvitesIcon, LockIcon, PieIcon, SlidersIcon, UserIcon } from "../../Icons.tsx";
 import { KitButtonLink } from "../../kit/KitButton.tsx";
 import { RetryButton } from "../../kit/RetryButton.tsx";
 import { HOME_PATH, profilePath, type currentProfileTool } from "../../nav.ts";
-import { MailIcon } from "./identity-actions.tsx";
 import { recordArt } from "./pnl-art.ts";
 import { ProfileCover } from "./ProfileCover.tsx";
 import styles from "./ProfileBoard.module.css";
@@ -31,10 +28,10 @@ const destinations = [
   ["History", "#history", HistoryIcon],
   ["Presales", "#presales", PieIcon],
   ["Theses", "#theses", DocIcon],
-  ["Claims", "#claims", BoltIcon],
+  ["Claims", "#claims", CollectIcon],
   ["Vesting", "#vesting", LockIcon],
-  ["Invites", "#invites", MailIcon],
-  ["Settings", "#settings", SettingsIcon],
+  ["Invites", "#invites", InvitesIcon],
+  ["Settings", "#settings", SlidersIcon],
 ] as const;
 
 type MenuProps = Readonly<{

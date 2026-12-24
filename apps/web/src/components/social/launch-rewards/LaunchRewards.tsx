@@ -5,7 +5,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
 import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
 import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { GiftIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -231,7 +231,7 @@ const LISTS = {
 function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: ClaimCount }>) {
   if (rows !== 0) return null;
   const { title } = LISTS[list].empty;
-  return <EmptyState compact icon={<BoltIcon />} title={title} />;
+  return <EmptyState compact icon={<GiftIcon />} title={title} />;
 }
 
 /** Reports a wallet's list to its section: rows read (for the one empty state) and, for fees, ledgers to claim now. */

@@ -6,8 +6,7 @@ import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FactRows, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
-import { PlusIcon } from "#web/components/blast-ui/kit/icons.tsx";
-import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { walletLabel, type FieldType } from "#web/components/social/create/create-field-model.ts";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import {
@@ -106,7 +105,7 @@ export function RecipientRows({ form, list, label, add }: Readonly<{ form: Form;
         </div>
       ))}
       <div className={cx("cr-add")}>
-        <KitButton disabled={rows.length >= LAUNCH_MAX_RECIPIENTS} icon={<PlusIcon />} onClick={append} size="md">{add}</KitButton>
+        <KitButton disabled={rows.length >= LAUNCH_MAX_RECIPIENTS} icon={<PlusIcon strokeWidth={2.2} />} onClick={append} size="md">{add}</KitButton>
         {rows.length > 0 ? <span>{rows.length} of {LAUNCH_MAX_RECIPIENTS}</span> : null}
       </div>
     </div>

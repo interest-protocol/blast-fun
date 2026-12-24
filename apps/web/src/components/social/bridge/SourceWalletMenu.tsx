@@ -61,7 +61,7 @@ export function SourceWalletMenu({ current, options, disabled, onChoose, onConne
           <BlastMenuRadioItem closeOnClick className={styles.chainOption} key={option.id} label={option.name} value={option.id}>
             <BridgeLogo size={24} src={option.icon} />
             <span className={styles.walletName}><b>{option.name}</b><small>{shortAddress(option.address)}</small></span>
-            {option.id === current.id ? <CheckIcon strong /> : null}
+            {option.id === current.id ? <CheckIcon strokeWidth={2.6} /> : null}
           </BlastMenuRadioItem>
         ))}
       </BlastMenuRadioGroup>

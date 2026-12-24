@@ -2,8 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { HelmetMark } from "./Icons.tsx";
-import { CheckIcon } from "./kit/icons.tsx";
+import { CheckIcon, HelmetMark } from "./Icons.tsx";
 import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
@@ -52,7 +51,7 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
               aria-pressed={current === id} onClick={() => choose(id)}>
               <span className={styles.mark} aria-hidden="true"><PaletteMark id={id} src={src} /></span>
               {name}
-              {current === id && <span className={styles.check}><CheckIcon /></span>}
+              {current === id && <span className={styles.check}><CheckIcon strokeWidth={2.2} /></span>}
             </KitButton>
           ))}
         </div>
@@ -60,7 +59,7 @@ function PaletteOptions({ current, choose }: { current: string; choose: (id: str
     ))}
     <KitButton variant="text" aria-pressed={theme === "system"}
       onClick={() => theme === "system" ? choose(current) : applyTheme("system")}>
-      {theme === "system" && <CheckIcon />} Follow device appearance
+      {theme === "system" && <CheckIcon strokeWidth={2.2} />} Follow device appearance
     </KitButton>
   </div>;
 }

@@ -84,7 +84,6 @@ import kitTransactionForm from "#web/components/blast-ui/kit/TransactionForm.exa
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
 import kitFormMotion from "#web/components/blast-ui/kit/form-motion.example.tsx";
-import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
 import blocksAgentAgentSignView from "#web/components/blast-ui/blocks/agent/AgentSignView.example.tsx";
 import blocksAirdropAirdropProgress from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.example.tsx";
 import blocksAirdropAirdropSummary from "#web/components/blast-ui/blocks/airdrop/AirdropSummary.example.tsx";
@@ -237,7 +236,6 @@ import blocksProfileProfileRecordCard from "#web/components/blast-ui/blocks/prof
 import blocksProfileProfileWallets from "#web/components/blast-ui/blocks/profile/ProfileWallets.example.tsx";
 import blocksProfileRecordChart from "#web/components/blast-ui/blocks/profile/RecordChart.example.tsx";
 import blocksProfileTradeList from "#web/components/blast-ui/blocks/profile/TradeList.example.tsx";
-import blocksProfileIdentityActions from "#web/components/blast-ui/blocks/profile/identity-actions.example.tsx";
 import blocksProfileToolFrames from "#web/components/blast-ui/blocks/profile/tool-frames.example.tsx";
 import blocksVestingCoinFacts from "#web/components/blast-ui/blocks/vesting/CoinFacts.example.tsx";
 import blocksVestingCoinVesting from "#web/components/blast-ui/blocks/vesting/CoinVesting.example.tsx";
@@ -341,7 +339,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
   ...withSource(kitFormMotion, { component: "form-motion", path: "src/components/blast-ui/kit/form-motion.tsx", layer: 2 }),
-  ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
   ...withSource(blocksAgentAgentSignView, { component: "AgentSignView", path: "src/components/blast-ui/blocks/agent/AgentSignView.tsx", layer: 3 }),
   ...withSource(blocksAirdropAirdropProgress, { component: "AirdropProgress", path: "src/components/blast-ui/blocks/airdrop/AirdropProgress.tsx", layer: 3 }),
   ...withSource(blocksAirdropAirdropSummary, { component: "AirdropSummary", path: "src/components/blast-ui/blocks/airdrop/AirdropSummary.tsx", layer: 3 }),
@@ -494,7 +491,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksProfileProfileWallets, { component: "ProfileWallets", path: "src/components/blast-ui/blocks/profile/ProfileWallets.tsx", layer: 3 }),
   ...withSource(blocksProfileRecordChart, { component: "RecordChart", path: "src/components/blast-ui/blocks/profile/RecordChart.tsx", layer: 3 }),
   ...withSource(blocksProfileTradeList, { component: "TradeList", path: "src/components/blast-ui/blocks/profile/TradeList.tsx", layer: 3 }),
-  ...withSource(blocksProfileIdentityActions, { component: "identity-actions", path: "src/components/blast-ui/blocks/profile/identity-actions.tsx", layer: 3 }),
   ...withSource(blocksProfileToolFrames, { component: "tool-frames", path: "src/components/blast-ui/blocks/profile/tool-frames.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinFacts, { component: "CoinFacts", path: "src/components/blast-ui/blocks/vesting/CoinFacts.tsx", layer: 3 }),
   ...withSource(blocksVestingCoinVesting, { component: "CoinVesting", path: "src/components/blast-ui/blocks/vesting/CoinVesting.tsx", layer: 3 }),

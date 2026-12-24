@@ -4,10 +4,8 @@ import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
-import { AlertCircleIcon, GridIcon, PieIcon } from "../../../Icons.tsx";
-import { ChevronDownIcon } from "../../../kit/icons.tsx";
+import { AlertCircleIcon, ChevronDownIcon, CloseIcon, GridIcon, PieIcon } from "../../../Icons.tsx";
 import { KitDefs, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
-import { CloseIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitScreenPopup } from "../../../kit/KitDialog.tsx";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";

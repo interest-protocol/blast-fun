@@ -1,7 +1,7 @@
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./IconButton.example.module.css";
 import { IconButton, IconButtonLink } from "./IconButton.tsx";
-import { BellIcon, FiltersIcon, SortIcon, SoundIcon } from "./icons.tsx";
+import { BellIcon, SlidersIcon, SortIcon, SoundIcon } from "../Icons.tsx";
 
 const examples: KitExample[] = [
   {
@@ -50,7 +50,7 @@ const examples: KitExample[] = [
       <div className={styles.inline}>
         <IconButtonLink aria-label="Notifications" href="/notifications" tone="matte"><BellIcon /></IconButtonLink>
         <IconButton aria-label="Tabs" title="Tabs" tone="matte"><SortIcon /></IconButton>
-        <IconButton aria-label="Filters, on" dot title="Filters" tone="matte"><FiltersIcon /></IconButton>
+        <IconButton aria-label="Filters, on" dot title="Filters" tone="matte"><SlidersIcon /></IconButton>
       </div>
     ),
   },
@@ -68,7 +68,7 @@ const examples: KitExample[] = [
           title="Filters"
           tone="raised"
         >
-          <FiltersIcon />
+          <SlidersIcon />
         </IconButton>
         <IconButton
           aria-expanded={false}
@@ -103,7 +103,7 @@ const examples: KitExample[] = [
     render: () => (
       <div className={styles.row}>
         <IconButton aria-label="Filters, on" dot title="Filters" tone="raised">
-          <FiltersIcon />
+          <SlidersIcon />
         </IconButton>
       </div>
     ),
@@ -137,7 +137,7 @@ const examples: KitExample[] = [
     render: () => (
       <div className={styles.row}>
         <IconButton aria-label="Filters" busy tone="raised">
-          <FiltersIcon className="k-ico" />
+          <SlidersIcon className="k-ico" />
         </IconButton>
       </div>
     ),

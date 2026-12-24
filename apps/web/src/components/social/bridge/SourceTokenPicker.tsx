@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 
@@ -9,7 +9,6 @@ import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -111,7 +110,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
                     <b><Ticker bare symbol={option.symbol} /></b>
                     {subtitle ? <small>{subtitle}</small> : null}
                   </span>
-                  {selected ? <CheckIcon strong /> : null}
+                  {selected ? <CheckIcon strokeWidth={2.6} /> : null}
                 </KitButton>
                 {duplicate ? (
                   <CopyAddress copyLabel="Copy contract address" value={option.mayan} />

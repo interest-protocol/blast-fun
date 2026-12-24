@@ -14,7 +14,7 @@ import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
 import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackButton } from "../PageBack.tsx";
-import { CloseIcon } from "./icons-overlay.tsx";
+import { CloseIcon } from "../Icons.tsx";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
@@ -239,7 +239,7 @@ type KitSheetHeaderProps = Readonly<{
 export function KitSheetHeader({ title, sub, icon, back = false, onBack, closeLabel = back ? "Back" : "Close", end }: KitSheetHeaderProps) {
   const close = back
     ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
-    : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon weight="bold" /></Dialog.Close>;
+    : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon size={18} strokeWidth={2.2} /></Dialog.Close>;
   return (
     <div className={clsx("k-head rf-hd", sub !== undefined && styles.tall)}>
       {onBack ? <BackButton className={styles.back} onClick={onBack} /> : close}

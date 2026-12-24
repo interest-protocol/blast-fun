@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinVerifiedMark } from "../CoinVerifiedMark.tsx";
-import { VerifiedBadge } from "../Icons.tsx";
-import { BOLT_PATH, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
+import { BoltIcon, VerifiedBadge } from "../Icons.tsx";
+import { VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
 import { HOT_GATE, HOT_WINDOW_MS } from "@blast/server/modules/social/home/heat.ts";
 
 import { BlastTag, HOT_TAG_HINT, HotTag, VerifiedMark } from "./Tag.tsx";
@@ -45,7 +45,7 @@ test("every form of the HOT pill without a tip is hidden from assistive tech, so
 test("the Blast coin mark is the helmet, never the buy bolt", () => {
   const tag = renderToStaticMarkup(<BlastTag />);
   assert.match(tag, /aria-label="Launched on Blast"/);
-  assert.doesNotMatch(tag, new RegExp(BOLT_PATH.slice(0, 12)));
+  assert.doesNotMatch(tag, new RegExp(renderToStaticMarkup(<BoltIcon />).match(/ d="([^"]{12})/)![1]!));
   assert.match(tag, /viewBox="408\.5 396\.5 436\.5 289\.5"/);
 });
 
