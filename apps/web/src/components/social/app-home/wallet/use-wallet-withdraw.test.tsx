@@ -74,6 +74,19 @@ test("Withdraw starts immediately by default and ignores a second press before R
   assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
 });
 
+test("a send that breaks off gives the button back, and says to check the wallet first", async (t) => {
+  const { button, form, press, send, view } = await ready(t);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  await press();
+  assert.equal(form().action.working, null, "the button no longer says Sending");
+  assert.match(form().line.text, /Check your wallet before trying again/);
+  assert.equal(form().line.err, true);
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await press();
+  assert.equal(send.mock.callCount(), 2);
+  assert.equal(view().step, "done");
+});
+
 test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {
   const { form, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
   const clear = t.mock.method(window, "clearInterval");
