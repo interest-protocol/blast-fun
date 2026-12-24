@@ -24,12 +24,16 @@ const CREATING = "Creating PnL card…";
 
 const MAKING = "Making your video";
 
-/** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
-function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
-  if (recording) return <>
+function MakingVideo() {
+  return <>
     <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>
     <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
   </>;
+}
+
+/** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
+function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
+  if (recording) return <MakingVideo />;
   const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
   return <>
     <KitButtonLink variant="line" prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
@@ -37,16 +41,21 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
   </>;
 }
 
-function CardActions({ image, video, recording, sharing, failed, share, shareOnX, retry }: Readonly<{
-  image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; failed: boolean;
+/** The row's buttons are in their places from the start, so they never push the sheet up when the card is ready. */
+function CardActions({ plays, image, video, recording, sharing, failed, share, shareOnX, retry }: Readonly<{
+  plays: boolean; image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; failed: boolean;
   share: () => void; shareOnX: () => void; retry: () => void;
 }>) {
+  if (failed && !image) return <SheetCta className={styles.pnlCardActions}><KitButton variant="line" onClick={retry}>Retry card</KitButton></SheetCta>;
+  if (!image) return <SheetCta className={styles.pnlCardActions}>
+    <KitButton variant="primary" disabled>Share on X</KitButton>
+    <KitButton variant="line" disabled>PNG</KitButton>
+    {plays ? <MakingVideo /> : null}
+  </SheetCta>;
   return <SheetCta className={styles.pnlCardActions}>
-    {image ? <>
-      <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
-      {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
-      <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
-    </> : failed ? <KitButton variant="line" onClick={retry}>Retry card</KitButton> : null}
+    <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
+    {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
+    <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
   </SheetCta>;
 }
 
@@ -155,6 +164,6 @@ function OwnerCardSheet({ card, onClose }: CardProps) {
       Share on X creates a public card link.
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
-    <CardActions image={image} video={video} recording={recording} retry={retry} failed={failed || unread} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />
+    <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed || unread} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />
   </Sheet>;
 }

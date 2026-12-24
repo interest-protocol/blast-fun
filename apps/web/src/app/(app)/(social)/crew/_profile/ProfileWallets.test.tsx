@@ -147,7 +147,6 @@ test("an account that does not share its portfolio names no wallet and shows no 
   assert.equal(reads.some(url => url.searchParams.has("callsign") || /\/wallets\/|\/(pnl|portfolio)$/.test(url.pathname)), false);
 });
 
-
 test("a header wallet the account has not linked shows its own result and says where to link it", async (t) => {
   const [header, linked] = [wallet("a"), wallet("b")];
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
@@ -155,7 +154,7 @@ test("a header wallet the account has not linked shows its own result and says w
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, searchParams } = new URL(String(input), "http://127.0.0.1");
     if (pathname.endsWith("/wallets/" + header)) return Response.json({ address: header, callsign: null, coins: [], pnl: total("80.00") });
-    if (pathname.endsWith("/me/pnl") && !searchParams.has("wallet")) return Response.json(total("-250.00"));
+    if (pathname.endsWith("/me/pnl") && !searchParams.has("wallet")) return Response.json({ ...total("-250.00"), card: "portfolio" });
     refused.push(pathname + "?" + searchParams);
     return Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
   });
