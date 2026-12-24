@@ -52,7 +52,7 @@ import type { RowBuy } from "../phone-home-model";
 import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
-import { buyReceipt, type QuickBuyTap } from "../use-quick-buy";
+import type { QuickBuyTap } from "../use-quick-buy";
 import { showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
@@ -246,7 +246,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
     const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
-    const toast = showTradeStarted({ coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` });
+    const toast = showTradeStarted({ coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` }, isCurrentViewer);
     const stop = (why: string) => {
       const freeButton = endPress(scopedKey);
       const free = () => {
@@ -301,24 +301,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = listed(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null, toast?: string) => {
-      if (buy) return tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, toast });
-      showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral", id: toast });
-    };
     if (!trading) return;
     const known = planNow(coin);
-    if (known) return go(heldBuy(coin, known, quick, balances));
-    if (quickBuys.read().busy.has(key)) return;
-    // How the coin trades is still being read: the press shows at once, and the tap takes over from there.
-    quickBuys.buy({ type: "start", key });
-    const likely = heldBuy(coin, { route: "swap" }, quick, balances);
-    const toast = likely?.pill.enough ? showTradeStarted(buyReceipt(likely)) : undefined;
-    const isCurrentViewer = captureViewer();
-    void resolve(coin).then((plan) => {
-      quickBuys.buy({ type: "failure", key });
-      if (isCurrentViewer()) return go(heldBuy(coin, plan, quick, balances), toast);
-      if (toast) dismissToast(toast);
-    });
+    // Until its route is read, a coin counts as a pool coin: the amount, the coin paid and the wallet checks are the same.
+    const buy = heldBuy(coin, known ?? { route: "swap" }, quick, balances);
+    if (!buy) return showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    const route = known ? undefined : withinPress(resolve(coin)).then((plan) => plan && heldBuy(coin, plan, quick, balances));
+    tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, route });
   };
 
   const sellOut: PayCoin = quick.pay === "sui" ? "SUI" : "USDC";

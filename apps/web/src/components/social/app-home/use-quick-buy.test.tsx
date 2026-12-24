@@ -51,9 +51,9 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
     client.clear();
   });
   const other = createQuickBuys();
-  const page = (home: boolean) => act(async () => root.render(
+  const page = (home: boolean, session = "first") => act(async () => root.render(
     <AppRouterContext value={{ push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
-      {withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => null}>
+      {withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity={session} getAccessToken={async () => null}>
         <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
       </SocialViewerProvider>)}
     </AppRouterContext>,
@@ -78,9 +78,29 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await waitFor(() => !words().includes("Buying"), "Buying is gone");
   assert.equal(quotes, 1, "a second press bought nothing, on this list or another");
 
-  // A curve buy runs with its page: leave before it ends.
-  taps.home!({ ...buy, route: "curve" } as RowBuy, at);
+  // How the coin trades is still being read: the same sign, and the same lock on every list.
+  let routed: (buy: RowBuy | null) => void = () => {};
+  const curve = { ...buy, route: "curve" } as RowBuy;
+  taps.home!(buy, { ...at, route: new Promise((resolve) => { routed = resolve; }) });
+  assert.ok(busy(), "busy before the route is known");
+  await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "Buying before the route is known");
+  taps.portfolio!(buy, { ...at, key: NOVA });
+  assert.equal(quotes, 1, "the other list waits");
+
+  // A curve buy runs with its page. Left before its route came: nothing was sent.
+  await page(false);
+  routed(curve);
+  await waitFor(() => words().includes("Nothing was sent"), "a buy that never started says so");
+  assert.ok(!words().includes("Buying"), "and Buying does not stay");
+  await page(true);
+  taps.home!(curve, at);
   await page(false);
   await waitFor(() => words().includes("Couldn’t follow the buy"), "leaving the page says so");
   await waitFor(() => !words().includes("Buying") && !words().includes("Couldn’t check"), "neither Buying nor the last result stays");
+
+  // Another account never sees a trade the last one left on its way.
+  taps.portfolio!(buy, { ...at, key: NOVA });
+  await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "a buy on its way");
+  await page(false, "other");
+  await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
 });

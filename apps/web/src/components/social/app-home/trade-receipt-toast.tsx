@@ -40,24 +40,33 @@ type Receipt = Readonly<{
 }>;
 
 let presses = 0;
-/** The toast of the last press on each coin and side. */
-const lastPress = new Map<string, string>();
+/** The last press on each coin and side: its toast, and whether its viewer is still here. */
+const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => boolean }>>();
 
 /**
  * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
  * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
  * the end of an older trade never touches a newer one; a new press clears what the last one left.
  */
-export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">): string {
+export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">, isCurrentViewer: () => boolean): string {
   const key = `${side}:${coin.coinType}`;
   const last = lastPress.get(key);
-  if (last) dismissToast(last);
+  if (last) dismissToast(last.id);
   presses += 1;
   const id = `trade-press:${presses}`;
-  lastPress.set(key, id);
+  lastPress.set(key, { id, isCurrentViewer });
   const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
   showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
   return id;
+}
+
+/** After a sign-out or a change of account: closes the toasts of the presses the last viewer made. */
+export function dismissLeftTrades(): void {
+  for (const [key, press] of lastPress) {
+    if (press.isCurrentViewer()) continue;
+    dismissToast(press.id);
+    lastPress.delete(key);
+  }
 }
 
 /** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */
