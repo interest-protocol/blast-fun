@@ -801,11 +801,16 @@
 /* The page scrolls, never the list. */
 .results {
   --t-sale-height: 5rem;
+  --count: 1;
   --foot: -0.75rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: calc(var(--t-sale-height) * var(--count) + var(--foot));
 }
+.results[data-rows="2"] { --count: 2; }
+.results[data-rows="3"] { --count: 3; }
+.results[data-rows="4"] { --count: 4; }
+.results[data-rows="5"] { --count: 5; }
 /* The room of "Show all" under the longest list. */
 .results[data-long] {
   --foot: 2.25rem;

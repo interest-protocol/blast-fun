@@ -14,7 +14,7 @@ import {
   type HomeTraderResults,
 } from "@blast/core/modules/social/contracts/trader-results.ts";
 
-const interval = 15 * 60_000;
+export const interval = 15 * 60_000;
 /** The account board's refresh while it is visible. */
 export const boardInterval = 60_000;
 export const BOARD_LIMIT = 50;

@@ -7,7 +7,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type Ref,
 } from "react";
@@ -401,7 +400,7 @@ function TradeColumns({ labels, pending = false }: { labels: readonly string[]; 
 }
 
 /** The room for a list, so what stands under it stays where it is. */
-const roomFor = (rows: number) => ({ "--count": Math.min(SHOWN, Math.max(1, rows)) }) as CSSProperties;
+const roomFor = (rows: number) => Math.min(SHOWN, Math.max(1, rows));
 
 /** Before the first read we know how many coins the trader holds, but not how many were sold. */
 export function HistorySkeleton({ held = 1 }: { held?: number }) {
@@ -419,7 +418,7 @@ export function HistorySkeleton({ held = 1 }: { held?: number }) {
         <SkeletonBox className={styles.tabsGhost} />
       </div>
       <TradeColumns labels={SOLD_COLUMNS} pending />
-      <div className={styles.results} style={roomFor(held)}>
+      <div className={styles.results} data-rows={roomFor(held)}>
         <Placeholders count={Math.min(3, Math.max(1, held))} />
       </div>
     </div>
@@ -480,28 +479,32 @@ function CoinSales({ id, p, coin }: { id: string; p: AccountPlayer; coin: Trader
     again({ before });
   }
   const older = page?.next;
+  const whole = page !== undefined && addsUp(page.trades, coin);
+  // Sales that do not add up to the line above them are not its sales. A first page of many cannot tell yet.
+  const listed = whole || Boolean(older ?? ask.before);
   return (
     <section id={id} className={styles.sales} aria-label={"Sales of $" + coin.symbol}>
       {!page && status === "loading" && <Placeholders count={1} />}
       {!page && status === "failed" && <CantLoad again={() => load()} />}
-      {page?.trades.map((t) => <SaleRow key={t.position} p={p} t={t} />)}
+      {listed && page?.trades.map((t) => <SaleRow key={t.position} p={p} t={t} />)}
       {older && (
         <KitButton block size="lg" disabled={status === "loading"} onClick={() => load(older)}>
           {OLDER[status]}
         </KitButton>
       )}
-      {page && !older && !coversAll(page.trades, coin) && (
+      {page && !older && !whole && (
         <p className={styles.endNote}>
-          {page.trades.length ? "Some sales of this coin are not listed." : "The sales of this coin are not listed one by one."}
+          {listed ? "Some sales of this coin are not listed." : "The sales of this coin are not listed one by one."}
         </p>
       )}
     </section>
   );
 }
 
-/** Whether the listed sales are all of the coins the line counts. */
-function coversAll(trades: readonly Fill[], coin: TraderSoldCoin) {
-  return trades.reduce((sum, t) => sum + BigInt(t.amount ?? 0), 0n) >= BigInt(coin.amount);
+/** Whether the sales make the line's result. Each one is rounded to a cent. */
+function addsUp(trades: readonly Fill[], coin: TraderSoldCoin) {
+  const made = trades.reduce((sum, t) => sum + Number(t.profitUsd ?? NaN), 0);
+  return trades.length > 0 && Math.abs(made - Number(coin.pnl_usd)) < 0.01 * (trades.length + 1);
 }
 
 /** A coin sold, all its sales in one line. "Sales" opens them one by one; another line stays as it is, so the pressed button never moves. */
@@ -542,12 +545,12 @@ function SoldRow({ p, coin }: { p: AccountPlayer; coin: TraderSoldCoin }) {
 function Lines({ lines, total }: { lines: readonly ReactNode[]; total: number }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, SHOWN);
-  const rest = total - lines.length;
-  const showAll = (rest > 0 ? "Show top " : "Show all ") + lines.length;
+  const cut = total > lines.length;
+  const showAll = (cut ? "Show top " : "Show all ") + lines.length;
   return (
     <div>
       {shown}
-      {rest > 0 && shown.length === lines.length && <p className={styles.endNote}>+{rest} more</p>}
+      {cut && shown.length === lines.length && <p className={styles.endNote}>{lines.length} of {total} coins</p>}
       {lines.length > SHOWN && (
         <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? "Show less" : showAll}
@@ -604,7 +607,7 @@ export function History({
         />
       </div>
       <TradeColumns labels={list === "holding" ? HELD_COLUMNS : SOLD_COLUMNS} />
-      <div className={styles.results} style={roomFor(longest)} data-long={longest > SHOWN || undefined}>
+      <div className={styles.results} data-rows={roomFor(longest)} data-long={longest > SHOWN || undefined}>
         {total > 0 ? (
           <Lines key={list} lines={lines} total={total} />
         ) : (

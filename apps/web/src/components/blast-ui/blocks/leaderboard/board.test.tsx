@@ -446,7 +446,7 @@ test("an opened account shows what its figure is made of: wins, losses and what 
   assert.deepEqual(watched, [["PIP", "MRDN", "WARP", "GIFT"]]);
 
   const header = history.querySelector('[class*="trader"]')!;
-  assert.match(header.textContent!, /^#1Mira@mira2 wins3 coins sold1 loss$/);
+  assert.match(header.textContent!, /^#1MMira@mira2 wins3 coins sold1 loss/);
   assert.doesNotMatch(header.outerHTML, /0x/, "an account is named without any address");
   assert.deepEqual(rows(history), ["$ORBIT sold", "$SUI sold"]);
   assert.deepEqual(columns(history), ["Coin", "Sold on", "Avg. entry MC", "Exit MC", "Realized PnL"]);
@@ -458,7 +458,7 @@ test("an opened account shows what its figure is made of: wins, losses and what 
   assert.deepEqual(rows(history), ["$PIP held", "$MRDN held", "$WARP held", "$GIFT held"]);
   const [pip, mrdn, warp, gift] = [...history.querySelectorAll("article")].map((n) => n.textContent!);
   assert.match(pip!, /Dec 1, 2026 1MAvg\. entry MC≈\$5\.2MCost \$5\.2KMC now\$10\.4MValue \$10\.4K\+\$5\.2K\+100%Trade$/);
-  assert.match(mrdn!, /1M · 400\.2K received.*−\$310\.25−17\.14%/);
+  assert.match(mrdn!, /1\.4M · 400,200 received.*−\$310\.25−17\.14%/);
   assert.match(warp!, /— 1M/, "a day the history does not say is a dash");
   assert.match(gift!, /ReceivedMC now—Value \$120\.00—Trade$/);
   assert.equal(history.querySelector('article a[aria-label="Trade PIP"]')!.getAttribute("href"), history.querySelector('article a[aria-label="Open PIP on Blast"]')!.getAttribute("href"));
@@ -479,7 +479,7 @@ test("an open trader shows five coins, and the rest on a press", async (t) => {
   assert.deepEqual(rows(history), ["$WIN120 sold", "$WIN110 sold", "$WIN100 sold", "$WIN90 sold", "$WIN80 sold"]);
   await click(buttonNamed(history, "Show all 12")!);
   assert.equal(rows(history).length, 12);
-  assert.doesNotMatch(history.textContent!, /\d more/);
+  assert.doesNotMatch(history.textContent!, /\d of \d/);
   await click(buttonNamed(history, "Show less")!);
   assert.equal(rows(history).length, 5);
 
@@ -487,7 +487,7 @@ test("an open trader shows five coins, and the rest on a press", async (t) => {
   total = 60;
   await refreshNow();
   await click(await waitFor(() => buttonNamed(history, "Show top 12"), "the longer list"));
-  assert.match(history.textContent!, /\+48 more/);
+  assert.match(history.textContent!, /12 of 60 coins/);
 });
 
 test("a trader without a picture gets the first letter of the name shown", async (t) => {
@@ -502,10 +502,11 @@ test("a trader without a picture gets the first letter of the name shown", async
 
 test("a coin's line opens its own sales and leaves the other lines as they are", async (t) => {
   const asked = mockSales(t, (args) => {
-    if (args.get("coin") !== sale.coin) return { ...accountSample("mira"), trades: [] };
+    // Sales that make another result than ORBIT's line.
+    if (args.get("coin") !== sale.coin) return accountSample("mira");
     return args.has("before")
       // The same cursor again ends the history instead of looping.
-      ? { ...accountSample("mira", "cursor-1"), trades: [{ ...accountSale, position: "1:2:3:7" }] }
+      ? { ...accountSample("mira", "cursor-1"), trades: [{ ...accountSale, position: "1:2:3:7", profitUsd: "120.00" }] }
       : { ...accountSample("mira", "cursor-1"), trades: [accountSale] };
   });
   const host = await mount(t, async () => board);
@@ -524,10 +525,11 @@ test("a coin's line opens its own sales and leaves the other lines as they are",
   await waitFor(() => rows(sales).length === 2, "older sales");
   assert.equal(asked[1], "callsign=mira&coin=" + coin + "&outcome=all&before=cursor-1");
   assert.equal(buttonNamed(sales, "Load older sales"), undefined);
-  assert.doesNotMatch(sales.textContent!, /not listed/, "both sales together are every coin the line counts");
+  assert.doesNotMatch(sales.textContent!, /not listed/, "both sales together make the line's result");
 
   await click(toggle("ORBIT"));
   await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "no single sales");
+  assert.equal(history.querySelector('section[aria-label="Sales of $ORBIT"] article'), null);
   assert.deepEqual(rows(sales).length, 2, "the coin opened before stays open");
   await click(tab(history, "Losses"));
   await click(tab(history, "Wins"));
@@ -563,7 +565,7 @@ test("a trader who sold nothing opens on Holding, one with nothing says so, and 
   });
   const solstice = await openTrades(host, "Solstice Capital", "solstice");
   assert.equal(tab(solstice, "Holding").getAttribute("aria-checked"), "true");
-  assert.match(solstice.textContent!, /\+40 more$/);
+  assert.match(solstice.textContent!, /1 of 41 coins$/);
 
   const quiet = await openTrades(host, "@quiet", "quiet");
   assert.match(quiet.textContent!, /No coins held/);
