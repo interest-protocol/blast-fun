@@ -144,8 +144,8 @@ Accepted as they are:
 
 - A refused launch or presale can name its issues in the website's words and number. It is refused in the same cases.
 - A share picture says "50%" where it said "50.00%".
-- `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED` stays off: the live servers rank by relevance, the website asks for
-  volume. With it on, Trending still loads over HTTP.
+- `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED` is on in production and stays on. The live servers rank by relevance, the
+  website asks for volume, so it takes no order from the socket (`homeRankKind`): Trending's order loads over HTTP.
 - `trade_presets` and the other settings an account kept for the old layout are not copied to a new device.
 
 ## Settled with the second review
@@ -161,3 +161,13 @@ Accepted as they are:
 Left for after the release: a second, harmless question to sign when two devices finish one launch in the same three seconds;
 Enter held while Space is pressed loses that press; a presale whose minimum times its wallets has cents, if the servers go
 back; the Bridge's new price without a quote (the Bridge is off).
+
+## Settled with the third review
+
+- `withdraw-flow.ts`, `OpenWallet.tsx`, `CoinsHost.tsx`: a sponsored withdrawal's digest is saved before the send, so a page
+  reloaded before the answer settles it and never sends it twice. A refusal takes it away again.
+
+Left for after the release: a launch opened on a second device within 20 seconds can cost about 6% more than reviewed, not
+3%; a sign-in closed while its last request is on its way still signs in (so on `main` today); a receipt kept only in the
+cookie does not stop an account switch after a reload; a hidden balance can show an own trade before the wallets load.
+If the API goes back, the website goes back with it.
