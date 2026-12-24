@@ -1,4 +1,5 @@
 import "./lib/zod-without-eval";
+import { watchEarlyBuy } from "./components/blast-ui/kit/early-quick-buy";
 import { coinCatalogSlot } from "@blast/core/modules/social/coins/coin-catalog-slot.ts";
 import { pageCoinsJson } from "./lib/page-coins";
 import { finishHomeStart, startHomeMarket } from "./lib/live-stream/home-start";
@@ -14,6 +15,8 @@ if (typeof window !== "undefined") {
     if (pageCoinsJson() === null && event.target instanceof Element && event.target.closest("a[href]")) event.stopPropagation();
   }, { capture: true });
   watchFirstTap(showProgress);
+  // Loaded on the press: the message's code must not delay the page.
+  watchEarlyBuy(() => void import("./components/blast-ui/kit/quick-buy-wallet").then((wallet) => wallet.showQuickBuyWalletPending(false)));
   startHomeMarket();
   commitPageView(window.location.pathname);
   window.addEventListener("pageshow", (event) => {
