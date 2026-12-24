@@ -332,6 +332,10 @@
       "main": "f32b9f29d9f71dec5bc7315fdb3eb77f1bada96c",
       "dev": "243901a7c54004cd0197b366d1fe75e5c5ccd921"
     },
+    "package-lock.json": {
+      "main": "f9c6c2deee72b3ad4463e3df4087205ddac6936c",
+      "dev": "c708be961bab55b6e2ea092b32c991bccae26598"
+    },
     "package.json": {
       "main": "ea95a5d898d333c103459bc74bf1b1d91085a551",
       "dev": "25a5c32bbba1aae1517109d6091fc72974575879"
