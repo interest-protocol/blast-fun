@@ -71,7 +71,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import { hasDexVolumeRead, readDexVolumes, recentVolumeOf, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { POOL_SIDES_BUDGET_MS, POOL_SIDES_COLD_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_COLD_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type TraderStatsFields, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -990,9 +990,12 @@ export type HomeReadContext = Readonly<{
   includeDexSides?: boolean;
   /** With `includeDexSwaps`, a 24h read also returns `dex_swaps_1h`. */
   includeDexHour?: boolean;
+  /** Carry `HomeCoin.volume_5m` on trading coins (`HOME_RECENT_VOLUME_PARAM`). */
+  includeRecentVolume?: boolean;
   /**
-   * Runs the hour count with the database cancelling it past `HOUR_COUNT_STATEMENT_TIMEOUT_MS`, so a count the
-   * page stopped waiting for frees its replica connection. Without it the hour count is not read.
+   * Runs the hour count and the five-minute volume with the database cancelling each past
+   * `HOUR_COUNT_STATEMENT_TIMEOUT_MS`, so one the page stopped waiting for frees its replica connection. Without
+   * it neither is read.
    */
   boundedRead?: BoundedRead;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
@@ -1153,11 +1156,9 @@ export async function assembleCoins(
   // beside them, never on top of them. None of them rejects.
   const optional = Promise.all([
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
-    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
-      && hasDexVolumeRead(onDex(markets), "1h", bounds, kinds)
-      // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => oneHourCount(() => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(markets), "1h", bounds, kinds), lapsed))), undefined), HOUR_COUNT_BUDGET_MS, undefined)
-      : null,
+    asksHourSwaps(context, span.window) ? shortVolumes(context, onDex(markets), "1h", bounds, kinds, step) : null,
+    // Live curves too: a short volume is their curve trades, as on the app Home.
+    context.includeRecentVolume ? shortVolumes(context, markets, "5m", bounds, kinds, step) : null,
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
     withTraderStats && context.boundedRead && markets.length > 0
@@ -1180,7 +1181,7 @@ export async function assembleCoins(
     context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeWindowOpen ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
-  const [hourSwaps, holderHealth, poolNets] = await optional;
+  const [hourSwaps, recentVolumes, holderHealth, poolNets] = await optional;
   const candidateIds = new Set(ids);
   const sides = input.sides.filter((row) => candidateIds.has(row.sale));
   const perSale = participantsBySale(grouped, sides, people);
@@ -1225,35 +1226,62 @@ export async function assembleCoins(
     const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
     const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
     const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets, { top25: context.includeTop25 === true, launcher: context.includeLauncher === true });
-    if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
-    return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
+    const recent = recentVolumes?.get(candidate.coinType);
+    return {
+      ...coin,
+      ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)),
+      ...(recent && { volume_5m: recentVolumeOf(recent) }),
+      ...(traderStats && { trader_stats: traderStats }),
+    };
   });
 }
 
 /**
  * Ours, not the database's: how long a Discover page (an autocommit read, one connection per query) waits for the
- * optional hour count, which runs beside its other reads. Never set inside one transaction, where queries run in
- * turn and a late count would still hold the rest. The
+ * optional hour count, and for the five-minute volume; both run beside its other reads. Never set inside one
+ * transaction, where queries run in turn and a late count would still hold the rest. The
  * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
  * column then shows nothing for those coins) rather than holding Trending back. Nothing is held for it, and at 250 ms
  * 12 of 29 sampled counts were cut off (2026-12-23), each a blank hour column for that page's 10 s and more.
  */
 export const HOUR_COUNT_BUDGET_MS = 1_000;
 
-/** Ours: the database cancels a running hour count here. One that started late in its page's wait can outlast it by that long, so only one runs at a time (`oneHourCount`). */
+/** Ours: the database cancels a running hour count here. One that started late in its page's wait can outlast it by that long, so only one runs at a time (`shortVolumes`). The five-minute volume's too. */
 export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 1_050;
 
-const hourCountSlot = createSemaphore(1);
-/** `read` once no other hour count runs in this process, so slow ones never hold more than one of the replica's connections. */
-async function oneHourCount<Value>(read: () => Promise<Value>): Promise<Value> {
-  const release = await hourCountSlot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
-    throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed("home_dex_swaps_1h: waited out its budget behind another count") : error;
-  });
-  try {
-    return await read();
-  } finally {
-    release();
-  }
+/** The volumes a page asks for beside its own window's. One read of each runs at a time in this process, so slow ones hold at most one of the replica's connections each. */
+const SHORT_VOLUMES = {
+  "1h": { source: "home_dex_swaps_1h", step: "dex_swaps_1h", slot: createSemaphore(1) },
+  "5m": { source: "home_volume_5m", step: "volume_5m", slot: createSemaphore(1) },
+} as const;
+
+/** Whether the page asks for each coin's swaps of the last hour, beside its day's. */
+function asksHourSwaps(context: HomeReadContext, window: HomeSpan["window"]): boolean {
+  return window === "24h" && Boolean(context.includeDexSwaps && context.includeDexHour && context.includeDexVolume);
+}
+
+/** Optional: a failed or slow read gives `undefined`, which drops its field (the figure then says nothing), never the page. */
+async function shortVolumes(
+  { boundedRead }: Pick<HomeReadContext, "boundedRead">,
+  coins: Parameters<typeof readDexVolumes>[1],
+  window: keyof typeof SHORT_VOLUMES,
+  bounds: HomeBounds,
+  kinds: readonly string[],
+  step: ReadSteps,
+): Promise<ReadonlyMap<string, HomeDexRead> | undefined> {
+  if (!boundedRead || !hasDexVolumeRead(coins, window, bounds, kinds)) return undefined;
+  const { source, step: name, slot } = SHORT_VOLUMES[window];
+  const read = async (lapsed: AbortSignal) => {
+    const release = await slot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
+      throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed(`${source}: waited out its budget behind another read`) : error;
+    });
+    try {
+      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (db) => readDexVolumes(db, coins, window, bounds, kinds), lapsed);
+    } finally {
+      release();
+    }
+  };
+  return withinBudget(source, (lapsed) => optionalSource(source, () => step(name, () => read(lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined);
 }
 
 /**

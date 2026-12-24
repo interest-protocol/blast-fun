@@ -1030,7 +1030,11 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const expectedCount = (count: number | null, toMs = now) => ({ scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs });
     assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
       "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
-    assert.ok(dayWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "a tab that did not ask keeps its strict shape");
+    assert.ok(dayWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined && coin.volume_5m === undefined), "a tab that did not ask keeps its strict shape");
+    // The last five minutes beside the day: BCAT's one sell was two hours ago, so its five minutes are a counted zero.
+    const recentVolume = (usd: string, complete: boolean) => ({ usd, usd_complete: complete, market_checkpoint: marketCheckpoint, as_of_ms: now });
+    const dayWithRecent = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&recent_volume=1&limit=2"), "home-coins-page");
+    assert.deepEqual(dayWithRecent.coins.map((coin) => coin.volume_5m), [recentVolume("0", true), recentVolume("0.043878733", false)]);
     boundedTimeouts.length = 0;
     boundedReads.count = 0;
     boundedStarts.length = 0;
@@ -1071,6 +1075,32 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.equal(replicaPool.totalCount, connections, "neither lapse destroys a connection");
     assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
+    // The five-minute volume is optional: one that fails, or that never answers, costs a page that figure alone.
+    let recentReads = 0;
+    const discoverWithRecent = (before: () => Promise<void>) => discoverInstance({ boundedRead: (timeoutMs, read, startBy) => boundedRead(timeoutMs, (db) => read({
+      read: async (...args: Parameters<typeof db.read>) => {
+        // The volume query's second value is its window's first minute.
+        if (Number(args[1]?.[1]) > now - 10 * MINUTE) {
+          recentReads += 1;
+          await before();
+        }
+        return db.read(...args);
+      },
+    }), startBy) });
+    const recentAndHour = "?sort=trending&dex_swaps=1&dex_hour=1&recent_volume=1";
+    const failing = discoverWithRecent(() => Promise.reject(new Error("the five-minute read failed")));
+    const withoutRecent = await ok<HomeCoinsPage>(await failing(`${recentAndHour}&limit=2`), "home-coins-page");
+    assert.deepEqual(withoutRecent.coins.map((coin) => [coin.volume_5m, coin.dex_swaps_1h]), [[undefined, expectedCount(0)], [undefined, expectedCount(3)]]);
+    assert.equal(recentReads, 1);
+    // One such read at a time: a second page waits out its budget behind a held one, and the next page after it has the figure.
+    const held = Promise.withResolvers<void>();
+    const slow = discoverWithRecent(() => held.promise);
+    const pages = await Promise.all(["2", "3"].map(async (limit) => ok<HomeCoinsPage>(await slow(`${recentAndHour}&limit=${limit}`), "home-coins-page")));
+    assert.deepEqual(pages.map((page) => page.coins.some((coin) => coin.volume_5m !== undefined)), [false, false]);
+    assert.equal(recentReads, 2, "the second page never started a read of its own");
+    held.resolve();
+    const afterHeld = await ok<HomeCoinsPage>(await slow(`${recentAndHour}&limit=4`), "home-coins-page");
+    assert.deepEqual(afterHeld.coins.slice(0, 2).map((coin) => coin.volume_5m), [recentVolume("0", true), recentVolume("0.043878733", false)]);
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
     assert.ok(hourWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "an hour read has its own count");
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_sides=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
@@ -3349,6 +3379,32 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const fromFacts = await ok<HomeCoinsPage>(await fromInstance()("?stage=almost&sort=progress&curve=1&limit=49"), "home-coins-page");
     assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
+
+test("The five-minute volume of a live curve rides only when asked, under its own cache key", { skip }, () =>
+  withFixture(async ({ admin, coins, discover, now }) => {
+    const curve = hex("c260");
+    const fives = coinOf(hex("c26"), "FIVES");
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'FIVES','FIVES',9), ($2,'USD Coin','USDC',6)", [fives, QUOTE]);
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'5600000000',$5)`, [`blast_curve:${curve}`, fives, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coverage (checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+      CREATE VIEW chain_read_v1.dex_swap_volume_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coverage;
+      GRANT SELECT ON chain_read_v1.dex_swap_volume_coverage TO blast_replica, blast_web`);
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coverage VALUES ($1, $2)", [checkpoint, now - DAY]);
+    const buy = (agoMs: number, at: number, usd: string) => activity("trade_buy", W.jules, null, now - agoMs, { checkpoint: at, coin_type: fives, coin_amount: "1000000000", quote_amount: `${usd}000000`, usd_value: usd, venue: "blast_curve" });
+    await seedChainRead(admin, { activity: [buy(2 * MINUTE, 49_998, "5"), buy(10 * MINUTE, 49_990, "70")] });
+    const volumeOf = (rows: readonly HomeCoin[]) => {
+      const row = rows.find((coin) => coin.symbol === "FIVES");
+      return [row?.symbol, row?.volume_5m?.usd, row?.volume_5m?.usd_complete];
+    };
+    const listed = async (flags: string) => volumeOf((await ok<HomeCoinsPage>(await discover(`?stage=almost&sort=progress&curve=1&limit=50${flags}`), "home-coins-page")).coins);
+    const byId = async (flags: string) => volumeOf((await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(fives)}${flags}`), "home-coins-page")).coins);
+    // The buy ten minutes ago is not in it. Each reader's second answer would show the first one's entry if they shared a key.
+    const asked = ["FIVES", "5", true];
+    const strict = ["FIVES", undefined, undefined];
+    assert.deepEqual([await listed("&recent_volume=1"), await listed("")], [asked, strict]);
+    assert.deepEqual([await byId(""), await byId("&recent_volume=1")], [strict, asked]);
+  }, { cached: true }));
 
 test("Top 25 and the launcher ride trader stats only when asked, each under its own cache key", { skip }, () =>
   withFixture(async ({ admin, coins, discover, now }) => {
