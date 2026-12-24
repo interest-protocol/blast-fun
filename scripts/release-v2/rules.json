@@ -133,6 +133,14 @@
       "main": "194f609d5217c8346ff7693f053d1afea246b744",
       "dev": "388d7f8ea93aff5fe780a190e5b269778183ef14"
     },
+    "apps/web/scripts/partner-api-live/run.test.mjs": {
+      "main": "d8eb44aad5900563295a0fda41289dacfa802912",
+      "dev": "d8eb44aad5900563295a0fda41289dacfa802912"
+    },
+    "apps/web/scripts/partner-api-live/runtime.mjs": {
+      "main": "ce22319dfc556e7422522f00bd9a8729b9907258",
+      "dev": "7226bbd06e90bbe99e5e081ef8759512160e26a0"
+    },
     "apps/web/src/app/(app)/airdrop/AirdropTool.tsx": {
       "main": null,
       "dev": "6d956856fd36edfb167f545a1e2ee50b5ee8169d"
