@@ -87,28 +87,37 @@ export function curveFeeCapOwnerQuery(capId: string) {
 
 export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; recipientPending: boolean; capId: string | null }>;
 
-/**
- * Whether this viewer looks like the creator, from reads the card makes anyway: before the claim,
- * the claim eligibility; after it, their wallet holds the caps (both caps go to the claimant).
- * Only then does the links read run, so other viewers add no request. The server decides.
- * Null until those reads answer.
- */
-export function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean | null {
+/** Before the claim: whether the viewer may claim the creator caps. */
+function useMayClaimCaps(launchId: string, enabled: boolean): boolean | null {
   const viewer = useSocialViewer();
-  const client = useAppQueryClient();
   // The card's claim button already reads eligibility when this shell can claim; only read it here
   // when it does not, so the check runs once.
   const claimButtonReads = claimPathSupports(useShellClaimPath(), "claim_creator_caps");
-  const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launchId), enabled: visible && recipientPending && !claimButtonReads }, client);
-  const wallet = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: visible && !recipientPending && !!capId }, client);
+  const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launchId), enabled: enabled && !claimButtonReads }, useAppQueryClient());
+  return eligibility.isPending ? null : eligibility.isSuccess;
+}
+
+/** After the claim: whether the viewer's wallet holds the caps (both caps go to the claimant). */
+function useHoldsCaps(capId: string | null, enabled: boolean): boolean | null {
+  const viewer = useSocialViewer();
+  const client = useAppQueryClient();
+  const wallet = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: enabled && !!capId }, client);
   const address = wallet.data?.address ? normalizeSuiAddress(wallet.data.address) : null;
-  const owner = useQuery({ ...curveFeeCapOwnerQuery(capId ?? ""), enabled: visible && !!address && !!capId, staleTime: TRADE_REFRESH_MS }, client);
-  if (recipientPending) return eligibility.isPending ? null : eligibility.isSuccess;
+  const owner = useQuery({ ...curveFeeCapOwnerQuery(capId ?? ""), enabled: enabled && !!address && !!capId, staleTime: TRADE_REFRESH_MS }, client);
   if (!capId) return false;
   if (wallet.isPending || (address && owner.isPending)) return null;
   return !!address && owner.data === address;
 }
 
+/**
+ * Whether this viewer looks like the creator, from reads the card makes anyway; null until they
+ * answer. Only then does the links read run, so other viewers add no request. The server decides.
+ */
+export function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean | null {
+  const mayClaim = useMayClaimCaps(launchId, visible && recipientPending);
+  const holds = useHoldsCaps(capId, visible && !recipientPending);
+  return recipientPending ? mayClaim : holds;
+}
 
 /** The links the viewer may edit, read only once they look like the creator: null hides the editor. */
 export function useCreatorLinks(gate: CreatorLinksGate) {

@@ -206,10 +206,18 @@ export function CreatorFees(props: FeePanel) {
   </section>;
 }
 
+/** Everyone sees what a coin earns its creator. For the creator it is their own money, so it hides with their balances, and until we know. */
+function useOwnFeesHidden({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean {
+  const { signedIn, sessionPending } = useSocialViewer();
+  const { amountsHidden } = useShellPrefs();
+  const creator = useLooksLikeCreator({ launchId, visible: visible && signedIn && !sessionPending && amountsHidden, recipientPending, capId });
+  return amountsHidden && (signedIn || !!sessionPending) && creator !== false;
+}
+
 function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const path = useShellClaimPath();
-  const { amountsHidden } = useShellPrefs();
+  const hidden = useOwnFeesHidden({ launchId: launch.launchId, visible, recipientPending, capId });
   const { data, isError, isFetching, refetch } = useCreatorRewards(launch.launchId, expected, visible, true);
 
   useEffect(() => {
@@ -232,9 +240,6 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   }, [refetch, units.coinType, visible]);
 
   const signedIn = viewer.signedIn && !viewer.sessionPending;
-  // Everyone sees what a coin earns its creator. For the creator it is their own money, so it hides until we know.
-  const creator = useLooksLikeCreator({ launchId: launch.launchId, visible: visible && signedIn && amountsHidden, recipientPending, capId });
-  const hidden = amountsHidden && (viewer.signedIn || !!viewer.sessionPending) && creator !== false;
   const key = `${walletIdentityScope(viewer)}:${launch.launchId}`;
   const rights = signedIn && recipientPending && claimPathSupports(path, "claim_creator_caps")
     ? <ClaimRights key={key} launch={launch} /> : null;
