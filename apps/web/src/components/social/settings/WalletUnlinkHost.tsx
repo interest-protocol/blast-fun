@@ -3,6 +3,7 @@
 import { startPrivy, usePrivySession } from "#web/components/auth/privy-session.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { loadPrivyKey } from "../coins/load-privy-key";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { viewerSession } from "../viewer-session";
@@ -16,7 +17,7 @@ function blastWalletSigner(load: ReturnType<typeof usePrivySession>["load"]): Si
   return async (address, message) => {
     const [runtime, { findEmbeddedSuiWallet, privySuiSigner }] = await Promise.all([
       startPrivy(load),
-      import("#web/components/mission-control/privy-sui-wallet.ts"),
+      loadPrivyKey(),
     ]);
     const wallet = findEmbeddedSuiWallet(runtime.user, address);
     if (!wallet) throw new Error("This sign-in does not hold that Blast wallet.");

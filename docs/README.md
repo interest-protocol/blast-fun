@@ -49,11 +49,16 @@ doc names must exist (`scripts/docs-paths.test.mjs`).
   [the creation fee](social/presale-fee.md)
 - Social: [worker](social/worker.md), [competitions](social/competitions.md),
   [trade candles](social/trade-candles.md), [audio](social/audio.md),
-  [followers and following](mission-control/profile-connections-ux.md)
+  [followers and following](mission-control/profile-connections-ux.md),
+  [bridge in](social/mayan-bridge-in.md) and [its proposal](social/mayan-bridge-in-proposal.md)
 - [Universal vesting](vesting/universal-vesting.md)
 - Analytics: [foundation](analytics/README.md),
   [account ingress](analytics/account-ingress.md),
   [account reporting](analytics/account-reporting.md),
   [public dashboard](analytics/private-dashboard.md),
   [timing dashboard](analytics/timing-dashboard.md)
-- [Product decisions](product/grill-me-and-explainable-discovery.md)
+- [Product decisions](product/grill-me-and-explainable-discovery.md),
+  [feature gap plan](product/popular-gap-plan.md)
+- Web design: [the Home board](design-system/boards/2026-12-02-home-v2/README.md),
+  [Home browser specs](../apps/web/e2e/README.md), hosted [coin marks](../apps/web/public/blast-ui/coins/README.md)
+  and [chain marks](../apps/web/public/blast-ui/chains/README.md)

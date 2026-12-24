@@ -271,7 +271,7 @@ venue list is gone, and blast-infra does not merge them yet.
 
 ## Fees
 
-**Fees and payouts**, the Overview's last group (`apps/web/src/components/launchpad/fees/`),
+**Fees and payouts**, the Overview's last group (`apps/web/src/components/social/bonding/CreatorFees.tsx`),
 reads `GET /v1/launches/{launch_id}/rewards` in the browser, through the market
 route and the validated client (`launchpad-contract/browser-rewards.ts`), and
 re-reads it every 15 s while visible, like Activity and Holders:

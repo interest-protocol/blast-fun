@@ -75,7 +75,7 @@ Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
 through one long-lived release PR; `main` requires the merge queue.
 
 **Deploy dev only from a normal clone checked out on `dev`.** Never deploy from
-a git worktree (such as `.claude/worktrees/…`) or a detached HEAD. From those,
+a git worktree or a detached HEAD. From those,
 `vercel deploy --target=dev` records no GitHub branch, so the deployment's
 `VERCEL_GIT_COMMIT_REF` is missing or `HEAD`. The relay's quota namespace is
 derived from that branch, so the backend refuses every private read with 403:

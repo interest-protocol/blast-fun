@@ -93,4 +93,18 @@ Added for the release, in neither side:
 `dev`'s behaviour that waits for the servers: `hint-frames.ts` (trades before their checkpoint) and `home-lanes.ts`
 are split, because tabs opened before the release still read the servers' version.
 
+Settled after the first run of all checks on GitHub (24 December):
+
+- Every use of the embedded key goes through `load-privy-key.ts`, as `main`'s rule wants: Telegram buys, the offline
+  signer, unlinking a wallet and recovering one. No file was added to the rule's list.
+- The scripts ask Git through `scripts/eslint/git-env.mjs`; `dev`'s own `scripts/git-env.mjs` is gone.
+- Settings says "Mouse glow", because `main`'s language rule refuses "cursor".
+- `web-security.test.ts` expects the servers' rate list; `settings-client.test.ts` expects the live answer whole.
+- `commits.integration.test.ts` is `main`'s, with `dev`'s "held Blast" test, which follows the website's payment step.
+- The live servers refuse `trade_fees`, so a coin's trades show without their fee until the indexer and the API send it.
+  `activity-client.test.ts` proves both: today's servers, and servers that pass it on.
+- `home.integration.test.ts` counts verified community coins as community coins, as `community-trending.ts` does.
+- The document lists lost every entry that is gone or linked, and their limit went down with them.
+- `cetus-route.test.ts` is `main`'s only: `dev`'s differs by the newer Cetus library, which the release does not take.
+
 Delete this folder after the release is merged.
