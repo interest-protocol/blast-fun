@@ -400,7 +400,7 @@ test("a pasted type finds the presale page even after commitments closed", { ski
     const query = `?q=${encodeURIComponent(OPEN_COIN)}`;
     assert.deepEqual((await coinPageOf(await coins(query))).coins, [], "the trade picker excludes the closed sale");
     const result = await coinPageOf(await coins(`${query}&include_launch=1`));
-    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, undefined]]);
+    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, false]], "and says it has no market");
   });
 });
 
