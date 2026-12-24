@@ -2,10 +2,8 @@ import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import {
   HOME_RANK_MAX_FRAME_BYTES,
   homeRankEvent,
-  homeRankKind,
   homeRankSnapshotKey,
   homeRankSnapshotSchema,
-  type HomeRankWindow,
 } from "@blast/core/modules/social/contracts/home-rank.ts";
 
 type Listener = (frame: Uint8Array) => void;
@@ -17,16 +15,14 @@ export class HomeRankFeed {
   readonly #redis: RedisCommands;
   readonly #key: string;
   readonly #pollMs: number;
-  readonly #kind: ReturnType<typeof homeRankKind>;
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
   #available = false;
   #latest?: { revision: number; json: string; frame: Uint8Array };
 
-  constructor(redis: RedisCommands, namespace: string, pollMs = 1_000, window: HomeRankWindow = "1h") {
+  constructor(redis: RedisCommands, namespace: string, pollMs = 1_000) {
     this.#redis = redis;
-    this.#key = homeRankSnapshotKey(namespace, window);
-    this.#kind = homeRankKind(window);
+    this.#key = homeRankSnapshotKey(namespace);
     this.#pollMs = pollMs;
     void this.#poll();
   }
@@ -63,7 +59,7 @@ export class HomeRankFeed {
         return this.#lose();
       }
       const result = homeRankSnapshotSchema.safeParse(JSON.parse(json));
-      if (!result.success || result.data.kind !== this.#kind || (latest && result.data.revision <= latest.revision)) return this.#lose();
+      if (!result.success || (latest && result.data.revision <= latest.revision)) return this.#lose();
       // Re-encode the validated projection: only declared public fields cross the socket.
       const frame = new TextEncoder().encode(homeRankEvent(JSON.stringify(result.data)));
       if (frame.byteLength > HOME_RANK_MAX_FRAME_BYTES) return this.#lose();

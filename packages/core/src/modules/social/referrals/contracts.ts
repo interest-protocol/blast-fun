@@ -41,6 +41,7 @@ export const referralPaymentAssetSchema = z.object({
   amount_atoms: z.string().regex(/^[1-9][0-9]{0,19}$/)
     .refine((value) => BigInt(value) <= 18446744073709551615n),
 });
+export type ReferralPaymentAsset = z.infer<typeof referralPaymentAssetSchema>;
 const payment = z.object({
   amount_atoms: atomicTotal,
   digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/),

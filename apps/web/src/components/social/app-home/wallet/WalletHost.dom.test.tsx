@@ -34,7 +34,7 @@ type Page = "bridge" | "deposit";
 type Server = { made: boolean; reads: number; hangs: "wallet" | "privy" | null };
 
 /** A signed-in account without a wallet. `create` is Privy's answer; `made` is whether the server finds a wallet now. */
-async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null) {
+async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null, bridge = true) {
   const server: Server = { made: false, reads: 0, hangs };
   const native = globalThis.setTimeout;
   const timers = new Map<number | undefined, () => void>();
@@ -67,7 +67,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
           <PrivySourceWalletsContext value={store}>
             <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
-                <BridgeProvider enabled><WalletHost frame="desktop" /></BridgeProvider>
+                <BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider>
               </SocialAccountContext>
             </SocialViewerProvider>
           </PrivySourceWalletsContext>
@@ -94,6 +94,15 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     /** The page can be used: Bridge asks for the other wallet, Deposit shows the address. */
     ready: () => page === "bridge" ? isOff(button("Connect Base wallet") ?? null) === false : document.body.textContent?.includes(ADDRESS),
   };
+}
+
+for (const bridge of [true, false]) {
+  test(`where Bridge is ${bridge ? "on, the wallet offers it" : "off, the wallet offers no way to it"}`, async (t) => {
+    const wallet = await newAccount(t, "deposit", async (server) => { server.made = true; }, null, bridge);
+    await waitFor(wallet.ready, "the page with its wallet");
+    assert.equal(document.querySelectorAll('[role="tab"]').length, bridge ? 3 : 2);
+    assert.equal(/Bridge/.test(wallet.text()), bridge);
+  });
 }
 
 for (const page of ["bridge", "deposit"] as const) {

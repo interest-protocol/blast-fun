@@ -1,5 +1,5 @@
 import { readCreateQuotePrice, readSuiQuotePrice } from "./quote-price.ts";
-import { prepareWalletCoinPublication, readCoinPublication } from "./publish-approval.ts";
+import { prepareWalletCoinPublication, readCoinPublication, readUsedCoin } from "./publish-approval.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { optionalSource } from "../optional-source.ts";
 import { readCreationPolicy } from "./creation-policy.ts";
@@ -20,27 +20,28 @@ import { findOwnedAllowlistCapRange } from "@blast/server/modules/presale/allowl
 import { presaleNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { presaleDeploymentGate, presaleSigningIdentity } from "@blast/server/modules/presale/deployment/runtime.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
-import type { CreateFeePolicy } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes, presaleQuotes, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { presaleFeeMistAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { saleEditor } from "@blast/server/modules/social/sales/runtime.ts";
 import { feePolicySource } from "@blast/server/modules/social/create/chain.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { presaleCoinTemplate } from "@blast/server/modules/social/create/coin-template.ts";
-import { allowlistCapRange, createSocialCreateRoutes, offeredQuotes, type CreationPolicyReader, type SocialCreateRoutes } from "@blast/server/modules/social/create/route.ts";
+import { allowlistCapRange, createSocialCreateRoutes, offeredQuotes, type CreationPolicyReader, type PresaleFee, type SocialCreateRoutes } from "@blast/server/modules/social/create/route.ts";
 
 import { readBluefinCreateOptions } from "@blast/server/modules/social/create/bluefin-chain.ts";
 import { readCreateCetusTiers } from "@blast/server/modules/social/create/cetus-chain.ts";
 
-export async function createQuoteOptions() {
+export async function createQuoteOptions(catalog = false) {
   const identity = mainnetIdentity(presaleDeploymentGate().state);
   const [suiPrice, policy, cetusTiers, bluefinOptions] = await settledAll([
     readSuiQuotePrice(() => autocommitReader(replicaPool(), "social", { label: "social.create_quote_price" })),
     identity ? creationPolicy(identity) : Promise.resolve(undefined),
-    createCetusTiers(),
+    createCetusTiers(catalog ? createQuotes() : presaleQuotes()),
     createBluefinOptions(),
   ]);
-  return { cetusTiers, bluefinOptions, quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null), suiPrice, policyUnavailable: policy === null };
+  return { cetusTiers, bluefinOptions, quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null, catalog), suiPrice, policyUnavailable: policy === null };
 }
 
 export function createBluefinOptions() {
@@ -51,11 +52,11 @@ export function createBluefinOptions() {
 }
 
 /** A failed permission read disables Cetus until a fresh read succeeds. */
-export function createCetusTiers() {
+export function createCetusTiers(quotes: readonly CreateQuote[] = presaleQuotes()) {
   return optionalSource("cetus_tiers", async () => {
     const identity = mainnetIdentity(presaleDeploymentGate().state);
     const client = createNode();
-    return identity && client ? readCreateCetusTiers(client, identity) : null;
+    return identity && client ? readCreateCetusTiers(client, identity, quotes) : null;
   }, null);
 }
 
@@ -75,6 +76,15 @@ export function createFeePolicy(): Promise<CreateFeePolicy> {
   return processSingleton("social.create-fee-policy", () => ({
     read: feePolicySource({ state: presaleDeploymentGate().state, client: createNode, configured: runtimeConfig().social.createFeePolicy, trackWork: trackRequestWork }),
   })).read();
+}
+
+/** What a presale costs now (the admin website's price), or null while no treasury is set to receive it. */
+export async function readPresaleFee(): Promise<PresaleFee | null> {
+  const { presaleFeeTreasury: treasury } = runtimeConfig().social;
+  const client = createNode();
+  if (!treasury || !client) return null;
+  const prices = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.presale_price" });
+  return { treasury, client, amountMist: presaleFeeMistAt(await readSalePrice(prices, "presale")) };
 }
 
 /**
@@ -115,12 +125,18 @@ export function socialCreateRoutes(): SocialCreateRoutes {
         if (!client) throw new SocialRouteError("service_unavailable");
         return readCoinPublication(client, coin, creator, identity.presale.core.originalPackageId, signal);
       },
+      usedCoin: (digest, identity, signal) => {
+        const client = createNode();
+        if (!client) throw new SocialRouteError("service_unavailable");
+        return readUsedCoin(client, digest, identity.presale.core.originalPackageId, signal);
+      },
       prepareWalletPublication(transaction, signal) {
         const client = createNode();
         if (!client) throw new SocialRouteError("service_unavailable");
         return prepareWalletCoinPublication(client, transaction, signal);
       },
       authorize: (venue, signal) => presaleSigningIdentity(gate, { venue, signal, presalePauseBit: PRESALE_PAUSE_BITS.Create }),
+      presaleFee: readPresaleFee,
       creationPolicy,
       cetusTiers: createCetusTiers,
       bluefinOptions: createBluefinOptions,

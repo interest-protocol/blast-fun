@@ -1,3 +1,4 @@
+import { visibleSaleSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { accountIdOf, lockSocialAccount } from "../accounts/lookup.ts";
 import {
   SOCIAL_FOLLOW_LIMIT,
@@ -38,7 +39,8 @@ export async function follow(
   await lockSocialAccount(social, followerId);
   const current = await social.read<{ total: number; present: boolean }>(
     `SELECT count(*)::int AS total, COALESCE(bool_or(target_kind = $2 AND target_id = $3), false) AS present
-     FROM social_follows WHERE follower_account_id = $1`,
+     FROM social_follows WHERE follower_account_id = $1
+       AND (target_kind <> 'presale' OR ${visibleSaleSql("social_follows.target_id")})`,
     [followerId, kind, targetId],
   );
   const { total, present } = current.rows[0]!;
@@ -52,12 +54,23 @@ export async function follow(
   );
 }
 
+/**
+ * A followed sale is one follow, whichever list holds it. Both lists let go of it, the watchlist first as `unstar`
+ * does, so the two buttons pressed at once never wait on each other.
+ */
 export async function unfollow(
   social: Social,
   followerId: string,
   kind: SocialFollowTargetKind,
   targetId: string,
 ): Promise<void> {
+  if (kind === "presale") {
+    await social.write(
+      "social_watchlist",
+      "DELETE FROM social_watchlist WHERE account_id = $1 AND presale_id = $2",
+      [followerId, targetId],
+    );
+  }
   await social.write(
     "social_follows",
     "DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = $2 AND target_id = $3",

@@ -10,7 +10,6 @@ import { Transaction } from "@mysten/sui/transactions";
 import { z } from "zod";
 
 import { canonicalCoinSchema, objectIdSchema } from "#workers/lib/validation.ts";
-import { kares, karesMigration } from "./kares.ts";
 import { permittedBluefinFee } from "./bluefin-fee.ts";
 import { assertAddressBalanceEnvelope, SignerRefusal } from "../worker-runtime/signer.ts";
 
@@ -29,16 +28,6 @@ export const keeperActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("presale-settle"), ...sale }).strict(),
   z.object({ kind: z.literal("presale-cancel"), ...sale }).strict(),
   z.object({ kind: z.literal("presale-migrate"), ...migrate }).strict(),
-  z.object({
-    kind: z.literal("kares-migrate"),
-    object: z.object({
-      objectId: z.literal(kares.object.objectId),
-      initialSharedVersion: z.literal(kares.object.initialSharedVersion),
-    }).strict(),
-    memeType: z.literal(kares.memeType),
-    quoteType: z.literal(kares.quoteType),
-    settle: z.boolean(),
-  }).strict(),
   z.object({ kind: z.literal("presale-vendor-migrate"), ...sale, lpType: canonicalCoinSchema, poolCreation: shared }).strict(),
   z.object({ kind: z.literal("launch-fees"), ...sale, partner: shared.nullable() }).strict(),
   z.object({ kind: z.literal("presale-partner"), ...sale, partner: shared }).strict(),
@@ -113,7 +102,6 @@ export function keeperTransaction(deployment: BlastDeployment, raw: KeeperAction
     case "presale-partner": tx.add(presale.payProtocolFeesWithPartner({ ...sale, partner: intent.partner })); break;
     case "vault-partner": tx.add(new VaultCalls(vaultDeployment(deployment)).payProtocolFeesWithPartner({ ...pair, vault: intent.object, partner: intent.partner })); break;
     case "vault-fees": addVaultFees(deployment, intent, tx); break;
-    case "kares-migrate": return karesMigration(deployment, intent.settle);
     case "presale-vendor-migrate":
       return new PresaleTransactions(presaleDeployment(deployment)).migrate({
         ...sale, venue: "aftermathDao", lpType: intent.lpType, poolCreation: intent.poolCreation,
@@ -148,7 +136,7 @@ export async function assertKeeperActionOnly(
   assertCreationFees(intents, creationFeeCapMist);
   let rebuilt = new Transaction();
   for (const intent of intents) {
-    if ((intent.kind === "presale-vendor-migrate" || intent.kind === "kares-migrate") && intents.length !== 1) throw new SignerRefusal("vendor migration must run alone");
+    if (intent.kind === "presale-vendor-migrate" && intents.length !== 1) throw new SignerRefusal("vendor migration must run alone");
     rebuilt = keeperTransaction(deployment, intent, rebuilt);
   }
   const expectedBytes = await rebuilt.build({ onlyTransactionKind: true });

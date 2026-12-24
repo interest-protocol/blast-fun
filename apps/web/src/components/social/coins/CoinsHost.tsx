@@ -316,9 +316,10 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
     const current = withdrawAttempt(key, attempt.current);
     attempt.current = current;
-    const rememberDigest = (digest: string) => {
+    const rememberDigest = (digest: string | null) => {
       current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
+      if (digest === null) clearWithdrawReceipt(key);
+      else saveWithdrawReceipt(key, { requestId: current.requestId, digest });
     };
     const releaseAttempt = () => {
       clearWithdrawReceipt(key);

@@ -51,11 +51,14 @@ export const HoldersQuery = Schema.Struct({
   cursor: Schema.optionalKey(Schema.String),
 });
 
+export const LinksQuery = Schema.Struct({
+  day: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/))),
+});
+
 export const ActivityQuery = Schema.Struct({
   ...page,
   view: Schema.Literal("classified"),
   wallet_labels: Schema.optionalKey(Schema.Literal("true")),
-  trade_fees: Schema.optionalKey(Schema.Literal("true")),
   label_reasons: Schema.optionalKey(Schema.Literal("true")),
   volume_usd: Schema.optionalKey(Schema.Literal("true")),
 });

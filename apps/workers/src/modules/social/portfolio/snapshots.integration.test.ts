@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 
 import { seedChainRead, type ChainPresaleRow } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { FIXTURE_NETWORK, FIXTURE_FINGERPRINT, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { FIXTURE_NETWORK, FIXTURE_FINGERPRINT, urlAs, useFixtureClock } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -119,6 +119,7 @@ async function withHarness(run: (harness: Harness) => Promise<void>): Promise<vo
   const watcher = createRuntimePool(urlAs(database.url, "blast_watcher"), POOL, "portfolio-snapshot-test");
   const workers: SocialWorker[] = [];
   try {
+    await useFixtureClock(admin, DAY0);
     for (const [name, id] of Object.entries(ACCOUNTS)) {
       await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, $2, $3)", [id, `did:privy:snap-${name}`, `snap_${name}`]);
     }
@@ -171,6 +172,7 @@ async function withHarness(run: (harness: Harness) => Promise<void>): Promise<vo
           ],
         });
         processNow = ms + (options.lagMs ?? 500);
+        await admin.query("UPDATE fixture_clock SET now_ms = $1", [processNow]);
       },
       worker(batchSize = 2) {
         const created = withSocialCoverage(createSocialWorker({
@@ -306,6 +308,14 @@ test("OA-25 Q16: a skipped day is retried every 15 minutes until the day ends; a
       ),
       { code: "23514", constraint: "social_portfolio_snapshots_day" },
     );
+  }));
+
+test("a frozen price tip skips a SUI holding before the overall sweep times out", { skip }, () =>
+  withHarness(async ({ clock, worker, pass, rows }) => {
+    await clock(DAY0, { lagMs: 30_001 });
+    await pass(worker(10));
+    const ana = (await rows()).find((row) => row.account_id === ACCOUNTS.ana)!;
+    assert.deepEqual([ana.value_usd, ana.skipped], [null, "price_missing"]);
   }));
 
 test("OA-25 Q16: the day is the chain clock's UTC day; 23:59:59.999 and 00:00:00.000 are two days; a lagging indexer is waited for", { skip }, () =>

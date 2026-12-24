@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { cetusMemeSide } from "@interest-protocol/blast-core/cetus";
 import { objectIdSchema, u64Schema } from "#workers/lib/validation.ts";
-import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { sharedCurrencyId } from "#workers/modules/blast-keeper/chain.ts";
 import { loadSignerKey } from "#workers/modules/worker-runtime/keys.ts";
 import { assertAddressBalanceEnvelope, SignerRefusal, type SignedTransaction, type TransactionData } from "#workers/modules/worker-runtime/signer.ts";
 

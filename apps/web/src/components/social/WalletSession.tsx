@@ -33,7 +33,7 @@ export type WalletSession = Readonly<{
   activateVerified?: (session: AccountSession, candidate?: SwitchCandidate) => void;
   keepAccount(session: AccountSession | null): boolean;
   /** Connects the wallet, signs the challenge and starts the session. */
-  signIn(signer: WalletSigner): Promise<WalletSignInResult>;
+  signIn(signer: WalletSigner, signal?: AbortSignal): Promise<WalletSignInResult>;
   /** Ends the wallet session (no-op without one). */
   end(): Promise<void>;
   /** Re-reads the hint, after a response that may have cleared it. */
@@ -88,11 +88,11 @@ export function WalletSessionProvider({
   useEffect(() => {
     if (active) void loadWalletSigner().catch(() => undefined);
   }, [active]);
-  const signIn = useCallback(async (signer: WalletSigner) => {
-    const result = await signInWithWallet(signer);
+  const signIn = useCallback(async (signer: WalletSigner, signal?: AbortSignal) => {
+    const result = await signInWithWallet(signer, undefined, signal, active);
     changed();
     return result;
-  }, []);
+  }, [active]);
   const end = useCallback(async () => {
     if (!hasWalletSessionHint(document.cookie)) return;
     if (!await endWalletSession()) throw new Error("The wallet session did not end.");

@@ -59,7 +59,7 @@ test("settings GET and PUT accept the current API's extra account preferences", 
     shell: { theme: "dark" },
     trade_presets: null,
   };
-  const expected = { status: "ok", body: SETTINGS, httpStatus: 200 };
+  const expected = { status: "ok", body: response, httpStatus: 200 };
 
   const read = fetchSettings({ getAccessToken: token, fetch: stub(200, response).fetch });
   const write = saveSettings({ getAccessToken: token, fetch: stub(200, response).fetch }, { sound: true });

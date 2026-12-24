@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
@@ -80,7 +81,7 @@ export async function readCoinMetadata(
       WHERE venue = 'blast_curve' AND coin_type = requested.coin_type AND presale.presale_id IS NULL
       ORDER BY pool_id LIMIT 1
     ) curve ON TRUE
-    WHERE m.coin_type IS NOT NULL OR presale.presale_id IS NOT NULL OR curve.pool_id IS NOT NULL`, [coinType]);
+    WHERE ${liveCoinSql("requested.coin_type")} AND (m.coin_type IS NOT NULL OR presale.presale_id IS NOT NULL OR curve.pool_id IS NOT NULL)`, [coinType]);
   if (!row) {
     return null;
   }

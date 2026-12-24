@@ -8,6 +8,7 @@ export const SOCIAL_SCHEMA_NAMES = [
   "blast-workspace-request",
   "blast-workspace-response",
   "blast-workspace-setup",
+  "buy-alert-response",
   "callsign-availability-response",
   "claim-request",
   "claim-response",

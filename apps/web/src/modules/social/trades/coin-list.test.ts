@@ -17,10 +17,13 @@ import {
   decodeTradeCoinCursor,
   encodeTradeCoinCursor,
   likePattern,
+  searchPatterns,
   parseTradeCoinListQuery,
   readTradeCoinPage,
   TRADE_COIN_LIST_SQL,
   TRADE_COIN_TRUST_SQL,
+  TRADE_LAUNCH_RANK_SQL,
+  TRADE_SALE_RANK_SQL,
 } from "@blast/server/modules/social/trades/coin-list.ts";
 
 /**
@@ -56,6 +59,24 @@ test("the query: q trimmed, lowercased and without a leading $; limit 1 to 50; a
 test("a search's % and _ match themselves", () => {
   assert.equal(likePattern("kstl"), "%kstl%");
   assert.equal(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+  assert.deepEqual(searchPatterns("0xcat"), { name: "%0xcat%", type: "0xcat" }, "a name, or the start of a type");
+  assert.deepEqual(searchPatterns("0x577a8add"), { name: null, type: "0x577a8add" }, "an address is never a name");
+});
+
+test("Global Search finds a catalog coin by its type with letters missing; a picker does not", async () => {
+  const db: ReadableDatabase = {
+    async read<Row extends QueryResultRow>(): Promise<QueryResult<Row>> {
+      return { rows: [], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
+    },
+  };
+  const search = async (q: string, rest = "&include_launch=1&sort=volume") =>
+    (await readTradeCoinPage(db, parseTradeCoinListQuery(url(`?q=${encodeURIComponent(q)}${rest}`)), NOW)).coins.map((coin) => coin.symbol);
+  const vault = listedType("vaultBTC");
+  for (const typed of [vault, vault.slice(0, -1), vault.slice(0, 68), vault.slice(0, 30), "0xfeed0bb2"]) assert.deepEqual(await search(typed), ["vaultBTC"], typed);
+  assert.deepEqual(await search("0x2::sui::SU"), ["SUI"]);
+  assert.deepEqual(await search(vault.slice(0, -1), ""), [], "an exact lookup never answers another coin");
+  assert.deepEqual(await search(vault.replace("feed", "feee")), []);
+  assert.deepEqual(await search(`0x${"0".repeat(55)}feed0bb2`), [], "typed zeros are part of the address, so this is not vaultBTC");
 });
 
 test("coin searches accept full types and normalize padded package addresses", () => {
@@ -87,14 +108,14 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
     },
   };
   const page = await readTradeCoinPage(db, { q: "aaa", cursor: null, limit: 2 }, NOW);
-  assert.deepEqual(seen, [["%aaa%", null, null, 3, NOW, false, null]], "asks one more than a page to know there is another");
+  assert.deepEqual(seen, [["%aaa%", null, null, 3, NOW, null, null]], "asks one more than a page to know there is another");
   assert.deepEqual(page.coins, [
     { coin_type: `${id(1)}::coin::AAA`, symbol: "AAA", name: "Aaa", decimals: 9, icon_url: "https://i.blast.test/a.png", usd_price: "0.0021", presale_id: id(1) },
     { coin_type: `${id(2)}::coin::BBB`, symbol: "BBB", name: "Bbb", decimals: 6, icon_url: null, usd_price: null, presale_id: id(2) },
   ]);
   assert.deepEqual(decodeTradeCoinCursor(page.next_cursor!), { symbol: "BBB", presaleId: id(2) });
   const last = await readTradeCoinPage(db, { q: null, cursor: { symbol: "BBB", presaleId: id(2) }, limit: 50 }, NOW);
-  assert.deepEqual(seen[1], [null, "BBB", id(2), 51, NOW, false, null]);
+  assert.deepEqual(seen[1], [null, "BBB", id(2), 51, NOW, null, null]);
   assert.equal(last.next_cursor, null);
   // The read goes through SHOWN_PRESALES (T-020's guard), migrated sales only, keyset ordered.
   assert.match(TRADE_COIN_LIST_SQL, /FROM \(SELECT \* FROM chain_read_v1\.presales\s+WHERE sale_decimals IS NOT NULL/);
@@ -111,6 +132,69 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
   assert.doesNotMatch(TRADE_COIN_LIST_SQL, /OFFSET/);
 });
 
+
+test("a ranked search puts real coins above copies, then the most traded in 24 hours, and cuts the page last", async (t) => {
+  const launch = (n: number, symbol: string, more: object = {}) => ({ coin_type: `${id(n)}::coin::C${n}`, launch_id: id(n), symbol, name: symbol, icon_url: null, decimals: 9, verified_team: false, ...more });
+  const sale = (n: number, symbol: string, more: object = {}) => ({ presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
+  const launches = [launch(1, "YAK"), launch(2, "YAKI"), launch(3, "BYAK"), launch(4, "BYAK")];
+  const sales = [sale(5, "ZYAK", { verified_team: true }), sale(6, "AYAK"), sale(7, "MYAK")];
+  const traded: Record<string, string> = { [launches[3]!.coin_type]: "812.5", [sales[2]!.sale_token]: "240" };
+  let volumeReads = 0;
+  let watermark = Promise.resolve();
+  const dbWith = (volumes: "read" | "fails", found = { launches, sales }): ReadableDatabase => ({
+    async read<Row extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<QueryResult<Row>> {
+      let rows: readonly object[] = [];
+      if (text === TRADE_LAUNCH_RANK_SQL) rows = found.launches;
+      else if (text === TRADE_SALE_RANK_SQL) rows = found.sales;
+      else if (text.includes("FROM chain_read_v1.watermark")) {
+        await watermark;
+        rows = [{ market_checkpoint: "5", market_timestamp_ms: String(NOW), presale_checkpoint: "5", presale_timestamp_ms: String(NOW), has_dex_volume: true }];
+      }
+      else if (text.includes("chain_read_v1.dex_swap_volume s")) {
+        volumeReads += 1;
+        if (volumes === "fails") throw new Error("statement timeout");
+        rows = (values[0] as string[]).filter((type) => traded[type]).map((coin_type) => ({ coin_type, usd: traded[coin_type], complete: true, swaps: "1" }));
+      }
+      return { rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
+    },
+  });
+  const search = async (db: ReadableDatabase, query: string) => {
+    const page = await readTradeCoinPage(db, parseTradeCoinListQuery(url(query)), NOW);
+    assert.equal(page.next_cursor, null);
+    return page.coins.map((coin) => `${coin.symbol} ${Number(coin.launch_id ?? coin.presale_id)}`);
+  };
+  const ranked = ["YAK 1", "ZYAK 5", "BYAK 4", "MYAK 7", "YAKI 2", "BYAK 3", "AYAK 6"];
+  assert.deepEqual(await search(dbWith("read"), "?q=yak&include_launch=1&sort=volume"), ranked);
+  assert.deepEqual(await search(dbWith("read"), "?q=yak&include_launch=1&sort=volume&limit=3"), ranked.slice(0, 3), "a small page is the top of the full one");
+  const unranked = ["YAK 1", "ZYAK 5", "YAKI 2", "BYAK 3", "BYAK 4", "AYAK 6", "MYAK 7"];
+  assert.deepEqual(await search(dbWith("fails"), "?q=yak&include_launch=1&sort=volume"), unranked, "no volume, no failed search");
+  volumeReads = 0;
+  assert.deepEqual(await search(dbWith("read", { launches: [launches[0]!], sales: [] }), "?q=yak&include_launch=1&sort=volume"), ["YAK 1"]);
+  assert.equal(volumeReads, 0, "one coin has no order to settle");
+  // An ecosystem coin the search names is ranked with the rest, so every page size starts the same way.
+  const suix = launch(8, "SUIX", { verified_team: true });
+  const su = launch(9, "SU");
+  traded[su.coin_type] = "99999";
+  const symbols = async (query: string) => (await readTradeCoinPage(dbWith("read", { launches: [suix, su], sales: [] }), parseTradeCoinListQuery(url(`${query}&include_launch=1&sort=volume`)), NOW)).coins.map((coin) => coin.symbol);
+  const full = await symbols("?q=su");
+  assert.deepEqual(full.slice(0, 2), ["SUI", "SU"]);
+  assert.ok(full.indexOf("SUIX") < full.indexOf("suiTETHER"), "a checked team stands above an unmarked catalog coin");
+  for (const limit of [1, 5]) assert.deepEqual(await symbols(`?q=su&limit=${limit}`), full.slice(0, limit));
+  assert.deepEqual(parseTradeCoinListQuery(url("?q=yak&sort=price")), parseTradeCoinListQuery(url("?q=yak")), "an order it does not know changes nothing");
+
+  // Past its budget the page answers without volumes, and the volume query never starts.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let release = () => {};
+  watermark = new Promise<void>((resolve) => { release = resolve; });
+  volumeReads = 0;
+  const late = search(dbWith("read"), "?q=yak&include_launch=1&sort=volume");
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(await late, unranked);
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(volumeReads, 0);
+});
 
 test("a search's first page leads with the ecosystem coins it names, even with no Blast coin trading", async () => {
   const sale = { lifecycle: "migrated", presale_id: id(5), sale_token: `${id(5)}::coin::SUIMEME`, sale_symbol: "SUIMEME", sale_name: "Sui meme", sale_icon_url: null, sale_decimals: 9, quote_symbol: "SUI", quote_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: null, as_of_ms: null };

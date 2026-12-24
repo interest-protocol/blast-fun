@@ -77,7 +77,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.deepEqual(switches(html), [
     // Appearance names people on the tape and lights the mouse; the rest are notifications, then the transaction delay.
     ["Show trader names", "true"],
-    ["Cursor glow", "false"],
+    ["Mouse glow", "false"],
     ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
@@ -93,7 +93,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   // Everything is public and Blast mode is gone: no privacy group, no trade confirmation.
   assert.doesNotMatch(html, /Public portfolio|Private account|Confirm Blast mode trades|>Privacy</);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
-  assert.match(html, /<select aria-label="Explorer"[^>]*><option value="devxplorer">DevXplorer<\/option><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><option value="tide">tide<\/option><\/select>/);
+  assert.match(html, /<select aria-label="Explorer"[^>]*><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
   const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Appearance<"));
   assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "External wallet", "Link a Sui wallet"]);
@@ -124,7 +124,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.doesNotMatch(loading, /^<div aria-busy/);
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
-  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Cursor glow", "false"], ["Celebrations", "true"]]);
+  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Mouse glow", "false"], ["Celebrations", "true"]]);
   assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
   assert.match(loading, /class="k-sw settings"/);
@@ -211,7 +211,7 @@ test("a hold picks its coin itself: Settings has no pay-coin choice", () => {
 test("failed account settings never invent notification or privacy switch values", () => {
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
-  assert.deepEqual(states, ["Show trader names", "Cursor glow", "Celebrations"]);
+  assert.deepEqual(states, ["Show trader names", "Mouse glow", "Celebrations"]);
   // Every switch whose stored value failed to load says so rather than
   // showing a default: the seven notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.

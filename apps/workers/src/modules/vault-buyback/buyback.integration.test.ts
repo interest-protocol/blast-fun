@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 
-import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-deployments-sdk";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
@@ -123,7 +122,7 @@ async function setup(t: TestContext, options: { random?: RandomSource; markets?:
         spot: market.spot,
       };
     },
-    readRegistryCurrency: async (_client, memeType) => ({ objectId: sharedCurrencyId(memeType), initialSharedVersion: "4" }),
+    readRegistryCurrency: async (_client, memeType) => ({ objectId: (await import("#workers/modules/blast-keeper/chain.ts")).sharedCurrencyId(memeType), initialSharedVersion: "4" }),
     adminCapReference: async () => ({ objectId: CAP, version: "12", digest: DIGEST }),
     digestOutcome: async (_client, digest) => outcomes.get(digest) ?? { kind: "missing" },
   };

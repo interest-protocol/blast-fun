@@ -1,3 +1,4 @@
+import { integerInRange } from "@blast/core/lib/config/bounded-integer.ts";
 import { optionalSecret } from "@blast/core/lib/config/secret.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import {
@@ -5,8 +6,6 @@ import {
   primaryPooledUrl,
   replicaPooledUrl,
 } from "@blast/core/modules/database/topology.ts";
-import { homeRankWindowSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
-import { devHomePublisherUrl } from "./dev-home-publisher.ts";
 import { parseRuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { validateBackendFleet } from "../config/fleet.ts";
@@ -15,6 +14,11 @@ import { backendTransportConfig, type Environment } from "../config/transport.ts
 /** Standalone hosting must reproduce the existing Vercel quota identity exactly. */
 export function backendConfig(environment: Environment = process.env) {
   const config = backendTransportConfig(environment, "api");
+  const rawMediaJobs = environment.BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS;
+  const maxLaunchMediaJobs = rawMediaJobs === undefined ? undefined : Number(rawMediaJobs);
+  if (maxLaunchMediaJobs !== undefined && !integerInRange(maxLaunchMediaJobs, 1, 4)) {
+    throw new Error("BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS must be an integer from 1 to 4.");
+  }
   // Render (which sets `RENDER`) kills an instance at most 300 s after SIGTERM. The API drains for its
   // longest private budget plus 10 s, and uncapped budgets reach 300 s, so on Render it must be capped.
   if (environment.RENDER && config.maxPrivateWorkMs === undefined) {
@@ -34,7 +38,6 @@ export function backendConfig(environment: Environment = process.env) {
   }
   const fleet = validateBackendFleet(environment, {
     role: "api",
-    maxHintStreams: config.maxHintStreams,
     maxInflight: config.maxInflight,
     maxApiReplicas: capacity.maxReplicas,
   });
@@ -45,21 +48,21 @@ export function backendConfig(environment: Environment = process.env) {
   partnerVerifierPooledUrl(environment);
   const runtime = parseRuntimeConfig(environment);
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  const homeRankWindow = homeRankWindowSchema
-    .default("1h")
-    .parse(environment.BLAST_HOME_RANK_WINDOW);
   const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
+  // The PnL leaderboard's refresher (`trader-pnl.ts`) is on unless turned off; while it has stored
+  // nothing the leaderboard serves its live read.
+  const homeTraderPnlEnabled = environment.BLAST_HOME_TRADER_PNL_REFRESH !== "false";
   const analyticsOverviewToken = optionalSecret(environment, "BLAST_ANALYTICS_OVERVIEW_TOKEN");
   return {
     ...config,
+    maxLaunchMediaJobs,
     ingress,
     partnerReservedInflight,
     fleet,
     runtime,
     homeRankEnabled,
-    homeRankWindow,
     homeLanesEnabled,
-    devHomePublisherDatabaseUrl: devHomePublisherUrl(environment),
+    homeTraderPnlEnabled,
     analyticsOverviewToken,
   };
 }

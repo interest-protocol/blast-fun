@@ -1,9 +1,12 @@
 import { SUI_DECIMALS } from "@mysten/sui/utils";
+import { createHash } from "node:crypto";
 
 import { exactText } from "@blast/core/lib/exact-amount.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import type { AutoConfig } from "../auto-config.ts";
 import type { TelegramBalance } from "../balance.ts";
 import type { BotReply } from "../bot.ts";
+import { supportsDirectSwap } from "../chat/intent.ts";
 import type { TelegramLink } from "../store.ts";
 import { createProvider, externalId } from "./provider.ts";
 import type { PublishWallet, WalletProjection } from "./projection.ts";
@@ -26,6 +29,12 @@ type Consent = Readonly<{
 type Options = Readonly<{
   enabled: boolean;
   depositEnabled?: boolean;
+  auto?: Readonly<{
+    config: AutoConfig;
+    accountId: string;
+    did: string;
+    telegramId?: string;
+  }>;
   appId: string;
   appSecret: string;
   maxConcurrency?: number;
@@ -76,12 +85,63 @@ export function createAiWallet(options: Options) {
     return provider.resolveIdentity(externalId(accountId), did, main);
   }
 
-  async function refresh(link: TelegramLink, did?: string) {
+  async function begin(link: TelegramLink, did?: string) {
     const publish = await options.projection?.begin(link);
     if (publish === null) throw new SocialRouteError("unauthorized");
     const subject = await owner(link, did);
+    return { publish, subject };
+  }
+
+  async function refresh(link: TelegramLink, did?: string) {
+    const { publish, subject } = await begin(link, did);
     const target = await recover(link.accountId, subject, link.address);
     return { publish, subject, target };
+  }
+
+  // The delegated lookup is only for status and owner recovery. Ordinary
+  // creation, recovery for signing, and wallet refresh still reject signers.
+  function offlineAuto(accountId: string, did: string, main: string) {
+    const auto = options.auto;
+    if (!auto || auto.did !== did || auto.accountId !== accountId || auto.config.address === main)
+      return;
+    const { address, signerId, policyId, expiresAtMs, grantHash } = auto.config;
+    const expected = auto.config;
+    async function candidate() {
+      // A stale policy can prevent enrollment. A fresh, strict zero-signer
+      // lookup may still confirm removal, but can never offer enrollment.
+      const target = await provider.resolveAutoCandidate(externalId(accountId), did, main, expected)
+        .catch(async () => {
+          const clean = await recover(accountId, did, main);
+          return clean && { ...clean, enabled: false, revokeOnly: true };
+        });
+      if (!target || target.address !== address) throw new SocialRouteError("blast_wallet_missing");
+      return target;
+    }
+    return {
+      async read(link: TelegramLink | null) {
+        const matched = link && link.address === main && link.accountId === accountId &&
+          !!auto.telegramId && link.telegramId === auto.telegramId &&
+          createHash("sha256").update(link.grantId).digest("hex") === grantHash;
+        const proof = matched && link ? await begin(link, did) : null;
+        const target = await candidate();
+        const { walletId, enabled } = target;
+        const aiWallet = proof && link ? await project(link, did, address, proof.publish) : undefined;
+        return {
+          aiWallet,
+          offlineAuto: {
+            ...(auto.config.supervised && { supervised: true as const }),
+            walletId, address, signerId, policyId, expiresAtMs, enabled, coinType: auto.config.coinType,
+            ...(auto.config.terms ? { terms: auto.config.terms } : {}),
+            revokeOnly: !matched || (!!auto.config.terms && !supportsDirectSwap(auto.config.coinType.split("::")[2])) ||
+              ("revokeOnly" in target && target.revokeOnly === true),
+          },
+        };
+      },
+      async recover() {
+        const { walletId } = await candidate();
+        return { walletId, address };
+      },
+    };
   }
 
   async function read(link: TelegramLink, did?: string): Promise<AiWallet | null> {
@@ -110,7 +170,7 @@ export function createAiWallet(options: Options) {
     return project(link, did, address, publish);
   }
 
-  return { read, create, recover };
+  return { read, create, recover, ...(options.auto ? { offlineAuto } : {}) };
 }
 
 type WalletReader = { read(link: TelegramLink): Promise<AiWallet | null> };

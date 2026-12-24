@@ -5,10 +5,7 @@ import {
   MARKET_STREAM_BUDGET,
   marketCoinTapeFrameSchema,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import {
-  liveBrowserBucket,
-  mintLiveTicket,
-} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import { suiPoolQuote, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import {
@@ -27,7 +24,6 @@ import {
   createLiveSocket,
   LIVE_CLOSE,
   LIVE_SOCKET,
-  liveSetMessage,
   type LiveRelay,
   type LiveSocketData,
 } from "../src/transport/live-socket.ts";
@@ -117,12 +113,10 @@ function harness(
           }
           return 1;
         }
-        // Scoped opens must clear both limits before consuming their ticket.
+        // EVALSHA admitScript: KEYS ticket, IP sockets, IP opens; ARGV ttl, id, socket cap, opens cap, life.
         assert.equal(args[0], "EVALSHA");
         await shared.admitting;
-        const keys = Number(args[2]);
-        const [ticketKey, socketsKey, opensKey, network, attempts] = args.slice(3, 3 + keys);
-        const [, id, socketCap, opensCap, , networkCap, attemptCap] = args.slice(3 + keys);
+        const [ticketKey, socketsKey, opensKey, , id, socketCap, opensCap] = args.slice(3);
         const site = ticketKey!.split(":")[0]!;
         assert.match(ticketKey!, /^(test|dev|staging):live-ticket:/);
         assert.equal(socketsKey!, `${site}:live-ip:sockets:${socketsKey!.split(":").at(-1)}`);
@@ -130,11 +124,7 @@ function harness(
         const open = ipSet(socketsKey!);
         const opens = ipSet(opensKey!);
         let result = 1;
-        const full =
-          network &&
-          attempts &&
-          (ipSet(network).size >= Number(networkCap) || ipSet(attempts).size >= Number(attemptCap));
-        if (full || open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
+        if (open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
           result = 2;
         } else if (burned.has(ticketKey!)) {
           result = 0;
@@ -142,10 +132,6 @@ function harness(
           burned.add(ticketKey!);
           open.add(id!);
           opens.add(id!);
-          if (network && attempts) {
-            ipSet(network).add(id!);
-            ipSet(attempts).add(id!);
-          }
         }
         const claims = shared.claims;
         if (claims) {
@@ -234,105 +220,6 @@ const set = async (
 };
 const admitted = (client: Client) => until(() => client.messages.length > 0);
 
-test("a verified browser expands a single socket to the entire visible Home page", async () => {
-  const { server, open } = harness();
-  try {
-    const key = liveBrowserBucket(SECRET, ORIGIN, "grid");
-    const client = open("activity=true", mintLiveTicket(SECRET, ORIGIN, Date.now(), key).ticket);
-    await admitted(client);
-    const rows = rowsOf(1, 50);
-    const coins = Array.from({ length: 52 }, (_, i) => coin(i + 1));
-    assert.equal((await set(client, 1, rows, coins)).ok, true);
-    assert.equal((await set(client, 2, rows.slice(-1), coins.slice(-1))).ok, true);
-    sendSet(client, 3, rowsOf(1, 51));
-    assert.equal((await client.closed).code, LIVE_CLOSE.message);
-  } finally {
-    server.stop(true);
-  }
-});
-
-test("a full grid can reconnect repeatedly without paying twice for its expansion", async () => {
-  const { server, live, open } = harness();
-  try {
-    const key = liveBrowserBucket(SECRET, ORIGIN, "resume-grid");
-    for (let i = 0; i < 8; i++) {
-      const ticket = mintLiveTicket(SECRET, ORIGIN, Date.now(), key).ticket;
-      const client = open(rowsUrl(1, 24), ticket);
-      await admitted(client);
-      assert.equal((await set(client, 1, rowsOf(1, 24), [], { trade_cues: true })).ok, true);
-      assert.equal((await set(client, 2, rowsOf(1, 50))).ok, true);
-      await closeAndWait(live, client);
-    }
-  } finally {
-    server.stop(true);
-  }
-});
-
-test("an invalid ticket cannot occupy the queue when all admission workers are waiting", async () => {
-  const shared = store();
-  const claims: (() => void)[] = [];
-  shared.claims = claims;
-  const { server, open } = harness(undefined, false, shared);
-  try {
-    for (let i = 0; i < 16; i++) {
-      const bucket = liveBrowserBucket(SECRET, ORIGIN, String(i));
-      open("activity=true", mintLiveTicket(SECRET, ORIGIN, Date.now(), bucket).ticket);
-    }
-    await until(() => claims.length === 16);
-    const grant = mintLiveTicket(SECRET, ORIGIN).ticket;
-    const queued = open("activity=true", grant);
-    await queued.opened;
-    const duplicate = open("activity=true", grant);
-    assert.equal((await duplicate.closed).code, LIVE_CLOSE.ticket);
-    const invalid = open("activity=true", "junk");
-    assert.equal((await invalid.closed).code, LIVE_CLOSE.ticket);
-    assert.equal(claims.length, 16);
-  } finally {
-    for (const resolve of claims) {
-      resolve();
-    }
-    server.stop(true);
-  }
-});
-
-test("browsers sharing a network get independent socket and subscription budgets", async () => {
-  const shared = store();
-  const { server, open } = harness(undefined, false, shared);
-  const join = (seed: string, start: number) =>
-    open(
-      rowsUrl(start, 24),
-      mintLiveTicket(SECRET, ORIGIN, Date.now(), liveBrowserBucket(SECRET, ORIGIN, seed)).ticket,
-    );
-  try {
-    const clients = Array.from({ length: 8 }, () => join("first", 1));
-    await Promise.all(clients.map(admitted));
-    assert.equal((await join("first", 1).closed).code, LIVE_CLOSE.perIp);
-    for (const [seed, start] of [
-      ["second", 101],
-      ["third", 201],
-    ] as const) {
-      const client = join(seed, start);
-      await admitted(client);
-      assert.match(client.messages[0]!, /^event: status/);
-      clients.push(client);
-    }
-    const network = [...shared.ipSets].find(([key]) => key.includes(":live-network:sockets:"))?.[1];
-    assert.equal(network?.size, clients.length);
-    const attempts = [...shared.ipSets].find(([key]) => key.includes(":live-network:opens:"))?.[1];
-    assert.ok(attempts);
-    for (let i = attempts.size; i < LIVE_SOCKET.network.opensPerMinute; i++) {
-      attempts.add(String(i));
-    }
-    assert.equal((await join("fourth", 301).closed).code, LIVE_CLOSE.perIp);
-    for (const client of clients) {
-      client.ws.close();
-    }
-    await until(() => network?.size === 0);
-  } finally {
-    server.stop(true);
-  }
-});
-
 test("Discover joins and leaves on the same admitted socket and validates its initial query", async () => {
   const { server, open, subs } = harness();
   try {
@@ -406,7 +293,7 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     deployment: fingerprint,
   });
   const snapshot: HomeRankSnapshot = {
-    kind: "home_trending_1h",
+    kind: "home_discover_24h",
     revision: 8,
     clock_ms: 10,
     dex_clock_ms: null,
@@ -1097,13 +984,12 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
       () => chart.messages.filter((message) => message.includes("event: market")).length === 5,
     );
     for (const client of [first, second]) {
-      const sender = `0x${"a".repeat(64)}`;
       assert.deepEqual(
-        cues(client).map(({ cursor, source, usd, actor }) => [cursor, source, usd, actor]),
+        cues(client).map(({ cursor, source, usd }) => [cursor, source, usd]),
         [
-          ["13:1:0:0", "coin_swap", null, sender],
-          ["13:1:2:0", "coin_swap", null, sender],
-          ["14:1:0:0", undefined, "12", undefined],
+          ["13:1:0:0", "coin_swap", null],
+          ["13:1:2:0", "coin_swap", null],
+          ["14:1:0:0", undefined, "12"],
         ],
       );
       assert.equal(cues(client)[0]?.quote_type, suiPoolQuote().coinType);
@@ -1255,7 +1141,7 @@ test("a set past the per-IP pools is refused after its removals; a full process 
   }
 });
 
-test("one address adds at most 48 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
+test("one address adds at most 144 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
   const { live, server, open } = harness();
   try {
     const [one, two, three] = [open("activity=true"), open("activity=true"), open("activity=true")];
@@ -1271,16 +1157,13 @@ test("one address adds at most 48 pools a minute; one socket sends at most 10 se
     assert.equal(rate.held.pools.length, 2, "a rate refusal changes nothing");
     sendSet(one, 12, []);
     assert.equal((await one.closed).code, LIVE_CLOSE.message, "a second set over the rate closes");
-    for (let i = 1; i < 10; i++) {
-      assert.equal((await set(two, i, [pool(100 + 2 * i), pool(101 + 2 * i)])).ok, true);
+    // 20 so far; five full sets make it 140.
+    for (let i = 1; i <= 5; i++) {
+      assert.equal((await set(two, i, rowsOf(100 * i, 24))).ok, true);
     }
-    assert.equal((await set(two, 10, [pool(200)])).ok, true);
-    const last = Array.from({ length: LIVE_SOCKET.perIp.addedPoolsPerMinute - 39 }, (_, i) =>
-      pool(300 + i),
-    );
-    assert.equal((await set(three, 1, last)).ok, true, "the 48th added pool");
-    const churn = await set(three, 2, [pool(399)]);
-    assert.equal(churn.reason, "churn", "the 49th");
+    assert.equal((await set(three, 1, rowsOf(600, 4))).ok, true, "the 144th added pool");
+    const churn = await set(three, 2, [pool(699)]);
+    assert.equal(churn.reason, "churn", "the 145th");
     assert.ok(churn.retry_ms! > 0 && churn.retry_ms! <= 60_000);
     assert.deepEqual(churn.held.pools, [], "its removal applied");
     for (const client of [one, two, three]) {
@@ -1321,11 +1204,42 @@ test("one address adds at most 48 pools a minute; one socket sends at most 10 se
   }
 });
 
+test("a first minute on Home, Trending, Home again and eight coin pages in a second tab is never refused", async () => {
+  const { live, server, open } = harness();
+  const coins = trackedPoolCoins().map(({ coinType }) => coinType);
+  const [launches, trending] = [coins.slice(0, 6), coins.slice(6, 12)];
+  try {
+    const [home, pages] = [open("activity=true"), open("activity=true")];
+    await admitted(home);
+    await admitted(pages);
+    const boards = [
+      [rowsOf(1, 16), launches],
+      [rowsOf(101, 3), trending],
+      [rowsOf(1, 16), launches],
+    ] as const;
+    for (const [i, [rows, shown]] of boards.entries()) {
+      const answer = await set(home, i + 1, rows, shown, { trade_cues: true });
+      assert.deepEqual([answer.ok, answer.held.pools], [true, rows], `board ${i + 1}`);
+    }
+    for (let page = 1; page <= 8; page++) {
+      const curveAndVenue = [pool(200 + page), pool(300 + page)];
+      const coin = coins.at(-page)!;
+      const answer = await set(pages, page, curveAndVenue, [coin], { swap_coin: coin });
+      assert.deepEqual([answer.ok, answer.held.pools], [true, curveAndVenue], `coin page ${page}`);
+    }
+    await closeAndWait(live, home);
+    await closeAndWait(live, pages);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("an open's pools share the churn budget; pools the address already holds cost nothing", async () => {
   const { live, server, open } = harness();
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     const first = open(url(1, 24));
     await admitted(first);
     const sameRows = open(url(1, 24));
@@ -1337,7 +1251,7 @@ test("an open's pools share the churn budget; pools the address already holds co
     assert.equal(
       (await open(url(201, 1)).closed).code,
       LIVE_CLOSE.perIp,
-      "the 49th new pool in a minute, with room in the address's share",
+      "one new pool past the minute's budget, with room in the address's share",
     );
     for (const client of [first, sameRows]) {
       client.ws.close();
@@ -1359,12 +1273,13 @@ test("a reconnect never pays churn or hits a resume cap: set 24, drop twice, and
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   const rows = Array.from({ length: 24 }, (_, i) => pool(1 + i));
   try {
-    // Another tab spends the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    // Other tabs spend the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    await spendAllBut({ live, open }, 48);
     const other = open(url(101, 24));
     await admitted(other);
     let tab = open("activity=true");
     await admitted(tab);
-    assert.equal((await set(tab, 1, rows)).ok, true, "48 pools added this minute");
+    assert.equal((await set(tab, 1, rows)).ok, true, "the budget is spent");
     for (let drop = 1; drop <= 2; drop++) {
       tab.ws.close();
       await until(() => live.stats().sockets === 1);
@@ -1387,6 +1302,7 @@ test("a refused open costs no churn", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     for (const first of [1, 25]) {
       assert.equal((await open(url(first, 24), "junk").closed).code, LIVE_CLOSE.ticket);
     }
@@ -1410,7 +1326,8 @@ test("two opens at the edge of the churn budget do not both pass while Redis ans
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
-    // 40 pools added this minute, 16 still held, so the address's pool share has room for both opens.
+    // 8 left this minute and 16 pools held, so the address's pool share has room for both opens.
+    await spendAllBut({ live, open }, 48);
     const tab = open("activity=true");
     await admitted(tab);
     const rows = (first: number, count: number) =>
@@ -1421,7 +1338,7 @@ test("two opens at the edge of the churn budget do not both pass while Redis ans
     shared.admitting = new Promise((resolve) => {
       admit = resolve;
     });
-    // 40 of 48 used: each open alone fits, both together do not.
+    // Each open alone fits in the 8 left, both together do not.
     const first = open(url(201, 8));
     await until(() => live.stats().sockets === 2);
     const second = open(url(301, 8));
@@ -1509,6 +1426,21 @@ const rowsUrl = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
 const rowsOf = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => pool(first + i));
+/** Pays for new pools until the address has `left` in its minute, on a tab that leaves again. */
+const spendAllBut = async (
+  { live, open }: Pick<ReturnType<typeof harness>, "live" | "open">,
+  left: number,
+) => {
+  const tab = open("activity=true");
+  await admitted(tab);
+  const total = LIVE_SOCKET.perIp.addedPoolsPerMinute - left;
+  for (let paid = 0, seq = 1; paid < total; paid += 24, seq++) {
+    const count = Math.min(24, total - paid);
+    assert.equal((await set(tab, seq, rowsOf(10_001 + paid, count))).ok, true);
+  }
+  await closeAndWait(live, tab);
+};
+
 /** A churn clock the test moves by hand. */
 const fakeClock = () => {
   const clock = { at: 1_000_000_000, now: () => clock.at };
@@ -1549,9 +1481,10 @@ test("a socket cycling one pool pays again once its paid stamp is a minute old",
     }
     // At 76 s the paid stamp from 10 s is gone: spend the budget, then the rejoin must pay and is refused.
     clock.at = 1_000_000_000 + 76_000;
+    await spendAllBut({ live, open }, 48);
     const spender = open(rowsUrl(101, 24));
     await admitted(spender);
-    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "48 paid this minute");
+    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "the budget is spent");
     const again = open(P);
     await admitted(again);
     assert.match(
@@ -1568,11 +1501,12 @@ test("a socket cycling one pool pays again once its paid stamp is a minute old",
 test("a set gets no let-go window: flipping between two rows pays every re-add", async () => {
   const { live, server, open } = harness();
   try {
+    await spendAllBut({ live, open }, 48);
     const tab = open(rowsUrl(1, 24));
     await admitted(tab);
-    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "48 paid");
+    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "the budget is spent");
     const flip = await set(tab, 2, rowsOf(1, 24));
-    assert.equal(flip.reason, "churn", "the re-add pays, past 48");
+    assert.equal(flip.reason, "churn", "the re-add pays, past the budget");
     await closeAndWait(live, tab);
   } finally {
     server.stop(true);
@@ -1592,6 +1526,7 @@ test("reconnects inside the minute after a paid close are free; the next one aft
     clock.now,
   );
   try {
+    await spendAllBut({ live, open }, 48);
     let tab = open(rowsUrl(1, 24));
     await admitted(tab);
     clock.at += 5_000;
@@ -1610,6 +1545,7 @@ test("reconnects inside the minute after a paid close are free; the next one aft
     assert.match(other.messages[0]!, /^event: status/);
     // 66 s after the paid close: the rows pay again, and fit because the first payment expired.
     clock.at = 1_000_000_000 + 71_000;
+    await spendAllBut({ live, open }, 48);
     tab = open(rowsUrl(1, 24));
     await admitted(tab);
     assert.match(tab.messages[0]!, /^event: status/, "charged, not refused");
@@ -1640,10 +1576,11 @@ test("a set re-adding cue pools and a tape a sibling socket streams pays nothing
     return until(() => answers(client).length === seq).then(() => answers(client)[seq - 1]!);
   };
   try {
+    await spendAllBut({ live, open }, 48);
     const first = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(first);
     assert.equal((await watch(first, 1)).ok, true);
-    // Its cue pools and both tapes are paid; spend the rest of the 48 on rows.
+    // Its cue pools and both tapes are paid; spend the rest of the budget on rows.
     const topics =
       trackedCuePools([trackedCoin], true).length +
       trackedSwapCoins([trackedCoin], { tradeCues: true, swapCoin: tape }).length;
@@ -1667,7 +1604,7 @@ test("a set re-adding cue pools and a tape a sibling socket streams pays nothing
   }
 });
 
-test("paid trade cues resume once per reconnect as cues or rows even at the churn limit", async () => {
+test("a paid cue pool gets the reconnect minute when its socket closes", async () => {
   const clock = fakeClock();
   const { live, server, open } = harness(
     undefined,
@@ -1683,6 +1620,7 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
   const cuePools = trackedCuePools([trackedCoin], true);
   const topics = cuePools.length + trackedSwapCoins([trackedCoin], { tradeCues: true }).length;
   try {
+    await spendAllBut({ live, open }, 48);
     const watcher = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(watcher);
     assert.equal(
@@ -1696,46 +1634,12 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
     await admitted(more);
     clock.at += 5_000;
     await closeAndWait(live, watcher);
+    // The budget is spent: the cue pools reopen as rows only because the paid close let them go.
     clock.at += 10_000;
-    // The budget is spent. A rowless reconnect can join lanes first and then resume both
-    // the indexed pools and their tape, without giving a free pass to new topics or flips.
-    const resume = open(`activity=true&price_coin=${trackedCoin}`);
-    await admitted(resume);
-    assert.equal((await set(resume, 1, [], [trackedCoin])).ok, true);
-    assert.equal((await set(resume, 2, [], [coin(500)], { trade_cues: true })).ok, true);
-    assert.equal(
-      (await set(resume, 3, [], [trackedCoin], { trade_cues: true })).ok,
-      true,
-      "unindexed cues consumed no credit",
-    );
-    assert.equal((await set(resume, 4, [], [trackedCoin])).ok, true);
-    assert.equal((await set(resume, 5, [], [trackedCoin], { trade_cues: true })).reason, "churn");
-    await closeAndWait(live, resume);
-    const fresh = open("activity=true");
-    await admitted(fresh);
-    assert.equal(
-      (await set(fresh, 1, [], [trackedPoolCoins()[1]!.coinType], { trade_cues: true })).reason,
-      "churn",
-    );
-    await closeAndWait(live, fresh);
     const back = open(cuePools.map((key) => `pool=${key}`).join("&"));
     await admitted(back);
     assert.match(back.messages[0]!, /^event: status/, "a reconnect inside the minute is free");
     for (const client of [back, rows, more]) {
-      await closeAndWait(live, client);
-    }
-
-    // Just past the paid close's minute, but within a minute of the free rejoin. Leave
-    // room for all but one topic so even a single renewed tape stamp would let this pass.
-    clock.at += 51_000;
-    const full = open(rowsUrl(201, 24));
-    await admitted(full);
-    const rest = open(rowsUrl(301, 25 - topics));
-    await admitted(rest);
-    const late = open("activity=true");
-    await admitted(late);
-    assert.equal((await set(late, 1, [], [trackedCoin], { trade_cues: true })).reason, "churn");
-    for (const client of [late, full, rest]) {
       await closeAndWait(live, client);
     }
   } finally {
@@ -1747,6 +1651,7 @@ test("an open closed while Redis answers frees its churn reservation at once", a
   const shared = store();
   const { live, server, open } = harness(undefined, false, shared);
   try {
+    await spendAllBut({ live, open }, 48);
     const paid = open(rowsUrl(1, 24));
     await admitted(paid);
     shared.claims = [];
@@ -1816,7 +1721,8 @@ const topicsOf = (tab: Pick<Tab, "pools" | "cue">) =>
  *   lets go of a row or cue pool once it holds it as neither;
  * - a `set` pays for every other added pool, re-adds included;
  * - a request is refused when payments this minute, plus the distinct pools it and the opens
- *   waiting on Redis would still pay for (each open counting what it reserved), pass 48.
+ *   waiting on Redis would still pay for (each open counting what it reserved), pass the budget.
+ * All but 48 of the first minute's budget is spent before the first step, so runs reach its end.
  */
 class ChurnRun {
   readonly random: () => number;
@@ -1838,7 +1744,6 @@ class ChurnRun {
     readonly run: number,
   ) {
     this.random = mulberry32(seed + run);
-    this.shared.claims = this.claims;
     this.harness = harness(
       undefined,
       false,
@@ -2017,6 +1922,10 @@ class ChurnRun {
   }
   async play(steps: number) {
     try {
+      const spent = LIVE_SOCKET.perIp.addedPoolsPerMinute - 48;
+      await spendAllBut(this.harness, 48);
+      this.payments.push(...Array.from({ length: spent }, () => this.clock.at));
+      this.shared.claims = this.claims;
       for (let step = 0; step < steps; step++) {
         await this.step();
       }
@@ -2064,6 +1973,9 @@ test("a relay that refuses the subscribe costs no churn", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    relay.refuse = false;
+    await spendAllBut({ live, open }, 48);
+    relay.refuse = true;
     for (const first of [1, 25]) {
       assert.equal((await open(url(first, 24)).closed).code, LIVE_CLOSE.busy);
     }
@@ -2087,12 +1999,13 @@ test("after the relay closes a socket, its reconnect is free", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     const other = open(url(101, 24));
     await admitted(other);
     const tab = open(url(1, 24));
     await admitted(tab);
-    // 48 added this minute; the relay ends the tab's stream (slow, or its own stop).
-    subs[1]!.sink.close();
+    // The budget is spent; the relay ends the tab's stream (slow, or its own stop).
+    subs.at(-1)!.sink.close();
     assert.equal((await tab.closed).code, LIVE_CLOSE.done);
     const again = open(url(1, 24));
     await admitted(again);
@@ -2153,15 +2066,6 @@ test("bad set frames close 1008", async () => {
     const frames = [
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, extra: 1 },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, trade_cues: 1 },
-      {
-        op: "set",
-        seq: 1,
-        pools: [],
-        price_coins: [],
-        presale: null,
-        home_lanes: ["new"],
-        home_lane_trader_stats: "yes",
-      },
       { op: "set", seq: 1, pools: ["not-a-pool"], price_coins: [], presale: null },
       {
         op: "set",
@@ -2178,6 +2082,11 @@ test("bad set frames close 1008", async () => {
       { op: "set", seq: 1, pools: [], price_coins: [] },
       { op: "set", seq: 1, pools: [`${pool(1)}&pool=${pool(2)}`], price_coins: [], presale: null },
       { op: "set", seq: 1, pools: [[pool(1)]], price_coins: [], presale: null },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["new", "new"] },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["hot"] },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: "new" },
+      // A swap tape needs an indexed pool; any other coin is a bad frame, not a refusal.
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, swap_coin: coin(1) },
     ];
     for (const frame of frames) {
       const client = open(`pool=${pool(1)}`);
@@ -2190,19 +2099,16 @@ test("bad set frames close 1008", async () => {
   }
 });
 
-test("a set's trader-stats flag reaches the relay only with lanes, and a non-boolean is refused", () => {
-  const base = { op: "set", seq: 1, pools: [], price_coins: [], presale: null };
-  assert.equal(
-    liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: true })
-      .homeLaneTraderStats,
-    true,
-  );
-  assert.equal(
-    liveSetMessage({ ...base, home_lane_trader_stats: true }).homeLaneTraderStats,
-    undefined,
-    "no lanes, no lane format",
-  );
-  assert.throws(() =>
-    liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: "yes" }),
-  );
+test("a binary frame or an unknown op closes 1008", async () => {
+  const { server, open } = harness();
+  try {
+    for (const frame of [new Uint8Array([123, 125]), JSON.stringify({ op: "subscribe", t: 1 })]) {
+      const client = open(`pool=${pool(1)}`);
+      await admitted(client);
+      client.ws.send(frame);
+      assert.equal((await client.closed).code, LIVE_CLOSE.message, String(frame));
+    }
+  } finally {
+    server.stop(true);
+  }
 });

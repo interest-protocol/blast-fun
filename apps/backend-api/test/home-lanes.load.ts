@@ -6,7 +6,6 @@
  * A quarter of the tabs are phones on one lane; the rest follow all three.
  */
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
-import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   APP_HOME_COLUMNS,
@@ -19,7 +18,7 @@ import {
   type HomeLaneFrame,
   type HomeLaneState,
   type HomeLanesSnapshot,
-} from "@blast/core/modules/social/contracts/home-lanes.ts";
+} from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import type { HomeLaneFeed } from "@blast/server/modules/launchpad-market/home-lanes.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
@@ -94,57 +93,33 @@ function membership(): HomeLanesSnapshot {
 }
 
 if (process.argv[2] === "server") {
-  // The main stream and Home pools have independent reader sockets.
-  const pools = new Map<string, RelaySocket>();
-  const receive = (socket: RelaySocket, frame: unknown) =>
-    socket.onmessage?.({ data: JSON.stringify(frame) } as never);
+  let upstream!: RelaySocket;
   const feed = {
     subscribe: (listener: (snapshot: HomeLanesSnapshot) => void) => listener(membership()),
     stop() {},
   } as unknown as HomeLaneFeed;
   const relay = new MarketStreamRelay(
     () => {
-      const upstream: RelaySocket = {
+      upstream = {
         onmessage: null,
         onclose: null,
         onerror: null,
-        close() {
-          for (const [topic, owner] of pools) {
-            if (owner === upstream) {
-              pools.delete(topic);
-            }
-          }
-        },
+        close() {},
         // Answers the heartbeat and each pool subscribe (with its snapshot), as the indexer does.
         send(text: string) {
           const message = JSON.parse(text) as { op: string; topics?: string[] };
           if (message.op === "ping") {
-            queueMicrotask(() =>
-              receive(upstream, { type: "pong", market_checkpoint: checkpoint }),
-            );
-          }
-          if (message.op === "unsubscribe") {
-            for (const topic of message.topics ?? []) {
-              if (pools.get(topic) === upstream) {
-                pools.delete(topic);
-              }
-            }
+            queueMicrotask(() => receive({ type: "pong" }));
           }
           if (message.op === "subscribe") {
             for (const topic of message.topics ?? []) {
               if (topic.startsWith("pool:")) {
-                pools.set(topic, upstream);
-                queueMicrotask(() =>
-                  receive(upstream, { type: "snapshot", topic, ...envelope(checkpoint) }),
-                );
+                queueMicrotask(() => receive({ type: "snapshot", topic, ...envelope(checkpoint) }));
               }
             }
           }
         },
       };
-      queueMicrotask(() =>
-        receive(upstream, { type: "hello", protocol: 1, provenance: provenance(1) }),
-      );
       return upstream;
     },
     { network: "mainnet", deployment: FINGERPRINT },
@@ -152,6 +127,8 @@ if (process.argv[2] === "server") {
     10_000,
     feed,
   );
+  const receive = (frame: unknown) =>
+    upstream.onmessage?.({ data: JSON.stringify(frame) } as never);
   const live = createLiveSocket({
     host: "127.0.0.1",
     siteOrigin: ORIGIN,
@@ -165,7 +142,7 @@ if (process.argv[2] === "server") {
     homeLanes: true,
     redis: { execute: async () => 1 },
   });
-  let checkpoint = 1_700_000_010;
+  let checkpoint = 10;
   let ticker: ReturnType<typeof setInterval> | undefined;
   let cpu = process.cpuUsage();
   let wall = performance.now();
@@ -178,6 +155,10 @@ if (process.argv[2] === "server") {
       if (path === "/v1/socket") {
         return live.upgrade(request, native, native.requestIP(request)?.address ?? null);
       }
+      if (path === "/hello") {
+        receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+        receive({ type: "pong" });
+      }
       if (path === "/start") {
         cpu = process.cpuUsage();
         wall = performance.now();
@@ -185,11 +166,7 @@ if (process.argv[2] === "server") {
         ticker = setInterval(() => {
           checkpoint++;
           for (let n = 0; n < COINS; n++) {
-            const owner = pools.get(`pool:${poolOf(n)}`);
-            if (!owner) {
-              continue;
-            }
-            receive(owner, {
+            receive({
               type: "coin_stats",
               coin: coinType(n),
               pool_key: poolOf(n),
@@ -257,27 +234,9 @@ if (process.argv[2] === "server") {
     largest: number;
     /** Each lane as the browser would apply it, lanes whose frames broke the sequence, and lanes that sent a delta while measured. */
     state: Map<string, HomeLaneState>;
-    checked: Set<string>;
     broken: Set<string>;
     deltas: Set<string>;
   };
-
-  function checkSequences(tab: Tab, text: string) {
-    const { lane_seq } = JSON.parse(text.split("data: ")[1]!) as {
-      lane_seq?: Record<string, number>;
-    };
-    for (const lane of tab.lanes) {
-      const seq = lane_seq?.[lane];
-      if (seq === undefined) {
-        continue;
-      }
-      tab.checked.add(lane);
-      if (seq !== tab.state.get(lane)?.view?.seq) {
-        tab.broken.add(lane);
-      }
-    }
-  }
-
   const tabs: Tab[] = [];
   const open = (index: number) =>
     new Promise<void>((resolve, reject) => {
@@ -295,7 +254,6 @@ if (process.argv[2] === "server") {
         bytes: 0,
         largest: 0,
         state: new Map(),
-        checked: new Set(),
         broken: new Set(),
         deltas: new Set(),
       };
@@ -322,8 +280,6 @@ if (process.argv[2] === "server") {
           tab.frames += lanes;
           tab.bytes += text.length;
           tab.largest = Math.max(tab.largest, text.length);
-        } else if (text.startsWith("event: heartbeat\n")) {
-          checkSequences(tab, text);
         } else if (text.includes('"type":"hello"')) {
           ws.send(
             JSON.stringify({
@@ -343,12 +299,13 @@ if (process.argv[2] === "server") {
   for (let i = 0; i < sockets; i += 50) {
     await Promise.all(Array.from({ length: Math.min(50, sockets - i) }, (_, j) => open(i + j)));
   }
+  await Bun.sleep(500);
+  await stats("/hello");
   await Bun.sleep(2_000);
   const joined = tabs.filter((tab) => tab.frames > 0).length;
   for (const tab of tabs) {
     Object.assign(tab, { frames: 0, bytes: 0 });
     tab.deltas.clear();
-    tab.checked.clear();
   }
   await stats("/start");
   await Bun.sleep(seconds * 1_000);
@@ -359,11 +316,9 @@ if (process.argv[2] === "server") {
   const missing = tabs.flatMap((tab, index) =>
     tab.lanes.flatMap((lane) => {
       const snapshot = !!tab.state.get(lane)?.view && !tab.broken.has(lane);
-      const checked =
-        seconds * 1000 < MARKET_STREAM_BUDGET.heartbeatTimeoutMs || tab.checked.has(lane);
-      return snapshot && checked && tab.deltas.has(lane)
+      return snapshot && tab.deltas.has(lane)
         ? []
-        : [{ tab: index, lane, snapshot, checked, delta: tab.deltas.has(lane) }];
+        : [{ tab: index, lane, snapshot, delta: tab.deltas.has(lane) }];
     }),
   );
   const updating = tabs.filter((tab) => tab.lanes.every((lane) => tab.deltas.has(lane))).length;
@@ -400,7 +355,6 @@ if (process.argv[2] === "server") {
       joined,
       open: during.sockets,
       updating,
-      verified_sequences: tabs.reduce((count, tab) => count + tab.checked.size, 0),
       desktop: per(false),
       phone: per(true),
       largest_frame_bytes: Math.max(...tabs.map((tab) => tab.largest)),

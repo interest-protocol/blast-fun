@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
 type Receipt = Readonly<{ requestId: string; digest: string }>;
@@ -5,6 +7,49 @@ const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
 const unsaved = new Set<string>();
 let broadcasts = 0;
+let pendingReload: (() => void) | null = null;
+
+/** Never discard a broadcast's continuation or the only copy of a receipt. */
+export function reloadAfterWithdrawal(reload: () => void): void {
+  pendingReload = reload;
+  flushPendingReload();
+}
+
+function flushPendingReload(): void {
+  if (!pendingReload || broadcasts) return;
+  if (unsaved.size && !persistReceipts()) return;
+  unsaved.clear();
+  const reload = pendingReload;
+  pendingReload = null;
+  reload();
+}
+
+// The page can reload while sessionStorage is disabled or full. A host-only
+// session cookie keeps the receipt reachable, also after going back to the original wallet.
+const recoveryPrefix = "__Host-blast_withdraw_";
+function recoveryName(key: string): string {
+  return recoveryPrefix + bytesToHex(sha256(utf8ToBytes(key)));
+}
+
+function recoveryValue(key: string): string | undefined {
+  if (typeof document === "undefined" || !document.cookie.includes(recoveryPrefix)) return undefined;
+  const name = recoveryName(key) + "=";
+  return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
+}
+
+function persistReceipts(): boolean {
+  try {
+    for (const key of unsaved) {
+      const receipt = receipts.get(key)!;
+      const value = `${receipt.requestId}:${receipt.digest}`;
+      document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
+      if (recoveryValue(key) !== value) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function duringWithdrawalBroadcast<T>(send: () => Promise<T>): Promise<T> {
   broadcasts += 1;
@@ -12,6 +57,7 @@ export async function duringWithdrawalBroadcast<T>(send: () => Promise<T>): Prom
     return await send();
   } finally {
     broadcasts -= 1;
+    flushPendingReload();
   }
 }
 
@@ -31,18 +77,28 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
     unsaved.delete(key);
   } catch {
     unsaved.add(key);
+    // A refresh of the page must not lose it either.
+    persistReceipts();
   }
+  flushPendingReload();
 }
 
 export function readWithdrawReceipt(key: string): Receipt | null {
   const inMemory = receipts.get(key);
   if (inMemory) return inMemory;
+  let saved: string | null = null;
   try {
-    const [requestId, digest] = window.sessionStorage.getItem(prefix + key)?.split(":") ?? [];
-    if (requestId && digest && isValidTransactionDigest(digest)) return { requestId, digest };
+    saved = window.sessionStorage.getItem(prefix + key);
   } catch {
-    // Blocked browser storage still allows the current document to settle a withdrawal.
+    // A forced wallet change may have kept a recovery cookie instead.
   }
+  try {
+    saved = recoveryValue(key) ?? saved;
+  } catch {
+    // The usual session-storage path still works when cookies cannot be read.
+  }
+  const [requestId, digest] = saved?.split(":") ?? [];
+  if (requestId && digest && isValidTransactionDigest(digest)) return { requestId, digest };
   return null;
 }
 
@@ -68,4 +124,10 @@ export function clearWithdrawReceipt(key: string): void {
   } catch {
     // There may be no stored receipt.
   }
+  try {
+    if (recoveryValue(key)) document.cookie = `${recoveryName(key)}=; Max-Age=0; Path=/; Secure; SameSite=Strict`;
+  } catch {
+    // The usual session-storage path has no recovery cookie to clear.
+  }
+  flushPendingReload();
 }

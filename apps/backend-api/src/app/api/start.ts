@@ -1,30 +1,38 @@
+import {
+  recoverLaunchPayments,
+  recoverSupersededPlans,
+} from "@blast/server/modules/social/launch/runtime.ts";
+import { poolRegistrations } from "@blast/server/config/exact-pool.ts";
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import {
   endPartnerVerifierPool,
   partnerVerifierPool,
   primaryPool,
 } from "@blast/core/modules/database/pool.ts";
-import { coinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
-import { readDailyAnalytics } from "@blast/server/modules/partner-api/v1/daily-analytics.ts";
+import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
+import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
+import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
+import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
-import { SOCIAL_HOME_HANDLERS } from "@blast/server/private/social-home.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { startHomeLanesPublisher } from "./home-lanes.ts";
-import { startHomeRankPublisher } from "./home-rank.ts";
+import { startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
 import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
-import { openDevHomePublisherSource, withDevHomeSnapshot } from "./dev-home-publisher.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
 import { logBackendListening } from "../logging.ts";
@@ -32,7 +40,6 @@ import { createBackendServer } from "../server.ts";
 
 export function startBackend() {
   const config = backendConfig();
-  const devHomeSource = openDevHomePublisherSource(config.devHomePublisherDatabaseUrl);
   const redis = configuredRedis("quota")!;
   // Replay deadlines may retire this socket without retiring quota/classifier work.
   // Both connections still use the same durable Redis store and hash slot.
@@ -40,26 +47,10 @@ export function startBackend() {
   const recognition = configuredPartnerRecognition(primaryPool());
   const effectHttp = createEffectHttp({ upstream: marketUpstream });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
-  const analyticsHttp = config.analyticsOverviewToken && createAnalyticsHttp(readDailyAnalytics);
-  const privateHttp = createPrivateHttp(
-    devHomeSource
-      ? {
-          ...PRIVATE_HANDLERS,
-          "app.home": withDevHomeSnapshot(
-            redis,
-            config.namespace,
-            "launches",
-            SOCIAL_HOME_HANDLERS["app.home"],
-          ),
-          "social.home": withDevHomeSnapshot(
-            redis,
-            config.namespace,
-            "trending",
-            SOCIAL_HOME_HANDLERS["social.home"],
-          ),
-        }
-      : PRIVATE_HANDLERS,
-  );
+  const analyticsHttp =
+    config.analyticsOverviewToken && createAnalyticsHttp(readDashboardAnalytics);
+  const privateHttp = createPrivateHttp(PRIVATE_HANDLERS);
+  const launchAssets = launchAssetStore(config.runtime.launchAssetBlobToken);
   const handle = createBackendApi({
     keys: partnerKeyReader,
     recognition,
@@ -75,6 +66,7 @@ export function startBackend() {
   const runtime = createBackendServer({
     ...config,
     adminToken: config.runtime.adminToken,
+    authorizeLoginAdmission: loginAdmissionGuard(config.runtime.loginAdmissionToken),
     cronSecret: config.runtime.cronSecret,
     redis,
     privateReplayRedis,
@@ -99,13 +91,13 @@ export function startBackend() {
         privateReplayRedis.execute(["PING"]),
         partnerVerifierPool().query("SELECT 1"),
       ]);
-      // Throws while there is no coin list, so no request is answered.
-      coinCatalog();
+      // No coin list yet, or an operator's pool that does not fit it: throws, so no request is answered.
+      poolRegistrations();
       return true;
     },
   });
 
-  const workerScope = Effect.runSync(Scope.make("parallel"));
+  const workerScope = Scope.makeUnsafe("parallel");
   Effect.runSync(
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
@@ -118,27 +110,92 @@ export function startBackend() {
       );
       // What these publish is shared by every process, so they start with the coin list in hand.
       yield* Effect.promise(() => coins.ready).pipe(
+        Effect.andThen(startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled)),
         Effect.andThen(
-          startHomeRankPublisher(
-            redis,
-            config.namespace,
-            config.homeRankEnabled,
-            config.homeRankWindow,
-            devHomeSource?.readRank,
-            devHomeSource ? 5_000 : undefined,
-          ),
+          startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled),
         ),
         Effect.andThen(
-          startHomeLanesPublisher(
-            redis,
-            config.namespace,
-            config.homeLanesEnabled,
-            devHomeSource?.readLanes,
-            devHomeSource !== undefined,
-          ),
+          startTraderPnlPublisher(redis, config.namespace, config.homeTraderPnlEnabled),
         ),
         Effect.forkScoped,
       );
+      const refresh = walletRefreshPass(config.runtime);
+      if (refresh) {
+        yield* Effect.promise(() =>
+          refresh().catch(() => observeMetric("telegram_wallet_refresh_unavailable")),
+        ).pipe(
+          Effect.uninterruptible,
+          Effect.andThen(Effect.sleep("1 second")),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
+      if (config.runtime.launchPostQuantum) {
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(
+            Effect.promise(() =>
+              recoverLaunchPayments().catch(() =>
+                observeMetric("social.launch", {
+                  operation: "prepayment_sweep",
+                  outcome: "failed",
+                }),
+              ),
+            ),
+          ),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
+      // Settles superseded launch digests; a no-op until a deployment and a node exist.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            recoverSupersededPlans().catch(() =>
+              observeMetric("social.launch", {
+                operation: "superseded_sweep",
+                outcome: "failed",
+              }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      // Boosts and coin names whose payment never got its answer, long before a Sui node drops the transaction.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            settleUnansweredPayments().catch(() =>
+              observeMetric("social.sale_payment", {
+                operation: "unanswered_sweep",
+                outcome: "failed",
+              }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      if (launchAssets) {
+        const sweep = () =>
+          drainRetiredLaunchMedia(
+            {
+              transaction: (run, options) =>
+                withTransaction(
+                  primaryPool(),
+                  (transaction) => run(transaction.forModule("social"), transaction),
+                  options,
+                ),
+            },
+            launchAssets,
+            launchAssets,
+          );
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(Effect.sync(() => runtime.scheduleLaunchMediaSweep(sweep))),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
@@ -156,7 +213,6 @@ export function startBackend() {
       ]).then(async () => {
         await Promise.all([
           endPartnerVerifierPool(),
-          devHomeSource?.close(),
           effectHttp.dispose(),
           cronHttp.dispose(),
           analyticsHttp ? analyticsHttp.dispose() : undefined,

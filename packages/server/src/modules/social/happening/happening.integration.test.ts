@@ -22,6 +22,7 @@ import type { SocialViewerStateResponse } from "@blast/core/modules/social/contr
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialViewerStateRoute } from "@blast/server/modules/social/viewer-state/route.ts";
 import { createSocialHappeningRoute } from "@blast/server/modules/social/happening/route.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 
 /**
@@ -107,7 +108,8 @@ const commit = (actor: string, presaleId: string, dollars: number | null, at: nu
 type Fixture = Readonly<{
   admin: Pool;
   now: number;
-  happening(options?: Readonly<{ trades?: boolean; recent?: boolean | "legacy"; headers?: Record<string, string> }>): Promise<Response>;
+  /** `restarted` asks a new process, which keeps no Top coins yet. */
+  happening(options?: Readonly<{ trades?: boolean; restarted?: boolean; recent?: boolean | "legacy"; headers?: Record<string, string> }>): Promise<Response>;
   viewerState(callsign: string, body: unknown): Promise<Response>;
 }>;
 
@@ -201,13 +203,14 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, hidden: (no
     });
     const common = { database: () => replica, config: reader.getSocialConfig, now: () => now };
     const hidden = createSocialHappeningRoute({ ...common, kit: kitWith(() => false) });
-    const all = createSocialHappeningRoute({ ...common, kit: kitWith(() => true) });
+    const showing = () => createSocialHappeningRoute({ ...common, kit: kitWith(() => true), topCoinCounts: createTopCoinCounts({ budgetMs: 10_000 }) });
+    const all = showing();
     const viewerState = createSocialViewerStateRoute({ kit: kitWith(() => isTradingVisible()) });
     await run({
       admin,
       now,
       happening: (options = {}) =>
-        (options.trades ? all : hidden).GET(new Request(`${ORIGIN}${options.recent === "legacy" ? `${SOCIAL_HAPPENING_PATH}?recent_presales=1` : options.recent ? SOCIAL_HAPPENING_DISCOVER_PATH : SOCIAL_HAPPENING_PATH}`, { headers: { "x-forwarded-for": "203.0.113.7", ...options.headers } }), testClient("203.0.113.7")),
+        (!options.trades ? hidden : options.restarted ? showing() : all).GET(new Request(`${ORIGIN}${options.recent === "legacy" ? `${SOCIAL_HAPPENING_PATH}?recent_presales=1` : options.recent ? SOCIAL_HAPPENING_DISCOVER_PATH : SOCIAL_HAPPENING_PATH}`, { headers: { "x-forwarded-for": "203.0.113.7", ...options.headers } }), testClient("203.0.113.7")),
       viewerState: (callsign, body) =>
         viewerState.POST(new Request(`${ORIGIN}/api/social/viewer-state`, {
           method: "POST",
@@ -557,14 +560,14 @@ test("Top coins uses fresh market data and followed buyers obey privacy and trad
     const coin = `${P.tradingNew}::coin::TNW`;
     const clock = now - MINUTE;
     await seedChainRead(admin, {
-      coin_balances: [W.ana, W.ben, W.cy].map((owner) => ({ coin_type: coin, owner, balance: "100", updated_checkpoint: 1 })),
+      coin_balances: [W.ana, W.ben, W.cy].map((owner) => ({ coin_type: coin, owner, balance: "30000000000000", updated_checkpoint: 1 })),
       price_history: [{ coin_type: coin, resolution: "5m", bucket_ms: Math.floor((clock - DAY - MINUTE) / 300000) * 300000,
         usd_price: "0.001", as_of_ms: clock - DAY - MINUTE, source: "pool" }],
     });
     const read = await happeningOf(await happening({ trades: true }));
     assert.ok(read.top_coins);
     assert.equal(read.top_coins.trending[0]?.symbol, "TNW");
-    assert.equal(read.top_coins.trending[0]?.buyers_24h, 3, "private and pre-sharing accounts count anonymously");
+    assert.equal(read.top_coins.trending[0]?.buyers_24h, 3, "a wallet no public account names counts on its own; a buyer who no longer holds does not count");
     assert.equal(read.top_coins.trending[0]?.holders, 3);
     assert.equal(read.top_coins.gainers[0]?.change_24h_bps, 11000);
     assert.equal((await happeningOf(await happening())).top_coins, null);
@@ -585,13 +588,13 @@ test("Top coins uses fresh market data and followed buyers obey privacy and trad
       assert.deepEqual(disabled.buyers?.[P.tradingNew], { count: 0, accounts: [] });
       assert.equal((await viewerState("ben_priv", { buyers_of: Array(51).fill(P.tradingNew) })).status, 400);
       await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms = $1 WHERE coin_type = $2", [now - 121000, coin]);
-      assert.deepEqual((await happeningOf(await happening({ trades: true }))).top_coins, { trending: [], gainers: [] });
+      assert.deepEqual((await happeningOf(await happening({ trades: true, restarted: true }))).top_coins, { trending: [], gainers: [] });
     } finally {
       if (before === undefined) delete process.env.BLAST_TRADING_ENABLED;
       else process.env.BLAST_TRADING_ENABLED = before;
     }
   }, (now) => [
-    activity("trade_buy", W.ana, null, now - 2 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "10.00" }),
-    activity("trade_buy", W.ben, null, now - 3 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "20.00" }),
-    activity("trade_buy", W.cy, null, now - HOUR, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "30.00" }),
+    activity("trade_buy", W.ana, null, now - 2 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "60.00" }),
+    activity("trade_buy", W.ben, null, now - 3 * MINUTE, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "70.00" }),
+    activity("trade_buy", W.cy, null, now - HOUR, { coin_type: `${P.tradingNew}::coin::TNW`, usd_value: "80.00" }),
   ]));

@@ -48,13 +48,6 @@ export const WORKER_PROCESSES = {
       run: (await import("#workers/modules/vault-buyback/main.ts")).runBuybackWorker,
     }),
   },
-  telegram: {
-    metricPrefix: "worker",
-    load: async () => {
-      const { runTelegram, telegramSecrets } = await import("#workers/modules/telegram/main.ts");
-      return { secrets: telegramSecrets, run: runTelegram };
-    },
-  },
   // Off unless BLAST_SOCIAL_ENABLED is "true" or "team". When off, it logs `social.worker.disabled`
   // and exits 0 without connecting.
   social: {

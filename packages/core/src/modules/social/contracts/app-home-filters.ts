@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_COLUMNS, type AppHomeColumn, type AppHomeCoin } from "./app-home.ts";
 
 const FILTER_FIELDS = [
   "min_cap", "max_cap", "min_holders", "min_volume", "max_volume", "verified", "age_minutes", "progress_bps", "trade_seconds",

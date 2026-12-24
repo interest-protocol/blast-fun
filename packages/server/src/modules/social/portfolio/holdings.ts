@@ -1,5 +1,6 @@
 import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
-import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
+import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
+import { VESTING_READY, walletScheduleWhere } from "../../vesting/coverage.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { CostBasisFigures, PortfolioCoin, PortfolioVesting } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -134,8 +135,9 @@ export async function readVestingSchedules(db: ReadableDatabase, wallets: readon
  * the project's own site; the beneficiary index, then one primary-key probe
  * of `social_sale_metadata` per schedule, at most 100 schedules).
  */
+const HAS_PRESALE = `EXISTS (SELECT 1 FROM chain_read_v1.vesting_schedules WHERE beneficiary = ANY($1::text[]))`;
 const VESTING_LINK_SQL = `SELECT
-    EXISTS (SELECT 1 FROM chain_read_v1.vesting_schedules WHERE beneficiary = ANY($1::text[])) AS has_schedule,
+    ${HAS_PRESALE} AS has_schedule,
     (SELECT m.site FROM (
        SELECT v.presale_id, v.end_ms, v.schedule_id FROM chain_read_v1.vesting_schedules v
        WHERE v.beneficiary = ANY($1::text[]) ORDER BY v.end_ms, v.schedule_id LIMIT 100
@@ -145,20 +147,31 @@ const VESTING_LINK_SQL = `SELECT
      ) m
      ORDER BY s.end_ms, s.schedule_id LIMIT 1) AS href`;
 
-/** Owner discovery combines presale allocations with the active wallet's utility
- * list. Without that owner read, public portfolios retain the project website. */
+// The owner links to the list, so skip project websites and schedule payloads.
+// Check coverage independently even when there is already a presale schedule.
+const OWNER_VESTING_SQL = `SELECT ${VESTING_READY} AS ready,
+    ${HAS_PRESALE} OR EXISTS (
+      SELECT 1 FROM chain_read_v1.utility_vesting_schedules s WHERE ${walletScheduleWhere("$2")}
+    ) AS has_schedule`;
+
 export async function readPortfolioVesting(
   db: ReadableDatabase,
   wallets: readonly string[],
-  utilityVestings?: () => Promise<readonly PublicVesting[]>,
+  ownerWallet?: string | null,
 ): Promise<PortfolioVesting> {
-  const [row, schedules] = await Promise.all([
-    wallets.length ? db.read<{ has_schedule: boolean; href: string | null }>(VESTING_LINK_SQL, [[...wallets]]).then(result => result.rows[0]) : undefined,
-    utilityVestings?.(),
-  ]);
-  const hasSchedule = row?.has_schedule === true || !!schedules?.length;
-  // The owner enters the same list that supplied the utility schedules, including
-  // Created-only entries. Public portfolios retain the paying project's website.
-  const href = utilityVestings ? (hasSchedule ? SOCIAL_PAGE_PATHS.claims : null) : row?.href ?? null;
-  return { has_schedule: hasSchedule, href };
+  if (ownerWallet === undefined) {
+    if (!wallets.length) return { has_schedule: false, href: null };
+    const { rows } = await db.read<PortfolioVesting>(VESTING_LINK_SQL, [[...wallets]]);
+    return rows[0] ?? { has_schedule: false, href: null };
+  }
+  let hasSchedule = false;
+  if (ownerWallet) {
+    const { rows } = await db.read<{ ready: boolean; has_schedule: boolean }>(OWNER_VESTING_SQL, [[...wallets], ownerWallet]);
+    if (!rows[0]?.ready) throw new VestingReadError("index_unavailable");
+    hasSchedule = rows[0].has_schedule;
+  } else if (wallets.length) {
+    const { rows } = await db.read<{ has_schedule: boolean }>(`SELECT ${HAS_PRESALE} AS has_schedule`, [[...wallets]]);
+    hasSchedule = rows[0]?.has_schedule === true;
+  }
+  return { has_schedule: hasSchedule, href: hasSchedule ? SOCIAL_PAGE_PATHS.portfolioVestings : null };
 }

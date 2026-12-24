@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import type { HomeWallet } from "../../../portfolio.ts";
@@ -10,7 +10,7 @@ import { useHeightSettle } from "../../../feedback-motion.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
+import { WALLET_TAB_LABEL, WalletTabs } from "./wallet-tab.ts";
 import styles from "./WalletDialog.module.css";
 
 const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
@@ -43,12 +43,13 @@ export type WalletDialogProps = Readonly<{
 export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, children }: WalletDialogProps) {
   const panel = useHeightSettle<HTMLDivElement>(tab, { pick: dialogOf });
   const finalFocus = useReturnFocus(open);
+  const offered = useContext(WalletTabs);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
       <KitDialogPopup className={clsx(kitSlots.walletDialog, tab === "bridge" && styles.bridge)} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
         <KitDialogHeader className={kitSlots.walletHeader}>
-          <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS} onValueChange={onTab} value={tab} />
+          <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS.filter(({ value }) => offered.includes(value))} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
           {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}

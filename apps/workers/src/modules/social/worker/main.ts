@@ -26,6 +26,7 @@ import { intentSteps } from "#workers/modules/social/intents/resolve.ts";
 import { milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
 import { notificationSteps } from "#workers/modules/social/notifications/generate.ts";
 import type { PortfolioFullnode } from "#workers/modules/social/portfolio/balances.ts";
+import { smartMoneyStep } from "../smart-money/index.ts";
 import { registerWalletsStep } from "#workers/modules/social/portfolio/register-wallets.ts";
 import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapshots.ts";
 import { createSocialAlerts } from "./alerts.ts";
@@ -41,18 +42,6 @@ function mainnetFullnode(baseUrl: string) {
   return processSingleton("social.worker-fullnode", () => mainnetClient(baseUrl).core);
 }
 
-/**
- * The selected deployment's launchpad original package, whose events the
- * creator-claim notifications match; null when no published deployment has
- * that fingerprint, so a look-alike package's events never count.
- */
-function launchpadPackageOf(selection: ReturnType<typeof socialWorkerConfigFromEnvironment>["selection"]): string | null {
-  const deployment = selection ? BLAST_DEPLOYMENTS[selection.network] : undefined;
-  return deployment && deploymentFingerprint(deployment) === selection?.deployment
-    ? normalizeSuiAddress(deployment.packages.launchpad.originalPackageId)
-    : null;
-}
-
 /** The secrets a social worker line must never carry: the database URLs, the alert webhooks and the node URL. */
 export function socialWorkerSecrets(environment: Environment): string[] {
   const secrets = workerSecrets(environment);
@@ -61,6 +50,14 @@ export function socialWorkerSecrets(environment: Environment): string[] {
     if (value) secrets.push(value);
   }
   return secrets;
+}
+
+/** The selected deployment's launchpad original package id, or null when the selection is not a known deployment. */
+function launchpadPackageOf(selection: ReturnType<typeof socialWorkerConfigFromEnvironment>["selection"]): string | null {
+  const deployment = selection ? BLAST_DEPLOYMENTS[selection.network] : undefined;
+  return deployment && deploymentFingerprint(deployment) === selection?.deployment
+    ? normalizeSuiAddress(deployment.packages.launchpad.originalPackageId)
+    : null;
 }
 
 /** Builds the worker from `environment` (configuration errors name variables only). */
@@ -73,7 +70,9 @@ export function openSocialWorker(
   const config = socialWorkerConfigFromEnvironment(environment);
   const launchpadPackage = launchpadPackageOf(config.selection);
   // Creator fee and cap notifications need the selected deployment's launchpad; say once when they are off.
-  if (config.selection && launchpadPackage === null) log("social.worker.creator_claims_off", { network: config.selection.network });
+  if (config.notifyCoinActions && config.selection && launchpadPackage === null) {
+    log("social.worker.creator_claims_off", { network: config.selection.network });
+  }
   const nodeUrl = mainnetNodeUrl(environment);
   if (!nodeUrl) throw new Error("PRESALE_SUI_GRPC_URL must be an https URL.");
   const referralProfile = environment.SOCIAL_REFERRAL_PROFILE
@@ -109,6 +108,7 @@ export function openSocialWorker(
     pool,
     steps: [
       registerWalletsStep,
+      smartMoneyStep,
       ...(referralProfile ? [referralRevenueStep(referralProfile)] : []),
       // Intents first: an attribution raises the post's "through" counts and a
       // why joins the new item, both of which the notification steps then read.
@@ -119,9 +119,11 @@ export function openSocialWorker(
       ...notificationSteps({
         batchSize: config.batchSize,
         retentionDays: config.retentionDays,
-        launchpadPackage,
-        network: config.selection?.network,
-        notifyTransfers: config.notifyTransfers,
+        unlockLeadDays: config.unlockLeadDays,
+        participantMilestones,
+        coinActions: config.notifyCoinActions && config.selection
+          ? { batchSize: config.batchSize, launchpadPackage, network: config.selection.network, notifyTransfers: config.notifyTransfers }
+          : null,
       }),
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({
