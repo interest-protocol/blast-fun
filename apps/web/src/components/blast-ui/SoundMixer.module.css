@@ -1,4 +1,4 @@
-/* Only the body scrolls. Leave the kit's title and sheet handle in normal flow. */
+/* Only the body scrolls. The kit places the handle and the title. */
 .panel[role="dialog"]:global(.k-dialog), .panel[role="dialog"]:global(.k-sheet) {
   --blast-gutter: 1.5rem;
   padding: 1rem 0 0;
@@ -6,8 +6,7 @@
   overflow: hidden;
 }
 .panel[role="dialog"]:global(.k-dialog) { max-height: calc(100dvh - 2rem); }
-.panel[role="dialog"]:global(.k-sheet) { --blast-gutter: 1rem; padding-top: .5rem; }
-.panel > :global(.k-grab) { margin-bottom: .75rem; }
+.panel[role="dialog"]:global(.k-sheet) { --blast-gutter: 1rem; }
 .panel[role="dialog"] > :global(.k-head) {
   flex: none;
   align-items: center;
