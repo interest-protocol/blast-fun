@@ -8,7 +8,7 @@
     "reactions": {
       "type": "object",
       "propertyNames": {
-        "pattern": "^[alm]:[!-~]{1,250}$"
+        "pattern": "^(?:[alm]:[!-~]{1,250}|t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
       },
       "additionalProperties": {
         "type": "array",

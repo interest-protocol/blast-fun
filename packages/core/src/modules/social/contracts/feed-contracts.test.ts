@@ -96,7 +96,7 @@ test("activity reuses feed actor validation and preserves decimal units", () => 
 
 test("viewer state checks keyed records and duplicate reaction keys", () => {
   const state = {
-    reactions: { "a:1:0:0:0": ["rocket"] },
+    reactions: { "a:1:0:0:0": ["rocket"], "t:00000000-0000-4000-8000-0000000000f1": ["rocket"] },
     follows: { accounts: {}, presales: {} },
     backers: {},
     follows_you: {},
