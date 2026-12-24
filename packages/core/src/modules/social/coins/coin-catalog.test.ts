@@ -16,6 +16,7 @@ import {
   curatedIdentity,
   ecosystemListCoins,
   fromCatalog,
+  hasForeignLetter,
   indexedPoolCoin,
   installCoinCatalog,
   isStandalonePool,
@@ -195,6 +196,17 @@ test("an unlisted coin that wears a listed ticker is caught however it writes it
   assert.deepEqual(["USDC", "$usdc", "U.S.D.C", "ＵＳＤＣ"].map((symbol) => listedTwin(fake, symbol)?.coinType), Array(4).fill(USDC_COIN_TYPE));
   assert.deepEqual(["USDCX", "FROG", "🐸", ""].map((symbol) => listedTwin(fake, symbol)), Array(4).fill(undefined));
   assert.equal(listedTwin(listedType("LEAF"), "USDC"), undefined, "a listed coin is never a fake of another");
+});
+
+test("characters that look alike read as one ticker, in the fake's and in the listed coin's", () => {
+  const caught = (symbol: string) => listedTwin("0x99::coin::COIN", symbol)?.symbol;
+  assert.deepEqual(["SUl", "SU1", "SU|"].map(caught), ["SUI", "SUI", "SUI"]);
+  assert.deepEqual(["BE11", "S0IO", "0ld1e"].map(caught), ["BELL", "SOLO", "OLDIE"]);
+});
+
+test("a letter outside A to Z is noticed whatever it looks like, and a digit or an emoji is no letter", () => {
+  assert.deepEqual(["USD\u0421", "\u0392ELL", "SU\u0131", "USDC\u0327", "\uff26\uff32\uff2f\uff27", "\u72d7"].map(hasForeignLetter), Array(6).fill(true));
+  assert.deepEqual(["USDC", "afSUI", "$usdc", "1INCH", "\u{1f438}", ""].map(hasForeignLetter), Array(6).fill(false));
 });
 
 test("the order is the list's own, not the order of arrival", () => {

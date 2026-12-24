@@ -13,8 +13,8 @@ import { useToast } from "./Toasts.tsx";
 
 export type CoinLineProps = Readonly<{
   coin: Readonly<{ coinType: string; symbol: string; name: string; iconUrl: string | null }>;
-  /** Who is behind it: the check, or for a coin without one the listed ticker it wears. */
-  marks: Readonly<{ verified: boolean; community: boolean; twin?: string }>;
+  /** Who is behind it: the check, or for a coin without one why its ticker cannot be trusted. */
+  marks: Readonly<{ verified: boolean; community: boolean; warning?: string }>;
   presale?: boolean;
   /** Before the name: why it cannot be picked, or what picking it does. */
   note?: string | null;
@@ -24,29 +24,32 @@ export type CoinLineProps = Readonly<{
 
 /**
  * A coin in any list to pick from, one shape for all: its ticker with the check and the copy, and its name under it.
- * An unverified coin that wears a listed coin's ticker says so before its name; its address shows on the copy's hover and once copied.
+ * A coin whose ticker looks like a listed one's says "Unverified" before its name; its address shows on the copy's hover and once copied.
  */
 export function CoinLine({ coin, marks, presale = false, note, press }: CoinLineProps) {
   const { coinType, symbol, name } = coin;
   const copied = useCopiedCoin();
-  const warning = marks.twin && `This is not the ${marks.twin} listed on Blast`;
   return <span className={styles.line}>
-    <CoinMark coin={{ ...coin, key: coinType }} size={28} />
+    <CoinMark coin={{ ...coin, key: coinType }} lazy size={28} />
     <span className={styles.text}>
       <b>
-        {press ? <BoardAction aria-current={press.current || undefined} aria-label={press.label} className={styles.open} onClick={press.onPress} surface="plain" title={warning ?? name}>{symbol}</BoardAction>
+        {press ? <BoardAction aria-current={press.current || undefined} aria-label={press.label} className={styles.open} onClick={press.onPress} surface="plain" title={marks.warning ?? name}>{symbol}</BoardAction>
           : <span className={styles.cut} title={symbol}>{symbol}</span>}
         {marks.verified ? <VerifiedMark community={marks.community} /> : null}
         <CopyControl aria-label={`Copy ${symbol} address ${shortCoinType(coinType)}`} className={styles.copy} onCopied={() => copied(coin)} size="row" tabIndex={press ? undefined : -1} value={coinType} />
         {presale ? <PresaleBadge /> : null}
       </b>
       <span className={styles.cut} title={name}>
-        {warning ? <span className={styles.twin} title={warning}><AlertCircleIcon strokeWidth={2.2} />Unverified · </span> : null}
+        {marks.warning ? <><Unverified why={marks.warning} /> · </> : null}
         {note ? `${note} · ` : null}{name}
       </span>
     </span>
   </span>;
 }
+
+/** Beside a coin wherever it is picked, when its ticker is no proof of what it is. */
+export const Unverified = ({ why }: Readonly<{ why: string }>) =>
+  <span className={styles.unverified} title={why}><AlertCircleIcon strokeWidth={2.2} />Unverified</span>;
 
 /** The coin is still in its presale. */
 export const PresaleBadge = () => <em className={styles.badge}>Presale</em>;

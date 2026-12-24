@@ -127,6 +127,8 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
   const [remote, setRemote] = useState<Readonly<{
     term: string;
     coins: readonly WalletCoinView[];
+    /** The coins of every answer so far, the latest word on each. */
+    seen: readonly WalletCoinView[];
     failed: boolean;
     revision: number;
     cursor?: string | null;
@@ -154,6 +156,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                   cursor && current?.term === term
                     ? mergeCoins(current.coins, page?.coins ?? [])
                     : (page?.coins ?? []),
+                seen: mergeCoins(current?.seen ?? [], page?.coins ?? []),
                 failed: page === null,
                 cursor,
                 nextCursor: page?.nextCursor,
@@ -165,6 +168,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                 term,
                 revision,
                 coins: current?.term === term ? current.coins : [],
+                seen: current?.seen ?? [],
                 failed: true,
                 cursor,
                 message: publicErrorMessage(
@@ -375,6 +379,7 @@ export function TokenPickerBody({
     return pickerGroups({
       wallet: listedWallet,
       more: purpose === "vesting" ? more : more.filter(visibleInSwapPicker),
+      seen: remote?.seen,
       pins,
       query,
     });

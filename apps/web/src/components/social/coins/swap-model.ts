@@ -498,12 +498,14 @@ export function visibleInSwapPicker(coin: WalletCoinView): boolean {
 export function pickerGroups(input: Readonly<{
   wallet: readonly WalletCoinView[];
   more: readonly WalletCoinView[];
+  /** Every coin the coin list has named so far: a held coin keeps what was said about it while the next answer loads. */
+  seen?: readonly WalletCoinView[];
   pins: readonly string[];
   query: string;
 }>): readonly PickerGroup[] {
   const query = pickerQuery(input.query);
-  // The wallet's read does not say whether a coin is in presale or verified; the coin list does.
-  const offered = new Map(input.more.filter((coin) => coin.presale?.inPresale || coin.verifiedTeam).map((coin) => [coin.coinType, coin]));
+  // Only the coin list knows what is in presale. The wallet's read says what is verified, and the list says it for a server that does not send that yet.
+  const offered = new Map([...input.seen ?? [], ...input.more].filter((coin) => coin.presale?.inPresale || coin.verifiedTeam).map((coin) => [coin.coinType, coin]));
   const heldAll = input.wallet.filter((coin) => coin.atoms > 0n).map((coin) => {
     const offer = offered.get(coin.coinType);
     if (!offer) return coin;

@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasForeignLetter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -149,11 +149,17 @@ export function emptyCoinView(coin: ListedCoin): WalletCoinView {
   };
 }
 
-/** What a list says about who is behind a coin: its check, or for one without it the listed ticker it wears. */
+/** What a list says about who is behind a coin: its check, or for an unlisted one without it why its ticker cannot be trusted. */
 export function rowMarks({ coinType, symbol, verifiedTeam }: Pick<WalletCoinView, "coinType" | "symbol" | "verifiedTeam">) {
   const { verified: byTeam, verifiedCommunity: community = false } = coinMarks(coinType, verifiedTeam);
   const verified = byTeam || community;
-  return { community, verified, twin: verified ? undefined : listedTwin(coinType, symbol)?.symbol };
+  return { community, verified, warning: verified ? undefined : tickerWarning(coinType, symbol) };
+}
+
+function tickerWarning(coinType: string, symbol: string): string | undefined {
+  const twin = listedTwin(coinType, symbol);
+  if (twin) return `This is not the ${twin.symbol} listed on Blast`;
+  return !coreCoin(coinType) && hasForeignLetter(symbol) ? "This ticker has a letter outside A to Z" : undefined;
 }
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */
@@ -192,6 +198,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     value: holdingValue(coin),
     iconUrl: coin.icon_url,
     round: key === "usdc" || key === "sui",
+    ...(coin.verified_team && { verifiedTeam: true as const }),
     presale: coin.presale
       ? {
         presaleId: coin.presale.presale_id,

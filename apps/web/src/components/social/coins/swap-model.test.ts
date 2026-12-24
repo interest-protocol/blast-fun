@@ -514,10 +514,12 @@ test("quote figures stay authoritative when wallet prices disagree and amounts e
   assert.equal(tokenAmountAtoms(typedAmount("9007199254740993", 0), { atoms: 0n, decimals: 0 }), 9007199254740993n);
 });
 
-test("a held coin the coin list calls verified is verified in your coins too", () => {
+test("a held coin is verified by the wallet's own read, and by the coin list where that read does not say", () => {
   const held = { ...KSTL, presale: null };
+  const own = { ...held, verifiedTeam: true as const };
+  assert.deepEqual(pickerGroups({ wallet: [own], more: [], pins: [], query: "" }), [{ label: "Your coins", coins: [own] }]);
   const more = [tradableCoinView({ coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, verified_team: true })];
-  assert.deepEqual(pickerGroups({ wallet: [held], more, pins: [], query: "" }), [{ label: "Your coins", coins: [{ ...held, verifiedTeam: true }] }]);
+  assert.deepEqual(pickerGroups({ wallet: [held], more, pins: [], query: "" }), [{ label: "Your coins", coins: [own] }]);
 });
 
 test("the swap picker lists held WAL and DEEP even though neither came from Blast", () => {

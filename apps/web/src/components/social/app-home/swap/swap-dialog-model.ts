@@ -130,14 +130,14 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
 
 export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
   const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
-  const { community, verified, twin } = rowMarks({ ...coin, verifiedTeam: checked || coin.verifiedTeam });
-  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: community, twinOf: twin };
+  const { community, verified, warning } = rowMarks({ ...coin, verifiedTeam: checked || coin.verifiedTeam });
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: community, warning };
 }
 
 /** What a picker row or card says for the mark it draws. */
-function checkWords({ verified, verifiedCommunity, twinOf }: Pick<SwapCoin, "verified" | "verifiedCommunity" | "twinOf">): string {
+function checkWords({ verified, verifiedCommunity, warning }: Pick<SwapCoin, "verified" | "verifiedCommunity" | "warning">): string {
   if (verifiedCommunity) return ", Verified community";
-  if (twinOf) return ", unverified";
+  if (warning) return ", unverified";
   return verified ? ", verified" : "";
 }
 
@@ -212,27 +212,28 @@ const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 
 /**
  * A trending market as a Hot card: no href, since the picker takes the coin instead of opening it.
- * It carries what a picker row carries — the verified check and the coin already on this side —
+ * It carries what a picker row carries — the check or "Unverified", and the coin already on this side —
  * so the two ways of showing the same coin say the same things about it.
  */
 export function hotPickCard(market: SwapMarket, checked: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
-  const { verified, verifiedCommunity } = swapCoinOf(coin, checked);
+  const marks = swapCoinOf(coin, checked);
   return {
     key: coin.coinType,
     name: coin.name,
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
-    verified,
+    verified: marks.verified,
+    warning: marks.warning,
     current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,
     value,
     change: market.change,
     label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, moveText(market.change)].filter(Boolean).join(", ")
-      + checkWords({ verified, verifiedCommunity }),
+      + checkWords(marks),
   };
 }
 const pickerEcosystem = fromCatalog(() => ecosystemCoinViews().filter((coin) => {

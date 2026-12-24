@@ -119,12 +119,13 @@ test("a row of the coin list picks its coin, and its copy copies the whole addre
   });
   const type = "0xc0de0000000000000000000000000000000000000000000000000000000000ff::usdc::USDC";
   const picker = { side: "get", query: "usdc", chips: [], empty: false, groups: [{ id: "results", title: "Results", rows: [
-    { coin: { key: type, symbol: "USDC", name: "USD Coin", logo: null, twinOf: "USDC" }, top: "$4.1K", sub: "+3%", dir: "up", label: "USDC, USD Coin, market cap $4.1K, +3%, unverified", current: false },
+    { coin: { key: type, symbol: "USDC", name: "USD Coin", logo: "https://img.test/usdc.png", warning: "This is not the USDC listed on Blast" }, top: "$4.1K", sub: "+3%", dir: "up", label: "USDC, USD Coin, market cap $4.1K, +3%, unverified", current: false },
   ] }] } as const;
   await act(async () => root.render(<SwapDialog onAmount={none} onBack={none} onChoose={(...choice) => { chosen.push(choice); }} onDetailsOpen={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
     onSlippage={none} open view={{ ...EMPTY_VIEW, title: "Select coin", picker }} />));
   const list = document.querySelector('[aria-label="Coin list"]')!;
   assert.equal(list.textContent, "USDCUnverified · USD Coin$4.1K+3%");
+  assert.equal(list.querySelector("img")?.getAttribute("loading"), "lazy", "a long list fetches the pictures near the eye, not all of them");
   await act(async () => list.querySelector<HTMLButtonElement>('button[aria-label="Copy USDC address 0xc0de…00ff::USDC"]')!.click());
   assert.deepEqual([copied, chosen], [[type], []]);
   await act(async () => list.querySelector<HTMLButtonElement>('button[aria-label^="USDC, USD Coin"]')!.click());

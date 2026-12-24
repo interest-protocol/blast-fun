@@ -471,14 +471,6 @@ export function communityMarks(coinType: string) {
   return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
 }
 
-/** `$USDC`, `usdc` and `USDC.` read as one ticker; a ticker with no letter or digit stays itself. */
-const tickerKey = (symbol: string) => symbol.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || symbol;
-const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
-
-/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
-export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
-  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
-
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
 export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onChainName: string }>) | undefined {
   const coin = coreCoin(coinType);
@@ -489,6 +481,18 @@ export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onC
 export function coinNameMatches(coinType: string, name: string, lowerQuery: string): boolean {
   return name.toLowerCase().includes(lowerQuery) || !!coinDisplayAlias(coinType)?.onChainName.toLowerCase().includes(lowerQuery);
 }
+
+/** `$USDC`, `usdc` and `USDC.` read as one ticker, and so do characters that look alike: l, 1 and | as I, 0 as O. */
+const tickerKey = (symbol: string) =>
+  symbol.normalize("NFKC").toLowerCase().replace(/[l1|]/g, "i").replaceAll("0", "o").replace(/[^\p{L}\p{N}]/gu, "") || symbol;
+const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
+
+/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
+export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
+  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
+
+/** A letter outside A to Z, which no launch on Blast can have: a Cyrillic С reads as a C, and no list of such pairs is ever complete. */
+export const hasForeignLetter = (symbol: string): boolean => /(?![A-Za-z])\p{L}/u.test(symbol.normalize("NFC"));
 
 export function blastV1Coin(coinType: string): ListedCoin | undefined {
   const coin = coreCoin(coinType);
