@@ -149,5 +149,7 @@ li:nth-child(10) .rank { inline-size: 1.75rem; }
 }
 
 .pending { overflow: hidden; }
+/* A finger lands on the row, which stays: a box goes when the coins arrive, and its end of the touch with it. */
+.pending > * { pointer-events: none; }
 .pending .mark { flex: none; width: 1.75rem; height: 1.75rem; }
 .pending .quote { flex: none; width: 5.5rem; height: .75rem; margin-inline-end: .25rem; }

@@ -49,6 +49,7 @@ export function usePhoneTicker({ nowMs, live }: Readonly<{ nowMs: number; live: 
         onHold={(held) => (held ? hold() : release())}
         onRetry={page.failed ? () => void page.refetch() : undefined}
         pending={page.loading}
+        retrying={page.waiting || page.pending}
         startHref={page.data ? LAUNCH_PATH : undefined}
       />
     </PaidTrending>

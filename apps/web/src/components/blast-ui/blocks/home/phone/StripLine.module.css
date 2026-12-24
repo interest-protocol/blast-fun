@@ -30,13 +30,11 @@
   text-wrap: balance;
 }
 
-.line[data-symbol] .words {
-  font-size: .75rem;
-  line-height: 1rem;
-}
-
 /* The trader and two lines of symbol: three lines in the same height. */
-.line[data-symbol="longest"] .words { line-height: .75rem; }
+.line[data-long-symbol] .words {
+  font-size: .75rem;
+  line-height: .75rem;
+}
 
 .end {
   display: grid;

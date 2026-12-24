@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
+import { pollInterval, type AnsweredQuery } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { marketRetryAfterAt } from "../coin-home/market-refresh";
@@ -35,9 +35,11 @@ export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>,
   const throttledEmpty = retryAt > 0 && cached?.state.data === undefined;
   const read = useQuery({
     ...options,
-    // The page's own refresh never comes before a failed read's Retry-After.
-    refetchInterval: refreshMs === undefined ? false : (query) => Math.max(pollInterval(refreshMs, query), retryAt - query.state.errorUpdatedAt),
-    refetchOnWindowFocus: refreshMs !== undefined,
+    // Without its own refresh the app's default stands: a failed read asks again by itself.
+    ...(refreshMs !== undefined && {
+      refetchInterval: waiting ? false as const : (query: AnsweredQuery) => pollInterval(refreshMs, query),
+      refetchOnWindowFocus: true,
+    }),
     enabled: options.enabled && !(waiting && throttledEmpty),
     placeholderData: throttledEmpty ? undefined : options.placeholderData,
   }, client);

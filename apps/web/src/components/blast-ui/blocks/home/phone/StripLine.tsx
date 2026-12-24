@@ -4,11 +4,8 @@ import type { ReactNode } from "react";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import styles from "./StripLine.module.css";
 
-/** A long symbol takes the smaller text, and the longest the tightest lines too, so the message keeps the strip's one height. */
-function symbolSize(symbol: string): "long" | "longest" | undefined {
-  if (symbol.length > 18) return "longest";
-  return symbol.length > 12 ? "long" : undefined;
-}
+/** A symbol past this length can take two lines of its own on the narrowest phone: it gets the text of which three lines fit. */
+const LONG_SYMBOL = 10;
 
 /**
  * One message on the phone's strip, a trade or a market event: the coin's picture, what happened (`before` the
@@ -28,7 +25,7 @@ export function StripLine({ coin, before, after, end, roll, leaving = false, cla
   "data-sale"?: true;
 }>) {
   return (
-    <span aria-hidden="true" className={clsx("tk-in", leaving && "tk-out", roll && `tk-${roll}`, styles.line, className)} data-symbol={symbolSize(coin.symbol)} {...data}>
+    <span aria-hidden="true" className={clsx("tk-in", leaving && "tk-out", roll && `tk-${roll}`, styles.line, className)} data-long-symbol={coin.symbol.length > LONG_SYMBOL || undefined} {...data}>
       <Tile className={styles.picture} size="xs" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey} />
       <span className={styles.words}>
         {before}

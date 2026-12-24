@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { IntentLink, RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useRef, useState, type FocusEvent, type TouchEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type TouchEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
@@ -92,6 +92,8 @@ export type PhoneTickerProps = Readonly<{
   pending?: boolean;
   /** The Top 10 did not load: reads it again. */
   onRetry?: () => void;
+  /** That read is on its way, or the server asked for a pause first. */
+  retrying?: boolean;
   /**
    * With no trade and no Top 10, where "Launch a coin" goes. Left out until the read has
    * answered, so a late one keeps the empty slot instead of asking for a coin that exists.
@@ -188,7 +190,12 @@ function useRowHold(onHold: (held: boolean) => void) {
   const on = useRef(false);
   const touching = useRef(false);
   const timer = useRef<number>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // A row that leaves the screen lets go too: the order it held lives above it, and another tab's row shows that order.
+  const leave = useEffectEvent(() => {
+    window.clearTimeout(timer.current);
+    if (on.current) onHold(false);
+  });
+  useEffect(() => leave, []);
   const report = (held: boolean) => {
     window.clearTimeout(timer.current);
     if (on.current === held) return;
@@ -201,7 +208,8 @@ function useRowHold(onHold: (held: boolean) => void) {
     if (!touching.current) timer.current = window.setTimeout(() => report(false), SETTLE_MS);
   };
   const lift = (event: TouchEvent) => {
-    touching.current = event.touches.length > 0;
+    const row = event.currentTarget;
+    touching.current = Array.from(event.touches).some(({ target }) => row.contains(target as Node));
     settle();
   };
   return {
@@ -229,7 +237,7 @@ function useRowHold(onHold: (held: boolean) => void) {
  * on it, else the empty slot at the pill's height (the read has not answered yet). It never says
  * that nothing happened.
  */
-function Quiet({ leaders, pending, startHref, onRetry, onHold }: Pick<PhoneTickerProps, "leaders" | "pending" | "startHref" | "onRetry"> & Readonly<{
+function Quiet({ leaders, pending, startHref, onRetry, retrying, onHold }: Pick<PhoneTickerProps, "leaders" | "pending" | "startHref" | "onRetry" | "retrying"> & Readonly<{
   onHold: (held: boolean) => void;
 }>) {
   // On every state of the slot: content can run out while the row is held, and without a release the
@@ -248,7 +256,7 @@ function Quiet({ leaders, pending, startHref, onRetry, onHold }: Pick<PhoneTicke
   if (onRetry || startHref) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...hold}>
-        {onRetry ? <KitButton onClick={onRetry} size="lg" variant="text">Retry Top 10</KitButton>
+        {onRetry ? <KitButton disabled={retrying} onClick={onRetry} size="lg" variant="text">Retry Top 10</KitButton>
           : <Link className={clsx(kitSlots.press, styles.start)} href={startHref!}>Launch a coin</Link>}
       </div>
     );
