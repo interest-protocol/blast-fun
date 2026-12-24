@@ -74,9 +74,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
-      data-cursor={signs && wait === null && !busy && !disabled ? "buy" : undefined}
-      data-wallet-pending={wait !== null || undefined}
-      data-unavailable={wait !== null || disabled || undefined}
+      {...pressLook({ signs, busy, disabled, waiting: wait !== null })}
       aria-haspopup={presale ? "dialog" : undefined}
       aria-label={label}
       className={quickBuyClass(form, amount)}
@@ -91,6 +89,15 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
     </ActionButton>
   );
   return shown ? <><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip>{hint}</> : button;
+}
+
+/** What the button and the mouse over it show of a press now: a buy, or none. */
+function pressLook({ signs, busy, disabled, waiting }: Pick<QuickBuyProps, "signs" | "busy" | "disabled"> & Readonly<{ waiting: boolean }>) {
+  return {
+    "data-cursor": signs && !waiting && !busy && !disabled ? "buy" : undefined,
+    "data-wallet-pending": waiting || undefined,
+    "data-unavailable": waiting || disabled || undefined,
+  };
 }
 
 function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {

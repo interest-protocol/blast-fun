@@ -82,6 +82,10 @@ type InlineCommitPurchase = Readonly<{
   onConfirmed?: () => void;
 }>;
 
+const placeOf = (purchase: InlineCommitPurchase | undefined): CommitPlace => (purchase ? purchase.place ?? "window" : "page");
+
+const stillReading = ({ facts, loading, failed }: QuoteSnapshot<CommitFacts>) => facts === null && (loading || !failed);
+
 export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchaseState }: Readonly<{
   kit: CommitKit;
   presaleId: string;
@@ -93,7 +97,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
     onDetails, onChangeCoin, onPendingChange, onRefusal, active = true, onConfirmed } = purchaseState ?? {};
-  const place = purchaseState ? purchaseState.place ?? "window" : "page";
+  const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
   const visible = useRef(active);
@@ -115,11 +119,9 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const nowMs = useCommitClock();
   const facts = commitFactsAt(snapshot.facts, nowMs);
   const sale = facts?.sale ?? null;
-  if (facts === null && (snapshot.loading || !snapshot.failed)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
+  if (stillReading(snapshot)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
   const notice = pressedFor === presaleId ? null : presaleReadNotice(snapshot, nowMs);
-  if (notice) return <CommitReadNotice held={held} notice={notice} place={place} way={notice.elsewhere && onDetails
-    ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} />
-    : <KitButton onClick={() => void quotes.refresh(presaleId)}>Try again</KitButton>} />;
+  if (notice) return <CommitReadNotice held={held} notice={notice} onDetails={onDetails} onRetry={() => void quotes.refresh(presaleId)} place={place} presaleId={presaleId} />;
   if (sale === null || facts === null) return null;
 
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
@@ -183,12 +185,19 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }
 
 /** The sale did not come, or cannot be bought into: its words, and one way on. */
-function CommitReadNotice({ notice, place, held, way }: Readonly<{ notice: ReadNotice; place: CommitPlace; held?: ReactNode; way: ReactNode }>) {
+function CommitReadNotice({ notice, place, held, presaleId, onDetails, onRetry }: Readonly<{
+  notice: ReadNotice;
+  place: CommitPlace;
+  held?: ReactNode;
+  presaleId: string;
+  onDetails?: () => void;
+  onRetry: () => void;
+}>) {
   return <div className={panelClass(place)} data-presale-state={notice.state}>
     {held}
     <div className={styles.readNotice}>
       <p role="status">{notice.message}</p>
-      {way}
+      {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton onClick={onRetry}>Try again</KitButton>}
     </div>
   </div>;
 }
