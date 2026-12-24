@@ -40,10 +40,8 @@
     "packages/core/src/modules/live/live.test.ts",
     "packages/server/package.json",
     "apps/web/src/modules/social/claims/claims.integration.test.ts",
-    "apps/web/src/modules/social/create/create.integration.test.ts",
     "apps/web/src/modules/social/portfolio/vesting.integration.test.ts",
     "apps/web/src/modules/social/trades/swap.integration.test.ts",
-    "apps/web/src/modules/social/trades/coin-list.test.ts",
     "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts",
     "apps/web/src/modules/social/portfolio/runtime.test.ts",
     "packages/core/src/modules/social/trades/cetus-route.test.ts",
@@ -91,9 +89,12 @@
     "scripts/verify-home-responsive.mjs",
     "packages/core/src/modules/social/launch/model.test.ts",
     "packages/core/src/modules/social/coins/",
-    "packages/server/src/modules/social/coins/",
     "packages/server/src/modules/social/create/test-quote.test.ts",
-    "packages/core/test/fixtures/modules/social/listed-coins.ts"
+    "packages/core/test/fixtures/modules/social/listed-coins.ts",
+    "packages/server/src/modules/social/coins/listed-route.ts",
+    "packages/core/src/modules/social/create/coin-text-policy.ts",
+    "packages/core/src/modules/social/create/coin-text-policy.test.ts",
+    "packages/core/src/modules/social/create/minimum-raise.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
@@ -403,6 +404,10 @@
     "apps/web/src/modules/social/portfolio/summary.test.ts": {
       "main": "011bc4719610456376f472d8dcc66080c96a4daa",
       "dev": "243901a7c54004cd0197b366d1fe75e5c5ccd921"
+    },
+    "apps/web/src/modules/social/trades/coin-list.test.ts": {
+      "main": "fbbafdde299b117b0b8361a5cee085f5300556ec",
+      "dev": "b6fc9004928c13b7202f21f0e1c23af569ab2ada"
     },
     "docs/README.md": {
       "main": "9a4d578bb7d637f7562261d23d19eb6aea9b70c9",
