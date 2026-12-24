@@ -12,10 +12,18 @@ const { ownAmount, useRememberedAmounts } = await import("../../../use-shell-pre
 const { TradeBalance } = await import("../../coin/CoinTradeCard.tsx");
 const { DesktopBalance } = await import("../desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./PortfolioWallet.tsx");
+const { PRESET_DEFAULT_PREFS } = await import("../../../preset-prefs.ts");
+const { PresetPrefsProvider } = await import("../../../use-preset-prefs.tsx");
+const { useKitPopoverTrigger } = await import("../../../kit/KitPopover.tsx");
+const { HomeDock } = await import("../../../../social/HomeDock.tsx");
 type Account = Parameters<typeof useRememberedAmounts>[0];
 
 const noop = () => {};
 const drawer = { today: null, coins: [], page: null, open: true, onPage: noop, onSell: noop, onBuy: noop };
+
+function Dock() {
+  return <HomeDock balances={{ sui: "14300000000", usdc: "2360000" }} guest={false} onPortfolio={noop} presetTrigger={useKitPopoverTrigger()} ready />;
+}
 
 /** A page whose device still remembers the eye that was pressed on the old site. */
 async function oldVisit(t: test.TestContext) {
@@ -32,6 +40,7 @@ async function oldVisit(t: test.TestContext) {
     useRememberedAmounts(account);
     return <>
       <p id="own"><TradeBalance figure="2.6" unit="SUI" /></p>
+      <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><Dock /></PresetPrefsProvider>
       <div id="phone"><PortfolioWallet balances={[]} today={null} total="$44.00" /></div>
       <DesktopBalance header={{ value: "$44", today: null }} onWallet={noop} portfolio={{ ...drawer, total: "$44.00" }} tokens={null} />
     </>;
@@ -75,4 +84,12 @@ test("a visitor, who has no eye to press, sees every figure, and hides again onc
   await page.show("guest-pending");
   await page.show("signed-in");
   assert.equal(page.own(), "Balance ••••\u00a0SUI");
+});
+
+test("hidden balances leave what one press spends readable in the dock", async (t) => {
+  const page = await oldVisit(t);
+  await page.show("signed-in");
+  const dock = document.querySelector("[data-shell-dock]")!;
+  const balances = [...dock.querySelectorAll("[data-balance]")].map((one) => one.textContent);
+  assert.deepEqual([...balances, dock.querySelector("[data-guide-preset]")!.textContent], ["••• SUI", "••• USDC", "Buy preset 2 SUI"]);
 });
