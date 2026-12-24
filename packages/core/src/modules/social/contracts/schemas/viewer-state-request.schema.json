@@ -10,7 +10,7 @@
       "maxItems": 50,
       "items": {
         "type": "string",
-        "pattern": "^[alm]:[!-~]{1,250}$"
+        "pattern": "^(?:[alm]:[!-~]{1,250}|t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
       }
     },
     "callsigns": {

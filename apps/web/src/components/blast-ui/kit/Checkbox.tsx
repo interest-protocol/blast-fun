@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckIcon } from "../Icons.tsx";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { CheckboxInput } from "./CheckboxInput.tsx";
 export { CheckboxInput };
@@ -61,9 +62,7 @@ export function Checkbox({ look = "box", checked, defaultChecked, onCheckedChang
       render={<button type="button" />}
     >
       <i aria-hidden="true">
-        <svg fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24">
-          <path d="m5 12.5 4.5 4.5L19 7.5" />
-        </svg>
+        <CheckIcon strokeWidth={2.6} />
       </i>
       {children}
     </BaseCheckbox.Root>

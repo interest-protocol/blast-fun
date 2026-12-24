@@ -9,12 +9,12 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
-import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
@@ -120,14 +120,11 @@ export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVE
   }));
 }
 
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
-const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
-
 /** `amount` (a decimal string) in atoms of `pay`; null when it does not parse. */
 export function payAtoms(amount: string, pay: QuickPay): bigint | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(amount.trim());
   if (!match) return null;
-  const decimals = PAY_DECIMALS[pay];
+  const { decimals } = quickPayCoin(pay);
   const fraction = (match[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
   return BigInt(match[1]!) * 10n ** BigInt(decimals) + BigInt(fraction || "0");
 }
@@ -140,7 +137,7 @@ const units = (value: number) => value.toLocaleString("en-US", { minimumFraction
  * "0.00" and read as nothing at all, so anything under a cent says so in words instead.
  */
 function heldText(atoms: string, pay: QuickPay): string {
-  const value = Number(BigInt(atoms)) / 10 ** PAY_DECIMALS[pay];
+  const value = Number(BigInt(atoms)) / 10 ** quickPayCoin(pay).decimals;
   return value > 0 && value < 0.01 ? "under 0.01" : units(value);
 }
 
@@ -160,7 +157,7 @@ export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" |
   const shares = [...percents, 100];
   const max = held === undefined ? 0n : BigInt(held);
   const amounts = shares.map((share) => {
-    const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: PAY_DECIMALS[pay] }, max, share)) : null;
+    const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: quickPayCoin(pay).decimals }, max, share)) : null;
     return text !== null && isQuickAmount(text) ? text : null;
   });
   return shares.map((share, at) => {
@@ -184,7 +181,7 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
   const held = atoms?.[pay];
   const low = held !== undefined && want !== null && BigInt(held) < want;
   const good = typed.trim() !== "" && Number.isFinite(amount) && amount > 0;
-  const coin = PAY_COIN[pay];
+  const coin = quickPayCoin(pay).symbol;
   const mine = wallet?.[pay] ?? null;
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
@@ -230,10 +227,11 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   if (route === null) return null;
   const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
   const held = balances?.[spend.pay];
+  const said = quick.balancesHidden ? HIDDEN_AMOUNT : held && heldText(held, spend.pay);
   return {
     route, action, pay: spend.pay, amount: spend.amount,
     ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], ...quickPayFacts(route, spend, held), held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
+    pill: { amount: spend.amount, coin: quickPayCoin(spend.pay).symbol, ...quickPayFacts(route, spend, held), held: held === undefined ? null : said, signs: buySigns(route) },
   };
 }
 

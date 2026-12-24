@@ -1,4 +1,4 @@
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -375,7 +375,7 @@ test("a failed answer is not kept: the next strip asks for its coins again", asy
 
 test("a mixed legacy miss cannot suppress a later explicit pre-catalog lookup", async t => {
   const { client, requests, answer } = marketClient(t);
-  const exact = INDEXED_POOL_COINS.find(row => "trackingStartedAtMs" in row)!.coinType;
+  const exact = trackedPoolCoins().find(row => "trackingStartedAtMs" in row)!.coinType;
   client.setQueryData<unknown>(coinsByIdsQuery([exact, b], "24h", undefined, "market").queryKey, { ...answer([b]), missing: [exact] });
   const result = await client.fetchQuery(quotes(exact));
   assert.deepEqual(requests.map(q => q.getAll("presale")), [[exact]]);

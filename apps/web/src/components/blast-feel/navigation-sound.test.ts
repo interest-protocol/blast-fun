@@ -239,8 +239,6 @@ test("in Blast mode a press on a coin leaves the sound to its trade, whatever sh
     page.insertAdjacentHTML("beforeend", `<div role="menu"></div>`);
     return () => at('[role="menu"]').remove();
   };
-  document.documentElement.setAttribute("data-buy-mode", "");
-  t.after(() => document.documentElement.removeAttribute("data-buy-mode"));
   for (const button of [0, 2]) {
     const close = shut();
     for (const type of ["pointerdown", "pointerup", button ? "contextmenu" : "click"]) send(at("b"), type, { button });

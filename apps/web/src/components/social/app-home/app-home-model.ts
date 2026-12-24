@@ -93,10 +93,12 @@ export type AppHomePrefs = Readonly<{
   trendingWindow: TrendingWindow;
   /** Trending's Filters (its ranges). */
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
-  /** Trending's Following chip: only the coins the traders you follow bought, on both boards and both views. */
+  /** Trending's Following chip: only the coins you follow and the coins people you follow bought, on both boards and both views. */
   following: boolean;
   /** Only the choice of list is saved on the device. Membership belongs to the account. */
   myCoins?: boolean;
+  /** The Theses tab's order; Top when it is left out. */
+  theses?: ThesisOrder;
 }>;
 
 /**
@@ -110,6 +112,10 @@ const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_
 
 export { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES };
 export type { QuickPay };
+
+/** Which theses Home lists: the best, the newest, or the ones by people the viewer follows. */
+export const THESIS_ORDERS = ["top", "new", "following"] as const;
+export type ThesisOrder = (typeof THESIS_ORDERS)[number];
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
 export const LAUNCHES_WINDOW = APP_HOME_LAUNCHES_WINDOW;
@@ -244,8 +250,12 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     tabFilters: tabFiltersOf(prefs.tabFilters),
     following: prefs.following === true || prefs.tab === "following",
     ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
 }
+
+/** Top is the default, which the cookie leaves out. */
+const savedOrder = (theses: ThesisOrder = "top") => theses === "top" ? {} : { theses };
 
 function tabFiltersOf(value: unknown): Readonly<Record<FilterTab, TabFilter>> {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTERS;
@@ -289,6 +299,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
+    ...savedOrder(prefs.theses),
   }));
 }
 
@@ -356,7 +367,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   const tokens = circulatingTokens(row);
   if (tokens === null) return null;
   const price = Number(capUsd) / tokens;
-  return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
+  return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
 type Figures = Omit<LiveFigures, "changeWindow" | "readChangeBps" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
@@ -826,6 +837,8 @@ export type QuickBuy = Readonly<{
   slippageBps: number;
   /** Saved amount to restore when the user switches currency. */
   amounts?: Readonly<Record<QuickPay, string>>;
+  /** The trader hides balances, so a ⚡ says dots for what the wallet holds. */
+  balancesHidden?: boolean;
 }>;
 
 /** What one ⚡ press spends: the amount and the wallet coin it is paid in. */

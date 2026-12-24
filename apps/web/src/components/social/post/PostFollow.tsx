@@ -3,7 +3,7 @@
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
-import { FollowingIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FollowIcon, FollowingIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useState } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -50,11 +50,7 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
       data-follow-button=""
       onClick={toggle}
     >
-      {iconOnly ? (on ? <FollowingIcon /> : (
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          <path d="M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM16 10h6m-3-3v6" />
-        </svg>
-      )) : <>
+      {iconOnly ? (on ? <FollowingIcon /> : <FollowIcon />) : <>
       <span aria-hidden="true" className={styles.lOff}>Follow</span>
       <span aria-hidden="true" className={styles.lOn}>Following</span>
       <span aria-hidden="true" className={styles.lHover}>Unfollow</span>

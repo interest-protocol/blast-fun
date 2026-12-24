@@ -67,13 +67,6 @@ export type WebConfig = Readonly<{
   catalog: boolean;
   /** The dev.blast.fun custom environment stays out of search results. */
   searchIndexingAllowed: boolean;
-  /** New filters can use the published board until the shared Home API accepts them. */
-  legacyDevLaunchFilters: boolean;
-  /**
-   * The canonical Dev backend currently serves the base 24-hour board only.
-   * Remove this pin when main's backend accepts dex_swaps, dex_sides and live_metrics on /api/app/home.
-   */
-  legacyDevHomeBoard: boolean;
   /** The Dev custom environment on the dev branch with its canonical site origin. */
   canonicalDev: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
@@ -98,8 +91,7 @@ type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: s
 
 export function parseWebConfig(environment: Environment): WebConfig {
   const { branch, production, target } = deploymentIdentity(environment);
-  const liveEnvironment = target === "dev" && !production ? devLiveEnvironment(environment) : environment;
-  const relay = parseRelayConfig(liveEnvironment);
+  const relay = parseRelayConfig(environment);
   const presale = readPresaleConfig(environment);
   const bridge = readBridgeEnabled(environment) && !production;
   const accountId = environment.BLAST_TELEGRAM_OWNER_ACCOUNT_ID?.trim();
@@ -126,31 +118,13 @@ export function parseWebConfig(environment: Environment): WebConfig {
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
-    legacyDevLaunchFilters: target === "dev" && !production,
-    legacyDevHomeBoard: canonicalDev,
     canonicalDev,
     development: environment.NODE_ENV === "development",
-    liveSocket: liveSocketConfig(liveEnvironment, relay),
+    liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),
     pageCache: parsePageCacheFamilies(environment.BLAST_PAGE_CACHE),
     // Next's PHASE_PRODUCTION_BUILD, set by `next build` before it prerenders.
     building: environment.NEXT_PHASE === "phase-production-build",
-  };
-}
-
-function devLiveEnvironment(environment: Environment): Environment {
-  const url = environment.BLAST_DEV_LIVE_SOCKET_URL?.trim();
-  const origin = environment.BLAST_DEV_HINTS_ORIGIN?.trim();
-  const secret = environment.BLAST_DEV_HINTS_GATEWAY_SECRET?.trim();
-  if (!url && !origin && !secret) return environment;
-  if (!url || !origin || !secret) {
-    throw new Error("Dev live activity needs BLAST_DEV_LIVE_SOCKET_URL, BLAST_DEV_HINTS_ORIGIN and BLAST_DEV_HINTS_GATEWAY_SECRET.");
-  }
-  return {
-    ...environment,
-    BLAST_LIVE_SOCKET_URL: url,
-    BLAST_BACKEND_HINTS_ORIGIN: origin,
-    BLAST_BACKEND_HINTS_GATEWAY_SECRET: secret,
   };
 }
 

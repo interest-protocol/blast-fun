@@ -78,7 +78,7 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.equal(other.querySelector(phone), null);
   // Everyone's page opens on what they hold. Only the owner has Orders, last, so no other tab moves.
   for (const page of [own, other]) {
-    const shared = ["Positions", "Trades", "Launches", "Calls"];
+    const shared = ["Positions", "Trades", "Theses", "Launches", "Calls"];
     assert.deepEqual(labels(page, '[role="tab"]'), page === own ? [...shared, "Orders"] : shared);
     assert.deepEqual(labels(page, '[role="tab"][aria-selected="true"]'), ["Positions"]);
     assert.ok(page.querySelector('[role="tabpanel"] [aria-label="Loading positions"]'));

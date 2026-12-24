@@ -197,7 +197,6 @@
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
-.historyEnd:empty { display: none; }
 /* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
@@ -965,21 +964,18 @@
 .holderGrid .holderDetails .explorer::before { content: none; }
 .holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
 .holderGrid.tapeHead .cRank, .holderGrid .rank { text-align: center; }
-.holderGrid .rank button {
-  display: grid; grid-template-columns: minmax(0, 1fr) .75rem; gap: 0;
-  padding-inline: .25rem; inline-size: 2.75rem; font: inherit; color: var(--ink-2);
+/* The rank is the label. The row already paints the hover surface. */
+.holderGrid .rank button { inline-size: 2.75rem; font: inherit; color: var(--ink-2); }
+.holderGrid .rank button[data-ui-disclosure][data-ui-variant] {
+  --control-height: 2.75rem; --control-pad-start: .25rem; --control-pad-end: .25rem; --control-gap: 0;
+  --control-chevron: .75rem;
 }
-/* The row already paints the hover surface. */
-.holderGrid .rank button::before { content: none; }
-.holderGrid .rank button svg { width: .75rem; height: .75rem; color: var(--muted); }
-.holderGrid .rank button[aria-expanded="true"] svg { rotate: 90deg; }
-.holderGrid[data-has-thesis] .rank button[aria-expanded="false"] svg { rotate: 90deg; }
-.holderGrid[data-has-thesis] .rank button[aria-expanded="true"] svg { rotate: -90deg; }
+.holderGrid .rank [data-ui-label] { justify-content: center; }
+.holderGrid .rank [data-ui-chevron] { color: var(--muted); }
 .holderGrid[data-has-thesis] .rank > span { display: none; }
-.holderGrid[data-has-thesis] .rank button svg { color: var(--pink-text); }
+.holderGrid[data-has-thesis] .rank [data-ui-chevron] { color: var(--pink-text); }
 @container (width > 44rem) {
-  .holderGrid[data-has-thesis] .rank button { grid-template-columns: 1fr; position: relative; }
-  .holderGrid[data-has-thesis] .rank button svg { position: absolute; inset-inline-end: 0; }
+  .holderGrid[data-has-thesis] .rank [data-ui-chevron] { position: absolute; inset-inline-end: 0; }
   .holderGrid:not([data-has-thesis]) .rank button { display: none; }
   .holderDetails { font-size: .8125rem; }
 }
@@ -1052,7 +1048,7 @@
   .holderGrid:not([data-has-thesis]) .rank button,
   .holdersTape .holderGrid :is(.balance, .cShare, .cValue) { display: none; }
   .holderGrid:not([data-has-thesis]) .rank > span { display: block; }
-  .holderGrid .rank button { inline-size: 2.75rem; padding: 0; }
+  .holderGrid .rank button[data-ui-disclosure][data-ui-variant] { --control-pad-start: 0; --control-pad-end: 0; }
   .holderGrid .cWho {
     grid-area: 1 / 2;
     position: relative;
@@ -1125,7 +1121,6 @@
   .mobilePosition .balanceUnit { display: none; }
   .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
   .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
-  .holderGrid .rank button { inline-size: 2rem; }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
 .bone { block-size: .9375rem; inline-size: 100%; }

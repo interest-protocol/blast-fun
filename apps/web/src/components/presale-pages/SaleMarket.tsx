@@ -1,7 +1,6 @@
 "use client";
 
-import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
-import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChartLineIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { useQuery } from "@tanstack/react-query";

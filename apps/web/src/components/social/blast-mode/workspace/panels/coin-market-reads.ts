@@ -11,20 +11,9 @@ import {
   type HomeCoinMarket,
   type HomeHoldersPage,
 } from "@blast/core/web/contracts/coin-market.ts";
-import {
-  SOCIAL_COIN_THESIS_CREATE_PATH,
-  coinThesesPageSchema,
-  coinThesisEligibilitySchema,
-  coinThesisSchema,
-  socialCoinThesesPath,
-  socialCoinThesisEligibilityPath,
-  type CoinThesesPage,
-  type CoinThesis,
-  type CoinThesisEligibility,
-} from "@blast/core/web/contracts/coin-theses.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
-import { callSocialApi, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
+import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
 /**
@@ -92,19 +81,4 @@ export async function fetchMyChartTrades(getAccessToken: AccessTokenSource, coin
     { method: "GET" },
     homeChartTradesPageSchema,
   ));
-}
-
-/** A page of a listed coin's theses: one row per author, or one `author`'s. A 404 (not listed, or not served yet) is final. */
-export function fetchCoinTheses(coinType: string, signal: AbortSignal, options: Readonly<{ before?: string; author?: string }> = {}): Promise<CoinThesesPage> {
-  return publicJson<CoinThesesPage>(socialCoinThesesPath(coinType, options), "The theses", coinThesesPageSchema, { signal: publicReadSignal(signal) });
-}
-
-/** Whether the signed-in viewer may post a thesis on the coin, and the position it would carry. */
-export async function fetchThesisEligibility(getAccessToken: AccessTokenSource, coinType: string, signal: AbortSignal): Promise<CoinThesisEligibility> {
-  return unwrapApiResult(await callSocialApi<CoinThesisEligibility>({ getAccessToken, signal }, socialCoinThesisEligibilityPath(coinType), { method: "GET" }, coinThesisEligibilitySchema));
-}
-
-/** Posts a thesis; the answer is its list row, with the position the server stamped. */
-export function postCoinThesis(options: SocialApiOptions, coinType: string, text: string): Promise<ApiResult<CoinThesis>> {
-  return callSocialApi(options, SOCIAL_COIN_THESIS_CREATE_PATH, { method: "POST", body: { coin_type: coinType, text } }, coinThesisSchema);
 }

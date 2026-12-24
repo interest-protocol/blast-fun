@@ -31,10 +31,11 @@ const { TradeRail } = await import("#web/components/launchpad/trade/TradeRail.ts
 const { SwapForm } = await import("./SwapForm");
 
 const usd = FIXTURE_COINS[0]!;
+const sui = FIXTURE_COINS[1]!;
 const coin = FIXTURE_COINS[2]!;
 
 /** The coin at `cap`: 800M coins, so its price moves with it. */
-const marketAt = (cap: number) => publishMarket(coin.coinType, { observed: 1, cap, quotePerToken: cap / 800_000_000, quoteUsd: 1, quote: usd });
+const marketAt = (cap: number, quote = usd) => publishMarket(coin.coinType, { observed: 1, cap, quotePerToken: cap / 800_000_000, quoteUsd: quote.price, quote });
 
 const ME = `0x${"7".repeat(64)}`;
 const OTHER = `0x${"8".repeat(64)}`;
@@ -54,6 +55,8 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   listed?: bigint;
   /** A coin from outside Blast: no sale behind it. */
   outside?: boolean;
+  /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
+  suiPool?: boolean;
   /** The wallet the account menu answers with. */
   account?: () => string | null }>;
 
@@ -74,10 +77,10 @@ function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint 
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
-function Swap({ first, listed, outside }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean }>) {
+function Swap({ first, listed, outside, quote }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd }>) {
   const [side, setSide] = useState(first);
   const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
-  const [inCoin, outCoin] = side === "buy" ? [usd, traded] : [traded, usd];
+  const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
   return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
@@ -93,10 +96,10 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, account = () => ME }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
-  marketAt(1_600_000);
+  marketAt(1_600_000, suiPool ? sui : usd);
   if (!signers && !coinPage) accountWallet(t, account);
   const container = document.createElement("div");
   // Sheets open inside the site's own root.
@@ -114,7 +117,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     container.remove();
   };
   t.after(close);
-  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} />;
+  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
@@ -520,7 +523,6 @@ test("an order whose failure nobody is there to read is told in a toast", async 
   assert.deepEqual(toasts, ["The order could not be placed. Nothing was sent. Try again."]);
 });
 
-const sui = FIXTURE_COINS[1]!;
 /** One price asked, for 10 SUI. */
 const TEN_SUI = [["10000000000n", normalizeStructTag(sui.coinType)]];
 
@@ -623,6 +625,45 @@ test("a list that names the coin with nothing is never shown as an empty balance
   const { ticket, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, listed: 0n });
   await settle();
   assert.doesNotMatch(ticket.textContent!, /Balance/, "nothing is known, so nothing is said");
+});
+
+// Seen by the release's test on 24 Dec 2026: "You need 0.08 SUI for gas" with 140 SUI in the wallet, so nobody could place a sell on a graduated coin.
+const SELLS = [
+  ["a limit", { tab: "Limit" }, "Place limit sell", "You need 0.08\u00a0SUI for gas"],
+  ["a limit with a stop loss", { tab: "Limit", stop: true }, "Place limit sell", "You need 0.08\u00a0SUI for gas"],
+  ["a DCA", { tab: "DCA" }, "Start DCA sell", "You need 0.28\u00a0SUI for gas"],
+] as const;
+for (const [kind, { tab, ...order }, places, lacks] of SELLS) for (const [what, atoms, says] of [["enough", "140000000000", places], ["too little", "10000000", lacks], ["an unread amount of", null, places]] as const) {
+  test(`${kind} to sell on a pool in SUI goes by what the wallet holds: ${what} SUI`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "0", traded: "5000000000000", sui: atoms ?? "0" }), { down: atoms === null });
+    const { type, press, text, settle } = await openTicket(t, { tab, side: "sell", signers, listed: 0n, suiPool: true });
+    await settle();
+    if ("stop" in order) await press('[role="switch"]');
+    await type("amount", "5000");
+    assert.equal(text("[data-trade]"), says);
+  });
+}
+
+for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place limit buy"], ["no SUI", "0", "USDC", "Place limit buy"]] as const) {
+  test(`a buy on a pool in SUI by a wallet with USDC and ${holds} opens on ${pays}`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "310000000", sui: atoms }), { down: false });
+    const { ticket, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+    await settle();
+    assert.match(ticket.querySelector(PAY_COIN)?.getAttribute("aria-label") ?? "", new RegExp(`^Pay with ${pays}\\b`));
+    await type("amount", "10");
+    assert.equal(text("[data-trade]"), says);
+  });
+}
+
+test("a buy is never refused for a SUI balance nobody could read", async (t) => {
+  const { address, signers } = orderDesk(t, refused);
+  suiWallet(t, () => ({ address, usd: "0", sui: "0" }), { down: true });
+  const { type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+  await settle();
+  await type("amount", "10");
+  assert.equal(text("[data-trade]"), "Place limit buy");
 });
 
 test("a press on the $5 minimum fills it in and sends nothing; the next one places exactly that", async (t) => {
@@ -804,7 +845,7 @@ test("a no to the order after its swap landed is a cancel, and says what the swa
 /** The transaction Aftermath sends for a DCA: the one call Blast allows, paying `recipient`. */
 async function dcaKind(recipient: string) {
   const transaction = new Transaction();
-  transaction.moveCall({ target: ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
+  transaction.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
   return toBase64(await transaction.build({ onlyTransactionKind: true }));
 }
 

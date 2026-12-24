@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { sampleWallet } from "../../../example-coins.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
@@ -11,9 +12,8 @@ import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
 import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView } from "./WalletWithdraw.tsx";
 
-/** The boards' demo wallet address (Main.dc.html `ADDR`). */
-const ADDRESS = "0x7a3f9c2e5b8d41f06a2c9e7b3d5f81a4c6e0b29d7f3a5c8e1b4d6f9a2c7e0b3d";
-const FRIEND = "0x5c3e" + "9a2c7e0b3d".repeat(5) + "7f3a5c" + "9e1a";
+const ADDRESS = sampleWallet(0x7a3f);
+const FRIEND = sampleWallet(0x5c3e);
 
 /**
  * The boards' stand-in QR (Main.dc.html `wsQr`), ported line for line so the catalog draws the same modules:
@@ -86,20 +86,20 @@ export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "rea
 type FormView = Extract<WalletWithdrawView, { step: "form" }>;
 type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "empty" | "loading" | "done">;
 
-const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
-const NO_LINE = { text: "", err: false };
+const SEND_LINE = { text: "Send 2 SUI ($6.40) to", address: FRIEND, err: false };
+const NO_LINE = { text: "", address: null, err: false };
 const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
   form: NO_LINE,
   address: NO_LINE,
   lookup: NO_LINE,
   over: NO_LINE,
-  counting: NO_LINE,
-  sending: NO_LINE,
-  checking: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  retry: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  failed: { text: "Your wallet said no. Nothing was sent.", err: true },
-  ready: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  name: { text: SEND_LINE("pal.sui"), err: false },
+  counting: SEND_LINE,
+  sending: SEND_LINE,
+  checking: SEND_LINE,
+  retry: SEND_LINE,
+  failed: { text: "Your wallet said no. Nothing was sent.", address: null, err: true },
+  ready: SEND_LINE,
+  name: { ...SEND_LINE, text: "Send 2 SUI ($6.40) to pal.sui" },
 };
 /** What stands in the button's way in each state; the others are ready to send. */
 const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>>>> = {
@@ -113,7 +113,6 @@ const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>
   sending: { working: "Sending…" },
 };
 const FORM_TO: Readonly<Partial<Record<FormDemo, string>>> = { form: "", address: "0x12", lookup: "pal.sui", name: "pal.sui" };
-const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…9e1a" };
 
 function formView(demo: FormDemo): WalletWithdrawView {
   const empty = demo === "form";
@@ -132,7 +131,6 @@ function formView(demo: FormDemo): WalletWithdrawView {
     to: FORM_TO[demo] ?? FRIEND,
     onTo: noop,
     toBad: demo === "address",
-    resolved: FORM_RESOLVED[demo] ?? null,
     fee: "sponsored",
     line: FORM_LINE[demo],
     action: { verb: "Withdraw 2 SUI", onPress: noop, ...FORM_ACTION[demo] },
@@ -205,7 +203,7 @@ const PHONE_WALLET: PortfolioWalletProps = {
 const PHONE_WALLET_FULL: PortfolioWalletProps = {
   total: null,
   today: null,
-  activeWallet: { label: "Main", address: "0x0169a7e4b36f1d2c8e5a4f9b1c7d3e8a5b2c6d4e9f0a1b2c3d4e5f60718665" },
+  activeWallet: { label: "Main", address: sampleWallet(0x0169) },
   balances: [
     { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },
     { key: "usdc", symbol: "USDC", pay: "USDC", amount: "3.37", usd: "$3.37" },

@@ -10,7 +10,7 @@ import { useRef } from "react";
 
 import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -18,7 +18,7 @@ import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
+import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
@@ -82,12 +82,10 @@ export type WalletWithdrawView =
       to: string;
       onTo: (text: string) => void;
       toBad: boolean;
-      /** "pal.sui → 0x5c3e…9e1a". */
-      resolved: string | null;
       /** Who pays the network fee. */
       fee: "sponsored" | "wallet";
-      /** What Withdraw sends, or why the last send failed. */
-      line: Readonly<{ text: string; err: boolean }>;
+      /** What Withdraw sends and the whole address it goes to, or why the last send failed. */
+      line: Readonly<{ text: string; address: string | null; err: boolean }>;
       /** The button: "Withdraw 2 SUI", why it cannot yet, or the send under way, which holds the form still. */
       action: Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
       /** The 3 s before the send: Undo shows. */
@@ -264,19 +262,20 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         />
         <PasteChip disabled={held} target={to} value={view.to} />
       </FieldBox>
-      {/* Once there is an address to look up, the name it resolves to has its row waiting, so the button
-          never drops when the lookup lands. With no address there is nothing coming, and no empty row. */}
-      {/* Reserved, not conditional: the first character typed or pasted into the address must not move
-          the button. Empty it is a blank 20px line. */}
-      <p className={clsx("ws-res num", styles.resolved)}>{view.to ? view.resolved : null}</p>
       <dl className="ws-rows">
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
-      <div className="ws-go">
-        <MainAction {...view.action} id={ACTION_ID} />
-        {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+      <div className={styles.send} data-ws-dock="">
+        <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>
+          {view.line.text}
+          {/* A phone's field cuts an address and a name hides it, so the whole one is read here, beside the button. */}
+          {view.line.address === null ? null : <><span className={styles.address}>{view.line.address}</span>Transfers can’t be reversed.</>}
+        </p>
+        <div className="ws-go">
+          <MainAction {...view.action} id={ACTION_ID} />
+          {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
+        </div>
       </div>
     </>
   );
@@ -286,7 +285,7 @@ function WithdrawDone({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
   return (
     <>
       <div className="ws-dn">
-        <SentCheck />
+        <CheckIcon className="k-ok lg" strokeWidth={2} />
         <p className="ws-stt">Sent</p>
         <p className="ws-sts num">{view.sub}</p>
       </div>

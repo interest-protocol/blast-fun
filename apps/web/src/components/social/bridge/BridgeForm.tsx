@@ -13,6 +13,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import type { BridgeMainAction } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
+import { OwnAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -33,7 +34,7 @@ import { typedPreset } from "../trade/trade-ticket.ts";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
-import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
+import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, refundsOnSui, type BridgeRequest } from "./bridge-guard.ts";
 import {
   parseBridgeAmount,
   BALANCE_FAILED_TEXT,
@@ -45,7 +46,7 @@ import {
   lineSignature,
   solanaTransactionUrl,
   CHAINS,
-  DESTINATIONS,
+  bridgeDestinations,
   exceedsBalance,
   isPausedError,
   PAUSED_TEXT,
@@ -583,7 +584,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
       signedHash = hash;
       setTransfer({ terms, hash });
       rememberSubmission(ask.blastAddress, hash);
-      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
+      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: refundsOnSui(fresh), at: new Date(now()).toISOString() }));
     };
     try {
       const hash = await sdk.send(fresh, ask, source, recordHash, whileWanted(() => abandoned(ask, press)), walletStep);
@@ -688,7 +689,7 @@ function useBridgeInputs(choice?: BridgeChainChoice) {
   const [toIndex, setToIndex] = useState<0 | 1>(0);
   const [amount, setAmount] = useState("");
   const info = CHAINS[chain];
-  const selection: Selection = { chain, info, token, to: DESTINATIONS[toIndex]! };
+  const selection: Selection = { chain, info, token, to: bridgeDestinations()[toIndex === 0 ? "SUI" : "USDC"] };
   const chooseChain = (next: BridgeChain) => {
     if (next === chain) return choice?.switchNetwork?.();
     const pinned = info.tokens.findIndex((item) => sourceAddressKey(chain, item.mayan) === sourceAddressKey(chain, token.mayan));
@@ -809,7 +810,7 @@ function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, t
   const refund = shown.type === "BLINK"
     ? { asset: { logo: info.logo, symbol: `${info.label} wallet` } }
     : shown.hasAuction
-      ? { asset: DESTINATIONS[1], label: "To your Blast wallet", afterFees: true as const }
+      ? { asset: bridgeDestinations().USDC, label: "To your Blast wallet", afterFees: true as const }
       : undefined;
   return {
     receive: { amount: bridgeInReceiptText(shown, to.decimals), asset: to, estimate: estimatesBridgeInReceipt(shown) },
@@ -1090,7 +1091,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
   children: ReactNode;
 }>) {
   // No wallet, or a read that failed, shows no figure.
-  const balanceText = balance === undefined ? null : `Balance ${bridgeBalanceText(balance, token.decimals)} ${token.symbol}`;
+  const balanceText = balance === undefined ? null : <>Balance <OwnAmount text={bridgeBalanceText(balance, token.decimals)} /> {token.symbol}</>;
   const amountNote = amountError ?? amountWarning;
   return (
     <div className={coinStyles.amt}>
@@ -1155,7 +1156,7 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
           className={styles.coinPick}
           disabled={busy}
           fit
-          items={DESTINATIONS.map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
+          items={Object.values(bridgeDestinations()).map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
           onValueChange={(index) => onTo(Number(index) as 0 | 1)}
           size="sm"
           value={String(toIndex)}

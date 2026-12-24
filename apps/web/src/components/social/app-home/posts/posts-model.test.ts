@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
+import { localDays } from "@blast/core/web/format.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { boardCoinOf, boardCoins, groupTrades, homePost, mostTraded, newestAt, saleFill, salesOffBoard, shownItems, withReadCoins, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
+const CLOCK = { nowMs: FIXTURE_NOW, timeZone: "UTC" };
 
 function ctx(extra: Partial<PostContext> = {}): PostContext {
   return {
@@ -48,6 +51,14 @@ test("a sell is red; a call says its entry and the multiple since, in pink", () 
   assert.equal(call.view.multiple, "3.2×");
   assert.equal(call.callFrom, "$0.002");
   assert.ok(Math.abs(call.callMultiple! - 3.2) < 1e-9);
+});
+
+test("a claim says what was claimed; a cancelled sale's says what came back, never a zero", () => {
+  const claim = (tokens: string, quote_refund: string | null) => post(feedItem({ kind: "presale_claim", why: null, presale: fixturePresale({ quote_symbol: "SUI", quote_decimals: 9 }),
+    amounts: { quote: "0", quote_symbol: "SUI", quote_decimals: 9, usd: null, tokens, quote_refund } })).view.head;
+  const whole = 10n ** BigInt(SALE.decimals);
+  assert.deepEqual([claim(String(412n * whole), null), claim("0", "125000000000"), claim("0", "400"), claim("0", null)],
+    ["Claimed 412", "Got 125 SUI back", "Got <0.01 SUI back", `Claimed $${SALE.symbol}`]);
 });
 
 test("a sale's own post is headed by its news and signed by the sale's team", () => {
@@ -124,43 +135,94 @@ test("pins show only while pinnable, and new posts count from the newest unpinne
   assert.deepEqual(input, [...rows].reverse(), "sorting leaves the source feed intact");
 });
 
-test("only consecutive automatic trades of the same sale fold, in the chosen order", () => {
+const trade = (n: number, patch: Partial<FeedItem> = {}) => feedItem({ kind: "trade_buy", why: null, entry_id: `a:${n}:1:0:0`, ...patch });
+const dollars = (usd: string | null) => ({ quote: "1000000", quote_symbol: usd === null ? "SUI" : "USDC", quote_decimals: 6, usd, tokens: null, quote_refund: null });
+const trader = (name: string) => ({ ...feedItem().actor!, callsign: name.toLowerCase(), display_name: name, path: `/@${name.toLowerCase()}` });
+
+test("only consecutive trades without words of the same sale are one card, in the chosen order", () => {
   const other = fixturePresale({ presale_id: `0x${"cf".repeat(32)}`, symbol: SALE.symbol });
-  const trade = (n: number, patch: Partial<FeedItem> = {}) => post(feedItem({
-    kind: "trade_buy", why: null, entry_id: `a:${n}:1:0:0`, ...patch,
-  }));
   const rows = [
     trade(1), trade(2, { kind: "trade_sell" }), trade(3, { presale: other }),
     trade(4), trade(5, { why: feedItem().why }), trade(6), trade(7, { pinned: true }),
     trade(8), trade(9, { kind: "presale_commit", call: true }), trade(10), trade(11),
-  ];
-  const ids = rows.map((row) => row.view.id);
-  const closed = groupTrades(rows, new Set());
-  assert.deepEqual(closed.map((row) => row.id), ids.filter((_, n) => n !== 1 && n !== 10));
-  assert.deepEqual(closed[0]?.moreTrades, { count: 1, buys: 1, open: false });
-  const open = groupTrades(rows, new Set([ids[0]!]));
-  assert.deepEqual(open.map((row) => row.id), ids.slice(0, -1));
-  assert.deepEqual(open[0]?.moreTrades, { count: 1, buys: 1, open: true });
-  assert.equal(open[1], rows[1]?.view);
+  ].map((item) => post(item));
+  const cards = groupTrades(rows, CLOCK);
+  assert.deepEqual(cards.map(({ id }) => id), rows.map(({ view }) => view.id).filter((_, n) => n !== 1 && n !== 10));
+  assert.deepEqual(cards.map(({ run }) => run?.trades.map(({ id, side }) => [id, side])).filter(Boolean),
+    [[["a:1:1:0:0", "buy"], ["a:2:1:0:0", "sell"]], [["a:10:1:0:0", "buy"], ["a:11:1:0:0", "buy"]]]);
+  assert.equal(cards[1], rows[2]?.view, "a trade alone keeps its own card");
 });
 
-test("a long run splits into independently expandable groups without losing fills", () => {
-  const rows = Array.from({ length: 83 }, (_, n) => post(feedItem({
-    kind: n % 2 ? "trade_sell" : "trade_buy", why: null, entry_id: `a:${n + 1}:1:0:0`,
-  })));
-  const closed = groupTrades(rows, new Set());
-  assert.deepEqual(closed.map(row => row.moreTrades), [
-    { count: 39, buys: 20, open: false },
-    { count: 39, buys: 20, open: false },
-    { count: 2, buys: 2, open: false },
-  ]);
-  const ids = rows.map(row => row.view.id);
-  const expanded = (indexes: number[]) => groupTrades(rows, new Set(indexes.map(i => ids[i]!))).map(row => row.id);
-  assert.deepEqual(expanded([40]), [ids[0], ...ids.slice(40, 81)]);
-  assert.deepEqual(expanded([0, 40, 80]), ids);
+test("a run's card says who is in it, each once, and what they bought and sold", () => {
+  const run = groupTrades([
+    trade(1, { actor: trader("Mira"), amounts: dollars("120") }), trade(2, { actor: trader("Cussy"), kind: "trade_sell", amounts: dollars("84") }),
+    trade(3, { actor: trader("Mira"), amounts: dollars("50") }), trade(4, { actor: trader("Fox"), amounts: dollars("0") }),
+  ].map((item) => post(item)), CLOCK)[0]!;
+  assert.deepEqual([run.author.kind, run.author.name, run.run?.people.map(({ name }) => name)], ["team", `$${SALE.symbol} trades`, ["Mira", "Cussy", "Fox"]]);
+  assert.deepEqual([run.run?.bought, run.run?.sold, run.run?.total], ["Bought $170", "Sold $84", undefined]);
+  assert.deepEqual(run.run?.trades[1], { id: "a:2:1:0:0", side: "sell", who: run.run?.people[1], href: "/@cussy", amount: "$84", usd: 84, at: trade(2).occurred_at_ms, digest: run.run?.trades[1]?.digest });
+  const alone = groupTrades([trade(1), trade(2)].map((item) => post(item)), CLOCK)[0]!;
+  assert.deepEqual([alone.author, alone.run?.sold], [post(trade(1)).view.author, null], "one trader keeps their name, handle and check");
 });
 
-test("a run an older page can lengthen never shows its count as final", () => {
+test("a run says when it was: how long ago it began, and its days once that is over a day", () => {
+  const DAY = 24 * 60 * MIN;
+  const span = (last: number, first: number) => groupTrades([last, first].map((ago, n) => post(trade(n + 1, { occurred_at_ms: FIXTURE_NOW - ago }))), CLOCK)[0]!.ago;
+  assert.deepEqual([span(0, 0), span(0, 12.2 * MIN), span(MIN, 59.5 * MIN), span(MIN, 130 * MIN), span(MIN, DAY - 1)],
+    ["last 1 min", "last 13 min", "last hour", "last 3 hours", "last 24 hours"]);
+  assert.equal(span(5 * DAY, 5 * DAY + 1), localDays(FIXTURE_NOW - 5 * DAY - 1, FIXTURE_NOW - 5 * DAY, "UTC"));
+  assert.match(span(0, DAY), /^[A-Z][a-z]{2} \d+ – /);
+});
+
+test("a run never claims a total it does not know: a missing price makes it a floor, none at all counts the trades", () => {
+  const sides = (...amounts: (string | null)[]) => groupTrades(amounts.map((usd, n) => post(trade(n + 1, { amounts: dollars(usd) }))), CLOCK)[0]!.run?.bought;
+  assert.deepEqual([sides("10", "5"), sides("10", null), sides(null, null)], ["Bought $15", "Bought $10+", "2 buys"]);
+});
+
+test("a long run splits into cards of forty without losing a trade", () => {
+  const cards = groupTrades(Array.from({ length: 83 }, (_, n) => post(trade(n + 1))), CLOCK);
+  assert.deepEqual(cards.map(({ run }) => run?.trades.length), [40, 40, 3]);
+  assert.equal(new Set(cards.flatMap(({ run }) => run!.trades.map(({ id }) => id))).size, 83);
+});
+
+test("a coin the board does not list is read by its sale, so its card has figures and a Buy; a cancelled sale has none", () => {
+  const sale = (digit: string, lifecycle: string, coin = digit) => fixturePresale({ presale_id: `0x${digit.repeat(64)}`, lifecycle, coin_type: `0x${coin}::c::C` });
+  const id = (digit: string) => `0x${digit.repeat(64)}`;
+  const row = (digit: string, coin = digit) => ({ presale_id: id(digit), coin_type: `0x${coin}::c::C` }) as unknown as AppHomeCoin;
+  const launch = { presale_id: null, coin_type: "0xf::c::C" } as unknown as AppHomeCoin;
+  const board = boardCoins({ new: [], graduating: [], graduated: [row("a"), launch] });
+  const again = sale("e", "migrated", "a");
+  const items = [sale("a", "migrated"), sale("b", "migrated"), sale("c", "cancelled"), sale("d", "open"), sale("b", "migrated"), again, sale("9", "migrated", "f")]
+    .map((presale) => feedItem({ kind: "presale_claim", why: null, presale }));
+  assert.deepEqual(salesOffBoard(board, items), [id("b"), id("d"), id("e")]);
+  assert.equal(withReadCoins(board, []), board, "nothing read, nothing new to draw");
+
+  // A second sale of one coin trades as itself, not through the first; a launch's coin, which names no sale, answers for its type.
+  const read = { ...row("e", "a"), launch_id: null, curve: null, lifecycle: "migrated", sale: null, graduated_ms: 1, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
+  const coins = withReadCoins(board, [read]);
+  assert.equal(boardCoinOf(coins, again)?.row.presale_id, id("e"));
+  assert.equal(boardCoinOf(coins, sale("a", "migrated"))?.row, board.get(id("a"))?.row);
+  assert.equal(boardCoinOf(coins, sale("9", "migrated", "f"))?.row, launch);
+  assert.equal(boardCoinOf(coins, sale("e", "cancelled", "a")), undefined);
+});
+
+test("a sale's bar is the same from its post and from its read, only while it raises, and never full before it is", () => {
+  const raise = { lifecycle: "open", start_ms: 0, end_ms: FIXTURE_NOW + MIN, raised: "430", raise_target: "1000" };
+  const bars = (change: Partial<typeof raise>, nowMs = FIXTURE_NOW) => {
+    const presale = fixturePresale({ ...raise, ...change });
+    const { lifecycle, start_ms, end_ms, raised, raise_target } = presale;
+    const read = { presale_id: presale.presale_id, coin_type: "0x1::c::C", launch_id: null, curve: null, lifecycle, graduated_ms: null,
+      sale: { start_ms, end_ms, raised, raise_target, participants: 1 }, activity: { claimers: 0, latest_ms: 1 } } as unknown as HomeCoin;
+    const coin = withReadCoins(new Map(), [read]).get(presale.presale_id);
+    return [homePost(feedItem({ presale }), ctx({ nowMs }))?.view.coin?.curve, saleFill(coin!.raise!, nowMs)];
+  };
+  assert.deepEqual(bars({}), [43, 43]);
+  assert.deepEqual(bars({}, FIXTURE_NOW + 2 * MIN), [null, null], "ended short of its target");
+  assert.deepEqual(bars({ lifecycle: "cancelled" }), [null, null]);
+  assert.deepEqual(bars({ raised: "9999999999999999", raise_target: "10000000000000000" }), [99, 99]);
+});
+
+test("a run an older page can lengthen never shows its figures as final", () => {
   const PAGE = 20;
   const run = (length: number, from = 0) => Array.from({ length }, (_, n) => feedItem({
     kind: n % 2 ? "trade_sell" : "trade_buy", why: null, entry_id: `a:${from + n + 1}:1:0:0`, occurred_at_ms: FIXTURE_NOW - (from + n) * MIN,
@@ -168,12 +230,11 @@ test("a run an older page can lengthen never shows its count as final", () => {
   const others = (length: number, from = 0) => Array.from({ length }, (_, n) => feedItem({
     entry_id: `a:${from + n + 1}:1:0:0`, occurred_at_ms: FIXTURE_NOW - (from + n) * MIN,
   }));
-  const totals = (items: readonly FeedItem[], { more = true, loading = true, open = false } = {}) => {
+  const totals = (items: readonly FeedItem[], { more = true, loading = true } = {}) => {
     const lastPage = items.slice(Math.floor((items.length - 1) / PAGE) * PAGE);
     const tail = { untilMs: lastPage.at(-1)!.occurred_at_ms, lastPage: new Set(lastPage.map((item) => item.entry_id)), loading };
     const rows = shownItems(items, FIXTURE_NOW).map((item) => post(item));
-    return groupTrades(rows, new Set(open ? [rows[0]!.view.id] : []), more ? tail : undefined)
-      .flatMap(({ moreTrades }) => moreTrades ? [[moreTrades.count + 1, moreTrades.total]] : []);
+    return groupTrades(rows, CLOCK, more ? tail : undefined).flatMap(({ run }) => run ? [[run.trades.length, run.total]] : []);
   };
   // It ends on page 2: the count waits for that page, then stands.
   assert.deepEqual(totals(run(PAGE)), [[20, "waiting"]]);
@@ -189,6 +250,14 @@ test("a run an older page can lengthen never shows its count as final", () => {
   // The next page did not load: the count so far, never a wait without an end. No next page: the run is over.
   assert.deepEqual(totals(run(PAGE), { loading: false }), [[20, "floor"]]);
   assert.deepEqual(totals(run(PAGE), { more: false }), [[20, undefined]]);
-  // An open card keeps the tap that closes it.
-  assert.deepEqual(totals(run(PAGE), { open: true }), [[20, "floor"]]);
+  // Forty large trades ranked over what came between them: the card is not final. With posts to scroll past under it
+  // the next page is not on its way, so it says what it knows.
+  const raised = (under: number) => {
+    const rows = [...run(40), ...others(under, 40)].map((item) => post(item));
+    return groupTrades(rows, CLOCK, { untilMs: FIXTURE_NOW - 10 * MIN, lastPage: new Set(rows.map(({ view }) => view.id)), loading: true })[0]?.run?.total;
+  };
+  assert.deepEqual([raised(0), raised(2), raised(3)], ["waiting", "waiting", "floor"]);
+  // A floor says so in its figures.
+  const floor = groupTrades(run(PAGE).map((item) => post(item)), CLOCK, { untilMs: 0, lastPage: new Set(), loading: false })[0]?.run;
+  assert.match(floor?.bought ?? "", /^Bought \$.*\+$/);
 });

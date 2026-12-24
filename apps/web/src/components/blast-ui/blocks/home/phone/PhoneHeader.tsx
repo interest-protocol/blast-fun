@@ -11,9 +11,8 @@ import type { HeaderAccountState } from "#web/components/blast-ui/header-account
 import { walletLabel } from "./wallet-label.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
-import { ChevronDownIcon } from "../../../kit/icons.tsx";
+import { ChevronDownIcon, HelmetMark } from "../../../Icons.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
 import styles from "./PhoneHeader.module.css";
 
@@ -56,7 +55,7 @@ export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account
   return <>
     <header ref={barRef} data-shell-topbar="" className={clsx("bar", styles.bar)}>
       <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
-        <HelmetLogo />
+        <HelmetMark size={22} />
       </Link>
       {lead}
       {/* On the right, so a way back that arrives after the first paint moves nothing. */}
@@ -101,7 +100,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
   const length = (wallet.value?.length ?? 0) + (wallet.today?.text.length ?? 0) + Number(!!wallet.hasUnpricedAssets);
   return (
-    <BoardAction data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
+    <BoardAction data-balance="" data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
       <span ref={amount} className="mp-v">{wallet.value ?? "—"}{wallet.hasUnpricedAssets ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
       <ChevronDownIcon className={styles.chevron} />

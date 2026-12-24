@@ -13,7 +13,7 @@ import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { amountWithReceived, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
@@ -206,6 +206,15 @@ export function sellAtoms(balance: string, pct: PortfolioSellPct, coinType: stri
   return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
 }
 
+/**
+ * The moment the wallet stood as its last finished read lists it. That read counts while the next one runs, as for Sell
+ * itself. Undefined before the first one, once a read failed and once one came back
+ * without the coins: then nobody can say that a coin is not held.
+ */
+export function walletReadAt(finished: SocialPortfolio | null, latest: SocialPortfolio | undefined, failed: boolean): number | undefined {
+  return finished?.coins && latest?.coins && !failed ? finished.wallet_sync?.as_of_ms ?? 0 : undefined;
+}
+
 /** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
 export type Spent = Readonly<{ from: string; atoms: bigint }>;
 
@@ -223,14 +232,11 @@ export function spend(spent: Spent | undefined, from: string, atoms: bigint): Sp
   return spent?.from === from ? { from, atoms: spent.atoms + atoms } : { from, atoms };
 }
 
-/**
- * A quick sale uses the coin's live curve or a swap and pays out in the selected currency.
- * A presale can still require the trade sheet.
- */
+/** A quick sale uses the coin's live curve or a swap and pays out in the selected currency; `none` says why it has neither. */
 export type SellPlan =
   | Readonly<{ route: "curve"; launchId: string }>
   | Readonly<{ route: "swap" }>
-  | Readonly<{ route: "sheet" }>;
+  | Readonly<{ route: "none"; why: string }>;
 
 /** Prefer the live board. Trending and Theses can also list coins outside it. */
 export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null, source?: AppHomeCoin): AppHomeCoin | null {
@@ -246,12 +252,28 @@ export function boardCoin(board: Board | null | undefined, coinType: string, key
   return source && key(source.coin_type) === wanted ? source : null;
 }
 
-/** A board row's sell plan: its live curve, its swap, else the trade sheet. */
-export function boardPlan(row: AppHomeCoin, nowMs: number): SellPlan {
+/** Why a coin has nowhere to trade now. */
+function noMarket({ symbol, lifecycle, presale_id, curve }: AppHomeCoin | HomeCoin): string {
+  if (lifecycle === "cancelled") return `The ${symbol} presale was cancelled.`;
+  if (lifecycle === "migrated" || curve?.lifecycle === "migration_ready") return `${symbol} is moving to its pool. Try again soon.`;
+  if (presale_id !== null) return `${symbol} is still a presale, with no pool yet.`;
+  return `${symbol} is not trading yet.`;
+}
+
+/** A coin's sell plan from its board row or its page's read: its live curve, its swap, else why there is neither. */
+export function boardPlan(row: AppHomeCoin | HomeCoin, nowMs: number): SellPlan {
   const route = homeBuyRoute(row as unknown as HomeCoin, nowMs);
   if (route === "swap") return { route: "swap" };
   if (route === "curve" && row.launch_id !== null) return { route: "curve", launchId: row.launch_id };
-  return { route: "sheet" };
+  return { route: "none", why: noMarket(row) };
+}
+
+/** The plans read so far with this one. A coin with no market is not kept: the next press asks again, and it may have one by then. */
+export function keptPlans(plans: ReadonlyMap<string, SellPlan>, coinType: string, plan: SellPlan): ReadonlyMap<string, SellPlan> {
+  const next = new Map(plans);
+  if (plan.route === "none") next.delete(coinType);
+  else next.set(coinType, plan);
+  return next;
 }
 
 /** A held coin as the trade paths name it; null without its decimals. */
@@ -261,14 +283,12 @@ export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTrade
   return plan?.route === "curve" ? { ...base, launch_id: plan.launchId } : base;
 }
 
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
-
 /** The holding uses the same amount, currency and balance as every other Home quick buy. */
 export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const tradeCoin = heldTradeCoin(coin, plan);
-  if (!tradeCoin || plan.route === "sheet") return null;
+  if (!tradeCoin || plan.route === "none") return null;
   const { action, spend: { pay, amount } } = quickBuyAction(plan.route, tradeCoin, quick);
-  return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
+  return { route: plan.route, action, pay, amount, pill: { amount, coin: quickPayCoin(pay).symbol, ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
 }
 
 /** Each figure's last flashed value and its flash: the update count and which way it went. */
@@ -307,7 +327,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
   const committed = breakdown?.committed ?? 0;
   const claimable = breakdown?.claimable ?? 0;
   if (committed <= 0 && claimable <= 0) return undefined;
-  if (hidden) return state.summary.total_usd === null ? undefined : "Total includes presale funds not listed as coins.";
+  if (hidden) return state.summary.total_usd === null ? `Presales · ${HIDDEN_AMOUNT}` : "Total includes presale funds not listed as coins.";
   const parts = [
     ...(committed > 0 ? [`${cents(committed)} committed`] : []),
     ...(claimable > 0 ? [`${cents(claimable)} claimable`] : []),
@@ -344,10 +364,11 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   if (!wallet) return [];
   const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
+    const { symbol } = quickPayCoin(pay);
     return {
-      key: PAY_COIN[pay],
-      symbol: PAY_COIN[pay],
-      pay: PAY_COIN[pay],
+      key: symbol,
+      symbol,
+      pay: symbol,
       amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
       usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };

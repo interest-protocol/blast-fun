@@ -11,7 +11,7 @@ import { SocialAccountContext } from "../use-social-account.ts";
 import { callSocialApi, type TokenSource } from "../social-api.ts";
 import { historyKey, parseRecents, updateRecents, type RecentCoin } from "../recent-coins/recent-coins.ts";
 import { coinPageAnswer } from "../coin-home/home-client.ts";
-import { guestRecords, historyQuote, updateHistory } from "./history.ts";
+import { guestRecords, historyQuote, updateHistory, visitPrice } from "./history.ts";
 
 const GUEST = "blast.history.v1/guest";
 const noToken = async () => null;
@@ -86,8 +86,8 @@ async function capture(client: ReturnType<typeof useAppQueryClient>, target: Tar
   // Share the coin page's request. A failed read still counts as a visit.
   const page = priced ? await coinPageAnswer(client, { coinType: key, presaleId }) : null;
   const row = page?.coins.find(coin => coinKey(coin.coin_type) === key && coin.presale_id === presaleId);
-  const price = page && row ? historyQuote(row, undefined, page.as_of.timestamp_ms, Date.now())?.price ?? null : null;
-  return { action: "visit", visit: { kind: "coin", key, symbol, presaleId, price } };
+  const quote = page && row ? historyQuote(row, undefined, page.as_of.timestamp_ms, Date.now()) : null;
+  return { action: "visit", visit: { kind: "coin", key, symbol, presaleId, price: quote && visitPrice(quote.price) } };
 }
 
 /** A raise has no price yet (`priced` false): its visit is saved without a read. */

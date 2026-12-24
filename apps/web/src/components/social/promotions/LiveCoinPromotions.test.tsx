@@ -48,10 +48,10 @@ test("anyone sees whether a coin is boosted and can pay for it, without signing 
     return host.textContent!;
   };
 
-  assert.match(await show({ ends_at_ms: null, offer }), /Anyone can pay.*Trending boost#2 to #5 for 24 hoursBoost 25 SUI/);
+  assert.match(await show({ ends_at_ms: null, offer }), /Anyone can pay.*Boost on Home#2 to #5 for 24 hoursBoost 25 SUI/);
   await act(() => host.querySelector("button")!.click());
   const form = await waitFor(() => document.querySelector('section[aria-label="Boost $X69"]'), "the boost form");
-  assert.match(form.textContent!, /On Trending at.*#2 to #5/);
+  assert.match(form.textContent!, /On Trending, Top 10 and Launches.*#2 to #5/);
   assert.equal(form.querySelector("button")!.textContent, "Sign in");
 
   const now = Date.now();

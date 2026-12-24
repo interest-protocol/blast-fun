@@ -115,6 +115,9 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   border-radius: var(--rd-s);
 }
 
+/* Where two links do not fit on one line, they stand clear of each other's touch target. */
+.links { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; }
+
 /* A finger gets the full target without making the toast taller. */
 @media (pointer: coarse) { .link::after { content: ""; position: absolute; inset: -0.75rem -0.5rem; } }
 
@@ -136,6 +139,8 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
 
 .rich .text { gap: 0.5rem; line-height: 1.25rem; }
 .rich:has(.close) .text { padding-right: 1.5rem; }
+/* The links are under the cross, so they take the room it keeps from the words. */
+.rich:has(.close) .links { margin-right: -1.5rem; }
 .rich .link { margin-top: 0.25rem; max-width: 100%; }
 
 ol.toasts > li.toast.error[data-sonner-toast] {
@@ -206,27 +211,13 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 .link:active { opacity: .6; }
 .close:active { transform: scale(.97); transition-duration: 0s; }
 
-/* The desktop dock (`HomeDock.module.css`: 3.25rem tall, .75rem up) stays clear. */
+/* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24). */
 @media (min-width: 761px) {
+  /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
+  @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
   :global(html):has(:global([data-shell-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
-  /* Buy mode keeps its bar, and its Exit, above the dock. */
-  :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
-  /* A narrow coin page keeps its trade bar above the dock. */
-  :global(html):has(:global([data-coin-trade-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
-  /* The portfolio drawer (`DesktopPortfolio.module.css`) covers the right side: a sale made there shows its result
-     beside it. The region moves with the drawer's own timing, so a toast glides back as the drawer closes. */
-  ol.toasts[data-sonner-toaster] { transition: right 280ms cubic-bezier(.2, .8, .2, 1); }
-}
-
-/* A wide coin page has its ticket down the right side: the toast sits beside it, never over Buy or Sell.
-   The page is 96rem at most, centred; the ticket's column with its gaps takes 24rem of it. */
-@media (min-width: 80rem) {
-  :global(html):has(:global([id="coin-trade"] [data-trade-action])) ol.toasts[data-sonner-toaster] { right: calc(max(0px, (100vw - 96rem) / 2) + 24.5rem); }
-}
-
-/* Beside the 36.75rem drawer while a whole toast fits there; a narrower window shows it over the drawer. */
-@media (min-width: 60.25rem) {
-  :global(html) [data-blast-ui][data-side-drawer] ol.toasts[data-sonner-toaster] { right: calc(36.75rem + 1rem); }
+  /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
+  :global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
 }
 
 @media (max-width: 760px) {
@@ -247,7 +238,6 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */
 @media (prefers-reduced-motion: reduce) {
-  ol.toasts[data-sonner-toaster] { transition: none; }
   ol.toasts > li.toast[data-sonner-toast] { animation: none !important; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px))) !important; transition: opacity var(--t1) linear !important; }
   .close:active { transform: none; opacity: .7; }
 }

@@ -74,7 +74,7 @@ test("a sale for USDC never turns into a buy from the USDC shortcut", () => {
 test("DCA verifies the exact recipient argument, including unexpected duplicate order calls", () => {
   const tx = new Transaction();
   const address = "0x" + "ab".repeat(32);
-  const call = () => tx.moveCall({ target: ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => tx.pure.u64(1)), tx.pure.address(address)] });
+  const call = () => tx.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => tx.pure.u64(1)), tx.pure.address(address)] });
   assert.equal(matchesDcaRecipient(tx, address), false);
   call();
   assert.equal(matchesDcaRecipient(tx, address), true);

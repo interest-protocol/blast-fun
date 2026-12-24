@@ -205,7 +205,7 @@ async function checkViewSwitch(page) {
 }
 
 async function checkBondSummary(page) {
-  const remaining = page.locator('[data-blast-ui] b').filter({ hasText: 'ONE left' });
+  const remaining = page.locator('[data-blast-ui] b').filter({ hasText: 'PIP left' });
   await remaining.waitFor();
   await page.evaluate(() => document.fonts.ready);
   async function checkAt(width) {

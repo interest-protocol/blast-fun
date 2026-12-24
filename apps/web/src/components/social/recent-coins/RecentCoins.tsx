@@ -5,7 +5,7 @@ import { type RefObject, useContext, useEffect, useRef, useState, useSyncExterna
 import { HIDDEN_AMOUNT, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
-import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, NextIcon, PinIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -17,13 +17,6 @@ import { historyKey, recentCoin, recentPath, type CoinVisit, type RecentCoin, ty
 import { recentStore } from "./recent-store.ts";
 import { useRecentMoves, type RecentMove } from "./use-recent-moves.ts";
 import styles from "./RecentCoins.module.css";
-
-function Pin({ filled }: Readonly<{ filled: boolean }>) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor"
-    strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
-    <path d="M14 3 21 10 18 11 13 16 13 20 4 11 8 11 13 6Z M8.5 15.5 3 21" />
-  </svg>;
-}
 
 const compactMove = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });
 
@@ -55,7 +48,7 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
     <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
       destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, kind: move.kind, address: coinType, logo: coin.iconUrl }}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
-      {pinned && !current && <Pin filled />}
+      {pinned && !current && <PinIcon filled strokeWidth={2} />}
       <b dir="auto">{symbol}</b>
       <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>
     </RouteLink>
@@ -133,12 +126,12 @@ function CoinRail(props: RailProps) {
       onClick={() => {
         setEditing(!editing);
         if (list.current) list.current.scrollLeft = 0;
-      }}>{editing ? "Done" : <Pin filled={pinned} />}</KitButton>}
+      }}>{editing ? "Done" : <PinIcon filled={pinned} strokeWidth={2} />}</KitButton>}
     {!browsing && <IconButton ref={pin} size="sm" className={styles.pin} aria-label={toggle} title={toggle} aria-pressed={pinned}
       onClick={() => {
         setError(!store.apply({ kind: "pin", coin }));
         if (list.current) list.current.scrollLeft = 0;
-      }}><Pin filled={pinned} /></IconButton>}
+      }}><PinIcon filled={pinned} strokeWidth={2} /></IconButton>}
     <ul className={styles.coins} ref={list}>
       {waiting ? <li aria-hidden="true"><SkeletonBox className={styles.loading} /></li>
         : destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}

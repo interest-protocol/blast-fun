@@ -23,8 +23,9 @@
  * base-ui's visually hidden helpers when the server rendered them: the
  * native input beside a Switch, Checkbox, Radio, Select, NumberField or
  * OTPField (always `aria-hidden` and out of the tab order), and the "x" a
- * Progress or Meter keeps for screen readers. Their `style` attribute is
- * dropped by the CSP and hydration does not write it again; without this
+ * Progress or Meter keeps for screen readers. The CSP lets through only the
+ * `style` of an input without a `name` (`web-security/browser-policy.ts`); it
+ * drops the others and hydration does not write them again, so without this
  * they would show. Rendered in the browser they carry the same declarations
  * inline, through the CSSOM, which win over these.
  */

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -12,6 +13,8 @@ const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await impo
 const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
 const { forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted, wantsSellReturn } = await import("../buy-alerts/tape-names.ts");
 const { useKeptTrade } = await import("./use-kept-trade.ts");
+const { popView } = await import("#web/components/blast-ui/blocks/home/desktop/coin.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
 type Trade = NonNullable<History["latestTrade"]>;
@@ -165,6 +168,32 @@ test("a fill the feed never names is kept off the tape by the viewer's own recei
   }
 });
 
+test("while the viewer hides their money, the pop of their own trade tells none of it", async (t) => {
+  forgetOwnTrades();
+  const page = document.body.appendChild(document.createElement("div"));
+  page.setAttribute("data-blast-ui", "");
+  page.setAttribute("data-amounts", "hidden");
+  const home = await mountLive(MINE);
+  t.after(async () => { await home.close(); page.remove(); forgetOwnTrades(); });
+  const said = () => popView(home.pop!).text;
+  const says = async (over: Record<string, unknown>) => {
+    await home.trade(cue(over));
+    return said();
+  };
+  const curve = { side: "sell", pool_key: `blast_curve:0x${"d".repeat(64)}` };
+  assert.equal(await says({ cursor: "50:1:0:0", actor: MINE_ADDRESS }), "Buy", "known by its address");
+  claimOwnTrade("quick-sell:cat", coin.coin_type, "sell");
+  assert.equal(await says({ cursor: "51:1:0:0", ...curve }), "Sell", "known by its receipt");
+  assert.equal(home.pop!.sellPosition, undefined, "nor does its return follow");
+  assert.equal(await says({ cursor: "52:1:0:0", actor: MINE_ADDRESS, usd: null }), "Buy", "nor what it paid in SUI");
+  assert.equal(await says({ cursor: "53:1:0:0" }), "Buy", "one that nobody has named may be the viewer's");
+  assert.equal(await says({ cursor: "54:1:0:0", actor: OTHER_ADDRESS }), "+$2", "another trader's money is no secret");
+  await act(async () => setShellPref("amountsHidden", false));
+  assert.equal(await says({ cursor: "55:1:0:0", side: "sell", actor: MINE_ADDRESS }), "−$2", "and neither is the viewer's, once shown");
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.equal(said(), "Sell", "the eye hides it from a pop that is still up");
+});
+
 test("a fill the viewer has no receipt for reaches the tape", async () => {
   forgetOwnTrades();
   const home = await mountLive();
@@ -261,19 +290,18 @@ test("a curve sell requests its exact fill and a late answer cannot dress a newe
 
 test("the Home header follows a Blast V1 coin off-board without stealing a visible row's flash", async (t) => {
   const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
-  const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
   const { useHomeMarketTicker } = await import("./use-home-board.ts");
   const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
   t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
   const hub = tabMarketStream()!;
   const watch = t.mock.method(hub, "subscribe", () => ({ stop() {} }));
-  const manifest = INDEXED_POOL_COINS.find((c) => c.symbol === "MANIFEST")!.coinType;
+  const oldie = listedType("OLDIE");
   let board!: ReturnType<typeof useHomeTrades>;
   function Home({ listed }: Readonly<{ listed: boolean }>) {
     const history = useHomeTradeHistory(MINE);
     useHomeMarketTicker(history, true);
-    board = useHomeTrades(listed ? [{ ...coin, coin_type: manifest, symbol: "MANIFEST" }] : [coin], true, history);
+    board = useHomeTrades(listed ? [{ ...coin, coin_type: oldie, symbol: "OLDIE" }] : [coin], true, history);
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -281,10 +309,10 @@ test("the Home header follows a Blast V1 coin off-board without stealing a visib
     await act(async () => root.render(<Home listed={false} />));
     const request = watch.mock.calls[0].arguments[0];
     assert.ok(request);
-    assert.ok(request.priceCoins?.includes(manifest));
-    const buy = cue({ coin_type: manifest, actor: OTHER_ADDRESS });
+    assert.ok(request.priceCoins?.includes(oldie));
+    const buy = cue({ coin_type: oldie, actor: OTHER_ADDRESS });
     await act(async () => request.listener.tradeCue!(buy));
-    assert.equal(board.state.latestTrade?.coin.symbol, "MANIFEST");
+    assert.equal(board.state.latestTrade?.coin.symbol, "OLDIE");
     assert.equal(board.state.pops.size, 0);
     await act(async () => root.render(<Home listed />));
     const next = { ...buy, cursor: "51:1:0:0" };
@@ -293,14 +321,14 @@ test("the Home header follows a Blast V1 coin off-board without stealing a visib
       board.onTrade(next);
       board.onTrade(next);
     });
-    assert.equal(board.state.pops.get(manifest)?.side, "buy");
+    assert.equal(board.state.pops.get(oldie)?.side, "buy");
     assert.equal(board.state.seq, 1);
     assert.equal(board.state.latestTrade?.id, next.cursor);
     await act(async () => request.listener.tradeCue!({ ...buy, cursor: "52:1:0:0", actor: MINE_ADDRESS }));
     assert.equal(board.state.latestTrade?.id, next.cursor);
-    const cetus = INDEXED_POOL_COINS.find((c) => c.symbol === "CETUS")!.coinType;
+    const cetus = listedType("BELL");
     await act(async () => request.listener.tradeCue!({ ...buy, cursor: "53:1:0:0", quote_type: cetus }));
-    assert.equal(board.state.latestTrade?.pay, "CETUS");
+    assert.equal(board.state.latestTrade?.pay, "BELL");
     assert.equal(board.state.latestTrade?.amount, 0.4);
   } finally {
     await act(async () => root.unmount());
@@ -309,19 +337,18 @@ test("the Home header follows a Blast V1 coin off-board without stealing a visib
 
 test("a big coin everybody knows never takes the ticker, though its row still pops", async (t) => {
   const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
-  const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
   const { useHomeMarketTicker } = await import("./use-home-board.ts");
   const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
   t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
   const watch = t.mock.method(tabMarketStream()!, "subscribe", () => ({ stop() {} }));
-  const typeOf = (symbol: string) => normalizeStructTag(CORE_COINS.find((c) => c.symbol === symbol)!.coinType);
+  const typeOf = (symbol: string) => normalizeStructTag(listedType(symbol));
   let board!: ReturnType<typeof useHomeTrades>;
   function Home() {
     const history = useHomeTradeHistory(MINE);
     useHomeMarketTicker(history, true);
-    // DEEP as Trending lists it: a row of its own, so its fill has somewhere to pop.
-    board = useHomeTrades([{ ...coin, coin_type: typeOf("DEEP"), symbol: "DEEP", launch_id: null }], true, history);
+    // BROOK as Trending lists it: a row of its own, so its fill has somewhere to pop.
+    board = useHomeTrades([{ ...coin, coin_type: typeOf("BROOK"), symbol: "BROOK", launch_id: null }], true, history);
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -329,9 +356,9 @@ test("a big coin everybody knows never takes the ticker, though its row still po
     await act(async () => root.render(<Home />));
     const watched = watch.mock.calls[0]?.arguments[0]?.priceCoins;
     assert.ok(watched);
-    assert.deepEqual(["SUI", "DEEP", "WAL"].filter((symbol) => watched.includes(typeOf(symbol))), [], "the tab opens no stream for them");
-    assert.deepEqual(["ONE", "LOFI", "MANIFEST"].filter((symbol) => !watched.includes(typeOf(symbol))), [], "community and V1 coins still reach it");
-    await act(async () => board.onTrade(cue({ coin_type: typeOf("DEEP"), actor: OTHER_ADDRESS })));
+    assert.deepEqual(["SUI", "BROOK", "vaultBTC"].filter((symbol) => watched.includes(typeOf(symbol))), [], "the tab opens no stream for them");
+    assert.deepEqual(["SOLO", "LEAF", "OLDIE"].filter((symbol) => !watched.includes(typeOf(symbol))), [], "community and V1 coins still reach it");
+    await act(async () => board.onTrade(cue({ coin_type: typeOf("BROOK"), actor: OTHER_ADDRESS })));
     assert.equal(board.state.pops.size, 1, "the row still shows its trade");
     assert.equal(board.state.latestTrade, null, "but the ticker waits for a coin worth noticing");
   } finally {

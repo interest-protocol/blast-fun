@@ -82,7 +82,7 @@ function describeLevels(status: LevelStatus) {
 function emptyNote({ levels, loading, ready, sample }: LevelStatus) {
   if (loading || levels.length) return null;
   if (!ready) return "Unavailable";
-  return sample ? `None in last ${sample}` : "None yet";
+  return sample ? "No trades marked" : "None yet";
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {

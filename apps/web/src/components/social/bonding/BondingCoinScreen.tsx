@@ -4,7 +4,10 @@ import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import type { PromotedCoin } from "#web/components/social/promotions/promoted-coin.ts";
+import { useBoughtName } from "#web/components/social/coin-names/use-coin-name.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
@@ -16,7 +19,7 @@ import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.t
 import { useCreatorRewards } from "./creator-rewards.ts";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { communityMarks, coreCoin, SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin, suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -58,6 +61,7 @@ import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.ts
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
 import { PoolCoinLinks } from "./PoolCoinLinks.tsx";
+import { launchLink } from "#web/lib/coin-link.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
 import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -132,7 +136,7 @@ import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, PressureBar, type MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure, CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, OwnTradeHistory, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -465,7 +469,7 @@ const NOTHING_LEFT = 0n;
  * on the list it came from and the page it opens.
  *
  * The board draws the bar by setting `--p` on the element. Production sends
- * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
+ * `style-src-attr 'unsafe-hashes'` with two fixed texts (`web-security/browser-policy.ts`),
  * so an inline custom property is dropped on the way out and the bar would be empty in the server's
  * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
  * true length in the first paint. The look is the board's.
@@ -901,11 +905,12 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
-  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate);
+  const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
-  return <LiveCurveView value={view}>
+  return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -928,7 +933,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
   <CoinSounds coinType={view.identity.coinType} poolKey={poolKey} quoteDecimals={view.quoteDecimals} />
   {children}
-  </LiveCurveView>;
+  </CoinLink></LiveCurveView>;
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
@@ -958,14 +963,14 @@ function useSharePrice(launchId: string, view: View, checkpoint: number | null, 
 }
 
 /** The share card's facts, from the figures the page already shows. */
-function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined) {
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined, boughtName: string | null) {
   const { identity, curve } = view;
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
     lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
     terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
-    ...price, rate,
+    ...price, rate, boughtName,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });
 }
@@ -1606,7 +1611,7 @@ function listedPromotions(major: boolean, coin: PromotedCoin) {
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string; dev?: string | null;
 }>) {
@@ -1620,7 +1625,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
-  const activity = usePoolActivity(coinType, symbol, { trades, units });
+  const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
@@ -1650,7 +1655,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
-                  <ChartTradeContext value={listedTradeSource(cue, quote, poolKey)}><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></ChartTradeContext>
+                  <OwnTradeHistory value={false}><ChartTradeContext value={listedTradeSource(cue, quote, poolKey)}><ChartCoin value={coinType}>{chart}</ChartCoin></ChartTradeContext></OwnTradeHistory>
                 </SectionBoundary>}
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
                 activity={<>

@@ -131,8 +131,8 @@ export function useRelationTag(callsign: string | null, own: boolean): "Followin
   );
 }
 
-/** The viewer's reaction keys on an item as first read (undefined while unknown): what its public count includes. */
-export function useViewerReactionsAtRead(entryId: string): readonly string[] | undefined {
+/** The viewer's reaction keys that an item's public count already includes (undefined while unknown). */
+export function useViewerReactionsAtRead(entryId: string, publicCount: number): readonly string[] | undefined {
   const store = useViewerStateStore();
-  return useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.reactionsAtRead(entryId), () => undefined);
+  return useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.reactionsAtRead(entryId, publicCount), () => undefined);
 }

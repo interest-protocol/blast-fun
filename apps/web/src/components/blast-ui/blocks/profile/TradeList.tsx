@@ -5,7 +5,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
 import { CoinMark } from "../../CoinMark.tsx";

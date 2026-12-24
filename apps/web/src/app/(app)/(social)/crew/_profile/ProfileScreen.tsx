@@ -112,11 +112,11 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
-/** Their thesis, in their words. Yours is one press away until you write it, once we know you have none. */
-function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
+/** Who they are, in their words. Yours is one press away until you write it, once we know you have none. */
+function bioOf({ bio }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
   if (bio) return bio;
   if (own && loading === "profile") return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
-  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add your thesis</KitButton> : null;
+  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton> : null;
 }
 
 function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
@@ -141,7 +141,7 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
       {squatting ? <Tag>Unverified</Tag> : null}
       <ProfileCrewCard callsign={callsign} own={own} />
     </>}
-    thesis={thesisOf(profile, own, loading, onEdit)}
+    bio={bioOf(profile, own, loading, onEdit)}
     wallets={<WalletChoice hidden={hidden} wallets={wallets} />}
   />;
 }

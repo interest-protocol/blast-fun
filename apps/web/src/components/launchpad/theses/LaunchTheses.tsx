@@ -11,9 +11,9 @@ import { STANCE_LABELS, stanceTone } from "#web/components/blast-ui/blocks/coin/
 import { ThesisList, ThesisPost, ThesisTag } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
-import { OlderTheses } from "#web/components/social/bonding/ListedTheses.tsx";
-import { TradingCoinTheses } from "#web/components/social/bonding/PoolActivity.tsx";
-import { thesisAuthor, walletAuthor } from "#web/components/social/bonding/thesis-author.tsx";
+import { OlderTheses } from "#web/components/social/theses/ThesisPages.tsx";
+import { TradingCoinTheses } from "#web/components/social/theses/CoinTheses.tsx";
+import { thesisAuthor, walletAuthor } from "#web/components/social/theses/thesis-author.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { evidenceLink } from "./evidence-link.ts";
@@ -21,7 +21,7 @@ import styles from "./LaunchTheses.module.css";
 import { readLaunchTheses } from "./theses-client.ts";
 
 /** The theses of a launch's coin: the one box and list of every coin, over the ones written on the launch before it. */
-export function LaunchTheses({ launchId, coinType, symbol }: Readonly<{ launchId: string; coinType: string; symbol: string }>) {
+export function LaunchTheses({ launchId, coinType, symbol, dev }: Readonly<{ launchId: string; coinType: string; symbol: string; dev: string | null }>) {
   const read = useInfiniteQuery({
     queryKey: queryKeys.home.launchTheses(launchId),
     queryFn: ({ pageParam, signal }) => readLaunchTheses(launchId, pageParam, { signal }),
@@ -31,7 +31,7 @@ export function LaunchTheses({ launchId, coinType, symbol }: Readonly<{ launchId
   }, useAppQueryClient());
   // A post revised between two pages can be on both.
   const posts = [...new Map(read.data?.pages.flatMap(({ items }) => items.map((post) => [post.id, post] as const))).values()];
-  return <TradingCoinTheses coinType={coinType} symbol={symbol} reading={posts.length > 0}
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} dev={dev} hasOlder={read.isPending || read.hasNextPage || posts.length > 0}
     older={(under) => <OlderTheses read={read} under={under} rows={posts.length > 0 ? <LaunchPosts posts={posts} nowMs={read.dataUpdatedAt} /> : null} />} />;
 }
 

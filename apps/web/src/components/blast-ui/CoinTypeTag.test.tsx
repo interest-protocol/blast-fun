@@ -4,6 +4,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { CoinTypeTag } from "./CoinTypeTag.tsx";
 
 const PKG = `0x1a2b${"0".repeat(56)}9f0e`;
@@ -19,8 +20,8 @@ test("two coins from one package never read the same, and each copy names its fu
   assert.equal(tag(`${PKG}::fluff::FLUFF`).textContent, "Address 0x1a2b…9f0e::FLUFF");
 });
 
-test("the verified ONE copy preview pairs its ticker with the package address", () => {
-  const type = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  assert.equal(tag(type).textContent, "Address ONE · 0xaaff…2cb5");
+test("a coin whose name on chain is another one shows its ticker beside the package address", () => {
+  const type = listedType("SOLO");
+  assert.equal(tag(type).textContent, `Address SOLO · ${type.slice(0, 6)}…${type.split("::")[0]!.slice(-4)}`);
   assert.equal(tag("0x9::suipump::SUIPUMP").textContent, "Address 0x9::SUIPUMP");
 });

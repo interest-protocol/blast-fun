@@ -21,10 +21,3 @@ export function isLiveTrendingSeed(url: URL, recentVolume = false, hideZeroTrade
     (!recentVolume || url.searchParams.get(HOME_TRENDING_SEED_VOLUME_PARAM) === "1") &&
     [...trendingPath.searchParams].every(([key, value]) => url.searchParams.get(key) === value);
 }
-
-/** The SSR relay adds recent volume. Reject extra or duplicate flags rather than serving a different seed. */
-export function trendingSeedVariant(url: URL) {
-  const recentVolume = url.searchParams.has(HOME_TRENDING_SEED_VOLUME_PARAM);
-  const hideZeroTrades = url.searchParams.has("hide_zero_trades");
-  return isLiveTrendingSeed(url, recentVolume, hideZeroTrades) ? { recentVolume, hideZeroTrades } : null;
-}

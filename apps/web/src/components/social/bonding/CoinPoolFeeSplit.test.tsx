@@ -86,7 +86,10 @@ test("visitors can inspect scheduled splits and only current fee owners can mana
   assert.equal(container.querySelector("input"), null, "another tab switched wallets before opening");
   await render(first, first, false);
   await edit();
-  assert.ok(container.querySelector("input"));
+  const share = container.querySelector("input")!;
+  assert.ok(share);
+  const enter = (repeat: boolean) => !share.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+  assert.deepEqual([enter(false), enter(true)], [false, true], "a held Enter schedules once");
   await render(second, second, false);
   assert.equal(container.querySelector("input"), null, "the new owner must open a fresh draft");
   assert.deepEqual(buttons(), ["Edit split"]);

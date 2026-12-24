@@ -12,7 +12,7 @@ import { evaluateWorkerAccess } from "../worker-runtime/deployment.ts";
 import { createWorker, type FundingAlert, type OperationalWorker } from "../worker-runtime/runtime.ts";
 import { loadKeeperSigner } from "../blast-keeper/signer.ts";
 import { createFixtureNode, FIXTURE_GAS_COST, type FixtureNode } from "../../../test/fixtures/modules/coin-registration/fixture-node.ts";
-import { sharedCurrencyId } from "../blast-keeper/chain.ts";
+import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
 import { registrationJob } from "./job.ts";
 import {
   adminPool,

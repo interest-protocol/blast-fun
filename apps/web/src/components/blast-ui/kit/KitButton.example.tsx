@@ -1,6 +1,6 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
-import { CheckIcon, PlusIcon, SwapIcon } from "./icons.tsx";
+import { CheckIcon, PlusIcon, SwapIcon } from "../Icons.tsx";
 import styles from "./KitButton.example.module.css";
 import { KitButton, KitButtonLink, KitReloadLink } from "./KitButton.tsx";
 
@@ -17,7 +17,7 @@ const examples: KitExample[] = [
           aria-keyshortcuts="L"
           hotkey="L"
           href="/launch"
-          icon={<PlusIcon className="k-ico" />}
+          icon={<PlusIcon strokeWidth={2.2} className="k-ico" />}
           size="sm"
           variant="primary"
         >
@@ -84,7 +84,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.row}>
-        <KitButton block icon={<CheckIcon />} size="xl" variant="primary">
+        <KitButton block icon={<CheckIcon strokeWidth={2.2} />} size="xl" variant="primary">
           Done
         </KitButton>
       </div>

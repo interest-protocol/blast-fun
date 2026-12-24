@@ -27,7 +27,7 @@ import {
 } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { ECOSYSTEM_COIN_VIEWS } from "#web/components/social/coins/swap-model.ts";
+import { ecosystemCoinViews } from "#web/components/social/coins/swap-model.ts";
 import { WalletCoinPicker } from "../../_tools/WalletCoinPicker.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
@@ -117,7 +117,7 @@ function creationIssue(
 /** A linked coin outside the catalog takes precision and metadata from the chain, through the
  * same resolver the picker uses. The URL only names the type. */
 function useLinkedCoin(initialCoin?: string) {
-  const catalog = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  const catalog = ecosystemCoinViews().find(item => item.coinType === initialCoin) ?? null;
   const linked = useQuery({
     queryKey: ["blast", "vesting-coin", initialCoin],
     enabled: !catalog && !!initialCoin?.includes("::"),
@@ -411,10 +411,8 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
 }
 
 /** The step under way, in the button's words. */
-function creationStep({ preparing, checking, wallet }: CreationForm): string | null {
+function creationStep({ preparing, wallet }: CreationForm): string | null {
   if (preparing) return "Preparing your review…";
-  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
-  if (checking) return "Checking transaction status…";
   return wallet.busy ? wallet.phase : null;
 }
 
@@ -442,7 +440,10 @@ function creationAction(form: CreationForm, signIn: () => void): Pick<MainAction
 }
 
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
-  return <MainAction {...creationAction(form, useOpenSignIn())} id="vesting-review" type="submit" />;
+  const { checking, preparing, wallet: { viewer } } = form;
+  const checks = checking && !preparing && (viewer.sessionPending || viewer.signedIn);
+  const action = creationAction(form, useOpenSignIn());
+  return <MainAction {...action} id="vesting-review" type="submit" working={checks ? "Checking transaction status…" : action.working} />;
 }
 
 function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
@@ -854,7 +855,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
       className={createStyles.custom}
       {...fieldProps(form, "releases")}
       tabIndex={-1}
-      aria-label="Checkpoint release allocation"
+      aria-label="Release dates and amounts"
     >
       <CheckpointGenerator form={form} />
 

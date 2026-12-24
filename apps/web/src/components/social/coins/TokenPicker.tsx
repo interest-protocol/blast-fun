@@ -5,8 +5,8 @@ import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import {
   coinPriority,
   coreCoin,
-  PREFERRED_COINS,
-} from "@blast/core/modules/social/portfolio/core-coins.ts";
+  preferredCoins,
+} from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -36,8 +36,7 @@ import {
   type WalletCoinView,
 } from "./coin-model";
 import styles from "./coins.module.css";
-import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KnowCheckIcon, SearchIcon } from "./CoinPickerIcons";
+import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   canTrade,
   noMatchText,
@@ -220,7 +219,7 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
   wallet: TokenPickerProps["wallet"];
 }>) {
   const preferred = withPreferredCoins(wallet).filter(
-    (coin) => coinPriority(coin.coinType) < PREFERRED_COINS.length,
+    (coin) => coinPriority(coin.coinType) < preferredCoins().length,
   );
   const featuredTypes = new Set(featuredCoins.map((coin) => coin.coinType));
   const featuredOrder = new Map([...featuredTypes].map((type, index) => [type, index]));
@@ -607,7 +606,7 @@ function PickerCoin({
         </>}
       </span>
       <span className={styles.qtick}>
-        {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
+        {coin.coinType === current?.coinType ? <CheckIcon strokeWidth={2.6} /> : null}
       </span>
       {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
       {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}

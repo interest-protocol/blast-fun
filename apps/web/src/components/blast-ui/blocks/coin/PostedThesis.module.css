@@ -1,0 +1,24 @@
+/* The time, then what became of the position: on a narrow card its end is cut, never the figure beside it. */
+.when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* An open card tells all of it. */
+:global(.hp-x) .when { white-space: normal; }
+
+/* What became of the author's position, beside the time. */
+.hold[data-tone="up"] { color: var(--up); }
+
+/* What the price did since, as large for a loss as for a win. Both lines keep their height while it is unknown. */
+.result {
+  display: grid;
+  grid-template-rows: 1.25rem 1.25rem;
+  justify-items: end;
+  min-width: 5.5rem;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.result > b { font-size: 1.25rem; font-weight: 700; line-height: 1.25rem; letter-spacing: -0.0125rem; }
+.result > b[data-tone="up"] { color: var(--up); }
+.result > b[data-tone="down"] { color: var(--down); }
+.result > small { color: var(--muted); font-size: 0.8125rem; font-weight: 400; line-height: 1.25rem; }
+
+.ticker { display: block; overflow: hidden; text-overflow: ellipsis; }

@@ -6,8 +6,7 @@ import { IconButton } from "../../kit/IconButton.tsx";
 import { FieldBox, FieldBoxInput } from "../../kit/Field.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
-import { SearchIcon } from "../../kit/icons.tsx";
-import { CloseIcon } from "../../kit/icons-overlay.tsx";
+import { CloseIcon, SearchIcon } from "../../Icons.tsx";
 import { UnderlineTabs } from "../../kit/UnderlineTabs.tsx";
 import styles from "./VestingList.module.css";
 
@@ -32,10 +31,10 @@ export function VestingFilters({ tab, lock, dev, query, counts, more, onTab, onL
     }}>
       <FieldBox element="div" size="md" className={toolbar.control}>
         <IconButton type="submit" aria-label="Search vestings" square><SearchIcon /></IconButton>
-        <FieldBoxInput aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Coin, wallet or schedule"
+        <FieldBoxInput aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Search"
           value={draft} onChange={event => setDraft(event.currentTarget.value)} maxLength={512} enterKeyHint="search" />
         {(draft || query) && <IconButton type="button" aria-label="Clear search" square
-          onClick={() => { setDraft(""); onSearch(""); }}><CloseIcon /></IconButton>}
+          onClick={() => { setDraft(""); onSearch(""); }}><CloseIcon size={18} /></IconButton>}
       </FieldBox>
     </form>
     <div className={styles.options}>

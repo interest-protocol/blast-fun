@@ -14,7 +14,7 @@ import { readMemePublication, type MemePublication } from "@interest-protocol/bl
 import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiAddress, parseStructTag } from "@mysten/sui/utils";
 
-import { sharedCurrencyId } from "../blast-keeper/chain.ts";
+import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
 import { readDigestOutcome } from "../worker-runtime/outcome.ts";
 import { ProviderUnavailable, type Provider } from "../worker-runtime/provider.ts";
 

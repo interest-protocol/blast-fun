@@ -14,20 +14,10 @@ import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionLi
 import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionSheet.tsx";
 import { assetReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { encodeTradeAction } from "#web/components/social/coins/swap-model.ts";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { AMOUNTS_HIDDEN, Withheld } from "./ProfileTrades.tsx";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
-
-function SellPosition({ name, control, from, size = "sm" }: Readonly<{ name: string; control: ReturnType<OwnPortfolio["quickSell"]>; from?: string; size?: "sm" | "md" }>) {
-  const run = useShellActions();
-  const { swapCoin, ...sell } = control;
-  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell from={from} name={name} size={size} {...sell} />;
-  return <KitButton aria-label={`Sell ${name}`} size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
-}
 
 /** The card carries the row's own figure: what this coin made since launch. */
 function coinCard(asset: PnlAsset | undefined, callsign: string | undefined, wallet: boolean) {
@@ -88,7 +78,7 @@ function sellOf(trade: Trade | undefined, hidden: boolean) {
     const control = portfolio.quickSell(key);
     const left = position({ ...coin, balance: control.left ?? coin.balance }, hidden).amount;
     const from = trade?.several && portfolio.address ? [shortAddress(portfolio.address), left].filter(Boolean).join(" · ") : undefined;
-    return <SellPosition control={control} from={from} name={name} size={size} />;
+    return <PortfolioSell {...control} from={from} name={name} size={size} />;
   };
 }
 

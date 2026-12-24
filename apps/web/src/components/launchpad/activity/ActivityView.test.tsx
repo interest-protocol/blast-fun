@@ -10,7 +10,8 @@ import { activityAnchor, isActivityTrade, parseClassifiedActivityPage, parseCurv
 import type { LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { parseTraderProfilesRequest, traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { explorerAccountUrl } from "@blast/core/lib/explorer.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -451,6 +452,9 @@ test("recent trades hide sub-dollar trades until the switch is turned off", asyn
   const { createRoot } = await import("react-dom/client");
   const client = createTestQueryClient();
   const container = document.createElement("div");
+  // More trades than fit: every one of them is on the page, so there is nothing more to show.
+  container.dataset.activityPanel = "trades";
+  Object.defineProperties(container, { clientHeight: { value: 430 }, scrollHeight: { value: 5_000 } });
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
@@ -801,7 +805,7 @@ test("a trade paid in another stable shows its dollars and market cap, and one p
   const shown = (quoteType: string, quoteSymbol: string) => text(renderToStaticMarkup(
     <ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{activityElement({ compact: true,
       units: { ...UNITS, quoteType, quoteSymbol, quoteDecimals: 6 }, activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
-  assert.match(shown(CREATE_USDSUI_QUOTE_TYPE, "USDsui"), /\$4(?:\.00)?.*Paid 4 USDsui Market cap \$25K/);
+  assert.match(shown(listedType("BUCK"), "BUCK"), /\$4(?:\.00)?.*Paid 4 BUCK Market cap \$25K/);
   assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /4 SUI — .*Paid 4 SUI Market cap —/);
 });
 

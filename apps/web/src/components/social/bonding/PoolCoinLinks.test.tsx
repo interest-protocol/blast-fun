@@ -15,7 +15,7 @@ const { PoolCoinLinks } = await import("./PoolCoinLinks.tsx");
 
 const COIN = {
   coinType: `0x${"a".repeat(64)}::frog::FROG`, symbol: "FROG", name: "Frog", iconUrl: null, quoteSymbol: "USDC",
-  graduated: true, note: null, url: "https://blast.fun/c/frog",
+  graduated: true, note: null,
 };
 
 const PROVEN = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 9, timestampMs: 1, observedAt: 1, lagMs: 0 } as const;

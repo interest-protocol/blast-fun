@@ -35,13 +35,12 @@ test("the provider renders nothing of its own: no markup, no script, no layout s
   assert.equal(wrapped, "<p>Home</p>", "the layer adds no wrapper, no overlay and no inline script");
 });
 
-test("no ball reaches the server's HTML: it only ever exists inside a gesture", () => {
+test("nothing of a trade's show reaches the server's HTML: it only ever exists after a press", () => {
   const html = renderToStaticMarkup(
     <FeelProvider>
       <ButtonBase>Blast</ButtonBase>
     </FeelProvider>,
   );
-  assert.doesNotMatch(html, /feel-ball|ball/i);
   assert.doesNotMatch(html, /aria-hidden/);
 });
 

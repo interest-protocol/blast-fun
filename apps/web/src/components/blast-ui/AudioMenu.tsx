@@ -11,9 +11,8 @@ import { KitButton } from "./kit/KitButton.tsx";
 import { Switch } from "./kit/Switch.tsx";
 import styles from "./SoundMixer.module.css";
 import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "#web/components/blast-feel/background-music.ts";
-import { SoundOffIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { SoundIcon, SoundOffIcon } from "./Icons.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
-import { SoundIcon } from "./kit/icons.tsx";
 import { RangeSlider } from "./kit/RangeSlider.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "./kit/KitWindow.tsx";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
@@ -118,7 +117,7 @@ function Effects() {
 export function AudioMenu({ className, profile }: Readonly<{
   className?: string;
   /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
-  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }>;
+  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; onBack?: () => void; trigger: RefObject<HTMLButtonElement | null> }>;
 }>) {
   const sound = useSoundState();
   const phone = usePhoneLayout();
@@ -143,7 +142,7 @@ export function AudioMenu({ className, profile }: Readonly<{
     }
   }}>
     {profile ? null : <KitWindowTrigger ref={speaker} render={trigger} />}
-    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} title="Sound">
+    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} onBack={profile?.onBack} title="Sound">
       <div className={styles.body}>
         <Music control={control} />
         <Effects />

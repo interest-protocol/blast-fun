@@ -5,7 +5,7 @@ import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent
 
 import { useStateReveal } from "./form-motion.tsx";
 import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
-import { AlertIcon } from "./icons-overlay.tsx";
+import { AlertCircleIcon } from "../Icons.tsx";
 import { KitButton } from "./KitButton.tsx";
 import { Spinner } from "./Spinner.tsx";
 import styles from "./MainAction.module.css";
@@ -128,7 +128,6 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       const { key, repeat } = event;
       if (key !== "Enter" && key !== " ") return;
-      if (repeat && key === "Enter") event.preventDefault();
       // A repeat with no press of its own: the key was already down when the focus arrived.
       if (!repeat || !isDown(key)) begin(key, event, !repeat);
     },
@@ -185,7 +184,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       wrap
     >
       <span className={clsx("num", styles.words)} ref={shown}>
-        {look === "wrong" ? <AlertIcon className={styles.warning} /> : null}
+        {look === "wrong" ? <AlertCircleIcon strokeWidth={2.2} className={styles.warning} /> : null}
         {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
         {words}
       </span>

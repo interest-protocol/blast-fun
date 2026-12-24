@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-import { ListIcon } from "./kit/icons.tsx";
+import { ListIcon } from "./Icons.tsx";
 import styles from "./EmptyState.module.css";
 
 function defaultIcon(role?: "alert" | "status", timing?: "pending" | "settled", page?: boolean, row?: boolean) {

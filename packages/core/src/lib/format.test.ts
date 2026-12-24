@@ -87,6 +87,7 @@ test("UI-09/10: presale formats build the prototype's strings (FEATURE-MAP §0.2
   assert.equal(f.ago(now - 6 * 60_000, now), "6m");
   assert.equal(f.ago(now - 2 * 3_600_000, now), "2h");
   assert.equal(f.ago(now - 4 * 86_400_000, now), "4d");
+  assert.deepEqual([f.agoText(now - 10_000, now), f.agoText(now - 6 * 60_000, now)], ["now", "6m ago"]);
   assert.equal(f.shortAddress(`0x1a2b${"0".repeat(56)}9f0e`), "0x1a2b…9f0e");
 });
 
@@ -224,6 +225,10 @@ test("R3-06: times read local, with UTC only in a tooltip's second half", async 
     assert.equal(f.localTime(Date.UTC(2026, 9, 13, 23, 5)), "00:05", "midnight reads 00, not 24");
     assert.equal(f.localAt(at), "Oct 14, 19:14");
     assert.equal(f.localFull(at), "Oct 14, 19:14 · 18:14 UTC");
+    const [day, late] = [86_400_000, Date.UTC(2026, 9, 14, 23, 5)];
+    assert.deepEqual([f.localDays(at, at), f.localDays(at, late), f.localDays(at, late, "UTC"), f.localDays(at, at + 30 * day)], ["Oct 14", "Oct 14 – 15", "Oct 14", "Oct 14 – Nov 13"]);
+    assert.deepEqual([f.localDays(at, at + 90 * day), f.localDays(at, at + 365 * day)], ["Oct 14 – Jan 12", "Oct 14, 2026 – Oct 14, 2027"], "years only where the days alone mislead");
+    assert.deepEqual([f.localSpan(at, at + 5_400_000), f.localSpan(at, late)], ["Oct 14, 19:14 – 20:44", "Oct 14, 19:14 – Oct 15, 00:05"]);
     assert.equal(f.utc(at), "Oct 14, 18:14 UTC", "the base pages keep UTC in the body copy");
     assert.equal(f.localWhen(at + 49 * 3_600_000, at), "Oct 16", "from 48 hours it is the date");
   } finally {
@@ -318,6 +323,17 @@ test("a raw address used as a name is shortened; real names and callsigns stay w
   assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }), "0x1a2b…8b9c");
   assert.equal(personName({ display_name: null, callsign: "0x1a2b3c4d5e6f7a8b9c" }, "@"), "0x1a2b…8b9c");
   assert.equal(personName({ display_name: "0xdeadbeef", callsign: "ana" }), "0xdeadbeef");
+});
+
+test("people read by the first name, and a total with an unpriced trade in it reads as at least that much", async () => {
+  const { dollarsText, lineDollars, namesText, sumDollars } = await import("./format.ts");
+  const people = ["Mira", "Cussy", "Fox"].map((name) => ({ name }));
+  assert.deepEqual([0, 1, 2, 3].map((count) => namesText(people.slice(0, count))), ["", "Mira", "Mira, Cussy", "Mira +2"]);
+  const sum = (usd: (string | number | null)[], open?: boolean) => sumDollars(usd.map((value) => ({ usd: value })), dollarsText, open);
+  assert.deepEqual([sum([]), sum(["120", 50]), sum(["1.60"]), sum(["84", null]), sum([null, null])], ["$0", "$170", "$2", "$84+", "—"]);
+  assert.deepEqual([sum(["1.60", null]), sum(["1.60"], true), sum(["0.429", null]), sum([0.004], true)], ["$1+", "$1+", "$0.42+", "—"], "a part never says more than it knows");
+  assert.deepEqual([1_240, 99_999, 184_460, 112_845_400].map((value) => lineDollars(value)), ["$1,240", "$99,999", "$184K", "$112.85M"]);
+  assert.equal(sumDollars([{ usd: 100_600 }], lineDollars, true), "$100K+");
 });
 
 // Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.

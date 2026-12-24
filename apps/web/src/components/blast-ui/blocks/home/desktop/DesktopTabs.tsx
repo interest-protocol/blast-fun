@@ -13,9 +13,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "rea
 
 import { DragDropProvider } from "#web/components/ui-libraries/DragDropProvider.tsx";
 
-import { GripIcon } from "../../../Icons.tsx";
+import { GridIcon, GripIcon, ListIcon } from "../../../Icons.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { GridIcon, ListIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { UnderlineTabs } from "../../../kit/UnderlineTabs.tsx";
 import { Seg } from "../../../kit/Seg.tsx";

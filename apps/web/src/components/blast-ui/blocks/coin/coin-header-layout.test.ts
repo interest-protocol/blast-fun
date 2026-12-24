@@ -71,19 +71,15 @@ test("a dev's late profile has its room from the start, with and without its nam
   assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
 });
 
-/** On 2026-12-23 each tab got a second line, "At your target", and the row kept its old height: the amounts dropped 12px when it came. */
-test("the order-type row holds the height of a tab with its hint, drawn or not", () => {
-  const rems = (value: string) => value.split(" ").reduce((sum, part) => sum + Number.parseFloat(part), 0);
+/** On 2026-12-23 the row's tabs grew while the row drawn before them did not: the amounts dropped 12px when the card came. */
+test("the order-type row is one thumb high, drawn or not", () => {
   const decl = (path: string, selector: string, prop: string) => {
     let found = "";
     read(path).walkRules(selector, (rule) => rule.walkDecls(prop, ({ value }) => { found ||= value; }));
     return found;
   };
-  const tabs = "../../kit/UnderlineTabs.module.css";
-  const name = Number(/\/([\d.]+)rem/.exec(decl(tabs, ".list .tab", "font"))?.[1]);
-  const row = `${name + rems(decl(tabs, ".hinted", "padding-block")) + rems(decl(tabs, ".hint", "line-height"))}rem`;
-  assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), row);
-  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], row);
+  assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), "2.75rem");
+  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], "2.75rem");
 });
 
 /** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */

@@ -86,6 +86,7 @@
 @container data-list (width < 24rem) {
   .frame, .inset { --list-action: 3.25rem; }
   .row { --list-mark: 2.25rem; --list-ring: .9; gap: .5rem; padding-inline-start: .5rem; }
+  .inset { margin-inline-start: -.5rem; }
   .head, .day { padding-inline-start: .5rem; }
   .bar > .search { flex-basis: 7rem; }
 }

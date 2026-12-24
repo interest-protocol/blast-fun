@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { KitExample } from "./catalog/example.ts";
 import { SkeletonText } from "../Skeleton.tsx";
-import { HintedTabs, HomeTabs } from "./UnderlineTabs.example.client.tsx";
+import { HomeTabs, OrderTabs } from "./UnderlineTabs.example.client.tsx";
 import { UnderlineLinks } from "./UnderlineTabs.tsx";
 
 const links = (followers: ReactNode, following: ReactNode) => [
@@ -20,10 +20,10 @@ const examples: KitExample[] = [
   },
   {
     id: "underline-tabs-hints",
-    title: "Names a newcomer may not know",
+    title: "Order types while the wallet signs one",
     frame: "both",
     height: 80,
-    render: () => <HintedTabs />,
+    render: () => <OrderTabs />,
   },
   {
     id: "underline-links",

@@ -37,7 +37,7 @@ import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCool
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
-import { withoutTestCoins } from "#web/lib/test-launches.ts";
+import { cleanTrending } from "#web/lib/clean-coins.ts";
 
 /**
  * Home's browser reads as TanStack Query options (OA-38): the public ones
@@ -128,7 +128,7 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
       const seed = pendingSeed && client.getQueryData(queryKey) === undefined ? await pendingSeed : null;
       if (seed) return seed;
       const entry = client.getQueryCache().find({ queryKey, exact: true });
-      return readMarketWithCooldown(entry, async () => withoutTestCoins(await fetchHomePage(query, null, signal, marketDetails)));
+      return readMarketWithCooldown(entry, async () => cleanTrending(await fetchHomePage(query, null, signal, marketDetails)));
     },
     placeholderData: keepPreviousData,
     staleTime: "static",
@@ -165,11 +165,12 @@ export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: stri
 }
 
 /**
- * That read's answer, for the press that opens the page and for its visit record; null when the read fails. It is
- * watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ * That read's answer, for the press that opens the page, its visit record and a sale from the portfolio; null when the
+ * read fails. It is watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ * `fresh` skips an answer already here.
  */
-export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0]): Promise<MarketPage | null> {
-  const read = coinPageQuery(coin);
+export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0], fresh = false): Promise<MarketPage | null> {
+  const read = { ...coinPageQuery(coin), ...(fresh ? { staleTime: 0 } : {}) };
   const stop = new QueryObserver(client, read).subscribe(() => undefined);
   return client.fetchQuery(read).catch(() => null).finally(stop);
 }

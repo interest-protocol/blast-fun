@@ -2,7 +2,10 @@
 
 import clsx from "clsx";
 import { KitDefs } from "../../kit/icons-coin.tsx";
-import { PaidTrending } from "./PaidMark.tsx";
+import { PaidPlaces, PaidTrending } from "./PaidMark.tsx";
+import { DesktopCoinRow } from "./desktop/DesktopCoinRow.tsx";
+import { DesktopLane } from "./desktop/DesktopLane.tsx";
+import { NEW_LANE } from "./desktop/example-coins.ts";
 import { DesktopTrending } from "./desktop/DesktopTrending.tsx";
 import styles from "./desktop/example-home.module.css";
 import { BOARD_TRENDING } from "./desktop/example-trending-data.ts";
@@ -39,11 +42,23 @@ export function PaidDesktopRows() {
 
 export function PaidPhoneRows() {
   return <PaidTrending {...placements(phone.map((coin) => coin.key))}>
-    <PhoneListCard heading="Trending" view="list" pages={[{
+    <div data-phone-home=""><PhoneListCard heading="Trending" view="list" pages={[{
       key: "trending",
       label: "Trending",
       rows: phone.map((coin, index) => <PhoneCoinRow key={coin.key} coin={coin} lane="graduating"
         trending={{ rank: index + 1, blast: true }} quickBuy={null} onQuickBuy={noop} />),
-    }]} />
+    }]} /></div>
   </PaidTrending>;
+}
+
+export function PaidLaunchesColumn() {
+  const coins = [NEW_LANE[0]!, { ...NEW_LANE[1]!, verified: true }, NEW_LANE[2]!];
+  return <div className={styles.lane} data-desktop-home="">
+    <KitDefs />
+    <PaidPlaces keys={new Set([coins[1]!.key])}>
+      <DesktopLane empty="" filter={{}} lane="new" onFilterChange={noop} title="New">
+        {coins.map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" onQuickBuy={noop} quickBuy={null} />)}
+      </DesktopLane>
+    </PaidPlaces>
+  </div>;
 }

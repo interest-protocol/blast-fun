@@ -16,7 +16,7 @@ const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
 const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
 const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
-const { USDC_COIN } = await import("./swap-dialog-model.ts");
+const { usdcCoin } = await import("./swap-dialog-model.ts");
 
 async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
   const match = window.matchMedia;
@@ -139,7 +139,7 @@ test("the Swap key over the open portfolio selects the default Sell amount for r
 
 test("cash rows keep their selected pay coin in the shared Swap dialog", async t => {
   const { open, signIn } = await mount(t, true);
-  await open(USDC_COIN.coinType);
+  await open(usdcCoin().coinType);
   assert.equal(signIn.mock.callCount(), 0);
   assert.equal(document.querySelectorAll('[role="dialog"]').length, 1);
   assert.ok(document.querySelector('[aria-label="Pay with USDC. Change coin"]'));

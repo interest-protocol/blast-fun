@@ -1,6 +1,5 @@
 import { MEDIUM_RELATIONS, type CoinLinks, type HolderCluster, type HolderLink, type LinkedHolder, type LinkProof, type MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { compareExact, exactDecimal, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { csvLine } from "#web/lib/csv.ts";
 import { groupEvidence, sortedMedium, type LinkedUnits } from "./linked-holders.ts";
@@ -209,9 +208,11 @@ function writeView(params: URLSearchParams, { target, filter }: MapView) {
   if (filter.ties) params.set(PREFIX + "Ties", "1");
 }
 
-/** The link opens the coin page on this map. It carries what is open, never who shared it. */
-export function mapPath(coin: string, view: MapView): string {
-  return coinPagePath(coin) + mapSearch("", view);
+/** The coin's `link`, opened on this map. It carries what is open, never who shared it. */
+export function mapLink(link: string, view: MapView): string {
+  const url = new URL(link);
+  url.search = mapSearch(url.search, view);
+  return url.href;
 }
 
 function pick<Value extends string>(values: readonly Value[], raw: string | null, fallback: Value): Value {

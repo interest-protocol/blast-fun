@@ -1,14 +1,16 @@
 "use client";
 
 /*
- * Trending's Following filter on both boards: the coins the traders you follow bought in the
- * timeframe, read page by page (up to the cap) with the viewer's credentials, newest buys first.
+ * Home's Following filter, on Trending and on Launches: the coins you follow, traded or not, and the coins
+ * people you follow bought in the timeframe. That second half is read page by page (up to the cap) with
+ * the viewer's credentials, newest buys first.
  */
 import { useInfiniteQuery, useIsFetching, useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
+import { withoutSlurs } from "#web/lib/clean-coins.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -20,7 +22,7 @@ import { homeCoinKey } from "../coin-home/home-model";
 import { useWatchlistRetry, useWatchlistSnapshot } from "../watchlist/Watchlist";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followedBuyKeys, FOLLOWING_PAGE_CAP, followingHasMore, followingTruncated, followingNeedsMore, followingRows, followingSettled, followingState, presaleIdsOf, withMarketFigures } from "./app-home-following";
+import { boughtByFollows, FOLLOWING_PAGE_CAP, followingGap, followingHasMore, followingKeys, followingTruncated, followingNeedsMore, followingRows, followingSettled, followingState, inFollowing, joinFollowing, presaleIdsOf, withMarketFigures } from "./app-home-following";
 import { savedCoinBatches, savedCoinRows } from "./my-coins";
 
 /** The Following read's page size. */
@@ -54,16 +56,47 @@ function useFollowingPages(window: HomeV1Window, active = true) {
   return { viewer, enabled, read, data };
 }
 
-/** Launches needs membership only. Use its own market facts and ordering. */
+/** The coins of these pages that a public list shows. What the viewer saved or holds is read by id and stays. */
+function publicCoins(pages: readonly Readonly<{ coins: readonly HomeCoin[] }>[]): readonly HomeCoin[] {
+  return withoutSlurs(pages.flatMap((page) => withoutTestCoins(page).coins));
+}
+
+/**
+ * The keys Launches filters by, or none with the reason. An empty answer waits for a retry under way, and is a
+ * failure when a half failed. Coins already up stay up through both, under the line that names the `gap`.
+ */
+function launchKeys(members: ReadonlySet<string>, { settled, answered, gap }: Readonly<{ settled: boolean; answered: boolean; gap: string | null }>) {
+  const empty = members.size === 0;
+  if (!settled || (empty && !answered)) return { keys: null, gap: null, failed: false };
+  if (empty && gap) return { keys: null, gap: null, failed: true };
+  return { keys: members, gap, failed: false };
+}
+
+/**
+ * Launches needs membership only: it has its own market facts and ordering, and reads the coins no lane carries by
+ * these keys. They wait for both halves, so no row moves when the second lands.
+ */
 export function useLaunchFollows(active: boolean) {
   const { viewer, enabled, read, data } = useFollowingPages("24h", active);
-  const [keys, presaleIds] = useMemo(() => {
-    if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return [null, undefined];
-    const coins = data.pages.flatMap(page => withoutTestCoins(page).coins);
-    return [followedBuyKeys(coins), presaleIdsOf(coins)];
-  }, [active, data, enabled, read.isError]);
-  const limit = keys && data && followingTruncated(data.pages) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null;
-  return { keys, presaleIds, limit, following: data?.pages[0]?.following, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
+  const own = useWatchlistSnapshot(enabled);
+  const retryOwn = useWatchlistRetry();
+  const coinsFailed = own.status === "error";
+  const answered = (read.isError || followingSettled(data?.pages, false)) && (own.status === "ready" || coinsFailed);
+  // Off, the next opening waits for both again.
+  const settled = useSwept(active ? `${viewer.callsign}` : "off", answered || !active);
+  const [members, presaleIds] = useMemo(() => {
+    const coins = data ? publicCoins(data.pages) : [];
+    return [followingKeys(coins, own.ids), presaleIdsOf(coins)];
+  }, [data, own.ids]);
+  const shown = launchKeys(members, { settled: enabled && settled, answered, gap: followingGap(read.isError, coinsFailed) });
+  const noAccount = active && !enabled && !viewer.sessionPending;
+  return {
+    ...shown, presaleIds, failed: noAccount || shown.failed,
+    limit: shown.keys && followingTruncated(data?.pages ?? []) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null,
+    following: data?.pages[0]?.following, viewer: viewer.callsign,
+    fetching: read.fetchStatus !== "idle" || own.status === "loading",
+    refetch: () => Promise.all([read.isError && read.refetch(), coinsFailed && retryOwn()]),
+  };
 }
 
 type MarketRead = Readonly<{ data?: Readonly<{ coins: readonly HomeCoin[] }>; isError: boolean }>;
@@ -113,6 +146,17 @@ function useSwept(list: string, done: boolean): boolean {
 }
 
 /**
+ * A list's last whole answer. It stays up while the next one loads, so a coin that joins or leaves never
+ * empties the list; another list starts from nothing.
+ */
+export function useKept<T>(list: string, answer: T, whole: boolean): T | null {
+  const [kept, setKept] = useState<Readonly<{ list: string; answer: T }> | null>(null);
+  if (whole && (kept?.list !== list || kept.answer !== answer)) setKept({ list, answer });
+  if (whole) return answer;
+  return kept?.list === list ? kept.answer : null;
+}
+
+/**
  * Signed in, but the account read failed: there is no callsign to read for, so the list says so with
  * the account's code, and its Retry reads the account again (it would otherwise wait for good).
  */
@@ -122,45 +166,73 @@ function useAccountRetry(signedIn: boolean, pending: boolean, enabled: boolean) 
   return { missing: signedIn && !pending && !enabled, reading, message: account.message, retry: async () => account.refresh() };
 }
 
-/** Keep both hooks mounted but read only the selected account list. */
+/** Trending's two personal lists: My coins, and Following, which holds those coins too. Both hooks stay mounted. */
 export function useFollowingRows(window: HomeV1Window, myCoins = false) {
   const pages = useFollowingPages(window, !myCoins);
-  const { viewer, enabled, read, data } = pages;
+  const { viewer, enabled } = pages;
   const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, myCoins ? viewer.callsign !== null : enabled);
-  const saved = useSavedRows(window, myCoins && viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
-  const swept = useSwept(`${viewer.callsign}:${window}`, followingSettled(data?.pages, read.isError));
-  // A followed account that only sold a coin is no reason to show it under "bought".
-  const bought = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).filter(boughtByFollows), [data]);
-  const market = useMarketRows(bought, swept && !myCoins, window);
-  if (myCoins) return {
+  const saved = useSavedRows(window, viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
+  const joined = useJoinedRows(pages, saved, account.missing, window, !myCoins);
+  if (!myCoins) return followingList(pages, saved, account, joined);
+  return {
     ...saved, callsign: viewer.callsign, unread: false, pending: false, retryMore: undefined, error: null,
+    gap: saved.failed && saved.all.length > 0 ? "Some of your coins couldn’t refresh." : null,
     ...(account.missing && { state: "failed" as const, failed: true, fetching: account.reading, refetch: account.retry }),
   };
-  return traderList(pages, market, account);
 }
 
-/** A partial trader read keeps its rows and retries only the page it missed. */
-function traderList(
+/** Following's rows once both halves have answered or failed, and which half has nothing to show. */
+function useJoinedRows(
   { viewer, enabled, read, data }: ReturnType<typeof useFollowingPages>,
-  { all, ready }: ReturnType<typeof useMarketRows>,
-  account: ReturnType<typeof useAccountRetry>,
+  saved: ReturnType<typeof useSavedRows>,
+  accountMissing: boolean,
+  window: HomeV1Window,
+  active: boolean,
 ) {
-  const readFailed = enabled && read.isError;
-  const failed = account.missing || readFailed;
+  const list = `${viewer.callsign}:${window}`;
+  const swept = useSwept(list, followingSettled(data?.pages, read.isError));
+  // A followed account that only sold a coin is no reason to show it under "bought".
+  const bought = useMemo(() => followingRows(data ? publicCoins(data.pages) : []).filter(boughtByFollows), [data]);
+  const market = useMarketRows(bought, swept && active, window);
+  const peopleFailed = accountMissing || (enabled && read.isError && (!data || (market.ready && market.all.length === 0)));
+  const settled = (market.ready || peopleFailed) && !saved.loading;
+  const joined = useMemo(() => joinFollowing(market.all, saved.all), [market.all, saved.all]);
+  const kept = useKept(list, joined, settled && active);
+  // An unfollowed coin leaves at once, before the next read lands.
+  const all = useMemo(() => {
+    const keys = followingKeys(bought, saved.ids);
+    return (kept ?? NO_ROWS).filter((row) => inFollowing(keys, row));
+  }, [bought, kept, saved.ids]);
+  return { all, settled, peopleFailed, peopleShown: market.all.length > 0 };
+}
+
+/** Both halves of Following as one list. A half that failed leaves the other's rows up, and Retry reads only what is missing. */
+function followingList(
+  { viewer, enabled, read, data }: ReturnType<typeof useFollowingPages>,
+  saved: ReturnType<typeof useSavedRows>,
+  account: ReturnType<typeof useAccountRetry>,
+  { all, settled, peopleFailed, peopleShown }: ReturnType<typeof useJoinedRows>,
+) {
+  const failed = account.missing || (settled && (peopleFailed || saved.failed));
+  const people = data?.pages[0]?.following ?? null;
   return {
-    all, missing: [], failed: failed && all.length === 0,
-    state: followingState({ rows: all.length, failed, swept: ready, unread: followingHasMore(data?.pages ?? []) || read.isFetchingNextPage, follows: data?.pages[0]?.following ?? null }),
+    all, missing: saved.missing, failed,
+    gap: failed && all.length > 0 ? followingGap(peopleFailed, saved.failed) : null,
+    state: followingState({
+      rows: all.length, failed, swept: settled, unread: followingHasMore(data?.pages ?? []) || read.isFetchingNextPage,
+      follows: people === null ? null : people + saved.ids.size,
+    }),
     /** The failure's sentence and code, shown under `FOLLOWING_FAILED`. */
-    error: readFailed ? publicErrorMessage(read.error, `${FOLLOWING_FAILED}. Try again.`, "following_unavailable") : account.message ?? null,
+    error: enabled && read.isError ? publicErrorMessage(read.error, `${FOLLOWING_FAILED}. Try again.`, "following_unavailable") : account.message ?? null,
     /** The viewer whose list this is: a new account starts its retry fresh. */
     callsign: viewer.callsign,
     /** The source has pages not read yet. */
     unread: followingHasMore(data?.pages ?? []),
     pending: read.isFetchingNextPage,
-    // With no row in yet, a failed page is the list's failure: its Retry answers, not a second one at the end.
-    retryMore: read.isFetchNextPageError && all.length > 0 ? () => read.fetchNextPage() : undefined,
-    fetching: account.missing ? account.reading : read.fetchStatus !== "idle",
-    refetch: account.missing ? account.retry : () => read.refetch(),
+    // With none of their rows in yet, a failed page is that half's failure: its Retry answers, not a second one at the end.
+    retryMore: read.isFetchNextPageError && peopleShown ? () => read.fetchNextPage() : undefined,
+    fetching: account.missing ? account.reading : read.fetchStatus !== "idle" || saved.fetching,
+    refetch: account.missing ? account.retry : () => Promise.all([peopleFailed && read.refetch(), saved.failed && saved.refetch()]),
   };
 }
 
@@ -179,10 +251,10 @@ function savedMarkets(reads: readonly SavedRead[]) {
   };
 }
 
-/** These coins' market rows, read by id in batches. The same rows and refresh cadence as the watchlist, never another query's placeholder. */
-export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+/** These coins as the market reads them, by id in batches: one batch that fails leaves the others. Never another query's placeholder. */
+export function useCoinReads(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
   const batches = useMemo(() => active ? savedCoinBatches(ids) : [], [active, ids]);
-  const market = useQueries({
+  return useQueries({
     combine: savedMarkets,
     queries: batches.map(batch => ({
       ...followedFiguresQuery(batch, window),
@@ -190,6 +262,11 @@ export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, acti
       refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
+}
+
+/** These coins' market rows, at the watchlist's refresh cadence. */
+export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+  const market = useCoinReads(ids, window, active);
   const all = useMemo(() => savedCoinRows(ids, market.coins), [ids, market.coins]);
   return {
     all, missing: market.missing, loading: market.loading, failed: market.retries.length > 0, fetching: market.fetching,
@@ -202,15 +279,16 @@ function useSavedRows(window: HomeV1Window, active: boolean) {
   const snapshot = useWatchlistSnapshot(active);
   const retry = useWatchlistRetry();
   const market = useCoinRows(snapshot.ids, window, active);
-  const failed = snapshot.status === "error" || market.failed;
-  const loading = snapshot.status !== "ready" || market.loading;
+  const unknown = snapshot.status === "error";
+  const failed = unknown || market.failed;
+  const loading = !unknown && (snapshot.status !== "ready" || market.loading);
   const { all } = market;
   const missing = market.missing.filter(id => snapshot.ids.has(id));
   const state = followingState({ rows: all.length, failed, swept: !loading, unread: false, follows: 0 });
   return {
-    all, missing, state, failed, fetching: snapshot.status === "loading" || market.fetching,
+    all, ids: snapshot.ids, missing, state, failed, loading, fetching: snapshot.status === "loading" || market.fetching,
     refetch: async () => {
-      if (snapshot.status === "error") await retry();
+      if (unknown) await retry();
       await market.refetch();
     },
   };

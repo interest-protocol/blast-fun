@@ -12,7 +12,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
@@ -645,7 +647,7 @@ for (const side of ["buy", "sell"] as const) {
       }
       const request = await wallet.next(15_000);
       await wallet.approve();
-      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold .*AUG/, request);
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought\s+AUG/ : /Sold .*AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
       await assertEventually(() => waiting, "the balance is on its way");
       assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
@@ -745,7 +747,7 @@ test("desktop: board Quick Sell uses active holdings and the selected payout", a
   const unheld = page.getByRole("button", { name: "Sell Pico", exact: true });
   await assertEventually(() => held.isEnabled(), "the active wallet's holdings", 30_000);
   assert.equal(await unheld.isDisabled(), true);
-  assert.equal(await unheld.getAttribute("aria-description"), "No balance in your active wallet");
+  assert.match((await unheld.getAttribute("aria-description"))!, /^You hold no /);
 
   await page.getByRole("radio", { name: "Grid" }).click();
   await held.focus();
@@ -843,9 +845,9 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
   await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To SUI/ }).waitFor();
 });
 
-const BLAST = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
+const OLDIE = coreCoin(listedType("OLDIE"))!;
 
-async function addBlastDust(page: Page) {
+async function addDust(page: Page) {
   await page.route(/\/api\/social\/me\/portfolio(?:\?|$)/, async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("view") === "summary") return route.fallback();
@@ -854,43 +856,43 @@ async function addBlastDust(page: Page) {
     });
     const data = await response.json();
     data.coins.push({
-      coin_type: BLAST.coinType, name: BLAST.name, symbol: BLAST.symbol, decimals: BLAST.decimals,
-      icon_url: "https://example.test/outdated-BLAST.png", presale_id: null, balance: "1",
+      coin_type: OLDIE.coinType, name: OLDIE.name, symbol: OLDIE.symbol, decimals: OLDIE.decimals,
+      icon_url: "https://example.test/outdated.png", presale_id: null, balance: "1",
       basis_usd: "0.00", basis_complete: true, value_usd: "0.00", value_usd_exact: "0.000001", pnl_usd: null, pnl_multiple: null,
     });
     return route.fulfill({ status: response.status, json: data });
   });
 }
 
-test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visible", async (t) => {
+test("desktop: Portfolio All uses a listed coin's own artwork and keeps positive dust visible", async (t) => {
   const { page } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "0.01" })) },
   });
-  await addBlastDust(page);
+  await addDust(page);
   await page.reload({ waitUntil: "domcontentloaded" });
   await openSheet(page);
-  const row = holding(page, "BLAST");
-  const mark = row.locator("img[data-ready][src$='v1-ourblastbot.jpg']");
+  const row = holding(page, "OLDIE");
+  const mark = row.locator("img[data-ready][src$='v1-manifest.jpg']");
   await mark.waitFor();
-  assert.equal(await mark.getAttribute("src"), BLAST.logoUrl);
+  assert.equal(await mark.getAttribute("src"), OLDIE.logoUrl);
   assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
-  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 BLAST");
-  const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${BLAST.name}` });
+  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 OLDIE");
+  const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${OLDIE.name}` });
   assert.equal((await buy.innerText()).trim(), "Buy with");
   assert.equal(await buy.locator("img").getAttribute("src"), "/blast-ui/coins/usdc.svg");
-  await row.getByRole("button", { name: `Sell ${BLAST.name}` }).click();
-  await page.getByRole("menuitem", { name: /Sell 25% of OurBlastBot.*To USDC/ }).waitFor();
+  await row.getByRole("button", { name: `Sell ${OLDIE.name}` }).click();
+  await page.getByRole("menuitem", { name: /Sell 25% of Oldie.*To USDC/ }).waitFor();
 });
 
-test("phone: BLAST dust and its curated artwork fit the wallet at 320px", async (t) => {
+test("phone: a coin's dust and its own artwork fit the wallet at 320px", async (t) => {
   const { page } = await openHome(t, { frame: "phone", signedIn: true });
-  await addBlastDust(page);
+  await addDust(page);
   await page.setViewportSize({ width: 320, height: 844 });
   await page.locator("header .mp").click();
-  const row = page.locator(".wl-bal").filter({ hasText: "BLAST" });
-  await row.locator("img[data-ready][src$='v1-ourblastbot.jpg']").waitFor();
+  const row = page.locator(".wl-bal").filter({ hasText: "OLDIE" });
+  await row.locator("img[data-ready][src$='v1-manifest.jpg']").waitFor();
   await row.scrollIntoViewIfNeeded();
   assert.match(await row.innerText(), /<0.01/);
   assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth));
@@ -979,7 +981,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   const request = await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   await home.wallet.approve();
-  const receipt = await expectTradeReceipt(home.page, /Bought AUG/, request);
+  const receipt = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 
@@ -990,7 +992,10 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
   await home.page.locator("button[data-header-profile]:enabled").click();
   const picker = home.page.getByRole("menu", { name: "Profile menu", exact: true });
-  await picker.getByRole("menuitem", { name: /Wallets/ }).click();
+  const wallets = picker.getByRole("menuitem", { name: /^(Your|Switch) wallet/ });
+  // The row names the wallet in use, not the account above it.
+  await wallets.getByText(shortAddress(VIEWER.address), { exact: true }).waitFor();
+  await wallets.click();
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
   // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.

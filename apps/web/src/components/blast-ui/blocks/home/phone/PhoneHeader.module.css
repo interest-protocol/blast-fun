@@ -41,6 +41,9 @@
   font-size: .75rem;
   line-height: 1rem;
 }
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .strip :global(.tk-in.tk-out):has(> :global(.tk-who)) { display: none; }
+}
 [data-blast-ui] .strip :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) { display: none; }
 [data-blast-ui] .strip :global(.tk-in) > :global(.tk-who) { max-inline-size: 9ch; }
 [data-blast-ui] .strip :global(.tk-in) > :is(:global(.tk-who), :global(.tk-who) + span, [data-result]) { grid-row: 1; }

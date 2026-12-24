@@ -14,6 +14,7 @@ import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
+import { listedType } from "../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { PROFILE_PNL } from "../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
 import { ProfileScreen, type ProfileScreenData } from "#web/app/(app)/(social)/crew/_profile/ProfileScreen.tsx";
@@ -143,7 +144,7 @@ test("a holding carries Home's verified rule: Blast's team check, or one of Blas
   assert.equal(held(KITE).verified, false);
   assert.equal(held(KITE, true).verified, true);
   assert.equal(held(KITE).coinType, KITE);
-  assert.equal(held("0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST").verified, true);
+  assert.equal(held(listedType("OLDIE")).verified, true);
 });
 
 test("without a record the card says so and never reads $0.00; what is owed still has its Claim", () => {
@@ -211,11 +212,11 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
   assert.match(text(own), /EditShare/);
   assert.match(text(own), /ProfileHistoryPresalesThesesClaimsVestingInvitesSettings/);
   for (const hash of ["presales", "theses", "settings", "invites", "claims", "vesting"]) assert.ok(own.includes(`href="#${hash}"`), hash);
-  assert.match(text(own), /PositionsTradesLaunchesCallsOrders/);
+  assert.match(text(own), /PositionsTradesThesesLaunchesCallsOrders/);
   const other = screen({ own: false });
   assert.doesNotMatch(other, /href="#(?:vesting|settings|invites|claims)"/);
   assert.match(text(other), /FollowShare|Share/);
-  assert.match(text(other), /PositionsTradesLaunchesCalls/);
+  assert.match(text(other), /PositionsTradesThesesLaunchesCalls/);
   assert.doesNotMatch(text(other), /History|Orders|Preview|This account is private/);
   for (const html of [own, other]) {
     assert.match(html, /aria-label="Trading record"/);
@@ -226,8 +227,8 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
 test("a thesis stands under the name; only its owner is asked for one", () => {
   const written = { ...KAI, bio: "Sui gaming <first>" };
   for (const own of [true, false]) assert.match(screen({ own }, written), /Sui gaming &lt;first&gt;/);
-  assert.match(text(screen({ own: true })), /Add your thesis/);
-  assert.doesNotMatch(text(screen({ own: false })), /Add your thesis/);
+  assert.match(text(screen({ own: true })), /Add a bio/);
+  assert.doesNotMatch(text(screen({ own: false })), /Add a bio/);
 });
 
 test("the claim row shows only when something is owed and amounts are shown", () => {

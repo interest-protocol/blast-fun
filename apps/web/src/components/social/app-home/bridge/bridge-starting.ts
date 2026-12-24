@@ -1,7 +1,7 @@
 import type { BridgeMainAction, BridgePanelView, BridgeViewActions } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
-import { CHAINS, DESTINATIONS } from "../../bridge/bridge-model.ts";
+import { bridgeDestinations, CHAINS } from "../../bridge/bridge-model.ts";
 import { formStep, openingToken } from "./bridge-view.ts";
 
 const noop = () => undefined;
@@ -47,7 +47,7 @@ export function bridgeStartingView(state: BridgeStarting, retry: () => void = no
       into: true,
       chain: CHAIN,
       pay: { symbol: token.symbol, logo: token.logo, chain: CHAIN },
-      get: { symbol: "SUI", logo: DESTINATIONS[0].logo, chain: "sui" },
+      get: { symbol: "SUI", logo: bridgeDestinations().SUI.logo, chain: "sui" },
       amount: "",
       typed: false,
       balance: null,

@@ -1,4 +1,4 @@
-import { quotePriceType, CREATE_TEST_SUI_QUOTE_TYPE } from "../contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "../contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "../contracts/portfolio.ts";
 
 /**
@@ -14,7 +14,7 @@ import { PORTFOLIO_PRICE_MAX_AGE_MS } from "../contracts/portfolio.ts";
  */
 const DISPLAY_PRICES = `(WITH test_sui_rate AS MATERIALIZED (
     SELECT usd_price, as_of_ms FROM chain_read_v1.prices
-    WHERE coin_type = '${quotePriceType(CREATE_TEST_SUI_QUOTE_TYPE)}' AND usd_price > 0
+    WHERE coin_type = '${CREATE_SUI_QUOTE_TYPE}' AND usd_price > 0
       AND as_of_ms BETWEEN extract(epoch FROM statement_timestamp()) * 1000 - ${PORTFOLIO_PRICE_MAX_AGE_MS}
         AND extract(epoch FROM statement_timestamp()) * 1000
   )

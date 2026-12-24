@@ -1,9 +1,10 @@
-import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import { throughViews } from "@blast/core/modules/database/modules.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { sellReturnSchema, type SellReturn, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { optionalSource } from "../optional-source.ts";
-import { HOME_LIST_COIN_SOURCES } from "./sources.ts";
+import { homeListCoinSources } from "./sources.ts";
 
 /**
  * The indexer emits only Blast curve sells with a fully accounted cost. Match the exact
@@ -15,7 +16,7 @@ import { HOME_LIST_COIN_SOURCES } from "./sources.ts";
  * if none of its three underlying wallet sources claims it, including unresolved claims.
  * Keep the Home source lookup lateral and limited so it probes one coin per match.
  */
-const SELL_RETURNS_SQL = `SELECT * FROM (WITH requested AS MATERIALIZED (
+const sellReturnsSql = fromCatalog(() => throughViews(`SELECT * FROM (WITH requested AS MATERIALIZED (
     SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(
       position text, checkpoint bigint, tx_slot bigint, event_slot bigint, part bigint,
       actor text, timestamp_ms bigint)
@@ -25,13 +26,12 @@ const SELL_RETURNS_SQL = `SELECT * FROM (WITH requested AS MATERIALIZED (
   SELECT r.position, s.cost_atoms::text AS cost, s.proceeds_atoms::text AS proceeds
   FROM requested r
   JOIN chain_read_v1.curve_sell_returns s USING (checkpoint, tx_slot, event_slot, part, actor, timestamp_ms)
-  JOIN LATERAL (SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = s.coin_type LIMIT 1) shown ON true
+  JOIN LATERAL (SELECT 1 FROM ${homeListCoinSources()} c WHERE c.source_id = s.coin_type LIMIT 1) shown ON true
   WHERE ((NOT EXISTS (SELECT 1 FROM social_account_wallets w WHERE w.address = r.actor)
       AND NOT EXISTS (SELECT 1 FROM mission_control_account_wallets w WHERE w.sui_address = r.actor)
       AND NOT EXISTS (SELECT 1 FROM presale_embedded_wallets w WHERE w.address = r.actor))
       OR EXISTS (SELECT 1 FROM named n JOIN social_accounts a USING (account_id)
-        WHERE n.address = r.actor AND n.named_from_ms <= r.timestamp_ms AND a.portfolio_public))) AS visible_returns`;
-assertChainReadThroughViews(SELL_RETURNS_SQL);
+        WHERE n.address = r.actor AND n.named_from_ms <= r.timestamp_ms AND a.portfolio_public))) AS visible_returns`));
 
 type ReturnRow = { position: string; cost: string; proceeds: string };
 
@@ -44,7 +44,7 @@ export async function readSellReturns(db: ReadableDatabase, traders: readonly Tr
   if (!requested.length) return {};
   // Keep the trade and its name visible during a rolling indexer upgrade.
   return optionalSource("curve_sell_returns", async () => {
-    const { rows } = await db.read<ReturnRow>(SELL_RETURNS_SQL, [JSON.stringify(requested)]);
+    const { rows } = await db.read<ReturnRow>(sellReturnsSql(), [JSON.stringify(requested)]);
     const returns: Record<string, SellReturn> = {};
     for (const row of rows) {
       const result = sellReturnSchema.safeParse({ costAtoms: row.cost, proceedsAtoms: row.proceeds });

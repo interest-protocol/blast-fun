@@ -37,6 +37,8 @@ function view(props: Partial<SettingsViewProps> = {}, palette?: string | null): 
       onCelebrate={noop}
       buyAlerts
       onBuyAlerts={noop}
+      cursorGlow={false}
+      onCursorGlow={noop}
       onExplorer={noop}
       onLinkWallet={noop}
       onLogOut={noop}
@@ -73,11 +75,16 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   const html = view();
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
-    // Appearance names people on the tape; the rest are notifications, then the transaction delay.
+    // Appearance names people on the tape and lights the mouse; the rest are notifications, then the transaction delay.
     ["Show trader names", "true"],
+    ["Cursor glow", "false"],
     ["People and coins you follow", "true"],
     ["Near bonding (90%)", "true"],
     ["Coin bonded", "true"],
+    ["Up since your call", "true"],
+    ["Ready to claim", "true"],
+    ["Last hour of a presale", "true"],
+    ["Token unlocks", "false"],
     ["Celebrations", "true"],
     ["Transaction delay", "false"],
   ]);
@@ -117,8 +124,8 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.doesNotMatch(loading, /^<div aria-busy/);
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
-  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 4);
+  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Cursor glow", "false"], ["Celebrations", "true"]]);
+  assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
   assert.match(loading, /class="k-sw settings"/);
   // The page's own answer says how many wallets are coming, so the groups below keep their place.
@@ -146,7 +153,7 @@ test("persisted settings appear independently of wallet balances, and known wall
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 5);
+  assert.equal(switches(html).length, 10);
   assert.ok(!switches(html).some(([name]) => name === "Private account"));
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
@@ -204,10 +211,10 @@ test("a hold picks its coin itself: Settings has no pay-coin choice", () => {
 test("failed account settings never invent notification or privacy switch values", () => {
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
-  assert.deepEqual(states, ["Show trader names", "Celebrations"]);
+  assert.deepEqual(states, ["Show trader names", "Cursor glow", "Celebrations"]);
   // Every switch whose stored value failed to load says so rather than
-  // showing a default: the three notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
+  // showing a default: the seven notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.
-  assert.equal((html.match(/Unavailable/g) ?? []).length, 4);
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
   assert.match(html, /Copy full Blast wallet address/);
 });

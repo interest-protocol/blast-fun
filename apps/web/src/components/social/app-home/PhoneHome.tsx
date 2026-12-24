@@ -1,6 +1,6 @@
 "use client";
 
-import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { PaidPlaces, PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 
 import { endFirstTap } from "#web/lib/first-tap.ts";
 import { useIdlePreparation } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -33,6 +33,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useOpenSignIn } from "../SignInGate";
+import { usePaidLanes, usePaidMarks } from "./use-paid-lanes";
 import { usePersonalLanes } from "./use-personal-lanes";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
@@ -58,13 +59,13 @@ import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { quickBuyPill, type QuickBuyTap } from "./use-quick-buy";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
-import { MyCoinsChip, MyCoinsNotice, PersonalListEmpty } from "./MyCoins";
+import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "./MyCoins";
 import { useFollowingRows } from "./use-following-rows";
 import { useTrendingFilters } from "./use-trending-filters";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
-import { HomePosts } from "./posts/index.ts";
+import { HomePosts } from "./posts/HomePosts.tsx";
 import { WalletHost } from "./wallet/index.ts";
 import { usePhoneTicker } from "./use-phone-ticker.tsx";
 import { PhoneFrame, QuickBuySheet } from "./PhoneFrame";
@@ -296,14 +297,16 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, paid, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useAnnounceTickerHint(announcement);
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
-  const { personal, lanes, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
+  const { personal, lanes: earned, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
+  const paidKeys = usePaidMarks(seated, shown);
   useVisibleArrivals(live.arrivals, shown);
   const moveThumb = useRef<MoveThumb>(null);
   // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower
@@ -395,7 +398,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     {personal.notice}
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
-    {!personal.failed && <div className={styles.lanes}>
+    {!personal.failed && <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => {
@@ -404,7 +407,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
         }}
         page={laneIndex} pages={LANES.map(page)} view={home.view}
       />
-    </div>}
+    </div></PaidPlaces>}
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen></FeedLive>;
@@ -412,7 +415,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
 
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
- * Following chip on, the same list holds only the coins the traders you follow bought.
+ * Following chip on, the same list holds only the coins you follow and the coins people you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const { personal, shown, chips } = useTrendingFilters(home);
@@ -492,7 +495,7 @@ const FOLLOWED_FIRST = 20;
 const FOLLOWED_STEP = 10;
 
 /**
- * The coins the traders you follow bought, in the Filters sheet's order (Trending: the most traded first),
+ * The coins you follow and the coins people you follow bought, in the Filters sheet's order (Trending: the most traded first),
  * live; a new timeframe or order starts again at twenty.
  */
 function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort }: TrendingListProps) {
@@ -507,7 +510,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    {home.myCoins && <MyCoinsNotice key={read.callsign} missing={read.missing} partial={read.failed && read.all.length > 0} />}
+    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}

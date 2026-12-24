@@ -5,6 +5,7 @@ import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modul
 
 import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 
+import { homeTickerCoin } from "./ticker-coin.ts";
 import { EMPTY_HINTS, HINT_RULES, offerHints, takeHint, tickerHintWatch, type TickerHint } from "./ticker-hints.ts";
 
 const NOW = 1_800_000_000_000;
@@ -20,7 +21,7 @@ function coin(s: Partial<HomeLaneStat>, over: Partial<HomeLaneCoin> = {}): HomeL
 }
 
 const view = (...coins: HomeLaneCoin[]): HomeLaneView =>
-  ({ coins: new Map(coins.map((each, i) => [i, each])), order: { "5m": [], "1h": [], "6h": [], "24h": [] }, seq: 0 });
+  ({ coins: new Map(coins.map((each, i) => [i, each])), order: { "5m": [], "1h": [], "6h": [], "24h": coins.map((_, i) => i) }, seq: 0 });
 
 test("a coin's marks fire once, on live fresh deltas only, never from the baseline", () => {
   const watch = tickerHintWatch();
@@ -146,8 +147,24 @@ test("a rush follows its count's time, and a launch needs figures observed durin
   assert.deepEqual(before("new", view(), view(old), NOW - 1_000, NOW), [], "observed before this subscription began");
 });
 
+test("a coin Home does not list for its name takes no ticker", () => {
+  const named = (name: string) => homeTickerCoin({ coinType: `0x${"4".padStart(64, "0")}::c::C`, name, symbol: "C" });
+  assert.deepEqual([named("Mysten Fags"), named("Mysten Cats")], [false, true]);
+});
+
 test("an expired hint does not outrank a fresh one for its coin", () => {
   const waiting = offerHints(EMPTY_HINTS, [hint("e", "bonding", NOW)], NOW);
   const later = NOW + HINT_RULES.staleMs + 1;
   assert.deepEqual(offerHints(waiting, [hint("e", "volume", later)], later).queue.map((each) => each.id), ["e:volume"]);
+});
+
+test("a coin with no place in the lane is no news, so a paid one is never announced unmarked", () => {
+  const unplaced = (...coins: HomeLaneCoin[]) => ({ ...view(...coins), order: view().order });
+  const watch = tickerHintWatch();
+  const quiet = unplaced(coin({}));
+  watch("new", undefined, quiet, NOW - 1_000, NOW);
+  const launch = coin({ w: { "5m": ["240.00", 0] } }, { i: 1, coin: `0x${"4".padStart(64, "0")}::c::C`, born: NOW - 5_000 });
+  const moved = [coin({ k: 2, m: "26000.00" }), launch] as const;
+  assert.deepEqual(watch("new", quiet, unplaced(...moved), NOW - 1_000, NOW), []);
+  assert.deepEqual(watch("new", unplaced(...moved), view(...moved), NOW - 1_000, NOW).map((hint) => hint.kind), ["launch"], "a launch is news once it earns its place");
 });

@@ -74,6 +74,31 @@ test("Withdraw starts immediately by default and ignores a second press before R
   assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
 });
 
+test("the whole address stands above the button for a typed address and for a name", async (t) => {
+  const { form, host } = await ready(t);
+  const line = () => host.querySelector("#ws-wd-line")!.textContent;
+  assert.equal(line(), `Send 2 SUI ($6.00) to0x${"b".repeat(64)}Transfers can’t be reversed.`);
+  const asked = lookups.length;
+  await act(async () => form().onTo("pal.sui"));
+  assert.equal(line(), "", "nothing to check until the name answers");
+  await waitFor(() => lookups.length === asked + 1, "the lookup");
+  await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+  assert.equal(line(), `Send 2 SUI ($6.00) to pal.sui0x${"c".repeat(64)}Transfers can’t be reversed.`);
+});
+
+test("a send that breaks off gives the button back, and says to check the wallet first", async (t) => {
+  const { button, form, press, send, view } = await ready(t);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  await press();
+  assert.equal(form().action.working, null, "the button no longer says Sending");
+  assert.match(form().line.text, /Check your wallet before trying again/);
+  assert.equal(form().line.err, true);
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await press();
+  assert.equal(send.mock.callCount(), 2);
+  assert.equal(view().step, "done");
+});
+
 test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {
   const { form, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
   const clear = t.mock.method(window, "clearInterval");
@@ -153,16 +178,17 @@ test("a press on what is wrong goes to that field, and a ready button sends once
 
 test("a name that did not load is looked up again from the button, and only a press begun after it answers sends", async (t) => {
   const { button, form, press, send } = await ready(t);
+  const asked = lookups.length;
   await act(async () => form().onTo("pal.sui"));
   assert.ok(isOff(button()));
-  await waitFor(() => lookups.length === 1, "the first lookup");
-  await act(async () => lookups[0]!.fail());
+  await waitFor(() => lookups.length === asked + 1, "the first lookup");
+  await act(async () => lookups[asked]!.fail());
   assert.equal(button().textContent, "That name didn’t load. Try again");
   await press();
   assert.equal(button().textContent, "Withdraw 2 SUI");
   assert.ok(isOff(button()));
-  await waitFor(() => lookups.length === 2, "the second lookup");
-  await pressDuring(button(), () => act(async () => lookups[1]!.answer("0x" + "c".repeat(64))));
+  await waitFor(() => lookups.length === asked + 2, "the second lookup");
+  await pressDuring(button(), () => act(async () => lookups[asked + 1]!.answer("0x" + "c".repeat(64))));
   assert.ok(!isOff(button()));
   assert.equal(send.mock.callCount(), 0, "a press that began while the name was looked up");
   await press();
@@ -207,4 +233,14 @@ test("a press sends nothing when the amount, the address, the wallet or the Undo
   }
   await press();
   assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to] }) => [atoms, to]), [[2_500_000_000n, "0x" + "d".repeat(64)]], "the next press sends what is on screen");
+});
+
+test("Withdraw says no balance while balances are hidden", async (t) => {
+  document.body.dataset.blastUi = "";
+  document.body.dataset.amounts = "hidden";
+  t.after(() => { delete document.body.dataset.blastUi; delete document.body.dataset.amounts; });
+  const { host, form } = await ready(t);
+  assert.match(host.textContent!, /Available ••••/);
+  await act(async () => form().onChange());
+  assert.match(host.querySelector("li")!.textContent!, /^SUISui••••$/);
 });

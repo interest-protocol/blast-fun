@@ -10,11 +10,13 @@ import {
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { coinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { frameHolders, frameTradedSince } from "#web/components/launchpad/coin/frame-evidence.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
+import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 
 /** A row's live price line gains a point at most this often: each redraw restyles the page. */
 export const TRAIL_STEP_MS = 10_000;
@@ -378,11 +380,11 @@ export function readStage(coin: AppHomeCoin): Stage {
 /**
  * A launch from the stream's New page as a Home row (the pool fallback), or null when New would not
  * list it (Home's read rules: a live curve with known progress, a quote Create raises other than test SUI, a
- * ticker). Its numbers come from `coin_stats` once the curve streams; until then it shows its progress and age.
+ * ticker, no slur). Its numbers come from `coin_stats` once the curve streams; until then it shows its progress and age.
  */
 export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number): AppHomeCoin | null {
   const quote = createQuoteOf(row.quoteType);
-  if (row.lifecycle !== "live" || !row.symbol || !quote || quote.quote_type === CREATE_TEST_SUI_QUOTE_TYPE) return null;
+  if (row.lifecycle !== "live" || !row.symbol || !quote || quote.quote_type === CREATE_TEST_SUI_QUOTE_TYPE || hasSlur(row)) return null;
   if (row.progressBps === null || row.createdAtMs <= nowMs - HOME_NEW_SPAN_MS) return null;
   return {
     presale_id: null, coin_type: row.coinType, symbol: row.symbol, name: row.name ?? row.symbol, icon_url: row.iconUrl,
@@ -636,18 +638,20 @@ function missedTarget({ lifecycle, sale }: AppHomeCoin, nowMs: number): boolean 
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
  * The lane carries the read's `hot` as `f`; a coin without it wears no flame until the next board read decides.
+ * Null for a coin Home does not list (`hasSlur`), as the read leaves it out.
  */
 export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
-  const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;
+  const known = typeof coin.q === "number" ? coinCatalog().raise.find((listed) => listed.raiseOrder === coin.q) : null;
   const quote = typeof coin.q !== "number" ? { type: coin.q.t, symbol: coin.q.s, decimals: coin.q.d }
-    : known ? { type: known.quote_type, symbol: known.symbol, decimals: known.decimals } : null;
-  // A quote index this build does not know: the row would name no quote, so it waits for the read.
-  if (!quote) return null;
+    : known ? { type: known.coinType, symbol: known.symbol, decimals: known.decimals } : null;
+  // A raise coin this page's list does not have yet: the row would name no quote, so it waits for the read.
+  if (!quote || hasSlur({ name: coin.name, symbol: coin.sym })) return null;
   const s = coin.s;
   const at = s.k ? null : s.t;
   const sale = laneSale(coin);
   // A raising presale without its raise (a relay older than `r` sent it) waits for the read too.
   if (coin.sale && coin.x !== "migrated" && !sale) return null;
+  const volumeUsd = s.w[window]?.[0] ?? "0.00";
   return {
     presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
     ...(coin.v ? { verified_team: true } : {}),
@@ -657,8 +661,10 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     graduated_ms: coin.g ?? null, quote,
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: 0, to_ms: 0, ...NO_ACTIVITY },
+    // A stat from the lanes' own read (`k` 0) never streams its window, so the row carries its dollars.
+    ...(s.k === 0 && Number(volumeUsd) > 0 && { dex_volume: { usd: volumeUsd, usd_complete: true } }),
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale, top_holders: { holders: [], share_bps: null },
-    market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
+    market_cap_usd: s.m, volume_usd: volumeUsd, last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
   } as AppHomeCoin;
 }

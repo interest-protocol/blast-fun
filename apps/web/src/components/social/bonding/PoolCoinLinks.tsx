@@ -1,6 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
+
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { coinLink } from "#web/lib/coin-link.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -10,17 +14,19 @@ import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceC
 import { poolCoinShareModel, type PoolCoinShare } from "./coin-share.ts";
 
 type PoolUnits = Readonly<{ memeDecimals: number; quoteDecimals: number }>;
+type PoolCoin = Omit<PoolCoinShare, "url">;
 
 /** The header's own market cap on a card, or its price where no supply is tracked. The card waits for it while the header does. */
-function usePoolCoinShare(coin: PoolCoinShare, units: PoolUnits | null, read: ChartPriceRead | null, priced: boolean): CoinShareModel {
+function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPriceRead | null, priced: boolean): CoinShareModel {
   const close = read?.price;
+  const url = use(CoinLink) ?? coinLink(null, coinPagePath(coin.coinType));
   const capRate = useMarketCapRate();
   const priceRate = useCoinPriceCurrency()?.rate;
   function inDollars(rate: string | null | undefined): string | null {
     if (!units || !rate || close == null) return null;
     return poolPrices(units.memeDecimals, units.quoteDecimals, rate).price(close);
   }
-  return { ...poolCoinShareModel(coin, inDollars(capRate), capRate === undefined ? inDollars(priceRate) : null), capPending: priced && read === null };
+  return { ...poolCoinShareModel({ ...coin, url }, inDollars(capRate), capRate === undefined ? inDollars(priceRate) : null), capPending: priced && read === null };
 }
 
 /**
@@ -28,7 +34,7 @@ function usePoolCoinShare(coin: PoolCoinShare, units: PoolUnits | null, read: Ch
  * presale: the share card first, as on a launched coin, from the figures the page already reads.
  */
 export function PoolCoinLinks({ coin, units, read, priced, links = [], follow, children }: Readonly<{
-  coin: PoolCoinShare; units: PoolUnits | null;
+  coin: PoolCoin; units: PoolUnits | null;
   /** The very price read the header shows, and whether a chart can bring one. */
   read: ChartPriceRead | null; priced: boolean;
   links?: Parameters<typeof CoinProjectLinks>[0]["links"]; follow: ReactNode; children?: ReactNode;

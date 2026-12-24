@@ -12,12 +12,11 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
+import { CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
-import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -30,11 +29,11 @@ import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
 import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
-import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
+import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
-import type { WalletTab } from "../wallet/wallet-icons.tsx";
+import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
@@ -168,7 +167,6 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
   const pill = useRef<HTMLButtonElement>(null);
   const container = usePortalContainer();
   const isOpen = Boolean(portfolio && (portfolio.open ?? own));
-  useSideDrawerFlag(isOpen);
   usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
@@ -196,7 +194,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
       <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
         <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
-          className={clsx("k-chip num", styles.pill, toolbar.action)} data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
+          className={clsx("k-chip num", styles.pill, toolbar.action)} data-balance="" data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
           <BalanceFace header={header} tokens={tokens} today={portfolio.today} />
           <PanelRightIcon className={styles.drawerIcon} />
         </Dialog.Trigger>
@@ -218,19 +216,6 @@ export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBal
       <PanelRightIcon className={styles.drawerIcon} />
     </Chip>
   );
-}
-
-/**
- * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toasts
- * (Toasts.module.css) sit beside the drawer: a sale's result never lands under it.
- */
-function useSideDrawerFlag(open: boolean): void {
-  useEffect(() => {
-    if (!open) return undefined;
-    const root = blastUiRoot();
-    root?.setAttribute("data-side-drawer", "");
-    return () => root?.removeAttribute("data-side-drawer");
-  }, [open]);
 }
 
 /** A reopen during the exit slide skips settled. Clear the previous page on that open. */
@@ -272,8 +257,8 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
           {header.today?.text ?? "—%"}
         </span>
         <span className={styles.tokens} aria-hidden="true">
-          {(["SUI", "USDC"] as const).map((coin) => (
-            <span className={styles.token} key={coin}>
+          {PAY_COINS.map((coin) => (
+            <span className={styles.token} data-balance={coin} key={coin}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Local pay coin mark. */}
               <img alt="" height={16} width={16} src={PAY_COIN_ICON[coin]} />{tokens[coin]}
             </span>
@@ -302,12 +287,11 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   );
 }
 
-const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
 /* The same three icons and words as the buttons on the drawer's home, so the head reads as one control. */
 const PAGES: readonly Readonly<{ value: WalletTab; label: string; icon: ReactNode; id: string; "aria-controls": string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: IO_ICON.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: IO_ICON.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: IO_ICON.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
+  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: <ActionGlyph tab="deposit" />, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
+  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: <ActionGlyph tab="withdraw" />, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
+  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: <ActionGlyph tab="bridge" />, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
 ];
 
 const typing = (target: HTMLElement) =>
@@ -398,7 +382,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     <Dialog.Popup className={clsx("k-glass-thick", styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
       <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
       <Dialog.Close aria-label="Close portfolio" className={clsx("pf-x", styles.close)} ref={close}>
-        <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        <CloseIcon strokeWidth={2} />
       </Dialog.Close>
       <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
         <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />
@@ -433,12 +417,12 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
-      <div className={styles.head}><Hero portfolio={portfolio} /></div>
+      <div className={styles.head}><Hero portfolio={portfolio} /><BalancesEye /></div>
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {PAGES.map((each) => (
-            <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+            <KitButton data-pf-io={each.value} icon={each.icon} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}

@@ -9,7 +9,7 @@ import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindo
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { listVestingCoins, resolveVestingCoin, vestingWalletCoins } from "#web/components/vesting/creation-coins.ts";
 
-import { PUBLIC_PREFERRED_COINS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
+import { publicPreferredCoins, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { TokenPicker } from "#web/components/social/coins/TokenPicker.tsx";
 import pickerStyles from "#web/components/social/coins/coins.module.css";
 import styles from "./WalletCoinPicker.module.css";
@@ -81,7 +81,7 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
               purpose="vesting"
               balancesKnown={!!owner && balances.isSuccess}
               balancesPending={!!owner && balances.isPending}
-              quickChoices={PUBLIC_PREFERRED_COINS}
+              quickChoices={publicPreferredCoins()}
             />
           ) : null}
           {selecting ? <SkeletonLine label="Resolving coin details" /> : null}

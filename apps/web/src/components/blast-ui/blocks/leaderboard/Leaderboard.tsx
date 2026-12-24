@@ -21,7 +21,7 @@ import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton"
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { SearchIcon } from "#web/components/blast-ui/kit/icons";
+import { ClockIcon, SearchIcon } from "../../Icons.tsx";
 import { Pager } from "#web/components/blast-ui/Pager";
 import { CoinMark } from "#web/components/blast-ui/CoinMark";
 import { Ticker } from "#web/components/blast-ui/Ticker";
@@ -379,7 +379,15 @@ function AccountDetail({
         <AccountHoldings t={t} />
       );
   }
-  return <div className={styles.account}>{body}</div>;
+  return (
+    <div className={styles.account}>
+      {body}
+      {/* The list leaves out a coin that also paid the account rewards, or that it sent on. The total counts it. */}
+      <p className={styles.listNote}>
+        The total counts every sale. Some may not be listed here.
+      </p>
+    </div>
+  );
 }
 
 function AccountHoldings({ t }: { t: HomeTrader }) {
@@ -605,19 +613,7 @@ function takeover(leader: HomeTrader | undefined, prior: string | undefined) {
 function Updated({ failed, data }: { failed: boolean; data?: HomeTradersPage }) {
   return (
     <span className={styles.updated} title="Refreshes every minute">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </svg>
+      <ClockIcon size={16} strokeWidth={2} />
       {failed ? "Last updated" : "Updated"}{" "}
       <b>
         {data ? (

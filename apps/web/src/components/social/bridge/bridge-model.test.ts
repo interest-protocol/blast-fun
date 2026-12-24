@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { clearCoinCatalog, CoinCatalogUnavailable, installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+
 import {
   parseBridgeAmount,
   amountText,
   bridgeBalanceText,
   CHAINS,
   cutDigits,
-  DESTINATIONS,
+  bridgeDestinations,
   exceedsBalance,
   presetField,
   quoteErrorText,
@@ -43,12 +47,12 @@ test("typed amounts become atoms; presets and the balance check keep gas back fo
 });
 
 test("quote rows: tiny fees, missing USD and time", () => {
-  const rows = quoteRows({ expectedAmountOut: 7.071843, minReceived: 7.00474, fee: 0.004, etaSeconds: 0 }, CHAINS.solana.tokens[0], DESTINATIONS[1]!);
+  const rows = quoteRows({ expectedAmountOut: 7.071843, minReceived: 7.00474, fee: 0.004, etaSeconds: 0 }, CHAINS.solana.tokens[0], bridgeDestinations().USDC);
   assert.deepEqual(rows, { amount: "7.07184", minimum: "7.00474", fee: "< $0.01", eta: "About 1\u00a0s" });
-  const unknownFee = quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: null, etaSeconds: 150 }, ETH, DESTINATIONS[0]!);
+  const unknownFee = quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: null, etaSeconds: 150 }, ETH, bridgeDestinations().SUI);
   assert.deepEqual([unknownFee.eta, unknownFee.fee], ["About 3\u00a0min", "\u2014"]);
-  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: 0, etaSeconds: 1 }, USDC, DESTINATIONS[1]!).fee, "$0.00");
-  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1 }, USDC, DESTINATIONS[1]!).eta, "—", "no time given, no time shown");
+  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: 0, etaSeconds: 1 }, USDC, bridgeDestinations().USDC).fee, "$0.00");
+  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1 }, USDC, bridgeDestinations().USDC).eta, "—", "no time given, no time shown");
 });
 
 test("amounts drop digits instead of rounding up, even where the browser ignores roundingMode", () => {
@@ -95,7 +99,7 @@ test("quote errors read as plain sentences with Mayan's limits, each saying what
 });
 
 test("every chain and coin logo is a file the app serves", () => {
-  const logos = [...Object.values(CHAINS).flatMap((chain) => [chain.logo, ...chain.tokens.map((token) => token.logo)]), ...DESTINATIONS.map((token) => token.logo)];
+  const logos = [...Object.values(CHAINS).flatMap((chain) => [chain.logo, ...chain.tokens.map((token) => token.logo)]), ...Object.values(bridgeDestinations()).map((token) => token.logo)];
   for (const logo of new Set(logos)) assert.ok(logo && existsSync(new URL(`../../../../public${logo}`, import.meta.url)), logo ?? undefined);
 });
 
@@ -112,4 +116,34 @@ test("the balance line cuts to six places, never rounds up, and never shows a he
   assert.equal(bridgeBalanceText(1_000_000_000n, 6), "1,000", "grouping starts at one thousand exactly");
   assert.equal(bridgeBalanceText(500_000_000n, 18), "0.0000000005");
   assert.equal(bridgeBalanceText(0n, 18), "0");
+});
+
+/** The hand-written list these came from until 2026-12-24; its metadata objects were read on Sui mainnet on 2026-11-28. */
+test("the coins to receive on Sui have the exact values Mayan's request and our signing check use", () => {
+  assert.deepEqual(bridgeDestinations(), {
+    SUI: {
+      symbol: "SUI",
+      decimals: 9,
+      coinType: "0x2::sui::SUI",
+      metadataId: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3",
+      currencyId: "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc",
+      logo: "/blast-ui/coins/sui.svg",
+    },
+    USDC: {
+      symbol: "USDC",
+      decimals: 6,
+      coinType: USDC_COIN_TYPE,
+      metadataId: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
+      currencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
+      logo: "/blast-ui/coins/usdc.svg",
+    },
+  });
+  assert.deepEqual(Object.keys(bridgeDestinations()), ["SUI", "USDC"], "SUI stands first in the form");
+  assert.equal(bridgeDestinations().SUI, bridgeDestinations().SUI, "the same object each time, so a render does not ask for a new quote");
+});
+
+test("a page without the coin list has no coin to receive, so it makes no order", (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  clearCoinCatalog();
+  assert.throws(() => bridgeDestinations(), CoinCatalogUnavailable);
 });

@@ -7,14 +7,12 @@ import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, lockState, timeline, duration, upcoming, timing } from "#web/lib/vesting/directory.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
-import { CopyIcon } from "../../Icons.tsx";
+import { CopyIcon, DownloadIcon, ShareIcon } from "../../Icons.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
-import { ScheduleIcon } from "../../kit/icons.tsx";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
 import { saveCardWithFonts } from "../../card-export.ts";
-import { ShareIcon } from "../profile/identity-actions.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
 import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
@@ -176,7 +174,7 @@ export function VestingShare(props: Props) {
       <VestingArtwork {...props} art={ref} logo={logo} />
       <div className={styles.actions}>
         <KitButton variant="primary" size="lg" icon={<CopyIcon />} onClick={() => void share(false)}>Copy link</KitButton>
-        <KitButton size="lg" disabled={logo.pending} loading={logo.pending} loadingLabel="Loading coin icon" icon={<ScheduleIcon name="ready" />} onClick={() => void share(true)}>Save PNG</KitButton>
+        <KitButton size="lg" disabled={logo.pending} loading={logo.pending} loadingLabel="Loading coin icon" icon={<DownloadIcon />} onClick={() => void share(true)}>Save PNG</KitButton>
       </div>
       <div className={styles.feedback} role="status">{feedback}</div>
       {manualCopy && <div className={styles.url}>{url}</div>}

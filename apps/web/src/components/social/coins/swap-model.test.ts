@@ -12,7 +12,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -343,16 +343,16 @@ test("the picker searches short and padded coin types as well as names", () => {
   assert.deepEqual(coins.map((coin) => coin.symbol), ["HLCN"]);
 });
 
-test("with no Blast coin trading, the picker still lists the Sui ecosystem coins, each tradable with its mainnet decimals", () => {
-  const listed = pickerGroups({ wallet: [], more: ECOSYSTEM_COIN_VIEWS, pins: [], query: "" }).flatMap((group) => group.coins);
-  assert.deepEqual(listed.slice(0, 3).map((coin) => coin.symbol), ["SUI", "USDC", "USDsui"]);
+test("with no Blast coin trading, the picker still lists the Sui ecosystem coins, each tradable with its listed decimals", () => {
+  const listed = pickerGroups({ wallet: [], more: ecosystemCoinViews(), pins: [], query: "" }).flatMap((group) => group.coins);
+  assert.deepEqual(listed.slice(0, 3).map((coin) => coin.symbol), ["SUI", "USDC", "BUCK"]);
   assert.ok(listed.every((coin) => canTrade(coin) && coin.presale === null));
   const decimals = Object.fromEntries(listed.map((coin) => [coin.symbol, coin.decimals]));
-  assert.deepEqual([decimals.WAL, decimals.DEEP, decimals.NS, decimals.WBTC, decimals.BLUB], [9, 6, 6, 8, 2], "read from mainnet coin metadata");
-  assert.deepEqual(pickerGroups({ wallet: [], more: ECOSYSTEM_COIN_VIEWS, pins: [], query: "wal" })[0]?.coins.map((coin) => coin.symbol), ["WAL"]);
-  // A Blast coin the server returns comes right after SUI, USDC and USDsui, before the rest of the catalog.
-  const withBlast = pickerGroups({ wallet: [], more: [HLCN, ...ECOSYSTEM_COIN_VIEWS], pins: [], query: "" }).flatMap((group) => group.coins);
-  assert.deepEqual(withBlast.slice(0, 5).map((coin) => coin.symbol), ["SUI", "USDC", "USDsui", "HLCN", "hashiBTC"]);
+  assert.deepEqual([decimals.HARBOR, decimals.BROOK, decimals.vaultBTC, decimals.CENT], [9, 6, 8, 2]);
+  assert.deepEqual(pickerGroups({ wallet: [], more: ecosystemCoinViews(), pins: [], query: "bro" })[0]?.coins.map((coin) => coin.symbol), ["BROOK"]);
+  // A Blast coin the server returns comes right after SUI, USDC and BUCK, before the rest of the catalog.
+  const withBlast = pickerGroups({ wallet: [], more: [HLCN, ...ecosystemCoinViews()], pins: [], query: "" }).flatMap((group) => group.coins);
+  assert.deepEqual(withBlast.slice(0, 5).map((coin) => coin.symbol), ["SUI", "USDC", "BUCK", "HLCN", "BROOK"]);
 });
 
 test("the picker matches generic struct tags using SDK normalization", () => {
@@ -463,7 +463,7 @@ test("the USDC page's Buy and Sell trade against SUI, under the key the wallet u
   assert.deepEqual(salePair({ side: "sell", coin }), { in: "usdc", out: "sui" });
   // Paying with USDC turns the pair around instead of buying USDC with USDC.
   const pair = salePair({ side: "buy", coin });
-  const picked = ECOSYSTEM_COIN_VIEWS.find((view) => view.coinType === USDC_COIN_TYPE)!;
+  const picked = ecosystemCoinViews().find((view) => view.coinType === USDC_COIN_TYPE)!;
   assert.deepEqual(pickedPair(pair, "in", picked.key).pair, { in: "usdc", out: "sui" });
 });
 

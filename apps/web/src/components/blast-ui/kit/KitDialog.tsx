@@ -8,7 +8,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
-import { CloseIcon } from "./icons-overlay.tsx";
+import { CloseIcon } from "../Icons.tsx";
 import styles from "./KitDialog.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
@@ -87,7 +87,7 @@ export function KitDialogHeader({ title, sub, back, closeLabel = "Close", classN
         </div>
       )}
       <Dialog.Close aria-label={closeLabel} className="k-x">
-        <CloseIcon />
+        <CloseIcon size={18} />
       </Dialog.Close>
     </div>
   );

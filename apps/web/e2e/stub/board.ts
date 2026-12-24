@@ -10,6 +10,7 @@
  * the stub only needs an absolute line, so that a lane can show no flame, one, or every row.
  */
 // The presale pages' fixture sales (relative, as web tests import packages/core's fixtures).
+import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { fixtureSummaries } from "../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 
 export type Lane = "new" | "graduating" | "graduated";
@@ -82,14 +83,17 @@ export const ONE_OF_EACH_KIND: Readonly<Record<CoinKind, string>> = { bonding: "
  */
 export const CURVE_COIN = "MOON";
 
+/** The graduated coin the specs name: it trades on a pool. */
+export const POOL_COIN = "AUG";
+
 /**
  * The signed-in viewer the stub knows (wallet session and stub wallet share it). The stub wallet signs with
  * the Ed25519 key whose 32 secret bytes are all 0xe2: a public, throwaway test key that holds nothing.
  */
+export const VIEWER_KEY = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(0xe2));
 export const VIEWER = Object.freeze({
-  address: "0x808b0db3f9e3096ccd69ce5bcef31627ea4ad1cb74ee69162f5409853eba826f",
-  publicKey: "yRyzziuE5LqF9WLs5B7f5OJ6/FLYjVB/ZqGGON+CPp8=",
-  secretByte: 0xe2,
+  address: VIEWER_KEY.toSuiAddress(),
+  publicKey: VIEWER_KEY.getPublicKey().toBase64(),
   callsign: "e2e_trader",
   displayName: "E2E Trader",
   accountId: "00000000-0000-4000-8000-0000000e2e01",

@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, TrendingWindow } from "./app-home-model";
+import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
@@ -99,6 +100,13 @@ export function quickBuyPress(input: Readonly<{
   return "buy";
 }
 
+/** What a ⚡ spends on every page: the trader's preset, and whether it may say what the wallet holds. */
+export function useQuickPreset(): QuickBuy {
+  const [preset] = usePresetPrefs();
+  const { amountsHidden } = useShellPrefs();
+  return useMemo(() => ({ ...preset, balancesHidden: amountsHidden }), [preset, amountsHidden]);
+}
+
 /**
  * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
  * Filters sheet choices, each tab's Filters, Trending's sort, timeframe and Following chip and the ⚡ amount per pay
@@ -109,8 +117,8 @@ export function quickBuyPress(input: Readonly<{
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const quickBuys = useQuickBuys();
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
-  const [preset, setPreset] = usePresetPrefs();
-  const quick: QuickBuy = preset;
+  const [, setPreset] = usePresetPrefs();
+  const quick = useQuickPreset();
   return {
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
@@ -132,10 +140,13 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
-    /** Trending's Following chip: only the coins the traders you follow bought. */
+    /** Trending's Following chip: only the coins you follow and the coins people you follow bought. */
     following: prefs.following,
     myCoins: prefs.myCoins === true && !prefs.following,
     setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),
+    /** The Theses tab's order. */
+    theses: prefs.theses ?? "top",
+    setTheses: (theses: ThesisOrder) => update((now) => ({ ...now, theses })),
     setMyCoins: (myCoins: boolean) => update((now) => ({ ...now, myCoins, following: false })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */

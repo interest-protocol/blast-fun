@@ -14,7 +14,8 @@ import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
 import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackButton } from "../PageBack.tsx";
-import { CloseIcon } from "./icons-overlay.tsx";
+import { CloseIcon } from "../Icons.tsx";
+import { pressMenuOnce } from "../menu-keys.ts";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
@@ -130,7 +131,7 @@ export function KitSheetPopup({ variant, layout, wide, className, children, cont
         ref={setScrim}
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />
-      <Dialog.Viewport className={styles.viewport} data-kit="" ref={layout ? followVisualViewport : undefined}>
+      <Dialog.Viewport className={styles.viewport} data-kit="" ref={followVisualViewport}>
         <Dialog.Popup
           {...popup}
           className={desktop
@@ -187,6 +188,7 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
           className={clsx("k-glass-thick k-sheet menu", styles.menuSheet, className)}
           data-kit=""
           onClickCapture={holdHeight}
+          onKeyDownCapture={pressMenuOnce}
           ref={setSheet}
           // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it,
           // and `inert` keeps a quick Enter from choosing a row that is leaving.
@@ -236,9 +238,9 @@ type KitSheetHeaderProps = Readonly<{
 export function KitSheetHeader({ title, sub, icon, back = false, onBack, closeLabel = back ? "Back" : "Close", end }: KitSheetHeaderProps) {
   const close = back
     ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
-    : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon weight="bold" /></Dialog.Close>;
+    : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon size={18} strokeWidth={2.2} /></Dialog.Close>;
   return (
-    <div className={clsx("k-head rf-hd", sub !== undefined && styles.tall)}>
+    <div className={clsx("k-head rf-hd", sub !== undefined && styles.tall, end === undefined && styles.round)}>
       {onBack ? <BackButton className={styles.back} onClick={onBack} /> : close}
       <div>
         <Dialog.Title className={clsx("k-title", icon !== undefined && ["qb-ttl", styles.title])}>

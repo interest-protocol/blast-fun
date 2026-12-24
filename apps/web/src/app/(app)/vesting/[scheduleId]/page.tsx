@@ -1,5 +1,5 @@
 import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";

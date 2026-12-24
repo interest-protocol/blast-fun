@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import type { PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import type { PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import type { CoinTradeCue } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { tabMarketStream, type MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";

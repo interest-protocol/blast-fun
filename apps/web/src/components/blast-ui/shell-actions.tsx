@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ShellActionName } from "./nav.ts";
+import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 export type { ShellActionName } from "./nav.ts";
 
@@ -34,6 +35,7 @@ type Registry = Readonly<{
 
 const NO_REGISTRY: Registry = { register: () => () => undefined, run: () => false };
 const ShellActionsContext = createContext<Registry>(NO_REGISTRY);
+const DisplayFromMenuContext = createContext<readonly [boolean, (fromMenu: boolean) => void]>([false, () => undefined]);
 
 /** Provides the registry; the app shell mounts it. */
 export function ShellActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
@@ -59,12 +61,32 @@ export function ShellActionsProvider({ children }: Readonly<{ children: ReactNod
     }),
     [],
   );
-  return <ShellActionsContext value={registry}>{children}</ShellActionsContext>;
+  const [fromMenu, setFromMenu] = useState(false);
+  const displayFromMenu = useMemo(() => [fromMenu, setFromMenu] as const, [fromMenu]);
+  return <ShellActionsContext value={registry}><DisplayFromMenuContext value={displayFromMenu}>{children}</DisplayFromMenuContext></ShellActionsContext>;
 }
 
 /** Runs shell actions by name (the rail, top bar and shortcuts use it). */
 export function useShellActions(): Registry["run"] {
   return useContext(ShellActionsContext).run;
+}
+
+/** Back in a sheet that only the phone's Profile menu opens: closes it and opens the menu again. */
+export function useBackToProfileMenu(close: () => void): (() => void) | undefined {
+  const run = useShellActions();
+  const phone = usePhoneLayout();
+  return phone ? () => {
+    close();
+    run("openProfileMenu");
+  } : undefined;
+}
+
+/**
+ * Whether the phone's Profile menu opened Display. A desktop opens it elsewhere, and a turned phone draws it
+ * again from the other layout, so neither the width nor the sheet itself can tell.
+ */
+export function useDisplayFromMenu() {
+  return useContext(DisplayFromMenuContext);
 }
 
 /** Registers `handler` as the shell's `name` action while the caller is mounted. */

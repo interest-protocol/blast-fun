@@ -1,4 +1,31 @@
 {
+  "apps/web/src/app/(app)/(social)/crew/_profile/ProfileScreen.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/CoinPostQuantumMark.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/blocks/coin/wallet-concepts.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/blocks/home/StageIcon.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/blocks/home/TickerHintLine.tsx": {
+    "icon": 2
+  },
+  "apps/web/src/components/blast-ui/kit/IconButton.example.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/kit/Spinner.tsx": {
+    "icon": 1
+  },
+  "apps/web/src/components/blast-ui/kit/Tag.tsx": {
+    "icon": 3
+  },
+  "apps/web/src/components/blast-ui/kit/icons-coin.tsx": {
+    "icon": 1
+  },
   "apps/web/src/components/launchpad/LaunchpadTerminal.tsx": {
     "tablist": 1
   }

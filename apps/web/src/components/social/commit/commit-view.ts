@@ -11,7 +11,7 @@ import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/web/contracts/viewer-state.
 import type { PresalePhase, SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import type { CommitPayCoin, CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 
-import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -258,7 +258,7 @@ export function commitViewerOf(input: Readonly<{
 /** USD per whole quote coin for both direct and swap-funded commitments. */
 export function commitQuoteUsd(sale: CommitSale, viewer: Pick<CommitViewer, "quoteCoin" | "quoteUsd" | "suiUsd">): number | null {
   const quoteType = sale.quoteType ?? COMMIT_COIN_TYPES[sale.quoteCoin];
-  if (PRESALE_PAR_QUOTE_TYPES.includes(quoteType)) return 1;
+  if (parQuoteTypes().includes(quoteType)) return 1;
   const walletPrice = viewer.quoteCoin === sale.quoteCoin ? viewer.quoteUsd : null;
   return sale.quoteUsd ?? walletPrice ?? (quoteType === SUI_COIN_TYPE ? viewer.suiUsd : null);
 }

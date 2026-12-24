@@ -11,7 +11,8 @@ import {
  * canonical UI) and the pure rules behind its controls.
  */
 
-// Keep the stored keys so existing notification preferences carry over.
+// Keep the stored keys so existing notification preferences carry over. A switch the servers obey always has a row: without
+// one, whoever turned it off could never turn it on again.
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
   // `FEATURE-MAP-R3.md` §7 (R3-05): "When someone you follow commits" became this.
   // Coins you follow (their watchlist stars) answer to the same switch (2026-12-18).
@@ -19,6 +20,11 @@ export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceK
   { key: "almost_full", title: "Near bonding (90%)" },
   // Stored as `funded`: the curve filling is what finishes a launch now.
   { key: "funded", title: "Coin bonded" },
+  // A coin you called rose past +50%, +100%, +200%, +500% or +1,000%.
+  { key: "call_moves", title: "Up since your call" },
+  { key: "claims_open", title: "Ready to claim" },
+  { key: "last_hour", title: "Last hour of a presale" },
+  { key: "unlocks", title: "Token unlocks" },
 ];
 // Every shown switch is a stored one; the stored set may be larger.
 for (const row of NOTIFICATION_ROWS) {
@@ -30,6 +36,7 @@ for (const row of NOTIFICATION_ROWS) {
 export const COPY = {
   celebrations: { title: "Celebrations" },
   buyAlerts: { title: "Show trader names" },
+  cursorGlow: { title: "Cursor glow" },
   // The Settings board's lines: sentence fragments, no closing period.
   explorer: { title: "Explorer", sub: "For transactions and wallets" },
   transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },

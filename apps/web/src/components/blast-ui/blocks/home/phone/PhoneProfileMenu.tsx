@@ -2,11 +2,11 @@
 
 import { useHeaderExtras } from "../../../header-extras.tsx";
 import { HomeAppearanceMenu, HomeDisplay } from "#web/components/blast-ui/controls.ts";
-import { KitMenuItem } from "../../../kit/KitPopover.tsx";
+import { KitMenuSeparator } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { walletLabel } from "./wallet-label.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
-import { BookIcon, EyeIcon, InfoIcon, PieIcon, SunIcon } from "../../../Icons.tsx";
+import { BellIcon, BookIcon, CoinsIcon, EyeIcon, InfoIcon, LeaderboardIcon, PieIcon, SlidersIcon, SoundIcon, SunIcon, UserIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, type RefObject, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -18,15 +18,13 @@ import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetHeader, KitSheetPopu
 import { type ServiceHealthView, StatusDetails, StatusIcon } from "../../../ServiceStatus.tsx";
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { BlastMenuTrigger } from "../../../BlastMenu.tsx";
-import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
-import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { MORE_TOOLS } from "../../../more-tools.ts";
+import { useDisplayFromMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileActions = Menu.Root.Actions;
@@ -55,52 +53,61 @@ export type PhoneProfileMenuProps = Readonly<{
 
 /**
  * The Profile tab's menu, as a sheet from the bottom edge like Swap and the wallet: it spans the screen,
- * covers the tab bar and pulls down to close. The account sits on top; short rows share two columns so
- * the list fits a phone without scrolling. It keeps sound available to guests without exposing private
- * profile links.
+ * covers the tab bar and pulls down to close. The account, its money and its wallet are plain rows on
+ * top; under the line the places are tiles, three to a row, and the settings one strip, so the menu fits a phone
+ * without scrolling. A setting opens its own sheet, whose Back opens this menu again. It keeps sound
+ * available to guests without exposing private profile links.
  */
 export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, viewer, profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const identityId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [sheet, setSheet] = useState<"sound" | "service" | null>(null);
+  const [shown, setShown] = useState(false);
+  const change = (next: boolean) => {
+    setShown(next);
+    onOpenChange?.(next);
+  };
+  const back = () => {
+    setSheet(null);
+    change(true);
+  };
+  useShellAction("openProfileMenu", back);
   const blocked = pending || switchingWallet;
+  // The menu and its sheets leave with their account; the next account's start shut.
+  if (blocked && (shown || sheet)) {
+    setShown(false);
+    setSheet(null);
+  }
   const className = `tab press m-pf ${styles.ball}`;
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked) {
     return <BoardAction surface="profileTab" aria-label={pending ? "Loading profile" : ownProfileLabel(unread)} className={styles.ball} data-header-profile="" disabled>{face}</BoardAction>;
   }
   return <>
-    <KitMenuSheet actionsRef={actionsRef} onOpenChange={(next) => onOpenChange?.(next)} open={open}>
+    <KitMenuSheet actionsRef={actionsRef} onOpenChange={change} open={open ?? shown}>
       <BlastMenuTrigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
       </BlastMenuTrigger>
       <KitMenuSheetPopup aria-label="Profile menu" aria-describedby={!onSignIn && viewer?.callsign ? identityId : undefined} className={clsx("m-pm", styles.sheet)}>
-        <ProfileEntry identityId={identityId} onSignIn={onSignIn} portfolio={portfolio} profileHref={profileHref} viewer={viewer} />
-        {!onSignIn && wallets}
-        <div className={styles.pairs}>
-          {!onSignIn && <AccountLinks notificationsHref={notificationsHref} unread={unread} onQuickBuySettings={onQuickBuySettings} />}
-          <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
-          {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
-          {!onSignIn && <MenuLink href={profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH} icon={<SettingsIcon size={20} />} label="Settings" />}
+        <div className={styles.rows}>
+          <ProfileEntry identityId={identityId} onSignIn={onSignIn} portfolio={portfolio} profileHref={profileHref} viewer={viewer} />
+          {!onSignIn && wallets}
         </div>
-        <div className={styles.pairs}>
+        <KitMenuSeparator />
+        <div className={styles.tiles}>
+          <Places guest={Boolean(onSignIn)} notificationsHref={notificationsHref} onQuickBuySettings={onQuickBuySettings} profileHref={profileHref} unread={unread} />
+        </div>
+        <div className={styles.strip}>
           <AppearanceItems />
-          <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSheet("sound")}>
-            <SoundIcon size={20} />
-            <span className="t">Sound</span>
-          </Menu.Item>
-          {service && <KitMenuItem aria-haspopup="dialog" aria-label={`Service status: ${service.label}`} className="m-pm-i" onClick={() => setSheet("service")}>
-            <InfoIcon />
-            <span className="t">Status</span>
-            <StatusIcon pending={service.pending} tone={service.tone} />
-          </KitMenuItem>}
+          <MenuButton icon={<SoundIcon size={20} />} label="Sound" onClick={() => setSheet("sound")} />
+          {service && <MenuButton aria-label={`Service status: ${service.label}`} icon={<InfoIcon />} label="Status" mark={<StatusIcon pending={service.pending} tone={service.tone} />} onClick={() => setSheet("service")} />}
         </div>
       </KitMenuSheetPopup>
     </KitMenuSheet>
-    <AudioMenu profile={{ open: sheet === "sound", onOpenChange: next => setSheet(next ? "sound" : null), trigger }} />
+    <AudioMenu profile={{ open: sheet === "sound", onOpenChange: next => setSheet(next ? "sound" : null), onBack: back, trigger }} />
     {service && <KitSheet open={sheet === "service"} onOpenChange={next => setSheet(next ? "service" : null)}>
       <KitSheetPopup finalFocus={trigger}>
-        <KitSheetHeader title="Service status" icon={<StatusIcon pending={service.pending} tone={service.tone} />} />
+        <KitSheetHeader onBack={back} title="Service status" icon={<StatusIcon pending={service.pending} tone={service.tone} />} />
         <StatusDetails status={service} />
       </KitSheetPopup>
     </KitSheet>}
@@ -109,26 +116,24 @@ export function PhoneProfileMenu({ actionsRef, wallets, service, portfolio, view
 
 function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: Pick<PhoneProfileMenuProps, "onSignIn" | "portfolio" | "profileHref" | "viewer"> & { identityId: string }) {
   return <>
-    {!onSignIn && <AccountIdentity href={profileHref} id={identityId} viewer={viewer} />}
+    {!onSignIn && <AccountIdentity className={styles.account} href={profileHref} id={identityId} viewer={viewer} />}
     {portfolio && <PortfolioItem {...portfolio} />}
     {onSignIn ? (
-      <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
-        <PersonGlyph size={20} />
-        <span className="t">Sign in</span>
-      </Menu.Item>
-    ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<PersonGlyph size={20} />} label="Profile" prefetch /> : null}
+      <MenuButton icon={<UserIcon size={20} />} label="Sign in" onClick={onSignIn} />
+    ) : profileHref && !viewer?.callsign ? <MenuLink href={profileHref} icon={<UserIcon size={20} />} label="Profile" prefetch /> : null}
   </>;
 }
 
-function AccountLinks({ notificationsHref, unread, onQuickBuySettings }: Pick<PhoneProfileMenuProps, "notificationsHref" | "unread" | "onQuickBuySettings">) {
+function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unread }: Pick<PhoneProfileMenuProps, "notificationsHref" | "onQuickBuySettings" | "profileHref" | "unread"> & { guest: boolean }) {
+  const settings = profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH;
   return <>
-    {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Signals" unread={unread} /> : null}
-    {onQuickBuySettings ? (
-      <Menu.Item aria-haspopup="dialog" aria-label="Quick buy settings" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
-        <MenuBolt />
-        <span className="t">Quick buy</span>
-      </Menu.Item>
+    {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<BellIcon size={20} />} label="Signals" unread={unread} /> : null}
+    {!guest && onQuickBuySettings ? (
+      <MenuButton aria-label="Quick buy settings" icon={<CoinsIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
     ) : null}
+    <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
+    {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
+    {!guest && <MenuLink href={settings} icon={<SlidersIcon size={20} />} label="Settings" />}
   </>;
 }
 
@@ -142,11 +147,31 @@ function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileM
   return (
     <>
       <span aria-hidden="true" className={styles.face}>
-        {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}
+        {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><UserIcon size={15} /></AccountFace>}
       </span>
       {unread && !pending ? <span aria-hidden="true" className={styles.alert} /> : null}
     </>
   );
+}
+
+/** The item's name, with its mark beside it. */
+function Word({ label, mark }: Readonly<{ label: string; mark?: ReactNode }>) {
+  const word = <span className="t">{label}</span>;
+  return mark ? <span className={styles.word}>{word}{mark}</span> : word;
+}
+
+/** An item that opens its own sheet. */
+function MenuButton({ icon, label, mark, children, ...item }: Readonly<{
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+  /** Beside the word, such as the status light. */
+  mark?: ReactNode;
+  /** A row's figures, at its far edge. */
+  children?: ReactNode;
+  "aria-label"?: string;
+}>) {
+  return <Menu.Item {...item} aria-haspopup="dialog" className="m-pm-i press" closeOnClick>{icon}<Word label={label} mark={mark} />{children}</Menu.Item>;
 }
 
 function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
@@ -159,37 +184,30 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
   return (
     <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
       {icon}
-      <span className="t">{label}</span>
-      {unread ? <span aria-hidden="true" className="tdot" /> : null}
+      <Word label={label} mark={unread ? <span aria-hidden="true" className="tdot" /> : null} />
     </Menu.LinkItem>
   );
 }
 
 function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]>) {
-  return <KitMenuItem aria-haspopup="dialog" aria-label={walletLabel(portfolio.wallet)}
-    className="m-pm-i" onClick={portfolio.onWallet}>
-    <PieIcon /><span className="t">Portfolio</span>
+  return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>
     <strong className="num">{portfolio.wallet.value ?? "—"}{portfolio.wallet.hasUnpricedAssets ? "*" : null}</strong>
     {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
-  </KitMenuItem>;
+  </MenuButton>;
 }
 
 function AppearanceItems() {
+  const run = useShellActions();
+  const [, setFromMenu] = useDisplayFromMenu();
   const display = useContext(HomeDisplay);
   const { onDisplay } = useHeaderExtras();
   const openDisplay = display ? () => display.setOpen(true) : onDisplay;
   const appearance = useContext(HomeAppearanceMenu);
   return <>
-    {openDisplay && <KitMenuItem className="m-pm-i" onClick={openDisplay}>
-      <EyeIcon /><span className="t">Display</span>
-    </KitMenuItem>}
+    {openDisplay && <MenuButton icon={<EyeIcon />} label="Display" onClick={() => { setFromMenu(true); openDisplay(); }} />}
     {appearance && <>
-      <KitMenuItem className="m-pm-i" onClick={() => appearance("theme")}>
-        <SunIcon /><span className="t">Theme</span>
-      </KitMenuItem>
-      <KitMenuItem className="m-pm-i" onClick={() => appearance("guide")}>
-        <BookIcon /><span className="t">Home guide</span>
-      </KitMenuItem>
+      <MenuButton icon={<SunIcon />} label="Theme" onClick={() => appearance("theme", () => run("openProfileMenu"))} />
+      <MenuButton aria-label="Home guide" icon={<BookIcon />} label="Guide" onClick={() => appearance("guide")} />
     </>}
   </>;
 }

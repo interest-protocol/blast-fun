@@ -31,7 +31,7 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
   assert.match(waiting, /aria-busy="true"/);
   assert.doesNotMatch(html, /Reading positions/);
   assert.match(html, /href="#theses"/);
-  assert.equal(html.match(/role="tab"/g)?.length, 5);
+  assert.equal(html.match(/role="tab"/g)?.length, 6);
   assert.match(html, />Orders</);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });
@@ -52,6 +52,6 @@ test("the first frame holds the owner's menu and its Orders tab once the server 
     for (const reader of ["mira", null]) assert.doesNotMatch(first(reader, page), /href="#theses"|>Orders</, page);
   }
   // An owner without a thesis has its button from the start; before the profile is known, a line holds the place.
-  assert.match(first("kai", "profile"), />Add your thesis</);
-  assert.doesNotMatch(first("kai", "route"), />Add your thesis</);
+  assert.match(first("kai", "profile"), />Add a bio</);
+  assert.doesNotMatch(first("kai", "route"), />Add a bio</);
 });

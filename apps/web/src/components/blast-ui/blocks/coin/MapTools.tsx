@@ -1,14 +1,14 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { use, useId, useMemo, useState } from "react";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords } from "@blast/core/web/format.ts";
 import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
-import { DotsIcon } from "#web/components/blast-ui/Icons.tsx";
+import { DotsIcon, SearchIcon, SlidersIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldBox, FieldGroup, FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { FiltersIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger, KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
@@ -18,12 +18,14 @@ import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { coinLink } from "#web/lib/coin-link.ts";
 import { decimalText, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
+import { CoinLink } from "./coin-link-context.ts";
 import { holderAddress } from "./holder-address.ts";
 import { heldText, type LinkedUnits } from "./linked-holders.ts";
 import {
-  coinInfo, filterCount, findWallets, linksCsv, mapPath, movedCoins, NO_FILTER, walletsCsv, type Found, type MapFilter, type MapTarget,
+  coinInfo, filterCount, findWallets, linksCsv, mapLink, movedCoins, NO_FILTER, walletsCsv, type Found, type MapFilter, type MapTarget,
 } from "./map-view.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import type { Flow } from "./wallet-layers.ts";
@@ -115,7 +117,7 @@ function MapFilters(props: ToolsProps) {
   const phone = usePhoneLayout();
   const { filter, onFilter } = props;
   const on = filterCount(filter);
-  const trigger = <IconButton tone="matte" dot={on > 0} aria-label={on ? `Filters, ${on} on` : "Filters"} title="Filters"><FiltersIcon /></IconButton>;
+  const trigger = <IconButton tone="matte" dot={on > 0} aria-label={on ? `Filters, ${on} on` : "Filters"} title="Filters"><SlidersIcon /></IconButton>;
   const reset = <KitButton variant="text" size="sm" disabled={!on} onClick={() => onFilter(NO_FILTER)}>Reset</KitButton>;
   if (phone) return <KitSheet>
     <KitSheetTrigger render={trigger} />
@@ -175,9 +177,10 @@ function FilterFields({ filter, onFilter, wallet, ...props }: ToolsProps) {
 function MapMenu({ links, units, names, dev, filter, target, past }: ToolsProps) {
   const save = (rows: string, what: string) =>
     downloadBlob(new Blob(["\uFEFF" + rows], { type: "text/csv;charset=utf-8" }), [units.symbol.replace(/[^\w-]/g, "") || "coin", what, new Date(links.timestampMs).toISOString().slice(0, 10)].join("-") + ".csv");
+  const link = use(CoinLink) ?? coinLink(null, coinPagePath(links.coin));
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(new URL(mapPath(links.coin, { target, filter }), window.location.origin).toString());
+      await navigator.clipboard.writeText(mapLink(link, { target, filter }));
       showToast("Link to this map copied");
     } catch {
       showToast("Copying isn’t allowed here", { tone: "error" });

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { kitSlots } from "./board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
-import { GridIcon, ListIcon } from "./icons.tsx";
+import { GridIcon, ListIcon } from "../Icons.tsx";
 import styles from "./Seg.example.module.css";
 import { Seg, SegLinks, SegTabs } from "./Seg.tsx";
 
