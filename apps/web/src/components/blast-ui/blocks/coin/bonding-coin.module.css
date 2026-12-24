@@ -1908,18 +1908,19 @@
 .presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
 .presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
 .presaleHead .headerMetadata .coinActions { gap: .25rem; }
-/* A wide column has the addresses and actions beside the name, as on a coin page; a narrower one, or a long name, under it.
-   The width decides, so the loading frame picks the same row. */
+/* One row for the name at any length, so the page arrives at the height its loading frame held. */
 @media not all and (max-width: 760px) {
-  .presaleHead { flex-flow: row wrap; align-items: center; gap: .25rem .75rem; container: presale-head / inline-size; }
-  .presaleHead .headerMetadata { flex: 1 1 100%; }
-  @container presale-head (width >= 52rem) {
-    .presaleHead .headerMetadata { flex-basis: 27rem; }
-  }
+  .presaleTitle { flex-wrap: nowrap; }
+  .presaleHead .identity .coinName { flex-wrap: nowrap; }
+  .presaleHead .identity .coinName > :not(.coinNameText) { flex: none; }
+  .presaleHead .identity .coinNameText { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .presaleTitle > :last-child { flex: none; }
 }
 @media (max-width: 760px) {
-  .presaleHead .identity { column-gap: .5rem; }
-  .presaleHead .identity .heroMark > span { inline-size: 2.75rem; block-size: 2.75rem; }
+  /* A coin page's picture, name and gaps on a phone, `.terminalHeader` above. */
+  .presaleHead .identity { column-gap: .625rem; min-block-size: 3rem; padding-inline-start: .125rem; }
+  .presaleHead .identity .heroMark > span { inline-size: 3rem; block-size: 3rem; }
+  .presaleHead .identity h1 { font-size: 1.0625rem; }
   .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
   .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
@@ -1932,6 +1933,12 @@
   .presaleHead .headerMetadata .coinActions { inline-size: auto; flex: none; flex-wrap: nowrap; gap: 0; margin: 0; }
   .presaleHead .headerMetadata .coinActions > a { display: none; }
   .presaleHead .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; color: var(--ink); }
+}
+@media (max-width: 410px) {
+  .presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; }
+}
+@media (max-width: 360px) {
+  .presaleHead .identity h1 { font-size: 1rem; }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }

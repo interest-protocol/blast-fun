@@ -568,7 +568,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   const progress = () => (container.querySelector('[aria-label="Launch progress"]')?.textContent ?? "") + (container.querySelector("[data-header-facts]")?.textContent ?? "");
   const rate = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
   assert.ok(progress(), "the progress card is drawn");
-  assert.match(progress(), /Holders—No figure/, "an unknown count is a dash in its place, never 0");
+  assert.match(progress(), /Holders00\.0K/, "a skeleton holds the count's place while Home's read is out, never a dash or 0");
   assert.equal(rate(), "USD 2", "the 60 s read stands in before the stream's first price");
   // A quiet coin's replayed frame sits at or before the page's read: its 24h move still shows, since the read has none.
   const quiet = read.provenance.checkpoint!;

@@ -161,4 +161,14 @@ test("a presale's picture and name stand where a coin's do", () => {
   // One size of picture and name.
   assert.equal(value(css, `${header} .heroMark > span`, "width", wide), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
   assert.equal(value(css, `${header} .identity h1`, "font-size", wide), value(css, ".presaleHead .identity h1", "font-size", ""));
+  for (const width of [760, 410, 360]) {
+    const phone = `(max-width: ${width}px)`;
+    assert.equal(value(css, `${header} .heroMark > span`, "width", phone), value(css, ".presaleHead .identity .heroMark > span", "inline-size", phone), phone);
+    assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone), phone);
+  }
+  // A long name is cut, never a second line: the page arrives at the height its loading frame held.
+  const wider = "not all and (max-width: 760px)";
+  assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
 });

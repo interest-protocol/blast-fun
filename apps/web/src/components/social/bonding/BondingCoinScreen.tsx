@@ -1263,8 +1263,8 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
  */
 function marketFacts(
   market: ReturnType<typeof useHomeCoinMarket>,
-  /** Undefined while Home's read is on its way, so the cell waits with the others; null when nobody counts them. */
-  holders: number | null | undefined,
+  /** Null when no read has counted them; while Home's is on its way the cell waits with the others. */
+  holders: number | null,
   pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
   fdvUsd: string | null,
   holdersFirst = false,
@@ -1284,8 +1284,9 @@ function marketFacts(
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
-  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps, topExcludesServices: market.topExcludesServices,
-    fdv, waiting, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
+  const counted = holders ?? (market.launchPending ? undefined : null);
+  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders: counted, top: market.topShareBps,
+    topExcludesServices: market.topExcludesServices, fdv, waiting, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
 }
 
 /** What the page's own read can say about the coin's pool, for the cells Home has not answered yet. */
@@ -1524,7 +1525,7 @@ type ListedMarket = Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof
 
 /** A listed coin's figures, for its desktop header and the row under its chart. */
 function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phone: boolean): readonly MarketFact[] {
-  return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending ? undefined : null), { exists: true, dayVolumeUsd: null, untracked },
+  return marketFacts(homeMarket, homeMarket.holders, { exists: true, dayVolumeUsd: null, untracked },
     major ? null : homeMarket.fdvUsd ?? null, phone)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
     // Keep the venue in its column if the pool read finishes without one of the primary figures.
