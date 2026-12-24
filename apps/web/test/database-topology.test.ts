@@ -2,17 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { NEON_REGION, VERCEL_REGION } from "@blast/core/modules/database/topology.ts";
-
 const databaseImport = /\b(?:from\s+|import\s*(?:\(\s*)?|require\(\s*)["'](?:pg(?:\/[^"']*)?["']|[^"']*(?:modules\/database|read-routing\/chain-join|read-routing(?:\/index(?:\.ts)?)?["']))/;
 
-test("the Neon region is colocated with the Vercel region", () => {
+test("Vercel functions run in Virginia, beside the database", () => {
   const vercel = JSON.parse(
     readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
   ) as { regions: string[] };
-  assert.deepEqual(vercel.regions, [VERCEL_REGION]);
-  assert.equal(VERCEL_REGION, "iad1");
-  assert.equal(NEON_REGION, "aws-us-east-1");
+  assert.deepEqual(vercel.regions, ["iad1"]);
 });
 
 test("the client-bundle guard detects direct database driver imports", () => {

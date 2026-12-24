@@ -172,7 +172,6 @@ function untouchable(): ChainJoinDependencies & { touched: string[] } {
       throw new Error("no position expected");
     },
     now: () => 0,
-    requireRecovery: false,
     expected: null,
   };
 }
@@ -222,10 +221,9 @@ function primaryDown(launchId: string): ChainJoinDependencies & { primaryReads: 
       },
     },
     position: async () => ({
-      inRecovery: true, network: "mainnet", deployment: PROVENANCE.deployment, checkpoint: 9, timestampMs: now - 100, observedAt: now, lagMs: 100,
+      network: "mainnet", deployment: PROVENANCE.deployment, checkpoint: 9, timestampMs: now - 100, observedAt: now, lagMs: 100,
     }),
     now: () => now,
-    requireRecovery: false,
     expected: null,
   }) as unknown as ChainJoinDependencies & { primaryReads: number };
 }

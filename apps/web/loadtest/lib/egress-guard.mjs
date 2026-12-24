@@ -8,7 +8,7 @@ import net from "node:net";
 
 const logPath = process.env.LOADTEST_EGRESS_LOG;
 const block = process.env.LOADTEST_EGRESS_MODE !== "log";
-// Exact hostnames that may be reached besides loopback (the Neon branch endpoint in Neon mode).
+// Exact hostnames that may be reached besides loopback.
 const allowed = new Set((process.env.LOADTEST_EGRESS_ALLOW ?? "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
 
 function write(entry) {

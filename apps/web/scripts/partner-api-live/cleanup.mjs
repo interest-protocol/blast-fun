@@ -4,11 +4,7 @@ import { databaseConnectionUrl } from '../../../../packages/core/src/modules/dat
 /** The database function can delete only UUID-scoped release fixtures. */
 export function createCleanup(connectionString) {
   if (!connectionString) throw new Error('DATABASE_URL is required for cleanup.');
-  const url = new URL(databaseConnectionUrl(connectionString));
-  // Neon transaction pooling cannot retain a session advisory lock. Keep the exact
-  // endpoint, database and runtime login, using its direct hostname for this one session.
-  if (url.hostname.endsWith('.neon.tech')) url.hostname = url.hostname.replace('-pooler.', '.');
-  const pool = new Pool({ connectionString: url.href, max: 1, connectionTimeoutMillis: 10_000,
+  const pool = new Pool({ connectionString: databaseConnectionUrl(connectionString), max: 1, connectionTimeoutMillis: 10_000,
     statement_timeout: 15_000, idleTimeoutMillis: 1000, allowExitOnIdle: true });
   let client; let fixtureId; let lost = false;
   const lifetime = new AbortController();

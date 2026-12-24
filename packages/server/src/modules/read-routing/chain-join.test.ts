@@ -33,12 +33,10 @@ function sqlError(code: string): Error & { code: string } {
 function at(
   checkpoint: number | null,
   lagMs: number | null,
-  inRecovery = true,
   network: ChainPosition["network"] = "mainnet",
   deployment = FINGERPRINT,
 ): ChainPosition {
   return {
-    inRecovery,
     network,
     deployment,
     checkpoint,
@@ -74,7 +72,7 @@ function dependencies(
   replicaPosition: ChainPosition | Error,
   replica = database([{ symbol: "REPLICA" }]),
   primary = database([{ symbol: "PRIMARY" }]),
-  primaryPosition: ChainPosition | Error = at(1_000, 300, false),
+  primaryPosition: ChainPosition | Error = at(1_000, 300),
 ): ChainJoinDependencies & { replica: FakeDatabase; primary: FakeDatabase; probed: string[] } {
   const probed: string[] = [];
   return {
@@ -88,7 +86,6 @@ function dependencies(
       return position;
     },
     now: () => NOW,
-    requireRecovery: true,
   };
 }
 
@@ -152,7 +149,7 @@ test("thesis joins on a lagging or unreachable replica are a primary read with t
 
 test("when blast-infra itself lags, a thesis join stays on the replica as stale indexer lag, with no primary read", async () => {
   // Equal checkpoints: the primary has nothing newer (indexer halted).
-  const halted = dependencies(at(900, 8_000), undefined, undefined, at(900, 8_000, false));
+  const halted = dependencies(at(900, 8_000), undefined, undefined, at(900, 8_000));
   assert.deepEqual(await readChainJoin("thesis-join", symbols, halted), {
     status: "stale",
     data: ["REPLICA"],
@@ -161,7 +158,7 @@ test("when blast-infra itself lags, a thesis join stays on the replica as stale 
   assert.deepEqual(halted.primary.statements, []);
 
   // Catch-up: the primary is a checkpoint ahead but just as far outside the policy.
-  const catchingUp = dependencies(at(900, 60_000), undefined, undefined, at(901, 59_000, false));
+  const catchingUp = dependencies(at(900, 60_000), undefined, undefined, at(901, 59_000));
   const result = await readChainJoin("thesis-join", symbols, catchingUp);
   assert.equal(result.status, "stale");
   assert.equal(result.provenance.source, "replica");
@@ -172,7 +169,7 @@ test("when blast-infra itself lags, a thesis join stays on the replica as stale 
 test("during a fast catch-up the primary is ahead but outside the policy too, so the join stays on the replica", async () => {
   // blast-infra replays faster than real time and the replica applies 500 ms behind:
   // the primary is many checkpoints ahead, and both are older than the 5 s thesis policy.
-  const catchUp = dependencies(at(900, 7_000), undefined, undefined, at(960, 6_500, false));
+  const catchUp = dependencies(at(900, 7_000), undefined, undefined, at(960, 6_500));
   assert.deepEqual(await readChainJoin("thesis-join", symbols, catchUp), {
     status: "stale",
     data: ["REPLICA"],
@@ -181,7 +178,7 @@ test("during a fast catch-up the primary is ahead but outside the policy too, so
   assert.deepEqual(catchUp.primary.statements, []);
 
   // Far behind as well: without a fresh primary there is still no primary read.
-  const farBehind = dependencies(at(900, 60_000), undefined, undefined, at(1_000, 10_000, false));
+  const farBehind = dependencies(at(900, 60_000), undefined, undefined, at(1_000, 10_000));
   const result = await readChainJoin("thesis-join", symbols, farBehind);
   assert.equal(result.provenance.source, "replica");
   assert.equal(result.provenance.reason, "indexer-lag");
@@ -213,7 +210,7 @@ test("a fresh primary that fails the join leaves the replica's answer stale", as
 });
 
 test("before blast-infra's first checkpoint a join is unavailable; a primary it cannot compare with leaves it stale", async () => {
-  const empty = dependencies(at(null, null), undefined, undefined, at(null, null, false));
+  const empty = dependencies(at(null, null), undefined, undefined, at(null, null));
   for (const resource of ["thesis-join", "search"] as const) {
     const result = await readChainJoin(resource, symbols, empty);
     assert.deepEqual(result, {
@@ -231,12 +228,12 @@ test("before blast-infra's first checkpoint a join is unavailable; a primary it 
 });
 
 test("search attributes its staleness: indexer lag when the primary is no newer, replica lag when it is", async () => {
-  const indexer = dependencies(at(900, 45_000), undefined, undefined, at(900, 45_000, false));
+  const indexer = dependencies(at(900, 45_000), undefined, undefined, at(900, 45_000));
   const stale = await readChainJoin("search", symbols, indexer);
   assert.equal(stale.status, "stale");
   assert.equal(stale.provenance.reason, "indexer-lag");
 
-  const halted = dependencies(at(900, 130_000), undefined, undefined, at(900, 130_000, false));
+  const halted = dependencies(at(900, 130_000), undefined, undefined, at(900, 130_000));
   assert.deepEqual(await readChainJoin("search", symbols, halted), {
     status: "unavailable",
     provenance: served("replica", 130_000, 900, "indexer-lag"),
@@ -255,22 +252,12 @@ test("a replica that fails the join itself degrades the same way; a bug in the q
   assert.deepEqual(buggy.primary.statements, []);
 });
 
-test("a replica endpoint that is not in recovery is a configuration error", async () => {
-  const deps = dependencies(at(990, 0, false));
-  await assert.rejects(readChainJoin("search", symbols, deps), /DATABASE_REPLICA_URL names a read-write compute/);
-  assert.deepEqual(deps.primary.statements, []);
-  assert.deepEqual(deps.replica.statements, []);
-
-  const local = { ...dependencies(at(990, 0, false)), requireRecovery: false };
-  assert.equal((await readChainJoin("search", symbols, local)).status, "fresh");
-});
-
 test("a database that indexes another deployment or network serves no chain join", async () => {
   // The expectation is always mainnet; the database indexes something else.
   const expected = { network: "mainnet", deployment: FINGERPRINT } as const;
   for (const [position, reason, network, deployment] of [
-    [at(990, 400, true, "testnet"), "network-mismatch", "testnet", FINGERPRINT],
-    [at(990, 400, true, "mainnet", "0".repeat(64)), "deployment-mismatch", "mainnet", "0".repeat(64)],
+    [at(990, 400, "testnet"), "network-mismatch", "testnet", FINGERPRINT],
+    [at(990, 400, "mainnet", "0".repeat(64)), "deployment-mismatch", "mainnet", "0".repeat(64)],
   ] as const) {
     const deps = { ...dependencies(position), expected };
     assert.deepEqual(await readChainJoin("search", symbols, deps), {
@@ -293,7 +280,7 @@ test("a chain join that names a blast-infra table instead of its chain_read_v1 v
 });
 
 test("a primary that indexes another deployment serves no chain join either", async () => {
-  const other = { ...at(1_000, 300, false), deployment: "0".repeat(64) };
+  const other = { ...at(1_000, 300), deployment: "0".repeat(64) };
   const refused = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
   const expected = { network: "mainnet", deployment: FINGERPRINT } as const;
   for (const replica of [refused, at(900, 5_001)]) {

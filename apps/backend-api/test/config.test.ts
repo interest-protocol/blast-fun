@@ -23,13 +23,17 @@ import {
 } from "../../web/src/modules/partner-api/v1/relay.ts";
 import { testClient } from "../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 
-const neon = (login: string, endpoint: string) =>
-  `postgresql://${login}:synthetic@${endpoint}-pooler.c-2.us-east-1.aws.neon.tech/blast?sslmode=verify-full`;
+const databaseHost = "dpg-example-a.virginia-postgres.render.com";
+const databaseUrl = (login: string) =>
+  `postgresql://${login}:synthetic@${databaseHost}/blast?sslmode=verify-full`;
 const base = {
   ...RUNTIME_TEST_ENVIRONMENT,
-  DATABASE_URL: neon("blast_app", "ep-main-1"),
-  DATABASE_REPLICA_URL: neon("blast_reader", "ep-read-2"),
-  PARTNER_VERIFIER_DATABASE_URL: neon("blast_verifier", "ep-main-1"),
+  BLAST_RENDER_POSTGRES_HOST: databaseHost,
+  BLAST_RENDER_APP_DATABASE: "blast",
+  BLAST_RENDER_READER_LOGIN: "blast_reader",
+  DATABASE_URL: databaseUrl("blast_app"),
+  DATABASE_REPLICA_URL: databaseUrl("blast_reader"),
+  PARTNER_VERIFIER_DATABASE_URL: databaseUrl("blast_verifier"),
   BLAST_PARTNER_CAPACITY_CONFIG: capacityFixture(["fixture"]),
   BLAST_BACKEND_INGRESS_MODE: "direct",
   BLAST_REDIS_NAMESPACE: "mainnet:test:production",
@@ -48,7 +52,7 @@ test("backend boot stops on a missing runtime secret and names only the variable
   );
   assert.throws(
     () => backendConfig({ ...environment, DATABASE_REPLICA_URL: base.DATABASE_URL }),
-    /^Error: DATABASE_REPLICA_URL must name the read replica, not the primary\.$/,
+    /^Error: DATABASE_URL and DATABASE_REPLICA_URL must use different logins\.$/,
   );
   assert.equal(backendConfig(environment).runtime.cronSecret, base.CRON_SECRET);
 });

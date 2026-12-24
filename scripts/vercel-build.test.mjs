@@ -28,7 +28,7 @@ if (args[1] === "build") console.log("app build started");
           VERCEL_ENV: target,
           VERCEL_GIT_COMMIT_REF: "develop",
           DATABASE_MIGRATION_URL: "",
-          DATABASE_URL: "postgresql://blast_app:fixture@ep-fixture-pooler.c-12.us-east-1.aws.neon.tech/neondb?sslmode=require",
+          DATABASE_URL: "postgresql://blast_app:fixture@dpg-fixture-a.virginia-postgres.render.com/blast?sslmode=verify-full",
           PATH: `${directory}:${process.env.PATH}`,
         },
         encoding: "utf8",

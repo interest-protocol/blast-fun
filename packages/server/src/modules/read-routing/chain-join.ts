@@ -6,7 +6,6 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { autocommitRead, autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { isDatabaseUnavailableError } from "@blast/core/modules/database/availability.ts";
-import { isNeonUrl } from "@blast/core/modules/database/topology.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import {
   deploymentMismatch,
@@ -21,15 +20,12 @@ import { WORKLOAD_ROUTES, type Provenance, type ReplicaResource, type RoutedRead
  * `chain_read_v1.watermark`: the indexed network and SDK deployment
  * fingerprint, the checkpoint blast-infra last committed there, its
  * timestamp, when the database answered, and how long ago (chain time) that
- * checkpoint was produced. A replica whose WAL receiver or replay has stopped
- * keeps its old checkpoint, so its age grows. The age also includes
- * blast-infra's own delay, so a lagging or halted indexer ages the primary as
- * much as the replica; see attributeLag. The checkpoint fields are null
- * before the first checkpoint, and every field but `inRecovery` is null
- * before blast-infra has started on the database.
+ * checkpoint was produced. The age includes blast-infra's own delay, so a
+ * lagging or halted indexer ages the primary as much as the replica; see
+ * attributeLag. The checkpoint fields are null before the first checkpoint,
+ * and every field is null before blast-infra has started on the database.
  */
 export type ChainPosition = Readonly<{
-  inRecovery: boolean;
   network: string | null;
   deployment: string | null;
   checkpoint: number | null;
@@ -43,19 +39,15 @@ export type ChainJoinDependencies = Readonly<{
   primary: ReadableDatabase;
   position: (source: "replica" | "primary") => Promise<ChainPosition>;
   now: () => number;
-  /** A managed replica must be in recovery; a local stand-in need not. */
-  requireRecovery: boolean;
   /** The deployment this app serves; a database indexing another serves no join. Null checks nothing. */
   expected?: ExpectedDeployment | null;
 }>;
 
 /**
- * One statement, so it works through Neon's transaction-mode pooler, on the
- * primary and the replica alike. The age is measured on that database's
- * clock against the checkpoint's own timestamp.
+ * One statement, the same on the primary and the replica. The age is measured
+ * on that database's clock against the checkpoint's own timestamp.
  */
-const CHAIN_POSITION_SQL = `SELECT pg_is_in_recovery() AS in_recovery,
-  w.network, w.deployment_fingerprint, w.checkpoint, w.timestamp_ms, w.observed_ms, w.lag_ms
+const CHAIN_POSITION_SQL = `SELECT w.network, w.deployment_fingerprint, w.checkpoint, w.timestamp_ms, w.observed_ms, w.lag_ms
 FROM (SELECT 1) AS probe
 LEFT JOIN chain_read_v1.watermark AS w ON TRUE`;
 
@@ -64,21 +56,17 @@ export async function measureChainPosition(
   /** Which database `pool` is; it only labels a contract violation. */
   source: "replica" | "primary" = "replica",
 ): Promise<ChainPosition> {
-  const result = await autocommitRead<{ in_recovery: boolean; network: string | null } & Record<string, unknown>>(
+  const result = await autocommitRead<{ network: string | null } & Record<string, unknown>>(
     pool,
     "chain-read",
     CHAIN_POSITION_SQL,
   );
   const row = result.rows[0];
-  const inRecovery = row?.in_recovery === true;
   if (!row || row.network === null) {
-    return {
-      inRecovery, network: null, deployment: null, checkpoint: null, timestampMs: null, observedAt: null, lagMs: null,
-    };
+    return { network: null, deployment: null, checkpoint: null, timestampMs: null, observedAt: null, lagMs: null };
   }
   const position = parseWatermarkRow(row, source);
   return {
-    inRecovery,
     network: position.network,
     deployment: position.deployment,
     checkpoint: position.checkpoint,
@@ -115,7 +103,6 @@ function defaultDependencies(resource: ReplicaResource): ChainJoinDependencies {
     },
     position: (source) => cachedChainPosition(source === "replica" ? replica : primaryPool()),
     now: Date.now,
-    requireRecovery: isNeonUrl(String(replica.options.connectionString ?? "")),
     expected: expectedDeployment(),
   };
 }
@@ -274,9 +261,6 @@ export async function readChainJoin<T>(
   let position: ChainPosition;
   try {
     position = await dependencies.position("replica");
-    if (!position.inRecovery && dependencies.requireRecovery) {
-      throw new Error("DATABASE_REPLICA_URL names a read-write compute, not the read replica.");
-    }
     const mismatch = deploymentMismatch(provenance("replica", position, observedAt), dependencies.expected ?? null);
     if (mismatch) return unavailable("replica", position, mismatch);
     if (position.lagMs !== null && position.lagMs <= policy.maxLagMs) {

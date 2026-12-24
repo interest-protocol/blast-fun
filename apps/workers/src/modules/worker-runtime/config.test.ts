@@ -126,13 +126,19 @@ test("the worker reaches its own database login and refuses fixture nodes and ma
     BLAST_WORKER_ENVIRONMENT: "production",
     BLAST_WORKER_DEPLOYMENT_MANIFEST: undefined,
     BLAST_WORKER_SUI_GRPC_URL: "https://fullnode.mainnet.sui.io:443",
-    WATCHER_DATABASE_URL: "postgresql://blast_watch:watch-secret@ep-bold-1-pooler.c-2.us-east-1.aws.neon.tech/blast?sslmode=verify-full",
+    BLAST_RENDER_POSTGRES_HOST: "dpg-example-a.virginia-postgres.render.com",
+    BLAST_RENDER_APP_DATABASE: "blast",
+    WATCHER_DATABASE_URL: "postgresql://blast_watch:watch-secret@dpg-example-a.virginia-postgres.render.com/blast?sslmode=verify-full",
   };
   assert.deepEqual(workerConfigFromEnvironment(production).node, { kind: "grpc", url: "https://fullnode.mainnet.sui.io:443" });
   // Production endpoint rules key on the worker's own selection, not on a backend target.
   refusal(
     () => workerConfigFromEnvironment({ ...production, WATCHER_DATABASE_URL: LOCAL.WATCHER_DATABASE_URL }),
-    /WATCHER_DATABASE_URL must be a Neon endpoint in production/,
+    /WATCHER_DATABASE_URL must name the configured Render database host/,
+  );
+  refusal(
+    () => workerConfigFromEnvironment({ ...production, BLAST_RENDER_POSTGRES_HOST: undefined }),
+    /WATCHER_DATABASE_URL requires BLAST_RENDER_POSTGRES_HOST in production/,
   );
   refusal(
     () => workerConfigFromEnvironment({ ...production, BLAST_WORKER_FIXTURE_NODE_ORIGIN: "http://127.0.0.1:3199" }),

@@ -219,8 +219,8 @@ function beginStatement(
     isolationLevel ? `BEGIN ISOLATION LEVEL ${isolationLevel}` : "BEGIN",
   ];
   if (jit === false) statements.push("SET LOCAL jit = off");
-  // SET LOCAL survives transaction-mode poolers (Neon's PgBouncer), which drop
-  // session settings and startup options. One round trip with BEGIN.
+  // SET LOCAL ends with the transaction, so no setting leaks to the next user of
+  // the connection. One round trip with BEGIN.
   if (timeouts.statementTimeoutMs !== undefined) {
     statements.push(`SET LOCAL statement_timeout = ${timeouts.statementTimeoutMs}`);
   }
@@ -236,8 +236,8 @@ function beginStatement(
 }
 
 // pg-pool detaches its idle 'error' listener while a client is lent out. A
-// backend that dies between statements (idle_in_transaction timeout, a Neon
-// restart, a pooler reset) makes pg emit 'error' with no active query; without
+// backend that dies between statements (idle_in_transaction timeout, a server
+// restart, a network reset) makes pg emit 'error' with no active query; without
 // a listener that is an uncaught exception that takes down the whole instance.
 // The failed query or COMMIT still rejects to the caller.
 function onLentClientError(error: Error): void {
@@ -317,11 +317,11 @@ async function begin(
       signal?.throwIfAborted();
       return client;
     } catch (error) {
-      // pg-pool does not test idle clients before lending them, and Neon
-      // closes idle server connections. Nothing has run yet, so one fresh
+      // pg-pool does not test idle clients before lending them, and a restart
+      // or the network may have closed one. Nothing has run yet, so one fresh
       // client is a safe second try. A BEGIN that ran into the pool's
       // client-side query timeout ("Query read timeout", no SQLSTATE) met a
-      // saturated pooler, not a dead socket: resending it would double the
+      // saturated server, not a dead socket: resending it would double the
       // load, as in `autocommit`.
       nameDriverError(error);
       giveBack(client, error instanceof Error ? error : new Error("BEGIN failed"));
@@ -440,10 +440,10 @@ async function runReadBatch<Row extends QueryResultRow>(client: PoolClient, batc
 }
 
 /**
- * One read-only transaction in one simple-query exchange, retaining SET LOCAL
- * budgets through transaction-mode poolers. Only static SELECT/SHOW SQL; callers
- * must encode data as hex literals, never concatenate raw input. No parameters
- * or prepared statements: PostgreSQL extended queries cannot contain a batch.
+ * One read-only transaction in one simple-query exchange, with its SET LOCAL
+ * budgets. Only static SELECT/SHOW SQL; callers must encode data as hex
+ * literals, never concatenate raw input. No parameters or prepared statements:
+ * PostgreSQL extended queries cannot contain a batch.
  * The read result is returned only after COMMIT and ReadyForQuery. A failed
  * batch stops before COMMIT, so rollback (or destruction) is mandatory.
  */
@@ -490,12 +490,11 @@ export async function batchedRead<Row extends QueryResultRow = QueryResultRow>(
  * Sends one statement with no BEGIN or COMMIT: one round trip.
  *
  * Timeouts: an autocommit statement has no transaction for SET LOCAL, and a
- * session SET or startup option would leak through (or be refused by) Neon's
- * transaction pooler. The pool's statement budget is therefore enforced on the
- * client with pg's per-query `query_timeout`. When it fires the statement may
- * still be running on the server (its outcome is unknown, as with any lost
- * connection), so that connection is destroyed rather than returned to the
- * pool. A server-reported error (a pg `DatabaseError`) has already ended the
+ * session SET would leak to the next user of the connection. The pool's
+ * statement budget is therefore enforced on the client with pg's per-query
+ * `query_timeout`. When it fires the statement may still be running on the
+ * server (its outcome is unknown, as with any lost connection), so that
+ * connection is destroyed rather than returned to the pool. A server-reported error (a pg `DatabaseError`) has already ended the
  * implicit transaction, so that connection is reused, unless the server also
  * closed the session (FATAL, for example a terminated backend).
  * Pools without runtime timeouts (scripts, tests) run without a limit, as in
@@ -567,7 +566,7 @@ export async function autocommitWrite<
 
 export type AutocommitReadOptions = Readonly<{
   rowMode?: "array";
-  /** Only for a bounded set of static SQL shapes; requires protocol prepared-statement support (Neon supports it). */
+  /** Only for a bounded set of static SQL shapes; each stays prepared for the life of its connection. */
   prepare?: boolean;
   /** Names the read in `db.read` metrics. Unlabelled ones are not reported. */
   label?: string;
@@ -587,8 +586,7 @@ export type AutocommitReadOptions = Readonly<{
  * or whose answer decides a write, stay in one transaction.
  *
  * A read has no side effects, so one that fails on a dead connection (pg-pool
- * lends idle clients untested, and Neon closes idle server connections) is
- * sent once more on a fresh client.
+ * lends idle clients untested) is sent once more on a fresh client.
  */
 export async function autocommitRead<Row extends QueryResultRow = QueryResultRow>(
   pool: Pool,

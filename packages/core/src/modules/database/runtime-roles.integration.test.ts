@@ -1132,7 +1132,7 @@ test("migrations after 0117 apply as production's non-superuser owner login, wit
     await resetSharedDatabase(admin);
     await admin.query(CHAIN_FIXTURE);
     // A superuser may hand any object to any role, so the production failure only shows for a
-    // login shaped like Neon's `neondb_owner`: no superuser, but CREATEROLE, CREATEDB and
+    // login shaped like production's `neondb_owner`: no superuser, but CREATEROLE, CREATEDB and
     // BYPASSRLS, owner of the database, and ADMIN on every shared role. It inherits and can SET
     // `blast_indexer` and `blast_migration`, and inherits `blast_watcher`.
     await admin.query(`DO $$ BEGIN

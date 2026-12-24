@@ -1,8 +1,4 @@
-import {
-  databaseEndpoint,
-  requirePooled,
-  sameDatabaseHost,
-} from "@blast/core/modules/database/topology.ts";
+import { databaseEndpoint } from "@blast/core/modules/database/topology.ts";
 
 /** Financial planning uses the indexer's primary login. */
 export function rewardsPlannerPooledUrl(environment: NodeJS.ProcessEnv = process.env): string {
@@ -11,12 +7,11 @@ export function rewardsPlannerPooledUrl(environment: NodeJS.ProcessEnv = process
   if (!planner) {
     throw new Error(`${name} is required.`);
   }
-  requirePooled(name, planner);
   if (planner.login !== "blast_indexer") {
     throw new Error(`${name} must use blast_indexer.`);
   }
   const primary = databaseEndpoint("DATABASE_URL", environment.DATABASE_URL, environment);
-  if (primary && (!sameDatabaseHost(planner, primary) || planner.database !== primary.database)) {
+  if (primary && (planner.host !== primary.host || planner.database !== primary.database)) {
     throw new Error(`${name} must name the primary database.`);
   }
   return planner.url;

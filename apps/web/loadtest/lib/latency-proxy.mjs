@@ -1,6 +1,6 @@
 // A loopback TCP proxy that adds a fixed round-trip delay between the app and
-// Postgres, so a local run can reproduce a remote database (for example Vercel
-// iad1 -> Neon eu-west-2, about 75 ms per round trip). Each chunk is held for
+// Postgres, so a local run can reproduce a remote database (for example
+// Virginia to London, about 75 ms per round trip). Each chunk is held for
 // half the round trip in its direction; equal timeouts fire in order, so the
 // byte stream is never reordered.
 //

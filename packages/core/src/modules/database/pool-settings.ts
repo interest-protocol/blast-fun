@@ -18,11 +18,10 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * Per-instance limits. With Fluid compute one instance serves many requests,
- * so `max` bounds this instance's share of the pooler's client connections:
- * instances × max must stay below its 10,000. Behind PgBouncer's transaction
- * mode a client connection only holds a PostgreSQL backend while a statement
- * or transaction runs, so the pool size (10) is set by how many requests an
- * instance runs at once, not by the compute's backend count.
+ * so `max` bounds this instance's share of the PostgreSQL server's connections.
+ * There is no pooler: instances × max, over every service, counts against the
+ * server's own connection limit. The size (10) is how many requests an instance
+ * runs at once.
  */
 export function poolSettingsFromEnvironment(
   environment: Environment = process.env,

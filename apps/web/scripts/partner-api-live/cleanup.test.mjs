@@ -4,9 +4,9 @@ import { Client, Pool } from 'pg';
 import { EventEmitter } from 'node:events';
 import { createCleanup } from './cleanup.mjs';
 
-const connection = 'postgresql://gate:fixture-secret@ep-fixture-pooler.c-2.us-east-1.aws.neon.tech/blast?sslmode=require';
+const connection = 'postgresql://gate:fixture-secret@dpg-fixture-a.virginia-postgres.render.com/blast?sslmode=verify-full';
 
-test('release cleanup normalizes legacy Neon TLS before the actual pg pool sees it', async (t) => {
+test('release cleanup hands the actual pg pool a verified TLS connection', async (t) => {
   const configurations = [];
   t.mock.method(Pool.prototype, 'query', async function () {
     configurations.push(this.options);
@@ -17,7 +17,7 @@ test('release cleanup normalizes legacy Neon TLS before the actual pg pool sees 
   finally { await cleanup.close(); }
   assert.equal(configurations.length, 1);
   for (const configuration of configurations) {
-    assert.equal(configuration.connectionString, connection.replace('-pooler.', '.').replace('require', 'verify-full'));
+    assert.equal(configuration.connectionString, connection);
     const tls = new Client(configuration).connectionParameters.ssl;
     assert.ok(tls && typeof tls === 'object');
     assert.notEqual(tls.rejectUnauthorized, false);
@@ -25,13 +25,13 @@ test('release cleanup normalizes legacy Neon TLS before the actual pg pool sees 
   }
 });
 
-test('release cleanup refuses insecure or ambiguous Neon TLS before opening a pool', () => {
-  for (const suffix of ['sslmode=disable', 'sslmode=no-verify', 'sslmode=require&sslmode=require', 'sslmode=require&uselibpqcompat=true']) {
-    assert.throws(() => createCleanup(connection.replace('sslmode=require', suffix)), /must (set sslmode=verify-full|not set uselibpqcompat)/);
+test('release cleanup refuses insecure or ambiguous TLS before opening a pool', () => {
+  for (const suffix of ['sslmode=disable', 'sslmode=no-verify', 'sslmode=require', 'sslmode=verify-full&sslmode=verify-full', 'sslmode=verify-full&uselibpqcompat=true']) {
+    assert.throws(() => createCleanup(connection.replace('sslmode=verify-full', suffix)), /must use sslmode=verify-full as its only Render connection option/);
   }
 });
 
-test('the fixture lock, identity proof and cleanup retain one direct database session until release', async (t) => {
+test('the fixture lock, identity proof and cleanup retain one database session until release', async (t) => {
   const client = new EventEmitter(); const calls = []; const released = [];
   client.query = async (sql, values) => {
     calls.push({ sql, values });
@@ -39,7 +39,6 @@ test('the fixture lock, identity proof and cleanup retain one direct database se
   };
   client.release = destroy => { released.push(destroy); };
   t.mock.method(Pool.prototype, 'connect', async function () {
-    assert.ok(!this.options.connectionString.includes('-pooler.'));
     return client;
   });
   t.mock.method(Pool.prototype, 'query', async () => { throw new Error('Lock escaped its session'); });

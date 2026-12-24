@@ -48,13 +48,14 @@ test("the replica pool fails closed without a replica endpoint", async (t) => {
   assert.throws(() => pools.replicaPool(), /DATABASE_REPLICA_URL is required/);
 });
 
-test("the runtime primary refuses a direct Neon endpoint", async (t) => {
+test("production opens no pool to a host other than its Render server", async (t) => {
   withEnvironment(t, {
+    BLAST_RENDER_POSTGRES_HOST: "dpg-example-a.virginia-postgres.render.com",
     DATABASE_URL: "postgresql://app:app-secret@ep-bold-1.us-east-1.aws.neon.tech/blast?sslmode=verify-full",
   });
   const pools = await poolModule("direct-primary");
-  assert.throws(() => pools.primaryPool(), /DATABASE_URL must use the Neon pooled endpoint/);
-  assert.throws(() => pools.createPool(), /DATABASE_URL must use the Neon pooled endpoint/);
+  assert.throws(() => pools.primaryPool(), /DATABASE_URL must name the configured Render database host/);
+  assert.throws(() => pools.createPool(), /DATABASE_URL must name the configured Render database host/);
 });
 
 test("replica pool limits are configurable and bounded", async () => {

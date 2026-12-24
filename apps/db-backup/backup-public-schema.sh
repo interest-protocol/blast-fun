@@ -1,11 +1,13 @@
 #!/bin/sh
 # Nightly logical backup of the production `public` schema to Cloudflare R2.
 #
-# Why this exists: Neon instant restore is the only copy of `public` (social
-# accounts, follows, notifications, whys, presale allowlists, mission_control_*).
-# That data is written by the app, is not on chain, and is not in the checkpoint
-# bucket, so it does not replay from anywhere. `blast_infra` is excluded on
-# purpose: every journal payload is already in the checkpoint bucket.
+# Why this exists: without it, Render's own recovery is the only copy of `public`
+# (social accounts, follows, notifications, whys, presale allowlists,
+# mission_control_*). That data is written by the app and is not on chain, so it
+# does not replay from anywhere. `blast_infra` is excluded on purpose: it replays
+# from the chain. A full replay reads checkpoints from Mysten's archive through
+# blast-infra's `RPC_API_URL`; the checkpoint bucket in R2 holds only payloads of
+# rows already in its journal.
 #
 # The run counts as a success only after the archive has been read back in full
 # with `pg_restore --file=/dev/null`, every table in `public` is present in it,
@@ -227,18 +229,18 @@ views_before=$(read_cross_schema_views) \
 # manifest carries the list and the runbook never guesses.
 #
 # This list has been wrong three times, each time because one catalog was
-# treated as the whole answer. Measured on production:
+# treated as the whole answer. The production counts when each was found:
 #   * pg_class.relowner and relacl alone .............. 6 roles
 #   * + pg_shdepend, which also records the 96 column
 #     grants and 22 function ACLs those two miss ...... 9 roles
 #   * + the GRANTEES of ALTER DEFAULT PRIVILEGES, who
-#     need own and be granted nothing else ........... 10 roles (neon_superuser)
+#     need own and be granted nothing else ........... 10 roles
 #   * + the OWNER of each such entry, which pg_shdepend
-#     does not record at all, because on Neon it is the
-#     pinned bootstrap role ........................... 11 roles (cloud_admin)
+#     does not record at all when it is the pinned
+#     bootstrap role .................................. 11 roles
 # The last one is why the UNION below reads pg_default_acl.defaclrole directly:
-# pg_dump writes `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin`, naming a role
-# no dependency row mentions. Scoped to `public` only, because a
+# pg_dump writes `ALTER DEFAULT PRIVILEGES FOR ROLE <owner>`, naming a role no
+# dependency row mentions. Scoped to `public` only, because a
 # `--schema=public` archive does not carry the globals.
 read_grant_roles() {
   psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
@@ -280,7 +282,7 @@ roles_before=$(read_grant_roles) \
 # them, and pg_restore decides at restore time with --no-owner and
 # --no-privileges. (pg_dump's own --no-owner does nothing for archive output,
 # so it is not passed here.) --schema=public excludes the 39 GB blast_infra
-# schema, which replays from the checkpoint bucket.
+# schema, which replays from Mysten's checkpoint archive.
 # The newest chain checkpoint visible here is a lower bound on how current
 # the source was immediately before pg_dump opened its own snapshot.
 source_checkpoint=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align --quiet --command "

@@ -1,6 +1,6 @@
-// Lease rows: one per (job, key) while a worker process works on it. The
-// transaction pooler gives no session, so a lease is a row with a short
-// expiry, never an advisory lock. A lease keeps two processes from working on
+// Lease rows: one per (job, key) while a worker process works on it. An
+// advisory lock would end with whichever pooled connection took it, so a lease
+// is a row with a short expiry instead. It keeps two processes from working on
 // the same record at once; it never decides an outcome (the chain does).
 
 import { and, eq, gt, lte, sql } from "drizzle-orm";

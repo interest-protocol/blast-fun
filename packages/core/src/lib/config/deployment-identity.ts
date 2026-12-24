@@ -5,7 +5,7 @@ export type DeploymentIdentity = Readonly<{
   target: string;
   /** Hashed into quota and cache namespaces exactly as read; null in production. */
   branch: string | null;
-  /** Production rules apply: Neon-only endpoints, https, released manifests. */
+  /** Production rules apply: the configured Render database, https, released manifests. */
   production: boolean;
   /** `NODE_ENV` is not production: loopback fixtures and development keys are allowed. */
   localRun: boolean;

@@ -38,7 +38,6 @@ test("the position probe is one pooled statement reading blast-infra's chain_rea
   const pool = createPool(urlAs(database.url, "blast_replica"), { max: 1 });
   try {
     const position = await measureChainPosition(pool);
-    assert.equal(position.inRecovery, false, "a primary reports itself out of recovery");
     assert.equal(position.checkpoint, FIXTURE_CHECKPOINT);
     assert.equal(position.network, FIXTURE_NETWORK);
     assert.equal(position.deployment, FIXTURE_FINGERPRINT);
@@ -57,7 +56,6 @@ test("before blast-infra commits a checkpoint the position has none", { skip }, 
     const { observedAt, ...position } = await measureChainPosition(admin);
     assert.ok(typeof observedAt === "number" && Math.abs(observedAt - Date.now()) < 5_000, String(observedAt));
     assert.deepEqual(position, {
-      inRecovery: false,
       network: FIXTURE_NETWORK,
       deployment: FIXTURE_FINGERPRINT,
       checkpoint: null,
@@ -68,7 +66,6 @@ test("before blast-infra commits a checkpoint the position has none", { skip }, 
     // blast-infra never started here: no identity, no position at all.
     await admin.query("DELETE FROM deployment_identity");
     assert.deepEqual(await measureChainPosition(admin), {
-      inRecovery: false,
       network: null,
       deployment: null,
       checkpoint: null,

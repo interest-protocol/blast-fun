@@ -262,7 +262,6 @@ function recordingDatabase(calls: string[]): ChainJoinDependencies {
     primary: { read: refuse },
     position: async (source) => refuse(`position:${source}`),
     now: Date.now,
-    requireRecovery: false,
     expected: null,
   };
 }

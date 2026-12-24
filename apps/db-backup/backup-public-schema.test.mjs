@@ -324,8 +324,8 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // A role that reaches public ONLY through ALTER DEFAULT PRIVILEGES: it
     // owns nothing and is granted nothing, so it appears in pg_default_acl and
     // nowhere else. pg_dump emits the statement, and the restore needs the role
-    // to exist. Production has exactly this shape -- it is how neon_superuser
-    // got in, and leaving it out took the real role count from 9 to 10.
+    // to exist. Production had exactly this shape, and leaving
+    // that role out made the list one short (9 instead of 10).
     ensureRole("backup_ok", "defacl_only");
     sql(
       "backup_ok",

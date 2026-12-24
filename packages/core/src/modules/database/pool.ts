@@ -122,9 +122,8 @@ export function createRuntimePool(
     connectionTimeoutMillis: settings.connectionTimeoutMs,
     idleTimeoutMillis: settings.idleTimeoutMs,
     max: settings.max,
-    // statement_timeout starts only when PostgreSQL runs a statement. When
-    // Neon's pooler has no free server connection it queues the query first,
-    // so a client-side limit keeps a queued request from hanging for minutes.
+    // statement_timeout runs on the server, so it cannot end a query whose
+    // connection was lost without a reset. This client-side limit does.
     query_timeout: settings.queryTimeoutMs ?? settings.statementTimeoutMs + 2_000,
   });
   transactionTimeouts.set(pool, {
@@ -141,7 +140,7 @@ export function createRuntimePool(
     slow: 0,
     totalWaitMs: 0,
   });
-  // An idle client can lose its socket (Neon scale-to-zero, network resets).
+  // An idle client can lose its socket (a server restart, network resets).
   // pg emits that on the pool; without a listener it would crash the instance.
   pool.on("error", (error) => {
     nameDriverError(error);

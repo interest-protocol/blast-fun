@@ -72,10 +72,9 @@ interface FunnelRow {
 const MODULE = "launchpad-telemetry";
 
 /**
- * One insert in its own transaction with the storage budgets set by SET LOCAL
- * (safe behind Neon's transaction-mode PgBouncer). A statement that waits or
- * runs past them is cancelled by PostgreSQL and rolled back, so it neither
- * lingers on the server nor commits after its beacon was answered.
+ * One insert in its own transaction with the storage budgets set by SET LOCAL,
+ * so they end with it. A statement that waits or runs past them is cancelled
+ * by PostgreSQL and rolled back, so it neither lingers on the server nor commits after its beacon was answered.
  */
 async function boundedInsert(
   pool: Pool,

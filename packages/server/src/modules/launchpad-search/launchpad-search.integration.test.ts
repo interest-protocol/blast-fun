@@ -127,7 +127,6 @@ async function chainJoin(harness: Harness, ageMs = 0): Promise<ChainJoinDependen
     primary: autocommitReader(harness.web, "chain-read"),
     position: (source) => measureChainPosition(source === "replica" ? harness.replica : harness.web, source),
     now: Date.now,
-    requireRecovery: false,
     expected: EXPECTED,
   };
 }
