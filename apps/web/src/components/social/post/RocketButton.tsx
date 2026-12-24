@@ -31,7 +31,7 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
   const overlays = useFeedOverlays();
   const store = useViewerStateStore();
   const mine = useViewerReactions(entryId);
-  const atRead = useViewerReactionsAtRead(entryId);
+  const atRead = useViewerReactionsAtRead(entryId, count);
   const toast = useToast();
   const pressed = mine?.includes(ROCKET) ?? false;
   const mineAtRead = atRead?.includes(ROCKET) ?? false;
@@ -84,7 +84,7 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
     if (!store) return;
     const next = !pressed;
     if (next) setLaunching(true);
-    const result = await store.setReaction(entryId, ROCKET, next);
+    const result = await store.setReaction(entryId, ROCKET, next, count);
     if (result.status !== "ok") toast(reactionErrorMessage(result));
   }
 

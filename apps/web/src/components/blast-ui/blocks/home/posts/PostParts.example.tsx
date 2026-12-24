@@ -2,7 +2,7 @@ import type { KitExample } from "../../../kit/catalog/example.ts";
 import { PhoneStage, StageSection } from "../phone/example-phone-stage.tsx";
 import { FEED_POSTS } from "./example-posts.ts";
 import { PostCardsExample } from "./example-posts-live.tsx";
-import { CoinWell, Curve } from "./PostParts.tsx";
+import { CoinWell, Curve, WellMark } from "./PostParts.tsx";
 import styles from "./example-posts.module.css";
 
 const coins = FEED_POSTS.flatMap((post) => post.coin ? [post.coin] : []);
@@ -16,6 +16,8 @@ const examples: KitExample[] = [
     render: () => <div className={styles.wells}>{wells("desktop")}</div> },
   { id: "post-coin-wells-phone", title: "Coin wells (phone)", frame: "phone", height: 844,
     render: () => <PhoneStage><StageSection><div className={styles.phoneWells}>{wells("phone")}</div></StageSection></PhoneStage> },
+  { id: "post-well-mark", title: "Coin art of a well: desktop, phone", frame: "both",
+    render: () => <div className={styles.wells}><WellMark coin={coins[0]!} frame="desktop" /><WellMark coin={coins[0]!} frame="phone" /></div> },
   { id: "post-curve", title: "Curve: filling, nearly full", frame: "both",
     render: () => <div className={styles.wells}><Curve percent={43} /><Curve percent={96} /></div> },
   { id: "post-parts-desktop", title: "Headline and words, well, actions (desktop)", frame: "desktop", height: 320,

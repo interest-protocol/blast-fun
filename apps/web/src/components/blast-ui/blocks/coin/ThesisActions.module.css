@@ -2,7 +2,7 @@
  * A thesis's own actions on its last line beside the rocket (`ThesisActions`): share, then report or delete; `ThesisProof` is the on-chain link on the evidence side.
  * The kit's small muted icon button gives the 36px face, the grey, the hover ink, the focus ring and the 44px coarse hit area.
  */
-.actions { display: inline-flex; align-items: center; }
+.actions, .rare { display: inline-flex; align-items: center; }
 /* The bin's first press: its glyph turns red until the second press deletes, the blur cancels or four seconds pass. */
 .armed { color: var(--down); }
 /* The proof link: quiet evidence text, the same size and grey as "N bought too", ink on hover. */

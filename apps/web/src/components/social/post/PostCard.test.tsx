@@ -53,7 +53,7 @@ test("§3.1 a named commit is a thesis: avatar link, name with the check, 6m lin
   const heading = [...wrap.querySelectorAll("h3")].find((node) => node.id === post.getAttribute("aria-labelledby"));
   assert.match(heading?.textContent ?? "", /^Mira Chen, 6m/);
   assert.match(html, /<a aria-label="Mira Chen" class="lead" href="\/@mirachen">/);
-  assert.match(html, /<span class="name"><a href="\/@mirachen">Mira Chen<\/a><\/span><span [^>]*aria-label="Verified"/);
+  assert.match(html, /<span class="name"><a href="\/@mirachen">Mira Chen<\/a><\/span><span class="marks"><span [^>]*aria-label="Verified"/);
   assert.match(html, /<span class="time"><a href="https:\/\/suiscan\.xyz\/mainnet\/tx\/8Fq1+" rel="noopener noreferrer" target="_blank" title="[^"]+ UTC"><time dateTime="[^"]+">6m<\/time>/);
   assert.match(html, /<span class="action num" data-k="up">Blasted \$2,000<\/span><span class="body">Been using their app for months\. First presale I have joined with real size\.<\/span>/);
   // The coin in the one well, linked to its sale; a commit has no price yet, so no stat columns.

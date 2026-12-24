@@ -25,6 +25,7 @@ import type { TradeKit, TradeSendResult } from "./trade-kit";
 import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
+import { useWarmThesisTurn } from "../theses/use-theses.ts";
 import { loadTrade } from "./load-trade";
 import { followTrade } from "./trade-settlement";
 
@@ -91,6 +92,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   // landing, a withdrawal or a trade going out (the balances moving) marks it stale, so no surface reads
   // the balance from before it moved; a failed read is not kept.
   const queries = useAppQueryClient();
+  const warmThesisTurn = useWarmThesisTurn();
   const walletReads = useMemo(() => {
     const query = quoteWalletQuery(walletQuery(api.getAccessToken), TRADE_WALLET_MAX_AGE_MS);
     return {
@@ -173,6 +175,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
           shell.feel.play({ kind: "error" });
           return { status: "refused", code: null, message: "The trade could not start. Check your connection and try again." };
         });
+        if (input.quote.side === "buy") warmThesisTurn();
         if (quoteId !== null) {
           submitted.set(quoteId, outcome);
           void outcome.then((result) => {
@@ -183,7 +186,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return outcome;
       },
     }),
-    [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads],
+    [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn],
   );
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

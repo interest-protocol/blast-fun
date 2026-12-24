@@ -98,7 +98,7 @@ function pictureView(edit: SocialProfileEdit | null, picture: PictureChange, ava
   };
 }
 
-/** The field the sheet opens on. The thesis and the links are below the fold on a phone, so they are brought up. */
+/** The field the sheet opens on. The bio and the links are below the fold on a phone, so they are brought up. */
 function broughtUp(input: HTMLElement | null, field: ProfileEditField): HTMLElement | null {
   if (field !== "name") input?.scrollIntoView({ block: "center" });
   return input;
@@ -151,7 +151,7 @@ function draftBlock({ name, callsign, badBio, badLinks, changed }: Readonly<{
   if (name.action) return { reason: name.action, tone: name.length > 0 ? "wrong" : "fill", goTo: goTo("edit-profile-name") };
   const badCallsign = callsignBlock(callsign);
   if (badCallsign) return badCallsign;
-  if (badBio) return { reason: "Shorten your thesis", tone: "wrong", goTo: goTo("edit-profile-bio") };
+  if (badBio) return { reason: "Shorten your bio", tone: "wrong", goTo: goTo("edit-profile-bio") };
   const [badLink] = badLinks;
   if (badLink) return { reason: `Check the ${PROFILE_LINKS[badLink].label} link`, tone: "wrong", goTo: goTo("edit-profile-" + badLink) };
   return changed ? null : { reason: "No changes yet" };
@@ -439,7 +439,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
       <CallsignField changed={callsignInput.changed} check={callsignInput.check} disabled={!ready || saving} onChange={callsignInput.onChange} value={callsignInput.value} />
       <HideXRow checked={hideX} disabled={!ready || saving} onChange={setHideX} xHandle={xHandle} />
       <div className={styles.field}>
-        <label htmlFor="edit-profile-bio">Thesis</label>
+        <label htmlFor="edit-profile-bio">Bio</label>
         <TextArea
           aria-describedby="edit-profile-bio-hint"
           aria-invalid={badBio || undefined}

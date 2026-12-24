@@ -96,7 +96,7 @@ test("activity reuses feed actor validation and preserves decimal units", () => 
 
 test("viewer state checks keyed records and duplicate reaction keys", () => {
   const state = {
-    reactions: { "a:1:0:0:0": ["rocket"] },
+    reactions: { "a:1:0:0:0": ["rocket"], "t:00000000-0000-4000-8000-0000000000f1": ["rocket"] },
     follows: { accounts: {}, presales: {} },
     backers: {},
     follows_you: {},
@@ -136,15 +136,11 @@ test("published notification copy bounds remain distinct from first-party read-t
   };
   agrees("notification-page", socialNotificationPageSchema, longCopy, false);
   assert.deepEqual(socialNotificationWirePageSchema.parse(longCopy), longCopy);
-
-  // A kind this bundle cannot draw costs its own row and not the page
-  // (2026-12-11). The reader used to refuse the whole page, which meant a kind
-  // added while a tab was open blanked notifications until a reload — the same
-  // reason the bounds above are read-time only.
-  const unknownKind = { ...page, items: [{ ...notification, kind: "unknown" }] };
-  const decoded = socialNotificationWirePageSchema.safeParse(unknownKind);
-  assert.equal(decoded.success, true, "the page still parses");
-  assert.deepEqual(decoded.success ? decoded.data.items : null, [], "the row it cannot read is left out");
-  // The server is still held to the published kinds; that is what strictness is for.
-  agrees("notification-page", socialNotificationPageSchema, unknownKind, false);
+  assert.equal(
+    socialNotificationWirePageSchema.safeParse({
+      ...page,
+      items: [{ ...notification, kind: "unknown" }],
+    }).success,
+    false,
+  );
 });

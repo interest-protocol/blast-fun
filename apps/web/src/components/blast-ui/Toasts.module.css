@@ -115,6 +115,9 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   border-radius: var(--rd-s);
 }
 
+/* Where two links do not fit on one line, they stand clear of each other's touch target. */
+.links { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; }
+
 /* A finger gets the full target without making the toast taller. */
 @media (pointer: coarse) { .link::after { content: ""; position: absolute; inset: -0.75rem -0.5rem; } }
 
@@ -136,6 +139,8 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
 
 .rich .text { gap: 0.5rem; line-height: 1.25rem; }
 .rich:has(.close) .text { padding-right: 1.5rem; }
+/* The links are under the cross, so they take the room it keeps from the words. */
+.rich:has(.close) .links { margin-right: -1.5rem; }
 .rich .link { margin-top: 0.25rem; max-width: 100%; }
 
 ol.toasts > li.toast.error[data-sonner-toast] {

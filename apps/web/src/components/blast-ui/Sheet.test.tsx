@@ -417,6 +417,23 @@ test("Escape belongs to the portaled wallet picker before the sheet underneath",
   await settle();
 });
 
+test("Tab stays with a message that stands over the sheet, and comes back to the sheet from the page", async (t) => {
+  await mount(t);
+  await open();
+  await settle();
+  const message = document.createElement("div");
+  message.setAttribute("data-sonner-toast", "");
+  message.append(document.createElement("input"));
+  document.body.append(message);
+  t.after(() => message.remove());
+  const inMessage = testEvent("keydown", { key: "Tab" });
+  await act(async () => void message.firstElementChild!.dispatchEvent(inMessage));
+  assert.equal(inMessage.defaultPrevented, false, "the words and their button are one press apart");
+  const onPage = testEvent("keydown", { key: "Tab" });
+  await act(async () => void document.body.dispatchEvent(onPage));
+  assert.equal(onPage.defaultPrevented, true);
+});
+
 test("a closing phone sheet can be caught and pulled back; it stays modal after settling", async (t) => {
   const calls = await mount(t, { phone: true });
   await open();

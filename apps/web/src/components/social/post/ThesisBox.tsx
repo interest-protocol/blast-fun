@@ -62,7 +62,8 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
     if (isComposing(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      onSubmit?.();
+      // A held Enter repeats: a refused post is not sent again until it is pressed again.
+      if (!event.repeat) onSubmit?.();
     } else if (event.key === "Escape" && onEscape) {
       event.preventDefault();
       onEscape();

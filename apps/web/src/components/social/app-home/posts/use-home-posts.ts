@@ -1,10 +1,9 @@
 "use client";
 
 /*
- * The Posts tab's reads and presses. The posts are the For You feed's own query (`feedQuery`, the
+ * The reads and presses of the trades on the Theses tab. They are the For You feed's own query (`feedQuery`, the
  * cache `FeedList` reads); its next page loads as the list's end comes near. Live coin figures
- * and the one-tap buy come from the same cached board read as Launches and
- * the live channels Home's lists share (`useRowFigures`). Rockets go through the viewer-state
+ * and the one-tap buy are `useCoinMarket`'s. Rockets go through the viewer-state
  * store; the new-posts pill reads `/api/social/feed/new` on Home's freshness signal.
  */
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -16,7 +15,6 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
-import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
@@ -25,7 +23,6 @@ import { coinLink } from "#web/lib/coin-link.ts";
 import { copyText } from "#web/lib/copy-text.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { homeCoinKey } from "../../coin-home/home-model";
 import { readBoughtName } from "../../coin-names/coin-names-client.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client";
 import { useHomeFreshness } from "../use-home-freshness.ts";
@@ -37,30 +34,12 @@ import { ROCKET } from "../../post/RocketButton";
 import { useSocialViewer } from "../../SignInGate";
 import { reactionErrorMessage } from "../../viewer-state-client";
 import { useViewerStateStore } from "../../ViewerState";
-import type { QuickPay } from "../app-home-model";
-import { homeCoinView, listStandouts } from "../home-coin-view";
-import { rowBuy, rowSell } from "../phone-home-model";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
-import { useQuickBuyState, type HomeController } from "../use-home-controller";
-import type { HomeTradeHistory } from "../use-home-board";
-import { useRowFigures } from "../use-home-rows";
-import type { HomeBuyPress } from "../use-quick-buy";
-import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, saleFill, shownItems, type BoardCoin, type FeedTail, type HomePost, type LiveCoin } from "./posts-model";
+import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, shownItems, type FeedTail, type HomePost } from "./posts-model";
+import { useCoinMarket, type CoinMarketInput } from "./use-coin-market.ts";
 import { useBoardCoins, usePostCoins } from "./use-post-coins.ts";
 
-export type HomePostsInput = Readonly<{
-  home: HomeController;
-  /** The screen's clock (it ticks every 30 s). */
-  nowMs: number;
-  trading: boolean;
-  balances: Readonly<Record<QuickPay, string>> | null;
-  /** The screen's one-tap buy (`AppHomeScreen` owns `useQuickBuy` and renders its runner). */
-  onBuy: HomeBuyPress;
-  quickSell: (row: AppHomeCoin) => NonNullable<LiveCoin["sell"]>;
-  /** The screen's trade history, so a trade seen on Posts reaches the shared ticker. */
-  tradeHistory?: HomeTradeHistory;
-}>;
-
+const rocketed = (keys: readonly string[] | undefined) => keys?.includes(ROCKET);
 const SHARED_MS = 1_400;
 const subscribeNothing = () => () => undefined;
 
@@ -127,8 +106,8 @@ function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled
 }
 
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
-  if (loaded) return count ? null : "No theses yet";
-  return failed ? "Theses did not load" : null;
+  if (loaded) return count ? null : "No trades yet";
+  return failed ? "Trades did not load" : null;
 }
 
 /** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */
@@ -171,13 +150,14 @@ function feedSelection(data: FeedPages) {
   return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated, end: feedEnd(data) };
 }
 
-export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell, tradeHistory }: HomePostsInput) {
+/** The tab's trades. `also`: the coins of the theses over them, so one set of live figures serves both. */
+export function useHomePosts(input: CoinMarketInput, also: readonly AppHomeCoin[] = []) {
+  const { nowMs } = input;
   const client = useAppQueryClient();
-  const buys = useQuickBuyState(home.quickBuys);
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedSelection }, client);
   const { refetch } = feed;
-  useHomeFreshness("Theses", feed.data?.asOf, feed.isRefetchError);
+  useHomeFreshness("Trades", feed.data?.asOf, feed.isRefetchError);
   const loaded = feed.data !== undefined;
   const items = useMemo(() => shownItems(feed.data?.items ?? [], nowMs), [feed.data, nowMs]);
   const viewer = useSocialViewer();
@@ -202,41 +182,15 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const tradedRows = useMemo(() => mostTraded(board), [board]);
   const coins = usePostCoins(board, items);
   const onScreen = useMemo(() => {
-    const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
+    const rows = new Set<AppHomeCoin>([...also, ...tradedRows.map(({ row }) => row)]);
     for (const item of items) {
       const coin = boardCoinOf(coins, item.presale);
       if (coin) rows.add(coin.row);
     }
     return [...rows];
-  }, [items, coins, tradedRows]);
-  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
-  // Pink marks the coins that stand out among the ones the posts on screen are about.
-  const standouts = listStandouts(onScreen, figuresOf);
+  }, [items, coins, tradedRows, also]);
+  const { market, buyCoin } = useCoinMarket(input, onScreen);
 
-  const market = (coin: BoardCoin) => {
-    const figures = figuresOf(coin.row);
-    const view = homeCoinView(coin.row, figures, { column: coin.column, hot: false, nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
-    const buy = rowBuy(coin.row, home.quick, nowMs, trading, balances);
-    const live: LiveCoin = {
-      marketCap: view.marketCap,
-      price: null,
-      change: view.change,
-      spark: view.spark ?? null,
-      curve: view.progress ?? (coin.raise ? saleFill(coin.raise, nowMs) : null),
-      ...(view.tick === undefined ? {} : { tick: view.tick }),
-      standout: standouts.get(homeCoinKey(coin.row)),
-      sell: rowSell(buy) ? quickSell(coin.row) : undefined,
-      buy: buy ? {
-        label: quickBuyLabel(buy.pill, coin.row.name),
-        disabled: !buy.pill.amount || (!buy.pill.enough && !buy.pill.routes),
-        busy: buys.busy.has(homeCoinKey(coin.row)),
-        signs: buy.pill.signs,
-        tip: quickBuyTip(buy.pill, true),
-        ...(buy.pill.amount ? { amount: buy.pill.amount, coin: buy.pill.coin, routed: !buy.pill.enough && buy.pill.routes } : {}),
-      } : null,
-    };
-    return { live, view };
-  };
   const live = (sale: FeedItemPresale) => {
     const coin = boardCoinOf(coins, sale);
     return coin && market(coin).live;
@@ -259,10 +213,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       shared,
       fresh,
       live,
-      rocket: (entryId) => {
-        const now = store?.reactions(entryId);
-        return { atRead: store?.reactionsAtRead(entryId)?.includes(ROCKET) ?? false, now: now === undefined ? undefined : now.includes(ROCKET) };
-      },
+      rocket: (entryId, publicCount) => ({ atRead: rocketed(store?.reactionsAtRead(entryId, publicCount)) ?? false, now: rocketed(store?.reactions(entryId)) }),
     });
     return post ? [post] : [];
   });
@@ -302,7 +253,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       }
       const post = byId.get(id);
       if (!post) return;
-      void store.setReaction(id, ROCKET, !post.view.rockets.pressed).then((result) => {
+      void store.setReaction(id, ROCKET, !post.view.rockets.pressed, items.find((item) => item.entry_id === id)?.reactions.rocket ?? 0).then((result) => {
         if (result.status !== "ok") showToast(reactionErrorMessage(result), { tone: "error", id: `rocket:${id}` });
       });
     },
@@ -320,14 +271,13 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
     onBuy: (id, dialog = false) => {
       const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);
       if (!coin) return;
-      const buy = rowBuy(coin.row, home.quick, nowMs, trading, balances);
       const view = byId.get(id)?.view.coin;
-      if (buy && view) onBuy(buy, { key: homeCoinKey(coin.row), href: view.href, symbol: coin.row.symbol }, dialog);
+      if (view) buyCoin(coin, view.href, dialog);
     },
   };
 
   const failed = feed.failureReason !== null && !feed.isFetching;
-  return {
+  const trades = {
     posts: shown,
     handlers,
     now: nowMs,
@@ -343,4 +293,5 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
     onRetry: failed && !loaded ? () => void refetch() : null,
     traded,
   };
+  return { trades, market, buyCoin };
 }
