@@ -11,7 +11,11 @@ import { BackButton } from "../../../PageBack.tsx";
 import styles from "./SellAll.module.css";
 
 /** `value`: what the coins sell for now (`SellAllFor`); null while balances are hidden. */
-export type SellAllOffer = Readonly<{ value: ReactNode }>;
+export type SellAllOffer = Readonly<{
+  value: ReactNode;
+  /** The pointer, a finger or the keyboard reached the button. */
+  onNear?: () => void;
+}>;
 
 /** " for ~$10,998": what the sale pays, never what the coins are worth. */
 export function SellAllFor({ value }: Readonly<{ value: string }>) {
@@ -22,9 +26,9 @@ export function SellAllFor({ value }: Readonly<{ value: string }>) {
  * Above your coins, across the whole list: noticed, never the hero (Jose, 2026-12-24). It says what you get, so
  * the trader knows before the press.
  */
-export function SellAllButton({ value, phone = false, onOpen }: SellAllOffer & Readonly<{ phone?: boolean; onOpen: () => void }>) {
+export function SellAllButton({ value, onNear, phone = false, onOpen }: SellAllOffer & Readonly<{ phone?: boolean; onOpen: () => void }>) {
   return (
-    <KitButton aria-haspopup={phone ? "dialog" : undefined} block className={clsx(styles.open, phone && styles.phone)} data-pf-io="sell-all" icon={<CoinsIcon />} onClick={onOpen} size={phone ? "lg" : "md"}>
+    <KitButton aria-haspopup={phone ? "dialog" : undefined} block className={clsx(styles.open, phone && styles.phone)} data-pf-io="sell-all" icon={<CoinsIcon />} onClick={onOpen} onFocus={onNear} onPointerEnter={onNear} size={phone ? "lg" : "md"}>
       <span>Sell all{value}</span>
     </KitButton>
   );

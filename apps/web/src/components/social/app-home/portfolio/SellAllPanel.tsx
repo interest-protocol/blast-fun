@@ -22,7 +22,7 @@ import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
 import { receivedText } from "../quick-swap.ts";
 import type { CurveChain } from "./sell-all-estimate.ts";
-import { payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
+import { payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
 import { runSellAll } from "./sell-all-run.ts";
 import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
 import { useSellAllPrices } from "./use-sell-all-prices.ts";
@@ -42,14 +42,15 @@ export function SellAllPanel(props: SellAllPanelProps) {
   return <WithCurves>{(curves) => <Panel {...props} curves={curves} />}</WithCurves>;
 }
 
-/** The button's figure, from the same prices as the list, so the list opens with them already in. */
+/** The button's figure, from the same prices as the list, so the list opens with them already in. It asks once: a portfolio can stay open for hours. */
 export function SellAllFigure({ source }: Pick<SellAllPanelProps, "source">) {
   return <WithCurves>{(curves) => <Figure curves={curves} source={source} />}</WithCurves>;
 }
 
 function Figure({ source, curves }: Pick<SellAllPanelProps, "source"> & Readonly<{ curves: CurveChain | null }>) {
-  const { coins, payout } = source;
-  const value = sellAllFigure({ coins, payout, ...useSellAllPrices({ source, payout, curves, live: true }) });
+  const { payout } = source;
+  const coins = source.coins.filter(tickedFirst);
+  const value = sellAllFigure({ coins, payout, ...useSellAllPrices({ source: { ...source, coins }, payout, curves, live: true, refresh: false }) });
   return value === null ? null : <SellAllFor value={value} />;
 }
 
@@ -87,7 +88,7 @@ const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: nul
 
 /** The coins with their prices and ticks, in places that hold while prices move: no row leaves from under a finger. */
 function useRows({ source, payout, curves, live, running, choices }: Pick<SellAllPanelProps, "source" | "payout" | "live" | "running"> & Readonly<{ curves: CurveChain | null; choices: Choices }>) {
-  const { estimates, payoutUsd } = useSellAllPrices({ source, payout, curves, live: live && running === null });
+  const { estimates, payoutUsd } = useSellAllPrices({ source, payout, curves, live: live && running === null, refresh: true });
   const [order, setOrder] = useState<SellAllGroups | null>(null);
   const late = useOrderIsLate();
   const placedIn = (coinType: string) => {

@@ -4,7 +4,7 @@ import test from "node:test";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
-import { sellAllCoins, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, sellsSome, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
+import { sellAllCoins, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
 
 const MEME = `0x${"5".repeat(64)}::meme::MEME`;
 const RUG = `0x${"6".repeat(64)}::rug::RUG`;
@@ -13,7 +13,7 @@ const held = (coin_type: string, value_usd: string | null, balance = "1000") => 
   coin_type, symbol: coin_type.split("::")[2]!, name: null, decimals: 2, balance, value_usd, value_usd_exact: null, icon_url: null, presale_id: null,
 }) as unknown as PortfolioCoin;
 const coinsOf = (...coins: readonly PortfolioCoin[]) => sellAllCoins(coins, ({ balance }) => balance);
-const priced = (out: bigint, impactBps: number | null = 0): SellAllEstimate => ({ status: "priced", out, minOut: out - 1n, impactBps });
+const priced = (out: bigint, impactBps: number | null = 0, share: number | null = null): SellAllEstimate => ({ status: "priced", out, minOut: out - 1n, impactBps, share });
 const words = (coins: readonly SellAllCoin[], estimate: SellAllEstimate | undefined) => coins.map((coin) => sellAllRow(coin, { estimate })).map(({ picked, note }) => [picked, note]);
 
 test("memes are ticked; cash is not listed; dollars and bitcoin stay unless the trader ticks them", () => {
@@ -23,8 +23,8 @@ test("memes are ticked; cash is not listed; dollars and bitcoin stay unless the 
 });
 
 test("a wallet with nothing to sell shows no button", () => {
-  assert.equal(sellsSome(coinsOf(held(listedType("SUI"), "50"), held(listedType("BUCK"), "20"), held(MEME, "0.05"))), false);
-  assert.equal(sellsSome(coinsOf(held(MEME, "40"))), true);
+  assert.equal(coinsOf(held(listedType("SUI"), "50"), held(listedType("BUCK"), "20"), held(MEME, "0.05")).some(tickedFirst), false);
+  assert.equal(coinsOf(held(MEME, "40")).some(tickedFirst), true);
 });
 
 test("the button says what the sale pays, not what the coins are worth, and nothing until every ticked price is in", () => {
@@ -36,6 +36,12 @@ test("the button says what the sale pays, not what the coins are worth, and noth
   assert.equal(figure(new Map([meme, [RUG, { status: "none" }]])), "$38");
   assert.equal(figure(new Map([meme, [RUG, priced(900_000_000n, 8_200)]])), "$38", "a coin that loses 82% is not ticked, so it is not promised");
   assert.equal(figure(new Map([meme, [RUG, { status: "none" }]]), null), null, "no rate, no dollars");
+});
+
+test("between two asks the button's figure follows the coin's live price", () => {
+  // Asked at $40, the sale paid 95% of it: 38 USDC. The coin has since fallen to $20.
+  const estimates = new Map([[MEME, priced(38_000_000n, 0, 0.95)]]);
+  assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "20")), estimates, payout: "usdc", payoutUsd: 1 }), "$19");
 });
 
 test("a coin that cannot be sold has no tick and says why; one that loses over 10%, or an unknown part, waits for the trader", () => {

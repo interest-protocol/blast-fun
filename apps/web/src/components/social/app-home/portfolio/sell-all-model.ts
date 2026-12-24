@@ -39,9 +39,12 @@ export type SellAllSource = Readonly<{
   plan: (coinType: string, fresh: boolean) => Promise<SellPlan>;
 }>;
 
-/** What one coin brings now, in the payout coin. `none`: nothing buys it. `unread`: its price could not be read. */
+/**
+ * What one coin brings now, in the payout coin. `none`: nothing buys it. `unread`: its price could not be read.
+ * `share`: the part of its worth the sale pays (0.98), null when either has no dollars.
+ */
 export type SellAllEstimate =
-  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; launchId?: string }>
+  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; launchId?: string }>
   | Readonly<{ status: "none" | "unread" }>;
 
 export type SellAllRow = Readonly<{
@@ -103,8 +106,8 @@ function keptKind(coinType: string): string | null {
 
 export const isDust = ({ usd }: SellAllCoin) => usd !== null && usd < DUST_USD;
 
-/** Whether there is anything Sell all would tick, by what the coins are: without it there is no button. */
-export const sellsSome = (coins: readonly SellAllCoin[]) => coins.some((coin) => !isDust(coin) && keptKind(coin.coinType) === null);
+/** Whether a coin is ticked before its price is in, by what it is. With none there is no button. */
+export const tickedFirst = (coin: SellAllCoin) => !isDust(coin) && keptKind(coin.coinType) === null;
 
 /** What decides a coin's tick, beside the coin. */
 type SellAllTick = Readonly<{
@@ -170,11 +173,17 @@ export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | nu
 
 /**
  * The button's figure: what the list behind it says you get before a tick is changed. Null until every coin it ticks
- * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price.
+ * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price. Between two asks a
+ * coin's live price moves its part of the figure.
  */
 export function sellAllFigure({ coins, estimates, payout, payoutUsd }: Readonly<{ coins: readonly SellAllCoin[]; estimates: ReadonlyMap<string, SellAllEstimate>; payout: QuickPay; payoutUsd: number | null }>): string | null {
   const rows = coins.map((coin) => sellAllRow(coin, { estimate: estimates.get(coin.coinType) }));
   if (rows.some(({ picked, estimate }) => picked && !estimate)) return null;
-  const usd = payoutDollars(sellAllTotals(sellAllPicks(rows)).out, payout, payoutUsd);
-  return usd === null || usd < 1 ? null : headerDollars(usd);
+  let usd = 0;
+  for (const { coin, estimate } of sellAllPicks(rows)) {
+    const paid = coin.usd !== null && estimate.share !== null ? coin.usd * estimate.share : payoutDollars(estimate.out, payout, payoutUsd);
+    if (paid === null) return null;
+    usd += paid;
+  }
+  return usd < 1 ? null : headerDollars(usd);
 }

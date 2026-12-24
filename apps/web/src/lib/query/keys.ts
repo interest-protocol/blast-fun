@@ -214,6 +214,7 @@ export const queryKeys = {
     portfolio: () => [ROOT, "me", "portfolio"] as const,
     /** Sell all: how a held coin trades, and what all of it sells for now. */
     sellAllPlan: (coinType: string) => [ROOT, "me", "sell-all", "plan", coinType] as const,
+    sellAllPrices: () => [ROOT, "me", "sell-all", "price"] as const,
     sellAllPrice: (payout: string, slippageBps: number, coinType: string, atoms: string) => [ROOT, "me", "sell-all", "price", payout, slippageBps, coinType, atoms] as const,
     /** PnL since launch shares the portfolio prefix so completed transactions invalidate it. */
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,

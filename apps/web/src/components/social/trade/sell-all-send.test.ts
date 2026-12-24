@@ -97,6 +97,18 @@ test("one signature sells every coin that fits; only what did not fit is asked f
   assert.equal(readSentSale(seller), null, "nothing is left on the way");
 });
 
+test("coins that all stay do not stop the ones that wait behind them", async () => {
+  const seller = wallet("5");
+  const [one, two, three] = [coin("one"), coin("two"), coin("three")];
+  const run = world(seller, [
+    { sells: [], later: [three], kept: [{ coin_type: one, reason: "no_market" }, { coin_type: two, reason: "no_market" }], bytes: await saleBytes(seller, 1) },
+    { sells: [three], bytes: await saleBytes(seller, 1) },
+  ]);
+  const end = await sellAllCoins(run.deps, run.input);
+  assert.deepEqual([end.sold, end.kept.length, end.stopped], [[three], 2, null]);
+  assert.equal(run.signs(), 1, "nothing to sell asks for no signature");
+});
+
 const refusals = {
   "sells for less than the screen showed": { minimum: "89" },
   "comes from another wallet": { sender: wallet("7") },

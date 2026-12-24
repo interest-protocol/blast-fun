@@ -31,6 +31,7 @@ import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.t
 import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 import type { SellJob } from "./SellRunner";
 import { publicErrorMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
@@ -40,7 +41,7 @@ import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
-import { sellAllCoins, sellsSome, type SellAllSource } from "./sell-all-model.ts";
+import { sellAllCoins, tickedFirst, type SellAllSource } from "./sell-all-model.ts";
 import { SellAllWorth } from "./SellAllPage.tsx";
 import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
 import { portfolioQuery } from "../../queries";
@@ -388,7 +389,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
     owner, address, readAt, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps), hidden, plan: planByType,
   } : null;
-  const offer = sellAll && sellsSome(sellAll.coins) ? { value: hidden ? null : <SellAllWorth source={sellAll} /> } : undefined;
+  const offer = sellAll?.coins.some(tickedFirst) ? {
+    value: hidden ? null : <SellAllWorth source={sellAll} />,
+    // The figure asks for its prices once; the pointer on its way to a press brings the old ones up to date.
+    onNear: () => void client.refetchQueries({ queryKey: queryKeys.me.sellAllPrices(), type: "active", stale: true }, { cancelRefetch: false }),
+  } : undefined;
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;

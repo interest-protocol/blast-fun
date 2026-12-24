@@ -12,13 +12,15 @@ import { tradeEstimateReader, type EstimateCoin } from "../../trade/trade-estima
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { QuickPay } from "../app-home-model";
 import type { SellPlan } from "./portfolio-model.ts";
-import type { SellAllCoin, SellAllEstimate } from "./sell-all-model.ts";
+import { payoutDollars, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
 
 export type CurveChain = Readonly<{ client: ClientWithCoreApi; manifest: BlastDeploymentInput }>;
 
 export type SellAllPricing = Readonly<{
   payout: QuickPay;
   slippageBps: number;
+  /** The payout coin in dollars; null when nobody prices it. */
+  payoutUsd: number | null;
   kit: Pick<TradeKit, "quote" | "route">;
   /** How a coin trades; `fresh` reads it again. */
   plan: (coin: SellAllCoin, fresh?: boolean) => Promise<SellPlan>;
@@ -62,15 +64,12 @@ async function poolLeg({ kit, slippageBps }: SellAllPricing, from: EstimateCoin,
   return out > 0n ? { out, impactBps: price_impact_bps } : NONE;
 }
 
-/** How far below its value a coin sells for `usd`, where the route gives no impact of its own; null when either is unknown. */
-export function lossBps(coin: SellAllCoin, usd: number | null): number | null {
-  if (!coin.usd || usd === null) return null;
-  return Math.max(0, Math.round((1 - usd / coin.usd) * 10_000));
-}
+/** How far below its worth a coin sells, for a route that gives no impact of its own. */
+const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
 
 /** What selling all of one coin brings in the payout coin now: through its curve, its pools, or the first into the second. */
 export async function estimateSale(pricing: SellAllPricing, coin: SellAllCoin, signal: AbortSignal, fresh = false): Promise<SellAllEstimate> {
-  const { payout, slippageBps, curves } = pricing;
+  const { payout, slippageBps, payoutUsd, curves } = pricing;
   const { symbol, decimals } = quickPayCoin(payout);
   const to: EstimateCoin = { coinType: SOCIAL_TRADE_BASE_COINS[payout], symbol, decimals, price: null };
   const plan = await pricing.plan(coin, fresh);
@@ -95,11 +94,14 @@ export async function estimateSale(pricing: SellAllPricing, coin: SellAllCoin, s
   }
   const least = minOut(sale.out, slippageBps);
   if (least <= 0n) return NONE;
+  const paid = payoutDollars(sale.out, payout, payoutUsd);
+  const share = coin.usd && paid !== null ? paid / coin.usd : null;
   return {
     status: "priced",
     out: sale.out,
     minOut: least,
-    impactBps: sale.impactBps,
+    impactBps: sale.impactBps ?? lossBps(share),
+    share,
     ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
   };
 }

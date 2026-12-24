@@ -21,7 +21,7 @@ const own = (name: string) => `0xa1::${name}::${name.toUpperCase()}`;
 const full = (name: string) => `0x${"a1".padStart(64, "0")}::${name}::${name.toUpperCase()}`;
 const pick = (name: string): SellAllPick => ({
   coin: { coinType: own(name), symbol: name.toUpperCase(), name, icon: null, presaleId: null, decimals: 9, atoms: "40", balance: "40", usd: 5 },
-  estimate: { status: "priced", out: 100n, minOut: 99n, impactBps: 0 },
+  estimate: { status: "priced", out: 100n, minOut: 99n, impactBps: 0, share: null },
 });
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
 
