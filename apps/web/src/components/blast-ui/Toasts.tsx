@@ -74,9 +74,14 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
+let regionIsUp: () => void;
+/** Settles once the region is on the page. A toast from before that waits for it, however long: one that must not come late asks this first. */
+export const toastRegion = new Promise<void>((resolve) => { regionIsUp = resolve; });
+
 /** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` draws what is under the words of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
+  useEffect(() => regionIsUp(), []);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>

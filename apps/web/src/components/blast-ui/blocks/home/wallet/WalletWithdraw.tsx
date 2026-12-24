@@ -246,7 +246,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         value={view.amount}
       />
       {from ? <CopyAddress className={clsx(uiSlots.number, styles.from)} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}
-      <FieldBox className={kitSlots.walletRecipient} element="div">
+      <FieldBox className={clsx(kitSlots.walletRecipient, styles.to)} element="div">
         <FieldBoxInput
           aria-describedby={view.toBad ? ACTION_ID : LINE_ID}
           aria-invalid={view.toBad}

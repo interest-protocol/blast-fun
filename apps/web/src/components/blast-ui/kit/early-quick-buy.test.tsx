@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { watchEarlyBuy } from "./early-quick-buy.ts";
@@ -11,7 +12,8 @@ const { renderToString } = await import("react-dom/server");
 const { QuickBuy } = await import("./QuickBuy.tsx");
 
 let answers = 0;
-watchEarlyBuy(() => { answers += 1; });
+let pressedAt = 0;
+watchEarlyBuy((at) => { answers += 1; pressedAt = at; });
 
 /** Presses, then lets the check that follows every press run. */
 async function press(...presses: Element[]) {
@@ -87,4 +89,22 @@ test("the same Buy stands twice, one of them running: only the press on the othe
   await act(async () => root.unmount());
   server.remove();
   running.remove();
+});
+
+test("the words for an early press come when the page can show them, and never late", async (t) => {
+  const { toast } = await import("sonner");
+  const { ToastProvider } = await import("../Toasts.tsx");
+  const { answerEarlyBuy } = await import("./quick-buy-wallet.ts");
+  const server = paint(renderToString(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Paper Moon" onClick={() => {}} signs />));
+  await press(server.querySelector("button")!);
+  const [late, early] = [answerEarlyBuy(pressedAt - 2_000), answerEarlyBuy(pressedAt)];
+  await setImmediate();
+  assert.equal(toast.getToasts().length, 0, "nothing waits for a page that has not started");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = await act(async () => hydrateRoot(host, <ToastProvider>Home</ToastProvider>, { onRecoverableError: () => {} }));
+  t.after(async () => { toast.dismiss(); await act(async () => root.unmount()); host.remove(); server.remove(); });
+  await late;
+  assert.equal(toast.getToasts().length, 0, "two seconds on, the page may be ready");
+  await act(async () => early);
+  assert.match(document.body.textContent!, /Loading your account\. Try again in a moment\./);
 });

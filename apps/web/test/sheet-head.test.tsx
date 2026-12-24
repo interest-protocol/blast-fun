@@ -161,7 +161,7 @@ test("a short desktop window keeps Withdraw, its reason and the whole address in
   const page = await browser.newPage();
   for (const [panel, show] of Object.entries(desktop)) {
     const [empty, wrong, ready] = [await draw(show("form")), await draw(show("address")), await draw(show("ready"))];
-    for (const height of [550, 900]) {
+    for (const height of [550, 580, 600, 640, 900]) {
       const at = `the ${panel} in a ${height} px high window`;
       await page.setViewportSize({ width: 1400, height });
       for (const css of cssOrders(styles)) {

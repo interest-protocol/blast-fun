@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
@@ -83,17 +83,21 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const sale = useSale(onSale ? offer : null, promotionPrice, (selling) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} attempt={attempt} />,
     { onToggle: attempt.forget });
   const { paidUntil } = payment;
+  const asked = useRef(false);
   const confirmPaid = useEffectEvent((end: number) => {
+    const waitedFor = asked.current || sale?.open === true;
     if (sale?.open) sale.onOpenChange(false);
-    if (!payment.seen() || end <= Date.now()) return;
-    toast(`$${coin.symbol} boosted`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
+    const over = end <= Date.now();
+    // A boost that ran its time while its buyer was away is no news, but one who just asked about the payment gets an answer.
+    if (!payment.seen() || (over && !waitedFor)) return;
+    toast(`$${coin.symbol} ${over ? "was boosted" : "boosted"}`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
   });
   useEffect(() => {
     if (paidUntil !== null) confirmPaid(paidUntil);
   }, [paidUntil]);
   if (pending) return "pending";
   // A payment without an answer can always be checked, whatever is on sale.
-  const check = payment.open || (payment.lost && !sale) ? { busy: payment.checking, onCheck: () => void payment.check() } : null;
+  const check = payment.open || (payment.lost && !sale) ? { busy: payment.checking, onCheck: () => { asked.current = true; void payment.check(); } } : null;
   if (!sale && !check && until === null && opensAt === null) return null;
   return {
     sale,
