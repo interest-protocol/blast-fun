@@ -78,7 +78,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     /** The coin object as Sui has it now, and who used it last. */
     coin: { version: BATCH_COIN.version, usedBy: BATCH_COIN.digest },
     /** Runs before Sui answers what became of an object or of its last transaction. */
-    look: async (_what: "object" | "transaction", _signal?: AbortSignal): Promise<void> => undefined,
+    look: (async () => undefined) as (what: "object" | "transaction", signal?: AbortSignal) => Promise<void>,
     offer(ask: BatchAsk): BatchAsk {
       known.set(quoteOf(ask), ask);
       return ask;
