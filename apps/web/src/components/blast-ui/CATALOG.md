@@ -329,6 +329,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-profile` | Connections to profile | both |
 | `return-title` | Above a page title | both |
 | `return-title-screen` | Above a screen that starts with its title | both |
+| `return-centred` | Centred under a card, as on the sign-in page: the whole word shows | both |
 | `return-button` | Inside a drawer, a sheet or a panel: named, arrow only, off | both |
 
 ### PageHeader

@@ -247,6 +247,13 @@ async function checkGuestHeader(page, id) {
   }
 }
 
+async function checkWayBack(page, id) {
+  if (id !== 'return-centred') return;
+  await page.setViewportSize({ width: 320, height: 900 });
+  const cut = await page.locator('[data-page-return] span').evaluate(word => word.scrollWidth > word.clientWidth);
+  if (cut) throw new Error('The way back is cut at 320px');
+}
+
 const vestingCharts = new Set(examples.filter(({ path }) => path === 'src/components/blast-ui/blocks/vesting/VestingChart.example.tsx').map(({ id }) => id));
 
 async function checkVestingChart(page, id) {
@@ -414,6 +421,7 @@ async function worker() {
       await checkVestingChart(page, id);
       await checkMarketStory(page, id);
       await checkGuestHeader(page, id);
+      await checkWayBack(page, id);
       await checkPortfolioHeader(page, id);
       await checkToolbarFeedback(page, id);
       await checkModalFocus(page, id);
