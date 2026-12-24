@@ -60,21 +60,22 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
-        <PageCoins />
-        <GateAwareFetch />
-        <DisclosureMotion />
-        {children}
-        <SiteAnalytics />
-        <script
-          type="application/ld+json"
-          nonce={(await headers()).get("x-nonce") ?? undefined}
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(structuredData()).replace(
-              /</g,
-              "\\u003c",
-            ),
-          }}
-        />
+        <PageCoins>
+          <GateAwareFetch />
+          <DisclosureMotion />
+          {children}
+          <SiteAnalytics />
+          <script
+            type="application/ld+json"
+            nonce={(await headers()).get("x-nonce") ?? undefined}
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify(structuredData()).replace(
+                /</g,
+                "\\u003c",
+              ),
+            }}
+          />
+        </PageCoins>
       </body>
     </html>
   );
