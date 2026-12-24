@@ -18,7 +18,7 @@ const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
 const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
 const { usdcCoin } = await import("./swap-dialog-model.ts");
 
-async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
+async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap home={false} />) {
   const match = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => query === SHELL_PHONE_QUERY ? { ...match(query), matches: phone } : match(query));
   const reads: string[] = [];
@@ -98,7 +98,7 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
 /** On 2026-12-23 S opened Swap on Home alone; on a coin page nothing heard it. */
 test("the trader's own Swap key opens Swap outside Home, never while typing", async t => {
   t.after(() => saveDesktopPrefs({ keys: DEFAULT_HOTKEYS }));
-  await mount(t, true, false, <><ShellSwap /><input aria-label="Amount" /></>);
+  await mount(t, true, false, <><ShellSwap home={false} /><input aria-label="Amount" /></>);
   const press = (key: string, target: EventTarget = document.body, modifiers = {}) => act(async () => {
     target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
   });

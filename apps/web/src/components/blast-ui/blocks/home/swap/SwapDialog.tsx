@@ -5,7 +5,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
@@ -150,12 +150,10 @@ export type PickerFeedback = Readonly<{
   retry: () => void;
 }>;
 
-export type SwapDialogProps = Readonly<{
-  selectAmountOnOpen?: boolean;
-  pickerFeedback?: PickerFeedback;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+/** A swap without the window it stands in: what it shows and what each press does. */
+export type SwapSteps = Readonly<{
   view: SwapDialogView;
+  pickerFeedback?: PickerFeedback;
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
@@ -171,24 +169,18 @@ export type SwapDialogProps = Readonly<{
   onPress: () => void;
 }>;
 
-/**
- * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
- * search, base coins and groups of eligible markets.
- */
-export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on }: SwapDialogProps) {
+export type SwapDialogProps = SwapSteps & Readonly<{
+  selectAmountOnOpen?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}>;
+
+/** Home's Swap dialog: the swap's steps in the one window part. */
+export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
-  const payId = useId();
+  const { view, onBack } = steps;
   const picking = view.picker !== null;
-  const first = useRef(true);
-  useEffect(() => {
-    // The board moves focus with the step: into the search on picking, back to the amount after.
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    (picking ? queryRef : payRef).current?.focus();
-  }, [picking]);
   return (
     <KitWindow onOpenChange={onOpenChange} open={open}>
       <KitWindowPopup
@@ -197,7 +189,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
           if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
           return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
         }}
-        onBack={picking ? on.onBack : undefined}
+        onBack={picking ? onBack : undefined}
         sub={picking ? undefined : (
           <div className={clsx("num", styles.price)}>
             {view.price ? (
@@ -210,23 +202,42 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
         )}
         title={view.title}
       >
-        {view.picker ? (
-          <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
-        ) : (
-          <FormStep on={on} payId={payId} payRef={payRef} view={view} />
-        )}
+        <SwapStep {...steps} payRef={payRef} queryRef={queryRef} />
       </KitWindowPopup>
     </KitWindow>
   );
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
+/**
+ * The step in front, with no window of its own: the form holds the amounts and trade controls; the
+ * picker offers search, base coins and groups of eligible markets.
+ */
+function SwapStep({ payRef, queryRef, view, ...on }: SwapSteps & Readonly<{ payRef: RefObject<HTMLInputElement | null>; queryRef: RefObject<HTMLInputElement | null> }>) {
+  const payId = useId();
+  const picking = view.picker !== null;
+  const first = useRef(true);
+  useEffect(() => {
+    // The board moves focus with the step: into the search on picking, back to the amount after.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    (picking ? queryRef : payRef).current?.focus();
+  }, [picking, payRef, queryRef]);
+  return view.picker ? (
+    <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+  ) : (
+    <FormStep on={on} payId={payId} payRef={payRef} view={view} />
+  );
+}
+
+type FormActions = Pick<SwapSteps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 
 function FormStep({ view, on, payId, payRef }: Readonly<{
   view: SwapDialogView;
   on: FormActions;
   payId: string;
-  payRef: React.RefObject<HTMLInputElement | null>;
+  payRef: RefObject<HTMLInputElement | null>;
 }>) {
   const { pay, get, flip, action, slippage } = view;
   const slippageRef = useRef<HTMLInputElement>(null);
@@ -339,7 +350,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
   onQueryEnter: () => void;
   onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
-  queryRef: React.RefObject<HTMLInputElement | null>;
+  queryRef: RefObject<HTMLInputElement | null>;
 }>) {
   const listRef = useRef<HTMLDivElement>(null);
   const queryId = useId();

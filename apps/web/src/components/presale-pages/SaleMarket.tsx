@@ -27,7 +27,7 @@ import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { isMigratorVenue, MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
 import {
   HOME_MAX_HOLDERS,
@@ -65,6 +65,7 @@ import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { chartedPoolKey } from "#web/components/launchpad/coin/coin-chart-options.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
@@ -650,12 +651,6 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
     {extras.note}
     <CoinSounds coinType={sale.sale_token} poolKey={poolKey} quoteDecimals={market.quote.decimals} />
   </CoinPriceCurrencyProvider></ChartCoin>;
-}
-
-function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
-  if (!pool) return null;
-  const key = `${pool.venue}:${pool.id}`;
-  return MIGRATOR_POOL_KEY.test(key) ? key : null;
 }
 
 /** The chart's price or confirmed absence must cover the pool's latest known change. */

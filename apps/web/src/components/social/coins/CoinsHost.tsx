@@ -64,7 +64,7 @@ function initialCoinState(sale: SocialPresaleDetail["presale"] | undefined, trad
     inline: sale !== undefined || trade !== undefined,
     draftOwner: sale?.presale_id ?? trade?.coin.coin_type,
     first: opening?.screen ?? { kind: "dep" } as const,
-    coins: opening?.action ? [tradableCoinView(opening.action.coin)] : [],
+    coins: opening ? [tradableCoinView(opening.action.coin)] : [],
   };
 }
 

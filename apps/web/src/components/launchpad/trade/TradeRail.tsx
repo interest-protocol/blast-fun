@@ -2,8 +2,7 @@
 
 import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { useOrderTabs } from "./orders/OrderModeTabs.tsx";
-import { useOrderTicket } from "./orders/use-order-ticket.tsx";
-import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
+import { OrderHost } from "./orders/OrderHost.tsx";
 import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradeCoin, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
@@ -170,25 +169,9 @@ function balanceDisplay(balance: bigint | null, decimals: number | null) {
 }
 
 /** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
-type OrderPanelProps = Omit<Parameters<typeof useOrderTicket>[0], "mode" | "market" | "side" | "placing"> & Readonly<{ phone: boolean }>;
-
-/** Limit or DCA in place of the market ticket (`children`), keyed by mode and side so each starts fresh. */
-function OrderSwitch({ orders, children, ...panel }: OrderPanelProps & Readonly<{ orders: ReturnType<typeof useOrderTabs>; children: ReactNode }>) {
-  if (orders.mode === "market" || !orders.market) return children;
-  const { mode, side, market, placing } = orders;
-  return <div id={`${panel.id}-panel-${side}`} role="tabpanel" aria-labelledby={`${panel.id}-tab-${side}`}>
-    <OrderPanel key={`${mode}:${side}`} {...panel} mode={mode} side={side} market={market} placing={placing} />
-  </div>;
-}
-
-function OrderPanel({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & Readonly<{ phone: boolean }>) {
-  return <OrderTicket {...useOrderTicket(props)} dock={(action) => <TradeFooter docked={phone}>{action}</TradeFooter>} />;
-}
-
 function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: Asset | null, traded: ReturnType<typeof tradedCoin>) {
-  const iconUrl = traded?.iconUrl ?? null;
-  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded, iconUrl };
-  return { pay: traded, receive: asset && quoteCoin(asset.quote), iconUrl };
+  if (direction === "buy") return { pay: amountAsset && quoteCoin(amountAsset.quote), receive: traded };
+  return { pay: traded, receive: asset && quoteCoin(asset.quote) };
 }
 
 /** The side on screen, and the one whose sent trade has no known result yet, which stays in front. */
@@ -263,8 +246,7 @@ export function TradeRail<Input extends TradeInput>({
   return (
     <CoinTradeCard id={id} side={orders.side} sideLocked={orders.locked} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
       data-coin-trade="blast_curve" data-trade-dock={docked || undefined}>
-      <OrderSwitch orders={orders} id={id} balances={session.balances} phone={phone}
-        payUnit={<FixedCoin coin={traded} />} iconUrl={units.iconUrl}>
+      <OrderHost orders={orders} id={id} coin={traded} balances={session.balances} docked={phone}>
       <div
         id={`${id}-panel-${direction}`}
         role="tabpanel"
@@ -279,7 +261,7 @@ export function TradeRail<Input extends TradeInput>({
           waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice)} {...action}
           dock={(end) => <TradeFooter docked={docked} pinned={pinned}>{end}</TradeFooter>} />
       </div>
-      </OrderSwitch>
+      </OrderHost>
     </CoinTradeCard>
   );
 }
