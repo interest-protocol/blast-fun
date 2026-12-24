@@ -2,6 +2,8 @@ import { SOCIAL_HOME_TRADERS_PATH } from "./home.ts";
 
 /** How many coins each of an account's three lists carries. `total` and `usd` count them all. */
 export const TRADER_RESULT_COINS = 50;
+/** How many of one coin's sales an answer carries, the newest. `total` counts them all. */
+export const TRADER_COIN_SALES = 50;
 
 type TraderCoin = {
   coin_type: string;
@@ -48,3 +50,25 @@ export type HomeTraderResults = {
 
 export const traderResultsPath = (callsign: string) =>
   `${SOCIAL_HOME_TRADERS_PATH}?${new URLSearchParams({ results: callsign })}`;
+
+/** One sale of a listed account. Its amounts are the bought part's: coins somebody sent have no cost and no result. */
+export type TraderSale = {
+  /** Its place on chain, which `?sale=` of the Smart Money read takes, and its transaction. */
+  position: string;
+  digest: string;
+  timestamp_ms: number;
+  amount: string;
+  cost_usd: string;
+  sold_usd: string;
+  pnl_usd: string;
+};
+
+/**
+ * `GET /api/social/home/traders?results=<callsign>&coin=<coin type>`: the sales behind one coin of the wins or the
+ * losses, the newest first, from the same calculation as its line. Empty when the account's history is longer than one
+ * read takes. 404 when neither list names the coin.
+ */
+export type TraderCoinSales = { total: number; sales: TraderSale[] };
+
+export const traderSalesPath = (callsign: string, coin: string) =>
+  `${SOCIAL_HOME_TRADERS_PATH}?${new URLSearchParams({ results: callsign, coin })}`;

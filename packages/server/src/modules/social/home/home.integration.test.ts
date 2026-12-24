@@ -38,7 +38,7 @@ import {
   HOME_WINDOWS,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeTraderResults, TraderCoinSales } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -1854,10 +1854,11 @@ test("Traders: the window's most recently active named accounts are the candidat
 
 test("Traders: default and explicit scopes exclude test markets even when the previous ranking still has them", { skip }, () =>
   withFixture(async ({ admin, traders, marketBoard, traderPnl, now }) => {
+    const quiet = coinOf(P.quiet, "QUIET");
     await seedChainRead(admin, {
-      activity: [buy(W.mayaA, QUIET, 1, now - 60_000)],
-      coin_balances: [{ coin_type: coinOf(P.quiet, "QUIET"), owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
-      prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }],
+      activity: [buy(W.mayaA, QUIET, 2, now - 60_000), sell(W.mayaA, QUIET, 1, now - 30_000, { usd_value: "3.00" })],
+      coin_balances: [{ coin_type: quiet, owner: W.mayaA, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: quiet, usd_price: "0.05", as_of_ms: now, source: "pool" }],
     });
     await seedTradeReceipts(admin);
     const read = async (suffix: string) => ok<HomeTradersPage>(await traders("?search=@maya" + suffix), "home-traders-page", "public, s-maxage=10");
@@ -1871,6 +1872,15 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.equal(pnl_usd, before.traders[0]!.portfolio.pnl_usd);
     assert.equal(sum([wins.usd, losses.usd, holding.usd]), pnl_usd);
     assert.deepEqual(holding.coins.map(({ symbol }) => symbol), before.traders[0]!.holdings!.map(({ symbol }) => symbol));
+    // The sales behind one line, from the same calculation. A coin nobody sold has none to ask for.
+    const line = wins.coins.find(({ coin_type }) => coin_type === quiet)!;
+    const salesOf = (callsign: string, coin: string) => traders("?" + new URLSearchParams({ results: callsign, coin }));
+    const { total, sales } = await (await salesOf("maya", quiet)).json() as TraderCoinSales;
+    assert.deepEqual([total, sales.map(({ position, digest, ...sale }) => [Boolean(position && digest), sale])], [line.sales, [[true,
+      { timestamp_ms: now - 30_000, amount: line.amount, cost_usd: line.cost_usd, sold_usd: line.sold_usd, pnl_usd: line.pnl_usd }]]]);
+    assert.deepEqual([line.cost_usd, line.sold_usd, line.pnl_usd], ["1.00", "3.00", "2.00"]);
+    assert.equal((await salesOf("maya", coinOf(P.quiet, "OTHER"))).status, 404);
+    assert.equal((await salesOf("nobody", quiet)).status, 404);
     assert.equal((await traders("?results=nobody")).status, 404);
     // Lists of an earlier pass would add up to an earlier figure.
     await admin.query("UPDATE social_trader_pnl SET live_results = jsonb_set(live_results, '{as_of_ms}', '1')");

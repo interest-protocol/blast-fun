@@ -4,7 +4,8 @@ import { historyPnl, pnlHistory } from "@blast/server/modules/social/portfolio/p
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { traderHoldingsOf, traderPortfolioOf } from "./traders.ts";
-import { namedResults, resultCoins, traderResults } from "./trader-results.ts";
+import { namedResults, parseTraderResults, resultCoins, traderResults } from "./trader-results.ts";
+import { salesOf } from "./trader-sales.ts";
 
 const NOW = Date.UTC(2026, 11, 24, 12);
 const day = (date: number) => String(Date.UTC(2026, 11, date, 9));
@@ -101,4 +102,37 @@ test("the first ten coins of each list always carry their picture; the other for
   assert.equal(named.holding.coins[10]!.icon_url, null);
   assert.match(named.holding.coins[49]!.icon_url!, /^https:/);
   assert.ok(JSON.stringify(lists.map((rows) => rows.slice(10))).length < 100_000);
+});
+
+test("one coin's sales are the ones its line counts, and make its result", () => {
+  const ledger = { truncated: false, rows: [
+    row("trade_buy", "HALO", "100", "100", 1), row("trade_sell", "HALO", "50", "80", 2), row("trade_sell", "KITE", "5", "9", 3),
+    // One sale over two pools, then one of coins somebody sent alone, which is no result, and one of both.
+    row("trade_sell", "HALO", "20", "36", 4), row("trade_sell", "HALO", "20", "30.01", 4), row("trade_sell", "HALO", "10", "12", 5),
+    row("pnl_transfer_in", "HALO", "10", null, 6), row("trade_sell", "HALO", "5", "9", 7),
+    row("trade_buy", "HALO", "5", "20", 8), row("trade_sell", "HALO", "10", "60", 9),
+  ] };
+  const sales = salesOf(ledger, idOf("HALO"));
+  const line = pnlHistory(ledger).sold.get(idOf("HALO"))!;
+
+  assert.deepEqual(sales.map(({ at }) => at), [day(2), day(4), day(5), day(9)]);
+  assert.deepEqual(sales.map(({ atoms }) => Number(atoms)), [50, 40, 10, 5]);
+  assert.deepEqual([sales.length, sales.reduce((all, { atoms }) => all + atoms, 0n), sales.reduce((all, { cost }) => all + cost, 0n)],
+    [line.count, line.atoms, line.cost]);
+  assert.equal(sales.reduce((all, { gain }) => all + gain, 0n), pnlHistory(ledger).book.coins.get(idOf("HALO"))!.realised);
+});
+
+test("no sales are listed when one of them made something nobody knows", () => {
+  const rows = [row("trade_buy", "HALO", "10", "10", 1), row("trade_sell", "HALO", "5", "9", 2), row("trade_sell", "HALO", "5", null, 3)];
+  assert.deepEqual(salesOf({ truncated: false, rows }, idOf("HALO")), []);
+});
+
+test("the read takes a callsign, with or without a coin, and nothing else", () => {
+  const coin = `${idOf("HALO")}::coin::HALO`;
+  const parse = (query: Record<string, string>) => parseTraderResults(new URLSearchParams(query));
+  assert.equal(parse({ window: "24h" }), null);
+  assert.deepEqual(parse({ results: "maya" }), { callsign: "maya", coin: null });
+  assert.deepEqual(parse({ results: "maya", coin }), { callsign: "maya", coin });
+  const wrong: Record<string, string>[] = [{ results: "m/y" }, { results: "maya", page: "2" }, { results: "maya", coin, page: "2" }, { results: "maya", coin: "HALO" }];
+  for (const query of wrong) assert.throws(() => parse(query));
 });
