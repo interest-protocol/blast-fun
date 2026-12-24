@@ -69,9 +69,10 @@ const expiry = z.number().int().positive();
 
 export const tradeBatchBuildSchema = z.object({
   sender: z.string().regex(SUI_OBJECT_ID_PATTERN),
-  /** The transaction's trades. All of them land, or none. */
+  /** The transaction's trades, in its order. All of them land, or none. */
   trades: z.array(z.object({
     coin_type: socialCoinTypeSchema,
+    /** What the wallet gives, before anything is swapped on the way to a curve. */
     in_coin: socialCoinTypeSchema,
     amount_in: socialPositiveAtomsSchema,
     out_coin: socialCoinTypeSchema,

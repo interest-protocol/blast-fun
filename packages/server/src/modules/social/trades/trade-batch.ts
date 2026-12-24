@@ -21,7 +21,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/tr
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
-import { createSemaphore, type Semaphore } from "@blast/server/lib/concurrency.ts";
+import { createSemaphore, SemaphoreTimeoutError, type Semaphore } from "@blast/server/lib/concurrency.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
 import { readSocialJsonWithSchema, type SocialCaller, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
@@ -53,6 +53,8 @@ const GAS_CAP_PERCENT = 85n;
 const QUOTE_MAX_AGE_MS = 90_000;
 /** How long a trade may wait for a pricing slot. */
 const SLOT_WAIT_MS = 20_000;
+/** The slots one request may hold of those every request shares. Ours: eight quick buys are priced in two goes. */
+const REQUEST_SLOTS = 6;
 /** Dry runs of the batch before it gives up. From `ALONE_FROM_ROUND` on, a failure tries every trade alone, so one round finds all that fail. */
 const MAX_ROUNDS = 8;
 const ALONE_FROM_ROUND = 2;
@@ -176,9 +178,8 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
   }
 
   /** The way from what a sale leaves in hand to the coin the trader is paid in. */
-  async function payoutRoute(coin: string, from: string, amount: bigint, payout: string): Promise<TradeRoute | TradeBatchReason> {
-    const pool = tradable.get(coin)?.aftermathPool;
-    const answer = await router.findRoute({ from, target: payout, amount, byAmountIn: true, aftermath: pool ? { coinType: coin, poolId: pool } : null, signal });
+  async function payoutRoute(from: string, amount: bigint, payout: string, pool?: string | null): Promise<TradeRoute | TradeBatchReason> {
+    const answer = await router.findRoute({ from, target: payout, amount, byAmountIn: true, aftermath: pool ? { coinType: from, poolId: pool } : null, signal });
     if (answer.status !== "route") return answer.status === "no_route" ? "no_market" : "try_again";
     return answer.route.amountIn === amount ? answer.route : "try_again";
   }
@@ -187,20 +188,24 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
     const amount = BigInt(trade.amount);
     const payout = SOCIAL_TRADE_BASE_COINS[trade.payout];
     const launch = trade.launch_id === undefined ? null : await liveLaunch(trade.launch_id, trade.coin_type);
-    if (launch === null && (trade.launch_id !== undefined || !tradable.has(trade.coin_type))) return "no_market";
+    // A coin that left its curve while the page was open trades in its pools.
+    const pools = tradable.get(trade.coin_type);
+    if (!launch && !pools) return "no_market";
     const from = launch?.quoteType ?? trade.coin_type;
     const swapIn = launch ? previewSell(launch, amount, launch.sellBurnBps).quoteOutNet : amount;
     if (swapIn <= 0n) return "no_market";
 
-    const route = from === payout ? null : await payoutRoute(trade.coin_type, from, swapIn, payout);
+    const route = from === payout ? null : await payoutRoute(from, swapIn, payout, launch ? null : pools?.aftermathPool);
     if (typeof route === "string") return route;
     const expected = route?.amountOut ?? swapIn;
     const seen = BigInt(trade.min_out);
     if (expected < seen) return "price_moved";
-    const guaranteed = minOut(expected, trade.slippage_bps);
+    const least = minOut(expected, trade.slippage_bps);
     return {
       coin: trade.coin_type, inCoin: trade.coin_type, amount, outCoin: payout,
-      expected, minimum: larger(seen, guaranteed), guaranteed,
+      expected, minimum: larger(seen, least),
+      // A swap's own minimum shrinks with what it gets, so behind a curve that paid less it promises nothing.
+      guaranteed: launch && route ? 0n : least,
       onCurve: launch !== null, aggregatorPackage: route?.aggregatorPackage ?? null,
       async append(tx, held) {
         let coin = held;
@@ -325,6 +330,15 @@ function walletFunds(chain: TradeChain, sender: string, signal?: AbortSignal) {
   return { held, unpaid };
 }
 
+async function holding<Result>(slots: Semaphore, work: () => Promise<Result>): Promise<Result> {
+  const release = await slots.acquire(SLOT_WAIT_MS);
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
 /** Many trades in one transaction, built and dry-run: those it holds, those for the next one, and those left out with their reason. */
 export async function buildTradeBatch(
   dependencies: BatchDependencies,
@@ -335,29 +349,28 @@ export async function buildTradeBatch(
   const { chain, slots } = dependencies;
   const { sender } = owner;
   const asked = input.trades.slice(0, MAX_PRICED);
-  const pooled = asked.filter((trade) => trade.kind === "sale" && trade.launch_id === undefined).map((trade) => trade.coin_type);
+  const sold = asked.filter((trade) => trade.kind === "sale").map((trade) => trade.coin_type);
   const [deployment, tradable, price] = await Promise.all([
     asked.some((trade) => trade.kind !== "quote" && trade.launch_id !== undefined) ? signingDeployment(dependencies).catch(() => null) : null,
-    pooled.length > 0 ? dependencies.tradeCoins(pooled) : new Map<string, Pick<TradeCoin, "aftermathPool">>(),
+    sold.length > 0 ? dependencies.tradeCoins(sold) : new Map<string, Pick<TradeCoin, "aftermathPool">>(),
     chain.referenceGasPrice(signal),
   ]);
   const priceTrade = tradePricer({ dependencies, owner, deployment, tradable, signal });
   const { compose, tryLegs } = batchTransactions({ dependencies, sender, price, signal });
   const { held, unpaid } = walletFunds(chain, sender, signal);
 
-  async function inSlot<Result>(work: () => Promise<Result>): Promise<Result> {
-    const release = await slots.acquire(SLOT_WAIT_MS);
-    try {
-      signal?.throwIfAborted();
-      return await work();
-    } finally {
-      release();
-    }
-  }
+  const ownSlots = createSemaphore(REQUEST_SLOTS);
+  const inSlot = <Result>(work: () => Promise<Result>) => holding(ownSlots, () => holding(slots, () => {
+    signal?.throwIfAborted();
+    return work();
+  }));
 
   /** Those of the trades that fail with no other in the transaction. */
   async function failingAlone(legs: readonly Leg[]): Promise<ReadonlyMap<Leg, TradeBatchReason>> {
-    const tried = await Promise.all(legs.map((leg) => inSlot(() => tryLegs([leg]))));
+    const tried = await Promise.all(legs.map((leg) => inSlot(() => tryLegs([leg])).catch((error: unknown): Attempt => {
+      if (!(error instanceof SemaphoreTimeoutError)) throw error;
+      return { status: "failed", reason: "try_again", leg };
+    })));
     return new Map(tried.flatMap((alone, at) => {
       if (alone.status === "ready") return [];
       return [[legs[at]!, alone.status === "failed" ? alone.reason : "cannot_trade"] as const];
@@ -435,7 +448,13 @@ export async function sponsorTradeBatch(
     const { reservation_id, transaction_bytes, expires_at_ms } = await sponsor({ caller, presaleId: null, sender, kindBytes: kind.sponsored, intent: "trade", ip, signal });
     return { ...trades, sender, transaction: { payer: "blast", reservation_id, transaction_bytes, expires_at_ms } };
   } catch (error) {
-    if (!(error instanceof PresaleRouteError) || (error.code !== "budget_exceeded" && error.code !== "rate_limited")) throw error;
+    if (!(error instanceof PresaleRouteError)) throw error;
+    if (error.code === "dry_run_failed") {
+      // It passed a moment ago, so a price moved in between, and nobody says whose.
+      const again = trades.trades.map(({ coin_type }) => ({ coin_type, reason: "try_again" as const }));
+      return { trades: [], later: trades.later, left_out: [...trades.left_out, ...again], sender, transaction: null };
+    }
+    if (error.code !== "budget_exceeded" && error.code !== "rate_limited") throw error;
     if (caller.kind !== "wallet") throw new SocialRouteError("sponsorship_unavailable");
     return { ...trades, sender, transaction: { payer: "wallet", transaction_kind_bytes: toBase64(await kind.walletPays()), expires_at_ms: request.now() + WALLET_SIGNING_MS } };
   }
