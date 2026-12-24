@@ -12,7 +12,9 @@ import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx"
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 
 import styles from "./coin-trade-card.module.css";
@@ -59,7 +61,7 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
   );
 }
 
-/** A side's balance beside its label: a skeleton while read, the slot kept empty when there is none. */
+/** A side's balance beside its label: a skeleton while read, the slot kept empty when there is none, dots while the trader hides balances. */
 export function TradeBalance({ id, pending = false, figure, unit, tone, children }: Readonly<{
   id?: string;
   pending?: boolean;
@@ -72,12 +74,13 @@ export function TradeBalance({ id, pending = false, figure, unit, tone, children
   /** In place of the figure: "Sign in to see your balance", a retry. */
   children?: ReactNode;
 }>) {
+  const { amountsHidden } = useShellPrefs();
   if (pending) return <span id={id}>Balance <SkeletonLine label="Checking balance" /></span>;
   if (children != null) return <span id={id} data-tone={tone ?? undefined} className={styles.balance}>{children}</span>;
   if (figure == null) return <span id={id} />;
   return (
     <span id={id} data-tone={tone ?? undefined} className={styles.balance}>
-      Balance <span className={styles.balFigure}>{figure}</span>
+      Balance <span className={styles.balFigure}>{amountsHidden ? HIDDEN_AMOUNT : figure}</span>
       {unit ? <>{"\u00a0"}<span className="ticker">{unit}</span></> : null}
     </span>
   );

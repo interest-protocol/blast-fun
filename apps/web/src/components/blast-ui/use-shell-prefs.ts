@@ -3,8 +3,9 @@
 import { blastUiRoot, mediaStore, prefersReducedMotion } from "../ui-libraries/browser-prefs.ts";
 export { blastUiRoot, prefersReducedMotion, useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { reportViewTransitionError } from "./view-transition-error.ts";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
+import type { HeaderAccountState } from "./header-account-state.ts";
 import { EASE_IN_OUT, EASE_OUT, T2, T4 } from "./motion-tokens";
 import { SHELL_PHONE_QUERY } from "./nav";
 
@@ -75,6 +76,21 @@ export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs
   // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
   if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
   notifyShellPrefs();
+}
+
+/**
+ * A visitor has no balances to hide and no eye to show prices again. So hidden amounts show to them, and the choice waits
+ * on this device for the next sign-in. Nothing changes while nobody knows who is looking.
+ */
+export function useVisitorAmounts(account: HeaderAccountState): void {
+  const waiting = useRef(false);
+  useLayoutEffect(() => {
+    const visitor = account === "guest" && snapshot().amountsHidden;
+    if (!visitor && !(account === "signed-in" && waiting.current)) return;
+    waiting.current = visitor;
+    blastUiRoot()?.setAttribute("data-amounts", visitor ? "shown" : "hidden");
+    notifyShellPrefs();
+  }, [account]);
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";

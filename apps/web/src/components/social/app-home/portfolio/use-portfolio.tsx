@@ -161,7 +161,8 @@ const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/order
 
 /** The way to the wallet's orders, there before their code is. */
 export function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {
-  if (!owner || !address || hidden) return null;
+  if (!owner || !address) return null;
+  if (hidden) return <OrdersLine disabled note="Hidden" />;
   return <Suspense fallback={<OrdersLine inert />}><PortfolioOrders key={address} address={address} drawer /></Suspense>;
 }
 
@@ -378,7 +379,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     ...figures,
     orders,
     sellSlippagePct,
-    today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
+    // The flash says which way it went, so hidden figures have none.
+    today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
     onSell,

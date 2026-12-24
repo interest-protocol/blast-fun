@@ -276,7 +276,7 @@ test("an unpriced asset keeps the priced subtotal and the reported 24-hour move"
     total: "$226.77", hasUnpricedAssets: true, today: { amount: "1%", dir: "down" }, todayUsd: "$2.29", empty: false,
   });
   assert.deepEqual(balanceFigures({ status: "ready", summary }, true), {
-    total: "••••", today: null, todayUsd: null, empty: false,
+    total: "••••", hasUnpricedAssets: true, today: { amount: "••••", dir: "flat" }, todayUsd: null, empty: false,
   });
   const zero = { ...summary, known_value_usd: 0, today: null };
   assert.deepEqual(balanceFigures({ status: "ready", summary: zero }, false), {

@@ -327,7 +327,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
   const committed = breakdown?.committed ?? 0;
   const claimable = breakdown?.claimable ?? 0;
   if (committed <= 0 && claimable <= 0) return undefined;
-  if (hidden) return state.summary.total_usd === null ? undefined : "Total includes presale funds not listed as coins.";
+  if (hidden) return state.summary.total_usd === null ? `Presales · ${HIDDEN_AMOUNT}` : "Total includes presale funds not listed as coins.";
   const parts = [
     ...(committed > 0 ? [`${cents(committed)} committed`] : []),
     ...(claimable > 0 ? [`${cents(claimable)} claimable`] : []),
