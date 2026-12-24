@@ -20,7 +20,7 @@ export type PostFrame = "desktop" | "phone";
  * `named`: the card itself stands under the coin's picture and ticker, so the well has its name alone.
  */
 export function CoinWell({ coin, frame, named = false }: Readonly<{ coin: PostCoin; frame: PostFrame; named?: boolean }>) {
-  const identity = named ? { title: coin.name } : {
+  const identity = named ? { title: <span className={styles.fullName}>{coin.name}</span> } : {
     mark: <WellMark coin={coin} frame={frame} />,
     title: <span className={styles.ticker}>{`$${coin.symbol}`}</span>,
     // One name for the coin on a phone's row: its ticker. The link still says both.

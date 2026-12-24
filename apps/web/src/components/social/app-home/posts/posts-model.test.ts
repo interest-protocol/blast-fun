@@ -168,10 +168,10 @@ test("a run's card says who is in it, each once, and what they bought and sold",
 test("a run says when it was: how long ago it began, and its days once that is over a day", () => {
   const DAY = 24 * 60 * MIN;
   const span = (last: number, first: number) => groupTrades([last, first].map((ago, n) => post(trade(n + 1, { occurred_at_ms: FIXTURE_NOW - ago }))), CLOCK)[0]!.ago;
-  assert.deepEqual([span(0, 0), span(0, 12.2 * MIN), span(MIN, 59.5 * MIN), span(MIN, 130 * MIN), span(MIN, DAY)],
+  assert.deepEqual([span(0, 0), span(0, 12.2 * MIN), span(MIN, 59.5 * MIN), span(MIN, 130 * MIN), span(MIN, DAY - 1)],
     ["last 1 min", "last 13 min", "last hour", "last 3 hours", "last 24 hours"]);
   assert.equal(span(5 * DAY, 5 * DAY + 1), localDays(FIXTURE_NOW - 5 * DAY - 1, FIXTURE_NOW - 5 * DAY, "UTC"));
-  assert.match(span(0, 5 * DAY), /^[A-Z][a-z]{2} \d+ – /);
+  assert.match(span(0, DAY), /^[A-Z][a-z]{2} \d+ – /);
 });
 
 test("a run never claims a total it does not know: a missing price makes it a floor, none at all counts the trades", () => {

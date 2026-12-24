@@ -17,12 +17,12 @@ import type { PostFrame } from "./PostParts.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
 import styles from "./TradeRun.module.css";
 
-/** What a run came to: "Bought $170" in green, "Sold $84" in red. While the next page may still add to it, its figures wait in place. */
+/** What a run came to: "Bought $170" in green, "Sold $84" in red. While the next page may still add to it, its figures wait in the room they take now. */
 function RunTotals({ run }: Readonly<{ run: PostRun }>) {
   if (run.total === "waiting") {
     return <span className={styles.totals}>
       <span className="sr-only">Counting</span>
-      <SkeletonText>Bought $000 Sold $000</SkeletonText>
+      {[run.bought, run.sold].map((figure) => figure ? <SkeletonText key={figure}>{figure}</SkeletonText> : null)}
     </span>;
   }
   return <span className={styles.totals}>

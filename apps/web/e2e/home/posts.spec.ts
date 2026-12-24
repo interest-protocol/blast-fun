@@ -290,10 +290,18 @@ for (const frame of FRAMES) {
 
     const run = posts.post(MOON_POST);
     assert.equal(await run.getByRole("button", { name: /^Rocket/ }).count(), 0, "nobody wrote these trades");
-    const coin = await run.getByRole("link").first().getAttribute("href");
+    const page = await coinLink(run).getAttribute("href");
+    const name = frame === "desktop" ? "moonrun" : null;
+    const asked: string[] = [];
+    await posts.page.route("**/api/launchpad/coin-names/*", (route) => {
+      const key = route.request().url().split("/").at(-1)!;
+      asked.push(key);
+      return route.fulfill({ json: { sale: null, offer: null, name: name && { name, coin_key: key, ends_at_ms: Date.now() + 60_000 } } });
+    });
     await run.getByRole("button", { name: "Share" }).click();
     await run.getByRole("button", { name: "Link copied" }).waitFor();
-    assert.equal(new URL(await posts.readClipboard()).pathname, coin, "a run of trades is shared by its coin's page");
+    assert.equal(new URL(await posts.readClipboard()).pathname, name ? `/coin/${name}` : page, "a run of trades is shared by its coin's link");
+    assert.deepEqual(asked, [page!.split("/").at(-1)], "one read, on the press");
   });
 }
 

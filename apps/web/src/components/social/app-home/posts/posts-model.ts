@@ -261,15 +261,17 @@ export type FeedClock = Readonly<{ nowMs: number; timeZone?: string }>;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 /** When a run happened: "last 20 min", "last 3 hours" while its first trade is under a day old, then its days, "Dec 19 – 24". */
 function runSpan(trades: readonly PostTrade[], { nowMs, timeZone }: FeedClock): string {
   const [first, last] = [trades.at(-1)!.at, trades[0]!.at];
-  const minutes = Math.max(1, Math.ceil((nowMs - first) / MINUTE_MS));
-  const hours = Math.ceil((nowMs - first) / HOUR_MS);
+  const sinceFirst = nowMs - first;
+  if (sinceFirst >= DAY_MS) return localDays(first, last, timeZone);
+  const minutes = Math.max(1, Math.ceil(sinceFirst / MINUTE_MS));
   if (minutes < 60) return `last ${minutes} min`;
-  if (hours <= 24) return hours === 1 ? "last hour" : `last ${hours} hours`;
-  return localDays(first, last, timeZone);
+  const hours = Math.ceil(sinceFirst / HOUR_MS);
+  return hours === 1 ? "last hour" : `last ${hours} hours`;
 }
 
 /** The newest trade's card, speaking for the whole run: when it was, who is in it, and what they bought and sold. With several people it is the coin's. */

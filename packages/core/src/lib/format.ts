@@ -253,6 +253,12 @@ export function ago(ms: number, nowMs: number): string {
   return days < 365 ? `${days}d` : `${Math.floor(days / 365)}y`;
 }
 
+/** How long ago, as every list says it: `now`, `6m ago`, `18h ago`, `2d ago`. */
+export function agoText(ms: number, nowMs: number): string {
+  const age = ago(ms, nowMs);
+  return age === "now" ? age : `${age} ago`;
+}
+
 /** An address shortened for a row: `0x1a2b…9f0e`, or with more of each end where there is room. */
 export function shortAddress(address: string, head = 6, tail = 4): string {
   return `${address.slice(0, head)}…${address.slice(-tail)}`;

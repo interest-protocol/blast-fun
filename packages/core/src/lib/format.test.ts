@@ -87,6 +87,7 @@ test("UI-09/10: presale formats build the prototype's strings (FEATURE-MAP §0.2
   assert.equal(f.ago(now - 6 * 60_000, now), "6m");
   assert.equal(f.ago(now - 2 * 3_600_000, now), "2h");
   assert.equal(f.ago(now - 4 * 86_400_000, now), "4d");
+  assert.deepEqual([f.agoText(now - 10_000, now), f.agoText(now - 6 * 60_000, now)], ["now", "6m ago"]);
   assert.equal(f.shortAddress(`0x1a2b${"0".repeat(56)}9f0e`), "0x1a2b…9f0e");
 });
 

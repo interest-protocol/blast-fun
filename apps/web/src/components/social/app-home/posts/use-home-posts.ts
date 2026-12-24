@@ -22,9 +22,11 @@ import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { coinLink } from "#web/lib/coin-link.ts";
+import { copyText } from "#web/lib/copy-text.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
+import { readBoughtName } from "../../coin-names/coin-names-client.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client";
 import { useHomeFreshness } from "../use-home-freshness.ts";
 import { feedItems, feedQuery, latestAsOf, restartFeed, type FeedPages } from "../../feed-query";
@@ -305,13 +307,15 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       });
     },
     onShare: (id) => {
-      const card = shown.find((post) => post.id === id);
-      // Nobody wrote a run of trades: its link is its coin's.
-      const link = card?.run && card.coin ? coinLink(null, card.coin.href) : `${window.location.origin}${postPath(id)}`;
-      navigator.clipboard.writeText(link).then(() => {
+      const coin = shown.find((post) => post.id === id && post.run)?.coin;
+      const sale = items.find((item) => item.entry_id === id)?.presale;
+      // Nobody wrote a run of trades: its link is its coin's, by the name bought for the coin when it has one.
+      const link = coin && sale ? readBoughtName(client, sale.presale_id).then((name) => coinLink(name, coin.href))
+        : `${window.location.origin}${postPath(id)}`;
+      copyText(link).then(() => {
         setShared(id);
         window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
-      }, () => showToast(link, { tone: "neutral", id: `share:${id}` }));
+      }, async () => showToast(await link, { tone: "neutral", id: `share:${id}` }));
     },
     onBuy: (id, dialog = false) => {
       const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);
