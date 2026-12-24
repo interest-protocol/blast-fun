@@ -15,8 +15,6 @@ import type { RowBuy } from "./phone-home-model";
 import type { SellJob } from "./portfolio/SellRunner";
 import { homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
 
-export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
-
 export type QuickSwapOutcome =
   /** `received`: what a sale brought in, "1.2 USDC". */
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; received?: string; recheck?: () => Promise<TradeSettlement> }>
@@ -98,7 +96,7 @@ async function quickSwap(
   const selling = request.side === "sell";
   try {
     const answer = await kit.quote(request);
-    const failure = { kind: "failed", message: selling ? NOT_SOLD : NOT_SENT } as const;
+    const failure = { kind: "failed", message: NOT_SENT } as const;
     if (answer.status !== "ok") return failure;
     const refused = sealRefusalLine(answer.quote, input.coins.in.symbol);
     if (refused) return { kind: "failed", message: refused };

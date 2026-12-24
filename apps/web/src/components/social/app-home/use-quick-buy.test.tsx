@@ -81,7 +81,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
 
   // The route comes too late to buy with: nothing is sent, and the next press works.
   taps.home!(buy, { ...at, route: withinPress(new Promise<RowBuy>(() => {}), 10) });
-  await waitFor(() => words().includes("Quick Buy unavailable") && !busy(), "a late route ends the press");
+  await waitFor(() => words().includes("NOVA not bought. Open the coin to buy it.") && !busy(), "a late route ends the press");
   assert.equal(quotes, 1, "a late route buys nothing");
   press();
   await waitFor(() => quotes === 2, "the next press buys");

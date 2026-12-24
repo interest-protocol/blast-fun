@@ -29,7 +29,7 @@ import type { TradeKit } from "../trade/trade-kit";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
-import { buyReceipt, dismissLeftTrades, showTradeStarted } from "./trade-receipt-toast.tsx";
+import { buyReceipt, dismissLeftTrades, notTraded, showTradeStarted } from "./trade-receipt-toast.tsx";
 
 /** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
 const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
@@ -41,7 +41,8 @@ function signInDeadline(ms: number): number {
   return Date.now() + ms;
 }
 
-const UNAVAILABLE = "Quick Buy unavailable. Use Swap.";
+/** One tap cannot finish the buy (a fee to accept, a sale to join): the coin's page can. */
+const NOT_IN_ONE_TAP = "Open the coin to buy it.";
 
 type Runner = typeof QuickBuyRunner;
 const loadRunner = () => import("./QuickBuyRunner");
@@ -164,7 +165,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     running.current.delete(job);
     const free = () => {
       dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
-      showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
+      showTapEnd(job.show, outcome, currentViewer, NOT_IN_ONE_TAP);
     };
     if (!currentViewer) {
       dismissToast(job.toast);
@@ -172,7 +173,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       return;
     }
     if (outcome.kind === "fallback") {
-      quickBuyError(job.toast, UNAVAILABLE, "quick_buy_unavailable", free);
+      quickBuyError(job.toast, notTraded("buy", job.buy.action.coin.symbol, NOT_IN_ONE_TAP), "quick_buy_unavailable", free);
       return;
     }
     if (outcome.kind === "review") {

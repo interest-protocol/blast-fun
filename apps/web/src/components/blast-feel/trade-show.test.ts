@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { boughtAt, DONE_MS, LATE_MS, latestNews, LONGEST_MS, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
+import { boughtAt, DONE_MS, LATE_MS, latestNews, LONGEST_MS, NOT_FINISHED, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
 
 const WALLET = "0xme";
 const CAT = { side: "buy", coin: "cat", symbol: "CAT", wallet: WALLET, amount: "2 SUI" } as const;
@@ -63,15 +63,39 @@ test("the news is the trade that ended last, whichever began first, and what it 
   assert.equal(now(), undefined);
 });
 
-test("a trade nobody answers for stops waiting, and an answer that comes later still counts for the coin", (t) => {
+test("a trade nobody answers for says so instead of vanishing, and its answer is shown when it comes", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const slow = { ...CAT, coin: "slow" };
   const buy = showTrade(slow);
   t.mock.timers.tick(LONGEST_MS);
-  assert.deepEqual([now("slow"), boughtAt(WALLET, "slow")], [undefined, 0]);
+  assert.deepEqual([now("slow")?.end, now("slow")?.why, boughtAt(WALLET, "slow")], ["unknown", NOT_FINISHED, 0]);
+  t.mock.timers.tick(REASON_MS);
+  assert.equal(now("slow"), undefined, "the coin is free again");
+  buy("unknown", "Still nothing");
+  assert.equal(now("slow"), undefined, "that is no news");
   buy("confirmed");
-  assert.equal(now("slow"), undefined, "it does not come back on the coin");
+  assert.deepEqual([now("slow")?.end, now("slow")?.why, now("slow")?.amount], ["confirmed", undefined, "2 SUI"]);
   assert.ok(boughtAt(WALLET, "slow") > 0);
+  t.mock.timers.tick(DONE_MS);
+  assert.equal(now("slow"), undefined);
+  buy("failed", "No");
+  assert.equal(now("slow"), undefined, "the real end is the last word");
+
+  const early = showTrade(slow);
+  early("unknown", "Check your activity");
+  t.mock.timers.tick(REASON_MS - 1);
+  early("failed", "Not bought");
+  t.mock.timers.tick(1);
+  assert.equal(now("slow")?.why, "Not bought", "the old words' time does not cut the new ones short");
+  t.mock.timers.tick(REASON_MS);
+  const late = showTrade(slow);
+  t.mock.timers.tick(LONGEST_MS);
+  const newer = showTrade({ ...slow, amount: "5 SUI" });
+  late("confirmed");
+  assert.deepEqual([now("slow")?.amount, now("slow")?.end], ["5 SUI", null], "a newer press keeps the coin");
+  newer("confirmed");
+  t.mock.timers.tick(DONE_MS);
+
   const sale = showTrade({ ...slow, side: "sell", amount: "25%" });
   t.mock.timers.tick(LONGEST_MS);
   sale("confirmed");

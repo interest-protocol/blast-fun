@@ -574,7 +574,7 @@ test("a confirmed trade remains successful when display or balance refresh feedb
 });
 
 test("the words on the coin claim nothing the trade path did not say", () => {
-  const FALLBACK = "Quick Buy unavailable. Use Swap.";
+  const FALLBACK = "Open the coin to buy it.";
   const ends = (outcome: Parameters<typeof showTapEnd>[1], currentViewer = true) => {
     const said: unknown[] = [];
     showTapEnd((...end) => said.push(end.filter(Boolean)), outcome, currentViewer, FALLBACK);
@@ -584,7 +584,7 @@ test("the words on the coin claim nothing the trade path did not say", () => {
   assert.deepEqual(ends({ kind: "ok" }), [["confirmed"]]);
   assert.deepEqual(ends({ kind: "ok", paid: "12.4 USDC → 5 SUI" }), [["confirmed", "12.4 USDC"]], "what left the wallet");
   assert.deepEqual(ends({ kind: "ok", sent: true, recheck }), [], "followed until Sui answers");
-  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown"]]);
+  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown", "Sent. See your activity for how it ended."]]);
   assert.deepEqual(ends({ kind: "failed", message: "Price moved" }), [["failed", "Price moved"]]);
   assert.deepEqual(ends({ kind: "failed", message: "Couldn’t check", unsure: true }), [["unknown", "Couldn’t check"]]);
   assert.deepEqual(ends({ kind: "fallback" }), [["failed", FALLBACK]]);

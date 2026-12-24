@@ -41,8 +41,10 @@ export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: Trad
 
 /** A trade slower than this says "Still buying". */
 export const LATE_MS = 5_000;
-/** Still open after this, nobody is waiting for the answer any more: the toast has it. */
+/** Still open after this, the coin says so and is free again. The answer is shown on it when it comes. */
 export const LONGEST_MS = 90_000;
+/** What it says then. */
+export const NOT_FINISHED = "Not finished yet. We keep looking.";
 /** How long "Bought 2 SUI" stays on the coin. */
 export const DONE_MS = 2_600;
 /** How long a reason does: there is more to read. */
@@ -107,25 +109,30 @@ export function forgetTrade({ wallet, coin, id }: OwnTrade): void {
 let last = 0;
 let news = 0;
 
-/** Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. */
+/**
+ * Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. An end nobody
+ * could say at first (`unknown`) may still be followed by the real one.
+ */
 export function showTrade(shown: ShownTrade): TradeShow {
   const key = keyOf(shown.wallet, shown.coin);
   const id = ++last;
+  let settle!: (end: TradeEnd) => void;
+  const ended = new Promise<TradeEnd>((resolve) => { settle = resolve; });
+  const begun: OwnTrade = { ...shown, id, at: ++news, end: null, late: false, ended };
   const change = (next: Partial<OwnTrade> | null) => {
     const now = ownTrades.getState().get(key);
-    if (now?.id !== id) return;
+    // Gone from its coin, only an end brings it back.
+    if (now ? now.id !== id : !next?.end) return;
     const trades = new Map(ownTrades.getState());
-    if (next) trades.set(key, { ...now, ...next });
+    if (next) trades.set(key, { ...(now ?? begun), ...next });
     else trades.delete(key);
     ownTrades.setState(trades, true);
   };
-  let settle!: (end: TradeEnd) => void;
-  const ended = new Promise<TradeEnd>((resolve) => { settle = resolve; });
   const trades = new Map(ownTrades.getState());
   trades.delete(key);
-  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false, ended }), true);
+  ownTrades.setState(trades.set(key, begun), true);
 
-  let over = false;
+  let over: TradeEnd | null = null;
   let traded = false;
   const end: TradeShow = (how, why, money) => {
     // It counts however late it comes: also long after the coin stopped showing it.
@@ -133,14 +140,14 @@ export function showTrade(shown: ShownTrade): TradeShow {
       traded = true;
       rememberTraded(shown);
     }
-    if (over) return money ? change({ money }) : undefined;
-    over = true;
+    if (over === "unknown" ? how === "unknown" : over) return money ? change({ money }) : undefined;
+    over = how;
     settle(how);
     for (const timer of timers) clearTimeout(timer);
-    if (how === "confirmed") change({ end: how, money, late: false, at: ++news });
+    if (how === "confirmed") change({ end: how, why: undefined, money, late: false, at: ++news });
     else change(why ? { end: how, why, late: false, at: ++news } : null);
-    setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
+    timers = [setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS)];
   };
-  const timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
+  let timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown", NOT_FINISHED), LONGEST_MS)];
   return end;
 }

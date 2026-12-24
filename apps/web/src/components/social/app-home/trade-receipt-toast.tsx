@@ -27,6 +27,11 @@ export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid
   return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <PaidWith paid={paid} />}</> };
 }
 
+/** Why a one-tap trade did not happen, with its coin: many can be on their way at once. */
+export function notTraded(side: Side, symbol: string, why: string): string {
+  return `${symbol} not ${TRADE_VERBS[side].confirmed.toLowerCase()}. ${why}`;
+}
+
 /** What a buy cost, unless the trader hides their amounts. */
 function PaidWith({ paid }: Readonly<{ paid: string }>) {
   const { amountsHidden } = useShellPrefs();

@@ -53,7 +53,7 @@ import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { showTradeStarted } from "../trade-receipt-toast.tsx";
+import { notTraded, showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -314,7 +314,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const known = planNow(coin);
     // Until its route is read, a coin counts as a pool coin: the amount, the coin paid and the wallet checks are the same.
     const buy = heldBuy(coin, known ?? { route: "swap" }, quick, balances);
-    if (!buy) return showToast(known?.route === "none" ? known.why : "Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    if (!buy) return showToast(known?.route === "none" ? known.why : notTraded("buy", coin.symbol, "Open the coin to buy it."), { tone: "neutral" });
     const route = known ? undefined : withinPress(resolve(coin)).then((plan) => plan && heldBuy(coin, plan, quick, balances));
     tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, route });
   };
