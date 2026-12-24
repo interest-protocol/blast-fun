@@ -190,7 +190,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
 }
 
 /** The draft's cost, formatted: the total, the wallets, the transactions and the gas. */
-function draftFigures(form: AirdropForm) {
+function draftFigures(form: AirdropForm, hidden: boolean) {
   const coin = form.coin;
   const ready = !!coin && hasAtoms(form.total);
   const wallets = form.parsed.recipients.length;
@@ -200,13 +200,14 @@ function draftFigures(form: AirdropForm) {
     walletsText: wallets ? wallets.toLocaleString("en-US") : null,
     transactions: form.transactions ? form.transactions.toLocaleString("en-US") : null,
     gas: form.estimate.data ? gasText(form.estimate.data.atoms) : form.estimate.isFetching ? <SkeletonLine label="Estimating gas" /> : null,
-    shortfall: coin ? shortfallText(form.balanceAtoms, form.total, form.decimals, coinUnit(coin)) : null,
+    shortfall: coin ? shortfallText(form.balanceAtoms, form.total, form.decimals, coinUnit(coin), hidden) : null,
     approvals: form.walletKind === "wallet" && form.transactions > 1 ? form.transactions : null,
   };
 }
 
 /** The card's rows: the draft's cost, or a running or finished airdrop in the same places. */
 function Summary({ form }: Readonly<{ form: AirdropForm }>) {
+  const hidden = useShellPrefs().amountsHidden;
   const run = form.run;
   if (run) {
     const status = runSummary(form.batches);
@@ -215,7 +216,7 @@ function Summary({ form }: Readonly<{ form: AirdropForm }>) {
     const approvals = form.walletKind === "wallet" && form.batches.length > 1 ? form.batches.length : null;
     return <AirdropSummary coin={coin} headline={progressTexts(form.batches, run.decimals, runUnit(run)).total} {...status} approvals={approvals} gas={null} />;
   }
-  const figures = draftFigures(form);
+  const figures = draftFigures(form, hidden);
   return (
     <AirdropSummary
       coin={form.coin}
@@ -245,7 +246,7 @@ function Transactions({ form }: Readonly<{ form: AirdropForm }>) {
  * until there is a total, then beside the total and its wallets and gas.
  */
 function Dock({ form, goTo }: Readonly<{ form: AirdropForm; goTo: GoTo }>) {
-  const figures = draftFigures(form);
+  const figures = draftFigures(form, useShellPrefs().amountsHidden);
   const run = form.run;
   const status = run ? runSummary(form.batches) : null;
   const total = run ? progressTexts(form.batches, run.decimals, runUnit(run)).total : figures.total;

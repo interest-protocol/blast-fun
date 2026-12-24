@@ -1,5 +1,7 @@
 import { createCreatorChain } from "@blast/server/modules/social/creator-earnings/chain.ts";
 import { z } from "zod";
+import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { CreatorActionKind } from "@blast/core/modules/social/contracts/creator-earnings.ts";
 
 import type { PresaleObject } from "@interest-protocol/blast-sdk/presale";
@@ -9,6 +11,7 @@ import {
   type ClientWithCoreApi,
   type SuiClientTypes,
 } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import {
   normalizeStructTag,
   normalizeSuiAddress,
@@ -279,13 +282,23 @@ export function createSponsorChain(
       return { price: BigInt(systemState.referenceGasPrice), epoch: BigInt(systemState.epoch) };
     },
     async simulate(transactionBytes, options = {}) {
-      return simulationOutcome(
-        await core.simulateTransaction({
-          transaction: transactionBytes,
-          include: { effects: true },
-          signal: options.signal,
-        }),
-      );
+      try {
+        return simulationOutcome(
+          await core.simulateTransaction({
+            transaction: transactionBytes,
+            include: { effects: true },
+            signal: options.signal,
+          }),
+        );
+      } catch (error) {
+        // The node refuses a budget under its minimum before running anything (INVALID_ARGUMENT
+        // "Gas budget: … is lower than min: …"). That is the cap being too small, not an outage.
+        if (error instanceof Error && /gas budget: \d+ is lower than min/i.test(error.message)) {
+          recordPresaleMetric("presale.sponsor", { outcome: "dry_run_failed", failure: "budget_below_minimum" });
+          throw new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "gas_cap_exceeded" } });
+        }
+        throw error;
+      }
     },
   });
 }
@@ -302,37 +315,54 @@ export type SponsorTransactionLookup = Readonly<{
   ): Promise<SponsorExecutionEffects | null>;
 }>;
 
-/** Looks a digest up through a Core API client (the presale node); a checkpoint is not required. */
+/** A digest the node does not know, and the time that same node had reached when it said so; null when it did not say. */
+export type SponsorTransactionMissing = Readonly<{ missingAtMs: number | null }>;
+
+/**
+ * Looks a digest up through a Core API client (the presale node); a checkpoint is not required.
+ * The node's own time comes from its answer: behind a load balancer a second request can reach another node.
+ */
+export async function findSponsorTransaction(
+  client: ClientWithCoreApi,
+  digest: string,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<SponsorExecutionEffects | SponsorTransactionMissing> {
+  let result: SuiClientTypes.TransactionResult<{ effects: true }>;
+  try {
+    result = await client.core.getTransaction({ digest, include: { effects: true }, signal });
+  } catch (error) {
+    if (error instanceof TransactionError && error.reason === "notFound") return { missingAtMs: nodeTimeMs(error.cause) };
+    throw error;
+  }
+  const effects = (
+    result.$kind === "Transaction"
+      ? result.Transaction
+      : result.FailedTransaction
+  )?.effects;
+  // The node has it and cannot say how it ended: never the same as not knowing it.
+  if (!effects || effects.transactionDigest !== digest) throw new Error("The node answered without this transaction's effects.");
+  const { computationCost, storageCost, storageRebate } = effects.gasUsed;
+  return {
+    digest,
+    status: effects.status.success ? "success" : "failure",
+    gasUsed:
+      BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate),
+  };
+}
+
+/** Every answer of a Sui node carries the time of its newest checkpoint. */
+function nodeTimeMs(cause: unknown): number | null {
+  const time = cause instanceof RpcError ? Number(cause.meta["x-sui-timestamp-ms"]) : NaN;
+  return Number.isSafeInteger(time) ? time : null;
+}
+
 export function createSponsorTransactionLookup(
   client: ClientWithCoreApi,
 ): SponsorTransactionLookup {
   return Object.freeze({
-    async effects(digest, options = {}) {
-      let result: SuiClientTypes.TransactionResult<{ effects: true }>;
-      try {
-        result = await client.core.getTransaction({
-          digest,
-          include: { effects: true },
-          signal: options.signal,
-        });
-      } catch (error) {
-        if (error instanceof TransactionError && error.reason === "notFound")
-          return null;
-        throw error;
-      }
-      const effects = (
-        result.$kind === "Transaction"
-          ? result.Transaction
-          : result.FailedTransaction
-      )?.effects;
-      if (!effects || effects.transactionDigest !== digest) return null;
-      const { computationCost, storageCost, storageRebate } = effects.gasUsed;
-      return {
-        digest,
-        status: effects.status.success ? "success" : "failure",
-        gasUsed:
-          BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate),
-      };
+    async effects(digest, options) {
+      const found = await findSponsorTransaction(client, digest, options);
+      return "missingAtMs" in found ? null : found;
     },
   });
 }

@@ -2,33 +2,37 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "../contracts/create.ts";
+import { TEST_SUI_COIN_TYPES } from "../contracts/create.ts";
 import { assertChainReadThroughViews } from "../../database/modules.ts";
 import { chainPriceOf } from "./keyed.ts";
 import { displayPriceOf, displayPricesIn } from "./test-sui.ts";
 
-test("the display relation keeps exact identities and bounded fresh SUI, and estimates no pool marks", () => {
+test("display prices exclude both test quotes and their launches", () => {
   const relation = displayPricesIn("$1::text[]");
   assertChainReadThroughViews(`SELECT coin_type, usd_price FROM ${relation} prices`);
-  assert.match(relation, new RegExp(CREATE_SUI_QUOTE_TYPE));
-  assert.match(relation, new RegExp(CREATE_TEST_SUI_QUOTE_TYPE));
-  assert.match(relation, /as_of_ms BETWEEN[\s\S]*120000[\s\S]*AND extract/);
-  assert.match(relation, /usd_price > 0/);
-  assert.match(relation, /test_sui_proxy/);
+  for (const type of TEST_SUI_COIN_TYPES) assert.ok(relation.includes(type));
+  assert.doesNotMatch(relation, /test_sui_proxy/);
   assert.doesNotMatch(relation, /presale_pool_prices|test_sui_pool_proxy/);
   assert.doesNotMatch(relation, /\b(?:INSERT|UPDATE|DELETE|price_history)\b/);
 });
 
 test("every display price read is keyed and fenced to one row", () => {
-  assert.match(displayPricesIn("$1::text[]"), /WHERE display_price\.coin_type = ANY\(\$1::text\[\]\)\)$/);
+  assert.match(displayPricesIn("$1::text[]"), /FROM \(SELECT DISTINCT unnest\(\$1::text\[\]\) AS coin_type\) asked CROSS JOIN LATERAL \([\s\S]* LIMIT 1\) price\)$/);
   const probe = displayPriceOf("p.sale_token", "p.lifecycle = 'migrated'");
   assertChainReadThroughViews(`SELECT pr.usd_price FROM (SELECT 'x' AS sale_token, 'migrated' AS lifecycle) p LEFT JOIN ${probe} pr ON TRUE`);
   assert.match(probe, /^LATERAL \(/);
-  assert.match(probe, /WHERE display_price\.coin_type = p\.sale_token AND \(p\.lifecycle = 'migrated'\) LIMIT 1\)$/);
+  assert.match(probe, /WHERE display_price\.coin_type = p\.sale_token\s/);
+  assert.match(probe, / AND \(p\.lifecycle = 'migrated'\) LIMIT 1\)$/);
+});
+
+test("a display price names the price view once: each mention takes about 15 MB to plan", () => {
+  for (const sql of [displayPriceOf("p.sale_token"), displayPricesIn("$1::text[]")]) {
+    assert.equal(sql.match(/chain_read_v1\.prices\b/g)?.length, 1);
+  }
 });
 
 test("the chain price probe is keyed and fenced to one row", () => {
-  assert.match(chainPriceOf("h.coin_type"), /^LATERAL \(SELECT [^)]* FROM chain_read_v1\.prices chain_price\s+WHERE chain_price\.coin_type = h\.coin_type LIMIT 1\)$/);
+  assert.match(chainPriceOf("h.coin_type"), /^LATERAL \(SELECT [^)]* FROM chain_read_v1\.prices chain_price\s+WHERE chain_price\.coin_type = h\.coin_type AND \(SELECT lag_ms <= 30000 FROM chain_read_v1\.watermark\) LIMIT 1\)$/);
 });
 
 test("no source joins chain_read_v1.prices on a column: it reads by key through the helpers", () => {

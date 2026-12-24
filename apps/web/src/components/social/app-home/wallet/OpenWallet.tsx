@@ -180,9 +180,10 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
     const current = withdrawAttempt(key, attempt.current);
     attempt.current = current;
-    const rememberDigest = (digest: string) => {
+    const rememberDigest = (digest: string | null) => {
       current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
+      if (digest === null) clearWithdrawReceipt(key);
+      else saveWithdrawReceipt(key, { requestId: current.requestId, digest });
     };
     const release = () => {
       clearWithdrawReceipt(key);

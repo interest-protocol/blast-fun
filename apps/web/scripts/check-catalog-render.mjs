@@ -216,14 +216,22 @@ async function checkPhonePortfolio(page) {
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
-    const legible = await page.locator('[data-shell-strip] .tk-hit a').evaluate(link => {
-      const ticker = link.getBoundingClientRect();
-      const strip = link.closest('[data-shell-strip]').getBoundingClientRect();
+    const legible = await page.locator('[data-shell-strip] .tk-hit').evaluate(row => {
+      const strip = row.closest('[data-shell-strip]').getBoundingClientRect();
       const header = document.querySelector('header').getBoundingClientRect();
-      const change = link.querySelector('[data-dir]').getBoundingClientRect();
+      const links = [...row.querySelectorAll('a')];
+      const first = links[0].getBoundingClientRect();
       return strip.top >= header.bottom && strip.width === header.width
-        && ticker.height === 44 && ticker.width >= 44 && change.width > 0
-        && change.left >= ticker.left && change.right <= ticker.right
+        && links.length === 10 && first.left >= strip.left && first.right <= strip.right
+        // One of the ten has no 24h change, and shows none.
+        && row.querySelectorAll('a [data-dir]').length === 9
+        && links.every(link => {
+          const coin = link.getBoundingClientRect();
+          return coin.height === 44 && coin.width >= 44 && [...link.children].every(part => {
+            const box = part.getBoundingClientRect();
+            return box.width > 0 && box.left >= coin.left && box.right <= coin.right;
+          });
+        })
         && document.documentElement.scrollWidth <= window.innerWidth;
     });
     if (!legible) throw new Error('Clipped 24h strip, or not on its own row, at ' + width + 'px');

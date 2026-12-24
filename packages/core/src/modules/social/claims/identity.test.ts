@@ -71,8 +71,12 @@ test("one-tap launch claim: the combined key binds the launch, the vault and the
   assert.ok(both.length <= 200);
   assert.deepEqual(launchClaimBindingFromKey("claim_launch_all_fees", both, REQUEST), { launchId: launch, vaultId: vault, legs: ["curve", "vault"] });
   const curveOnly = launchClaimIdempotencyKey("claim_launch_all_fees", REQUEST, { launchId: launch, vaultId: vault, legs: ["curve"] });
+  assert.equal(curveOnly, `claim_launch_all_fees:${REQUEST}:${launch}:${vault}:curve`);
+  assert.ok(curveOnly.length <= 200);
   assert.deepEqual(launchClaimBindingFromKey("claim_launch_all_fees", curveOnly, REQUEST)?.legs, ["curve"]);
   const vaultOnly = launchClaimIdempotencyKey("claim_launch_all_fees", REQUEST, { launchId: launch, vaultId: vault, legs: ["vault"] });
+  assert.equal(vaultOnly, `claim_launch_all_fees:${REQUEST}:${launch}:${vault}:vault`);
+  assert.ok(vaultOnly.length <= 200);
   assert.deepEqual(launchClaimBindingFromKey("claim_launch_all_fees", vaultOnly, REQUEST)?.legs, ["vault"]);
   // No vault, no ledgers or an unknown ledger: no key, and no binding from a key of that shape.
   assert.throws(() => launchClaimIdempotencyKey("claim_launch_all_fees", REQUEST, { launchId: launch, vaultId: null, legs: ["curve"] }), TypeError);

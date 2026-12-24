@@ -11,37 +11,35 @@ import { createAdminPresaleRoute } from "@blast/server/modules/social/admin-pres
 import { createAdminPromotionsRoute } from "@blast/server/modules/social/promotions/admin-route.ts";
 import { createAdminCoinNamesRoute } from "@blast/server/modules/social/coin-names/admin-route.ts";
 import { createAdminVerifiedMarkRoute } from "@blast/server/modules/social/admin-verified/route.ts";
+import { createAdminQuantumMarkRoute } from "@blast/server/modules/social/admin-quantum/route.ts";
+import { createAdminPricesRoute } from "@blast/server/modules/social/sale-prices/admin-route.ts";
 import { adminFeedback } from "@blast/server/modules/feedback/routes.ts";
 import { rewardBlacklistRoute } from "@blast/server/modules/social/rewards/blacklist-runtime.ts";
 import { createAdminGasPoolHealthRoute } from "@blast/server/operators/gas-pool-health.ts";
 import { createAdminLoginAdmissionRoute } from "@blast/server/operators/login-admission.ts";
 import * as Context from "effect/Context";
-import * as Layer from "effect/Layer";
-import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServer from "effect/http/HttpServer";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { OperatorApi } from "../../data/api/operators/OperatorApi.ts";
+import { OperatorApi, operatorEndpoints } from "../../data/api/operators/OperatorApi.ts";
 import {
   OperatorRequest,
-  operatorHandlers,
+  operatorHandler,
   type OperatorHandlers,
 } from "../../features/operators/handlers.ts";
 import { refusal } from "../../transport/responses.ts";
-import { EXACT_ROUTER_CONFIG, routingRequest } from "./routing-request.ts";
+import { bindEndpoints } from "./route-handlers.ts";
+import { apiRouter, routingRequest } from "./routing-request.ts";
 
 export function createOperatorHttp(operations: OperatorHandlers) {
-  const routes = HttpApiBuilder.layer(OperatorApi).pipe(
-    Layer.provide(
-      operatorHandlers(operations, (cause) =>
-        cause instanceof Response ? cause : refusal(503, "service_unavailable", 5),
+  const failed = (cause: unknown) =>
+    cause instanceof Response ? cause : refusal(503, "service_unavailable", 5);
+  const group = HttpApiBuilder.group(OperatorApi, "operators", (handlers) =>
+    handlers.handleAll(
+      bindEndpoints(OperatorApi.groups.operators, operatorEndpoints, ({ id }) =>
+        operatorHandler(operations[id], failed),
       ),
     ),
-    Layer.provide(HttpServer.layerServices),
   );
-  const { handler, dispose } = HttpRouter.toWebHandler(routes, {
-    disableLogger: true,
-    routerConfig: { ...EXACT_ROUTER_CONFIG, maxParamLength: OPERATOR_COIN_SEGMENT_LIMIT * 3 },
-  });
+  const { handler, dispose } = apiRouter(OperatorApi, group, OPERATOR_COIN_SEGMENT_LIMIT * 3);
   return Object.assign(
     (request: Request) => handler(routingRequest(request), Context.make(OperatorRequest, request)),
     { dispose },
@@ -63,6 +61,8 @@ export function createBackendOperators(
     presales: createAdminPresaleRoute(primaryPool),
     "bonding-feature": createAdminBondingFeatureRoute(primaryPool),
     "verified-mark": createAdminVerifiedMarkRoute(primaryPool),
+    "quantum-mark": createAdminQuantumMarkRoute(primaryPool),
+    prices: createAdminPricesRoute(primaryPool),
     promotions: createAdminPromotionsRoute(primaryPool),
     "coin-names": createAdminCoinNamesRoute(primaryPool),
     feedback: adminFeedback,

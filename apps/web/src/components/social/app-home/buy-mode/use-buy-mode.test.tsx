@@ -285,12 +285,10 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   for (const symbol of ["CAT", "DOG", "FOX", "OWL"]) await act(async () => { ends.push(showTrade({ side: "buy", coin: symbol, symbol, wallet: "0xme", amount: "2 SUI" })); });
   assert.deepEqual(shown(), ["F wait", "O wait"]);
   assert.match(bar()!.textContent, /\+2/);
-  await act(async () => { ends[0]!("confirmed"); ends[3]!("failed", "Price moved"); });
-  assert.deepEqual(shown(), ["F wait", "O failed"]);
-  const moved = () => [...bar()!.querySelectorAll("[data-balance][data-turn]")].map((balance) => `${balance.getAttribute("data-balance")} ${balance.getAttribute("data-turn")}`);
-  assert.deepEqual(moved(), ["SUI buy"], "the balance that paid says so");
-  await act(async () => ends[1]!("confirmed", undefined, "12.4\u00a0USDC"));
-  assert.deepEqual(moved(), ["USDC buy"], "the coin that really paid");
+  await act(async () => { ends[0]!("confirmed"); ends[2]!("unknown", "Couldn’t check the buy"); ends[3]!("failed", "Price moved"); });
+  assert.deepEqual(shown(), ["F unknown", "O failed"]);
+  const marked = [...bar()!.querySelectorAll("[data-end]")].map((trade) => trade.querySelector("svg") !== null);
+  assert.deepEqual(marked, [false, true], "a cross only for the one that failed");
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {
@@ -438,7 +436,7 @@ test("a trade shows on its coin from the click to the answer, and a second click
   await waitFor(() => is() === "done", "the answer in the place of the note");
   assert.equal(status(), "Bought 2 SUI · CAT");
   await act(async () => { end = showTrade(cat); end("failed", "Price moved, nothing bought"); });
-  assert.equal(face()?.textContent, "CPrice moved, nothing bought");
+  assert.deepEqual([is(), face()?.textContent], ["failed", "CPrice moved, nothing bought"]);
   await seen();
   now += SETTLE_MS;
   await click();
@@ -448,7 +446,7 @@ test("a trade shows on its coin from the click to the answer, and a second click
   assert.deepEqual(sent, [], "and one made before the eye saw it go");
   await quiet();
   await act(async () => { end = showTrade(cat); end("unknown", "Couldn’t check the buy"); });
-  assert.equal(face()?.textContent, "CCouldn’t check the buy", "nobody saw it done, so it does not say Bought");
+  assert.deepEqual([is(), face()?.textContent], ["note", "CCouldn’t check the buy"], "nobody saw it done or fail, so it says neither");
   // The reason goes by itself, right under the mouse.
   await act(async () => ownTrades.setState(new Map(), true));
   await click();

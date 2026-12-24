@@ -56,8 +56,8 @@ export type WithdrawDependencies = Readonly<{
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
-  /** Called as soon as a digest exists, so a retry settles it instead of sending again. */
-  onDigest?: (digest: string) => void;
+  /** Called before a send, so a retry settles that digest instead of sending again, also after a reload. `null`: refused, nothing was sent. */
+  onDigest?: (digest: string | null) => void;
 }>;
 
 export type WithdrawResult =
@@ -125,6 +125,7 @@ export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | 
 
 export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const { signer } = deps;
+  if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
   const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
   const recorded = await putTransfer(deps.api, request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
   if (recorded.status !== "ok") {
@@ -209,9 +210,10 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
   if (deps.api.signal?.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
+    deps.onDigest?.(signed.digest);
+    // A lost or unreadable reply may follow a send. Only a refusal says nothing was sent.
     const answer = await signed.send().catch((): Sent => ({ status: "executed", executed: "unknown" }));
-    // A lost or unreadable reply may follow a send. Keep that digest and settle these exact bytes.
-    if (answer.status !== "refused") deps.onDigest?.(signed.digest);
+    if (answer.status === "refused") deps.onDigest?.(null);
     return answer;
   });
   if (sent.status === "refused") {
@@ -232,6 +234,7 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 }
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
+  if (deps.api.signal?.aborted) return Promise.resolve(null);
   const body = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient, digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
   return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
 }

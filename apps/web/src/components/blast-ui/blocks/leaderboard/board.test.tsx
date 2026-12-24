@@ -446,6 +446,7 @@ test("opening an account shows its wins from the one read, named by the account 
   assert.equal(name.textContent, "Mira");
   assert.match(header.textContent!, /Mira@mira/);
   assert.match(header.textContent!, /2 wins3 closed trades1 loss/);
+  assert.match(host.textContent!, /The total counts every sale\. Some may not be listed here\./);
   assert.deepEqual(
     [...history.querySelectorAll("article")].map((n) =>
       n.getAttribute("aria-label"),

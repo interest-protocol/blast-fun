@@ -59,8 +59,6 @@ export type PhoneCoin = Readonly<{
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it, as a handle, callsign, or short wallet address. */
   creator?: CoinCreator;
-  /** Counts live updates; each new value rolls the digits that changed. */
-  tick?: number;
   activity?: CoinActivityView;
   /** Trader stats supplied by the Home feed. */
   stats?: CoinStats;

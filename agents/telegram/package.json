@@ -1,0 +1,21 @@
+{
+  "name": "@blast/telegram-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "conversations": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --test test/conversations.mjs",
+    "journey": "bash ../../scripts/with-disposable-postgres.sh node --no-warnings --import ../../scripts/register-runtime-types.mjs --test test/journey.mjs"
+  },
+  "dependencies": {
+    "agents": "0.36.1",
+    "effect": "4.1.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261211.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261208.1",
+    "wrangler": "4.173.1"
+  }
+}

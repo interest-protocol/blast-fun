@@ -6,7 +6,7 @@ import { KitMenuSeparator } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { walletLabel } from "./wallet-label.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
-import { BellIcon, BoltIcon, BookIcon, EyeIcon, InfoIcon, LeaderboardIcon, PieIcon, SlidersIcon, SoundIcon, SunIcon, UserIcon } from "../../../Icons.tsx";
+import { BellIcon, BookIcon, CoinsIcon, EyeIcon, InfoIcon, LeaderboardIcon, PieIcon, SlidersIcon, SoundIcon, SunIcon, UserIcon } from "../../../Icons.tsx";
 
 import { type ReactNode, type RefObject, useContext, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -129,7 +129,7 @@ function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unr
   return <>
     {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<BellIcon size={20} />} label="Signals" unread={unread} /> : null}
     {!guest && onQuickBuySettings ? (
-      <MenuButton aria-label="Quick buy settings" icon={<BoltIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
+      <MenuButton aria-label="Quick buy settings" icon={<CoinsIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
     {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}

@@ -25,7 +25,7 @@ function useChartHigh(coinType: string | null): string | null | undefined {
 /** The cap the indexer fixed at trade time, for a chart without dollars. It has none for a coin with a long trade history. */
 function RecordedHighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
   const at = new Date(high.at_ms).toISOString().slice(0, 19).replace("T", " ");
-  const note = `Highest recorded market cap after an indexed trade. ${at} UTC.${high.all_stamped ? "" : " Some trades have no USD price."}`;
+  const note = `Highest recorded market cap after a trade. ${at} UTC.${high.all_stamped ? "" : " Some trades have no USD price."}`;
   return <KitPopover>
     <KitPopoverTrigger className={styles.high} openOnHover aria-description={note}>
       <CoinCapFigure cap={high.usd} tradeId={null} />

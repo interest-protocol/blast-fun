@@ -138,20 +138,6 @@ Browser live sockets use the separate hints process. See the
 [hosting guide](../../docs/deploy/RENDER.md) for the two process entry points,
 gateway settings and Render's shutdown allowance.
 
-Set `BLAST_HOME_RANK_WINDOW=24h` on both the API and hints processes to
-stream the default Trending order. The shared feed publishes one window per
-deployment and defaults to `1h`. Enable `BLAST_HOME_RANK_STREAM_ENABLED` on
-both processes, authorize the web origin with `BLAST_HOME_RANK_SITE_ORIGIN`,
-and build the web deployment with `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED=true`.
-The browser uses the selected Trending window and keeps the HTTP list until a matching ranking arrives.
-The other window continues to use the HTTP ranking.
-
-For an isolated standalone Dev preview with its own disposable quota store,
-`BLAST_DEV_EPHEMERAL_QUOTA=1` permits a store without journaling. TLS,
-authentication and the no-eviction requirement still apply. The Dev store
-loses quotas and used ticket nonces when it restarts. Production requires
-journaling and capacity after one hints process fails.
-
 The primary verifies partner keys on every admitted use; public reads never
 verify or touch user sessions. Ordinary public SQL reads use the
 existing reader. There is no authorization cache or fallback to a different
@@ -186,7 +172,7 @@ value stops startup and names only the variable.
 
 `BLAST_MAYAN_BRIDGE_OUT_DEV=1` allows Sui-to-Ethereum Bridge requests from
 verified browser relays for `https://dev.blast.fun`. The same origin check
-applies to settlement and sponsored execution. Apply migration `0175_mayan_bridge_out` and verify
+applies to settlement and sponsored execution. Apply migration `0174_mayan_bridge_out` and verify
 the API build before enabling `NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV=1` in the dev
 web environment. The reverse bridge has its own 0.15 SUI gas cap. Verify the
 gas pool accepts that limit before enabling the web flag.
@@ -395,9 +381,10 @@ Before SQL, recognized traffic uses a per-key operational rate bound and a
 bounded scheduler: round-robin tenant, then nonempty key queues, sharing two
 fresh authorization workers. Aggregate queue and concurrency limits do not grow
 with key count. A paid or revoked key cannot exhaust another key's pre-SQL
-tenant/IP budget. After fresh authorization, requests can wait up to
-`queueWaitMs` for a response slot under the configured tenant and per-key queue
-bounds. The shared internal backlog can hold at most as many requests as it can
+tenant/IP budget. Authorization waits up to `queueWaitMs` for one of those
+workers. After it, a request waits up to two seconds for a response slot under
+the configured tenant and per-key queue bounds, holding no database connection.
+The shared internal backlog can hold at most as many requests as it can
 serve concurrently. Commercial minute/day, endpoint and tenant operational
 counters are then admitted in one Redis transaction, after method/path/Origin
 checks; a refusal spends none of these allowances. There is no tenant-IP
@@ -462,3 +449,150 @@ and verifying its real membership/grants. Example files contain placeholders.
 A distinct URL alone does not prove least privilege. The same Bun process
 intentionally retains control credentials; this is connection authority separation,
 not process isolation.
+
+## Smart Money
+
+Use `GET /api/social/home/smart-money` through the same-origin relay. The
+[shared TypeScript contract](../../packages/core/src/modules/social/contracts/smart-money.ts)
+defines the response. Choose one query per request.
+
+| Surface | Query | Result |
+| --- | --- | --- |
+| Leaderboard | `?leaderboard=1` | Up to 50 wallets ranked by positive net realized USD, highest first. Ties use ascending canonical address. Use the array order for rank. |
+| Trade tags | `?positions=900:1:0:0,900:2:0:0` | Up to 50 distinct activity IDs. Match by `position`, never by digest alone. Show a tag only for `smart: true`. |
+| Chart | `?coin=<encoded coin type>&from_ms=<exclusive>&to_ms=<inclusive>` | Buys and sells by currently qualifying wallets. Use the same range as chart trades, up to 30 days. |
+| Wallet | `?wallet=<canonical 0x address>` | One visible address's score and verified profitable sells, including wins by an overall losing wallet. |
+| Profile | `?callsign=maya` | Separate scores for qualifying public portfolio addresses and their profitable sells. The address fields are null. |
+
+Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
+losses or `outcome=all` for all verified sales, including break-even sales.
+The first profile page with `outcome=all` may also return `publicWallets`, the
+scored wallets, and `accountWallets`, every wallet the account shows publicly
+now, traded or not. `accountWallets` can be longer than `wallets`. These addresses
+passed public portfolio and attribution checks on the primary.
+Account sales still carry null addresses. Read each wallet’s trades endpoint
+for timestamped buys and sells.
+Each wallet has buy, sell, win and loss counts. Unknown and break-even
+results count as neither wins nor losses. Open a leaderboard row by its
+`wallet` to avoid mixing a user's separate addresses.
+
+For a shared card, keep the exact `position` in the share link and fetch
+`?positions=<position>` when it opens. The fill has the current public
+identity, coin, venue, time, transaction digest, quantities, proceeds,
+average cost allocated to the sale, profit and percentage return. A losing
+trade can be shared as well. If the row disappears or its cost becomes
+unknown, withhold the result. A saved screenshot cannot be revoked.
+
+Read `asOfMs` and `checkpoint` as the score's effective time. Results are
+newest first. Pass the returned `next` as `before` with the same query until
+it is null. A card page holds up to 30 sales. Chart pages examine up to 300
+fills, so a page without markers can still have a continuation. A wallet
+with newer activity waits for the worker. A missing row conveys no tag.
+A 503 means coverage is unavailable or still catching up. Retry later.
+The replica supplies history. On every uncached read the primary checks
+sharing, profile membership and identity for the returned wallets.
+Visibility changes can take up to ten seconds to leave the read cache.
+
+The worker scores each address separately over the indexed PnL period.
+A positive sum of realized USD gains and losses earns the tag. Chart
+markers reflect that score at read time. Live and migrating Blast curves,
+their graduated coins and migrated Blast presales qualify across indexed
+venues. Test quotes and unrelated launches are excluded. Claims inherit
+the unrefunded share of priced commitments. Buys add to weighted cost.
+Each sale removes the average cost of its quantity. Open positions have
+no unrealized contribution. The ledger supplies execution values. Network
+gas and transfers have no assumed USD value.
+
+`amount` and `quoteAmount` are integer atom strings. A missing fill
+quantity has null `amount`, cost and profit. `usd`, `costUsd`,
+`profitUsd`, `realizedUsd` and `returnPct` are decimal strings or null.
+A return of `12.5000` means 12.5%. Keep unknown values separate from zero.
+Unknown sale results withhold the aggregate tag. An independently priced
+later sale can still produce a card. Unexplained inventory changes and
+unavailable balances suppress gains for that coin. Native history nets
+movements per checkpoint and cannot distinguish offsetting transfers
+within a single checkpoint. Linked wallets require public sharing since
+the first included activity and a public portfolio. Conflicting claims
+suppress the address.
+
+### Activation and recovery
+
+1. Deploy the additive blast-infra `blast_pnl_inventory` view first. Verify
+   `blast_watcher` can read it and the market and presale projections cover
+   the same cut. Apply `0189_social_smart_money` before restarting the social
+   worker and serving the API. Confirm replica SELECT on the three new
+   relations and the backup role's ordinary public-schema coverage.
+2. The existing fenced social worker backfills automatically, at most
+   1,000 PnL rows per pass. The cursor and positions commit with the fills.
+   Restarting resumes from the last commit. Check
+   `SELECT value FROM social_smart_progress` for `ready`, `after` and `asOfMs`.
+   Confirm advancing checkpoints, chart markers and a priced sale for
+   each launch path before enabling consumers.
+3. On a changed PnL start or deployment fingerprint the worker refuses to
+   combine histories. For an approved rebuild, stop the worker and clear
+   only `social_smart_positions`, `social_smart_trades` and the
+   `smart-money` row of `social_worker_state` in one transaction. Restart
+   and verify coverage again. To roll back, remove API consumers and stop
+   the new worker before reverting the app migration and then the view.
+
+### The Home board's blast-infra ranking switch
+
+`BLAST_HOME_TRADERS_INFRA_RANK`, off by default, moves the Home PnL board onto blast-infra's all-time ranking
+(`chain_read_v1.account_pnl_rank`). Set it in the Render dashboard for the backend API and redeploy; `0` (or
+unset) turns it back off, and a value other than `1`, `true`, `0` or `false` stops boot. While it is off,
+nothing queries the view.
+
+With it on, `GET /api/social/home/traders` ranks infra's listed accounts that are listable here by the PnL
+shown, as a rank among themselves (ties share a rank, starting at 1). PnL and `pnl_as_of_ms` are infra's,
+incomplete books included. Without a usable infra figure (null, or 0 on an incomplete book) they are the stored
+row's; with neither, the account is not listed. Holdings stay the stored rows'. Home's pro traders and Blast
+mode's Top traders filter (the board's first ten) follow it. The board never searches by wallet address.
+
+While the view is missing, unreadable or empty (no listed account with a figure), the board serves the stored
+ranking. Each process checks this every 30 s, and a failed check counts as unavailable until the next one. Only
+a process's first check holds up a request; later ones run behind the last answer, and one still running after
+30 s counts as failed (`cause=ProbeTimeout`). Any failed read of infra's ranking, whatever the error, also falls
+back for that request and until the next check.
+
+Nobody is dropped from the board: each check counts the accounts the stored ranking has and infra has no
+listed row for. More than 5 (or 1%, if that is more) take the board back to the stored ranking at once. Fewer
+are tolerated until one of them has been missing for 2 minutes, well past infra's refresh for a new account.
+Once the board has left, it returns only when a check finds none missing.
+
+Watch `social.account_pnl_rank` (`surface=board`):
+
+- `outcome`: `infra` (with `age_ms`, how far infra's latest market cut is behind), `fallback` (with `reason`:
+  `view_missing`, `no_privilege`, `empty`, `partial`, `read_failed`), or `stale`. `missing` is how many accounts
+  infra has no row for. A failed read adds `cause`, its SQLSTATE or error name.
+- `outcome=stale` means infra's ranking is more than 5 minutes behind. Its last figures are still served, and
+  the same line is written at warn level. It repeats about every 30 s per process while the ranking stays
+  behind, so deduplicate it in the alert. Alert on any `stale`, and on `fallback` while the switch is on.
+
+## Post-quantum launch payments
+
+Deploy the additive API first. Clients that send `prepay: true` on the
+`post_quantum` step get a server-built transfer for the quoted worker fee.
+The creator signs it and repeats the step. The server verifies the saved
+digest before it spends worker gas. Draft reads with `prepay=1` expose
+`payment_state`. A paid draft owes no worker fee at final launch.
+
+Keep `LAUNCH_POST_QUANTUM_REQUIRE_PREPAYMENT=false` until the production web
+client supports this flow. Then set it to `true` on every API instance to
+block new pay-at-launch plans. While it is false, old clients can still
+start a worker publication without paying first. Existing legacy plans
+retain their original terms. Ordinary wallet launches are unchanged.
+
+With `BLAST_LAUNCH_FEE_TREASURY` set, the handoff of a prepaid coin, or the
+final launch of a legacy one, sends the treasury what the fee leaves after gas
+([what a launch costs](../../docs/launchpad/launch-creation.md#what-a-launch-costs)).
+The worker's balance then no longer grows, and a price below about 1.2 SUI
+shrinks it: watch it on the admin website's gas wallets and top it up there.
+
+Keep the worker signer and a gas reserve available while payments, delivery
+or refunds are pending. A recovery pass leases up to five drafts each minute.
+It retries the same digest after ambiguous results. A confirmed failed or
+provably expired publication, or a full quota at payment confirmation, returns
+the publishing fee to the original creator. The creator covers network gas.
+Successful publication commits the fee even if the creator leaves before
+final launch. Monitor `social.launch` recovery retries and sweep failures.
+Drain pending handoffs before retiring a worker or changing package families.

@@ -1,9 +1,11 @@
+import { integerInRange } from "@blast/core/lib/config/bounded-integer.ts";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { requiredSecret, requiredValue } from "@blast/core/lib/config/secret.ts";
 import { trustedUrl } from "@blast/core/lib/config/trusted-origin.ts";
 import { normalizeSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
+import { z } from "zod";
 import type { TrustedSite } from "../../transport/contracts.ts";
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -54,29 +56,13 @@ export function backendTransportConfig(environment: Environment, role: keyof typ
   const maxHintStreams = Number(
     environment.BLAST_BACKEND_MAX_HINT_STREAMS ?? ACTIVITY_HINT_STREAM_BUDGET.defaultClients,
   );
-  if (
-    !Number.isInteger(maxHintStreams) ||
-    maxHintStreams < 1 ||
-    maxHintStreams > ACTIVITY_HINT_STREAM_BUDGET.maxClients
-  ) {
+  if (!integerInRange(maxHintStreams, 1, ACTIVITY_HINT_STREAM_BUDGET.maxClients)) {
     throw new Error("Invalid live stream capacity.");
   }
-  if (
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535 ||
-    !Number.isInteger(maxInflight) ||
-    maxInflight < 1 ||
-    maxInflight > 256
-  ) {
+  if (!integerInRange(port, 1, 65535) || !integerInRange(maxInflight, 1, 256)) {
     throw new Error("Invalid backend port or in-flight limit.");
   }
-  if (
-    !Number.isInteger(maxAdminInflight) ||
-    maxAdminInflight < 1 ||
-    maxAdminInflight > 16 ||
-    maxAdminInflight > maxInflight
-  ) {
+  if (!integerInRange(maxAdminInflight, 1, Math.min(16, maxInflight))) {
     throw new Error("Invalid backend admin in-flight limit.");
   }
   return {
@@ -103,7 +89,7 @@ function privateWorkCap(environment: Environment): number | undefined {
     return undefined;
   }
   const cap = Number(configured);
-  if (!Number.isInteger(cap) || cap < 180_000 || cap > 280_000) {
+  if (!integerInRange(cap, 180_000, 280_000)) {
     throw new Error("Invalid backend private work cap; expected 180000–280000 milliseconds.");
   }
   return cap;
@@ -112,13 +98,20 @@ function privateWorkCap(environment: Environment): number | undefined {
 const EXTRA_SITES = "BLAST_BACKEND_EXTRA_SITES";
 const MAX_EXTRA_SITES = 4;
 
-/**
- * `BLAST_BACKEND_EXTRA_SITES`: optional JSON list of other web deployments this backend trusts,
- * for example `[{"origin":"https://dev.blast.fun","target":"dev","branch":"dev"}]`. Each site's
- * namespace is the one its own web relay signs (this backend's `BLAST_REDIS_NAMESPACE` with that
- * site's target and branch), so its replay keys and quotas never share the primary site's.
- * Errors name the variable, never its value.
- */
+const trustedSites = z
+  .array(
+    z.strictObject({
+      origin: z.string(),
+      target: z
+        .string()
+        .min(1)
+        .refine((target) => target !== "production"),
+      branch: z.string().min(1),
+    }),
+  )
+  .min(1)
+  .max(MAX_EXTRA_SITES);
+
 function extraSites(environment: Environment, namespace: string): readonly TrustedSite[] {
   const raw = environment[EXTRA_SITES]?.trim();
   if (!raw) {
@@ -128,33 +121,16 @@ function extraSites(environment: Environment, namespace: string): readonly Trust
     new Error(
       `${EXTRA_SITES} must be a JSON array of at most ${MAX_EXTRA_SITES} {"origin","target","branch"} entries, each a distinct non-production site.`,
     );
-  let entries: unknown;
+  let entries: z.infer<typeof trustedSites>;
   try {
-    entries = JSON.parse(raw);
+    entries = trustedSites.parse(JSON.parse(raw));
   } catch {
-    throw invalid();
-  }
-  if (!Array.isArray(entries) || !entries.length || entries.length > MAX_EXTRA_SITES) {
     throw invalid();
   }
   const primaryOrigin = normalizeSiteOrigin(environment.NEXT_PUBLIC_SITE_URL);
   const origins = new Set([primaryOrigin]);
   const namespaces = new Set([namespace]);
-  return entries.map((entry: unknown) => {
-    const { origin, target, branch, ...rest } = (
-      entry && typeof entry === "object" ? entry : {}
-    ) as Record<string, unknown>;
-    if (
-      Object.keys(rest).length ||
-      typeof origin !== "string" ||
-      typeof target !== "string" ||
-      typeof branch !== "string" ||
-      !target ||
-      !branch ||
-      target === "production"
-    ) {
-      throw invalid();
-    }
+  return entries.map(({ origin, target, branch }) => {
     // The web relay signs its origin as text; only an exact, bare origin can ever match.
     if (trustedUrl(EXTRA_SITES, origin, { shape: "origin", http: "loopback" }).origin !== origin) {
       throw invalid();

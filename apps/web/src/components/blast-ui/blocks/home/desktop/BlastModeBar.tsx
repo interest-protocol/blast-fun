@@ -11,7 +11,7 @@ import { BoltIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from "../../../Ic
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
@@ -48,29 +48,22 @@ export type BlastModeBarProps = Readonly<{
   onExit: () => void;
 }>;
 
-const PAY_COINS: readonly PayCoin[] = ["USDC", "SUI"];
-
 /** Stands in the dock's place while Blast mode is on: what each mouse button does, the amount and the coin it pays with, the trades on their way, and Exit. */
 export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, draft, onDraft, balances, presetTrigger, presetKey, onExit }: BlastModeBarProps) {
   const pressed = useStore(news, (now) => now);
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
   const held = view && { side: view.side, step: view.step, ...tradeWords(view) };
-  const done = latestNews(trades.filter(({ end }) => end === "confirmed"));
   return <>
-    <div aria-hidden="true" className={styles.frame} data-side={held?.side} data-step={held?.step}>
-      <i className={styles.edge} />
-      <i className={styles.hot} />
-      {done && <i className={styles.burst} data-side={done.side} key={done.id} />}
-    </div>
+    <div aria-hidden="true" className={styles.frame} />
     <div aria-label="Blast mode" className={clsx(dock.place, styles.bar)} data-shell-dock="" data-side={held?.side} data-step={held?.step} role="group">
-      <span aria-hidden="true" className={styles.skin}>{done && <i className={styles.flash} data-side={done.side} key={done.id} />}</span>
+      <span aria-hidden="true" className={styles.skin} />
       <span className={styles.who}><span className={styles.bolt}><BoltIcon /></span><b>Blast mode</b></span>
       <span className={styles.acts}>
         <span className={styles.act} title="Left click buys">
           <Mouse button="left" /><span className="vh">Left click</span><b>Buy</b>
           <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} draft={draft} onAmount={onAmount} onDraft={onDraft} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
-          <PaySwitch balances={balances} done={done} onPay={onPay} pay={pay} />
+          <PaySwitch balances={balances} onPay={onPay} pay={pay} />
         </span>
         <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
         <span className={styles.hold} data-waits={trades.length ? "" : undefined} title="Hold for more">
@@ -143,17 +136,14 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
 }
 
 /** The coin a buy pays with, and a sale pays out in. Both balances are there: a press on the other one changes it. */
-function PaySwitch({ pay, balances, done, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay"> & Readonly<{ done: OwnTrade | undefined }>) {
-  // A buy paid it, a sale brought it in.
-  const moved = done?.side === "sell" ? done.into : done && tradeWords({ text: done.money ?? done.amount }).pay;
+function PaySwitch({ pay, balances, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay">) {
   return <Seg aria-label="Buy with, sell to" className={styles.pays} fit onValueChange={onPay} size="sm" value={pay}
     items={PAY_COINS.map((coin) => ({
       value: coin,
       "aria-label": `Pay with ${coin}. You have ${balances[coin]}`,
       className: "num",
       icon: <PayLogo coin={coin} />,
-      // It answers a trade that is done: less after a buy, more after a sale.
-      label: <span className={styles.balance} data-balance={coin} data-turn={moved === coin ? done?.side : undefined} key={moved === coin ? done?.id : ""}>{balances[coin]}</span>,
+      label: <span className={styles.balance} data-balance={coin}>{balances[coin]}</span>,
     }))} />;
 }
 
@@ -167,7 +157,7 @@ function SellHint({ aim, says }: Readonly<{ aim: StoreApi<boolean | null>; says:
   </span>;
 }
 
-/** The trades on their way, each as its coin's picture with a light running round it, then a check or a cross. */
+/** The trades on their way, each as its coin's picture with a light running round it, then a check or a cross; a quiet ring alone when nobody can say yet. */
 function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
   const shown = trades.length > 3 ? trades.slice(-2) : trades;
   return <span aria-hidden="true" className={styles.trades}>
@@ -175,7 +165,7 @@ function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
     {shown.map(({ id, side, end, coin, symbol, iconUrl }) => <span className={styles.trade} data-end={end ?? "wait"} data-side={side} key={id}>
       <Tile className={styles.picture} decorative face src={iconUrl} symbol={symbol} toneKey={coin} />
       {end ? <i className={styles.closed} /> : <TradeLight />}
-      {end && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
+      {end && end !== "unknown" && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
     </span>)}
   </span>;
 }

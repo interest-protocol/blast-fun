@@ -53,24 +53,27 @@ export type BuyModeView =
   | Readonly<{ note: string; failed?: true }>
   | null;
 
-/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in or the trader hides their amounts. */
+/** What is done: "Bought 2 SUI", "Sold for 1.2 USDC", or "Sold 25%" while nobody knows what that brought in or the trader hides their amounts. Only "Bought" when other coins paid and the trader hides how much. */
 function doneText({ side, amount, ...trade }: OwnTrade, amountsHidden: boolean): string {
   const verb = TRADE_VERBS[side].confirmed;
   const money = amountsHidden ? undefined : trade.money;
+  if (!money && side === "buy" && trade.routed && trade.money) return verb;
   return side === "sell" && money ? `${verb} for ${money}` : `${verb} ${money ?? amount}`;
 }
 
-/** Nobody saw the trade done: it failed, or nobody could say. */
-export function failedTradeView({ why = "" }: OwnTrade): NonNullable<BuyModeView> {
-  return { note: splitDiagnostic(why).text, failed: true };
+/** Nobody saw the trade done: it failed, or nobody can say yet, which is no failure. */
+export function notDoneView({ end, why = "" }: OwnTrade): NonNullable<BuyModeView> {
+  const note = splitDiagnostic(why).text;
+  return end === "failed" ? { note, failed: true } : { note };
 }
 
-/** The trader's own trade, from the press to its answer: "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
+/** The trader's own trade, from the press to its answer: "Waiting" behind another of the wallet's, "Buying 2 SUI", "Still buying 2 SUI", then what was done or why nobody saw it done. */
 export function ownTradeView(trade: OwnTrade, amountsHidden: boolean): NonNullable<BuyModeView> {
-  const { side, amount, into, end, late } = trade;
-  if (end && end !== "confirmed") return failedTradeView(trade);
+  const { side, amount, into, end, late, waiting } = trade;
+  if (end && end !== "confirmed") return notDoneView(trade);
   const shown = { side, step: 0, steps: 1 };
   if (end) return { ...shown, text: doneText(trade, amountsHidden), is: "done" };
+  if (waiting) return { ...shown, into, text: "Waiting", is: "underway" };
   const verb = TRADE_VERBS[side].pending;
   return { ...shown, into, text: `${late ? `Still ${verb.toLowerCase()}` : verb} ${amount}`, is: "underway" };
 }

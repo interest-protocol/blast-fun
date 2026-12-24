@@ -140,7 +140,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
-    /** Trending's Following chip: only the coins the traders you follow bought. */
+    /** Trending's Following chip: only the coins you follow and the coins people you follow bought. */
     following: prefs.following,
     myCoins: prefs.myCoins === true && !prefs.following,
     setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),

@@ -102,7 +102,7 @@ function CardIdentity({ coin }: { coin: PhoneCoin }) {
 
 function Headline({ coin, before, explained }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; explained: boolean }>) {
   if (coin.presale) return <SaleHeadline presale={coin.presale} />;
-  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
+  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
 }
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {

@@ -1,4 +1,5 @@
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { MARKET_BODY_LIMIT_BYTES, type MarketTextResponse, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
@@ -12,6 +13,14 @@ function behind(text: string, at: number): boolean {
   try {
     const checkpoint = (JSON.parse(text) as { provenance?: { checkpoint?: unknown } } | null)?.provenance?.checkpoint;
     return typeof checkpoint !== "number" || checkpoint < at;
+  } catch {
+    return false;
+  }
+}
+
+function usable(text: string, answers: (body: unknown) => boolean): boolean {
+  try {
+    return answers(JSON.parse(text));
   } catch {
     return false;
   }
@@ -58,15 +67,14 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    * share for the cache's ceiling (ten seconds, `public-read-cache.ts`) instead of five; the CDN
    * holds them a minute (`LINKS_CACHE_CONTROL`), so most visits never reach the origin.
    */
-  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/(?:links|distributions)$/.test(new URL(key).pathname) ? LINKS_SHARED_MS : 5_000);
+  const sharedMs = (key: string) => (readsHolderHistory(key) ? LINKS_SHARED_MS : 5_000);
 
-  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {
+  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true): Promise<MarketTextResponse> {
     try {
       const text = await publicRead(key, async () => {
         const reply = await source(input, init);
         if (reply.status !== 200 || Buffer.byteLength(reply.text) > MAX_CACHED_BODY_BYTES) throw new UncachedResponse(reply);
-        try { JSON.parse(reply.text); }
-        catch { throw new UncachedResponse(reply); }
+        if (!usable(reply.text, answers)) throw new UncachedResponse(reply);
         return reply.text;
       }, sharedMs(key));
       return { status: 200, text };
@@ -79,14 +87,15 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
   /**
    * `at`: the checkpoint a live hint's read must reach. A shared answer older than it would only
    * send the reader back for the same answer until it expires, so it is read again, once per
-   * checkpoint for every reader of that hint.
+   * checkpoint for every reader of that hint. `answers`: a body that is not what was asked is not
+   * shared, so the next reader asks again. It goes by the URL alone, as every reader of one does.
    */
-  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number): Promise<MarketTextResponse> {
+  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean): Promise<MarketTextResponse> {
     const key = cacheKey(input, init);
     if (!key) return source(input, init);
-    const reply = await shared(key, input, init);
+    const reply = await shared(key, input, init, answers);
     if (at === undefined || reply.status !== 200 || !behind(reply.text, at)) return reply;
-    return shared(`${key}#at=${at}`, input, init);
+    return shared(`${key}#at=${at}`, input, init, answers);
   }
 
   return {

@@ -91,9 +91,9 @@ test("a sold coin's button stays busy until the result is on the page, for every
   const shown: unknown[][] = [];
   const ends = [
     [{ kind: "ok", sent: false, digest: "b".repeat(44), received: "1.2 USDC" }, /Sold 1,180\.13 NOVA/],
-    [{ kind: "failed", message: "Couldn’t sell. Nothing was sent." }, /Nothing was sent/],
+    [{ kind: "failed", message: "Nothing was sent. Try again." }, /not sold\. Nothing was sent/],
     [{ kind: "cancelled", message: "You said no in your wallet." }, /You said no/],
-    [{ kind: "fallback" }, /Quick Sell unavailable/],
+    [{ kind: "fallback" }, /NOVA not sold\. Open the coin to sell it/],
   ] as const;
   try {
     for (const [outcome, says] of ends) {

@@ -6,8 +6,8 @@ import {
 import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_LAUNCH_HANDLERS = {
-  "social.launch.context": async () =>
-    new Response(JSON.stringify(await launchPageContext()), {
+  "social.launch.context": async (request) =>
+    new Response(JSON.stringify(await launchPageContext(new URL(request.url).searchParams)), {
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "private, no-store",

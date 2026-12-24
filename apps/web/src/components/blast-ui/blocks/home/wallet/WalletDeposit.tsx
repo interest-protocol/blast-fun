@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { useContext } from "react";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
@@ -6,6 +7,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
+import { WalletTabs } from "./wallet-tab.ts";
 import styles from "./WalletDeposit.module.css";
 
 /** As long as a real address, so it wraps over the same lines. */
@@ -41,7 +43,7 @@ export function WalletDeposit({ address, qr, problem = null, onBridge }: WalletD
         <CopyControl aria-label="Copy your Sui address" disabled={address === null} value={address ?? ""} variant="button" />
       </div>
       <p className="ws-note">
-        Any coin, Sui network only. Other chain? <BoardAction surface="walletLink" className={styles.bridge} disabled={address === null} onClick={onBridge}>Bridge</BoardAction>
+        Any coin, Sui network only.{useContext(WalletTabs).includes("bridge") && <> Other chain? <BoardAction surface="walletLink" className={styles.bridge} disabled={address === null} onClick={onBridge}>Bridge</BoardAction></>}
       </p>
       <span className="vh" role="status">{depositStatus(address, problem)}</span>
     </>

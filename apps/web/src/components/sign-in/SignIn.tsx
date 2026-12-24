@@ -7,6 +7,8 @@ import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { shortAddress } from "@blast/core/lib/format.ts";
+
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -78,6 +80,7 @@ export function SignInContent({
   suiWallets = null,
   onRetryWallets,
   onMethod,
+  onChooseAddress,
   unavailable = false,
   headingId = HEADING_ID,
 }: Readonly<{
@@ -86,6 +89,7 @@ export function SignInContent({
   suiWallets?: SuiWalletDiscovery;
   onRetryWallets?: () => void;
   onMethod?: (method: SignInMethod) => void;
+  onChooseAddress?: (address: string) => void;
   /** No Privy session: the methods show but cannot start. */
   unavailable?: boolean;
   headingId?: string;
@@ -93,6 +97,26 @@ export function SignInContent({
   const waiting = waitingMethod(state);
   const disabled = unavailable || methodsDisabled(state);
   const message = signInMessage(state);
+
+  if (state.status === "choose-address") {
+    const name = suiWalletDisplayName(state.method.id, state.method.wallet.name);
+    return (
+      <>
+        <SheetHeading id={headingId} title="Choose a wallet address" />
+        <p className={styles.groupLabel}>Addresses shared by {name}</p>
+        <div className={styles.methods}>
+          {state.addresses.map((address) => (
+            // The spoken name says what the button says; the full address is the title.
+            <KitButton aria-label={`Use wallet address ${shortAddress(address, 10, 8)}`} key={address} onClick={() => onChooseAddress?.(address)} size="xl" title={address}>
+              {shortAddress(address, 10, 8)}
+            </KitButton>
+          ))}
+        </div>
+        <p className={styles.groupLabel}>Missing an address? Share it with Blast in {name}, then reconnect.</p>
+        <KitButton onClick={() => onMethod?.(state.method)} size="xl">Reconnect wallet</KitButton>
+      </>
+    );
+  }
 
   const renderMethod = (method: SignInMethod) => {
     const suiWallet = typeof method !== "string";
@@ -227,6 +251,7 @@ type SignInFlow = Readonly<{
   state: SignInState;
   walletAvailable: boolean;
   start: (method: SignInMethod) => void;
+  chooseAddress: (address: string) => void;
   reset: () => void;
 }>;
 
@@ -303,6 +328,19 @@ function useSignInFlow(
   // Only answer Privy wallet logins this sheet started.
   const walletLoginOpen = useRef(false);
   const attemptGeneration = useRef(0);
+  // Closing the sheet, or starting again, ends the open attempt: a late signature must not sign in.
+  const proofAttempt = useRef<AbortController | null>(null);
+  // Answers the wallet's open question about which shared address signs in.
+  const addressChoice = useRef<((address: string | null) => void) | null>(null);
+  const answerAddress = useCallback((address: string | null) => {
+    addressChoice.current?.(address);
+    addressChoice.current = null;
+  }, []);
+  useEffect(() => () => {
+    attemptGeneration.current += 1;
+    proofAttempt.current?.abort();
+    answerAddress(null);
+  }, [answerAddress]);
   usePrivyLoginEvents((event) => {
     if (event.kind === "oauth" || event.kind === "oauth-error") {
       const attempt = readAttempt();
@@ -347,18 +385,29 @@ function useSignInFlow(
   const start = useCallback(
     (method: SignInMethod) => {
       const generation = ++attemptGeneration.current;
+      proofAttempt.current?.abort();
+      answerAddress(null);
       setState({ status: "waiting", method });
       void (async () => {
         if (typeof method !== "string") {
           // Sui wallets use the app's own session (OA-16): no Privy step.
           // Discovery loads the module before showing a wallet so its popup can open on the click.
           const signers = suiWalletSignerModule;
-          const result = signers ? await wallet.signIn(signers.suiWalletSigner(method.wallet)) : "failed";
-          if (generation !== attemptGeneration.current) {
+          const choose = (addresses: readonly string[]) => new Promise<string | null>((resolve) => {
+            if (generation !== attemptGeneration.current) return resolve(null);
+            addressChoice.current = resolve;
+            setState({ status: "choose-address", method, addresses });
+          });
+          const proof = new AbortController();
+          proofAttempt.current = proof;
+          const result = signers ? await wallet.signIn(signers.suiWalletSigner(method.wallet, choose), proof.signal) : "failed";
+          const target = wallet.selection === "privy" ? "wallet" : undefined;
+          // A proof the server accepted before the sheet closed did sign in. It never switches a live account, though.
+          if (generation !== attemptGeneration.current && (result !== "signed-in" || target)) {
             return;
           }
           if (result === "signed-in") {
-            finish(method, wallet.selection === "privy" ? "wallet" : undefined);
+            finish(method, target);
           } else {
             setState({ status: result, method });
           }
@@ -389,18 +438,25 @@ function useSignInFlow(
         }
       })();
     },
-    [failPrivyAttempt, finish, load, wallet],
+    [answerAddress, failPrivyAttempt, finish, load, wallet],
   );
+
+  const chooseAddress = (address: string) => {
+    if (state.status === "choose-address") setState({ status: "waiting", method: state.method });
+    answerAddress(address);
+  };
 
   const reset = useCallback(() => {
     attemptGeneration.current += 1;
+    proofAttempt.current?.abort();
+    answerAddress(null);
     walletLoginOpen.current = false;
     writeAttempt(null);
     setState(SIGN_IN_IDLE);
-  }, []);
+  }, [answerAddress]);
 
   // A signed-in viewer has nothing left to wait for.
-  return { state: viewer.signedIn ? SIGN_IN_IDLE : state, walletAvailable: wallet.available, start, reset };
+  return { state: viewer.signedIn ? SIGN_IN_IDLE : state, walletAvailable: wallet.available, start, chooseAddress, reset };
 }
 
 /**
@@ -444,6 +500,7 @@ function PrivySignInSheet() {
       <SheetClose onClick={close} />
       <SignInContent
         onMethod={flow.start}
+        onChooseAddress={flow.chooseAddress}
         onRetryWallets={suiWallets.retry}
         state={flow.state}
         suiWallets={suiWallets.wallets}
@@ -492,6 +549,7 @@ function PrivySignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
     <SignInContent
       headingId="blast-sign-in-page-title"
       onMethod={flow.start}
+        onChooseAddress={flow.chooseAddress}
       state={flow.state}
       onRetryWallets={suiWallets.retry}
       suiWallets={suiWallets.wallets}

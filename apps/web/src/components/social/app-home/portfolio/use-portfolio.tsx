@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
@@ -53,7 +53,7 @@ import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { showTradeStarted } from "../trade-receipt-toast.tsx";
+import { alreadyTrading, notTraded, showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -248,7 +248,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
     const scopedKey = saleKey(owner, key);
     if (!held(key) && !pendingSale(scopedKey)) return;
-    if (!reserve(scopedKey)) return;
+    if (!reserve(scopedKey)) return alreadyTrading("sell", coin.symbol);
     const sameViewer = captureViewer();
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
@@ -314,7 +314,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const known = planNow(coin);
     // Until its route is read, a coin counts as a pool coin: the amount, the coin paid and the wallet checks are the same.
     const buy = heldBuy(coin, known ?? { route: "swap" }, quick, balances);
-    if (!buy) return showToast(known?.route === "none" ? known.why : "Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    if (!buy) return showToast(known?.route === "none" ? known.why : notTraded("buy", coin.symbol, "Open the coin to buy it."), { tone: "neutral" });
     const route = known ? undefined : withinPress(resolve(coin)).then((plan) => plan && heldBuy(coin, plan, quick, balances));
     tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, route });
   };
@@ -322,6 +322,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const sellOut: PayCoin = quick.pay === "sui" ? "SUI" : "USDC";
   const sellSlippagePct = homeSlippage(quick.slippageBps) / 100;
   const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[quick.pay]);
+
+  // A row that says the same keeps its Sell from an earlier update (`sameCoin`), so a press looks up the sale as it is now.
+  const newestSell = useRef(onSell);
+  useLayoutEffect(() => { newestSell.current = onSell; });
 
   const quickSell: Portfolio["quickSell"] = source => typeof source === "string"
     ? sellControl(source) : sellControl(source.coin_type, source);
@@ -351,7 +355,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       left,
       out: sellOut,
       slippagePct: sellSlippagePct,
-      onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct, source); },
+      onSell: (pct) => { if (!disabledReason && coin) void newestSell.current(coin.coin_type, pct, source); },
     };
   };
 

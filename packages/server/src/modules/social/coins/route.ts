@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { SOCIAL_TRANSFER_PATH } from "@blast/core/modules/backend-api/private/social-coins-contracts.ts";
 import { z } from "zod";
@@ -159,6 +160,8 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         const address = await timed("social.wallet", () => blastWallet(caller), { mode, step: "resolve_wallet" }, WALLET_METRICS);
         if (mode === "exact") {
           if (address === null) throw new SocialRouteError("blast_wallet_missing");
+          const allowed = await database().read(`SELECT 1 WHERE ${liveCoinSql("$1::text")}`, [read.coinType]);
+          if (!allowed.rows.length) throw new SocialRouteError("not_found");
           const signal = AbortSignal.any([
             context.request.signal,
             AbortSignal.timeout(dependencies.fullnodeTimeoutMs ?? COINS_FULLNODE_TIMEOUT_MS),
@@ -173,7 +176,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         if (mode === "listing" && address !== null) {
           try {
             const balances = await timed("social.wallet", () => readOwnerBalances(fullnode(), address, dependencies.fullnodeTimeoutMs), { mode, step: "fullnode" }, WALLET_METRICS);
-            coins = await timed("social.wallet", () => walletCoins(database(), balances, now(), params?.hideTestMarkets), { mode, step: "enrich_coins" }, WALLET_METRICS);
+            coins = await timed("social.wallet", () => walletCoins(database(), balances, now()), { mode, step: "enrich_coins" }, WALLET_METRICS);
           } catch (error) {
             if (error instanceof SocialRouteError) throw error;
             recordMetric("social.wallet", { outcome: "coins_unavailable" });

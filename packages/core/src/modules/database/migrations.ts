@@ -46,6 +46,9 @@ const RESET_PRESERVED_TABLES = new Set([
   "mission_control_promoted_coin",
   // Coin names are money records too.
   "mission_control_coin_name",
+  // What the admin website decided about them: today's prices and the banned names.
+  "mission_control_sale_price",
+  "mission_control_banned_coin_name",
   "mission_control_vault_buybacks",
   // Retired chain controls retain custody history until the offline runbook reconciles it.
   "mission_control_launchpad_buybacks",

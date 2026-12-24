@@ -8,6 +8,7 @@ import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/modules/social/contracts/vi
 import { isVisible } from "@blast/server/modules/social/read-model/index.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRequestContext, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { isActiveThesis } from "@blast/server/modules/social/coin-theses/store.ts";
 import { readPost } from "@blast/server/modules/social/posts/read.ts";
 
 export type SocialPostRouteDependencies = Readonly<{
@@ -53,7 +54,7 @@ function noContent(context: SocialRequestContext): Response {
  * - `reaction.PUT` / `reaction.DELETE` (T-010): account required, bucket
  *   `social_reaction`. After the kit: the path (`invalid_parameter`), the
  *   configured keys (`invalid_reaction`), then one primary transaction that
- *   checks visibility (`not_found`) and writes the one row
+ *   checks visibility (`not_found`; a thesis, `t:<thesis_id>`, is visible while active) and writes the one row
  *   `(entry_id, account_id, reaction)` idempotently: `ON CONFLICT DO NOTHING`
  *   adds it, `DELETE` removes it, so a retry changes nothing. Both are single
  *   statements on their primary key: READ COMMITTED is enough.
@@ -70,7 +71,9 @@ export function createSocialPostRoutes(dependencies: SocialPostRouteDependencies
     if (!values.reactions.includes(reaction!)) throw new SocialRouteError("invalid_reaction");
     const accountId = context.account!.account_id;
     await context.transaction(async (social) => {
-      const visible = await isVisible(social, entryId, { bigCommitUsd: values.big_commit_usd, bigTradeUsd: values.big_trade_usd });
+      const visible = entryId.startsWith("t:")
+        ? await isActiveThesis(social, entryId.slice(2))
+        : await isVisible(social, entryId, { bigCommitUsd: values.big_commit_usd, bigTradeUsd: values.big_trade_usd });
       if (!visible) throw new SocialRouteError("not_found");
       if (add) {
         await social.write(

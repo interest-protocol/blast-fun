@@ -24,6 +24,15 @@ import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
 const OTHER = normalizeSuiAddress("0xb");
+const onlyAddress = async () => assert.fail("one shared address is no choice");
+
+/** A finished sign-in: the wallet connected and its proof was accepted. */
+async function signedInWith(wallet: UiWallet, choose: () => Promise<string | null> = onlyAddress): Promise<string> {
+  const signer = suiWalletSigner(wallet, choose);
+  const address = await signer.connect();
+  signer.remember?.();
+  return address;
+}
 const bytes = new Uint8Array([1, 2, 3]);
 
 function walletFixture(
@@ -43,6 +52,8 @@ function walletFixture(
   let connected = [primary];
   const listeners = new Set<() => void>();
   const signed: string[] = [];
+  /** Runs while the wallet approves a message, before its signature comes back. */
+  let whileApproving: (() => void) | undefined;
   let connects = 0;
   let silentConnects = 0;
   /** What a silent connect answers: the accounts this wallet already authorized (none by default). */
@@ -83,6 +94,7 @@ function walletFixture(
           version: "1.1.0" as const,
           async signPersonalMessage({ account, message }: Parameters<SuiSignPersonalMessageFeature["sui:signPersonalMessage"]["signPersonalMessage"]>[0]) {
             signed.push(account.address);
+            whileApproving?.();
             return { bytes: toBase64(message), signature: "personal-signature" };
           },
         },
@@ -107,6 +119,7 @@ function walletFixture(
     silentConnects: () => silentConnects,
     disconnects: () => disconnects,
     remember(next: typeof accounts) { remembered = next; },
+    whileApproving(callback: () => void) { whileApproving = callback; },
     refuseSilently(error: Error | null) { silentRefusal = error; },
     change(next: typeof accounts, returned = next) {
       accounts = next;
@@ -293,9 +306,10 @@ for (const name of ["Nightly", "Scallop Wallet", "Mahalo", "OKX Wallet"]) {
     t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
     const f = walletFixture(name);
     t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
-    const signer = suiWalletSigner(f.uiWallet);
+    const signer = suiWalletSigner(f.uiWallet, onlyAddress);
     assert.equal(await signer.connect(), ADDRESS);
     assert.equal(await signer.signPersonalMessage("challenge"), "personal-signature");
+    signer.remember?.();
     await signer.disconnect();
     assert.equal(f.kit.stores.$connection.get().isConnected, false);
     assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), getWalletUniqueIdentifier(f.uiWallet));
@@ -376,7 +390,7 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
   const newAccount = new ReadonlyWalletAccount({ address, chains, features, publicKey });
   slush.change([slush.primary, newAccount]);
   nightly.change([newAccount]);
-  assert.equal(await suiWalletSigner(slush.uiWallet).connect(), ADDRESS);
+  assert.equal(await signedInWith(slush.uiWallet, async () => ADDRESS), ADDRESS);
   const { dappKitWalletAdapter, subscribeLinkWallets } = await import("../social/settings/link-wallet-dapp-kit.ts");
   const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
   let choices: readonly LinkWalletChoice[] = [];
@@ -407,7 +421,7 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
 test("a failed Settings link preserves the active account and its Slush authorization", async (t) => {
   const slush = walletFixture();
   t.after(slush.cleanup);
-  assert.equal(await suiWalletSigner(slush.uiWallet).connect(), ADDRESS);
+  assert.equal(await signedInWith(slush.uiWallet), ADDRESS);
   slush.remember([slush.primary, slush.other]);
   slush.change([slush.primary, slush.other], [slush.other]);
 
@@ -436,7 +450,7 @@ for (const status of ["failed", "cancelled", "linked"] as const) {
     const signedIn = walletFixture("Signed In Wallet");
     const selected = walletFixture("Selected Wallet");
     t.after(() => { selected.cleanup(); signedIn.cleanup(); });
-    assert.equal(await suiWalletSigner(signedIn.uiWallet).connect(), ADDRESS);
+    assert.equal(await signedInWith(signedIn.uiWallet), ADDRESS);
     const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
     const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
     const choice = { id: getWalletUniqueIdentifier(selected.uiWallet), name: selected.uiWallet.name, kind: "external", wallet: selected.uiWallet } as const;
@@ -466,7 +480,7 @@ test("signing an unlink proof through Settings preserves the previously chosen s
   const signedIn = walletFixture("Signed In Wallet");
   const selected = walletFixture("Selected Wallet");
   t.after(() => { selected.cleanup(); signedIn.cleanup(); });
-  assert.equal(await suiWalletSigner(signedIn.uiWallet).connect(), ADDRESS);
+  assert.equal(await signedInWith(signedIn.uiWallet), ADDRESS);
   const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
   const proof = await dappKitWalletAdapter.connect({
     id: getWalletUniqueIdentifier(selected.uiWallet), name: selected.uiWallet.name, kind: "external", wallet: selected.uiWallet,
@@ -617,8 +631,9 @@ test("a refused storage write keeps the latest wallet choice for this page", asy
   t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
   const f = walletFixture("Nightly");
   t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
-  const signer = suiWalletSigner(f.uiWallet);
+  const signer = suiWalletSigner(f.uiWallet, onlyAddress);
   await signer.connect();
+  signer.remember?.();
   await signer.disconnect();
   await walletCommitSigner(ADDRESS).signTransaction(bytes);
   assert.equal(f.kit.stores.$connection.get().wallet?.name, "Nightly");
@@ -719,4 +734,72 @@ test("Settings cannot sign with a replacement for the wallet registration picked
   await assert.rejects(dappKitWalletAdapter.connect(choice), WalletNotInstalledError);
   assert.deepEqual(wallet.signed, []);
   assert.equal(replacement.connects(), 0);
+});
+
+test("the address the visitor picks is the one that signs, and a cancel asks for no signature", async (t) => {
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  const asked: (readonly string[])[] = [];
+  const signer = suiWalletSigner(f.uiWallet, async (addresses) => { asked.push(addresses); return OTHER; });
+  assert.equal(await signer.connect(), OTHER);
+  assert.deepEqual(asked, [[ADDRESS, OTHER]]);
+  await signer.signPersonalMessage("challenge");
+  assert.deepEqual(f.signed, [OTHER]);
+  await assert.rejects(suiWalletSigner(f.uiWallet, async () => null).connect(), /rejected/);
+  const revoked = suiWalletSigner(f.uiWallet, async () => { f.change([f.primary]); return OTHER; });
+  await assert.rejects(revoked.connect(), /no longer shares/);
+  assert.deepEqual(f.signed, [OTHER]);
+});
+
+test("a refused sign-in with another wallet app keeps the app remembered before", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const stored = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value); },
+    removeItem: (key: string) => { stored.delete(key); },
+  } });
+  t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
+  const before = walletFixture("Nightly");
+  const other = walletFixture("OKX Wallet");
+  t.after(() => { before.cleanup(); other.cleanup(); });
+  await signedInWith(before.uiWallet);
+  const remembered = () => stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`);
+  assert.equal(remembered(), getWalletUniqueIdentifier(before.uiWallet));
+  const refused = async (path: RequestInfo | URL) => String(path).endsWith("challenge")
+    ? Response.json({ challenge_id: "00000000-0000-4000-8000-000000000001", message: "Sign in to Blast", expires_at_ms: 100 })
+    : Response.json({ error: { code: "wallet_proof_invalid" } }, { status: 400 });
+  assert.equal(await signInWithWallet(suiWalletSigner(other.uiWallet, onlyAddress), refused), "failed");
+  assert.equal(remembered(), getWalletUniqueIdentifier(before.uiWallet));
+});
+
+const signInRoutes = (requests: string[]) => async (path: RequestInfo | URL, init?: RequestInit) => {
+  requests.push(`${String(path).split("/").at(-1)} ${JSON.parse(String(init?.body)).address}`);
+  return String(path).endsWith("challenge")
+    ? Response.json({ challenge_id: "00000000-0000-4000-8000-000000000001", message: "Sign in to Blast", expires_at_ms: 100 })
+    : new Response(null, { status: 201 });
+};
+
+test("the second shared address is the one challenged, signed with and proved (#346)", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  const requests: string[] = [];
+  assert.equal(await signInWithWallet(suiWalletSigner(f.uiWallet, async () => OTHER), signInRoutes(requests)), "signed-in");
+  assert.deepEqual(f.signed, [OTHER]);
+  assert.deepEqual(requests.map((request) => request.split(" ")[1]), [OTHER, OTHER]);
+});
+
+test("an address the wallet stops sharing during approval is not signed in, and the live connection stays (#346)", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  f.whileApproving(() => f.change([f.primary]));
+  const requests: string[] = [];
+  assert.equal(await signInWithWallet(suiWalletSigner(f.uiWallet, async () => OTHER), signInRoutes(requests), undefined, true), "failed");
+  assert.deepEqual(requests, [`challenge ${OTHER}`], "the discarded signature is never sent");
+  assert.equal(f.disconnects(), 0);
 });

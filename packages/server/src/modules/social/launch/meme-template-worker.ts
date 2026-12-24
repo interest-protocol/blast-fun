@@ -16,5 +16,5 @@ const module = await buildMemePackageBytecode({
 }, { originalPackageId: input.launchpadOriginalPackageId, core: { originalPackageId: input.coreOriginalPackageId } });
 const encoded = toBase64(module);
 // Bound before structured clone as well as in the parent; no large reply crosses threads.
-if (encoded.length > 1024 * 1024) throw new Error("Meme bytecode exceeds the build envelope");
+if (encoded.length > 1024 * 1024) throw Object.assign(new Error("Meme bytecode exceeds the build envelope"), { name: "MemeBytecodeTooLarge" });
 parentPort!.postMessage(encoded);

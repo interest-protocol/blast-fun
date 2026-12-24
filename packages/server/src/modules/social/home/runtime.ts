@@ -1,25 +1,29 @@
-import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { RecentBuys } from "./activity-stream.ts";
+import type { MarketSnapshot } from "./market-batch.ts";
+import type { SmartMoneyPage, SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { optionalSource } from "../optional-source.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
-import { createSemaphore } from "@blast/server/lib/concurrency.ts";
-import { promotedSpotsRead, runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
-import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
+import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import type { TradeTraderResult } from "./trader-profiles.ts";
-import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { readDiscoverRankSource } from "./discover-shadow.ts";
 import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import { createTraderPnlRefresher, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { createRefreshTurns } from "@blast/server/modules/social/refresh-turns.ts";
+import { createPoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
@@ -35,39 +39,35 @@ import { readTrackedPoolLaunches, readTrackedPoolMarket } from "@blast/server/mo
  */
 export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
   optionalSource("home_presale_terms", () => processSingleton("social.home-terms", () => {
-    const { infra, socialHomeTermsMaxConcurrency } = runtimeConfig();
-    const slots = createSemaphore(socialHomeTermsMaxConcurrency);
-    return createPresaleTermsReader({
-      origin: () => infra.origin,
-      fetch: blastInfraFetch({
-        infra,
-        fetch: async (input, init) => {
-          const release = await slots.acquire(250);
-          try {
-            return await fetch(input, init);
-          } finally {
-            release();
-          }
-        },
-      }),
-      timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000,
-    });
+    const { infra } = runtimeConfig();
+    return createPresaleTermsReader({ origin: () => infra.origin, fetch: blastInfraFetch({ infra }), timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000 });
   })(presaleId, signal), null);
 
 /** Pin the rank, window bounds and covered-swap count to one cut on the public read replica. */
-export function readPublicHomeRank(signal: AbortSignal, window: HomeRankWindow = "1h") {
+export function readPublicHomeRank(signal: AbortSignal) {
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
-    // `socialFeedPool()` is the read replica, not the primary our migrations
-    // run on, so the table is only there once the deployment says so.
-    includePromoted: promotedSpotsRead(),
-  }, 1, window), { isolationLevel: "REPEATABLE READ", label: `social.home.rank_${window}`, signal });
+  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_24h", signal });
 }
 
-/** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
-export function readPublicAppHome(window: HomeWindow) {
-  return socialHomeRoutes().readAppHome(window);
+/** The board Launches shows, as a visitor reads it (`GET /api/app/home`), from the route's caches. */
+export function readPublicAppHome() {
+  return socialHomeRoutes().readAppHome(APP_HOME_LAUNCHES_WINDOW);
+}
+
+/**
+ * The leaderboard's refresher (`trader-pnl.ts`): chain reads on the replica, the stored ranking and
+ * who is listable on the primary, written as module `social`.
+ */
+export function traderPnlRefresher(): TraderPnlRefresher {
+  return processSingleton("social.home.trader-pnl", () => createTraderPnlRefresher({
+    replica: socialFeedDatabase,
+    primary: socialPortfolioDatabase,
+    write: (run) => withTransaction(primaryPool(), (tx) => run(tx.forModule("social")), { label: "social.home.trader_pnl" }),
+    wallets: socialAccounts(),
+    now: Date.now,
+  }));
 }
 
 export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
@@ -83,7 +83,11 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     boundedRead: boundedTransactionRead(socialFeedPool, "social.home.bounded_read"),
     shared: publicReadCache("social"),
     caches: homeReadCaches(),
+    netFromSides: runtimeConfig().homeNetFromSides,
+    filteredBuilds: runtimeConfig().homeFilteredBuilds,
+    buildReads: runtimeConfig().homeBuildReads,
     traderCandidates: runtimeConfig().homeTraderCandidates,
+    tradersInfraRank: runtimeConfig().homeTradersInfraRank,
   }));
 }
 
@@ -93,7 +97,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
  * burst of page views shares one read per distinct view instead of each
  * scanning the window's activity rows again on the replica. In-flight reads
  * are shared too. A failed read is not kept. Bounded; the oldest entries go.
- * Discover alone also serves its last good page while it refreshes
+ * Discover and Recent buys also serve their last good page while it refreshes
  * (`HOME_DISCOVER_STALE_MS`).
  */
 export const HOME_PAGE_READ_TTL_MS = 10_000;
@@ -103,31 +107,48 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
  * permits (`docs/architecture/latency-and-capacity.md`), so no answer is older than 30 s.
  */
 export const HOME_DISCOVER_STALE_MS = 20_000;
+/** Ours: how long one app Home window may hold the others' refreshes back. Above a slow build (5 to 7 s with the replica pool full), so only a stuck one loses its turn. */
+const APP_HOME_TURN_MS = 10_000;
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
+    recentBuys: createReadCache<RecentBuys>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.recent-buys" }),
     activity: createReadCache<HomeActivityStreamPage>(HOME_PAGE_READ_TTL_MS, 64),
     thread: createReadCache<HomeThreadPage>(HOME_PAGE_READ_TTL_MS, 64),
     // Every Home tab reads this. Past ten seconds the last good page goes out
     // (no-store) while one load replaces it, so a slow or failed refresh
     // (57014 at the 2 s statement timeout) does not reach readers while that
-    // page is under 30 s old.
-    discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
-    // Each holds a whole window's rows. Discover: two windows times the few flag sets clients send, a Graduating and a New set
-    // beside each (about 12). The app Home: four windows times its three bases (12, the 1h and 24h New ones shared with Discover).
-    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
-    // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
-    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
+    // page is under 30 s old. Sized for Trending's five windows (1m, 5m, 1h, 6h, 24h): 2.5 times the two it held.
+    discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 160, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
+    // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
+    // a New set beside each (about 30). The app Home: four windows times its three bases (12, the one with presales shared with Discover).
+    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
+    // A filtered app Home's own base, about a thousand curves: one window × two visibilities. A new filter takes the last
+    // one at once while one read replaces it; nothing reads it when nobody filters.
+    fillingCurves: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 2, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.filling-curves" }),
+    // The app Home: four windows × two visibilities × two metric views. Keep custom caps from evicting them.
+    // Refreshes take turns: together, the last window's reads waited out `BUILD_READ_WAIT_MS` behind the others'.
+    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home", turns: createRefreshTurns(APP_HOME_TURN_MS) }),
     appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
+    marketRows: createReadCache<MarketSnapshot>(HOME_PAGE_READ_TTL_MS, 512),
+    // The leaderboard's accounting, shared across the fleet by `sharedLoad` so
+    // one process's pass serves every instance. It keeps the page TTL
+    // deliberately: a longer one would also hold a trader's unlinked wallet, a
+    // stale price's dropped rank and a wallet change for that much longer, and
+    // the compute it would save beyond the fleet-shared tier was measured in
+    // cents a month. PR 313 has the figures as they stood.
     portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_PAGE_READ_TTL_MS, 64),
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     smartMoney: createReadCache<SmartMoneyPage>(HOME_PAGE_READ_TTL_MS, 128),
+    saleReplay: createReadCache<SmartMoneySale>(HOME_PAGE_READ_TTL_MS, 128),
     // One entry per fill the tape has asked about lately. The TTL matches the edge's `s-maxage`, so a
     // name withdrawn by going private is gone from both tiers within the same window.
     tradeTrader: createReadCache<TradeTraderResult>(HOME_PAGE_READ_TTL_MS, 256),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),
     // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
     holderHealth: createHolderHealthHold({ maxReads: runtimeConfig().homeHolderHealthReads }),
+    // Each coin's last good net per window, served when Trending's pool sides read misses its budget.
+    poolNets: createPoolNetHold({ maxReads: runtimeConfig().homePoolSidesReads }),
   }));
 }

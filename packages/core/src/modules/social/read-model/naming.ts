@@ -124,6 +124,29 @@ export function namedWalletsOfSql(addresses: string): string {
 }
 
 /**
+ * The accounts that name the devs of coins, for the dev wallets in `addresses` (a `text[]` expression):
+ * `(address, account_id)` for each wallet the naming rule names now. Jose decided on 2026-12-23 that a coin always
+ * shows its dev's profile when the wallet has a Blast account, so a link made after the launch counts. An
+ * unlinked wallet or a closed account loses the name on the next uncached read.
+ * Only the dev of a coin is named this way: a trade, a commit, a holder or a post keeps the rule at its own time.
+ */
+export function coinDevsOfSql(addresses: string): string {
+  return `SELECT named_dev.address, named_dev.account_id
+    FROM (${namedWalletsOfSql(addresses)}) named_dev
+    WHERE named_dev.named_from_ms <= extract(epoch FROM now()) * 1000`;
+}
+
+/**
+ * One identity per row, as text: the account that publicly names the wallet
+ * (`a:<account id>`), else the wallet itself (`w:<address>`). `account` is the
+ * expression a left join to a named set above yields, NULL when nothing names
+ * the wallet.
+ */
+export function identitySql(account: string, wallet: string): string {
+  return `CASE WHEN ${account} IS NULL THEN 'w:' || ${wallet} ELSE 'a:' || ${account}::text END`;
+}
+
+/**
  * The wallets in `addresses` (a `text[]` expression) that show their holdings under a name now:
  * `(address, account_id, callsign)` for each one the naming rule names at this moment, whose account has a
  * callsign and a visible portfolio (`portfolio_public`). The wallet page names an address by this rule, and a

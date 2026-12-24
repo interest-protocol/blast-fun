@@ -8,12 +8,14 @@ import clsx from "clsx";
 import type { ReactNode, Ref } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
+import { PaidPlaces } from "../PaidMark.tsx";
+import { EXAMPLE_LEADERS } from "./example-phone-coins.ts";
 import { PhoneTicker } from "./PhoneTicker.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
 import styles from "./example-phone-stage.module.css";
 
-export function ExampleTicker() {
-  return <PhoneTicker buy={null} movers={[{ key: "seed", symbol: "SEED", href: "#seed", logo: null, change: { text: "+21%", dir: "up" } }]} />;
+export function ExampleTopTen() {
+  return <PaidPlaces keys={new Set(["QNTM", "SWARM"])}><PhoneTicker buy={null} leaders={EXAMPLE_LEADERS} /></PaidPlaces>;
 }
 
 export function PhoneStage({ children, over, frameRef }: Readonly<{ children: ReactNode; over?: ReactNode; frameRef?: Ref<HTMLDivElement> }>) {
@@ -22,7 +24,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
       <KitDefs />
       <div className={clsx("nosb", styles.scroll)}>
         <div className={styles.fill}>
-          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
+          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTopTen />} wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
           {children}
         </div>
       </div>

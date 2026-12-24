@@ -49,9 +49,6 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund --workspace @blast/w
 COPY scripts/register-runtime-types.mjs scripts/
 COPY packages/core/src/ packages/core/src/
 COPY apps/workers/ apps/workers/
-COPY packages/server/assets/mission-control/fonts/ packages/server/assets/mission-control/fonts/
-COPY packages/server/assets/telegram/ packages/server/assets/telegram/
-COPY --from=mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 /ffmpeg /usr/local/bin/ffmpeg
 
 # The image's unprivileged user (uid 1000).
 USER node

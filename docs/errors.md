@@ -38,6 +38,23 @@ and dependency failures before the fallback. If a shared label cannot
 distinguish two failures, add a fixed subsystem or step label to the relevant
 server log, rather than exposing the exception message.
 
+Give every error that can be thrown while a server or worker runs a stable
+name: a class, a tag or a `code`. This covers request handling, worker loops,
+and calls to Redis, Postgres, Sui nodes and third-party providers, whenever the
+error can reach a log, a metric or the route boundary. `errorLabel` reports the
+`code`, then the `name`; a bare `Error` or an unnamed subclass shows up only as
+`"Error"`, which no one can trace.
+
+- In Effect code, use tagged errors (`Schema.TaggedError`) and handle them with
+  `Effect.catchTag`.
+- In plain TypeScript, use a small named class
+  (`class LaunchConfigUnreadable extends Error { override name = "LaunchConfigUnreadable" }`)
+  or a `code`. A subclass sets its own name.
+- When a library throws a bare `Error` with a fixed message (the pg driver),
+  set its `name` where it enters our code, as `nameDriverError` does.
+- Startup config checks and can't-happen guards may stay plain `Error`.
+- Messages never carry hostnames, credentials, keys or user data.
+
 Never log request headers/bodies or arbitrary exception messages as a shortcut
 to diagnosis. Use the existing presale redaction utilities where applicable.
 Do not accept a caller's reference as authoritative; generate it server-side.
@@ -150,3 +167,18 @@ must use a fixed local diagnostic code for those transport/parse failures.
   when metadata is added, and run the workspace typecheck.
 - For each migrated route family, inventory its outer runtime/gate catches
   as well as its handler: failures before the handler need the same treatment.
+
+## Vesting read refusals
+
+Two vesting reads can be refused because a capability is unavailable rather
+than because the request was wrong. Both are web-local codes: the screen keeps
+showing what it already has, and the code identifies which capability failed.
+
+- `vesting_index_unavailable` — the wallet's schedule history could not be
+  listed. A public schedule opened by ID still works.
+- `vesting_authority_unavailable` — a schedule is readable but cancellation
+  authority could not be verified, so cancellation stays blocked.
+
+Both are raised as `VestingCapabilityUnavailable`, which builds its message
+with `diagnosticMessage`, and are rendered with `DiagnosticText` so the code
+appears on its own muted line.

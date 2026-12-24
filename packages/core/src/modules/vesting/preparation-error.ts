@@ -1,4 +1,12 @@
-/** Only recognized SDK failures become advice. Unknown RPC messages stay server-side. */
+/**
+ * Only recognized SDK failures become advice. Unknown RPC messages stay
+ * server-side.
+ *
+ * Vesting's own vocabulary: it answers a reason string per advice line, and
+ * matches wordings (`gas selection`, `not enough coins`) the launch path does
+ * not raise. `lib/sui/errors.ts` is the shared namer for new callers; this one
+ * joins it when vesting's advice is next revisited.
+ */
 export function vestingPreparationReason(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (

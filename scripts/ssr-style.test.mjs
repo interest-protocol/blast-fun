@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Linter } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
+import { git as ask } from './eslint/git-env.mjs';
 import { ssrStyle } from './eslint/ssr-style.mjs';
 import ledger from './eslint/ssr-style-legacy.json' with { type: 'json' };
 
@@ -108,7 +108,7 @@ test('ledgerGrowth names every new or larger allowance', () => {
 // pull requests into `main` skip the unit tests (contributor.yml) and reach this check there.
 const MERGE_EVENTS = new Set(['pull_request', 'merge_group']);
 const LEDGER_PATH = 'scripts/eslint/ssr-style-legacy.json';
-const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (...args) => ask(args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
 
 test('the ledger never grows against the target branch', (t) => {
   const base = process.env.SSR_STYLE_BASE ?? (MERGE_EVENTS.has(process.env.GITHUB_EVENT_NAME) ? 'HEAD^1' : '');

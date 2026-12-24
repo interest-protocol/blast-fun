@@ -3,8 +3,9 @@ import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { COIN_NAME_READ_PATH, coinNameSchema, type CoinNameAnswer, type CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { promotionCoinKeySchema } from "@blast/core/modules/social/contracts/promotions.ts";
-import { coinNamesRead } from "@blast/server/config/runtime-config.ts";
+import { coinNamesRead, runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readLiveCoinName } from "@blast/server/modules/social/coin-names/orders.ts";
+import { coinNamesAt, readSalePrice, type SalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { SOCIAL_PUBLIC_CACHE_CONTROL } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PrivateHandlers } from "./handler.ts";
@@ -14,6 +15,8 @@ const NAME_SHARE_MS = 10_000;
 /** A name's own link: short, so a name checked as free just before it is bought opens the coin right after. */
 const LINK_SHARE_MS = 2_000;
 
+type Share = ReturnType<typeof publicReadCache>;
+type LoadPrice = typeof loadPrice;
 type Key = Readonly<{ name: string } | { coinKey: string }>;
 
 /** `:key` is a coin key (a launch id or a coin type) or a name. */
@@ -29,6 +32,29 @@ export function coinNameKey(raw: string): Key | null {
   return coinNameSchema.safeParse(lower).success && !lower.startsWith("0x") ? { name: lower } : null;
 }
 
+/**
+ * What a name costs today, or null while names are closed (or this process
+ * cannot read its settings or the price: a name's link still has to open).
+ */
+async function saleNow(share: Share, load: LoadPrice): Promise<CoinNameRead["sale"]> {
+  try {
+    const open = runtimeConfig().coinNames;
+    if (open === null) return null;
+    // One read serves every coin and name, so the database sees one per window for the whole fleet.
+    // Not `v1`: a server from before names cost SUI keeps its USDC price there.
+    const { price } = await share("sale-price:coin_name:v2", load, NAME_SHARE_MS);
+    const settings = coinNamesAt(open, price);
+    return settings && { price_mist: settings.priceMist.toString(), price_version: settings.priceVersion, days: settings.days };
+  } catch {
+    return null;
+  }
+}
+
+async function loadPrice(): Promise<Readonly<{ price: SalePrice | null }>> {
+  const reader = autocommitReader(databaseFor("social"), "launchpad-sale-prices", { label: "launchpad.coin_name_price" });
+  return { price: await readSalePrice(reader, "coin_name") };
+}
+
 async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
   const reader = autocommitReader(databaseFor("social"), "launchpad-coin-names", { label: "launchpad.coin_name" });
   const live = await readLiveCoinName(reader, key, new Date());
@@ -36,14 +62,20 @@ async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
 }
 
 /** The handler's read. Tests replace the shared cache or the database, never the lifetime between them. */
-export async function sharedCoinName(key: Key, share?: ReturnType<typeof publicReadCache>, load = loadCoinName): Promise<CoinNameAnswer> {
+export async function sharedCoinName(key: Key, share?: Share, load = loadCoinName, price: LoadPrice = loadPrice): Promise<CoinNameAnswer> {
   if (!coinNamesRead()) return { offer: null, name: null };
-  const { name } = await (share ?? publicReadCache("market"))(
-    "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
-    () => load(key),
-    "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
-  );
-  return { offer: null, name };
+  const cache = share ?? publicReadCache("market");
+  // A name's own link needs no price. A page from before names cost SUI reads
+  // this answer exactly, so with a field it does not know the link would not open.
+  if ("name" in key) {
+    const { name } = await cache(`coin-name:n:${key.name}`, () => load(key), LINK_SHARE_MS);
+    return { offer: null, name };
+  }
+  const [{ name }, sale] = await Promise.all([
+    cache(`coin-name:c:${key.coinKey}`, () => load(key), NAME_SHARE_MS),
+    saleNow(cache, price),
+  ]);
+  return { sale, offer: null, name };
 }
 
 /**

@@ -17,7 +17,7 @@ import {
 import { bluefinDraftIssue, bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusDraftIssue, cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
-import { blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { createIssues } from "@blast/core/modules/social/create/presale-args.ts";
 
 import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-policy.ts";
@@ -341,6 +341,8 @@ export function issuesOf(current: CreateState): CreateIssue[] {
   // The check time, so a scheduled start already past (or too far ahead) shows here as it does on the server.
   const issues = createIssues(current.draft, { fees: current.fees, allowlist: allowlistForChecks(current), creator: current.selfAddress, nowMs: Date.now() });
   if (!current.publishLocked) {
+    const reach = allowlistReachIssue(current.draft, allowlistForChecks(current));
+    if (reach) issues.push(reach);
     for (const issue of coinTextIssues(current.draft)) {
       issues.push({ ...issue, section: issue.path === "tagline" ? "links" : "token" });
     }

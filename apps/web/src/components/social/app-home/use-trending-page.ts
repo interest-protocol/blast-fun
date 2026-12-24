@@ -4,13 +4,12 @@ import { useEffect, useEffectEvent, useMemo } from "react";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { discoverQuery } from "../coin-home/home-client.ts";
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import { useHomeLive } from "../coin-home/use-home-live.ts";
 import { useHomeRank, type CompactCoin } from "../coin-home/use-home-rank.ts";
 import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
-import { trendingReadOptions } from "./home-seeds.ts";
+import { heldTrendingPage, trendingReadOptions } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
 import { useTrendingRead } from "./use-trending-read.ts";
 
@@ -30,10 +29,7 @@ export function shownTrendingPage(
 ) {
   // The larger read has a new query key. Keep the largest shorter read for this same
   // order, even after the longer read errors (TanStack drops placeholder data then).
-  let data = read.data;
-  for (let shorter = limit - 1; data === undefined && shorter >= HOME_PAGE_DEFAULT; shorter--) {
-    data = client.getQueryData(discoverQuery(trendingQuery(window, sort, shorter), true).queryKey);
-  }
+  const data = read.data ?? heldTrendingPage(client, trendingQuery(window, sort, limit - 1));
   const pending = read.fetchStatus !== "idle";
   const retrying = pending && read.errorUpdatedAt > 0 && read.errorUpdatedAt >= read.dataUpdatedAt;
   const { waiting } = policy;
@@ -86,12 +82,20 @@ function newerTrendingRank(sort: string, data: HomeCoinsPage | undefined, retain
 // Both server orders own row positions and paid disclosures.
 const rankSortOf = (sort: string) => sort === "volume" ? "trending" : sort;
 
-export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
+function followsHints(live: boolean, refreshMs: number | undefined, read: QueryObserverResult<HomeCoinsPage>): boolean {
+  return live && refreshMs === undefined && read.data !== undefined;
+}
+
+/**
+ * `refreshMs`: the page renews itself this long after its last answer, whoever asked for it, instead of following
+ * Home's hints. A second reader of a page already on screen then adds no request.
+ */
+export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean, refreshMs?: number) {
   const client = useAppQueryClient();
-  const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
+  const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live), refreshMs);
   const { read } = policy;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  useHomeLive(query, live && read.data !== undefined);
+  useHomeLive(query, followsHints(live, refreshMs, read));
   const page = shownTrendingPage(client, window, sort, limit, read, policy);
   const { data } = page;
   // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.

@@ -12,14 +12,16 @@ import {
   type Snapshot,
 } from "../../../packages/core/src/modules/defillama/contracts.ts";
 import { FeeSummaryUnavailable } from "../../../packages/core/src/modules/defillama/daily-fees.ts";
-import { collectDay, collectHour } from "../../../packages/core/src/modules/defillama/source.ts";
+import { collectDay, collectHour, ReplayLimitReached } from "../../../packages/core/src/modules/defillama/source.ts";
 import {
   loadReplayBase,
+  oldestUnpublishedDay,
   publishedFeeHours,
   publishSnapshot,
   reportingReads,
   type ReplayBase,
 } from "../../../packages/core/src/modules/defillama/store.ts";
+import { reportingConnectionUrl } from "../../../packages/core/src/modules/database/topology.ts";
 import { expectedDeployment } from "../../../packages/core/src/modules/launchpad-contract/provenance.ts";
 
 async function main() {
@@ -45,14 +47,14 @@ async function main() {
       throw new Error("DefiLlama source and reporting databases must be separate");
     }
     source = new Pool({
-      connectionString: sourceUrl,
+      connectionString: reportingConnectionUrl(sourceUrl, "DEFILLAMA_SOURCE_DATABASE_URL"),
       max: 1,
       connectionTimeoutMillis: 3000,
       query_timeout: 20_000,
       application_name: "blast-defillama-source",
     });
     reporting = new Pool({
-      connectionString: writeUrl,
+      connectionString: reportingConnectionUrl(writeUrl, "DEFILLAMA_WRITE_DATABASE_URL"),
       max: 1,
       connectionTimeoutMillis: 3000,
       query_timeout: 20_000,
@@ -71,6 +73,7 @@ async function main() {
     const frontendFeeHistory = parseFrontendFeeHistory(
       JSON.parse(process.env.DEFILLAMA_FRONTEND_FEE_HISTORY ?? "[]"),
     );
+    const allowPrimarySource = process.env.DEFILLAMA_SOURCE_ALLOW_PRIMARY === "true";
     const publisher = {
       source,
       reporting,
@@ -79,23 +82,20 @@ async function main() {
       options: {
         archive,
         frontendFeeHistory,
+        allowPrimarySource,
         sourceFingerprint: sourceDeployment?.deployment,
       },
     };
     if (request.mode === "day") {
       await publishDay(publisher, request.date);
+    } else if (request.mode === "scheduled") {
+      await publishScheduled(
+        allowPrimarySource,
+        async () => publishHours(hourSteps(publisher), await unpublishedHours(publisher, request.hours), true),
+        () => ensureDailySummary(publisher, utcDate(request.end - DAY_SECONDS)),
+      );
     } else {
-      try {
-        const hours =
-          request.mode === "scheduled"
-            ? await unpublishedHours(publisher, request.hours)
-            : request.hours;
-        await publishHours(hourSteps(publisher), hours, request.mode === "scheduled");
-      } finally {
-        if (request.mode === "scheduled") {
-          await ensureDailySummary(publisher, utcDate(request.end - DAY_SECONDS));
-        }
-      }
+      await publishHours(hourSteps(publisher), request.hours, false);
     }
   } catch (error) {
     console.error(failureLine(error));
@@ -114,6 +114,7 @@ export function failureLine(error: unknown): string {
   const own =
     error instanceof DefillamaError ||
     error instanceof FeeSummaryUnavailable ||
+    error instanceof ReplayLimitReached ||
     (error instanceof Error && error.constructor === Error && !("code" in error));
   return own
     ? `DefiLlama publication failed: ${error.message.replace(/[a-z][a-z\d+.-]*:\/\/\S+/gi, "<url>")}`
@@ -157,10 +158,9 @@ type Publisher = {
 
 async function publishDay({ source, reporting, profile, now, options }: Publisher, date: string) {
   const replayBase = await loadReplayBase(reporting, profile, date);
-  await publish(
-    reporting,
-    await collectDay(source, profile, date, now, { ...options, replayBase }),
-  );
+  const day = await collectDay(source, profile, date, now, { ...options, replayBase });
+  await publish(reporting, day);
+  return { date, checkpoint: day.source.checkpoint };
 }
 
 export type HourSteps = {
@@ -211,6 +211,31 @@ export async function publishHours(
   }
 }
 
+export async function publishScheduled(
+  allowPrimarySource: boolean,
+  publishMissingHours: () => Promise<void>,
+  ensureDaily: () => Promise<{ date: string; checkpoint: string } | void>,
+) {
+  try {
+    await publishMissingHours();
+  } catch (error) {
+    // One daily snapshot can advance the replay base for the next hourly attempt.
+    if (!allowPrimarySource) await ensureDaily();
+    else if (error instanceof ReplayLimitReached) {
+      try {
+        const repaired = await ensureDaily();
+        if (!repaired || repaired.date >= error.date || BigInt(repaired.checkpoint) <= BigInt(error.fromCheckpoint)) {
+          console.warn("Daily repair did not advance the replay base for the failed hourly interval", error.date);
+        }
+      } catch (repairError) {
+        console.error("Daily repair:", failureLine(repairError));
+      }
+    }
+    throw error;
+  }
+  await ensureDaily();
+}
+
 async function unpublishedHours({ reporting, profile }: Publisher, hours: readonly number[]) {
   const existing = await publishedFeeHours(reporting, profile, hours);
   return hours.filter((hour) => !existing.has(hour));
@@ -218,6 +243,11 @@ async function unpublishedHours({ reporting, profile }: Publisher, hours: readon
 
 async function ensureDailySummary(publisher: Publisher, date: string) {
   const { reporting, profile } = publisher;
+  if (publisher.options.allowPrimarySource) {
+    const missingDay = await oldestUnpublishedDay(reporting, profile, date);
+    if (missingDay) return publishDay(publisher, missingDay);
+    return;
+  }
   const previous = await reportingReads(reporting, profile)
     .publication({ date })
     .catch((error: unknown) => {
@@ -227,7 +257,7 @@ async function ensureDailySummary(publisher: Publisher, date: string) {
       throw error;
     });
   if (!previous?.summary.daily_fees || !previous.summary.daily_launch_stats) {
-    await publishDay(publisher, date);
+    return publishDay(publisher, date);
   }
 }
 

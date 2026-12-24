@@ -161,7 +161,6 @@ export function pctText(bps: number): string {
 
 const count = (value: number) => value.toLocaleString("en-US");
 
-
 const ZERO_ADDRESS = /^0x0{64}$/i;
 
 export const sumBps = (shares: readonly { bps: number }[]): number => shares.reduce((sum, share) => sum + (share.bps || 0), 0);
@@ -329,6 +328,17 @@ export type IssueContext = Readonly<{
 }>;
 
 /**
+ * A list that cannot reach the target, when nobody else can join later: it can only end in refunds. Create asks this
+ * before the first signature, so a coin that is already published can always finish. The servers cut a cap to the cent,
+ * so one more cent is counted for each wallet.
+ */
+export function allowlistReachIssue(draft: CreateDraft, allowlist: CreateAllowlistSummary | null): CreateIssue | null {
+  if (draft.eligibility !== "allowlist" || draft.lift || !(draft.target > 0) || !allowlist || !allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) return null;
+  if (reaches(Number((allowlist.max_cap + 0.01).toFixed(2)), allowlist.leaf_count, draft.target)) return null;
+  return { section: "join", path: "allowlist", message: `At the most, ${count(allowlist.leaf_count)} wallets raise only ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}` };
+}
+
+/**
  * The design's `crIssues`, in its order and words, plus the contract's own
  * limits the design leaves to the chain: a supply whose atoms fit in a u64,
  * a dollar bound, no zero address, a vesting bound, and a pool tier the venue
@@ -407,10 +417,6 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     } else if (!draft.allowlist_id || !allowlist) add("join", "allowlist", "Upload the allowlist");
     // R3-42: a list's caps are in the coin it was uploaded for; a draft that now raises another coin needs a new one.
     else if (!allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) add("join", "allowlist", `Upload the allowlist again, in ${draftQuote(draft).symbol}`);
-    // Nobody else can join later, so a list this small can only end in refunds.
-    else if (!draft.lift && draft.target > 0 && !reaches(allowlist.max_cap, allowlist.leaf_count, draft.target)) {
-      add("join", "allowlist", `At the most, ${count(allowlist.leaf_count)} wallets raise only ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}`);
-    }
 
   }
 
@@ -649,4 +655,3 @@ export function parseDraft(value: unknown): CreateDraft {
 export function sameDraft(a: CreateDraft, b: CreateDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
-

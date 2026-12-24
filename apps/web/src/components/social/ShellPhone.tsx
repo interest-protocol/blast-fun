@@ -34,7 +34,7 @@ export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
 function ShellTicker() {
   const [started] = useState(Date.now);
   const nowMs = useNow(started, 30_000);
-  return usePhoneTicker({ nowMs, enabled: true, live: true }).ticker;
+  return usePhoneTicker({ nowMs, live: true }).ticker;
 }
 
 function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch" | null; trading: boolean; strip: boolean }>) {
@@ -42,7 +42,7 @@ function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch"
   const [quick] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const { tap, runner } = useQuickBuy(quickBuys);
+  const { tap, runner } = useQuickBuy(quickBuys, "shell");
   const portfolio = usePortfolio({ quick, quickBuys, tap, balances, board: null, trading });
   return <>
     <PhoneFrame current={current} ticker={strip && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />

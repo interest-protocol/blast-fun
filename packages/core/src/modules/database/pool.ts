@@ -5,6 +5,7 @@ import { attachDatabasePool } from "@vercel/functions";
 import { Pool, type PoolConfig } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
+import { nameDriverError } from "./availability.ts";
 import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { databaseConnectionUrl, primaryPooledUrl, replicaPooledUrl, partnerVerifierPooledUrl } from "./topology.ts";
 
@@ -143,6 +144,7 @@ export function createRuntimePool(
   // An idle client can lose its socket (Neon scale-to-zero, network resets).
   // pg emits that on the pool; without a listener it would crash the instance.
   pool.on("error", (error) => {
+    nameDriverError(error);
     recordMetric("db.idle_client_error", { pool: applicationName, error: errorLabel(error) });
   });
   return pool;

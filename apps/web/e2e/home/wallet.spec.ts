@@ -88,8 +88,8 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   await pick(page, "desktop", "sui");
   await root.locator("#ws-wd-amt").fill("2");
   await root.locator("#ws-wd-to").fill(FRIEND);
-  // Keep the exit visible even after the Undo window would have expired.
-  await slowDrawerExit(page, "2s");
+  // Keep the exit visible even after the Undo window would have expired, on a slow machine too.
+  await slowDrawerExit(page, "60s");
   await pauseBeforeCountdown(page);
   const submit = root.locator("#ws-wd-go");
   await submit.dispatchEvent("click");
@@ -102,8 +102,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   await page.clock.runFor(20);
   assert.equal(await root.count(), 1, "the drawer is still animating");
   assert.match(await submit.innerText(), /Withdraw 2 SUI/);
-  await page.clock.resume();
-  await root.waitFor({ state: "detached" });
+  await page.clock.runFor(5_000);
   assert.equal(home.wallet.requests().length, 0);
 });
 
@@ -194,7 +193,9 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator("#ws-wd-go").innerText(), "That is your own address");
     await to.fill(FRIEND);
     assert.match(await root.locator("#ws-wd-go").innerText(), /Withdraw 2 SUI/);
-    assert.match(await root.locator("#ws-wd-line").innerText(), /Send 2 SUI .* to 0x5c3e…9999\. Transfers can’t be reversed\./);
+    const line = await root.locator("#ws-wd-line").innerText();
+    assert.match(line, /^Send 2 SUI .* to\n0x[0-9a-f]{64}\nTransfers can’t be reversed\.$/);
+    assert.ok(line.includes(FRIEND), "the whole address stands beside the button");
     await amount.fill("999");
     assert.equal(await root.locator("#ws-wd-go").innerText(), "Not enough SUI");
     await root.locator("#ws-wd-go").click();
@@ -269,7 +270,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await pick(home.page, frame, "sui");
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill("pal.sui");
-    await root.locator(".ws-res").filter({ hasText: /pal\.sui → 0x/ }).waitFor({ timeout: 10_000 });
+    await root.locator("#ws-wd-line").filter({ hasText: /to pal\.sui\s*0x[0-9a-f]{64}/ }).waitFor({ timeout: 10_000 });
   });
 
   test(`${frame}: Withdraw asks the wallet once, with the recipient and amount, then shows Sent`, async (t: TestContext) => {

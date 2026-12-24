@@ -19,6 +19,8 @@ import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/a
 const WRAPPED = Symbol.for("blast.apiGate.fetch");
 
 type Fetch = typeof globalThis.fetch;
+/** `retrySignal`: once it aborts, a refused call is not sent again. One already on its way still gets its answer. */
+export type GatedInit = RequestInit & Readonly<{ retrySignal?: AbortSignal }>;
 type GateAwareFetch = Fetch & { [WRAPPED]?: true };
 
 /** The page's origin, when there is one (the browser); relative URLs are same-origin regardless. */
@@ -62,7 +64,7 @@ export function createGateAwareFetch(base: Fetch): Fetch {
         refreshing = null;
       }));
 
-  const wrapped: GateAwareFetch = async (input, init) => {
+  const wrapped: GateAwareFetch = async (input, init?: GatedInit) => {
     const path = sameOriginPath(input);
     if (!gated(path)) return base(input, init);
     const version = usesBrowserSession(path) ? documentVersion() : undefined;
@@ -78,7 +80,7 @@ export function createGateAwareFetch(base: Fetch): Fetch {
     const retryInput = canRetry && input instanceof Request && input.body !== null ? input.clone() : input;
     const response = await base(input, sendInit);
     if (!isGateRefusal(response) || !canRetry || init?.signal?.aborted) return response;
-    if (!(await refresh())) return response;
+    if (!(await refresh()) || init?.retrySignal?.aborted) return response;
     return base(retryInput, sendInit);
   };
   wrapped[WRAPPED] = true;

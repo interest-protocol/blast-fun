@@ -5,7 +5,6 @@ import test from "node:test";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { backendConfig } from "../src/app/api/config.ts";
-import { devHomePublisherUrl } from "../src/app/api/dev-home-publisher.ts";
 import { HINTS_FORBIDDEN } from "../src/app/hints/config.ts";
 import { RUNTIME_TEST_ENVIRONMENT } from "../../../packages/server/test/fixtures/config/runtime-config.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -406,6 +405,30 @@ test("connected activity stream capacity is explicit and bounded by the relay bu
   }
 });
 
+test("the API can configure Launch image cleanup capacity", () => {
+  const environment = {
+    ...base,
+    BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE: quotaNamespace(
+      base.BLAST_REDIS_NAMESPACE,
+      deploymentIdentity(base),
+    ),
+  };
+  assert.equal(backendConfig(environment).maxLaunchMediaJobs, undefined);
+  for (const limit of ["1", "4"]) {
+    assert.equal(
+      backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit })
+        .maxLaunchMediaJobs,
+      Number(limit),
+    );
+  }
+  for (const limit of ["0", "", "2.5", "5", "NaN"]) {
+    assert.throws(
+      () => backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit }),
+      /BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS/,
+    );
+  }
+});
+
 test("any identity can cap long private work; production keeps its default off Render", () => {
   const production = {
     ...base,
@@ -544,48 +567,6 @@ test("extra trusted sites are optional, each keyed by its own namespace, and fai
         error.message.startsWith("BLAST_BACKEND_EXTRA_SITES must be") &&
         !error.message.includes("dev.blast.test"),
       value,
-    );
-  }
-});
-
-const devPublisherSource =
-  "postgresql://blast_reader:fixture@read.example.test:5432/market?sslmode=verify-full";
-const devPublisherEnvironment = {
-  BLAST_DEPLOYMENT_TARGET: "dev",
-  BLAST_DEPLOYMENT_BRANCH: "dev",
-  BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: devPublisherSource,
-};
-
-test("the optional publisher source opens only in Dev and requires a read-only session", () => {
-  assert.equal(devHomePublisherUrl({}), undefined);
-  const url = devHomePublisherUrl(devPublisherEnvironment);
-  assert.equal(url?.username, "blast_reader");
-  assert.equal(url?.searchParams.get("sslmode"), "verify-full");
-  assert.equal(url?.searchParams.get("options"), "-c default_transaction_read_only=on");
-  assert.throws(
-    () =>
-      devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_TARGET: "production" }),
-    /requires the Dev deployment/,
-  );
-  assert.throws(
-    () => devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_BRANCH: "main" }),
-    /requires the Dev deployment/,
-  );
-});
-
-test("the publisher refuses a writer, unverified TLS or caller-supplied pg options", () => {
-  for (const invalid of [
-    devPublisherSource.replace("blast_reader", "blast_writer"),
-    devPublisherSource.replace("verify-full", "require"),
-    `${devPublisherSource}&options=-c+default_transaction_read_only%3Doff`,
-  ]) {
-    assert.throws(
-      () =>
-        devHomePublisherUrl({
-          ...devPublisherEnvironment,
-          BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: invalid,
-        }),
-      /TLS-verified blast_reader URL/,
     );
   }
 });

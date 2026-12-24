@@ -20,6 +20,8 @@ const CALLSIGN_HOLDERS = `
   SELECT
     EXISTS (SELECT 1 FROM mission_control_reserved_callsigns WHERE callsign = $1)
       OR EXISTS (SELECT 1 FROM social_referral_reservations WHERE code = $1) AS reserved,
+    EXISTS (SELECT 1 FROM social_accounts a JOIN mission_control_profiles p ON p.profile_id = a.profile_id
+      WHERE a.account_id = $2::uuid AND p.callsign = $1) AS original,
     EXISTS (SELECT 1 FROM mission_control_profiles WHERE callsign = $1)
       OR EXISTS (SELECT 1 FROM social_accounts WHERE callsign = $1 AND account_id IS DISTINCT FROM $2::uuid)
       OR EXISTS (SELECT 1 FROM social_callsign_aliases WHERE callsign = $1 AND account_id IS DISTINCT FROM $2::uuid) AS taken`;
@@ -28,7 +30,8 @@ const CALLSIGN_HOLDERS = `
  * Why a lowercased callsign cannot be taken, or null when it is free. The
  * availability route and account creation both use it, in this order:
  * format (`invalid`), a blocked term (`blocked`), Mission Control's reserved
- * list (`reserved`), then a profile or account holding it (`taken`). Creation
+ * list (`reserved`), then a profile or account holding it (`taken`). The name on
+ * a member's own Season Zero profile is always free for them. Creation
  * still relies on the callsign triggers for a callsign taken after this read.
  */
 export async function callsignUnavailableReason(
@@ -38,8 +41,9 @@ export async function callsignUnavailableReason(
   accountId: string | null = null,
 ): Promise<SocialCallsignUnavailableReason | null> {
   if (!isSocialCallsign(callsign)) return "invalid";
+  const { rows } = await db.read<{ original: boolean; reserved: boolean; taken: boolean }>(CALLSIGN_HOLDERS, [callsign, accountId]);
+  if (rows[0]?.original) return null;
   if ((await findBlockedTerm(callsign)) !== null) return "blocked";
-  const { rows } = await db.read<{ reserved: boolean; taken: boolean }>(CALLSIGN_HOLDERS, [callsign, accountId]);
   if (rows[0]?.reserved) return "reserved";
   if (rows[0]?.taken) return "taken";
   return null;

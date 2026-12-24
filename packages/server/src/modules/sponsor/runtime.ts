@@ -22,6 +22,7 @@ import {
 import {
   createSponsorChain,
   createSponsorTransactionLookup,
+  findSponsorTransaction,
   type SponsorChain,
   type SponsorTransactionLookup,
 } from "./chain.ts";
@@ -209,4 +210,9 @@ export function presaleSponsorTransactionLookup(): SponsorTransactionLookup {
       return lookup.effects(digest, options);
     },
   });
+}
+
+/** What the presale identity's node knows of a digest, and when it does not know it, how far that node has got. */
+export async function findPresaleTransaction(digest: string, options: Readonly<{ signal: AbortSignal }>): ReturnType<typeof findSponsorTransaction> {
+  return findSponsorTransaction(presaleNodeClient(), digest, options);
 }
