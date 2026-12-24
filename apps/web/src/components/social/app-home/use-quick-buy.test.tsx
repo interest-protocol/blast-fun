@@ -18,6 +18,7 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
+const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
 
 const NOVA = "0xc01::nova::NOVA";
@@ -78,6 +79,15 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await waitFor(() => !words().includes("Buying"), "Buying is gone");
   assert.equal(quotes, 1, "a second press bought nothing, on this list or another");
 
+  // The route comes too late to buy with: nothing is sent, and the next press works.
+  taps.home!(buy, { ...at, route: withinPress(new Promise<RowBuy>(() => {}), 10) });
+  await waitFor(() => words().includes("Quick Buy unavailable") && !busy(), "a late route ends the press");
+  assert.equal(quotes, 1, "a late route buys nothing");
+  press();
+  await waitFor(() => quotes === 2, "the next press buys");
+  answer(new Error("offline"));
+  await waitFor(() => !busy(), "and ends");
+
   // How the coin trades is still being read: the same sign, and the same lock on every list.
   let routed: (buy: RowBuy | null) => void = () => {};
   const curve = { ...buy, route: "curve" } as RowBuy;
@@ -85,7 +95,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   assert.ok(busy(), "busy before the route is known");
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "Buying before the route is known");
   taps.portfolio!(buy, { ...at, key: NOVA });
-  assert.equal(quotes, 1, "the other list waits");
+  assert.equal(quotes, 2, "the other list waits");
 
   // A curve buy runs with its page. Left before its route came: nothing was sent.
   await page(false);
