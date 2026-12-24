@@ -66,7 +66,7 @@ export const ChartLineIcon = (p: IconProps) => (
 
 /** A coin whose place someone paid for: a megaphone, on the coin and in its Promote card. */
 export const BoostedIcon = (p: IconProps) => (
-  <LineIcon {...p} strokeWidth="2"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8" /></LineIcon>
+  <LineIcon {...p} strokeWidth="2"><path d="M11 5.5a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 3.5v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 13.5H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM6 13.5a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4 8 8 0 0 1-1.6-4.8M8 5.5v8" /></LineIcon>
 );
 
 export const ChartCandlesIcon = (p: IconProps) => (
