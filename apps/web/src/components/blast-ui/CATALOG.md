@@ -2606,11 +2606,24 @@ The one-tap buy of the coin a thesis is about, after its Sell for a holder.
 | `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
 | `post-parts-phone` | Headline and words, well, actions (phone) | phone |
 
+### PostsFrame
+
+[blocks/home/posts/PostsFrame.tsx](blocks/home/posts/PostsFrame.tsx) · examples [blocks/home/posts/PostsFrame.example.tsx](blocks/home/posts/PostsFrame.example.tsx) · `/dev/ui#blocks/home/posts/PostsFrame`
+
+Where the Theses tab puts its parts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
+| `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
+| `posts-frame-phone` | The Theses tab before its code (phone) | phone |
+| `posts-frame-more` | Loading more alone in the tab's frame | desktop |
+
 ### PostsPanel
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Theses tab's panel, newest first.
+The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more.
 
 | Example | Title | Frame |
 | --- | --- | --- |

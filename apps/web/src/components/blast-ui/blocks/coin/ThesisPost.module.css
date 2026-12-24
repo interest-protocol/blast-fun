@@ -218,12 +218,16 @@
 /* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
 .compact > .row {
   --t-stat: 4rem;
+  /* A figure too long for its column ("+1,204.5%") widens it, never runs into the one beside it. */
+  grid-auto-columns: minmax(var(--t-stat), max-content);
   /* A figure's label and its line: Home's come after the thesis, and a post must not grow then. */
   min-block-size: 2.25rem;
   gap: .5rem;
 }
 
 .compact .lead { gap: .5rem; }
+/* A trader knows a coin by its picture: on a narrow well the ticker shortens and the picture stays. */
+.compact .leadText > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mark { display: flex; flex: 0 0 auto; }
 
@@ -378,8 +382,7 @@
 [data-blast-ui] .tiles { align-items: stretch; }
 [data-blast-ui] .tiles > :global(.hp) { min-block-size: 15.25rem; }
 .tiles .action { flex-wrap: nowrap; }
-.tiles .deed,
-.tiles .leadText > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-blast-ui] .tiles .body { line-height: 1.25rem; }
 .tiles .clamp { -webkit-line-clamp: 2; }
 .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
@@ -406,11 +409,6 @@
   }
   .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
   .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
-}
-
-/* On the narrowest compact wells the ticker and name stand in for the logo, so the figures keep their columns beside them. */
-@container (max-width: 18rem) {
-  .compact .mark { display: none; }
 }
 
 /* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */
