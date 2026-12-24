@@ -34,6 +34,7 @@ import { migrationCaptionOffset, type ExactCandle, type ExactSeries } from "./ch
 import { useChartInspection } from "./use-chart-inspection";
 
 import { saveChartPreference, useChartPreference } from "#web/components/launchpad/chart/chart-preferences.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { liveWalletMarkers, walletMarkerBadges, walletMarkers, type PlottedWalletMarker, type WalletChartTrade, type WalletRipple } from "./wallet-markers";
 import { WalletChartMarkers, WalletMarkerRipple } from "./WalletChartMarkers";
 
@@ -145,7 +146,8 @@ export function PoolCandleChart({
   })), [compact, latestAvailable, model.series]);
   const inspectedPrice = priceAt(model.pointPrices, model.pointVolumes, mode, gapStatus, rollingWindow);
   const guide = inspectedPrice?.guide;
-  const tradeLabel = candleTradeLabel(trade, sources, memeDecimals);
+  const hidesOwn = useHidesOwn();
+  const tradeLabel = candleTradeLabel(trade, sources, memeDecimals, hidesOwn(trade?.trade.trader ?? null));
   const tradeAt = tradeLabel ? tradePlotTime(sources[tradeLabel.index]!, tradeLabel.bucketStart, mode, migrationAt) : undefined;
   const { mountTrade, projectTrade, tradeKey } = useTradeOverlay(tradeLabel, tradeAt);
   const { badges, touch, projectWalletMarkers } = useWalletChartBadges(model.markers);

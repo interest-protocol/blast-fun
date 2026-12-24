@@ -5,7 +5,7 @@ import { holderAddress } from "./holder-address.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
-import { compactBalance, holderShare } from "./holders-tape.ts";
+import { compactBalance, holderShare, mayBeOwn } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
@@ -14,7 +14,7 @@ import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
-import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
+import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply, OwnKeys } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
 import { MissingFigure, WaitingFigure } from "./WaitingFigure.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -22,17 +22,16 @@ import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-
 /** `balance: null` is a balance not known: `waiting` while its first read is out, else that read failed or is too old to show. */
 type WalletHolding = Readonly<{ address: string; symbol: string; waiting?: boolean } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
 
-type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding; own?: ReadonlySet<string> }>;
+type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding; own?: OwnKeys }>;
 
 function HoldingAmount({ name, wallet, own }: NamedHolding) {
   const { amountsHidden } = useShellPrefs();
   if (wallet.balance === null) return <div>
     {wallet.waiting ? <WaitingFigure key={wallet.address} sample={`000.0K ${wallet.symbol}`} label="Reading balance" /> : <MissingFigure />}
   </div>;
+  if (amountsHidden && mayBeOwn(own, wallet.address)) return <div>{HIDDEN_AMOUNT}<span>{wallet.symbol}</span></div>;
   const amount = atomsGrouped(wallet.balance, wallet.decimals);
-  return <div>{amountsHidden && own?.has(wallet.address) ? HIDDEN_AMOUNT : <CopyValue label={`${name.toLowerCase()} balance`} value={amount}>
-    {compactBalance(amount)}
-  </CopyValue>}
+  return <div><CopyValue label={`${name.toLowerCase()} balance`} value={amount}>{compactBalance(amount)}</CopyValue>
     <span>{wallet.symbol}</span>
     {wallet.share !== null && wallet.balance > BigInt(0) && <strong>{holderShare({ share_bps: wallet.share })}</strong>}
   </div>;
@@ -103,7 +102,7 @@ type HolderResultsProps = Readonly<{
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;
   suiNames?: ReadonlyMap<string, string>;
   /** The viewer's own rows (`ownKeys`), whose money hides with their balances. */
-  own?: ReadonlySet<string>;
+  own?: OwnKeys;
   isPending: boolean;
   isError: boolean;
   observe?: (node: HTMLElement | null) => void;

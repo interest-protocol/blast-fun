@@ -172,14 +172,26 @@ export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<S
   return named;
 }
 
-/** Who the viewer is in a public list: their callsign and each of their wallets. */
-export function ownKeys(account: Pick<SocialMeAccount, "callsign" | "wallets"> | null | undefined): ReadonlySet<string> {
-  return new Set(account ? [account.callsign, ...account.wallets.map(({ address }) => address)] : []);
+type Viewer = Readonly<{ status: string; account: Readonly<{ callsign: string; wallets: readonly Readonly<{ address: string }>[] }> | null }>;
+
+/**
+ * Who the viewer is in a public list: their callsign and each of their wallets, nobody when signed out, and null
+ * while we cannot tell, as their account is still being read or its read failed.
+ */
+export type OwnKeys = ReadonlySet<string> | null;
+
+export function ownKeys(viewer: Viewer | null): OwnKeys {
+  if (viewer?.account) return new Set([viewer.account.callsign, ...viewer.account.wallets.map(({ address }) => address)]);
+  return !viewer || viewer.status === "signed_out" ? new Set() : null;
 }
 
-/** Whether a public row is the viewer's own (`ownKeys`). */
-export function isOwnRow(own: ReadonlySet<string> | undefined, actor: HomeHolderPosition["actor"]): boolean {
-  return !!own?.has(actor.type === "account" ? actor.callsign : actor.address);
+/** Whether a callsign or wallet is the viewer's own, or may be while we cannot tell. A list with no viewer owns nothing. */
+export function mayBeOwn(own: OwnKeys | undefined, key: string): boolean {
+  return own === null || !!own?.has(key);
+}
+
+export function isOwnRow(own: OwnKeys | undefined, actor: HomeHolderPosition["actor"]): boolean {
+  return mayBeOwn(own, actor.type === "account" ? actor.callsign : actor.address);
 }
 
 /** A positive holding below one basis point floors to zero in the snapshot. */

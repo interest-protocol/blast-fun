@@ -234,8 +234,8 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const holders = usePositions(legacy, showWallets, ranking, snapshot);
   const supply = useContext(ChartMarketCapSupply);
   // The page's shared account only: never a second `me` read of this panel's own.
-  const account = useContext(SocialAccountContext)?.account;
-  const suiNames = withOwnNames(useHolderNames(holders, visible, ranking.isError), account);
+  const viewer = useContext(SocialAccountContext);
+  const suiNames = withOwnNames(useHolderNames(holders, visible, ranking.isError), viewer?.account);
   const mode = legacy ? {
     accounts, setAccounts, count: native?.at(-1)?.holderCount.toLocaleString("en-US"),
     accountCount: ranking.accountCount,
@@ -247,7 +247,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const failed = snapshot.isError || ranking.isError;
   const dev = useWalletHolding(source, "dev", coinType, inView, snapshot, pageWith(source?.dev?.address), failed);
   const launcher = useWalletHolding(source, "launcher", coinType, inView, snapshot, pageWith(source?.launcher?.address), failed);
-  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(account), observe, theses };
+  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(viewer), observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

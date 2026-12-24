@@ -41,7 +41,7 @@ test("the dev's line keeps its place whether the balance is unknown, held or sol
 
 // Jose, 2026-12-23: with balances hidden, a coin page keeps the coin's public figures.
 // Fails if the eye covers another wallet's row or holding, or leaves the viewer's own one in sight.
-test("while the viewer hides their balances, only their own rows and holding hide", async (t) => {
+test("while the viewer hides their balances, their own rows and holding hide, and every row until the account is known", async (t) => {
   const page = document.body.appendChild(document.createElement("div"));
   page.setAttribute("data-blast-ui", "");
   page.setAttribute("data-amounts", "hidden");
@@ -55,22 +55,39 @@ test("while the viewer hides their balances, only their own rows and holding hid
     return { type: "address", address, short: shortAddress(address) } as const;
   };
   const account = { type: "account", callsign: "kai", path: "/@kai", display_name: null, x_handle: null, avatar_url: null, verified: false } as const;
-  const own = ownKeys({ callsign: "kai", wallets: [{ address: wallet("a").address }] } as Parameters<typeof ownKeys>[0]);
+  const own = ownKeys({ status: "ready", account: { callsign: "kai", wallets: [{ address: wallet("a").address }] } });
+  const unknown = [ownKeys({ status: "loading", account: null }), ownKeys({ status: "error", account: null })];
   const covered = () => [...page.querySelectorAll("[data-ui-row]")].map((row) => row.textContent.includes(HIDDEN_AMOUNT));
   const actors = [account, wallet("a"), wallet("b")];
 
   const holding = { balance: "100", share_bps: 100, value_usd: "900.00", basis_usd: "300.00", basis_complete: true, average_entry_usd: "3.00", average_buy_usd: "3.00", bought_usd: "300.00", first_buy_ms: 1, pnl_usd: "600.00", pnl_multiple: "3.00", why: null };
   const holders = actors.map((actor) => ({ ...holding, actor })) as unknown as HomeHolderPosition[];
   const named = (digit: string) => ({ address: wallet(digit).address, symbol: "AUG", balance: 1_000n, decimals: 0, share: 500 });
-  await act(async () => root.render(<HolderResults own={own} data={{ holders, decimals: 0 } as unknown as Parameters<typeof HolderResults>[0]["data"]}
+  const showHolders = (viewer: ReturnType<typeof ownKeys>) => act(async () => root.render(<HolderResults own={viewer} data={{ holders, decimals: 0 } as unknown as Parameters<typeof HolderResults>[0]["data"]}
     dev={named("a")} launcher={named("b")} isError={false} isPending={false} retry={undefined} />));
+  await showHolders(own);
   assert.deepEqual(covered(), [true, true, false]);
+  // The market cap is on the page, so a share is as good as the balance.
+  const shares = () => [...page.querySelectorAll("[data-ui-row]")].map((row) => /\d%/.test(row.textContent));
+  assert.deepEqual(shares(), [false, false, true]);
   const line = (name: string) => [...page.querySelectorAll("strong")].find((node) => node.textContent === `${name} holding`)?.parentElement?.parentElement?.textContent ?? "";
   assert.ok(line("Dev").includes(HIDDEN_AMOUNT), "the viewer is the Dev");
-  assert.match(line("Launcher"), /1K/);
+  assert.doesNotMatch(line("Dev"), /%/);
+  assert.match(line("Launcher"), /1K.*5%/);
+  for (const viewer of unknown) {
+    await showHolders(viewer);
+    assert.deepEqual(covered(), [true, true, true]);
+    assert.ok(line("Launcher").includes(HIDDEN_AMOUNT));
+  }
+  await showHolders(ownKeys({ status: "signed_out", account: null }));
+  assert.deepEqual(covered(), [false, false, false], "a visitor owns none of them");
 
   const usd = (value: string) => exactDecimal(value)!;
   const traders = actors.map((actor) => ({ key: actor.type === "account" ? `c:${actor.callsign}` : `w:${actor.address}`, actor, count: 2, bought: usd("9"), sold: usd("5"), total: usd("14") }));
+  for (const viewer of unknown) {
+    await act(async () => root.render(<PoolTraders rows={traders} own={viewer} />));
+    assert.deepEqual(covered(), [true, true, true]);
+  }
   await act(async () => root.render(<PoolTraders rows={traders} own={own} />));
   assert.deepEqual(covered(), [true, true, false]);
   assert.match([...page.querySelectorAll("[data-ui-row]")].at(-1)!.textContent, /\$14/);

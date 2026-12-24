@@ -370,3 +370,90 @@ test("the creator, and only the creator, edits the coin's links from the card", 
   assert.deepEqual(saved[0], { launch_id: launchId, site: "x69.fun", x_handle: "x69", telegram: "", docs_url: "", audit_url: "" });
   assert.equal(refreshed, 1, "the page rereads its links");
 });
+
+// Fails if hidden balances leave the creator's own fees in sight anywhere, or cover them for somebody else.
+test("the creator's own money hides in the Fees tab and the rewards card, and while a read cannot tell", async (t) => {
+  const { CoinFeeTotals } = await import("./CreatorFees.tsx");
+  const { SaleRewards } = await import("#web/components/presale-pages/SaleRewards.tsx");
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { queryKeys } = await import("#web/lib/query/keys.ts");
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  document.body.setAttribute("data-blast-ui", "");
+  const coinType = "0x2::test::TEST";
+  const chain = globalThis as typeof globalThis & { readFeeTestRewards?: () => unknown };
+  const none = { accrued: 0n, outstanding: 0n, claimed: 0n };
+  const earned = (accrued: bigint) => ({ meme: none, quote: { accrued, outstanding: accrued, claimed: 0n } });
+  chain.readFeeTestRewards = async () => ({ status: "fresh", provenance: { checkpoint: 100 }, data: { kind: "answer", value: {
+    launchId, coin: coinType, quote: SUI_COIN_TYPE, creator: earned(4_000_000_000n), protocol: earned(6_000_000_000n), partner: null, vault: null,
+  } } });
+  let broken = false;
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const path = new URL(input, "http://localhost").pathname;
+    const recipient = new Headers(init?.headers).get("authorization") === "Bearer recipient";
+    if (path === "/api/social/me/wallet") return Response.json({ address: recipient ? capOwner : normalizeSuiAddress("0x1"), signer: "privy", fee: "sponsored", coins: null, as_of_ms: 1 });
+    if (broken) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+    if (path.startsWith("/api/launchpad/creator-caps/")) return Response.json({ owner: capOwner });
+    return recipient ? Response.json({ launch_id: launchId, claimant: capOwner }) : Response.json({ error: { code: "not_creator_recipient" } }, { status: 403 });
+  });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    setShellPref("amountsHidden", false);
+    document.body.removeAttribute("data-blast-ui");
+    delete chain.readFeeTestRewards;
+  });
+  await act(async () => setShellPref("amountsHidden", true));
+
+  const units = { coinType, symbol: "TEST", memeDecimals: 9, quoteSymbol: "SUI", quoteDecimals: 9, quoteType: SUI_COIN_TYPE };
+  type Rights = Readonly<{ recipientPending: boolean; capId?: string | null }>;
+  async function feesTab(account: "launcher" | "recipient" | null, rights: Rights) {
+    await act(async () => root.render(
+      <QueryProvider client={client}>
+        <SocialViewerProvider signedIn={!!account} sessionIdentity={account ?? undefined} getAccessToken={async () => account}>
+          <CoinFeeTotals launchId={launchId} expected={null} units={units} graduated={false} {...rights} />
+        </SocialViewerProvider>
+      </QueryProvider>,
+    ));
+    await act(async () => settleQueries(client));
+    const text = container.textContent;
+    assert.match(text, /40%/, "the split is public");
+    const shown = text.includes("4 SUI") && text.includes("10 SUI");
+    assert.notEqual(shown, text.includes(HIDDEN_AMOUNT));
+    return shown;
+  }
+  const unclaimed = { recipientPending: true, capId: null };
+  const claimed = { recipientPending: false, capId: normalizeSuiAddress("0x4") };
+  assert.equal(await feesTab(null, unclaimed), true, "a visitor sees what the coin earns");
+  assert.equal(await feesTab("launcher", unclaimed), true, "so does another account");
+  assert.equal(await feesTab("recipient", unclaimed), false, "the creator to come");
+  assert.equal(await feesTab("recipient", claimed), false, "the creator who claimed");
+  assert.equal(await feesTab("launcher", claimed), true);
+  assert.equal(await feesTab("launcher", { recipientPending: false }), false, "the launch is not read, so nobody can say");
+  broken = true;
+  client.clear();
+  assert.equal(await feesTab("launcher", unclaimed), false, "a failed eligibility read says nothing");
+  assert.equal(await feesTab("launcher", claimed), false, "nor does a failed read of the cap's owner");
+
+  const sale = { presale_id: "0x5", sale_token: coinType, quote_type: SUI_COIN_TYPE, symbol: "TEST", sale_decimals: 9, quote_symbol: "SUI", quote_decimals: 9 };
+  client.setQueryData([...queryKeys.public, "presale-vault", sale.presale_id, sale.sale_token, sale.quote_type],
+    { creator: 5000n, holders: 5000n, ownerMeme: 0n, ownerQuote: 2_000_000_000n, rewardsMeme: 0n, rewardsQuote: 7_000_000_000n });
+  type Source = NonNullable<Parameters<typeof SaleRewards>[0]["source"]>;
+  const source = { presale: sale, creator: { wallet: capOwner, account: null } } as unknown as Source;
+  const viewer = (status: string, wallet?: string) => ({ status, account: wallet ? { callsign: "kai", wallets: [{ address: wallet }] } : null }) as unknown as Parameters<typeof SocialAccountContext>[0]["value"];
+  async function creatorRow(value: ReturnType<typeof viewer>) {
+    await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={value}>
+      <SaleRewards coinType={coinType} source={source} />
+    </SocialAccountContext></QueryProvider>));
+    const [holders, creator] = [...container.querySelectorAll("dl > div")].map((row) => row.textContent);
+    assert.equal(holders, "To pay out7 SUI", "what holders are paid is public");
+    return creator;
+  }
+  const dots = `Creator available${HIDDEN_AMOUNT} SUI`;
+  assert.equal(await creatorRow(viewer("ready", capOwner)), dots);
+  assert.equal(await creatorRow(viewer("loading")), dots);
+  assert.equal(await creatorRow(viewer("ready", normalizeSuiAddress("0x1"))), "Creator available2 SUI");
+  assert.equal(await creatorRow(viewer("signed_out")), "Creator available2 SUI");
+});

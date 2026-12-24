@@ -16,7 +16,7 @@ const trader = {
   bought_usd: "12.00", sold_usd: "10.00", holding_usd: "0.00", pnl_usd: "-2.00",
 } as const;
 
-function paint(changes: Partial<Insights> = {}, hidden?: ReadonlySet<string>) {
+function paint(changes: Partial<Insights> = {}, hidden?: ReadonlySet<string> | null) {
   const data = { through_ms, buyers_today: buyers, public_traders: [trader], ...changes };
   return new JSDOM(renderToStaticMarkup(<TraderResults data={data} hidden={hidden} />)).window.document;
 }
@@ -42,7 +42,7 @@ test("Top Traders ends at the last trader without an eligibility footer", () => 
 test("hidden balances cover the viewer's own rows, by account and by wallet, and nobody else's", () => {
   const actor = (digit: string) => ({ type: "address", address: `0x${digit.repeat(64)}`, short: `0x${digit.repeat(4)}` }) as const;
   const traders = [trader, { ...trader, actor: actor("a") }, { ...trader, actor: actor("b") }];
-  const own = ownKeys({ callsign, wallets: [{ address: actor("a").address }] } as Parameters<typeof ownKeys>[0]);
+  const own = ownKeys({ status: "ready", account: { callsign, wallets: [{ address: actor("a").address }] } });
   const rows = [...paint({ public_traders: traders }, own).querySelectorAll("li")];
   for (const row of rows.slice(0, 2)) {
     assert.equal(row.querySelector("strong")?.textContent, `Profit ${HIDDEN_AMOUNT}`);
@@ -51,6 +51,9 @@ test("hidden balances cover the viewer's own rows, by account and by wallet, and
   }
   assert.match(rows[2]!.textContent, /Profit −\$2/);
   assert.match(rows[2]!.textContent, /0.83×/);
+  // Until the account is read, any of them may be the viewer's.
+  const unread = paint({ public_traders: traders }, ownKeys({ status: "loading", account: null })).querySelectorAll("li");
+  for (const row of unread) assert.equal(row.querySelector("strong")?.textContent, `Profit ${HIDDEN_AMOUNT}`);
 });
 
 test("Checks reports the buyer share independently of the ranking", () => {

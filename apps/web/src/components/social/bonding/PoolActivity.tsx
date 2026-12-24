@@ -42,7 +42,7 @@ type IndexedActivityProps = Readonly<{
 
 function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
   const { recent, unavailable, pending, retry } = trades;
-  const own = ownKeys(useContext(SocialAccountContext)?.account);
+  const own = ownKeys(useContext(SocialAccountContext));
   const swaps = trades.rankable.slice(0, POOL_TRADES_LOOKBACK);
   if (unavailable) return <PoolTraders retry={() => void retry()} />;
   if (pending) return <PoolTraders pending />;
@@ -135,7 +135,7 @@ function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{
 }
 
 function RankedTraders({ coinKey }: Readonly<{ coinKey: string }>) {
-  const own = ownKeys(useContext(SocialAccountContext)?.account);
+  const own = ownKeys(useContext(SocialAccountContext));
   const read = useQuery({
     queryKey: [...queryKeys.home.all, "pool-traders", coinKey],
     queryFn: ({ signal }) => fetchHomeThread(coinKey, "24h", null, signal, { exactTradeUsd: true }),

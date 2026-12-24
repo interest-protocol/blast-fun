@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { CREATOR_LINKS_PATH, creatorLinksSchema, type CREATOR_LINK_FIELDS, type CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { EDIT_DETAILS_FIELDS, editFieldMessage, editInputValue } from "#web/components/presale-pages/sale-details.ts";
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
@@ -10,7 +11,7 @@ import { fetchCreatorCapsEligibility } from "#web/components/social/claim/creato
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryRefusal, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { TRADE_REFRESH_MS } from "./creator-rewards.ts";
@@ -85,7 +86,11 @@ export function curveFeeCapOwnerQuery(capId: string) {
   });
 }
 
-export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; recipientPending: boolean; capId: string | null }>;
+/** `capId`: null once the claim left no cap, absent while the launch itself is not read. */
+export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; recipientPending: boolean; capId?: string | null }>;
+
+/** The refusals that say the rights are someone else's. Any other failed read says nothing about the viewer. */
+const NOT_THE_CREATOR = new Set(["not_creator_recipient", "blast_wallet_missing"]);
 
 /** Before the claim: whether the viewer may claim the creator caps. */
 function useMayClaimCaps(launchId: string, enabled: boolean): boolean | null {
@@ -94,18 +99,19 @@ function useMayClaimCaps(launchId: string, enabled: boolean): boolean | null {
   // when it does not, so the check runs once.
   const claimButtonReads = claimPathSupports(useShellClaimPath(), "claim_creator_caps");
   const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launchId), enabled: enabled && !claimButtonReads }, useAppQueryClient());
-  return eligibility.isPending ? null : eligibility.isSuccess;
+  if (eligibility.error instanceof QueryRefusal && NOT_THE_CREATOR.has(eligibility.error.code)) return false;
+  return eligibility.data === undefined ? null : true;
 }
 
 /** After the claim: whether the viewer's wallet holds the caps (both caps go to the claimant). */
-function useHoldsCaps(capId: string | null, enabled: boolean): boolean | null {
+function useHoldsCaps(capId: string | null | undefined, enabled: boolean): boolean | null {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const wallet = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: enabled && !!capId }, client);
   const address = wallet.data?.address ? normalizeSuiAddress(wallet.data.address) : null;
   const owner = useQuery({ ...curveFeeCapOwnerQuery(capId ?? ""), enabled: enabled && !!address && !!capId, staleTime: TRADE_REFRESH_MS }, client);
-  if (!capId) return false;
-  if (wallet.isPending || (address && owner.isPending)) return null;
+  if (capId === null) return false;
+  if (wallet.data === undefined || (address && owner.data === undefined)) return null;
   return !!address && owner.data === address;
 }
 
@@ -113,10 +119,18 @@ function useHoldsCaps(capId: string | null, enabled: boolean): boolean | null {
  * Whether this viewer looks like the creator, from reads the card makes anyway; null until they
  * answer. Only then does the links read run, so other viewers add no request. The server decides.
  */
-export function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean | null {
+function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean | null {
   const mayClaim = useMayClaimCaps(launchId, visible && recipientPending);
   const holds = useHoldsCaps(capId, visible && !recipientPending);
   return recipientPending ? mayClaim : holds;
+}
+
+/** Everyone sees what a coin earns its creator. For the creator it is their own money, so it hides with their balances, and until we know. */
+export function useOwnFeesHidden({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean {
+  const { signedIn, sessionPending } = useSocialViewer();
+  const { amountsHidden } = useShellPrefs();
+  const creator = useLooksLikeCreator({ launchId, visible: visible && signedIn && !sessionPending && amountsHidden, recipientPending, capId });
+  return amountsHidden && (signedIn || !!sessionPending) && creator !== false;
 }
 
 /** The links the viewer may edit, read only once they look like the creator: null hides the editor. */

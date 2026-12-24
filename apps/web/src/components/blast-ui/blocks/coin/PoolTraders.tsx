@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { exactText } from "@blast/core/lib/exact-amount.ts";
-import { isOwnRow } from "./holders-tape.ts";
+import { isOwnRow, type OwnKeys } from "./holders-tape.ts";
 import type { Participant, rankPoolTraders } from "./pool-traders.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -49,7 +49,7 @@ function PendingTraders() {
 
 /** `own`: the viewer's own rows (`ownKeys`), whose money hides with their balances. */
 export function PoolTraders({ rows, own, partial, pending, retry, swapCount }: Readonly<{
-  rows?: Ranked; own?: ReadonlySet<string>; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
+  rows?: Ranked; own?: OwnKeys; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingTraders />;

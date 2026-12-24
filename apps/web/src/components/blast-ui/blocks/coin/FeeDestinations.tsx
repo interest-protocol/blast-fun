@@ -1,5 +1,5 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { atomsGrouped } from "@blast/core/web/format.ts";
+import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { LaunchRewards } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { SpinnerRow } from "../../kit/Spinner.tsx";
@@ -12,8 +12,10 @@ import styles from "./FeeDestinations.module.css";
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
 
-type Units = Readonly<{ scale: number; symbol: string }>;
+/** `hidden`: the viewer earns from these fees and hides their balances. Every amount goes, as any one of them with its percent gives the rest. */
+type Units = Readonly<{ scale: number; symbol: string; hidden?: boolean }>;
 function Amount({ value, unit }: Readonly<{ value: bigint; unit: Units }>) {
+  if (unit.hidden) return <span className={styles.value}>{HIDDEN_AMOUNT} {unit.symbol}</span>;
   const exact = atomsGrouped(value, unit.scale);
   if (exact.length <= 9) return <span className={styles.value}>{exact} {unit.symbol}</span>;
   return <CopyValue label="fee amount" value={exact + " " + unit.symbol}>
@@ -51,13 +53,13 @@ function assetSplit(split: ReturnType<typeof feeDestinations>, unit: Units | nul
   return split && split.total > ZERO && unit ? { split, unit } : null;
 }
 
-function feeView(rewards: LaunchRewards, units: FeeUnits, graduated: boolean) {
+function feeView(rewards: LaunchRewards, units: FeeUnits, graduated: boolean, hidden?: boolean) {
   const migrated = graduated || !!rewards.vault;
   const waiting = migrated && !rewards.vault;
   const quote = waiting ? null : feeDestinations(rewards, "quote");
   const meme = waiting ? null : feeDestinations(rewards, "meme");
-  const quoteUnit = units.quoteDecimals === null ? null : { symbol: units.quoteSymbol, scale: units.quoteDecimals };
-  const memeUnit = units.memeDecimals === null ? null : { symbol: units.symbol, scale: units.memeDecimals };
+  const quoteUnit = units.quoteDecimals === null ? null : { symbol: units.quoteSymbol, scale: units.quoteDecimals, hidden };
+  const memeUnit = units.memeDecimals === null ? null : { symbol: units.symbol, scale: units.memeDecimals, hidden };
   const missing = !quote || !meme || (quote.total > ZERO && !quoteUnit) || (meme.total > ZERO && !memeUnit);
   const notice = waiting ? "Pool totals aren’t available yet."
     : missing ? "Some fee totals couldn’t be verified."
@@ -87,13 +89,13 @@ function LaunchAmounts({ rewards, quote, meme }: Totals) {
 }
 
 /** Cumulative trading fees, excluding the separate one-off creation charge. */
-export function FeeDestinations({ rewards, units, graduated, retry, fetching }: Readonly<{
-  rewards?: LaunchRewards; units: FeeUnits; graduated: boolean; retry?: () => void; fetching?: boolean;
+export function FeeDestinations({ rewards, units, graduated, hidden, retry, fetching }: Readonly<{
+  rewards?: LaunchRewards; units: FeeUnits; graduated: boolean; hidden?: boolean; retry?: () => void; fetching?: boolean;
 }>) {
   if (retry) return <p role="status">Fee totals unavailable. <KitButton variant="text" loading={!!fetching}
     loadingLabel="Checking totals" onClick={retry}>Retry</KitButton></p>;
   if (!rewards) return <SpinnerRow label="Loading fee totals" />;
-  const { migrated, notice, quoteSplit, memeSplit, quoteUnit, memeUnit } = feeView(rewards, units, graduated);
+  const { migrated, notice, quoteSplit, memeSplit, quoteUnit, memeUnit } = feeView(rewards, units, graduated, hidden);
   return <section className={styles.totals} aria-label="Fee allocation">
     <h2>{migrated ? "Pool fees collected" : "Curve fees collected"}</h2>
     {notice && <p role="status">{notice}</p>}

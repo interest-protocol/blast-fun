@@ -47,9 +47,9 @@ function traderMessage(read: ReturnType<typeof useCoinInsights>) {
 export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
   const read = useCoinInsights(coinType);
   // The viewer's own unnamed wallets read as the viewer, from the page's shared account only.
-  const account = useContext(SocialAccountContext)?.account;
+  const viewer = useContext(SocialAccountContext);
   return {
-    names: withOwnNames(new Map(), account), own: ownKeys(account),
+    names: withOwnNames(new Map(), viewer?.account), own: ownKeys(viewer),
     data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
     message: traderMessage(read),
     retry: () => void read.refetch(),

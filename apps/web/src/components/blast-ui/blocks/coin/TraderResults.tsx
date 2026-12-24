@@ -13,7 +13,7 @@ import { SkeletonLine, SkeletonRegion, SkeletonText } from "#web/components/blas
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useBoundaryClock } from "../../use-boundary-clock.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import { isOwnRow } from "./holders-tape.ts";
+import { isOwnRow, type OwnKeys } from "./holders-tape.ts";
 import styles from "./coin-top-traders.module.css";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
@@ -50,7 +50,7 @@ export function BuyerShare({ data, pending = false }: Readonly<{ data: Insights 
 }
 
 export function TraderPanel({ data, pending, fetching, message, retry, names, own }: Readonly<{
-  data: Insights | null; pending: boolean; fetching: boolean; message: string; retry: () => void; names?: ReadonlyMap<string, string>; own?: ReadonlySet<string>;
+  data: Insights | null; pending: boolean; fetching: boolean; message: string; retry: () => void; names?: ReadonlyMap<string, string>; own?: OwnKeys;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <SkeletonRegion label="Loading top traders" className={styles.board}>
@@ -64,7 +64,7 @@ export function TraderPanel({ data, pending, fetching, message, retry, names, ow
 }
 
 /** `names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page. `hidden`: the rows without figures (the viewer's own, while they hide their balances). */
-export function TraderResults({ data, hidden, names }: Readonly<{ data: Insights; hidden?: ReadonlySet<string>; names?: ReadonlyMap<string, string> }>) {
+export function TraderResults({ data, hidden, names }: Readonly<{ data: Insights; hidden?: OwnKeys; names?: ReadonlyMap<string, string> }>) {
   const traders = data.public_traders;
   if (!traders) return null;
   if (!traders.length) return <EmptyState icon={<ChartLineIcon />} title="No ranked traders yet" />;

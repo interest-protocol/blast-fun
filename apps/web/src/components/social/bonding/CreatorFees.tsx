@@ -9,6 +9,7 @@ import type { CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
 
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import { CollectIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
@@ -35,7 +36,7 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
-import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, useLooksLikeCreator, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
+import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, useOwnFeesHidden, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
@@ -189,7 +190,7 @@ function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipien
   </div>;
 }
 
-type FeePanel = Fees & Readonly<{ setup?: PoolFeeSetup | null; metadataCapId?: string | null; recipientPending: boolean; capId: string | null }>;
+type FeePanel = Fees & Readonly<{ setup?: PoolFeeSetup | null; metadataCapId?: string | null; recipientPending: boolean; capId?: string | null }>;
 
 export function CreatorFees(props: FeePanel) {
   const panel = useRef<HTMLElement>(null);
@@ -204,14 +205,6 @@ export function CreatorFees(props: FeePanel) {
     <CreatorHeading {...props} visible={visible} />
     <FeeBalances {...props} visible={visible} />
   </section>;
-}
-
-/** Everyone sees what a coin earns its creator. For the creator it is their own money, so it hides with their balances, and until we know. */
-function useOwnFeesHidden({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean {
-  const { signedIn, sessionPending } = useSocialViewer();
-  const { amountsHidden } = useShellPrefs();
-  const creator = useLooksLikeCreator({ launchId, visible: visible && signedIn && !sessionPending && amountsHidden, recipientPending, capId });
-  return amountsHidden && (signedIn || !!sessionPending) && creator !== false;
 }
 
 function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
@@ -258,4 +251,16 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
     {signedIn && !recipientPending && capId && claimPathSupports(path, data.pool && hasBalance(data.pool) ? "claim_launch_all_fees" : "claim_launch_fees") &&
       <OwnedFees key={key} visible={visible} capId={capId} launch={launch} units={units} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}
   </>;
+}
+
+/** The Fees tab: it shares the card's public query and only mounts when selected. */
+export function CoinFeeTotals({ launchId, expected, units, graduated, recipientPending, capId }: Omit<CreatorLinksGate, "visible"> & Readonly<{
+  expected: ExpectedDeployment | null; units: FeeUnits; graduated: boolean;
+}>) {
+  const read = useCreatorRewards(launchId, expected, true, false);
+  const hidden = useOwnFeesHidden({ launchId, visible: true, recipientPending, capId });
+  const fees = read.data?.rewards;
+  const failed = read.isError || (fees && (fees.coin !== units.coinType || fees.quote !== units.quoteType));
+  return <FeeDestinations rewards={fees} units={units} graduated={graduated} hidden={hidden} fetching={read.isFetching}
+    retry={failed ? () => void read.refetch() : undefined} />;
 }

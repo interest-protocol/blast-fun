@@ -25,7 +25,7 @@ import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.t
 import { ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { compactBalance, holderPosition, holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
+import { compactBalance, holderPosition, holderRows, mayBeOwn, sameColumns, settledColumns, tapeColumns, type HolderRow, type OwnKeys, type TapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import styles from "./bonding-coin.module.css";
@@ -42,7 +42,7 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
   supply?: MarketCapSupply | null;
   suiNames?: ReadonlyMap<string, string>;
   /** The viewer's own rows (`ownKeys`), whose money hides with their balances. */
-  own?: ReadonlySet<string>;
+  own?: OwnKeys;
   theses?: ReadonlyMap<string, HolderThesis>;
   emptyNote: string;
   /** The newest read failed and these rows are the last good answer; say so rather than hide it. */
@@ -92,7 +92,7 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
         const open = expanded === row.key;
-        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} smartRule={smartRule} columns={columns} hidden={amountsHidden && !!own?.has(row.key)} observe={observe}
+        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} smartRule={smartRule} columns={columns} hidden={amountsHidden && mayBeOwn(own, row.key)} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
           toggle={() => setExpanded(open ? null : row.key)} />;
       })}
@@ -140,7 +140,8 @@ function HolderRowView({ symbol, row, tags, smartRule, columns, hidden, observe,
       <EntryLine row={row} hidden={hidden} />
     </td>
     <HolderDetails symbol={symbol} open={open} row={row} hidden={hidden} balance={balance} decimals={decimals} />
-    <td data-concentrated={row.concentrated || undefined} className={clsx(styles.cShare, styles.num, styles.toEnd)}>{row.share ?? dash}</td>
+    {/* The market cap is beside it, so the share alone gives the balance away. */}
+    <td data-concentrated={!hidden && row.concentrated || undefined} className={clsx(styles.cShare, styles.num, styles.toEnd)}>{hidden ? HIDDEN_AMOUNT : row.share ?? dash}</td>
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
     <td className={clsx(styles.cValue, styles.num, styles.toEnd)}><LiveFigureCue tradeId={balance} value={balance}>{hidden ? HIDDEN_AMOUNT : row.value ?? dash}</LiveFigureCue></td>

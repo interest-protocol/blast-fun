@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import postcss from "postcss";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -377,4 +379,19 @@ test("guest cleanup respects queued visits, clears and ordinary missing markets"
   assert.deepEqual((await read()).map(row => row.visit.key), [second.coinType]);
   await Promise.all([clear(), pruneGuestVisits(blocked)]);
   assert.deepEqual(await read(), []);
+});
+
+// Fails if a rule cuts a tab's name under 8 characters again, resting or while editing (jsdom lays nothing out).
+test("an 8-letter name has room in a coin tab, resting and while editing", () => {
+  const limits = new Map<string, string[]>();
+  postcss.parse(readFileSync(new URL("./RecentCoins.module.css", import.meta.url), "utf8")).walkDecls(/^(max-inline-size|grid-template-columns)$/, ({ prop, value, parent }) => {
+    const { selector } = parent as postcss.Rule;
+    if (/\.chip (a|b)$/.test(selector)) limits.set(`${prop} ${selector}`, [...limits.get(`${prop} ${selector}`) ?? [], value]);
+  });
+  assert.deepEqual(Object.fromEntries(limits), {
+    "max-inline-size .chip b": ["8ch"],
+    "grid-template-columns .chip a": ["1.125rem minmax(7ch, auto)"],
+    "grid-template-columns .tabs [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
+    "max-inline-size .tabs [data-browsing] .chip b": ["100%"],
+  });
 });
