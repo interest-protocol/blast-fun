@@ -44,11 +44,7 @@
 .square[data-flat] .inner { flex-direction: row; }
 
 .picture { position: relative; flex: none; inline-size: var(--picture, 4rem); block-size: var(--picture, 4rem); }
-[data-blast-ui] .picture > .tile.tile { --k-s: 100%; --k-r: 23%; font-size: calc(var(--picture, 4rem) * .5); transition: filter var(--t2) ease-out; }
-.square:not([data-own]) .tile { filter: grayscale(1) brightness(.84) contrast(.95); }
-@media (hover: hover) and (pointer: fine) { .square:not([data-own]):hover .tile { filter: none; } }
-.square[aria-busy] .picture > .tile { filter: brightness(.5); }
-.spinner { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-art); }
+[data-blast-ui] .picture > .tile.tile { --k-s: 100%; --k-r: 23%; font-size: calc(var(--picture, 4rem) * .5); }
 
 .words {
   display: flex;
@@ -64,7 +60,7 @@
 .symbol { display: flex; align-items: center; gap: .2em; max-inline-size: 100%; padding-block: .07em; font-size: var(--symbol, 1rem); font-weight: 700; letter-spacing: -.015em; }
 /* Room around the letters, so a cut ticker keeps its tails. */
 .symbol > span { overflow: hidden; margin: -.2em -.14em; padding: .2em .14em; text-overflow: ellipsis; }
-.square .mark.mark { flex: none; inline-size: 1em; block-size: 1em; color: var(--bonding-gold); }
+.square .words .mark.mark { flex: none; inline-size: 1em; block-size: 1em; color: var(--bonding-gold); filter: none; }
 .square .mark.mark * { animation: none; }
 .cap { padding-block: .18em; color: var(--muted); font-size: var(--cap, .75rem); font-weight: 650; }
 .square[data-own] .cap { color: var(--on-art); }
@@ -80,7 +76,7 @@
 [data-blast-ui] .words .arrow[data-dir="down"] { transform: scaleY(-1); }
 
 /* The edge: how full the curve is, or gold once it graduated. */
-.rim { position: absolute; inset: .0625rem; inline-size: calc(100% - .125rem); block-size: calc(100% - .125rem); overflow: visible; fill: none; pointer-events: none; }
+.rim { position: absolute; inset: .0625rem; inline-size: calc(100% - .125rem); block-size: calc(100% - .125rem); overflow: visible; fill: none; pointer-events: none; transition: opacity var(--t2) var(--ease-std); }
 .rim rect { rx: calc(var(--rd-l) - .0625rem); }
 .square[data-lined] .rim rect { rx: calc(var(--rd-f) - .0625rem); }
 .track { stroke: var(--edge); stroke-width: 1.5; }
@@ -93,29 +89,55 @@
 [data-blast-ui] .trade.trade { position: absolute; z-index: 3; inset: auto .25rem .25rem; overflow: hidden; padding-inline: .25rem; opacity: 0; pointer-events: none; }
 [data-blast-ui] .trade.trade:focus-visible { opacity: 1; }
 
-/* Words on a faded square are there to be read. */
-.square:has(> [data-buy-mode-face] > *) { opacity: 1; }
-/* The coin's name stands over the steps, and they share what width there is. */
-.square > [data-buy-mode-face] > * > :last-child { flex-wrap: wrap; align-self: stretch; justify-content: center; row-gap: .5rem; }
-.square > [data-buy-mode-face] b { flex: 0 1 100%; margin-inline-end: 0; }
-.square > [data-buy-mode-face] i { flex: 1 1 0; max-inline-size: 1.25rem; }
-/* On a small square the words get all of the width, and an amount wraps before it gets too small to read. On a low one a
-   note stands without the coin's name. The line above the board says all of it in full. */
-@container (width < 8rem) or (height < 6rem) {
-  .square > [data-buy-mode-face] > * > * { padding-inline: .25rem; }
-  .square > [data-buy-mode-face] > [data-side] > :first-child { font-size: clamp(.75rem, 150cqi / var(--letters, 9), 1.125rem); white-space: normal; }
-  .square > [data-buy-mode-face] > :not([data-side]) > :first-child { font-size: .75rem; line-height: 1rem; }
-}
-@container (height < 6rem) {
-  .square > [data-buy-mode-face] > :not([data-side]) > :last-child { display: none; }
-}
-/* What covers the square has its corners, and buys are green here. A finger leaves no ring behind where it tapped. */
+/*
+ * The press and your own trade, as every coin in Blast mode shows them (`BuyMode.module.css`), in the shape of a square.
+ */
 .square > [data-buy-mode-face], .square > [data-buy-mode-face] > * { border-radius: var(--rd-l); }
 .square[data-lined] > [data-buy-mode-face], .square[data-lined] > [data-buy-mode-face] > * { border-radius: var(--rd-f); }
-.square > [data-buy-mode-face] > [data-side="buy"] { --tone: var(--up); color: var(--up); }
-.square.square:hover > [data-buy-mode-face] { box-shadow: inset 0 0 0 .125rem var(--up); }
-@media (hover: none) { .square.square:hover > [data-buy-mode-face] { box-shadow: none; } }
+/* A finger's trades have the colour of its side. */
+.square [data-side="buy"]:not([data-is="failed"]) { --tone: var(--buys, var(--pink-accent)); --tone-hi: var(--buys, var(--pink-text)); }
+.square [data-side="sell"]:not([data-is="failed"]) { --tone: var(--sells, var(--ink)); --tone-hi: var(--sells, var(--ink)); }
+/* Yours is dark in both themes, and so is what covers it: the second layer of the face. */
+.square[data-own] > [data-buy-mode-face] > :nth-child(2) { background: var(--art-ground); }
+/* What a faded square has to say is there to be read, and the light round it takes the place of its own edge. */
+.square:has(> [data-is]) { opacity: 1; }
+.square:has(> [data-is]:not([data-is="done"])) .rim { opacity: 0; }
+/* What runs round the picture, or leaves it at the end, has its corners and stays on the square. */
+.square[data-own-trade] .inner { clip-path: inset(calc(var(--pad, .5rem) * -1) round var(--rd-l)); }
+.square .picture { --top: 1.1; --out: 1.4; }
+.square[data-lined] .picture > [data-is] > i { border-radius: var(--rd-f); }
+.square[data-flat] .picture > [data-is="wait"] > i { inset: 0; }
+.square .picture > [data-is] svg { inline-size: calc(var(--picture, 4rem) * .22); block-size: calc(var(--picture, 4rem) * .22); }
+/* The coin a sale was paid in lies on the corner that has no words beside it. */
+.square .picture > [data-side="sell"] > span { inset: -.25rem -.25rem auto auto; }
+.square[data-flat] .picture > [data-side="sell"] > span { inset: auto auto -.25rem -.25rem; }
+/* In the middle of what they take the place of, and as wide as they are. */
+.square .words > [data-is] { inset: calc(var(--symbol, 1rem) * 1.14) auto 0 50%; translate: -50%; }
+.square[data-flat] .words > [data-is] { inset-inline: 0 auto; translate: none; }
+/* A finger leaves no ring behind where it tapped. */
+@media (hover: none) { .square:hover > [data-buy-mode-face]:not([data-is]) > i { opacity: 0; } }
+
+/* The picture and the words of a press are as big as the square allows, and the words wrap before they get too small to read. */
+.square > [data-buy-mode-face] > span { font-size: clamp(.75rem, 150cqi / (var(--letters, 9) + 6), 1.375rem); line-height: normal; }
+.square > [data-buy-mode-face] b { white-space: normal; }
+@container (aspect-ratio < 1.6) {
+  .square > [data-buy-mode-face] > span { row-gap: min(.5rem, 4cqb); padding-inline: .25rem; font-size: clamp(.75rem, 150cqi / var(--letters, 9), 1.375rem); }
+  .square > [data-buy-mode-face] > span > :first-child { --k-s: min(4rem, 40cqb); flex-basis: min(4rem, 40cqb); }
+}
+/* A small square says a note without the picture. */
+@container (width < 9rem) or (height < 7rem) {
+  .square > :is([data-is="note"], [data-is="failed"]) > span { padding-inline: .25rem; text-align: center; }
+  .square > :is([data-is="note"], [data-is="failed"]) > span > :first-child { display: none; }
+  .square > :is([data-is="note"], [data-is="failed"]) > span > :last-child { font-size: .75rem; line-height: 1rem; -webkit-line-clamp: 4; }
+}
+@container (width < 9rem) and (height >= 7rem) {
+  .square > :is([data-is="note"], [data-is="failed"]) > span > :last-child { -webkit-line-clamp: 6; }
+}
+/* And a big one says it big. */
+@container (width >= 13rem) and (height >= 13rem) {
+  .square > :is([data-is="note"], [data-is="failed"]) > span > :last-child { font-size: 1.25rem; line-height: 1.75rem; -webkit-line-clamp: 4; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .fill, [data-blast-ui] .picture > .tile.tile { transition: none; }
+  .fill { transition: none; }
 }

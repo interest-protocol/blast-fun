@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { BoardHand, BoardSide } from "#web/components/blast-ui/blocks/home/board/BoardView.tsx";
@@ -28,9 +28,10 @@ type BoardPressInput = Readonly<{
 /** The press's own words where they do not fit the board: a finger taps, and nothing here opens a coin. */
 function boardNote(note: string, hand: BoardHand): string {
   if (note === LEAVE_FIRST) return NOTHING_SENT;
-  return note === CLICK_AGAIN && hand === "finger" ? "Tap again" : note;
+  if (hand === "mouse") return note;
+  return note === CLICK_AGAIN ? "Tap again" : note.replace("one click", "one tap");
 }
-const inBoardWords = (view: NonNullable<BuyModeView>, hand: BoardHand) => "note" in view ? { note: boardNote(view.note, hand) } : view;
+const inBoardWords = (view: NonNullable<BuyModeView>, hand: BoardHand) => "note" in view ? { ...view, note: boardNote(view.note, hand) } : view;
 
 function startBoardPress(board: RefObject<Element | null>, faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>, input: RefObject<BoardPressInput>): () => void {
   const scope = new FeelScope(window);
@@ -42,8 +43,7 @@ function startBoardPress(board: RefObject<Element | null>, faces: ReadonlyMap<El
   // Heard before the press: while a trade is held, any key only calls that off.
   scope.on<KeyboardEvent>(window, "keydown", (event) => {
     const shown = news.getState()?.view;
-    const held = shown !== undefined && "side" in shown && !shown.sent;
-    if (boardKey(event) && !held && !taken(event.target)) leave();
+    if (boardKey(event) && !(shown && "side" in shown) && !taken(event.target)) leave();
   });
   const events = new BoardHandEvents({
     scope, events: window, hand, now,
@@ -56,20 +56,15 @@ function startBoardPress(board: RefObject<Element | null>, faces: ReadonlyMap<El
     // A finger on the page has it in front, whatever Safari says about the keyboard.
     focused: () => !document.hidden && (hand() === "finger" || document.hasFocus()),
     tell: (told) => news.setState(told && { ...told, view: inBoardWords(told.view, hand()) }, true),
+    // Gray says it here: nothing to sell.
+    aim: () => {},
   });
+  scope.on(document, "visibilitychange", () => press.rest());
   return () => {
     press.dispose();
     scope.stop();
   };
 }
-
-const onScreen = {
-  subscribe(listener: () => void) {
-    document.addEventListener("visibilitychange", listener);
-    return () => document.removeEventListener("visibilitychange", listener);
-  },
-  snapshot: () => !document.hidden,
-};
 
 /**
  * Real trades on the board, with the press Blast mode uses: a hold for more, a rest after every move, and nothing sent
@@ -88,8 +83,6 @@ export function useBoardPress(board: RefObject<HTMLElement | null>, on: boolean,
     faces.current.set(element, { ...face, show: (view) => face.show(view && inBoardWords(view, latest.current.hand)) });
     return () => { faces.current.delete(element); };
   }, []);
-  // A page in the background drops what it held. Back on screen, every square rests once more.
-  const visible = useSyncExternalStore(onScreen.subscribe, onScreen.snapshot, () => false);
-  useEffect(() => on && visible ? startBoardPress(board, faces.current, news, latest) : undefined, [board, news, on, visible]);
+  useEffect(() => on ? startBoardPress(board, faces.current, news, latest) : undefined, [board, news, on]);
   return { news, register };
 }

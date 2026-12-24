@@ -52,19 +52,22 @@ export type BoardTrading = Readonly<{
  * What a press on the coin does now, on the paths its own ⚡ and Sell use. Without a wallet that signs, it runs the quick
  * buy all the same: that finds the wallet again, or says what is wrong with it, and buys nothing.
  */
-function tradesOf(row: AppHomeCoin, view: HomeCoinView, buy: RowBuy | null, sell: QuickSellControl | undefined, buying: boolean, trading: BoardTrading): BuyModeCoin {
+function tradesOf({ row, held }: BoardRow, view: HomeCoinView, buy: RowBuy | null, sell: QuickSellControl | undefined, buying: boolean, trading: BoardTrading): BuyModeCoin {
   const { instead, wallet, quick, nowMs, balances, tap } = trading;
-  const coin = { key: view.key, symbol: view.symbol, href: view.href };
-  if (instead) return { ...coin, terms: "", buy: instead, sell: instead };
-  if (wallet === null) {
-    const find: BuyModeSide = { steps: ["Reconnect wallet"], covered: 1, send: () => { if (buy) tap(buy, coin); } };
-    return { ...coin, terms: "", buy: find, sell: find };
-  }
-  return buyModeCoin({
-    ...coin, wallet, row, quick, nowMs, trading: true, balances, buying,
-    sell: sell && { ...sell, onSell: (pct) => { sell.onSell(pct); track("board_trade", { side: "sell" }); } },
-    tap: (picked) => { tap(picked, coin); track("board_trade", { side: "buy" }); },
-  });
+  const { key, symbol, href, logo } = view;
+  const coin = {
+    ...buyModeCoin({
+      key, symbol, href, logo, coinType: row.coin_type, wallet: wallet ?? "", row, quick, nowMs, trading: true, balances, buying,
+      sell: sell && { ...sell, onSell: (pct) => { sell.onSell(pct); track("board_trade", { side: "sell" }); } },
+      tap: (picked) => { tap(picked, view); track("board_trade", { side: "buy" }); },
+    }),
+    // On the board a coin is gray until it is known to be yours.
+    held: held !== undefined,
+  };
+  const both = (side: BuyModeSide): BuyModeCoin => ({ ...coin, terms: "", buy: side, sell: side });
+  if (instead) return both(instead);
+  if (wallet === null) return both({ steps: ["Reconnect wallet"], covered: 1, send: () => { if (buy) tap(buy, view); } });
+  return coin;
 }
 
 function ownOf(held: PortfolioCoin | undefined, hidden: boolean): BoardCoin["own"] {
@@ -85,19 +88,18 @@ export function LiveSquare({ w, h, coin, trading, hidden, pop, observe }: Readon
   /** Watches the square, on a relay that streams only the coins in view. */
   observe?: Ref<HTMLDivElement>;
 }>) {
-  const { row, column, figures, trail, held, rank } = coin;
+  const { row, column, figures, trail, rank } = coin;
   const view = homeCoinView(row, figures, { column, hot: false, nowMs: trading.nowMs, trail });
   const { busy: buying } = useCoinBuy(trading.quickBuys, view.key);
   const buy = rowBuy(row, trading.quick, trading.nowMs, true, trading.balances);
   const sell = rowSell(buy) ? trading.quickSell(row) : undefined;
   return (
     <BoardSquare
-      busy={buying || sell?.busy || sell?.pending}
       coin={{
         symbol: view.symbol, address: view.address, logo: view.logo, stage: column, progress: view.progress,
-        cap: rank.cap === null ? null : readableUsdWhole(rank.cap.toFixed(2)), change: view.change, line: view.spark, own: ownOf(held, hidden),
+        cap: rank.cap === null ? null : readableUsdWhole(rank.cap.toFixed(2)), change: view.change, line: view.spark, own: ownOf(coin.held, hidden),
       }}
-      h={h} pop={pop} ref={observe} stat={statKey(row.coin_type)} trades={tradesOf(row, view, buy, sell, buying, trading)} w={w}
+      h={h} pop={pop} ref={observe} stat={statKey(row.coin_type)} trades={tradesOf(coin, view, buy, sell, buying, trading)} w={w}
     />
   );
 }

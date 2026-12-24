@@ -50,7 +50,7 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 90, bottom: 90 }) as DOMRect;
     document.body.append(element);
     const coin = (): BuyModeCoin => ({
-      key, symbol: key, href: `/coin/${key}`, terms: "0xme",
+      key, coinType: key, symbol: key, href: `/coin/${key}`, held: state.held, wallet: "0xme", terms: "0xme", setting: "1 SUI",
       buy: { steps: [1, 2, 3, 4].map((by) => `Buy ${by} SUI`), covered: 4, send: (step) => sent.push(`${key} buy ${step + 1}`) },
       sell: { steps: ["Sell 25%", "Sell 50%", "Sell 75%", "Sell 100%"], covered: 4, blocked: state.held ? undefined : SOLD_OUT, send: (step) => sent.push(`${key} sell ${25 * (step + 1)}%`) },
     });
@@ -75,7 +75,7 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     faceOf: (target) => faceIn(faces, target),
   });
   // As the board starts it: the press hears the window through the hand.
-  const press = new BuyModePress({ scope, events, clicks: document, faces, mac: false, taken: () => false, focused: () => true, now: () => now, tell: () => {}, leave: () => {} });
+  const press = new BuyModePress({ scope, events, clicks: document, faces, mac: false, taken: () => false, focused: () => true, now: () => now, tell: () => {}, aim: () => {}, leave: () => {} });
   wait(SETTLE_MS);
   return {
     cat, dog, fire, press, said, sent, state, wait,

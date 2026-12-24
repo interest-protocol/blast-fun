@@ -15,6 +15,7 @@
   transition: background-color var(--t2) var(--ease-std);
 }
 /* A finger trades one side: the whole board says which one. */
+.board[data-side] { --buys: var(--up); --sells: var(--down); }
 .board[data-side="buy"] { --tone: var(--up); background: var(--up-on-bg-8); }
 .board[data-side="sell"] { --tone: var(--down); --others: .22; --own-ground: var(--down); --own-ink: var(--bg); background: var(--down-on-bg-20); }
 

@@ -2125,6 +2125,7 @@ One coin on the board: dark and gray while you do not hold it, in its own colour
 | --- | --- | --- |
 | `board-square` | Board square, coins you do not hold | both |
 | `board-square-held` | Board square, coins you hold | both |
+| `board-square-trades` | Board square, while you trade | both |
 
 ### BoardSquares
 

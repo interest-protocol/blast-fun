@@ -41,6 +41,12 @@ test("on a small square what you hold goes before the market cap, and the pictur
   assert.equal(squareFit(260, 260, MINE).showsCap, true);
 });
 
+test("only a square with the room says what your trade does, in the place of its figures", () => {
+  assert.deepEqual([72, 120, 170].map((side) => squareFit(side, side, CAT).says), [false, false, true]);
+  assert.equal(squareFit(170, 170, { ...CAT, cap: null }).says, false, "no figure to take the place of");
+  assert.equal(squareFit(170, 170, { ...MINE, cap: null }).says, true);
+});
+
 test("a short ticker is bigger than a long one, and a change gets shorter before it is cut", () => {
   assert.ok(squareFit(170, 170, CAT).symbol > squareFit(170, 170, LONG).symbol);
   assert.deepEqual([240, 90, 72].map((side) => squareFit(side, side, { ...CAT, cap: "$123.4K", change: "+1,240%" }).change), ["text", "arrow", "none"]);

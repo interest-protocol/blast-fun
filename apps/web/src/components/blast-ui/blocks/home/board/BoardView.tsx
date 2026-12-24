@@ -4,13 +4,14 @@ import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
+import { useOwnTrades } from "#web/components/blast-feel/trade-show.ts";
 import { AlertCircleIcon, ChevronDownIcon, CloseIcon, GridIcon, PieIcon } from "../../../Icons.tsx";
 import { KitDefs, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitScreenPopup } from "../../../kit/KitDialog.tsx";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import { useIsMac } from "../../../platform.ts";
-import type { BuyModeNews } from "../desktop/buy-mode.ts";
+import { newsLine, ownTradeView, type BuyModeNews } from "../desktop/buy-mode.ts";
 import { StageIcon, type StageIconStage } from "../StageIcon.tsx";
 import type { BoardFilter } from "./board-seats.ts";
 import styles from "./BoardView.module.css";
@@ -94,15 +95,16 @@ export function BoardView({ open, popup, onShown, onGone, hand, side, onSide, am
   );
 }
 
-/** What the pressed square says, and which coin that is. */
-function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
-  const says = "note" in view ? view.note : view.text;
-  return says.endsWith(symbol) ? says : `${says} · ${symbol}`;
-}
-
-/** The top line: what a press does, and over it the trade being held or why nothing was sent. */
-export function BoardNews({ news, children }: Readonly<{ news: StoreApi<BuyModeNews>; children: ReactNode }>) {
-  const now = useStore(news);
+/** The top line: what a press does, and over it the trade being held, your newest one on its way, or why nothing was sent. */
+export function BoardNews({ news, wallet, children }: Readonly<{
+  news: StoreApi<BuyModeNews>;
+  /** The wallet whose trades it shows, "" while it is not known. */
+  wallet: string;
+  children: ReactNode;
+}>) {
+  const pressed = useStore(news);
+  const trade = useOwnTrades(wallet).at(-1);
+  const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
   return <>
     <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>
     <span className={styles.news} role="status">{now && newsLine(now)}</span>

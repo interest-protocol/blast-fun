@@ -10,10 +10,10 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { Spinner } from "../../../kit/Spinner.tsx";
 import { ringColor, Tile, tileFace } from "../../../kit/Tile.tsx";
 import type { BuyModeCoin, BuyModeSide } from "../desktop/buy-mode.ts";
-import { BuyModeFace } from "../desktop/BuyMode.tsx";
+import { buyModeSlots } from "../desktop/buy-mode-slots.ts";
+import { BuyModeFace, BuyModePicture, BuyModeWords } from "../desktop/BuyMode.tsx";
 import type { TradePop } from "../desktop/coin.ts";
 import { StageIcon, type StageIconStage } from "../StageIcon.tsx";
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
@@ -43,10 +43,8 @@ export type BoardSquareProps = Readonly<{
   w: number;
   h: number;
   coin: BoardCoin;
-  /** What a press on it does. */
-  trades?: BuyModeCoin;
-  /** A trade of yours is on its way. */
-  busy?: boolean;
+  /** What a press on it does, and whose trades it shows. */
+  trades: BuyModeCoin;
   /** Somebody's trade that just landed. */
   pop?: TradePop | null;
   /** The coin's key for the live feed, which finds the squares on screen by it. */
@@ -66,28 +64,26 @@ const fitOf = (w: number, h: number, { symbol, stage, cap, change, own }: BoardC
  * One coin on the board: dark and gray while you do not hold it, in its own colours as soon as you do. The whole
  * square takes presses (`BuyModeFace`); the two buttons in it do the same for the keyboard and a screen reader.
  */
-export function BoardSquare({ w, h, coin, trades, busy = false, pop, stat, ref }: BoardSquareProps) {
+export function BoardSquare({ w, h, coin, trades, pop, stat, ref }: BoardSquareProps) {
   const hydrated = useHydrated();
   const { symbol, address, logo, stage, progress, line, own } = coin;
   const fit = fitOf(w, h, coin);
   return (
-    <div aria-busy={busy || undefined} className={clsx(styles.square, own && "k-on-art")} data-flat={fit.flat || undefined} data-lined={fit.lined || undefined} data-own={own ? "" : undefined} data-stage={stage} data-stat={stat} ref={ref} style={hydrated ? pixels(fit) : undefined}>
+    <div className={clsx(styles.square, own && "k-on-art")} data-flat={fit.flat || undefined} data-lined={fit.lined || undefined} data-own={own ? "" : undefined} data-stage={stage} data-stat={stat} ref={ref} style={hydrated ? pixels(fit) : undefined}>
       {own && <Colours address={address} logo={logo} />}
       {fit.lined && hasSpark(line) && <span aria-hidden="true" className={styles.line}><Sparkline form="card-body" trend="flat" values={line} /></span>}
       <span className={styles.inner}>
-        {fit.picture > 0 && <span className={styles.picture}>
+        {fit.picture > 0 && <span className={clsx(styles.picture, buyModeSlots.picture)}>
           <Tile className={styles.tile} decorative face src={logo} symbol={symbol} toneKey={address} />
-          {busy && <span className={styles.spinner}><Spinner /></span>}
+          <BuyModePicture coin={trades} />
         </span>}
-        <Words coin={coin} fit={fit} />
+        <Words coin={coin} fit={fit} trades={trades} />
       </span>
       <Rim progress={progress} />
       <TradeFlash pop={pop} />
       <TradeBubble className={styles.pop} pop={pop} />
-      {trades && <>
-        <TradeButton side={trades.buy} symbol={symbol} word="Buy" />
-        <TradeButton side={trades.sell} symbol={symbol} word="Sell" />
-      </>}
+      <TradeButton side={trades.buy} symbol={symbol} word="Buy" />
+      <TradeButton side={trades.sell} symbol={symbol} word="Sell" />
       <BuyModeFace coin={trades} />
     </div>
   );
@@ -120,13 +116,14 @@ function Colours({ address, logo }: Readonly<{ address: string; logo: string | n
   );
 }
 
-/** Its name, what it is worth, and what is yours of it. */
-function Words({ coin: { symbol, cap, change, own }, fit }: Readonly<{ coin: BoardCoin; fit: SquareFit }>) {
+/** Its name, what it is worth, and what is yours of it. While you trade it, a square with the room says so in their place. */
+function Words({ coin: { symbol, cap, change, own }, fit, trades }: Readonly<{ coin: BoardCoin; fit: SquareFit; trades: BuyModeCoin }>) {
   return (
-    <span className={styles.words}>
+    <span className={clsx(styles.words, fit.says && buyModeSlots.lines)}>
       <b className={styles.symbol}>{fit.marked && <StageIcon className={styles.mark} stage="graduated" />}<span dir="auto">{symbol}</span></b>
       {cap !== null && fit.showsCap && <span className={styles.cap}><LiveRollText text={cap} /><Change fit={fit.change} move={change} /></span>}
       {own && <span className={styles.own}><LiveRollText text={own.value} /><Change fit={fit.gain} move={own.gain} /></span>}
+      {fit.says && <BuyModeWords coin={trades} />}
     </span>
   );
 }

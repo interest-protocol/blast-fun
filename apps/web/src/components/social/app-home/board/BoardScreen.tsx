@@ -63,9 +63,9 @@ function insteadOf({ guest, reading }: ReturnType<typeof useTrader>, prices: Pri
 }
 
 /** The top line: the trade being held, else what is wrong with the prices, else what a press does. */
-function BoardSays({ news, prices, ...hints }: Pick<ComponentProps<typeof BoardNews>, "news"> & ComponentProps<typeof BoardHints> & Readonly<{ prices: PriceStatus | undefined }>) {
+function BoardSays({ news, wallet, prices, ...hints }: Omit<ComponentProps<typeof BoardNews>, "children"> & ComponentProps<typeof BoardHints> & Readonly<{ prices: PriceStatus | undefined }>) {
   const warning = priceWarning(prices);
-  return <BoardNews news={news}>{warning ? <BoardWarning>{warning}</BoardWarning> : <BoardHints {...hints} />}</BoardNews>;
+  return <BoardNews news={news} wallet={wallet}>{warning ? <BoardWarning>{warning}</BoardWarning> : <BoardHints {...hints} />}</BoardNews>;
 }
 
 /** Your total and what is left to buy with. */
@@ -148,7 +148,7 @@ export function BoardScreen({ onCover, onGone, ...input }: BoardScreenProps) {
       onPreset={spends === "finger" ? () => { run("openQuickBuy"); } : undefined}
       open={way.open} popup={popup}
       preset={spends === "mouse" ? <BoardPreset balances={balances} /> : undefined}
-      says={<BoardSays amounts={amounts} hand={hand} news={news} prices={priceStatus} side={side} />}
+      says={<BoardSays amounts={amounts} hand={hand} news={news} prices={priceStatus} side={side} wallet={trader.wallet ?? ""} />}
       side={side}
     >
       <BuyModeFaces value={register}>

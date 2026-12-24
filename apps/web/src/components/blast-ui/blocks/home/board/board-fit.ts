@@ -34,6 +34,8 @@ export type SquareFit = Readonly<{
   gain: SquareChange;
   /** Room for the price line behind the words. */
   lined: boolean;
+  /** Room to say "Buying 2 SUI" in the place of what stands under the ticker. */
+  says: boolean;
 }>;
 
 /** Geist's own letter widths, in letters of the same size, rounded into a few kinds. */
@@ -54,6 +56,8 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 const MARK = 1.24;
 const ARROW = 12;
 const LEAST_PICTURE = 18;
+/** "Still buying 2.5", with the pay coin's mark. */
+const LEAST_SAYS = 116;
 
 /** The ticker's size: as big as its room allows. The graduated mark goes when the ticker needs that room. */
 function symbolSize({ symbol, graduated }: SquareWords, room: number, most: number): Readonly<{ size: number; marked: boolean }> {
@@ -93,5 +97,6 @@ export function squareFit(w: number, h: number, words: SquareWords): SquareFit {
     change: changeBeside(textWidth(words.cap ?? "") * cap, words.change, cap, room),
     gain: holds ? changeBeside((textWidth(words.own!) + .84) * own, words.gain, cap, room) : "none",
     lined: Math.min(w, h) >= 100,
+    says: room >= LEAST_SAYS && (holds || words.cap !== null),
   };
 }

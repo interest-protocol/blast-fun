@@ -8,6 +8,7 @@ import { installTestDom, waitFor } from "../../../../../test/fixtures/social/tes
 const { document, window } = installTestDom();
 const { act, useLayoutEffect, useRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { BoardSquare } = await import("#web/components/blast-ui/blocks/home/board/BoardSquare.tsx");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { buyModeCoin } = await import("../buy-mode/buy-mode-coin.ts");
@@ -28,7 +29,7 @@ async function board(t: TestContext) {
   let press!: Press;
   const keep = (next: Press) => { press = next; };
   const side = (word: string): BuyModeSide => ({ steps: [`${word} 1`, `${word} 2`], covered: 2, send: (step) => { sent.push(`${word} ${step + 1}`); } });
-  const trades = { key: "cat", symbol: "CAT", href: "/coin/cat", terms: "", buy: side("Buy"), sell: side("Sell") };
+  const trades = { key: "cat", coinType: "cat", symbol: "CAT", held: true, href: "/coin/cat", wallet: "0xme", terms: "", setting: "", buy: side("Buy"), sell: side("Sell") };
   function Board({ on }: Readonly<{ on: boolean }>) {
     const popup = useRef<HTMLDivElement>(null);
     const next = useBoardPress(popup, on, { hand: "finger", side: "buy", onHand: () => {}, leave: () => { left += 1; } });
@@ -80,6 +81,30 @@ test("a square trades only after it stood still, and says so in a finger's words
   assert.deepEqual(sent, ["Buy 1"]);
 });
 
+test("while your trade is on its way its square takes no second one, and a tap on why it failed only takes the words away", async (t) => {
+  t.after(() => ownTrades.setState(new Map(), true));
+  const { news, quiet, sent, square, tap, wait } = await board(t);
+  const said = () => square().querySelector("[data-is]")?.textContent;
+  let end!: ReturnType<typeof showTrade>;
+  await act(async () => { end = showTrade({ side: "buy", coin: "cat", symbol: "CAT", wallet: "0xme", amount: "1 SUI" }); });
+  await quiet();
+  wait(SETTLE_MS);
+  await tap();
+  assert.deepEqual(news(), { note: "Already buying, one tap is enough" });
+  await act(async () => end("failed", "The price moved. Nothing was bought."));
+  await quiet();
+  assert.match(said()!, /The price moved/);
+  wait(SETTLE_MS);
+  await tap();
+  assert.deepEqual([said(), sent], [undefined, []]);
+  await tap();
+  assert.deepEqual([news(), sent], [{ note: "Tap again" }, []], "the square only just changed");
+  wait(10_000);
+  await quiet();
+  await tap();
+  assert.deepEqual(sent, ["Buy 1"]);
+});
+
 test("a page in the background and a board that closes trade nothing; back on screen the squares rest first", async (t) => {
   const { draw, look, sent, tap, wait } = await board(t);
   wait(SETTLE_MS);
@@ -123,7 +148,7 @@ test("while a trade is held, a key only calls it off", async (t) => {
 
 test("the top line names what a first press really sells", () => {
   const { sell } = buyModeCoin({
-    key: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", quick: { amount: "1", pay: "sui", slippageBps: 100 }, nowMs: 0, trading: true, balances: null, buying: false,
+    key: "cat", coinType: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", quick: { amount: "1", pay: "sui", slippageBps: 100 }, nowMs: 0, trading: true, balances: null, buying: false,
     row: { presale_id: null, launch_id: "0x1", lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, activity: {}, quote: {} } as unknown as Parameters<typeof buyModeCoin>[0]["row"],
     sell: { held: true, onSell: () => {} }, tap: () => {},
   });
