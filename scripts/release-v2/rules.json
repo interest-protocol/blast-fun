@@ -488,6 +488,10 @@
       "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",
       "dev": "e04703d5367128e8566a89d649524d114aa3a219"
     },
+    "scripts/eslint/asset-identity-legacy.json": {
+      "main": "e2536662e94bb134ddc5ffb2d6d3cb0ca666a12f",
+      "dev": null
+    },
     "scripts/eslint/non-web.mjs": {
       "main": "75f91a8020a0bf2b2149d073a987e19abd7bc2c0",
       "dev": "c930d641a99f6821467eee2d296080f45194c035"
