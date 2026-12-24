@@ -486,7 +486,30 @@ test("an action that waited is held to the price of its press, renewed when its 
 test("an action whose price at the press cannot be read is not sent", async (t) => {
   const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async () => { throw new NotSent("Could not read the price."); } } });
   const state = await go();
-  assert.equal(state.phase === "blocked" && state.block.message, "Could not read the price.");
+  assert.equal(state.phase === "blocked" && state.block.message, "Could not read the price. Code: ineligible.");
+  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
+});
+
+test("an action whose price is answered more than two seconds after it was asked is not sent", async (t) => {
+  const clock = t.mock.method(Date, "now", Date.now);
+  for (const [took, phase] of [[2_000, "succeeded"], [2_001, "blocked"]] as const) {
+    const asked = 1_800_000_000_000;
+    clock.mock.mockImplementation(() => asked);
+    const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { clock.mock.mockImplementation(() => asked + took); return input; } } });
+    const state = await go();
+    assert.equal(state.phase, phase, `${took} ms`);
+    if (state.phase === "blocked") assert.equal(state.block.message, "It waited too long. Nothing was sent. Try again. Code: ineligible.");
+    assert.equal(h.counts.signatures, phase === "succeeded" ? 1 : 0);
+  }
+});
+
+test("an action whose page is left while its turn reads the price builds nothing", async (t) => {
+  let here = true;
+  const reading = Promise.withResolvers<void>();
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, renew: async (input) => { here = false; reading.resolve(); return input; } }, canSubmit: () => here });
+  const state = await go();
+  await reading.promise;
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });
 
@@ -495,7 +518,7 @@ test("an action whose page was left while it waited builds nothing", async (t) =
   const { h, go } = await behind(t, { adapter: spendsSui, canSubmit: () => here });
   here = false;
   const state = await go();
-  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent.");
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });
 
@@ -503,7 +526,7 @@ test("an action whose account was switched while it waited builds nothing", asyn
   const { h, go } = await behind(t, { adapter: spendsSui });
   switchAccount(t);
   const state = await go();
-  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent.");
+  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });
 
@@ -524,7 +547,7 @@ test("two actions behind a wallet window left open are both not sent after 45 se
   for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
   for (const h of both) {
     const state = await settle(h);
-    assert.equal(state.phase === "blocked" && state.block.message, "Another trade is still open in your wallet. Nothing was sent.");
+    assert.equal(state.phase === "blocked" && state.block.message, "Another trade is still open in your wallet. Nothing was sent. Code: ineligible.");
     assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
   }
   open.resolve();
@@ -536,7 +559,7 @@ test("a coin nobody can read ends the action instead of leaving it on its way fo
   h.controller.submit({ confirmInWallet: true });
   h.controller.chooseSigner("privy");
   const state = await settle(h);
-  assert.equal(state.phase === "blocked" && state.block.message, "Blast could not prepare this transaction. Nothing was sent. Try again.");
+  assert.equal(state.phase === "blocked" && state.block.message, "Blast could not prepare this transaction. Nothing was sent. Try again. Code: ineligible.");
   assert.equal(h.counts.signatures, 0);
 });
 

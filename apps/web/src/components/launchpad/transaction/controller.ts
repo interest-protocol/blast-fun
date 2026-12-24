@@ -1,6 +1,7 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
-import { inTurn, NotSent, type TurnNews } from "#web/components/social/trade/trade-turns.ts";
+import { inTurn, NotSent, pressPrice, type TurnNews } from "#web/components/social/trade/trade-turns.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import {
@@ -170,7 +171,7 @@ export function createActionController<Input, Fresh>({
   }
 
   function block(attempt: number, code: PreflightBlockCode, message: string) {
-    dispatch({ type: "preflight-resolved", attempt, outcome: { status: "blocked", block: { stage: "signer", code, message, details: [] } } });
+    dispatch({ type: "preflight-resolved", attempt, outcome: { status: "blocked", block: { stage: "signer", code, message: diagnosticMessage(message, { code }), details: [] } } });
   }
 
   /** Prepares an action once the wallet's trades before it are over, and keeps its place in line until it is over too. */
@@ -179,22 +180,28 @@ export function createActionController<Input, Fresh>({
     const hold = async (input: Input) => adapter.hold?.({ client: chain.client, deployment: defineBlastDeployment(chain.manifest), signer: signing, input }) ?? input;
     const tell = (now: TurnNews) => {
       if (now === "waiting") {
-        held = hold(current.input);
+        held = pressPrice(() => hold(current.input));
         held.catch(() => undefined);
       }
       onTurn?.(now);
     };
-    await inTurn(signing.address, adapter.spends?.(current.input, signing) ?? null, async () => {
-      // After a wait the page may be gone, or the wallet another one.
+    // After a wait the page may be gone, or the wallet another one.
+    const stillHere = () => {
       if (held && (account.aborted || canSubmit?.() === false)) throw new NotSent(LEFT);
+    };
+    await inTurn(signing.address, adapter.spends?.(current.input, signing) ?? null, async () => {
+      stillHere();
       // Reprice and simulate after the optional pause.
       const permission = beforeTransaction("Transaction", account);
       if (permission !== true && !await permission) {
         dispatch({ type: "delay-cancelled", attempt: current.attempt });
         return;
       }
-      const input = await held ?? current.input;
-      await resolvePreflight({ ...current, input: await adapter.renew?.(input) ?? input }, signing);
+      const priced = await held ?? current.input;
+      const input = await adapter.renew?.(priced) ?? priced;
+      // Reading a price takes a moment too, and what follows takes a place at the sponsor.
+      stillHere();
+      await resolvePreflight({ ...current, input }, signing);
       await doneWithCoins();
     }, tell);
   }

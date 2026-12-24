@@ -1,4 +1,6 @@
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { followTrade, walletPaid } from "../trade/trade-settlement.ts";
@@ -6,6 +8,31 @@ import type { QuickBuyJob, QuickBuyOutcome } from "./QuickBuyRunner";
 import { buyReceipt, notTraded, showFailedTrade, showTradeReceipt } from "./trade-receipt-toast.tsx";
 
 const BUY_FAILED = "It failed on Sui. You can try again.";
+const LEFT = "Couldn’t follow the buy. See your activity before trying again.";
+/** Why a buy that still waited was not sent. */
+export const LEFT_IN_LINE = "You left the page before its turn. Nothing was sent.";
+
+/** What a buy says on its coin, and whether it still waits for its turn. */
+export function followTurn(say: TradeShow): Pick<QuickBuyJob, "show" | "waits"> {
+  let waits = false;
+  return {
+    show: (now, why, money) => {
+      waits = now === "waiting";
+      say(now, why, money);
+    },
+    waits: () => waits,
+  };
+}
+
+/** Ends a curve buy whose page is left: one that still waits was not sent, any other may have been. */
+export function showLeftBuy({ buy, isCurrentViewer, show, toast, waits }: Pick<QuickBuyJob, "buy" | "isCurrentViewer" | "show" | "toast" | "waits">): void {
+  const { end, why, message, code } = waits()
+    ? { end: "failed", why: LEFT_IN_LINE, message: notTraded("buy", buy.action.coin.symbol, LEFT_IN_LINE), code: "not_sent" } as const
+    : { end: "unknown", why: LEFT, message: LEFT, code: "quick_buy_left" } as const;
+  show(end, why);
+  if (isCurrentViewer()) showToast(diagnosticMessage(message, { code }), { tone: "error", id: toast });
+  else dismissToast(toast);
+}
 
 /** How a tap ended, in its toast; a buy that was only sent is followed until Sui settles it. */
 export function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void): void {

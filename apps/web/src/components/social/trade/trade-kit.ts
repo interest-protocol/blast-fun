@@ -45,6 +45,8 @@ export type TradeSendInput = Readonly<{
   requote?: () => Promise<SocialTradeQuote | null>;
   /** Hears that the trade waits for the wallet's trades before it, and that its turn has come. */
   onTurn?: (now: TurnNews) => void;
+  /** Aborted with a `NotSent` when the page that asked is left: a trade that still waits is not sent. */
+  left?: AbortSignal;
   /** Whether the account that requested the trade still authorizes submission. */
   canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */

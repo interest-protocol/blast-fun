@@ -11,7 +11,7 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { keepToast, lifeOfToast } = await import("#web/components/blast-ui/toast-actions.ts");
 const { tradeToastId } = await import("./own-trades.ts");
 const { alreadyTrading, correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
-const { showBuyResult } = await import("./quick-buy-result.ts");
+const { followTurn, showBuyResult, showLeftBuy } = await import("./quick-buy-result.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
@@ -92,6 +92,23 @@ test("a buy paid with another coin says what left the wallet, also when Sui conf
   assert.deepEqual(ended, []);
   await waitFor(() => ended.length > 0, "the answer of Sui", 6_000);
   assert.deepEqual([ended, asked], [[["confirmed", "12.4 USDC"]], 1]);
+});
+
+test("a curve buy whose page is left was not sent while it waited, and may have been sent after its turn came", async () => {
+  const ended: unknown[] = [];
+  const job = (toast: string) => ({ ...boughtBy(toast), ...followTurn((...said) => ended.push(said.slice(0, 2))) });
+  const [waiting, going] = [job("quick-buy:left-in-line"), job("quick-buy:left-going")];
+  waiting.show("waiting");
+  showLeftBuy(waiting);
+  await waitFor(() => says("NOVA not bought. You left the page before its turn. Nothing was sent."), "nothing was sent");
+  going.show("waiting");
+  going.show("going");
+  showLeftBuy(going);
+  await waitFor(() => says("Couldn’t follow the buy. See your activity before trying again."), "nobody can say");
+  assert.deepEqual(ended, [
+    ["waiting", undefined], ["failed", "You left the page before its turn. Nothing was sent."],
+    ["waiting", undefined], ["going", undefined], ["unknown", "Couldn’t follow the buy. See your activity before trying again."],
+  ]);
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {

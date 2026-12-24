@@ -7,7 +7,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 export const LONGEST_WAIT_MS = 45_000;
 /** A wait shorter than this is not worth a word. */
 const WAITS_MS = 100;
-/** A price read later than this after the press is no longer the price of the press. */
+/** A price later than this is no longer the price of the press. */
 const PRESS_MS = 2_000;
 
 /** Why a trade that stood in line was not sent, in words for the trader. */
@@ -19,27 +19,43 @@ const TOO_LATE = "It waited too long. Nothing was sent. Try again.";
 /** A trade that has to wait, and then that its turn has come. */
 export type TurnNews = "waiting" | "going";
 
+/** The price a trade that waits is held to. One that is answered too late is no longer the price of the press, and the trade is not sent. */
+export async function pressPrice<Price>(read: () => Promise<Price>): Promise<Price> {
+  const asked = Date.now();
+  const price = await read();
+  if (Date.now() - asked > PRESS_MS) throw new NotSent(TOO_LATE);
+  return price;
+}
+
 /**
- * Runs `trade` once every earlier trade of this wallet on the same coins is over, in the order they were pressed and in
- * every tab. A trade is built on the exact coin objects the wallet holds and uses them up, so one built before the last
- * has landed is refused by Sui. `trade` lasts until its transaction landed, failed or was given up. One that waited too
- * long never runs (`NotSent`): it was pressed at a price long gone.
+ * Runs `trade` once every earlier trade of this wallet on the same coins is over, in every tab. A trade is built on the
+ * exact coin objects the wallet holds and uses them up, so one built before the last has landed is refused by Sui.
+ * `trade` lasts until its transaction landed, failed or was given up. One that waited too long never runs (`NotSent`):
+ * it was pressed at a price long gone.
+ *
+ * Trades that spend the same coins go in the order they were pressed. One that spends two coins waits for them one by
+ * one, so a later trade that spends only the second can go first.
  *
  * `spends`: the coins it takes from the wallet, SUI too when the wallet pays the network fee. Trades that spend
  * different coins go side by side. Null, for a trade that cannot say yet, shares nothing with any other.
  *
  * `tell` hears about the wait, when there is one. From then on the trade is held to the price of its press. No timer
  * runs while a phone sleeps, so the clock decides: a trade that was not held in time is not sent either.
+ *
+ * `left` ends a trade that still waits, with the `NotSent` it aborts with. One whose turn has come goes on.
  */
-export async function inTurn<Result>(wallet: string, spends: readonly string[] | null, trade: () => Promise<Result>, tell?: (now: TurnNews) => void): Promise<Result> {
+export async function inTurn<Result>(wallet: string, spends: readonly string[] | null, trade: () => Promise<Result>, tell?: (now: TurnNews) => void, left?: AbortSignal): Promise<Result> {
   const line = `blast:trade:${normalizeSuiAddress(wallet)}`;
   // Always in the same order, so two trades never hold what the other waits for.
   const coins = [...new Set(spends?.map((coin) => normalizeStructTag(coin)))].sort();
   const pressedAt = Date.now();
   const limit = new AbortController();
   AbortSignal.timeout(LONGEST_WAIT_MS).addEventListener("abort", () => limit.abort(new NotSent(STILL_OPEN)), { once: true });
+  const leave = () => limit.abort(left?.reason);
+  left?.addEventListener("abort", leave);
   let waits = false;
   const waiting = setTimeout(() => {
+    if (left?.aborted) return leave();
     if (Date.now() - pressedAt > PRESS_MS) return limit.abort(new NotSent(TOO_LATE));
     waits = true;
     tell?.("waiting");
@@ -55,6 +71,7 @@ export async function inTurn<Result>(wallet: string, spends: readonly string[] |
     return await next(line, "shared", limit.signal, coins.reduceRight((run, coin) => () => next(`${line}:${coin}`, "exclusive", limit.signal, run), go));
   } finally {
     clearTimeout(waiting);
+    left?.removeEventListener("abort", leave);
   }
 }
 

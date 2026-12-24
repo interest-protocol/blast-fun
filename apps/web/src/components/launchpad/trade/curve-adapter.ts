@@ -135,6 +135,16 @@ function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): M
   ];
 }
 
+/** The slippage a sale that waited still has over the payout of its press, now that the price is `now`; null when it has too little to go. */
+function slippageLeft(now: CurvePayoutBuild, least: bigint, slippageBps: number): number | null {
+  if (BigInt(now.minimum_payout) >= least) return slippageBps;
+  // One atom low, so the rounding of the server's minimum never makes this too high.
+  const expected = (BigInt(now.minimum_payout) - 1n) * 10_000n / BigInt(10_000 - slippageBps);
+  const left = slippageAbove(expected, least, slippageBps);
+  // 0.01% fails on Sui at the first move, and costs an outside wallet its network fee.
+  return left > 1 ? left : null;
+}
+
 function checkedSponsorship(response: Awaited<ReturnType<typeof requestCurveSponsorship>>, kind: Uint8Array, sender: string) {
   const bytes = readSponsoredBytes(response.transaction_bytes, kind, sender);
   if (!bytes || response.transaction_kind_bytes !== toBase64(kind) || response.expires_at_ms <= Date.now() + 5_000) {
@@ -193,13 +203,11 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
     if (!type || !body || BigInt(body.amount) > held) return null;
     let payout: CurvePayoutBuild | null = null;
     if (input.minimumPayout !== undefined) {
-      payout = await routePayout(signer, body);
-      // One atom low, so the rounding of the server's minimum never makes this too high.
-      const expected = (BigInt(payout.minimum_payout) - 1n) * 10_000n / BigInt(10_000 - body.slippage_bps);
-      const left = slippageAbove(expected, input.minimumPayout, body.slippage_bps);
-      // With nothing left this price is the answer: `eligibility` refuses it, and it takes no place at the sponsor. Nor
-      // with 0.01%: that fails on Sui at the first move, and costs an outside wallet its network fee.
-      if (left > 1) [payout, body] = [null, { ...body, slippage_bps: left }];
+      const now = await routePayout(signer, body);
+      const left = slippageLeft(now, input.minimumPayout, body.slippage_bps);
+      // With nothing left this price is the answer: `eligibility` refuses it, and it takes no place at the sponsor.
+      if (left === null) payout = now;
+      else body = { ...body, slippage_bps: left };
     }
     payout ??= await askPayout(signer, body);
     if (payout.sender !== normalizeSuiAddress(signer.address) || payout.launch_id !== input.launchId

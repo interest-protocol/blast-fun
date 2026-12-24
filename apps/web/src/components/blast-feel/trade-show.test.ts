@@ -93,6 +93,7 @@ test("a trade nobody answers for says so instead of vanishing, and its answer is
   const buy = showTrade(slow);
   t.mock.timers.tick(LONGEST_MS);
   assert.deepEqual([now("slow")?.end, now("slow")?.why, boughtAt(WALLET, "slow")], ["unknown", NOT_FINISHED, 0]);
+  assert.deepEqual(ownTradeView(now("slow")!, false), { note: NOT_FINISHED }, "it is not called a failure");
   t.mock.timers.tick(REASON_MS);
   assert.equal(now("slow"), undefined, "the coin is free again");
   buy("unknown", "Still nothing");
@@ -111,6 +112,7 @@ test("a trade nobody answers for says so instead of vanishing, and its answer is
   early("failed", "Not bought");
   t.mock.timers.tick(1);
   assert.equal(now("slow")?.why, "Not bought", "the old words' time does not cut the new ones short");
+  assert.deepEqual(ownTradeView(now("slow")!, false), { note: "Not bought", failed: true });
   t.mock.timers.tick(REASON_MS);
   const late = showTrade(slow);
   t.mock.timers.tick(LONGEST_MS);

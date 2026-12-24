@@ -28,7 +28,7 @@ export type QuickSwapOutcome =
  * A ⚡ on a pool coin: the Quick Buy amount in the Quick Buy coin, or, when that coin is short,
  * `payWith` — the other base coin and the atoms the router prices the Quick Buy amount at.
  */
-export async function quickBuySwap(kit: TradeKit | null, { buy, isCurrentViewer, walletAddress, show }: Pick<QuickBuyJob, "buy" | "isCurrentViewer" | "walletAddress" | "show">, payWith?: Readonly<{ coinType: string; symbol: string; decimals: number; atoms: bigint }>): Promise<QuickSwapOutcome> {
+export async function quickBuySwap(kit: TradeKit | null, { buy, isCurrentViewer, walletAddress, show, left }: Pick<QuickBuyJob, "buy" | "isCurrentViewer" | "walletAddress" | "show" | "left">, payWith?: Readonly<{ coinType: string; symbol: string; decimals: number; atoms: bigint }>): Promise<QuickSwapOutcome> {
   const quick = swapQuoteRequest(buy);
   if (!quick) return { kind: "failed", message: NOT_SENT };
   const { coin } = buy.action;
@@ -37,6 +37,7 @@ export async function quickBuySwap(kit: TradeKit | null, { buy, isCurrentViewer,
     canSubmit: isCurrentViewer,
     walletAddress,
     onTurn: show,
+    left,
     coins: {
       in: payWith ? { symbol: payWith.symbol, decimals: payWith.decimals } : { symbol: buy.pill.coin, decimals: buy.pay === "sui" ? 9 : 6 },
       out: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url },
@@ -97,7 +98,7 @@ export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launc
 async function quickSwap(
   kit: TradeKit | null,
   request: SocialTradeQuoteRequest,
-  input: Pick<TradeSendInput, "coins" | "walletAddress"> & Readonly<{ canSubmit: () => boolean; onTurn: (now: TurnNews) => void }>,
+  input: Pick<TradeSendInput, "coins" | "walletAddress" | "left"> & Readonly<{ canSubmit: () => boolean; onTurn: (now: TurnNews) => void }>,
 ): Promise<QuickSwapOutcome> {
   if (!kit?.signedIn || !input.canSubmit()) return { kind: "fallback" };
   warmTrade(); // Load the sender alongside the quote even for a tap without hover.

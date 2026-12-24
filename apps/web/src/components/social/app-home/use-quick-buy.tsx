@@ -20,12 +20,13 @@ import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
-import { showBuyResult } from "./quick-buy-result";
+import { followTurn, LEFT_IN_LINE, showBuyResult, showLeftBuy } from "./quick-buy-result";
 import { quickBuySwap } from "./quick-swap";
 import { showTapEnd } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
 import { amountWithSymbol } from "../coins/pay-route";
 import type { TradeKit } from "../trade/trade-kit";
+import { NotSent } from "../trade/trade-turns.ts";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
@@ -67,8 +68,6 @@ type TapCoin = Readonly<{
 /** The buys on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made. */
 const buying = new Set<string>();
 const buyLock = (wallet: string, buy: RowBuy) => `${wallet} ${lockKey(buy)}`;
-
-const LEFT = "Couldn’t follow the buy. See your activity before trying again.";
 
 /** A Home buy button, including the desktop shortcut for choosing a different amount. */
 export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
@@ -141,16 +140,19 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   /** Curve buys on their way: they run in `runner`, so they end with this page. */
   const running = useRef(new Set<QuickBuyJob>());
   const mounted = useRef(false);
+  /** Ends the pool buys that still wait when this page is left. */
+  const leaving = useRef<AbortController | null>(null);
   useEffect(() => {
     const jobs = running.current;
+    const leave = new AbortController();
+    leaving.current = leave;
     mounted.current = true;
     return () => {
       mounted.current = false;
+      leave.abort(new NotSent(LEFT_IN_LINE));
       for (const job of jobs) {
         buying.delete(buyLock(job.walletAddress, job.buy));
-        job.show("unknown", LEFT);
-        if (job.isCurrentViewer()) quickBuyError(job.toast, LEFT, "quick_buy_left");
-        else dismissToast(job.toast);
+        showLeftBuy(job);
       }
       jobs.clear();
       setJobs([]);
@@ -303,9 +305,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     next.current += 1;
     const { pill } = buy;
     const isCurrentViewer = captureViewer();
-    const show = showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url });
+    const turn = followTurn(showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url }));
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, ...turn, left: leaving.current?.signal };
     dispatch({ type: "start", key: coin.key });
     if (!coin.route) return submit(job);
     void coin.route.then((routed) => routed && isCurrentViewer() ? submit({ ...job, buy: routed }) : onSettled(job, { kind: "fallback" }));

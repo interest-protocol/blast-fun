@@ -34,6 +34,10 @@ export type QuickBuyJob = Readonly<{
   id: number; key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
   /** The press's toast (`showTradeStarted`). */
   toast: string;
+  /** Whether it still waits for the wallet's trades before it. */
+  waits: () => boolean;
+  /** Aborted when its page is left. */
+  left?: AbortSignal;
 }>;
 
 /**

@@ -18,7 +18,7 @@ import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from 
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
 import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
-import { inTurn } from "./trade-turns.ts";
+import { inTurn, NotSent } from "./trade-turns.ts";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -261,7 +261,7 @@ test("a one-tap trade whose price ran out in line is priced again, for no less t
     const create = h.calls.find((call) => call.url === SOCIAL_TRADES_PATH) as Readonly<{ body: { quote_id: string; min_out: string } }> | undefined;
     assert.deepEqual(create ? [create.body.quote_id, create.body.min_out] : null, sent);
     if (sent === null) {
-      assert.deepEqual(result, { status: "refused", code: "not_sent", message: "The price moved. Nothing was sent. Try again." });
+      assert.deepEqual(result, { status: "refused", code: "not_sent", message: "The price moved. Nothing was sent. Try again. Code: not_sent." });
       assert.deepEqual(h.signed, []);
     }
   }
@@ -280,9 +280,24 @@ test("a trade behind a wallet window left open is not sent after 45 seconds, and
   const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), requote: async () => assert.fail("nor priced"), coins: COINS_BUY });
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
-  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "Another trade is still open in your wallet. Nothing was sent." });
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "Another trade is still open in your wallet. Nothing was sent. Code: not_sent." });
   assert.deepEqual([h.calls, h.signed], [[], []]);
   open.resolve();
+  await before;
+});
+
+test("a trade that still waits when its page is left is not sent, and says so", async () => {
+  const landed = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const page = new AbortController();
+  const told = Promise.withResolvers<void>();
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), coins: COINS_BUY, onTurn: () => told.resolve(), left: page.signal });
+  await told.promise;
+  page.abort(new NotSent("You left."));
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "You left. Code: not_sent." }, "at once, not when its turn comes");
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+  landed.resolve();
   await before;
 });
 
@@ -591,7 +606,7 @@ test("an unreadable native SUI balance cannot claim zero funds or offer fee acce
   const result = await sendTrade({ ...h.deps, suiBalance: async () => null }, { quote, coins: CAPTURED_COINS });
   assert.equal(result.status, "refused");
   if (result.status === "refused") {
-    assert.match(result.message, /balance could not be checked/);
+    assert.match(result.message, /balance could not be checked.* Code: balance_unavailable\.$/);
     assert.doesNotMatch(result.message, /Not enough/);
   }
   assert.deepEqual([h.signed, h.executed, h.toasts], [[], [], []]);

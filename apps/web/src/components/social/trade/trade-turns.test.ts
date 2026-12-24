@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 
-import { inTurn, NotSent } from "./trade-turns.ts";
+import { inTurn, NotSent, pressPrice } from "./trade-turns.ts";
 
 const SUI = "0x2::sui::SUI";
 const USDC = "0xdba::usdc::USDC";
@@ -170,4 +170,38 @@ test("a trade held in time still ends when its page slept past the 45 seconds", 
 test("a browser without locks trades as before", async (t) => {
   t.mock.getter(globalThis.navigator, "locks", () => undefined);
   assert.equal(await inTurn("0xf1", [SUI], async () => "landed"), "landed");
+});
+
+test("a trade that still waits when its page is left ends with the words of the page; one whose turn has come goes on, and so does one that never waits", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { begun, trade } = trades();
+  const [first, second, alone] = [trade("first"), trade("second"), trade("alone")];
+  const page = new AbortController();
+  const why = new NotSent("You left.");
+  const said: string[] = [];
+  const going = inTurn("0xf5", [SUI], first.run, undefined, page.signal);
+  const waiting = assert.rejects(inTurn("0xf5", [SUI], second.run, (now) => said.push(now), page.signal), why);
+  await settle();
+  t.mock.timers.tick(100);
+  page.abort(why);
+  await waiting;
+  assert.deepEqual([begun, said], [["first"], ["waiting"]]);
+
+  // Its price was still being read when the page was left: it may go, but not wait.
+  const late = assert.rejects(inTurn("0xf5", [SUI], trade("late").run, (now) => said.push(`late ${now}`), page.signal), why);
+  const other = inTurn("0xf5", [USDC], alone.run, undefined, page.signal);
+  await settle();
+  t.mock.timers.tick(100);
+  await late;
+  first.over.resolve("landed");
+  alone.over.resolve("landed too");
+  assert.deepEqual([await going, await other, begun, said], ["landed", "landed too", ["first", "alone"], ["waiting"]]);
+});
+
+test("a price answered more than two seconds after it was asked is not the price of the press", async (t) => {
+  const clock = t.mock.method(Date, "now", () => 10_000);
+  const answeredAt = (ms: number) => pressPrice(async () => { clock.mock.mockImplementation(() => ms); return "price"; });
+  assert.equal(await answeredAt(12_000), "price");
+  clock.mock.mockImplementation(() => 10_000);
+  await assert.rejects(answeredAt(12_001), (error) => error instanceof NotSent && error.message === "It waited too long. Nothing was sent. Try again.");
 });

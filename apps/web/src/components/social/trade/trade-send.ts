@@ -73,7 +73,7 @@ function signerForTrade(wallet: TradeWallet | null, deps: TradeSendDependencies,
 
 function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, input: TradeSendInput, refuse: Refuse): TradeSendResult {
   const { quote, coins } = input;
-  if (available === null) return refuse("balance_unavailable", "Your native SUI balance could not be checked. Refresh your wallet and try again.");
+  if (available === null) return refuse("balance_unavailable", diagnosticMessage("Your native SUI balance could not be checked. Refresh your wallet and try again.", { code: "balance_unavailable" }));
   const sui = SOCIAL_TRADE_BASE_COINS.sui;
   const budget = BigInt(result.requiredMist ?? walletTradeGasBudget(BigInt(result.feeMist)));
   const required = budget + (normalizeStructTag(quote.in_coin) === sui ? BigInt(quote.amount_in!) : 0n);
@@ -94,9 +94,9 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const spends = input.acceptFee ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
   try {
-    return await inTurn(signer.address, spends, async () => sendInTurn(deps, { ...input, quote: await currentQuote(input) }, signer, refuse), input.onTurn);
+    return await inTurn(signer.address, spends, async () => sendInTurn(deps, { ...input, quote: await currentQuote(input) }, signer, refuse), input.onTurn, input.left);
   } catch (error) {
-    if (error instanceof NotSent) return refuse("not_sent", error.message);
+    if (error instanceof NotSent) return refuse("not_sent", diagnosticMessage(error.message, { code: "not_sent" }));
     throw error;
   }
 }

@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { fixtureTradeQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { TradeKit } from "../trade/trade-kit";
 import type { UseSocialAccount } from "../use-social-account";
 import type { RowBuy } from "./phone-home-model";
 import type { QuickBuys } from "./use-home-controller";
 import type { QuickBuyTap } from "./use-quick-buy";
+import { NotSent } from "../trade/trade-turns.ts";
 
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
@@ -29,14 +31,9 @@ const buy = {
 const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{ address: "0xa11ce", kind: "embedded" }] }, refresh: () => {} } as unknown as UseSocialAccount;
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
 
-test("from the press to its result a buy always shows a sign: Buying at once, and a busy button until the result is on the page", async (t) => {
+/** Home over the portfolio, each with its own buy buttons. */
+async function open(t: import("node:test").TestContext, kit: TradeKit) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
-  let answer: (failed: Error) => void = () => {};
-  let quotes = 0;
-  const kit = {
-    signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
-    quote: () => { quotes += 1; return new Promise((_, reject) => { answer = reject; }); },
-  } as unknown as TradeKit;
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
   const taps: Record<string, QuickBuyTap> = {};
@@ -60,7 +57,17 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
     </AppRouterContext>,
   ));
   await page(true);
-  const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
+  return { busy, page, quickBuys, taps };
+}
+const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
+
+test("from the press to its result a buy always shows a sign: Buying at once, and a busy button until the result is on the page", async (t) => {
+  let answer: (failed: Error) => void = () => {};
+  let quotes = 0;
+  const { busy, page, quickBuys, taps } = await open(t, {
+    signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
+    quote: () => { quotes += 1; return new Promise((_, reject) => { answer = reject; }); },
+  });
   const press = () => taps.home!(buy, at);
 
   press();
@@ -114,4 +121,26 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "a buy on its way");
   await page(false, "other");
   await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
+});
+
+test("a pool buy that still waits when Home is left is not sent and says so; the portfolio's goes on", async (t) => {
+  const lefts: (AbortSignal | undefined)[] = [];
+  const { page, taps } = await open(t, {
+    signedIn: true, signIn: () => {}, wallet: async () => null,
+    quote: async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() }) }),
+    send: async ({ onTurn, left }) => {
+      lefts.push(left);
+      onTurn?.("waiting");
+      await new Promise((resolve) => left?.addEventListener("abort", resolve));
+      return { status: "refused", code: "not_sent", message: (left?.reason as NotSent).message };
+    },
+  });
+  taps.home!(buy, at);
+  taps.portfolio!({ ...buy, action: { ...buy.action, coin: { ...buy.action.coin, coin_type: "0xc02::cat::CAT", symbol: "CAT" } } }, { ...at, key: "cat", symbol: "CAT" });
+  await waitFor(() => lefts.length === 2, "both buys in line");
+  await page(false);
+  await waitFor(() => words().includes("NOVA not bought. You left the page before its turn. Nothing was sent."), "the words of the page that was left");
+  assert.deepEqual(lefts.map((left) => left?.aborted), [true, false]);
+  assert.ok(lefts[0]!.reason instanceof NotSent);
+  assert.ok(!words().includes("CAT not bought"));
 });

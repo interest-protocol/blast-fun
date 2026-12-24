@@ -444,7 +444,7 @@ test("a quick buy that waited is not sent when the price of its press could not 
   const go = await behind(t, h);
   down = false;
   const done = await go();
-  assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again.");
+  assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again. Code: ineligible.");
   assert.equal(h.counts.signatures, 0);
 });
 
@@ -485,6 +485,15 @@ test("a sale paid out in another coin keeps the payout of its press with the sli
     else assert.equal(!answer.eligible && answer.message, "The price moved. Nothing was sent. Try again.");
     assert.deepEqual(asked.splice(0), asks);
   }
+
+  // The tightest slippage a trader can set: Blast still pays the fee when the price held.
+  expected = 1_000_000n;
+  const tight = { ...input, slippageBps: 1n };
+  const waited = await adapter.hold!({ ...context, input: tight });
+  asked.length = 0;
+  const { value } = await adapter.readFresh({ ...context, input: waited });
+  assert.equal(adapter.eligibility(value!, { ...context, input: waited }).eligible, true);
+  assert.deepEqual(asked, [[1, false], [1, true]]);
 });
 
 test("a payment quote that ran out in line is asked again, and the coin's minimum stays the press's", async () => {
