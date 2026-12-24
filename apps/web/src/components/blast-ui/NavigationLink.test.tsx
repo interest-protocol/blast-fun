@@ -12,6 +12,8 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
+const { rememberListOrigin } = await import("./list-restoration.ts");
+const { ABANDONED_NAVIGATION_MS } = await import("./nav.ts");
 const { RouteFeedback, useIdlePreparation, useOpeningCoin, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
@@ -243,7 +245,8 @@ test("only an accepted pointer navigation releases the focused Home coin row", a
   }
 });
 
-test("a coin's press keeps the page behind it one step back until the coin's page answers", async () => {
+test("a coin's press keeps the page behind it one step back until the coin's page answers", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
   const { history, location } = dom.window;
   const steps: string[] = [];
   const router = { ...linkRouter, push: async () => !!steps.push("push"), replace: async () => !!steps.push("replace") };
@@ -270,10 +273,17 @@ test("a coin's press keeps the page behind it one step back until the coin's pag
     await act(async () => coin!.click());
     assert.equal(history.length, home + 1, "a second press adds no second step");
     assert.equal(location.pathname, "/", "the address changes with the page");
-    assert.deepEqual(history.state, { __NA: true, blastLists: "home", blastOpening: location.href });
+    assert.deepEqual(history.state, { __NA: true, blastLists: "home", blastOpening: { over: location.href, at: 0 } });
     assert.deepEqual(steps, ["push", "replace", "replace"]);
+    rememberListOrigin("/coin/sun");
+    const origin = JSON.parse(dom.window.sessionStorage.getItem("blast:list-origin")!);
+    assert.equal(origin.fromLength, home, "the coin's own Back still finds the page one step back");
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS);
+    await act(async () => coin!.click());
+    assert.equal(history.length, home + 2, "a page given up leaves the entry to the trader");
   } finally {
     await act(async () => root.unmount());
+    dom.window.sessionStorage.removeItem("blast:list-origin");
     history.replaceState(null, "", original);
     host.remove();
   }

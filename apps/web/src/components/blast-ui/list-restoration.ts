@@ -1,6 +1,6 @@
 "use client";
 
-import { isOverviewReturn } from "./nav.ts";
+import { isOverviewReturn, standsInForCoin } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
@@ -86,12 +86,15 @@ function homeTab(tab: unknown) {
 
 function stageListOrigin(href: string): void {
   try {
+    const to = new URL(href, window.location.href);
+    // A second coin pressed while the first is on its way takes this entry, not one after it.
+    const takesEntry = standsInForCoin() && to.pathname.startsWith("/coin/");
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
-      fromLength: window.history.length,
+      fromLength: window.history.length - (takesEntry ? 1 : 0),
       fromEntry: window.navigation?.currentEntry?.key,
       tab: savedList<{ tab?: string }>("home")?.value.tab,
-      to: new URL(href, window.location.href).href,
+      to: to.href,
       at: Date.now(),
     }));
   } catch { /* Storage may be unavailable. */ }
