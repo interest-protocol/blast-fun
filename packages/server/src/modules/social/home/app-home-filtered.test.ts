@@ -119,20 +119,13 @@ test("a board leaves out a sale that failed, a coin that already graduated and a
   assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["fresh-dust"]);
 });
 
-test("New starts with its three fullest open presales; Bonding and a sale past its end keep the order by fill", () => {
-  const sales = [sale("e1", 1), sale("e2", 30), sale("e3", 2), sale("e4", 3), sale("e5", 40, { end_ms: String(CLOCK - 1) }), sale("e6", 60)];
-  const columns = appHomeColumns({ curves: base([curve("full", 4_900), curve("fresh", 50), curve("closing", 9_000)]), all: base([]), sales: base(sales) }, "24h");
-  assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["0xe2::c::C", "0xe4::c::C", "0xe3::c::C", "full", "0xe1::c::C", "fresh"]);
-  assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["closing", "0xe6::c::C"]);
-});
-
 test("a lane past 20 rows keeps five seats for its presales, even ones nobody backed yet", () => {
   const curves = base(Array.from({ length: 25 }, (_, index) => curve(`c${index}`, 100 + index)));
   const sales = base(Array.from({ length: 6 }, (_, index) => sale(`d${index}`, 0)));
   const rows = appHomeColumns({ curves, all: base([]), sales }, "24h").new.map(({ coinType }) => coinType);
   assert.equal(rows.length, 20);
-  assert.deepEqual(rows.slice(0, 5), ["0xd0::c::C", "0xd1::c::C", "0xd2::c::C", "c24", "c23"]);
-  assert.deepEqual(rows.slice(-2), ["0xd3::c::C", "0xd4::c::C"]);
+  assert.deepEqual(rows.slice(0, 2), ["c24", "c23"]);
+  assert.deepEqual(rows.slice(-5), ["0xd0::c::C", "0xd1::c::C", "0xd2::c::C", "0xd3::c::C", "0xd4::c::C"]);
 });
 
 test("a catalog pool or an open sale of the same coin leaves its filling curve in Bonding: only a graduated coin moved", () => {

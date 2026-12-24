@@ -171,8 +171,6 @@ export type FactsRow = Readonly<{
   raise_target: string;
   raised: string;
   participants: string;
-  /** Whether a presale has an allowlist (then it has no wallet cap); null for any other coin, absent on rows cached before it. */
-  allowlisted?: boolean | null;
   opened_ms: string | null;
   /** When it started trading: a sale's migration, a curve coin's launch. */
   launched_ms: string | null;
@@ -265,7 +263,6 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     p.sale_decimals::int AS sale_decimals, p.lifecycle, p.venue, p.pool_id, p.quote_type, p.quote_symbol, p.quote_decimals::int AS quote_decimals,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target, p.total_commitments::text AS raised,
     p.participants::text AS participants,
-    CASE WHEN p.presale_id IS NOT NULL THEN (SELECT listed.wallet_cap IS NULL FROM chain_read_v1.presales listed WHERE listed.presale_id = p.presale_id) END AS allowlisted,
     lc.opened_ms::text AS opened_ms, coalesce(lc.migrated_ms, lp.created_at_ms)::text AS launched_ms,
     lp.pool_id AS launch_id, cs.supply::text AS supply, coalesce(cs.total_supply, ${saleSupply.total})::text AS total_supply,
     trim_scale(${price})::text AS price_usd, (${priceTime})::text AS price_as_of_ms,

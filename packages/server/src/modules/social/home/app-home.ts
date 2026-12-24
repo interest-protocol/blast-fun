@@ -24,7 +24,6 @@ import {
   tradedPoolKeys,
   curveOf,
   isKnownDeployer,
-  isPresaleNotTrading,
   type Candidate,
   type HomeDiscoverBase,
   type HomeReadContext,
@@ -221,7 +220,6 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     // A sale's progress is its fill (`raisingSales`); a curve's its own.
     progress_bps: curveOf(candidate.facts)?.progress_bps ?? (candidate.facts.presale_id !== null ? candidate.progressBps ?? null : null),
     known_deployer: isKnownDeployer(candidate.facts),
-    ...(candidate.facts.allowlisted != null && isPresaleNotTrading(candidate.facts) ? { allowlisted: candidate.facts.allowlisted } : {}),
     hot: isHot(heat),
     links: details?.links ?? NO_LINKS,
     pool_key: livePoolKey(candidate.facts),
