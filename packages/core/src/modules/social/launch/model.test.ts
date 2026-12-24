@@ -214,7 +214,7 @@ test("the automatic allocation reserves one slot while fully allocated legacy pl
   assert.equal(launchRecipientLimit(draft, RULES), 15);
   assert.deepEqual(launchIssues(draft, { rules: RULES, logoUrl: LOGO }), []);
   assert.equal(launchArguments(draft, RULES).allocationPlan.recipients.length, 16);
-  assert.match(launchIssues({ ...draft, recipients }, { rules: RULES, logoUrl: LOGO }).find(i => i.path === "recipients")!.message, /At most 15/);
+  assert.match(launchIssues({ ...draft, recipients }, { rules: RULES, logoUrl: LOGO }).find(i => i.path === "recipients")!.message, /at most 15 wallets/);
   const full = { ...draft, recipients: recipients.map((row, index) => ({ ...row, bps: index === 15 ? 1_250 : 100 })) };
   assert.equal(launchRecipientLimit(full, RULES), 16);
   assert.deepEqual(launchIssues(full, { rules: RULES, logoUrl: LOGO }), []);

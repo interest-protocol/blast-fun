@@ -624,10 +624,10 @@ const SUI_PRICE = { usd_price: "3.42", as_of_ms: NOW - 60_000 };
 test("R3-42-AC-1: the Raise card's first field is Raised in, a button naming the coin, with the gate's help line for each coin", () => {
   const usdc = view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], step: "raise" }));
   assert.match(usdc, /<button aria-haspopup="dialog" aria-label="Raised in USDC\. Change"[^>]*data-cr-quote="" data-f="quote_type"[^>]*data-ui-variant="field"[^>]*data-ui-disclosure=""[^>]*>/);
-  assert.match(words(usdc), /Raised in USDC Buyers paying in SUI are swapped to USDC for them\./);
+  assert.match(usdc, /<span aria-hidden="false">Buyers paying in SUI are swapped to USDC for them\.<\/span>/);
   const sui = view(ready({ draft: { ...filledSample(), quote_type: CREATE_SUI_QUOTE_TYPE, target: 120_000, wallet_cap: 7_300, min_commitment: 3, max_wallets: 40_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE], step: "raise" }));
   assert.match(sui, /aria-label="Raised in SUI\. Change"/);
-  assert.match(words(sui), /Raised in SUI Buyers paying in USDC are swapped to SUI for them\./);
+  assert.match(sui, /<span aria-hidden="false">Buyers paying in USDC are swapped to SUI for them\.<\/span>/);
   assert.equal(quoteRowHelp("SUI"), "Buyers paying in USDC are swapped to SUI for them.");
   assert.equal(quoteRowHelp("USDC"), "Buyers paying in SUI are swapped to USDC for them.");
   // The card's figures follow the coin: no dollar figure is left in a SUI draft's Raise without a SUI price.

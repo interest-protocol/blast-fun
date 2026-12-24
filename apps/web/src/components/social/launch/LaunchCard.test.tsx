@@ -159,7 +159,7 @@ test("the one page asks for the picture, the name, the ticker, the links, the pa
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
   const supply = card(ready({ advancedOpen: true, advancedTab: "supply" }));
   assert.match(text(supply), /Token supply 1B/);
-  assert.match(supply, /<dt>Blast<\/dt><dd><span>2\.5%<\/span>/);
+  assert.match(supply, /Blast<\/dt><dd>2\.5%<\/dd>/);
   assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at/);
 });
 

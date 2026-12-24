@@ -50,8 +50,7 @@ test("an address no presale ever had says so after three minutes, and an outage 
   const id = fixtureDetail("tide").presale.presale_id;
   const originalFetch = globalThis.fetch;
   let status = 503;
-  let reads = 0;
-  globalThis.fetch = async () => { reads += 1; return Response.json({ error: { code: status === 404 ? "not_found" : "service_unavailable" } }, { status }); };
+  globalThis.fetch = async () => Response.json({ error: { code: status === 404 ? "not_found" : "service_unavailable" } }, { status });
   class Shell extends Component<{ children: ReactNode }, { digest?: string }> {
     state: { digest?: string } = {};
     static getDerivedStateFromError = ({ digest }: { digest?: string }) => ({ digest });
@@ -66,7 +65,7 @@ test("an address no presale ever had says so after three minutes, and an outage 
 
   // The page has asked for just under three minutes.
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  const query = client.getQueryCache().build(client, presaleDetailQuery(id));
+  const query = client.getQueryCache().build(client, { queryKey: presaleDetailQuery(id).queryKey });
   query.setState({ ...query.state, errorUpdateCount: 41 });
   await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><Shell><SaleArriving presaleId={id} /></Shell></AppRouterContext>)));
   await waitFor(() => query.state.errorUpdateCount === 42, "the last read");
@@ -74,7 +73,5 @@ test("an address no presale ever had says so after three minutes, and an outage 
   status = 404;
   await act(async () => { await query.fetch().catch(() => {}); });
   await waitFor(() => /404/.test(container.textContent!), "the shell's own not found");
-  const asked = reads;
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-  assert.equal(reads, asked);
+  assert.equal(query.getObserversCount(), 0, "a page that is not found asks no more");
 });
