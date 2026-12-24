@@ -390,6 +390,14 @@ test("on a Mac Control pressed during a buy calls it off, and Control with anoth
   unheard.down(unheard.cat.element, LEFT);
   unheard.up(unheard.cat.element, LEFT, { ctrlKey: true });
   assert.deepEqual(unheard.sent, []);
+  // A browser may name Control, or the right button, only after the press.
+  for (const [type, late] of [["mousedown", CONTROL_CLICKS[1]], ["mousedown", CONTROL_CLICKS[0]], ["contextmenu", LEFT]] as const) {
+    const { cat, down, up, fire, sent } = home({ mac: true });
+    down(cat.element, LEFT);
+    fire(cat.element, type, late);
+    up(cat.element, LEFT);
+    assert.deepEqual(sent, [], type);
+  }
   for (const more of [{ shiftKey: true }, { metaKey: true }, { altKey: true }, { buttons: 3 }]) {
     const { cat, click, sent } = home({ mac: true });
     click(cat.element, { ...CONTROL_CLICKS[0], ...more });

@@ -17,7 +17,7 @@ import { SOCIAL_TRADES_PATH, socialTradeSettlePath, type SocialTrade, type Socia
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
-import { followTrade, tradeCheck } from "./trade-settlement";
+import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -515,4 +515,21 @@ test("a confirmed trade remains successful when display or balance refresh feedb
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
   const result = await sendTrade({ ...h.deps, moved() { throw new Error("workspace read unavailable"); }, play() { throw new Error("display detached"); }, toast() { throw new Error("notice unavailable"); } }, { quote, coins: COINS_BUY });
   assert.equal(result.status, "traded");
+});
+
+test("the words on the coin claim nothing the trade path did not say", () => {
+  const FALLBACK = "Quick Buy unavailable. Use Swap.";
+  const ends = (outcome: Parameters<typeof showTapEnd>[1], currentViewer = true) => {
+    const said: unknown[] = [];
+    showTapEnd((...end) => said.push(end.filter(Boolean)), outcome, currentViewer, FALLBACK);
+    return said;
+  };
+  const recheck = async () => "pending" as const;
+  assert.deepEqual(ends({ kind: "ok" }), [["confirmed"]]);
+  assert.deepEqual(ends({ kind: "ok", sent: true, recheck }), [], "followed until Sui answers");
+  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown"]]);
+  assert.deepEqual(ends({ kind: "failed", message: "Price moved" }), [["failed", "Price moved"]]);
+  assert.deepEqual(ends({ kind: "failed", message: "Couldn’t check", unsure: true }), [["unknown", "Couldn’t check"]]);
+  assert.deepEqual(ends({ kind: "fallback" }), [["failed", FALLBACK]]);
+  assert.deepEqual(ends({ kind: "ok" }, false), [["unknown"]], "another account is here now");
 });

@@ -12,7 +12,7 @@ export type TradeShow = (end: TradeEnd, why?: string) => void;
 
 export type ShownTrade = Readonly<{
   side: "buy" | "sell";
-  /** The coin's key, as its row carries it. */
+  /** The coin's type as `coinKey` writes it. Not a row's key: Home and the portfolio have their own for one coin. */
   coin: string;
   symbol: string;
   /** The wallet that trades. */

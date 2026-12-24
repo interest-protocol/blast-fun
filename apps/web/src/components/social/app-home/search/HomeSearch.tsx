@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent 
 
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { useIsMac } from "#web/components/blast-ui/platform.ts";
+import { useHasCommandKey } from "#web/components/blast-ui/platform.ts";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
@@ -54,7 +54,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
   // The lit row by its group and key, so a group that arrives late does not move the highlight to another result.
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
-  const mac = useIsMac();
+  const mac = useHasCommandKey();
   const { groups, hot, hotPending, hotRetry, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: the row it was pressed on opens once the answer lands
   // (null: the top row, whichever that becomes), not the old term's row and not one the pointer crosses meanwhile.

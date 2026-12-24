@@ -289,6 +289,12 @@ export class BuyModePress {
   #second(event: MouseEvent): void {
     if (this.#faceOf(event.target)) event.preventDefault();
     if (event.detail > 1) this.#callOff(CLICK_AGAIN);
+    this.#notABuy(event);
+  }
+
+  /** The system took the press for a right click after all, so it buys nothing. */
+  #notABuy({ type, button, ctrlKey }: MouseEvent): void {
+    if (this.#press?.side === "buy" && (type === "contextmenu" || button !== 0 || ctrlKey)) this.#callOff(NOTHING_SENT);
   }
 
   /** The mouse opens no coin while it trades. A key's click has no count, and still does. */
@@ -299,6 +305,7 @@ export class BuyModePress {
   }
 
   #menu(event: MouseEvent): void {
+    this.#notABuy(event);
     if (this.#menuIsOurs || this.#faceOf(event.target)) event.preventDefault();
     this.#menuIsOurs = false;
   }

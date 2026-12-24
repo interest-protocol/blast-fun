@@ -11,7 +11,7 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade, showEndOf } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 
 const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
@@ -119,8 +119,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     const key = saleKey(job.owner, job.key);
     const currentViewer = job.isCurrentViewer();
     clearBusy(key);
-    const end = showEndOf(outcome, currentViewer);
-    if (end) job.show(end, "message" in outcome ? outcome.message : UNAVAILABLE);
+    showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
     if (outcome.kind !== "ok") {
       if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin));
       return;

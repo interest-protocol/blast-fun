@@ -22,7 +22,7 @@ import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import { tradeToastId } from "./own-trades";
-import { followTrade, showEndOf } from "../trade/trade-settlement";
+import { followTrade, showTapEnd } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
 import { amountWithSymbol } from "../coins/pay-route";
 import type { TradeKit } from "../trade/trade-kit";
@@ -159,8 +159,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     active.current.delete(lockKey(job.buy));
     dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
-    const end = showEndOf(outcome, job.isCurrentViewer());
-    if (end) job.show(end, "message" in outcome ? outcome.message : UNAVAILABLE);
+    showTapEnd(job.show, outcome, job.isCurrentViewer(), UNAVAILABLE);
     if (!job.isCurrentViewer()) return;
     if (outcome.kind === "fallback") {
       quickBuyError(`quick-buy:${job.key}`, UNAVAILABLE, "quick_buy_unavailable");
@@ -291,7 +290,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const { pill } = buy;
     const job: QuickBuyJob = {
       id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer(), href: coin.href,
-      show: showTrade({ side: "buy", coin: coin.key, symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}` }),
+      show: showTrade({ side: "buy", coin: key, symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}` }),
     };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {

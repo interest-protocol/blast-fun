@@ -37,7 +37,7 @@ export const steps = [
 ];
 
 // The bars that stay while the page scrolls under them.
-const bars = '[data-shell-desk-header] header, [data-phone-home] [data-has-view], [aria-label="Launch stage"], [data-shell-tabbar]';
+const bars = '[data-shell-desk-header] header, .hm-lhd, .tr-hd, [data-shell-dock], [data-shell-topbar], [data-phone-home] [data-has-view], [aria-label="Launch stage"], [data-shell-tabbar]';
 
 function underBar(root: Element, node: Element, { left, right, top, bottom }: Pick<DOMRect, "left" | "right" | "top" | "bottom">) {
   return Array.from(root.querySelectorAll(bars)).some((bar) => {

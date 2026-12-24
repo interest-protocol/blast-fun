@@ -40,7 +40,6 @@ import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
 import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
-import { homeCoinKey } from "../../coin-home/home-model";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
 import { shellPortfolioSummary } from "../../use-shell-portfolio";
@@ -244,7 +243,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const show = showTrade({ side: "sell", coin: source ? homeCoinKey(source) : key, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
+    const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
     const stop = (why: string) => {
       clearBusy(scopedKey);
       show("failed", why);

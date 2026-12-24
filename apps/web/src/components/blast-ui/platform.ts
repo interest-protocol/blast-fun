@@ -2,9 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 
-/** A Mac, or an iPad with a mouse: its right click is Control and one button, or two fingers. */
+const apple = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
+
+/** A Mac, where Control and a click is the right click. An iPad can call itself one, and has a touch screen. */
 export function isMac(): boolean {
-  return /Mac|iP/.test(navigator.platform || navigator.userAgent);
+  return apple() && !navigator.maxTouchPoints;
 }
 
 const never = () => () => {};
@@ -12,4 +14,9 @@ const never = () => () => {};
 /** False on the server and in the first frame. */
 export function useIsMac(): boolean {
   return useSyncExternalStore(never, isMac, () => false);
+}
+
+/** The keyboard has Command, on an iPad too. False on the server and in the first frame. */
+export function useHasCommandKey(): boolean {
+  return useSyncExternalStore(never, apple, () => false);
 }

@@ -213,7 +213,9 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   :global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
 }
 
-/* Blast mode's bar is in the middle; only a window too narrow for both side by side lifts the message over it. */
+/* Blast mode's bar is in the middle; only a window too narrow for both side by side lifts the message over it. Firefox
+   111 to 120 has no `:has()` and takes the dock's place from here. */
+@media (min-width: 761px) { :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
 @media (761px <= width < 90rem) {
   :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
 }

@@ -30,6 +30,7 @@ const sale: SellJob = {
   amount: "150",
   from: "300000000000",
   slippageBps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
+  show: () => undefined,
 };
 
 function kitWith(quote: TradeKit["quote"], send: TradeKit["send"]): TradeKit {
