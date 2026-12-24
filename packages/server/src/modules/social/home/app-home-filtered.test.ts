@@ -4,7 +4,7 @@ import test from "node:test";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { filteredHomeColumns } from "@blast/server/modules/social/home/app-home-filtered.ts";
+import { appHomeColumns } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
 const CLOCK = 100_000_000_000;
@@ -90,29 +90,49 @@ const CASES: readonly (readonly [AppHomeColumn, AppHomeLaneFilter, readonly stri
 
 test("each filter keeps the matching coins of every kind, bounds included, and never one whose fact is unknown", () => {
   for (const [column, filter, expected] of CASES) {
-    const rows = filteredHomeColumns(bases, "24h", { [column]: filter }, observations)[column].map((candidate) => candidate.coinType);
+    const rows = appHomeColumns(bases, "24h", { [column]: filter }, observations)[column].map((candidate) => candidate.coinType);
     assert.deepEqual(rows.toSorted(), expected.toSorted(), `${column} ${JSON.stringify(filter)}`);
   }
-  const verified = filteredHomeColumns(bases, "24h", { graduated: { verified: 1 } }).graduated.map((candidate) => candidate.coinType);
+  const verified = appHomeColumns(bases, "24h", { graduated: { verified: 1 } }).graduated.map((candidate) => candidate.coinType);
   assert.ok(verified.includes("grad-on") && !verified.includes("grad-short"));
 });
 
 test("a lane is filtered before it is cut to 20, runs fullest first, and a filter on one lane leaves the others whole", () => {
   const small = Array.from({ length: 30 }, (_, index) => curve(`small-${index}`, 4_000 - index, { launched: index }));
-  const columns = filteredHomeColumns({ ...bases, curves: base([...small, curve("held", 10)]) }, "24h", { new: { min_holders: 25 } }, { holders: new Map([["held", 431]]) });
+  const columns = appHomeColumns({ ...bases, curves: base([...small, curve("held", 10)]) }, "24h", { new: { min_holders: 25 } }, { holders: new Map([["held", 431]]) });
   assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["held"]);
   assert.equal(columns.graduated.length, 5);
-  const tied = filteredHomeColumns({ ...bases, curves: base([curve("older", 100, { launched: 1 }), curve("newer", 100, { launched: 2 }), curve("fuller", 200)]), sales: undefined }, "24h", { graduated: { verified: 1 } });
+  const tied = appHomeColumns({ ...bases, curves: base([curve("older", 100, { launched: 1 }), curve("newer", 100, { launched: 2 }), curve("fuller", 200)]), sales: undefined }, "24h", { graduated: { verified: 1 } });
   assert.deepEqual(tied.new.map(({ coinType }) => coinType), ["fuller", "newer", "older"]);
 });
 
-test("a filtered board leaves out a sale that failed, a coin that already graduated and a dust curve in Bonding", () => {
+test("a board leaves out a sale that failed, a coin that already graduated and a dust curve in Bonding", () => {
   const over = { end_ms: String(CLOCK - 1) };
-  const columns = filteredHomeColumns({
+  const columns = appHomeColumns({
     curves: base([curve("moved", 9_000), curve("dust", 8_000, { cap: 10 }), curve("fresh-dust", 100, { cap: 10 })]),
-    all: base([graduate("moved"), graduate("0xb5::c::C", { facts: { presale_id: "0xb5", curve_lifecycle: null } })]),
-    sales: base([sale("b1", 80, over), sale("b2", 100, over), sale("b3", 80, { start_ms: String(CLOCK + 1) }), sale("b4", 80, { lifecycle: "cancelled" }), sale("b5", 100, { lifecycle: "funded" })]),
-  }, "24h", { graduating: { progress_bps: 5_000 } });
-  assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["0xb2::c::C"]);
+    // Twenty busier graduates rank above "moved": it left Bonding all the same.
+    all: base([graduate("moved"), ...Array.from({ length: 20 }, (_, i) => graduate(`busy${i}`, { volume: 1_000 })), graduate("0xb5::c::C", { facts: { presale_id: "0xb5", curve_lifecycle: null } })]),
+    sales: base([sale("b1", 80, over), sale("b2", 100, over), sale("b3", 80, { start_ms: String(CLOCK + 1) }), sale("b4", 80, { lifecycle: "cancelled" }), sale("b5", 100, { lifecycle: "funded" }), sale("b6", 0, { raise_target: "0" }), sale("b7", 130)]),
+  }, "24h");
+  assert.ok(!columns.graduated.some(({ coinType }) => coinType === "moved"));
+  assert.deepEqual(columns.graduating.map(({ coinType, progressBps }) => [coinType, progressBps]), [["0xb2::c::C", 10_000], ["0xb7::c::C", 10_000]]);
   assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["fresh-dust"]);
+});
+
+test("a lane past 20 rows keeps five seats for its presales, even ones nobody backed yet", () => {
+  const curves = base(Array.from({ length: 25 }, (_, index) => curve(`c${index}`, 100 + index)));
+  const sales = base(Array.from({ length: 6 }, (_, index) => sale(`d${index}`, 0)));
+  const rows = appHomeColumns({ curves, all: base([]), sales }, "24h").new.map(({ coinType }) => coinType);
+  assert.equal(rows.length, 20);
+  assert.deepEqual(rows.slice(0, 2), ["c24", "c23"]);
+  assert.deepEqual(rows.slice(-5), ["0xd0::c::C", "0xd1::c::C", "0xd2::c::C", "0xd3::c::C", "0xd4::c::C"]);
+});
+
+test("a catalog pool or an open sale of the same coin leaves its filling curve in Bonding: only a graduated coin moved", () => {
+  const all = base([
+    graduate("pool", { facts: { tracked_pool_only: true, curve_lifecycle: null } }),
+    graduate("sold", { facts: { presale_id: "0xc0", lifecycle: "open", curve_lifecycle: null } }),
+  ]);
+  const columns = appHomeColumns({ curves: base([curve("pool", 5_000), curve("sold", 6_000)]), all }, "24h");
+  assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["sold", "pool"]);
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
 import { CREATE_QUOTES, PRESALE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
@@ -13,16 +13,18 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * `home:graduated`). Every tab on a lane reads the same frames, so the relay's work and the
  * upstream pool topics are per process, not per tab.
  *
- * - The API (the one lease holder) reads the app Home for all four windows every
- *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and per-window order in Redis
+ * - The API (the one lease holder) reads the Launches board (`APP_HOME_LAUNCHES_WINDOW`) every
+ *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and order in Redis
  *   (`homeLanesSnapshotKey`).
  * - Each hints process polls that key, holds the lanes' pools on its one upstream socket, keeps the
- *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, and sends each
- *   changed lane at most once per `HOME_LANE_FLUSH_MS` (latest wins).
+ *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, ranks New and
+ *   Bonding by the newest fill, and sends each changed lane at most once per `HOME_LANE_FLUSH_MS`
+ *   (latest wins).
  * - A tab joins a lane by `set` (`home_lanes`) after the hello says `home_lanes: true`, gets the lane
  *   in snapshot parts, then deltas: `add` (new coins), `stat` (changed numbers), `drop`, `order`.
  *
- * A coin appears once per lane, slim (short keys), with its four windows inside.
+ * A coin appears once per lane, slim (short keys), with the numbers of each window known. An order names
+ * the four windows; one nobody read is empty.
  */
 export const HOME_LANE_TOPICS: Readonly<Record<AppHomeColumn, string>> = Object.freeze({
   new: "home:new",
@@ -36,17 +38,13 @@ export const HOME_LANES_PUBLISH_MS = 10_000;
 export const HOME_LANES_FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
 /** How often a hints process sends each changed lane. */
 export const HOME_LANE_FLUSH_MS = 500;
-/**
- * The most coins one lane holds: the union of its four windows. New and Graduating are the same
- * coins in every window (20); Graduated ranks by window, so its union can reach 80.
- */
+/** The most coins one lane holds: a full order in every window (the board read today fills one, 20). */
 export const HOME_LANE_MAX_COINS = APP_HOME_COLUMN_ROWS * HOME_WINDOWS.length;
 /**
  * The most pools all three lanes hold on one hints process (ours): the relay's upstream connection
- * takes `MARKET_STREAM_BUDGET.maxTopics` (192) topics in all, and coin pages need the rest. New and
- * Graduating (20 coins each) are always held; Graduated fills the rest rank by rank across its windows,
- * so about its top 14 in every window stream. Deeper Graduated rows move with the lanes' read (`k` 0,
- * about 10 s fresh). A pool the full topic table turns away is held once a topic frees.
+ * takes `MARKET_STREAM_BUDGET.maxTopics` (192) topics in all, and coin pages need the rest. The board
+ * read today lists at most 60 coins, so every row streams, and so does a coin a launch displaced. A pool
+ * the full topic table turns away is held once a topic frees, and moves with the lanes' read till then.
  */
 export const HOME_LANE_MAX_POOLS = 96;
 /** The redis value is bounded: 3 lanes of `HOME_LANE_MAX_COINS` slim coins fit with room. */
@@ -59,6 +57,10 @@ const ms = z.number().int().nonnegative();
 const usd = z.string().max(40).regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
 const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const flow = z.tuple([usd.nullable(), bps.nullable()]);
+const TALLY_MAX = 1_000_000_000;
+const tally = z.number().int().nonnegative().max(TALLY_MAX);
+/** Raise-coin atoms. */
+const atoms = z.string().max(40).regex(/^(0|[1-9][0-9]*)$/);
 const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 type CurveStage = (typeof CURVE_STAGES)[number];
 
@@ -90,6 +92,7 @@ const quote = z.union([
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
  * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
+ * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
 export const homeLaneCoinSchema = z.strictObject({
   i: z.number().int().min(0).max(65_535),
@@ -108,6 +111,7 @@ export const homeLaneCoinSchema = z.strictObject({
   pool: z.string().regex(POOL_KEY).nullable(),
   launch: objectId.optional(),
   sale: objectId.optional(),
+  r: z.tuple([atoms, atoms, tally, ms, ms]).optional(),
   q: quote,
   cl: z.enum(CURVE_STAGES).nullable(),
   s: homeLaneStatSchema,
@@ -151,7 +155,7 @@ export const homeLanesSnapshotSchema = z.strictObject({
 });
 export type HomeLanesSnapshot = Readonly<z.infer<typeof homeLanesSnapshotSchema>>;
 export type HomeLaneMembership = HomeLanesSnapshot["lanes"][AppHomeColumn];
-export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v1`;
+export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v2`;
 
 export const homeLaneEvent = (json: string) => `event: ${HOME_LANE_EVENT}\ndata: ${json}\n\n`;
 
@@ -175,29 +179,32 @@ const curveStage = (value: string | null | undefined): CurveStage | null => CURV
 /** A read row as a lane coin with the read's numbers (`k` 0: any streamed stat is newer). */
 export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
+  const raising = coin.lifecycle === "migrated" ? null : coin.sale;
   return {
     i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
     ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}),
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
-    born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
+    born: coin.launched_ms ?? raising?.start_ms ?? null, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
+    ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
     q: quoteOf(coin.quote.type, coin.quote.symbol, coin.quote.decimals), cl: curveStage(coin.curve?.lifecycle),
     s: {
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
-      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
+      // Bounded like the stream's: a figure past the frame's limits is unknown, and never stops the other coins' lanes.
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
+      h: coin.holders, p: coin.progress_bps, w: { [window]: [usdOrNull(coin.volume_usd), null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
 }
 
 /**
  * A launch from the discovery stream's New page as a New lane coin, or null when New would not list
- * it (the read's rules: a live curve under the cut, a quote Create raises other than test SUI, a
+ * it (the read's rules: a live curve under `APP_HOME_BONDING_MIN_BPS`, a quote Create raises other than test SUI, a
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
   const q = CREATE_QUOTES.find((each) => each.quote_type === row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !q || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
-  if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
+  if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
     i, coin: row.coinType, sym: truncate(row.symbol, 32), name: truncate(row.name || row.symbol, 64),
     ...(row.iconUrl && /^https:\/\/\S+$/.test(row.iconUrl) && row.iconUrl.length <= 256 ? { icon: row.iconUrl } : {}),
@@ -210,17 +217,17 @@ export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): Ho
 }
 
 /**
- * The lanes from the four windows' app Home reads: each coin once per lane (first seen wins its
- * identity; each window adds its volume), each window's order as ids. `reads` holds one read per window.
+ * The lanes from app Home reads: each coin once per lane (first seen wins its identity; each window adds
+ * its volume), each window's order as ids. A window without a read has an empty order.
  */
-export function homeLanesOf(reads: Readonly<Record<HomeWindow, AppHome>>, clockMs: number): HomeLanesSnapshot["lanes"] {
+export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of reads[window].columns[column]) {
+      for (const row of reads[window]?.columns[column] ?? []) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;
@@ -228,7 +235,7 @@ export function homeLanesOf(reads: Readonly<Record<HomeWindow, AppHome>>, clockM
           coins.push(homeLaneCoinOf(row, i, window, clockMs));
         } else {
           const known = coins[i]!;
-          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } } };
+          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [usdOrNull(row.volume_usd), null] } } };
         }
         if (!order[window].includes(i)) order[window].push(i);
       }
@@ -254,7 +261,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   };
 }
 
-/** A stream decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
+/** A decimal cut to the cent (the rows show no finer), or null when negative or invalid. */
 function usdOrNull(value: string | null | undefined): string | null {
   const parts = value?.match(/^([0-9]+)(?:\.([0-9]+))?$/);
   if (!parts) return null;
@@ -264,8 +271,8 @@ function usdOrNull(value: string | null | undefined): string | null {
   return usd.safeParse(cut).success ? cut : null;
 }
 
-/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
-export function bpsOrNull(value: string | null | undefined): number | null {
+/** Basis points (a stream string or a read's number) as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;

@@ -51,9 +51,10 @@ import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-ho
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { promotedSpotsRead } from "@blast/server/config/runtime-config.ts";
-import { parseAppHomeRequest, readAppHome, readFilteredAppHomes, type AppHomeBases, type AppHomeDatabases, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
+import { parseAppHomeRequest, readAppHome, readFilteredAppHomes, type AppHomeDatabases, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
+import type { AppHomeBases } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import { createTrendingPages } from "./trending-pages.ts";
-import { APP_GRADUATING_BASE, FILLING_CURVES_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, takesPaidSpots, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { FILLING_CURVES_BASE, LANE_CURVES_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, takesPaidSpots, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
@@ -253,11 +254,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     return value;
   };
   /**
-   * The app Home (`contracts/app-home.ts`): three bases of the window (New,
-   * the app's Graduating, the whole list), cached like Discover's, and one
-   * answer per window, visibility and normalized options for the fleet. The flags match the web
-   * Discover's, so a 1h or 24h New base is shared with it. Every filtered board shares one base of
-   * all filling curves in place of the first two, so a new filter costs its own rows only, read two
+   * The app Home (`contracts/app-home.ts`): three bases of the window (the
+   * fullest filling curves, the whole list, and that list with its presales), cached like Discover's, and one
+   * answer per window, visibility and normalized options for the fleet. Every filtered board shares one base of
+   * all filling curves in place of the first, so a new filter costs its own rows only, read two
    * at a time (`FILTERED_READS`), and filters pressed together share one build (`createFilterBatches`). One build carries
    * the DEX swap counts with their split; each response projects them to what
    * its URL asked for (`appHomeView`), so counts and sides share that build.
@@ -282,20 +282,19 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // A filter is always somebody's, so it never runs in the background.
       const share = filters ? filteredReadSlots : background && backgroundReadSlots;
       const db = share ? limitedReads(turns, share, OWN_READ_WAIT_MS) : turns;
-      const [fresh, graduating, all, sales] = await Promise.all([
-        filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, "new", ctxRead, readAt),
-        filters ? undefined : discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
+      const [curves, all, sales] = await Promise.all([
+        filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, LANE_CURVES_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
-        // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`liveSaleRows`).
+        // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`raisingSales`).
         // Optional: a failed read leaves the curves' lanes as they were.
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt), undefined),
       ]);
-      return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { new: fresh, graduating: graduating ?? fresh, all, ...(sales && { sales }) });
+      return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { curves, all, ...(sales && { sales }) });
     };
-    // Keep old keys for ordinary readers and the publisher. Equal filters share one normalized key.
+    // Equal filters share one normalized key.
     const board = [window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : [])];
     const key = JSON.stringify([...board, ...(filters ? [appHomeFilterParams(filters).toString()] : [])]);
-    const version = options.liveMetrics || filters ? "v3" : "v2";
+    // The version changes with the rules, so a release never serves the other build's lists.
     const load: ReadLoad<AppHome> = filters
       ? (readAt) => filteredBoard(JSON.stringify(board), filters, (take, batchReadAt) => {
         // A filter can join after the bases were read: its board is as old as the build, not as its own request.
@@ -303,7 +302,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), options));
       }, readAt)
       : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, options));
-    return [key, sharedLoad(dependencies.shared, `app.home:${version}:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v4:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
@@ -331,10 +330,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
-     * The app Home (`contracts/app-home.ts`): three bases of the window (New,
-     * the app's Graduating, the whole list), cached like Discover's, and one
-     * answer per window, visibility and normalized options for the fleet. The flags match the web
-     * Discover's, so a 1h or 24h New base is shared with it.
+     * The app Home (`contracts/app-home.ts`): one answer per window, visibility and normalized options for the fleet.
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
@@ -347,12 +343,12 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       });
     }),
     /**
-     * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
-     * the route's): the Home lane publisher (`lanes-publisher.ts`) reads it for each window and
-     * shares the lanes with every tab.
+     * The same answer outside a request, as the website asks for it (`live_metrics=1`, trades hidden by the
+     * same flag as the route's), so both share one build: the Home lane publisher (`lanes-publisher.ts`)
+     * reads it and shares the lanes with every tab.
      */
     readAppHome(window: HomeWindow): Promise<AppHome> {
-      const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS);
+      const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS, { liveMetrics: true });
       const cache = dependencies.caches?.appHome;
       // The lanes keep their shape: no swap counts.
       const view = (value: AppHome) => appHomeView(value, { dexSwaps: false, dexSides: false });

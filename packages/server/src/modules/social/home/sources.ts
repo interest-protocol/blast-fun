@@ -3,6 +3,7 @@ import pg from "pg";
 import { ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS, USDC_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { exactPools, isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
@@ -129,6 +130,10 @@ export const priceOnlySql = (coin: string): string => `(EXISTS (SELECT 1 FROM ch
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = ${coin} AND v.origin_kind = 'launch')
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools curve WHERE curve.coin_type = ${coin} AND curve.venue = 'blast_curve'))`;
 
+/** A curve's (`lp`, quote `q`) target is dust at its quote's price; a quote with no price is not (unknown is not small). */
+const dustTargetSql = `EXISTS (SELECT 1 FROM ${chainPriceOf("lp.quote_type")} qp
+        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})`;
+
 /** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
 
@@ -148,13 +153,8 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * stays, unknown is not small). The dust test on market cap still runs
  * after the facts read, so the list can end a few short of the limit. Same
  * columns as `homeCoinSources`, plus `recently_traded`.
- *
- * `progress` narrows the set to the curves at `minBps` or more (and those
- * ready to migrate) and changes the limit: the app Home's Graduating column
- * passes it with `tradedIn` false, so the order is the fill alone, and twice
- * its 20 rows, so the market-cap dust test can drop some and still leave 20.
  */
-export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ minBps: number; limit: number }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+export const homeClosestCurveSources = (tradedIn: string, testQuote: string) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
   c.start_ms,c.end_ms,c.raise_target,c.total_commitments,c.participants,c.tracked_pool_only,c.recently_traded
   FROM (SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
@@ -164,29 +164,48 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
     FROM (${liveCurves(`
       AND lp.quote_type IS DISTINCT FROM ${testQuote}
       AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)
-      AND NOT EXISTS (SELECT 1 FROM ${chainPriceOf("lp.quote_type")} qp
-        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})${progress ? `
-      AND (lp.lifecycle='migration_ready' OR lp.quote_reserve * 10000 >= lp.graduation_target * ${Math.trunc(progress.minBps)})` : ""}`, `,
+      AND NOT ${dustTargetSql}`, `,
       ${tradedIn} AS recently_traded,
       CASE WHEN lp.lifecycle='migration_ready' THEN 1 ELSE lp.quote_reserve / nullif(lp.graduation_target, 0) END AS filled`)}) c
     WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
     ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) c
   ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token
-  LIMIT ${progress ? Math.trunc(progress.limit) : HOME_CLOSEST_CURVES})`;
+  LIMIT ${HOME_CLOSEST_CURVES})`;
+
+const fillingCurves = (extra = "", columns = "") => `(SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+  c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
+  NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,c.tracked_pool_only${extra}
+  FROM (${liveCurves(`
+      AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)`, columns)}) c
+  WHERE ${liveCoinSql("c.sale_token")}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id)`;
 
 /**
  * Every bonding curve still filling, whatever its age: what a filtered app Home picks New and Bonding
  * from, so a filter reaches every coin of the lane (about a thousand on 2026-12-23, 40 new ones in two
  * weeks). A curve with no target has no progress and is in neither lane. Same columns as `homeCoinSources`.
  */
-export const HOME_FILLING_CURVE_SOURCES = `(SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
-  c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
-  NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,c.tracked_pool_only
-  FROM (${liveCurves(`
-      AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)`)}) c
-  WHERE ${liveCoinSql("c.sale_token")}
-    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
-  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id)`;
+export const HOME_FILLING_CURVE_SOURCES = fillingCurves();
+
+/** How many curves each side of the line keeps: twice a lane's rows, so the market-cap dust test can drop some and still leave 20. */
+const LANE_CURVES = 2 * APP_HOME_COLUMN_ROWS;
+/**
+ * The first `LANE_CURVES` of those curves on each side of `APP_HOME_BONDING_MIN_BPS`, in the lanes' own orders
+ * (`compareNewProgress`, `compareBondingProgress`): what the app Home reads without a filter, so the per-coin reads see
+ * at most 80 curves however many exist. A curve whose target is dust takes no place in Bonding, where the lane drops it.
+ */
+export const HOME_LANE_CURVE_SOURCES = `(SELECT f.source_id,f.presale_id,f.sale_token,f.sale_symbol,f.sale_name,f.sale_icon_url,
+  f.sale_decimals,f.lifecycle,f.venue,f.pool_id,f.quote_type,f.quote_symbol,f.quote_decimals,
+  f.start_ms,f.end_ms,f.raise_target,f.total_commitments,f.participants,f.tracked_pool_only
+  FROM (
+    SELECT c.*,row_number() OVER (PARTITION BY c.progress_bps >= ${APP_HOME_BONDING_MIN_BPS}
+      ORDER BY c.progress_bps DESC,CASE WHEN c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} THEN c.launched_ms END DESC NULLS LAST,c.source_id COLLATE "C") AS place
+    FROM ${fillingCurves(",c.launched_ms,c.progress_bps,c.dust_target", `,lp.created_at_ms AS launched_ms,${dustTargetSql} AS dust_target,
+      CASE WHEN lp.lifecycle='migration_ready' THEN 10000 ELSE div(lp.quote_reserve * 10000, nullif(lp.graduation_target, 0)) END AS progress_bps`)} c
+    WHERE c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} OR NOT c.dust_target
+  ) f
+  WHERE f.place <= ${LANE_CURVES})`;
 
 /**
  * Discover's New list (`stage=new`): the coins launched after `from` (a
