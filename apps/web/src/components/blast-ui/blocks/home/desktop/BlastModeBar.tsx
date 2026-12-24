@@ -1,7 +1,6 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
@@ -37,8 +36,9 @@ export type BlastModeBarProps = Readonly<{
   pay: PayCoin;
   onAmount: (amount: string) => void;
   onPay: (coin: PayCoin) => void;
-  /** True while the field holds no amount: a click then buys nothing. */
-  onBlank: (blank: boolean) => void;
+  /** What the trader is typing as the amount, null while nobody does. It may be no amount yet. */
+  draft: string | null;
+  onDraft: (draft: string | null) => void;
   /** What the wallet has of each, as shown. */
   balances: Readonly<Record<PayCoin, string>>;
   /** Opens Quick Buy Settings, as the dock's own button does. */
@@ -50,7 +50,7 @@ export type BlastModeBarProps = Readonly<{
 const PAY_COINS: readonly PayCoin[] = ["USDC", "SUI"];
 
 /** Stands in the dock's place while Blast mode is on: what each mouse button does, the amount and the coin it pays with, the trades on their way, and Exit. */
-export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, onBlank, balances, presetTrigger, presetKey, onExit }: BlastModeBarProps) {
+export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, draft, onDraft, balances, presetTrigger, presetKey, onExit }: BlastModeBarProps) {
   const pressed = useStore(news, (now) => now);
   const trades = useOwnTrades(wallet);
   const view = pressed && !("note" in pressed.view) ? pressed.view : null;
@@ -68,7 +68,7 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
       <span className={styles.acts}>
         <span className={styles.act} title="Left click buys">
           <Mouse button="left" /><span className="vh">Left click</span><b>Buy</b>
-          <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} onAmount={onAmount} onBlank={onBlank} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
+          <Amount amount={amount} holds={held?.side === "buy" ? held.figure : undefined} draft={draft} onAmount={onAmount} onDraft={onDraft} pay={pay} presetKey={presetKey} presetTrigger={presetTrigger} />
           <PaySwitch balances={balances} done={done} onPay={onPay} pay={pay} />
         </span>
         <SellHint aim={aim} says={held?.side === "sell" ? held.verb : "Sell 25%"} />
@@ -100,30 +100,24 @@ function Mouse({ button }: Readonly<{ button: "left" | "right" }>) {
   </svg>;
 }
 
-type AmountProps = Pick<BlastModeBarProps, "amount" | "pay" | "onAmount" | "onBlank" | "presetTrigger" | "presetKey"> & Readonly<{
+type AmountProps = Pick<BlastModeBarProps, "amount" | "pay" | "draft" | "onDraft" | "onAmount" | "presetTrigger" | "presetKey"> & Readonly<{
   /** What the press being held would spend. */
   holds: string | undefined;
 }>;
 
 /** What one click spends. Every amount typed here is saved at once, so a click always spends what the bar shows. */
-function Amount({ amount, pay, holds, onAmount, onBlank, presetTrigger, presetKey }: AmountProps) {
-  const [draft, setDraft] = useState<string | null>(null);
+function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, presetKey }: AmountProps) {
   const typed = draft === null ? amount : customPresetAmount(draft);
   const blank = typed === null;
-  // Before the next click can happen.
-  useLayoutEffect(() => {
-    onBlank(blank);
-    return () => onBlank(false);
-  }, [blank, onBlank]);
   const type = (text: string) => {
-    setDraft(text);
+    onDraft(text);
     const next = customPresetAmount(text);
     if (next !== null) onAmount(next);
   };
   const move = (way: "less" | "more") => {
     const next = stepAmount(pay, amount, way);
     if (next === null) return;
-    setDraft(null);
+    onDraft(null);
     onAmount(next);
   };
   // The setting can change elsewhere: words that no longer say it are not shown.
@@ -136,7 +130,7 @@ function Amount({ amount, pay, holds, onAmount, onBlank, presetTrigger, presetKe
       <span className={styles.number} data-text={shown}>
         <FieldBoxInput aria-invalid={blank || undefined} aria-label={`${pay} per click`} autoComplete="off" enterKeyHint="done" inputMode="decimal" maxLength={16} value={shown}
           {...decimalFieldProps(type, { locked: holds !== undefined })}
-          onBlur={() => setDraft(null)}
+          onBlur={() => onDraft(null)}
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur(); }} />
       </span>
     </label>

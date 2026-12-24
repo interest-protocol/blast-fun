@@ -56,6 +56,7 @@ import type { QuickBuyTap } from "../use-quick-buy";
 import { useHomeWalletIdentity } from "../use-trading-portfolio";
 import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
+import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
@@ -148,8 +149,8 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const openHotkeys = () => setHotkeysOpen(true);
   // Posts holds no coin lists, so the mode has no place there.
   const { address } = useHomeWalletIdentity();
-  const [blank, setBlank] = useState(false);
   const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, wallet: address, guest, onSignIn: signIn });
+  const { blank, ...typing } = useAmountDraft(buyMode.on);
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
@@ -223,8 +224,8 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     <div className={styles.kit} data-kit="">
       <KitDefs />
       {buyMode.on
-        ? <HomeBlastBar aim={buyMode.aim} balances={balances} news={buyMode.news} onBlank={setBlank} onExit={buyMode.leave}
-          presetKey={keys.actions.preset} presetTrigger={presetTrigger} wallet={address ?? ""} />
+        ? <HomeBlastBar {...typing} aim={buyMode.aim} balances={balances} news={buyMode.news} onExit={buyMode.leave}
+          presetKey={keys.actions.preset} presetTrigger={presetTrigger} wallet={address} />
         : <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
           onPortfolio={onPortfolio} presetTrigger={presetTrigger}
           launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />}

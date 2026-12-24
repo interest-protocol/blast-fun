@@ -26,7 +26,7 @@ function barOf([{ BlastModeBar }, , , , { useKitPopoverTrigger }]: Loaded) {
   return function Bar(over: Partial<ComponentProps<typeof BlastModeBar>>) {
     const presetTrigger = useKitPopoverTrigger();
     return <BlastModeBar {...still} amount="2" balances={{ SUI: "4.2", USDC: "2.36" }}
-      onAmount={none} onBlank={none} onExit={none} onPay={none} pay="SUI" presetTrigger={presetTrigger} wallet="" {...over} />;
+      draft={null} onAmount={none} onDraft={none} onExit={none} onPay={none} pay="SUI" presetTrigger={presetTrigger} wallet="" {...over} />;
   };
 }
 

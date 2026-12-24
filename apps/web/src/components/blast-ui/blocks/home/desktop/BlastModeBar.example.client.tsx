@@ -17,6 +17,7 @@ export function BlastModeBarExample({ news = null, held = null, wallet = "", bal
   const [stores] = useState(() => ({ news: createStore<BuyModeNews>()(() => news), aim: createStore<boolean | null>()(() => held) }));
   const [pay, setPay] = useState<PayCoin>("SUI");
   const [amount, setAmount] = useState("2");
+  const [draft, setDraft] = useState<string | null>(null);
   const presetTrigger = useKitPopoverTrigger();
-  return <BlastModeBar {...stores} amount={amount} balances={balances} onAmount={setAmount} onBlank={none} onExit={none} onPay={setPay} pay={pay} presetTrigger={presetTrigger} wallet={wallet} />;
+  return <BlastModeBar {...stores} amount={amount} balances={balances} draft={draft} onAmount={setAmount} onDraft={setDraft} onExit={none} onPay={setPay} pay={pay} presetTrigger={presetTrigger} wallet={wallet} />;
 }
