@@ -197,8 +197,9 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       // One atom low, so the rounding of the server's minimum never makes this too high.
       const expected = (BigInt(payout.minimum_payout) - 1n) * 10_000n / BigInt(10_000 - body.slippage_bps);
       const left = slippageAbove(expected, input.minimumPayout, body.slippage_bps);
-      // With nothing left this price is the answer: `eligibility` refuses it, and it takes no place at the sponsor.
-      if (left > 0) [payout, body] = [null, { ...body, slippage_bps: left }];
+      // With nothing left this price is the answer: `eligibility` refuses it, and it takes no place at the sponsor. Nor
+      // with 0.01%: that fails on Sui at the first move, and costs an outside wallet its network fee.
+      if (left > 1) [payout, body] = [null, { ...body, slippage_bps: left }];
     }
     payout ??= await askPayout(signer, body);
     if (payout.sender !== normalizeSuiAddress(signer.address) || payout.launch_id !== input.launchId

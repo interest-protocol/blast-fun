@@ -118,6 +118,55 @@ test("a trade says that it waits, and that its turn has come; one that is alone 
   await Promise.all(results);
 });
 
+test("a trade whose page froze before its price was held is not sent, whichever comes first: the late timer or its turn", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const clock = t.mock.method(Date, "now", () => 10_000);
+  const at = (ms: number) => clock.mock.mockImplementation(() => ms);
+  const tooLate = (error: unknown) => error instanceof NotSent && error.message === "It waited too long. Nothing was sent. Try again.";
+  const { begun, trade } = trades();
+  const [first, soon] = [trade("first"), trade("two seconds")];
+  const open = inTurn("0xf3", [SUI], first.run);
+  const said: string[] = [];
+  const press = (name: string) => inTurn("0xf3", [SUI], trade(name).run, (now) => said.push(`${name} ${now}`));
+
+  const timer = assert.rejects(press("late timer"), tooLate);
+  await settle();
+  at(12_001);
+  t.mock.timers.tick(100);
+  await timer;
+
+  at(10_000);
+  const inTime = inTurn("0xf3", [SUI], soon.run);
+  const turn = assert.rejects(press("late turn"), tooLate);
+  await settle();
+  at(12_000);
+  first.over.resolve("");
+  await settle();
+  at(12_001);
+  soon.over.resolve("");
+  await turn;
+  await Promise.all([open, inTime]);
+  assert.deepEqual([begun, said], [["first", "two seconds"], []], "it neither begins nor is held to a later price");
+});
+
+test("a trade held in time still ends when its page slept past the 45 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const clock = t.mock.method(Date, "now", () => 10_000);
+  for (const [name, now, runs] of [["in time", 55_000, true], ["too late", 55_001, false]] as const) {
+    clock.mock.mockImplementation(() => 10_000);
+    const { begun, trade } = trades();
+    const [open, held] = [trade("before"), trade(name)];
+    const results = [inTurn("0xf4", [SUI], open.run), inTurn("0xf4", [SUI], held.run)];
+    const ends = Promise.allSettled(results);
+    await settle();
+    t.mock.timers.tick(100);
+    clock.mock.mockImplementation(() => now);
+    held.over.resolve("");
+    open.over.resolve("");
+    assert.deepEqual([(await ends)[1]!.status, begun], [runs ? "fulfilled" : "rejected", runs ? ["before", name] : ["before"]]);
+  }
+});
+
 test("a browser without locks trades as before", async (t) => {
   t.mock.getter(globalThis.navigator, "locks", () => undefined);
   assert.equal(await inTurn("0xf1", [SUI], async () => "landed"), "landed");

@@ -472,6 +472,7 @@ test("a sale paid out in another coin keeps the payout of its press with the sli
   for (const [now, eligible, asks] of [
     [995_000n, true, [[100, false], [50, true]]],
     [1_100_000n, true, [[100, false], [100, true]]],
+    [990_150n, false, [[100, false]]],
     [990_000n, false, [[100, false]]],
     [900_000n, false, [[100, false]]],
   ] as const) {

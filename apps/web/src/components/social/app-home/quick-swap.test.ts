@@ -14,7 +14,7 @@ import { fixtureCoinType, fixtureTradeQuote, fixtureWallet } from "../../../../t
 import type { TradeKit } from "../trade/trade-kit";
 import type { SellJob } from "./portfolio/SellRunner";
 import { heldBuy } from "./portfolio/portfolio-model.ts";
-import { quickCurvePayment, quickSellSwap } from "./quick-swap.ts";
+import { quickBuySwap, quickCurvePayment, quickSellSwap } from "./quick-swap.ts";
 
 const COIN = fixtureCoinType("KSTL");
 const ADDRESS = fixtureWallet().address!;
@@ -55,6 +55,17 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
   const outcome = await quickSellSwap(kit, { ...sale, show: (now) => said.push(now) });
   assert.deepEqual(said, ["waiting"], "the coin hears that its sale waits");
   assert.deepEqual(outcome, { kind: "ok", sent: false, digest: "fixture", received: "1.2 USDC" });
+});
+
+test("a one-tap buy tells its coin that it waits", async () => {
+  const said: string[] = [];
+  const buy = heldBuy({ ...sale.coin, balance: "1", value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null }, { route: "swap" }, { amount: "4", pay: "usdc", slippageBps: 100 }, null)!;
+  const kit = kitWith(async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() }) }), async ({ onTurn }) => {
+    onTurn?.("waiting");
+    return { status: "traded", title: "Bought KSTL", digest: "fixture" };
+  });
+  await quickBuySwap(kit, { buy, isCurrentViewer: () => true, walletAddress: ADDRESS, show: (now) => said.push(now) });
+  assert.deepEqual(said, ["waiting"]);
 });
 
 test("a one-tap sale can be priced again for the same amount, and never takes a price for another trade", async () => {
