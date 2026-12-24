@@ -17,6 +17,7 @@ import { KitPopoverTrigger, type KitPopoverTriggerProps } from "../../../kit/Kit
 import { Seg } from "../../../kit/Seg.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { useIsMac } from "../../../platform.ts";
+import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { customPresetAmount } from "../quick-preset.ts";
 import { stepAmount } from "./blast-mode-amount.ts";
 import styles from "./BlastModeBar.module.css";
@@ -86,7 +87,8 @@ export function BlastModeBar({ news, aim, wallet, amount, pay, onAmount, onPay, 
 }
 
 function Said({ news, trade }: Readonly<{ news: BuyModeNews; trade: OwnTrade | undefined }>) {
-  const now = news ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
+  const { amountsHidden } = useShellPrefs();
+  const now = news ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade, amountsHidden) });
   return <span className="vh" role="status">{now && newsLine(now)}</span>;
 }
 
@@ -124,7 +126,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
   const own = blank || typed === amount ? draft : null;
   const shown = holds ?? own ?? amount;
   return <span className={styles.field}>
-    <IconButton aria-label="Less" className={styles.round} disabled={stepAmount(pay, amount, "less") === null} onClick={() => move("less")} size="xs"><MinusIcon /></IconButton>
+    <IconButton aria-label="Less" className={styles.round} disabled={stepAmount(pay, amount, "less") === null} onClick={() => move("less")} size="xs" steps><MinusIcon /></IconButton>
     <label className={styles.amount} data-blank={blank ? "" : undefined}>
       <PayLogo coin={pay} />
       <span className={styles.number} data-text={shown}>
@@ -134,7 +136,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur(); }} />
       </span>
     </label>
-    <IconButton aria-label="More" className={styles.round} disabled={stepAmount(pay, amount, "more") === null} onClick={() => move("more")} size="xs"><PlusIcon /></IconButton>
+    <IconButton aria-label="More" className={styles.round} disabled={stepAmount(pay, amount, "more") === null} onClick={() => move("more")} size="xs" steps><PlusIcon /></IconButton>
     <KitPopoverTrigger {...presetTrigger} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} data-guide-preset=""
       render={<DisclosureButton aria-label="Quick Buy Settings" className={clsx(styles.round, styles.settings)} iconOnly size="sm" />} />
   </span>;

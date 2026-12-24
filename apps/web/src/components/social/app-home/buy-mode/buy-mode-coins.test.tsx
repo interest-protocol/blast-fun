@@ -15,6 +15,7 @@ const { DesktopTrending } = await import("#web/components/blast-ui/blocks/home/d
 const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blocks/home/desktop/example-coins.ts");
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
 const { SEEN_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
 const { ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 
@@ -66,7 +67,11 @@ test("on every real coin, its page link and its figures trade, and each other co
 });
 
 test("every real coin is gray only while the wallet does not hold it, and tells its trade on its picture and under its name", async (t) => {
-  t.after(() => act(async () => ownTrades.setState(new Map(), true)));
+  document.documentElement.setAttribute("data-blast-ui", "");
+  t.after(() => act(async () => {
+    ownTrades.setState(new Map(), true);
+    document.documentElement.removeAttribute("data-blast-ui");
+  }));
   const lookOf = (held: boolean | null) => {
     const mode = { ...buyMode, held };
     return {
@@ -100,6 +105,9 @@ test("every real coin is gray only while the wallet does not hold it, and tells 
     assert.equal(root.getAttribute("data-held"), "no", `${name}: sold to the last one`);
     await act(async () => { showTrade({ side: "sell", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "25%", into: "USDC" })("confirmed", undefined, "1.2 USDC"); });
     assert.equal(told(), "Sold for1.2", `${name}: with the payout coin's mark between them`);
+    await act(async () => setShellPref("amountsHidden", true));
+    assert.equal(told(), "Sold 25%", `${name}: what it brought in goes with the hidden amounts`);
+    await act(async () => setShellPref("amountsHidden", false));
   }
 });
 

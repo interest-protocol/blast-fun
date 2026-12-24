@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -371,7 +372,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onOpen,
   const changed = next !== null && !sameFeeSplit(next, current);
   const canSchedule = !locked && changed;
   return (
-    <form className={styles.feeChange} action={() => {
+    <form className={styles.feeChange} onKeyDown={mainActionForm.onKeyDown} action={() => {
       if (canSchedule) onSchedule(next);
     }}>
       <label htmlFor={id}>Holder rewards (%)</label>
