@@ -1,9 +1,5 @@
-import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
-import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
-import { webConfig } from "#web/lib/server-config.ts";
-import { readDevLaunchFilters, readsLegacyDevBoard } from "./dev-launch-filters.ts";
 
 /** Routes arrive in Next's path priority order, with static segments first. */
 export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePath, readonly string[]]>) {
@@ -28,14 +24,6 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: { Allow: match.allow } });
     }
-    const devBoard = pathname === APP_HOME_PATH && webConfig().legacyDevLaunchFilters;
-    // The board that Dev filters here names its raise coins by number.
-    if (devBoard) await keepListedCoins();
-    return readDevLaunchFilters(
-      request,
-      backendPrivateRequest,
-      () => webConfig().legacyDevLaunchFilters,
-      pathname === APP_HOME_PATH && readsLegacyDevBoard(webConfig()),
-    );
+    return backendPrivateRequest(request);
   };
 }

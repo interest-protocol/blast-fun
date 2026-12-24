@@ -38,6 +38,8 @@ export type SellJob = Readonly<{
   from: string;
   readAt?: number;
   show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
 }>;
 
 /**

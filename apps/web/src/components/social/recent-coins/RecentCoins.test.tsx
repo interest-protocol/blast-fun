@@ -277,6 +277,41 @@ test("a visit to a graduated presale takes its price from the page's own read, a
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+// QCAT's pool answered with 140 characters. The server takes 100, so it was never saved.
+for (const [kind, price, kept] of [
+  ["long", "0.000030211816735494289633919888077780594406876161078651581238983528058343535274691289553596526529753718559589970027445815503597259521484375", "0.000030211816735494288"],
+  ["tiny", "0.00000000000000000000123456789", "0.00000000000000000000123456789"],
+] as const) test("a listed coin with a " + kind + " price is saved in History with a price that is short and never 0", async t => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const { historySchema, writeHistorySchema } = await import("@blast/core/web/contracts/history.ts");
+  const { readVisits, saveHistory } = await import("../history/visits.ts");
+  const { sinceVisit } = await import("../history/history.ts");
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const user = { owner: "guest", scope: historyKey(guest)!, getAccessToken: async () => null };
+  client.setQueryData<unknown>(coinsByIdsQuery([second.coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...row, coin_type: second.coinType, presale_id: null, price_usd: price, price_as_of_ms: Date.now() }],
+    missing: [], window: "24h", clock_ms: Date.now(), as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+  });
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    await saveHistory(user, Promise.resolve({ action: "clear" }));
+    client.clear();
+    window.localStorage.removeItem(user.scope);
+  });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={guest}>
+    <RecentCoins {...second} />
+  </SocialAccountContext></QueryProvider>));
+  const records = await readVisits(user, new AbortController().signal);
+  const visit = records[0]?.visit;
+  assert.ok(visit?.kind === "coin");
+  assert.equal(visit.price, kept);
+  const owner = "00000000-0000-4000-8000-000000000000";
+  assert.ok(writeHistorySchema.safeParse({ owner, change: { action: "visit", visit } }).success, "the server takes the visit");
+  assert.ok(historySchema.safeParse({ owner, records }).success, "and gives it back");
+  assert.equal(sinceVisit(price, visit.price)?.text, "0%", "the same price reads as unchanged");
+});
+
 test("a visit to a raise asks for no coin: it has no price, and a kept answer would hide the pool when trading starts", async t => {
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;

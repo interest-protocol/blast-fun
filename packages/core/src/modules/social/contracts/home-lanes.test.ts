@@ -413,6 +413,10 @@ test("a quote index from a newer build parses instead of failing the frame", () 
   const spelled = { ...coin(2), q: { t: "0x2::sui::SUI", s: "SUI", d: 9 } } satisfies HomeLaneCoin;
   const whole = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [spelled], order: { "5m": [2], "1h": [2], "6h": [2], "24h": [2] } })[0]!);
   assert.deepEqual(whole.add?.[0]?.q, { t: "0x2::sui::SUI", s: "SUI", d: 9 });
+  // A Move type is at most 0x + 64 hex, then a module and a struct name of 128 characters each.
+  const longest = { t: `0x${hex(3)}::${"m".repeat(128)}::${"S".repeat(128)}`, s: "LONG", d: 9 };
+  const long = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [{ ...coin(3), q: longest }], order: { "5m": [3], "1h": [3], "6h": [3], "24h": [3] } })[0]!);
+  assert.deepEqual(long.add?.[0]?.q, longest, "the longest quote address must not cost the whole frame");
 });
 
 test("a raising presale's lane coin carries its raise and opening; a migrated one graduates at its launch", () => {
