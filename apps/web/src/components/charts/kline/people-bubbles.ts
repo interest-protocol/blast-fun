@@ -458,17 +458,15 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const start = space.firstFree(top, bottom, stack);
   // Sample the column again after zooming rather than create a hidden tap target.
   if (start === null) return [];
-  const track = { above, below, top, bottom, step, side }, reach = faceSize / 2 + RING + SPACING;
+  const track = { above, below, top, bottom, step }, reach = faceSize / 2 + RING + SPACING;
   const spaceOf = (count: number): MarkSpace => {
     const extra = count < ranked.length ? moreWidth(ranked.length - count, faceSize) - faceSize : 0;
     return { left: x - reach, right: x + reach + extra, near: reach, far: reach + stackOf(count) };
   };
-  const plain = slotsBeside(track, spaceOf(room), []);
-  // A name in the way folds more of the stack, to a lone "+N" if need be, before a bubble covers it. A single trade never folds, and the viewer keeps a face of their own.
-  const fewest = own || ranked.length === 1 ? 1 : 0;
-  const clear = plain && mostFaces(room, Math.min(room, fewest), (count) => slotsBeside(track, spaceOf(count), names));
-  const at: Slots = clear?.at ?? plain ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
-  const shown = ranked.slice(0, clear?.count ?? room);
+  // A single trade never folds, and the viewer keeps a face of their own.
+  const beside = foldBeside(track, side, { most: room, least: Math.min(room, own || ranked.length === 1 ? 1 : 0) }, spaceOf, names);
+  const at: Slots = beside?.at ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
+  const shown = ranked.slice(0, beside?.count ?? room);
   const folded = ranked.slice(shown.length).map((entry) => entry.person);
   const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: personKey(person), person, x, y: at(slot) }));
   if (folded.length) bubbles.push({ kind: "more", key: `more:${side}:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
@@ -477,18 +475,31 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
 
 /** The height of each bubble in a stack, counted out from its candle. */
 type Slots = (slot: number) => number;
-type Track = Readonly<{ above: number; below: number; top: number; bottom: number; step: number; side: Person["side"] }>;
+type Track = Readonly<{ above: number; below: number; top: number; bottom: number; step: number }>;
+type Place = "over" | "under";
+
+/** Where a stack stands over its candle or under it, clear of the names. Null where that side has no room. */
+function slotsOn(place: Place, { above, below, top, bottom, step }: Track, space: MarkSpace, names: readonly NameBox[]): Slots | null {
+  const stack = space.far - space.near;
+  if (place === "over") {
+    const up = pastNames(above, -1, space, names);
+    return up - stack >= top ? (slot) => up - slot * step : null;
+  }
+  const down = pastNames(below, 1, space, names);
+  return down + stack <= bottom ? (slot) => down + slot * step : null;
+}
 
 /**
- * Where a stack fits beside its candle, clear of the names: a buy under it and a sell over it, or the other side when
- * the plot leaves no room. Null where neither side has room.
+ * How many faces a stack shows beside its candle, and where: a buy under it and a sell over it. What does not fit there,
+ * or stands on a name, folds more of the stack before it changes sides. Where both sides stand on a name, the shortest
+ * stack covers the least of it. Null where neither side holds the whole stack, names aside.
  */
-function slotsBeside({ above, below, top, bottom, step, side }: Track, space: MarkSpace, names: readonly NameBox[]): Slots | null {
-  const stack = space.far - space.near;
-  const up = pastNames(above, -1, space, names), down = pastNames(below, 1, space, names);
-  const over: Slots | null = up - stack >= top ? (slot) => up - slot * step : null;
-  const under: Slots | null = down + stack <= bottom ? (slot) => down + slot * step : null;
-  return side === "buy" ? under ?? over : over ?? under;
+function foldBeside(track: Track, side: Person["side"], { most, least }: Readonly<{ most: number; least: number }>, spaceOf: (count: number) => MarkSpace, names: readonly NameBox[]) {
+  const [home, away] = side === "buy" ? ["under", "over"] as const : ["over", "under"] as const;
+  const plain = slotsOn(home, track, spaceOf(most), []) ?? slotsOn(away, track, spaceOf(most), []);
+  if (!plain) return null;
+  const clearOn = (place: Place) => mostFaces(most, least, (count) => slotsOn(place, track, spaceOf(count), names));
+  return clearOn(home) ?? clearOn(away) ?? { count: least, at: plain };
 }
 
 /** The most faces, from `most` down to `least`, whose stack has slots; null when none has. */
