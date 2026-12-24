@@ -186,11 +186,11 @@ export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNod
 }
 
 /** Two texts that take turns in one place, which stays as tall as the longer one. */
-export function EitherText({ first, yes, no }: Readonly<{ first: boolean; yes: ReactNode; no: ReactNode }>) {
+export function EitherText({ on, yes, no }: Readonly<{ on: boolean; yes: ReactNode; no: ReactNode }>) {
   return (
     <span className={cx("cr-either")}>
-      <span aria-hidden={!first}>{yes}</span>
-      <span aria-hidden={first}>{no}</span>
+      <span aria-hidden={!on}>{yes}</span>
+      <span aria-hidden={on}>{no}</span>
     </span>
   );
 }

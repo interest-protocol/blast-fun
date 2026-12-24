@@ -205,7 +205,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         <CrField error={<CrErr message={form.shown("supply")} path="supply" />} help="Minted once when you publish. No one can mint more." helpId={`${ids}-supply-help`} htmlFor={`${ids}-supply`} label="Total supply">
           <Field describedBy={`${ids}-supply-help`} form={form} id={`${ids}-supply`} label="Total supply" max={createMaxSupply(draft.decimals) * 10} path="supply" suf={<CoinUnit state={form.state} />} type="int" />
         </CrField>
-        <CrField help={<EitherText first={draft.burnable} yes="Holders can burn theirs, so it can only go down." no="It never changes." />} label="After launch">
+        <CrField help={<EitherText on={draft.burnable} yes="Holders can burn theirs, so it can only go down." no="It never changes." />} label="After launch">
           <CrSeg label="Supply after launch" onChange={(burnable) => edit({ burnable })} options={[[false, "Fixed"], [true, "Burn only"]]} value={draft.burnable} />
         </CrField>
         <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} help="Most coins use 9." label="Decimals">
@@ -335,7 +335,7 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
         <CrField
           aside={targetInDollars(form.state)}
           error={<CrErr message={form.shown("target")} path="target" />}
-          help={<EitherText first={draft.launch_when_filled} yes="The sale closes when it reaches this." no={liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."} />}
+          help={<EitherText on={draft.launch_when_filled} yes="The sale closes when it reaches this." no={liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."} />}
           htmlFor={`${ids}-target`}
           label="Target"
         >
@@ -356,7 +356,7 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
             value={startFieldText(draft.start_ms)}
           />
         </CrField>
-        <CrField help={<EitherText first={draft.launch_when_filled} yes={`Closes at the target, or ${closes}.`} no={`Closes ${closes}.`} />} label="Runs for">
+        <CrField help={<EitherText on={draft.launch_when_filled} yes={`Closes at the target, or ${closes}.`} no={`Closes ${closes}.`} />} label="Runs for">
           <CrSeg label="Runs for" onChange={(days) => edit({ days })} options={saleDayOptions(draft.days).map((days) => [days, dayCount(days)] as const)} value={draft.days} />
         </CrField>
       </div>
@@ -394,7 +394,7 @@ function LaunchCard({ form }: Readonly<{ form: Form }>) {
           <CrSeg disabled={(venue) => !venueAvailable(form.state, venue)} label="Pool venue" onChange={(venue) => edit({ venue })} options={[["cetus", <DexIdentity key="cetus" venue="cetus" />], ["bluefin", <DexIdentity key="bluefin" venue="bluefin" />]]} value={draft.venue} />
         </CrField>
         <PoolFeeField form={form} />
-        <CrField help={<EitherText first={draft.launch_when_filled} yes="Stops at the target; the pool can launch once it fills." no="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
+        <CrField help={<EitherText on={draft.launch_when_filled} yes="Stops at the target; the pool can launch once it fills." no="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
           <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "At target"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
         </CrField>
         <CrField help="Launch the pool within this, or anyone can cancel and refund everyone." label="Launch window">
@@ -446,7 +446,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
   return (
     <div className={cx("cr-sub cr-lift")}>
       <div className={cx("cr-grid")}>
-        <CrField help={<EitherText first={liftsFromStart(draft)} yes="As long as the sale, so no maximum ever applies." no="From then on a wallet has no maximum." />} label="Starts">
+        <CrField help={<EitherText on={liftsFromStart(draft)} yes="As long as the sale, so no maximum ever applies." no="From then on a wallet has no maximum." />} label="Starts">
           <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
         </CrField>
         <CrField help={anyone ? "Any wallet can join then." : "Only wallets that could already join."} label="Open to">
@@ -470,7 +470,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
         <div className={cx("cr-toggle-row plain")}>
           <span className={cx("cr-toggle-text")}>
             <b>Stop at the target</b>
-            <EitherText first={draft.lift_hard_cap} yes="Takes only what is left of the target; launches at the scheduled end." no="It can go over the target; everyone gets the same share." />
+            <EitherText on={draft.lift_hard_cap} yes="Takes only what is left of the target; launches at the scheduled end." no="It can go over the target; everyone gets the same share." />
           </span>
           <CrSwitch checked={draft.lift_hard_cap} label="Stop at the target" onChange={(lift_hard_cap) => edit({ lift_hard_cap })} />
         </div>
@@ -620,7 +620,7 @@ function BuyerVesting({ form }: Readonly<{ form: Form }>) {
       <div className={cx("cr-toggle-row")}>
         <span className={cx("cr-toggle-text")}>
           <b>Buyer vesting</b>
-          <EitherText first={row.vest} yes="Buyers’ coins unlock over time, from their claim." no="Buyers get everything when they claim." />
+          <EitherText on={row.vest} yes="Buyers’ coins unlock over time, from their claim." no="Buyers get everything when they claim." />
         </span>
         <CrSwitch checked={row.vest} controls={disclosureId} describedBy={form.shown("buyer_vesting.vest") ? "cr-error-buyer_vesting.vest" : undefined} label="Presale buyers vesting" onChange={(vest) => createStore.edit((draft) => setPath(draft, "buyer_vesting.vest", vest))} path="buyer_vesting.vest" />
       </div>
