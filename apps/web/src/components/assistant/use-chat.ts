@@ -25,8 +25,8 @@ export function useChat(getAccessToken?: AccessTokenSource) {
 
   return {
     chat,
-    ask(text: string, context: PageContext) {
-      if (!answering(chat)) void send({ turn: crypto.randomUUID(), conversation: chat.conversation, text, context, via: "text" });
+    ask(text: string, context: PageContext, via: ChatRequest["via"] = "text") {
+      if (!answering(chat)) void send({ turn: crypto.randomUUID(), conversation: chat.conversation, text, context, via });
     },
     askAgain(turn: Turn) {
       if (!answering(chat)) void send(askedAgain(turn, () => crypto.randomUUID()), turn.request.turn);

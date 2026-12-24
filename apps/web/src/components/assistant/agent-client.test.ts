@@ -51,9 +51,9 @@ test("events arrive whole however the network cuts them, and a newer kind is ski
   assert.equal(new Headers(calls[0]?.init?.headers).get("authorization"), "Bearer token");
 });
 
-test("a stream that ends early, breaks its word or goes silent is a lost line", async () => {
+test("a stream that ends early or goes silent is a lost line, and one that cannot be read is no answer", async () => {
   assert.deepEqual((await run(() => new Response(stream([bytes(line(answer))])))).failure, { why: "lost" });
-  assert.deepEqual((await run(() => new Response(stream([bytes(line({ kind: "answer", parts: "?" }))])))).failure, { why: "lost" });
+  assert.deepEqual((await run(() => new Response(stream([bytes(line({ kind: "answer", parts: "?" }))], true)))).failure, { why: "unavailable" });
   assert.deepEqual((await run(() => new Response(stream([bytes(line(answer))], true)), { silenceMs: 20 })).failure, { why: "lost" });
 });
 

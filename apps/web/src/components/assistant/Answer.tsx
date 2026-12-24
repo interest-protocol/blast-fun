@@ -31,7 +31,19 @@ function blocksOf(parts: readonly AnswerPart[]): ReadonlyMap<string, Block> {
   return blocks;
 }
 
-const rowKey = ({ n, name, coin, wallet }: Facts) => `${n}:${coin?.id ?? wallet ?? name}`;
+/** The agent words the names, so two of them can be the same. Each keeps its own key. */
+function keyed<T>(items: readonly T[], nameOf: (item: T) => string): readonly (readonly [key: string, item: T])[] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const name = nameOf(item);
+    const times = (seen.get(name) ?? 0) + 1;
+    seen.set(name, times);
+    return [`${times}:${name}`, item];
+  });
+}
+
+const factName = ({ name }: Facts["facts"][number]) => name;
+const rowName = ({ n, name, coin, wallet }: Facts) => `${n}:${coin?.id ?? wallet ?? name}`;
 
 function pageOf(coinType: string | null, wallet: string | undefined, here: string | null): string | undefined {
   if (coinType) return coinType === here ? undefined : coinPagePath(coinType);
@@ -39,17 +51,17 @@ function pageOf(coinType: string | null, wallet: string | undefined, here: strin
 }
 
 /** One coin or wallet: its first figure large, the others under its name, or in the card when it stands alone. */
-function FactsRow({ facts: { n, name, coin, icon, wallet, facts }, alone, here }: Readonly<{ facts: Facts; alone: boolean; here: string | null }>) {
+function FactsRow({ facts: { n, name, coin, wallet, facts }, alone, here }: Readonly<{ facts: Facts; alone: boolean; here: string | null }>) {
   const type = coin ? suiCoinType(coin) : null;
   const [first, ...rest] = facts;
   return <DataRow
-    mark={coin ? <CoinMark coin={{ key: coin.id, coinType: type ?? undefined, iconUrl: icon ?? null, network: type ? undefined : coin.network, symbol: name }} showInitial size={40} /> : undefined}
+    mark={coin ? <CoinMark coin={{ key: coin.id, coinType: type ?? undefined, iconUrl: null, network: type ? undefined : coin.network, symbol: name }} showInitial size={40} /> : undefined}
     name={n === undefined ? name : `${n}. ${name}`}
     href={pageOf(type, wallet, here)}
     copy={wallet ? { value: wallet, label: "Copy wallet address" } : undefined}
     title={name}
     sub={alone || !rest.length ? undefined : <span className={styles.others}>
-      {rest.map(({ name: label, value, move }) => <span key={label}><span>{label}</span> <b data-tone={move}>{value}</b></span>)}
+      {keyed(rest, factName).map(([key, { name: label, value, move }]) => <span key={key}><span>{label}</span> <b data-tone={move}>{value}</b></span>)}
     </span>}
     value={first?.value}
     tone={first?.move}
@@ -58,8 +70,8 @@ function FactsRow({ facts: { n, name, coin, icon, wallet, facts }, alone, here }
 }
 
 function FactsRows({ rows, alone = false, here }: Readonly<{ rows: readonly Facts[]; alone?: boolean; here: string | null }>) {
-  return <DataList inset label={rows[0]?.over ?? rows[0]?.name ?? "Coins"} items={rows} itemKey={rowKey}
-    row={(facts) => <FactsRow facts={facts} alone={alone} here={here} />} />;
+  return <DataList inset label={rows[0]?.over ?? rows[0]?.name ?? "Coins"} items={keyed(rows, rowName)} itemKey={([key]) => key}
+    row={([, facts]) => <FactsRow facts={facts} alone={alone} here={here} />} />;
 }
 
 function FactsCard({ facts, here }: Readonly<{ facts: Facts; here: string | null }>) {
@@ -67,7 +79,7 @@ function FactsCard({ facts, here }: Readonly<{ facts: Facts; here: string | null
   return <div className={styles.card}>
     <FactsRows rows={[facts]} alone here={here} />
     {rest.length ? <dl className={styles.figures}>
-      {rest.map(({ name, value, move }) => <div key={name}><dt>{name}</dt><dd data-tone={move}>{value}</dd></div>)}
+      {keyed(rest, factName).map(([key, { name, value, move }]) => <div key={key}><dt>{name}</dt><dd data-tone={move}>{value}</dd></div>)}
     </dl> : null}
   </div>;
 }
@@ -75,7 +87,7 @@ function FactsCard({ facts, here }: Readonly<{ facts: Facts; here: string | null
 /** A row holds three figures, so more of them make each coin a card. */
 function FactsList({ rows, here }: Readonly<{ rows: readonly Facts[]; here: string | null }>) {
   if (rows.length > 1 && rows.every(({ facts }) => facts.length <= 3)) return <FactsRows rows={rows} here={here} />;
-  return rows.map((facts) => <FactsCard key={rowKey(facts)} facts={facts} here={here} />);
+  return keyed(rows, rowName).map(([key, facts]) => <FactsCard key={key} facts={facts} here={here} />);
 }
 
 const NOTE_ICONS: Readonly<Record<Extract<AnswerPart, { kind: "note" }>["about"], ReactNode>> = {
@@ -94,18 +106,18 @@ function BlockView({ block, here, latest, onSay, onTrade }: Readonly<{ block: Bl
     case "trade": return <TradeWish wish={block} latest={latest} onOpen={onTrade} />;
     // Only the last question is still open.
     case "choices": return latest ? <div className={styles.choices}>
-      {block.options.map(({ label, say }) => <KitButton className={styles.choice} key={label} onClick={() => onSay(say)}>{label}</KitButton>)}
+      {keyed(block.options, ({ label }) => label).map(([key, { label, say }]) => <KitButton key={key} onClick={() => onSay(say, "choice")} size="lg" wrap>{label}</KitButton>)}
     </div> : null;
   }
 }
 
-type AnswerProps = Readonly<{
+export type AnswerProps = Readonly<{
   parts: readonly AnswerPart[];
   /** The type of the coin whose page is open: its card leads nowhere else. */
   here: string | null;
   /** The last answer. Its trade is the panel's one pink button. */
   latest: boolean;
-  onSay: (text: string) => void;
+  onSay: (text: string, via: "choice") => void;
   /** Right before the trade form opens. */
   onTrade: () => void;
 }>;

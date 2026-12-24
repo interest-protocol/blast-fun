@@ -7,14 +7,14 @@ import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import { nextStep, stepsOf, WRITE_EVERY_MS, writtenSoFar } from "./written.ts";
 
-/** The answer as it writes itself. What was there when the chat opened shows at once, and so does all of it under reduced motion. */
-export function useWritten(parts: readonly AnswerPart[]): Readonly<{ parts: readonly AnswerPart[]; writing: boolean }> {
+/** The answer as it writes itself. It shows at once when it was there before the chat opened, once stopped, and under reduced motion. */
+export function useWritten(parts: readonly AnswerPart[], stopped: boolean): Readonly<{ parts: readonly AnswerPart[]; writing: boolean }> {
   const total = stepsOf(parts);
   const [step, setStep] = useState(total);
   const reduced = useReducedMotion();
   // Words were taken back.
   if (step > total) setStep(total);
-  const writing = step < total && !reduced;
+  const writing = step < total && !stopped && !reduced;
   useEffect(() => {
     if (!writing) return;
     const timer = setInterval(() => setStep((now) => nextStep(now, total)), WRITE_EVERY_MS);

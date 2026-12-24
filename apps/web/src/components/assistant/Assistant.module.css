@@ -16,28 +16,11 @@
 }
 
 /* Answers are read, so the page behind them stays faint. */
-[data-blast-ui] :is(.panel.panel, .sheet.sheet) { --layer-fill: var(--glass-ground-tint-94); }
+[data-blast-ui] .sheet.sheet { --layer-fill: var(--glass-ground-tint-94); }
 
-/* The portfolio's drawer without its scrim: the same place, corners and slide. Under the menus and the windows. */
-[data-blast-ui] .panel.panel {
-  position: fixed;
-  z-index: 47;
-  inset: 4rem 0 4.5rem auto;
-  inline-size: 26rem;
-  display: flex;
-  flex-direction: column;
-  border-start-start-radius: var(--rd-l);
-  border-end-start-radius: var(--rd-l);
-  overflow: clip;
-  visibility: hidden;
-  transform: translateX(100%);
-  transition: transform var(--t2) cubic-bezier(.4, 0, 1, 1), opacity var(--t2) ease-out, visibility var(--t2);
-}
-[data-blast-ui] .panel.panel[data-open] { visibility: visible; transform: none; transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .panel.panel { transform: none; opacity: 0; }
-  [data-blast-ui] .panel.panel[data-open] { opacity: 1; }
-}
+/* The portfolio's frame without its scrim. Under the menus and the windows. */
+.panel.panel { z-index: 47; inline-size: 26rem; display: flex; flex-direction: column; }
+.panel.panel[data-closed] { visibility: hidden; }
 .head { display: flex; align-items: center; gap: .5rem; padding: .75rem .75rem .5rem 1rem; }
 .head > :first-child { flex: 1; }
 

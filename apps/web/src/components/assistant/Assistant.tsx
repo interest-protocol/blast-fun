@@ -8,6 +8,7 @@ import { CloseIcon, HelmetMark, PlusIcon } from "#web/components/blast-ui/Icons.
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import frame from "#web/components/blast-ui/kit/side-drawer.module.css";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
@@ -24,7 +25,7 @@ const NAME = "Blast Agent";
 function SidePanel({ open, onClose, newChat, children }: Readonly<{ open: boolean; onClose: () => void; newChat: ReactNode; children: ReactNode }>) {
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
-  return <aside aria-label={NAME} className={clsx("k-glass-thick", styles.panel)} data-open={open || undefined} inert={!open}
+  return <aside aria-label={NAME} className={clsx("k-glass-thick", frame.frame, styles.panel)} data-closed={open ? undefined : ""} inert={!open}
     onKeyDown={(event) => {
       if (event.key !== "Escape" || isComposing(event)) return;
       // One Escape closes one thing.

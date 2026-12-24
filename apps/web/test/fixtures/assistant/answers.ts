@@ -6,7 +6,7 @@ export const JOEY = { network, id: type("ab", "JOEY") };
 const SUI = { network, id: "0x2::sui::SUI" };
 
 const row = (n: number, symbol: string, byte: string, cap: string, day: string, holders: string): AnswerPart => ({
-  kind: "facts", n, name: symbol, over: "Moving most today", coin: { network, id: type(byte, symbol.replace(/\W/g, "")) }, icon: null,
+  kind: "facts", n, name: symbol, over: "Moving most today", coin: { network, id: type(byte, symbol.replace(/\W/g, "")) },
   facts: [{ name: "Market cap", value: cap }, { name: "24h", value: day, move: day.startsWith("-") ? "down" : "up" }, { name: "Holders", value: holders }],
 });
 
@@ -17,7 +17,7 @@ export const ANSWERS = {
     doing: { what: "coin", name: "JOEY" },
     parts: [
       { kind: "headline", text: "JOEY is up a lot today, but ten wallets hold a third of it." },
-      { kind: "facts", name: "JOEY", coin: JOEY, icon: null, facts: [
+      { kind: "facts", name: "JOEY", coin: JOEY, facts: [
         { name: "Market cap", value: "$4.2M" }, { name: "24h", value: "+38%", move: "up" }, { name: "Holders", value: "1,204" },
         { name: "Liquidity", value: "$212K" }, { name: "Top 10 hold", value: "34%" }, { name: "Volume 24h", value: "$890K" },
       ] },
@@ -43,7 +43,7 @@ export const ANSWERS = {
     parts: [
       { kind: "headline", text: "JOEY costs $0.0042, 3% less than an hour ago." },
       { kind: "words", text: "5 SUI is about $17. You see the exact price before you sign." },
-      { kind: "trade", side: "buy", coin: JOEY, symbol: "JOEY", icon: null, amount: { kind: "exact", value: "5", coin: SUI, symbol: "SUI" } },
+      { kind: "trade", side: "buy", coin: JOEY, symbol: "JOEY", amount: { kind: "exact", value: "5", coin: SUI, symbol: "SUI" } },
     ],
   },
   choice: {
@@ -61,10 +61,10 @@ export const ANSWERS = {
     doing: { what: "coins" },
     parts: [
       { kind: "headline", text: "The first CAT is the one people trade." },
-      { kind: "facts", n: 1, name: "CAT", coin: { network, id: type("de", "CAT") }, icon: null, facts: [
+      { kind: "facts", n: 1, name: "CAT", coin: { network, id: type("de", "CAT") }, facts: [
         { name: "Market cap", value: "$2.1M" }, { name: "24h", value: "+4%", move: "up" }, { name: "Holders", value: "820" }, { name: "Volume 24h", value: "$96K" },
       ] },
-      { kind: "facts", n: 2, name: "CAT", coin: { network, id: type("ef", "CAT") }, icon: null, facts: [
+      { kind: "facts", n: 2, name: "CAT", coin: { network, id: type("ef", "CAT") }, facts: [
         { name: "Market cap", value: "$14K" }, { name: "24h", value: "-61%", move: "down" }, { name: "Holders", value: "37" }, { name: "Volume 24h", value: "$210" },
       ] },
     ],
@@ -85,11 +85,11 @@ export const ANSWERS = {
     doing: { what: "coin", name: "WWWWWWWWWWWWWWWWW" },
     parts: [
       { kind: "headline", text: "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW is worth almost nothing now." },
-      { kind: "facts", name: "WWWWWWWWWWWWWWWWWWWWWWWWWWWW", coin: { network: "eip155:8453", id: `0x${"12".repeat(20)}` }, icon: null, facts: [
+      { kind: "facts", name: "WWWWWWWWWWWWWWWWWWWWWWWWWWWW", coin: { network: "eip155:8453", id: `0x${"12".repeat(20)}` }, facts: [
         { name: "Market cap", value: "$123,456.78M" }, { name: "Change in the last 24 hours", value: "+1,234,567%", move: "up" }, { name: "Holders", value: "12,345,678" },
       ] },
       { kind: "words", text: "First line.\nSecond line with 新しいコイン and 🚀🚀🚀.\nhttps://example.com/another-very-long-address-that-never-breaks-anywhere" },
-      { kind: "trade", side: "sell", coin: { network, id: type("fe", "WWWWWWWWWWWWWWWW") }, symbol: "WWWWWWWWWWWWWWWWWWWWWWWW", icon: null, amount: { kind: "percent", percent: 50 } },
+      { kind: "trade", side: "sell", coin: { network, id: type("fe", "WWWWWWWWWWWWWWWW") }, symbol: "WWWWWWWWWWWWWWWWWWWWWWWW", amount: { kind: "percent", percent: 50 } },
     ],
   },
 } as const satisfies Record<string, Readonly<{ ask: string; doing: Doing; parts: readonly AnswerPart[] }>>;

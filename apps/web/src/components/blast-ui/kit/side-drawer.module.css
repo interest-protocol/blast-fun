@@ -1,0 +1,30 @@
+/*
+ * The one frame that slides in from a desktop's right edge: the portfolio and the Blast Agent.
+ * It leaves the header and the dock free. Each says its own width, layer and content.
+ * `data-closed` is Base UI's, and a panel that stays mounted sets it itself.
+ */
+[data-blast-ui] .frame.frame {
+  position: fixed;
+  inset: 4rem 0 4.5rem auto;
+  box-sizing: border-box;
+  border-start-start-radius: var(--rd-l);
+  border-end-start-radius: var(--rd-l);
+  /* `clip`, not `hidden`: focus moving to a layer that is off to the side must not scroll the drawer. */
+  overflow: clip;
+  /*
+   * Its own glass, thicker than the kit's 80 % (Jose, 2026-12-11). Deposit and Bridge are mostly
+   * empty, so the page behind showed through them and the glass's saturation pushed its pink; the
+   * overview's rows hid the same bleed, and the four pages read as different surfaces. At 94 %
+   * every page is the same colour and the blur still softens what moves behind it.
+   * Light mode already fills to 94 % through the kit, and its rule outranks this one.
+   */
+  --layer-fill: var(--glass-ground-tint-94);
+  transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out, visibility 0s;
+}
+[data-blast-ui] .frame.frame:is([data-starting-style], [data-ending-style], [data-closed]) { transform: translateX(100%); }
+[data-blast-ui] .frame.frame:is([data-ending-style], [data-closed]) { transition: transform var(--t2) cubic-bezier(.4, 0, 1, 1), opacity var(--t2) ease-out, visibility var(--t2); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .frame.frame, [data-blast-ui] .frame.frame:is([data-ending-style], [data-closed]) { transition: opacity 150ms linear, visibility 150ms; }
+  [data-blast-ui] .frame.frame:is([data-starting-style], [data-ending-style], [data-closed]) { transform: none; opacity: 0; }
+}

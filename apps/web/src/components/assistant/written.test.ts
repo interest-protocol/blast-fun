@@ -7,7 +7,7 @@ import { nextStep, stepsOf, writtenSoFar } from "./written.ts";
 
 const parts: readonly AnswerPart[] = [
   { kind: "headline", text: "JOEY is up a lot." },
-  { kind: "facts", name: "JOEY", icon: null, facts: [{ name: "Market cap", value: "$4.2M" }] },
+  { kind: "facts", name: "JOEY", facts: [{ name: "Market cap", value: "$4.2M" }] },
   { kind: "words", text: "Nobody big sold.\nHolders grew." },
 ];
 

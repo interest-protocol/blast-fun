@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ChatEvent, ChatRequest } from "@blast/core/modules/assistant/contract.ts";
+import type { AnswerPart, ChatEvent, ChatRequest } from "@blast/core/modules/assistant/contract.ts";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
@@ -16,14 +16,20 @@ const { Assistant } = await import("./Assistant.tsx");
 
 /** The agent's side of one question: what it was asked, and a hand to answer with. */
 type Line = Readonly<{ request: ChatRequest; send: (event: ChatEvent) => void; cut: () => void; signal: AbortSignal }>;
+const DONE: ChatEvent = { kind: "done", at: 1, usedUsd: null, spoken: false };
 const lines: Line[] = [];
 const opened: string[] = [];
 const pages: string[] = [];
-const router = { push: (page: string) => { pages.push(page); }, replace: () => {}, prefetch: () => {}, refresh: () => {}, back: () => {}, forward: () => {} };
+const router = { bfcacheId: "test", push: (page: string) => { pages.push(page); }, replace: () => {}, prefetch: () => {}, refresh: () => {}, back: () => {}, forward: () => {} };
 const coin = { coin_type: JOEY.id, symbol: "JOEY", name: "Joey", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 
+/** True while the website is slow to say which coin it is. */
+let slow = false;
+/** Ends the way the browser's own does when its request is stopped. */
+const stopped = (signal: AbortSignal) => new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); });
+
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
-  if (!String(url).startsWith("/api/agent/")) return Response.json({ coins: [coin], next_cursor: null });
+  if (!String(url).startsWith("/api/agent/")) return slow ? stopped(init!.signal!) : Response.json({ coins: [coin], next_cursor: null });
   let hand!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start: (controller) => { hand = controller; } });
   lines.push({
@@ -47,10 +53,16 @@ async function open() {
   await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value={`/coin/${encodeURIComponent(JOEY.id)}`}>
     <ShellActionsProvider><TradeForm /><Assistant /></ShellActionsProvider>
   </PathnameContext></AppRouterContext>));
-  const button = (name: string) => [...host.querySelectorAll("button")].find(({ textContent }) => textContent === name);
+  const button = (name: string) => [...host.querySelectorAll("button")].find((element) => name === (element.getAttribute("aria-label") ?? element.textContent));
   const press = async (name: string) => act(async () => { button(name)!.click(); });
   await press("Ask Blast");
-  return { host, button, press };
+  /** One question and its whole answer. */
+  const answered = async (parts: readonly AnswerPart[]) => {
+    await press("Is this coin safe?");
+    const line = await waitFor(() => lines[0], "the question");
+    await act(async () => { line.send({ kind: "answer", parts: [...parts] }); line.send(DONE); });
+  };
+  return { host, button, press, answered };
 }
 
 test("a question goes out with the coin on screen, and its answer replaces the thinking line", async () => {
@@ -64,7 +76,7 @@ test("a question goes out with the coin on screen, and its answer replaces the t
   await act(async () => line.send({ kind: "doing", doing: ANSWERS.coin.doing }));
   await waitFor(() => host.textContent!.includes("Checking JOEY…"), "what it checks");
 
-  await act(async () => { line.send({ kind: "answer", parts: [...ANSWERS.trade.parts] }); line.send({ kind: "done", at: 1, usedUsd: null, spoken: false }); });
+  await act(async () => { line.send({ kind: "answer", parts: [...ANSWERS.trade.parts] }); line.send(DONE); });
   await waitFor(() => button("Buy JOEY for 5 SUI")?.classList.contains("pri"), "the written answer");
   await waitFor(() => !host.querySelector("[role=status]"), "the line to go");
   await press("Buy JOEY for 5 SUI");
@@ -73,16 +85,45 @@ test("a question goes out with the coin on screen, and its answer replaces the t
 });
 
 test("a button that names another coin than it holds opens that coin's page, not the form", async () => {
-  const { button, press } = await open();
+  const { button, press, answered } = await open();
   const forms = opened.length;
-  await press("Is this coin safe?");
-  const line = await waitFor(() => lines[0], "the question");
-  await act(async () => { line.send({ kind: "answer", parts: [{ ...ANSWERS.trade.parts[2], symbol: "SUI" }] }); line.send({ kind: "done", at: 1, usedUsd: null, spoken: false }); });
+  await answered([{ ...ANSWERS.trade.parts[2], symbol: "SUI" }]);
   await waitFor(() => button("Buy SUI for 5 SUI"), "the button");
   await press("Buy SUI for 5 SUI");
   await waitFor(() => pages.length, "the coin's page");
   assert.equal(opened.length, forms);
   assert.match(pages[0]!, /joey/i);
+});
+
+test("no form opens once the button that asked for it is gone", async () => {
+  const { button, press, answered } = await open();
+  const before = [opened.length, pages.length];
+  slow = true;
+  await answered([ANSWERS.trade.parts[2]]);
+  await waitFor(() => button("Buy JOEY for 5 SUI"), "the button");
+  await press("Buy JOEY for 5 SUI");
+  await press("New chat");
+  slow = false;
+  assert.deepEqual([opened.length, pages.length], before);
+});
+
+test("a ready answer is sent as one the agent wrote", async () => {
+  const { button, press, answered } = await open();
+  await answered([ANSWERS.choice.parts[3]]);
+  await waitFor(() => button("The first"), "the choices");
+  await press("The first");
+  const line = await waitFor(() => lines[1], "the choice");
+  assert.deepEqual([line.request.text, line.request.via], ["Tell me about CAT 1", "choice"]);
+});
+
+test("Try again waits for the time the agent named", async () => {
+  const { host, button, press } = await open();
+  await press("Is this coin safe?");
+  const line = await waitFor(() => lines[0], "the question");
+  await act(async () => line.send({ kind: "failed", why: "busy", retryAt: Date.now() + 400 }));
+  await waitFor(() => host.querySelector("[role=alert]"), "the reason");
+  assert.equal(button("Try again"), undefined);
+  await waitFor(() => button("Try again"), "the time to come");
 });
 
 test("a broken line shows no half answer and asks for the same turn again", async () => {
@@ -105,6 +146,7 @@ test("Stop ends the agent's work, and Escape closes the panel with focus back on
   await press("Stop");
   assert.equal(line.signal.aborted, true);
   await waitFor(() => host.textContent!.includes("Stopped"), "the end of it");
+  assert.equal(host.querySelector("[role=status]"), null);
   const panel = host.querySelector("aside")!;
   await act(async () => { panel.querySelector("textarea")!.dispatchEvent(testEvent("keydown", { key: "Escape" })); });
   assert.equal(panel.hasAttribute("inert"), true);

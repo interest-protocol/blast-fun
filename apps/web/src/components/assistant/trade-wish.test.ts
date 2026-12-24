@@ -10,7 +10,7 @@ import { wishedPayment, wishLabel, type TradePart } from "./trade-wish.ts";
 const network = "sui:mainnet" as const;
 const joey = { network, id: `0x${"ab".repeat(32)}::joey::JOEY` };
 const sui = { network, id: "0x2::sui::SUI" };
-const wish = (side: TradePart["side"], amount: TradePart["amount"]): TradePart => ({ kind: "trade", side, coin: joey, symbol: "JOEY", icon: null, amount });
+const wish = (side: TradePart["side"], amount: TradePart["amount"]): TradePart => ({ kind: "trade", side, coin: joey, symbol: "JOEY", amount });
 const exact = (value: string, coin = sui, symbol = "SUI") => ({ kind: "exact" as const, value, coin, symbol });
 
 test("a buy's button and the form it opens hold the same amount and coin", () => {

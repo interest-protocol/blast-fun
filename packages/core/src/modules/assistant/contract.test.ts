@@ -28,9 +28,10 @@ test("a warning that cannot be read fails the answer instead of going missing", 
   assert.throws(() => readChatEvent({ kind: "answer", parts: [{ text: "Looks fine." }] }));
 });
 
-test("a coin's broken logo costs the logo and not the figures", () => {
+test("an answer brings no picture's address, and only a Sui wallet to open", () => {
   const facts = { kind: "facts", name: "JOEY", coin, facts: [{ name: "Market cap", value: "$4.2M" }] };
-  assert.deepEqual(answerPartSchema.parse({ ...facts, icon: "not a link" }), { ...facts, icon: null });
+  assert.deepEqual(answerPartSchema.parse({ ...facts, icon: "https://example.com/a.png?holds=5" }), facts);
+  assert.equal(answerPartSchema.parse({ ...facts, wallet: "../settings" })["wallet" as never], undefined);
 });
 
 test("a proposed trade drops anything that could be signed", () => {

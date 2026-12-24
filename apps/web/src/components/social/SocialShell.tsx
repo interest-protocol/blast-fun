@@ -262,7 +262,7 @@ function SocialShellContent({
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
           {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
           <CoinsOverlay />
-          <AssistantSlot />
+          <AssistantSlot accountId={accountId} />
           <CelebrationHost />
           <LiveQueries />
           <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />

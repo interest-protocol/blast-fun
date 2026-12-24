@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { socialAddressSchema } from "../social/contracts/primitives.ts";
+
 /**
  * What the website and the Blast Agent's API say to each other. The website draws these answers and
  * nothing else: no agent logic and no signing lives here. Routes, limits and who may call them are in
@@ -29,6 +31,7 @@ export const assistantCoinSchema = z.object({ network, id: z.string().min(1).max
 
 /** Exact decimal text, never a float. The website shortens it for display only. */
 const decimal = z.string().regex(/^-?\d+(?:\.\d+)?$/);
+/** Milliseconds since 1970. */
 const time = z.number().int().nonnegative();
 
 /** Where the person is, so "this coin" means the coin on their screen. Never a wallet balance or a name. */
@@ -45,8 +48,11 @@ export const chatRequestSchema = z.strictObject({
   conversation: z.uuid().nullable(),
   text: z.string().trim().min(1).max(ASSISTANT_LIMITS.message),
   context: pageContextSchema,
-  /** "voice" when any of the words were spoken, also after the person edited them. */
-  via: z.enum(["text", "voice"]),
+  /**
+   * "voice" when any of the words were spoken, also after the person edited them. "choice" when they
+   * pressed a ready answer: the agent wrote those words, so they never run an order by themselves.
+   */
+  via: z.enum(["text", "voice", "choice"]),
 });
 
 /**
@@ -55,7 +61,10 @@ export const chatRequestSchema = z.strictObject({
  */
 const factSchema = z.object({ name: z.string(), value: z.string(), move: z.enum(["up", "down"]).optional() });
 
-/** What the answer found about one coin or wallet, the figure that matters most first. */
+/**
+ * What the answer found about one coin or wallet, the figure that matters most first. It names no
+ * picture: the browser loads any address it is given, and one the agent wrote could carry out what it read.
+ */
 const factsSchema = z.object({
   kind: z.literal("facts"),
   /** The number a person can type back, "open 2". Left out when it stands alone. */
@@ -64,8 +73,8 @@ const factsSchema = z.object({
   /** The list it is a row of: "Top holders of JOEY". */
   over: z.string().optional(),
   coin: assistantCoinSchema.optional(),
-  icon: z.url().nullish().catch(null),
-  wallet: z.string().optional(),
+  /** On Sui only: it links to the wallet's page and can be copied. */
+  wallet: socialAddressSchema.optional().catch(undefined),
   facts: z.array(factSchema).max(12),
 });
 
@@ -81,7 +90,6 @@ const tradeSchema = z.object({
   side: z.enum(["buy", "sell"]),
   coin: assistantCoinSchema,
   symbol: z.string(),
-  icon: z.url().nullish().catch(null),
   amount: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("exact"), value: decimal, coin: assistantCoinSchema, symbol: z.string() }),
     z.object({ kind: z.literal("percent"), percent: z.number().int().min(1).max(100) }),

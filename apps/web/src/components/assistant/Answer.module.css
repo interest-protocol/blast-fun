@@ -24,5 +24,3 @@
 .note[data-about="warning"] > svg { color: var(--warn); }
 
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
-/* Long words take a second line. An amount is never cut. */
-.trade.trade, .choice.choice { block-size: auto; min-block-size: 2.75rem; max-inline-size: 100%; padding-block: .5rem; white-space: normal; overflow-wrap: anywhere; }

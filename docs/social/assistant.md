@@ -54,6 +54,10 @@ Any other answer is `refusalSchema`. The Telegram link keeps the website's own r
   The website calls a stream dead after 40 silent seconds and offers to ask again with the same turn.
 - **A trade is a wish, not an order.** The block holds the side, the coin and the amount. It has no
   price, route or bytes, and the website ignores any it is sent.
+- **A ready answer is the agent's own words.** A pressed one comes as `via: "choice"` and, like
+  spoken words, never runs an order by itself, even with Auto on: its label can say less than it sends.
+- **No picture addresses.** The browser would load any address it is given, and one written by the
+  agent could carry out what it read. A coin shows the logo the website already knows, or its letter.
 - **A key goes in and never comes out.** Not in an answer, a log or an error. The website's server
   does not log the body either, and the field is emptied as soon as it is sent.
 - **Words about the page are data.** The coin on screen says what "this" means. It grants nothing.

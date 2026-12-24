@@ -14,7 +14,7 @@ import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.t
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 
-import { Answer } from "./Answer.tsx";
+import { Answer, type AnswerProps } from "./Answer.tsx";
 import { answering, type Turn } from "./chat-state.ts";
 import styles from "./ChatView.module.css";
 import { suiCoinType } from "./trade-wish.ts";
@@ -42,19 +42,31 @@ function DoingLine({ doing, since }: Readonly<{ doing: Doing; since: number }>) 
   return <p className={styles.doing}><Icon size={20} /><span role="status">{doingWords(doing)}</span><Waited since={since} /></p>;
 }
 
+/** Whether a moment has come. No moment is now. */
+function useReached(at = 0): boolean {
+  const [reached, setReached] = useState(() => at <= Date.now());
+  useEffect(() => {
+    if (reached) return;
+    const timer = setTimeout(() => setReached(true), at - Date.now());
+    return () => clearTimeout(timer);
+  }, [at, reached]);
+  return reached;
+}
+
 function FailureLine({ turn, onAgain }: Readonly<{ turn: Turn & Required<Pick<Turn, "failure">>; onAgain: () => void }>) {
   const signIn = useOpenSignIn();
+  const mayAsk = useReached(turn.failure.retryAt);
   return <div className={styles.failure}>
     <p role="alert"><DiagnosticText message={failureWords(turn.failure)} /></p>
     {turn.failure.why === "signIn" ? <KitButton onClick={signIn}>Sign in</KitButton> : null}
-    {canAskAgain(turn.failure) ? <KitButton onClick={onAgain}>Try again</KitButton> : null}
+    {mayAsk && canAskAgain(turn.failure) ? <KitButton onClick={onAgain}>Try again</KitButton> : null}
   </div>;
 }
 
 function TurnView({ turn, latest, here, onSay, onAgain, onTrade }: Readonly<{
-  turn: Turn; latest: boolean; here: string | null; onSay: (text: string) => void; onAgain: (turn: Turn) => void; onTrade: () => void;
+  turn: Turn; latest: boolean; here: string | null; onSay: AnswerProps["onSay"]; onAgain: (turn: Turn) => void; onTrade: () => void;
 }>) {
-  const { parts, writing } = useWritten(turn.parts);
+  const { parts, writing } = useWritten(turn.parts, turn.state === "stopped");
   const working = turn.state === "answering" || writing;
   return <li className={styles.turn} data-working={working || undefined}>
     <p className={styles.said}><span className="sr">You: </span>{turn.request.text}</p>
@@ -62,7 +74,7 @@ function TurnView({ turn, latest, here, onSay, onAgain, onTrade }: Readonly<{
       <Answer parts={parts} here={here} latest={latest && !working} onSay={onSay} onTrade={onTrade} />
     </div>
     {working ? <DoingLine doing={turn.state === "answering" ? turn.doing : { what: "writing" }} since={turn.askedAt} /> : null}
-    {turn.state === "stopped" && !writing ? <p className={styles.stopped}>Stopped</p> : null}
+    {turn.state === "stopped" ? <p className={styles.stopped}>Stopped</p> : null}
     {turn.failure ? <FailureLine turn={{ ...turn, failure: turn.failure }} onAgain={() => onAgain(turn)} /> : null}
   </li>;
 }
@@ -73,7 +85,7 @@ const COIN_QUESTIONS = ["Is this coin safe?", "Who holds this coin?", "What happ
 function Welcome({ context, onAsk }: Readonly<{ context: PageContext; onAsk: (text: string) => void }>) {
   const questions = context.coin ? COIN_QUESTIONS : FIRST_QUESTIONS;
   return <div className={styles.welcome}>
-    <EmptyState illustration={<BlastGirlDance animate={false} />} title="Ask me about any coin" />
+    <EmptyState className={styles.hello} illustration={<BlastGirlDance animate={false} />} title="Ask me about any coin" />
     <ul className={styles.questions}>
       {questions.map((question) => <li key={question}><KitButton block onClick={() => onAsk(question)} size="lg" start>{question}</KitButton></li>)}
     </ul>
@@ -132,8 +144,8 @@ export function ChatView({ controls, context, draft, onDraft, field, onTrade }: 
     if (window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
     else field.current?.focus();
   }
-  function ask(text: string) {
-    controls.ask(text, context);
+  function ask(text: string, via?: "choice") {
+    controls.ask(text, context, via);
     asked();
   }
   function askAgain(turn: Turn) {

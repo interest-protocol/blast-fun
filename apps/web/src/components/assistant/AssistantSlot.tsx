@@ -15,12 +15,12 @@ export function AssistantProvider({ on, children }: Readonly<{ on: boolean; chil
   return <AssistantOn value={on}>{children}</AssistantOn>;
 }
 
-/** Where the shell keeps the assistant. Its code loads for a signed-in person only, and another account starts a new chat. */
-export function AssistantSlot() {
+/** Where the shell keeps the assistant. Its code loads for a signed-in account only, and another account starts a new chat. */
+export function AssistantSlot({ accountId }: Readonly<{ accountId: string | null }>) {
   const on = use(AssistantOn);
-  const { signedIn, signingOut, callsign, sessionIdentity, getAccessToken } = useSocialViewer();
+  const { signedIn, signingOut, sessionIdentity, getAccessToken } = useSocialViewer();
   const pathname = usePublicPathname();
   // Nothing floats over the page where an agent's action is approved.
-  if (!on || !signedIn || signingOut || pathname.startsWith("/agent/")) return null;
-  return <Assistant getAccessToken={getAccessToken} key={viewerStoreKey(signedIn, callsign, sessionIdentity)} />;
+  if (!on || !signedIn || !accountId || signingOut || pathname.startsWith("/agent/")) return null;
+  return <Assistant getAccessToken={getAccessToken} key={viewerStoreKey(signedIn, accountId, sessionIdentity)} />;
 }

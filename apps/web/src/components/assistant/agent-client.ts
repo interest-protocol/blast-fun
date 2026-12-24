@@ -12,6 +12,8 @@ export const CHAT_PATH = "/api/agent/chat";
 const SILENCE_MS = 40_000;
 
 const LOST: Failure = { why: "lost" };
+/** The same turn would bring the same words again, so asking again starts a new one. */
+const UNREADABLE: Failure = { why: "unavailable" };
 
 const REFUSED: Partial<Record<Refusal, Failure["why"]>> = { unauthorized: "signIn", notAdmitted: "notAdmitted", busy: "busy" };
 
@@ -20,26 +22,33 @@ async function refusal(response: Response): Promise<Failure> {
   return { why: (refused.success && REFUSED[refused.data.kind]) || (response.status === 401 ? "signIn" : "unavailable") };
 }
 
-/** Hands on the events of a stream until its last one. False when it ends before that. */
-async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (event: ChatEvent) => void, heard: () => void): Promise<boolean> {
+/** Hands on the events of a stream until its last one. Null when that came, else why there is no answer. */
+async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (event: ChatEvent) => void, heard: () => void): Promise<Failure | null> {
   let ended = false;
+  let failure: Failure | null = null;
   const parser = createParser({
     onEvent({ data }) {
-      const event = ended ? null : readChatEvent(JSON.parse(data));
-      if (!event) return;
-      ended = event.kind === "done" || event.kind === "failed";
-      onEvent(event);
+      if (ended) return;
+      try {
+        const event = readChatEvent(JSON.parse(data));
+        if (!event) return;
+        ended = event.kind === "done" || event.kind === "failed";
+        onEvent(event);
+      } catch {
+        ended = true;
+        failure = UNREADABLE;
+      }
     },
   });
   const reader = body.getReader();
   const decoder = new TextDecoder();
   while (!ended) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) return LOST;
     heard();
     parser.feed(decoder.decode(value, { stream: true }));
   }
-  return ended;
+  return failure;
 }
 
 /**
@@ -73,7 +82,7 @@ export async function askAgent(request: ChatRequest, { getAccessToken, onEvent, 
     return await readEvents(response.body, onEvent, () => {
       clearTimeout(silence);
       silence = setTimeout(hangUp, silenceMs);
-    }) ? null : LOST;
+    });
   } catch {
     return LOST;
   } finally {
