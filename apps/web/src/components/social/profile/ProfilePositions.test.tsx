@@ -112,8 +112,10 @@ test("Closed waits for the record, and a record that failed or is incomplete nev
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: true } }), /No closed positions</);
 });
 
+const KSTL_WALLET = `0x${"a".repeat(64)}`;
+
 test("a card made from one wallet's positions says so in its picture and its words; the account's does not", async (t) => {
-  const card = async (wallet: boolean) => {
+  const card = async (wallet?: string) => {
     const made: Parameters<typeof replayScope>[0][] = [];
     const container = await mount(<PnlCardDialog value={({ card }) => { made.push(card); return null; }}>
       <ProfilePositions callsign="kai" wallet={wallet} hidden={false} read={held([coin("KSTL", "200.00", { coin_type: KSTL.coin_type })], [KSTL])} />
@@ -121,13 +123,13 @@ test("a card made from one wallet's positions says so in its picture and its wor
     await act(async () => container.querySelector<HTMLElement>('[aria-label="PnL card for KSTL"]')!.click());
     return made[0]!;
   };
-  const [one, account] = [await card(true), await card(false)];
+  const [one, account] = [await card(KSTL_WALLET), await card()];
   for (const read of [pnlCardDescription, pnlCardSvg]) {
     assert.match(read(one), /Wallet · Since launch/);
     assert.doesNotMatch(read(account), /Wallet/);
   }
-  assert.equal(replayScope(one), null, "the replay counts every wallet, so one wallet's coin has none");
-  assert.deepEqual(replayScope(account), { coin: KSTL.coin_type });
+  assert.deepEqual(replayScope(one), { coin: KSTL.coin_type, trade: "all", wallet: KSTL_WALLET });
+  assert.deepEqual(replayScope(account), { coin: KSTL.coin_type, trade: "all" });
 });
 
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {

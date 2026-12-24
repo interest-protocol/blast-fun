@@ -40,6 +40,7 @@ test("a card follows the live figures, and both ends of it are in one measure", 
   assert.deepEqual(shown({ priceUsd: null, marketCapUsd: null }), ["3d", "$84K", null, undefined], "live figures taken back never leave the old ones standing");
   assert.deepEqual(shown({ priceUsd: "0.000042", marketCapUsd: "42000" }), ["3d", "$84K", "$42K", "−50.0%"]);
   assert.deepEqual(shown({ priceUsd: "0.5", marketCapUsd: null }, { ...card, posted: { price_usd: "0.25", market_cap_usd: "84000" } }), ["3d", "$0.2500", "$0.5000", "2.0×"], "prices when a cap is unknown");
+  assert.deepEqual(shown({ priceUsd: "0.000084", marketCapUsd: "66000" }), ["3d", "$66K", "$66K", "0.0%"], "coins that left the supply since the post are no move");
 });
 
 test("the viewer's own post stands on top until a list can have it, and one they deleted never comes back", () => {

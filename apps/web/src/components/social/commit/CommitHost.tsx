@@ -2,6 +2,7 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { accountSwitchSignal } from "../account-selection.ts";
+import { sendOwnCommitment } from "../app-home/own-trades.ts";
 import dynamic from "next/dynamic";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -540,7 +541,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     }
     const { runCommitFor } = await loadCommitRun();
     const before = committedAtoms(queries, target.presaleId);
-    const result = await runCommitFor({
+    const result = await sendOwnCommitment(target.presaleId, () => runCommitFor({
       api,
       signer,
       blockers:
@@ -550,7 +551,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
       sourceEntryId,
       allowlist: proof,
       onPhase: from.onPhase,
-    });
+    }));
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
       moved(target.presaleId);
