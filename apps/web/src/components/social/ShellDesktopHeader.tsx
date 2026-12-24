@@ -121,7 +121,6 @@ function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; 
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
 export function useShellMoney(trading: boolean, positions = false) {
-  const run = useShellActions();
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
@@ -134,7 +133,6 @@ export function useShellMoney(trading: boolean, positions = false) {
   const money = <ShellHeaderMoney
     balances={balances}
     portfolio={portfolio}
-    onCashSwap={(key) => run("openHomeSwap", key)}
     presetTrigger={presetTrigger}
   />;
   const dock = <HomeDock guest={false} ready loading={portfolio.balancesLoading} balances={balances} suiPrice={portfolio.suiPrice}

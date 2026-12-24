@@ -43,8 +43,7 @@ import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
-import { SwapHost, useSwap } from "../swap";
-import { cashTradeCoin } from "../swap/swap-dialog-model.ts";
+import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
@@ -149,7 +148,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     onHelp: () => setHotkeysOpen((open) => !open),
   });
 
-  useShellAction("openHomeSwap", () => swap.open());
+  useSwapActions(swap.open);
   useShellAction("openHomeSearch", openHomeSearch);
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
@@ -160,7 +159,6 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const money = (
     <ShellHeaderMoney balances={balances} portfolio={portfolio}
       keys={{ pay: keys.actions.pay, portfolio: keys.actions.portfolio }}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })}
       presetTrigger={presetTrigger} />
   );
   usePublishHeaderExtras({

@@ -13,7 +13,6 @@ const { ShellActionsProvider, useShellAction, useShellActions } = await import("
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialAccountContext } = await import("../../use-social-account");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
-const { SwapHost } = await import("./SwapHost.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
 const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
 const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
@@ -78,7 +77,8 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
     await act(async () => client.invalidateQueries());
     assert.equal(reads.length, count, "a closed swap stays quiet on cache invalidation");
   };
-  return { open, close, reads, coins, retry, signIn, trade, explicit: () => run("openTrade", "sell") };
+  const byKey = () => act(async () => { assert.equal(run("openSwapByKey"), true); });
+  return { open, byKey, close, reads, coins, retry, signIn, trade, explicit: () => run("openTrade", "sell") };
 }
 
 function findButton(label: string) {
@@ -127,8 +127,9 @@ test("the trader's own Swap key opens Swap outside Home, never while typing", as
   assert.equal(document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!.value, "0.75", "a second press keeps what was typed");
 });
 
-test("the Swap shortcut selects the default Sell amount for replacement", async t => {
-  await mount(t, true, false, <SwapHost request={{ id: 1, fromShortcut: true }} onClose={() => {}} />);
+test("the Swap key over the open portfolio selects the default Sell amount for replacement", async t => {
+  const { byKey } = await mount(t, true);
+  await byKey();
   const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
   assert.ok(field && field === document.activeElement);
   assert.ok(field.value.length > 0);
