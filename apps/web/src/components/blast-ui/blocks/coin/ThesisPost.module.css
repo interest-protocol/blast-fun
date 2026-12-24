@@ -81,6 +81,7 @@
 
 .stamped > .who > .time {
   display: flex;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.5rem;
@@ -91,6 +92,8 @@
 }
 
 .stamped .tag { height: 1.25rem; }
+
+.marks { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.25rem; }
 
 .tag {
   display: inline-flex;
@@ -166,6 +169,15 @@
   line-height: 1.5rem;
 }
 
+/* A person's thesis: the words are the first read, at the action line's size. */
+[data-blast-ui] .leadWords .body {
+  margin-block-start: .25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  letter-spacing: -0.0125rem;
+}
+
 /* A feed shows three lines until the thesis is open. */
 .clamp {
   display: -webkit-box;
@@ -189,8 +201,8 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
-  /* No well on a stamped row, so its last line starts with the words. */
-  .stampedRow .tail { margin-inline-start: 0; }
+  /* Without a well a stamped row's last line starts with the words. */
+  .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
@@ -393,6 +405,11 @@
 .tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
 .tiles .footer { flex-wrap: nowrap; min-width: 0; }
 [data-blast-ui] .tiles .footer > :last-child:not(:first-child) { flex-shrink: 1; min-width: 0; }
+/* The line holds the likes, Share, a holder's Sell and the buy; Report and Delete come with the card's opening. */
+.tiles :not(:global(.hp-x)) > .main :global([data-rare]) { display: none; }
+.tiles :global(.hp-x) :is(.tail, .footer) { flex-wrap: wrap; }
+/* With them there is no room for both trades beside: Sell and the buy go to the next line together. */
+.tiles :global(.hp-x) .footer:has(:global([data-rare])):has(> :nth-child(3)) > .actions { flex-basis: 100%; }
 
 /* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
 @container (max-width: 22.5rem) {

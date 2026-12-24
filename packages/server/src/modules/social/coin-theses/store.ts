@@ -1,6 +1,9 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesisSharedStamp, type CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import type { CoinThesisSharedStamp, CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import type { IdentityRow } from "@blast/server/modules/social/home/aggregate.ts";
+
+/** This branch's own rule; `main`'s servers, which every site reads, take one every 6 hours (`THESIS_EVERY_MS`). */
+const COIN_THESES_PER_ACCOUNT_DAY = 3;
 
 /** A shared position as the row keeps it. Migration 0223 holds it whole or absent. */
 type StampColumns = Readonly<{

@@ -212,11 +212,11 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
   assert.match(text(own), /EditShare/);
   assert.match(text(own), /ProfileHistoryPresalesThesesClaimsVestingInvitesSettings/);
   for (const hash of ["presales", "theses", "settings", "invites", "claims", "vesting"]) assert.ok(own.includes(`href="#${hash}"`), hash);
-  assert.match(text(own), /PositionsTradesLaunchesCallsOrders/);
+  assert.match(text(own), /PositionsTradesThesesLaunchesCallsOrders/);
   const other = screen({ own: false });
   assert.doesNotMatch(other, /href="#(?:vesting|settings|invites|claims)"/);
   assert.match(text(other), /FollowShare|Share/);
-  assert.match(text(other), /PositionsTradesLaunchesCalls/);
+  assert.match(text(other), /PositionsTradesThesesLaunchesCalls/);
   assert.doesNotMatch(text(other), /History|Orders|Preview|This account is private/);
   for (const html of [own, other]) {
     assert.match(html, /aria-label="Trading record"/);
@@ -227,8 +227,8 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
 test("a thesis stands under the name; only its owner is asked for one", () => {
   const written = { ...KAI, bio: "Sui gaming <first>" };
   for (const own of [true, false]) assert.match(screen({ own }, written), /Sui gaming &lt;first&gt;/);
-  assert.match(text(screen({ own: true })), /Add your thesis/);
-  assert.doesNotMatch(text(screen({ own: false })), /Add your thesis/);
+  assert.match(text(screen({ own: true })), /Add a bio/);
+  assert.doesNotMatch(text(screen({ own: false })), /Add a bio/);
 });
 
 test("the claim row shows only when something is owed and amounts are shown", () => {

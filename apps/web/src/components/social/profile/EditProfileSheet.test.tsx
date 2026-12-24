@@ -202,7 +202,7 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
     bio.dispatchEvent(testEvent("input", { bubbles: true }));
   });
   assert.equal(bio.getAttribute("aria-invalid"), "true");
-  blockedBy("Shorten your thesis");
+  blockedBy("Shorten your bio");
   const hintId = bio.getAttribute("aria-describedby");
   assert.equal(sheet().querySelector(`#${hintId} [aria-live="polite"]`)?.textContent, "Use at most 160 characters.");
 

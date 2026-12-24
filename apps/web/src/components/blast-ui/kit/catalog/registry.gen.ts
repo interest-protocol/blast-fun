@@ -135,6 +135,7 @@ import blocksCoinPoolFeeSkeleton from "#web/components/blast-ui/blocks/coin/Pool
 import blocksCoinPoolTraders from "#web/components/blast-ui/blocks/coin/PoolTraders.example.tsx";
 import blocksCoinPositionStamp from "#web/components/blast-ui/blocks/coin/PositionStamp.example.tsx";
 import blocksCoinPositionWell from "#web/components/blast-ui/blocks/coin/PositionWell.example.tsx";
+import blocksCoinPostedThesis from "#web/components/blast-ui/blocks/coin/PostedThesis.example.tsx";
 import blocksCoinPriceCurrencySelect from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.example.tsx";
 import blocksCoinPromoteLink from "#web/components/blast-ui/blocks/coin/PromoteLink.example.tsx";
 import blocksCoinPurchaseAction from "#web/components/blast-ui/blocks/coin/PurchaseAction.example.tsx";
@@ -391,6 +392,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinPoolTraders, { component: "PoolTraders", path: "src/components/blast-ui/blocks/coin/PoolTraders.tsx", layer: 3 }),
   ...withSource(blocksCoinPositionStamp, { component: "PositionStamp", path: "src/components/blast-ui/blocks/coin/PositionStamp.tsx", layer: 3 }),
   ...withSource(blocksCoinPositionWell, { component: "PositionWell", path: "src/components/blast-ui/blocks/coin/PositionWell.tsx", layer: 3 }),
+  ...withSource(blocksCoinPostedThesis, { component: "PostedThesis", path: "src/components/blast-ui/blocks/coin/PostedThesis.tsx", layer: 3 }),
   ...withSource(blocksCoinPriceCurrencySelect, { component: "PriceCurrencySelect", path: "src/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx", layer: 3 }),
   ...withSource(blocksCoinPromoteLink, { component: "PromoteLink", path: "src/components/blast-ui/blocks/coin/PromoteLink.tsx", layer: 3 }),
   ...withSource(blocksCoinPurchaseAction, { component: "PurchaseAction", path: "src/components/blast-ui/blocks/coin/PurchaseAction.tsx", layer: 3 }),

@@ -7,6 +7,7 @@ import { PostsLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFr
 
 import styles from "./HomePosts.module.css";
 import type { HomePostsProps } from "./PostsFeed.tsx";
+import { ThesisOrderSwitch } from "./ThesisOrderSwitch.tsx";
 
 // A saved Theses tab still renders on the server. Other tabs skip the feed's code until Theses is opened.
 const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => module.PostsFeed));
@@ -17,9 +18,11 @@ const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => modul
  * already stands as it does while its theses load.
  */
 export function HomePosts(props: HomePostsProps) {
+  // The desktop has it in the tabs row.
+  const order = props.frame === "phone" ? <ThesisOrderSwitch home={props.home} touch /> : null;
   return (
     <div className={styles.kit} data-kit="">
-      <Suspense fallback={<PostsLoading frame={props.frame} view={props.view} />}><PostsFeed {...props} /></Suspense>
+      <Suspense fallback={<PostsLoading frame={props.frame} order={order} view={props.view} />}><PostsFeed {...props} order={order} /></Suspense>
     </div>
   );
 }

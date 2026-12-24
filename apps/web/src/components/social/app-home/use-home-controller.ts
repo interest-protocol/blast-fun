@@ -8,7 +8,7 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, TrendingWindow } from "./app-home-model";
+import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
@@ -144,6 +144,9 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     following: prefs.following,
     myCoins: prefs.myCoins === true && !prefs.following,
     setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),
+    /** The Theses tab's order. */
+    theses: prefs.theses ?? "top",
+    setTheses: (theses: ThesisOrder) => update((now) => ({ ...now, theses })),
     setMyCoins: (myCoins: boolean) => update((now) => ({ ...now, myCoins, following: false })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */

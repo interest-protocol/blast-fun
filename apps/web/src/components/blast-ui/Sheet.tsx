@@ -207,11 +207,12 @@ function LiveSheet(props: SheetProps) {
     [],
   );
 
-  // Tab stays in the top sheet (Escape comes through base-ui, below).
+  // Tab stays in the top sheet, or in a message that stands over it (Escape comes through base-ui, below).
   useEffect(() => {
     if (!mounted || !open || sheet === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !isTopSheet(sheet) || privyDialogOwnsKey(event)) return;
+      if (event.target instanceof Element && event.target.closest("[data-sonner-toast]")) return;
       const focusables = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null);
       if (focusables.length === 0) {
         event.preventDefault();

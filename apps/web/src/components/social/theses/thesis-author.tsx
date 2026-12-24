@@ -3,7 +3,7 @@ import type { CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
-import styles from "./ListedTheses.module.css";
+import styles from "./theses.module.css";
 
 /** Who wrote a thesis: the picture and the name both open the profile. */
 export function thesisAuthor(author: Pick<CoinThesis["author"], "callsign" | "display_name" | "avatar_url" | "verified" | "path">) {

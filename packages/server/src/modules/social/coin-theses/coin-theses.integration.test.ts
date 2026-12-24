@@ -21,6 +21,7 @@ import {
   type CoinThesisSharedStamp,
   type CoinThesisStamp,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { SOCIAL_ERROR_MESSAGES } from "@blast/core/modules/social/contracts/errors.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -206,7 +207,7 @@ test("an account posts 3 theses on a coin a day; the coin's hourly cap is exact"
     await hold(W.maya, "10");
     await hold(W.nova, "10");
     for (let n = 0; n < 3; n += 1) await created(await post("maya", { coin_type: COIN, text: `Take ${n}` }));
-    assert.deepEqual(await refusal(await post("maya", { coin_type: COIN, text: "One more" })), { status: 429, code: "thesis_limit", message: "You can post 3 theses on a coin a day." });
+    assert.deepEqual(await refusal(await post("maya", { coin_type: COIN, text: "One more" })), { status: 429, code: "thesis_limit", message: SOCIAL_ERROR_MESSAGES.thesis_limit });
     const busy = await post("nova", { coin_type: COIN, text: "Me too" }, { perCoinHour: 3 });
     assert.equal(busy.status, 429);
     assert.ok(busy.headers.has("retry-after"));

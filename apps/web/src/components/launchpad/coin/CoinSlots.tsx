@@ -48,7 +48,7 @@ export type CoinSlotOptions = Readonly<{
 }>;
 
 /** A confirmed launch's Theses destination, from its launch ID, its coin and ticker. */
-export type ThesesSlot = (launch: Readonly<{ launchId: string; coinType: string; symbol: string }>) => ReactNode;
+export type ThesesSlot = (launch: Readonly<{ launchId: string; coinType: string; symbol: string; dev: string | null }>) => ReactNode;
 
 /** The Theses destination: the coin's one thesis box and list. Without a confirmed launch and its coin it is Unavailable. */
 function thesesSlot(page: CoinPage, theses: ThesesSlot) {
@@ -60,7 +60,7 @@ function thesesSlot(page: CoinPage, theses: ThesesSlot) {
       </DataState>
     );
   }
-  return theses({ launchId: page.launchId, coinType, symbol });
+  return theses({ launchId: page.launchId, coinType, symbol, dev: sectionData(page.coin)?.dev ?? null });
 }
 
 /** Where the browser reads the launch's activity, or why it cannot. */

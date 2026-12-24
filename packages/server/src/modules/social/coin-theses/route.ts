@@ -10,6 +10,9 @@ import {
   SOCIAL_COIN_THESES_ROUTE,
   SOCIAL_COIN_THESIS_CREATE_ROUTE,
   SOCIAL_COIN_THESIS_ELIGIBILITY_ROUTE,
+  SOCIAL_THESES_FOLLOWING_ROUTE,
+  SOCIAL_THESIS_DELETE_ROUTE,
+  SOCIAL_THESIS_REPORT_ROUTE,
   coinThesisCreateRequestSchema,
   type CoinThesesPage,
   type CoinThesis,
@@ -106,6 +109,10 @@ function thesisOf(row: ThesisText, stamp: CoinThesisStamp, live: CoinThesis["liv
     live,
   };
 }
+
+const onMain = (): never => {
+  throw new SocialRouteError("not_found");
+};
 
 const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wallet) => wallet.address);
 
@@ -219,6 +226,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       },
     ),
     CREATE: kit.route({ name: SOCIAL_COIN_THESIS_CREATE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, create),
+    // Built on `main`, whose servers answer every site; here only the paths exist, so the website's relay passes them.
+    FOLLOWING: kit.route({ name: SOCIAL_THESES_FOLLOWING_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" }, onMain),
+    DELETE: kit.route({ name: SOCIAL_THESIS_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, onMain),
+    REPORT: kit.route({ name: SOCIAL_THESIS_REPORT_ROUTE, auth: "account", account: "required", bucket: "social_report" }, onMain),
   });
 }
 

@@ -122,11 +122,11 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
 }
 
 /**
- * Who you are: the ball, the name with its mark, the handle, the thesis, where else to find you, the
+ * Who you are: the ball, the name with its mark, the handle, the bio, where else to find you, the
  * counts, the row of actions, your own menu, then the wallets.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, byline, links, tag, thesis, stats, actions, wallets, doors, mutuals,
+  avatar, name, mark, handle, byline, links, tag, bio, stats, actions, wallets, doors, mutuals,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
@@ -141,7 +141,7 @@ export function ProfileIdentity({
   /** One pill beside the handle, where the account needs a word of its own ("Unverified"). */
   tag?: ReactNode;
   /** What they are trading and why, in their words. */
-  thesis?: ReactNode;
+  bio?: ReactNode;
   /** The counts row: followers and following. */
   stats?: ReactNode;
   /** Edit and Share (yours), or Follow and Share (someone else's). */
@@ -160,7 +160,7 @@ export function ProfileIdentity({
         <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
         {handle !== undefined || byline || tag ? <div className={styles.handle}>{handle !== undefined ? <span>@{handle}</span> : null}{byline}{tag}</div> : null}
       </div>
-      {thesis ? <div className={styles.thesis} dir="auto">{thesis}</div> : null}
+      {bio ? <div className={styles.bio} dir="auto">{bio}</div> : null}
       {links || stats ? <div className={styles.meta}>
         {links ? <div className={styles.links}>{links}</div> : null}
         {stats ? <div className={styles.stats}>{stats}</div> : null}

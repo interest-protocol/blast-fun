@@ -8,32 +8,30 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { feedFirstPage } from "#web/components/social/feed-client.ts";
 import { feedItem, feedPage, FIXTURE_NOW } from "../../../../../../test/fixtures/social/feed-fixtures.ts";
-import { ProfileTheses } from "./ProfileTheses.tsx";
+import { OwnTheses } from "./OwnTheses.tsx";
 
-function render(own: boolean, items: ReturnType<typeof feedItem>[]) {
+function render(items: ReturnType<typeof feedItem>[]) {
   const callsign = "mirachen";
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.feed.list(socialProfileItemsPath(callsign)), feedFirstPage(feedPage({ items, next_cursor: null })));
   return renderToStaticMarkup(withQueryClient(client, <PathnameContext value="/@mirachen">
-    <ProfileTheses callsign={callsign} nowMs={FIXTURE_NOW} own={own} />
+    <OwnTheses callsign={callsign} nowMs={FIXTURE_NOW} />
   </PathnameContext>));
 }
 
-for (const own of [true, false]) {
-  test("Profile Theses shows an unframed next step when empty, own=" + own, () => {
-    const html = render(own, []);
-    assert.match(html, /No theses yet/);
-    assert.match(html, /href="\/"[^>]*>.*Explore coins/);
-    assert.doesNotMatch(html, /empty card|<h2|<ol|caught up|Try again/);
-  });
-}
+test("your page has the theses first, then the trades, with an unframed next step when there are none", () => {
+  const html = render([]);
+  assert.match(html, /Loading theses.*<h2[^>]*>Latest trades<\/h2>.*No trades yet/);
+  assert.match(html, /href="\/"[^>]*>.*Explore coins/);
+  assert.doesNotMatch(html, /empty card|<ol|caught up|Try again/);
+});
 
-test("Profile Theses dates each post, keeps its actions and names the coin for the profile author only", () => {
+test("your trades: each says when, keeps its actions and names the coin for the profile author only", () => {
   const yesterday = new Date(FIXTURE_NOW);
   yesterday.setDate(yesterday.getDate() - 1);
   const actor = feedItem().actor;
   assert.ok(actor?.type === "account");
-  const html = render(true, [
+  const html = render([
     feedItem({ occurred_at_ms: FIXTURE_NOW }),
     feedItem({ entry_id: "a:4999", occurred_at_ms: FIXTURE_NOW }),
     feedItem({ entry_id: "a:4998", occurred_at_ms: yesterday.getTime() }),
