@@ -15,8 +15,6 @@ const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { LiveCoinPromotions } = await import("./LiveCoinPromotions.tsx");
 const { buyPromotion } = await import("./promotion-flow.ts");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
-const { CoinNameForm } = await import("#web/components/blast-ui/blocks/coin/CoinNameForm.tsx");
-const { renderToStaticMarkup } = await import("react-dom/server");
 const { dropSentBoost, keepSentBoost, readSentBoost } = await import("./sent-boosts.ts");
 
 const HOUR = 3_600_000;
@@ -124,7 +122,6 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
 }
 
 const digest = "9".repeat(44);
-const paidUrl = `https://suiscan.xyz/mainnet/tx/${digest}`;
 const paid = () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
 const noAnswer = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
 
@@ -216,12 +213,10 @@ test("an old payment is asked about once more before anyone pays again", async (
   const open = await button("Boost 25 SUI");
   await act(() => open.click());
   await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
-  assert.equal(form()!.querySelector("a[href^=https]"), null, "nothing to link before it is paid");
   settle = paid;
   const pay = await button("Pay 25 SUI");
   await act(() => pay.click());
-  await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
-  assert.equal([...form()!.querySelectorAll("a")].find((link) => link.textContent === "View transaction")?.href, paidUrl);
+  await waitFor(() => form() === null || null, "the window to close on the paid boost");
   assert.deepEqual(toasts(), [["$X69 boosted", digest]]);
   assert.deepEqual(calls, ["settle", "settle"]);
 });
@@ -381,7 +376,7 @@ test("a boost refused for want of a spot can be paid for once one opens, without
   assert.ok(!form()!.textContent!.includes("promotion_no_spot"));
 });
 
-test("two cards confirm one payment once, and the form that is open keeps its receipt", async (t) => {
+test("two cards confirm one payment once, and the open window closes whichever of them tells it", async (t) => {
   let settle = expired;
   const { toasts, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") }, 2);
   const open = await button("Boost 25 SUI");
@@ -390,11 +385,9 @@ test("two cards confirm one payment once, and the form that is open keeps its re
   settle = paid;
   const pay = await button("Pay 25 SUI");
   await act(() => pay.click());
-  await waitFor(() => toasts().length > 0 || null, "the other card's toast");
+  await waitFor(() => form() === null || null, "the window to close");
   assert.deepEqual(toasts(), [["$X69 boosted", digest]]);
   assert.equal(readSentBoost(wallet, key), null);
-  assert.match(form()!.textContent!, /Paid\./, "never back to Pay");
-  assert.ok([...form()!.querySelectorAll("a")].some((link) => link.href === paidUrl));
 });
 
 test("the order names the end the buyer was shown, and a boost paid for since comes back with its new end", async (t) => {
@@ -409,12 +402,4 @@ test("the order names the end the buyer was shown, and a boost paid for since co
   });
   assert.deepEqual(bodies, [{ coin_key: key, ends_at_ms: null }]);
   assert.ok("error" in outcome && outcome.endsAtMs === 9_000 && outcome.error.includes("promotion_changed"));
-});
-
-test("a bought coin name links its payment, and a name still on sale links nothing", () => {
-  const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem={null} availability="available"
-    price={{ amount: "50", unit: { id: "sui", symbol: "SUI" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
-  assert.ok(render({ until: "18 Dec 2027", digest, onCopy: () => undefined }).includes(`href="${paidUrl}"`));
-  assert.ok(!render({ until: "18 Dec 2027", digest: null, onCopy: () => undefined }).includes("View transaction"), "a granted name has no payment");
-  assert.ok(!render(null).includes("View transaction"));
 });
