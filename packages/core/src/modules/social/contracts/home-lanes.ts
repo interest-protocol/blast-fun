@@ -269,6 +269,11 @@ function graduatedMs(coin: AppHomeCoin): number | null | undefined {
   return coin.graduated_ms ?? (coin.presale_id !== null && coin.lifecycle === "migrated" ? coin.launched_ms : null);
 }
 
+function allowlistMark(coin: AppHomeCoin): Pick<HomeLaneCoin, "al"> {
+  if (coin.allowlisted === undefined) return {};
+  return { al: coin.allowlisted ? 1 : 0 };
+}
+
 /** A read row as a lane coin (`k` 0 for market figures; observations carry their own checkpoints). */
 export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
@@ -281,7 +286,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     born: coin.launched_ms ?? raising?.start_ms ?? null, ...(graduated ? { g: graduated } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
     ...(raising ? { r: [raising.raised, raising.raise_target, Math.min(raising.participants, TALLY_MAX), raising.start_ms, raising.end_ms] } : {}),
-    ...(coin.allowlisted === undefined ? {} : { al: coin.allowlisted ? 1 as const : 0 as const }),
+    ...allowlistMark(coin),
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.
