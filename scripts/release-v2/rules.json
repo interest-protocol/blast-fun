@@ -345,6 +345,10 @@
       "main": "d64007efd8e7253e65a416c8d56de728f4aa98a5",
       "dev": "43a53a027381be6f2c9ba563e49590378f109cf2"
     },
+    "apps/web/src/components/social/app-home/wallet/OpenWallet.tsx": {
+      "main": null,
+      "dev": "ad037e52d218fdde4cca62a844184c1109bdae8a"
+    },
     "apps/web/src/components/social/app-home/wallet/WalletHost.dom.test.tsx": {
       "main": null,
       "dev": "c05491164d10ddf244cc4a99a6e36e1cc5b35670"
@@ -380,6 +384,10 @@
     "apps/web/src/components/social/buy-alerts/tape-names.ts": {
       "main": null,
       "dev": "f282b4b5ca190984f57314cf2caf60e5762f3d89"
+    },
+    "apps/web/src/components/social/coins/CoinsHost.tsx": {
+      "main": "cd65e1bc5bbfa3c02db962be49ead09978e40920",
+      "dev": "e98cd3be8c239b8582163339ce1a94513f28ea53"
     },
     "apps/web/src/components/social/coins/load-privy-key.ts": {
       "main": null,
