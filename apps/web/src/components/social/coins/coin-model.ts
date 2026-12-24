@@ -1,11 +1,11 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
 
 /**
@@ -29,9 +29,10 @@ export type CoinScreen =
   | Readonly<{ kind: "pick"; mode: "withdraw" }>
   | Readonly<{ kind: "fund" }>
   | Readonly<{ kind: "dep" }>
+  | Readonly<{ kind: "bridge" }>
   | Readonly<{ kind: "all" }>
   | Readonly<{ kind: "pickt"; side: "in" | "out" }>
-  | Readonly<{ kind: "trade"; key: string; out?: string; focus?: string }>
+  | Readonly<{ kind: "trade"; key: string; out?: string; focus?: string; /** Home's ⚡: the amount Buy starts with, in `key`. */ amount?: string; /** Home's ⚡: the saved max slippage. */ slippageBps?: number }>
   | Readonly<{ kind: "coin" | "wd"; key: string }>;
 
 /** A navigation snapshot restored after OAuth, never a transaction input. */
@@ -41,6 +42,7 @@ export function parseCoinScreen(value: unknown): CoinScreen | null {
     case "all": return { kind: "all" };
     case "fund": return { kind: "fund" };
     case "dep": return { kind: "dep" };
+    case "bridge": return { kind: "bridge" };
     case "pick":
       if (!("mode" in value)) return null;
       if (value.mode === "deposit") return { kind: "dep" };
@@ -79,9 +81,10 @@ export function parseSavedCoinScreen(screen: string | undefined): CoinScreen | n
   catch { return null; }
 }
 
-/** What the shell opens: `openDeposit()`, `openWithdraw()`, `openCoin(key)`, `openCoin("all")`. */
-export function firstScreen(action: "deposit" | "withdraw" | "coin", key: string | null): CoinScreen {
+/** What the shell opens: `openDeposit()`, `openWithdraw()`, `openBridge()`, `openCoin(key)`, `openCoin("all")`. */
+export function firstScreen(action: "deposit" | "withdraw" | "bridge" | "coin", key: string | null): CoinScreen {
   if (action === "deposit") return { kind: "dep" };
+  if (action === "bridge") return { kind: "bridge" };
   if (action === "withdraw") return { kind: "pick", mode: "withdraw" };
   return key && key !== ALL_COINS_KEY ? { kind: "coin", key } : { kind: "all" };
 }
@@ -94,6 +97,7 @@ export const SCREEN_LABEL: Readonly<Record<CoinScreen["kind"], string>> = {
   coin: "Coin",
   fund: "Fund",
   dep: "Deposit",
+  bridge: "Bridge to Sui",
   wd: "Withdraw",
   trade: "Trade",
 };
@@ -131,12 +135,17 @@ export const PUBLIC_BASE_COINS: readonly WalletCoinView[] = [
 ];
 
 /** Preferred choices exist before holdings load; callers still distinguish unknown balances. */
-export const PUBLIC_PREFERRED_COINS: readonly WalletCoinView[] = PREFERRED_COINS.map(coin => ({
-  key: coin.symbol === "SUI" ? "sui" : coin.symbol === "USDC" ? "usdc" : coin.coinType,
-  coinType: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
-  atoms: 0n, amount: 0, price: coin.symbol === "USDC" ? 1 : null, value: null,
-  iconUrl: coin.logoUrl, round: true, presale: null,
-}));
+export const publicPreferredCoins = fromCatalog((): readonly WalletCoinView[] => preferredCoins().map(emptyCoinView));
+
+/** A listed coin before the wallet is read. */
+export function emptyCoinView(coin: ListedCoin): WalletCoinView {
+  return {
+    key: walletCoinKey(coin.coinType),
+    coinType: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
+    atoms: 0n, amount: 0, price: coin.coinType === USDC_COIN_TYPE ? 1 : null, value: null,
+    iconUrl: coin.logoUrl, round: true, presale: null,
+  };
+}
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */
 export function coinTypeName(coinType: string): string {
@@ -144,7 +153,7 @@ export function coinTypeName(coinType: string): string {
 }
 
 export function withPreferredCoins(coins: readonly WalletCoinView[]): WalletCoinView[] {
-  return [...new Map([...PUBLIC_PREFERRED_COINS.map(coin => ({ ...coin, value: 0 })), ...coins].map(coin => [coin.coinType, coin])).values()];
+  return [...new Map([...publicPreferredCoins().map(coin => ({ ...coin, value: 0 })), ...coins].map(coin => [coin.coinType, coin])).values()];
 }
 
 /** A holding's dollars. Under half a cent it is served as `0.00`; with a price behind it, it is still worth something. */
@@ -160,7 +169,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
   const curated = curatedIdentity(coin.coin_type, coin.symbol, coin.decimals === null ? fallback?.name ?? coin.name : coin.name);
   const display = coinDisplay(coin.coin_type, curated.symbol, curated.name);
   const atoms = BigInt(coin.atoms);
-  const key = coin.coin_type === USDC_COIN_TYPE ? "usdc" : coin.coin_type === SUI_COIN_TYPE ? "sui" : coin.presale ? coin.presale.presale_id : coin.coin_type;
+  const key = coin.presale?.presale_id ?? walletCoinKey(coin.coin_type);
   return {
     key,
     coinType: coin.coin_type,
@@ -349,6 +358,11 @@ export function withdrawCheck(input: Readonly<{
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
   const prompt = withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
   return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, v)}`, message, bad, recipientValid: ok, value, atoms };
+}
+
+/** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */
+export function withdrawSwitchReason(coin: Pick<WalletCoinView, "atoms" | "symbol">, atoms: bigint | null): string {
+  return atoms !== null && atoms > coin.atoms ? `Not enough ${coin.symbol}` : "That’s this wallet";
 }
 
 function withdrawPrompt(atoms: bigint | null, tooMuch: boolean, address: string, valid: boolean, needsFee: boolean, minimum: bigint): string | null {

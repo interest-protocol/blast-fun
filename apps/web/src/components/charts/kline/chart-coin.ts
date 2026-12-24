@@ -1,4 +1,25 @@
+import type { TradeLevel } from "./trade-levels.ts";
+import type { ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { createContext } from "react";
+import type { PersonTrade } from "./people-bubbles.ts";
 
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
+
+/** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
+export const OwnTradeHistory = createContext(true);
+
+/** Selected window start when the plot also shows earlier activity. */
+export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
+
+export const ShowDevTrades = createContext(true);
+/** The viewer's own buys and sells, drawn whatever the size filter and the wallet-bubbles switch say. */
+export const ShowOwnTrades = createContext(true);
+export const CreatorMarks = createContext<readonly PersonTrade[]>([]);
+
+export { CoinPageRanges, type CoinReturns, RETURN_WINDOWS } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
+
+export const ChartLevels = createContext<readonly TradeLevel[] | null>(null);
+
+/** The technical indicators the viewer turned on (Indicators menu); none by default. */
+export const ChartIndicators = createContext<readonly ChartIndicatorId[]>([]);

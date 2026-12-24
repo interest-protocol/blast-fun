@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hintOf } from "./hint-frames.ts";
+import { hintOf } from "./hint-frames-relay.ts";
 
 const COIN = `0x${"3f".repeat(32)}::froggy::FROGGY`;
 

@@ -7,7 +7,7 @@ import { fixtureSharedContent, runtimeFor } from "../../../../../../packages/cor
 import { sharedObjectEntries, type BlastDeploymentInput } from "@interest-protocol/blast-sdk/deployments";
 import { launchpadEventBcs, previewBuy, type CurveState } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
-import { SimulationError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
+import { ObjectError, SimulationError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, fromHex, normalizeSuiAddress, parseToMist, toHex } from "@mysten/sui/utils";
@@ -290,7 +290,7 @@ export function createFixtureChain(overrides: Partial<FixtureChainState> = {}): 
           const shared = sharedPaths.get(id);
           if (shared) return sharedObject(shared, sharedIds.get(shared)!);
           if (id === FIXTURE_LAUNCH_ID && state.launch) return launchObject(state.launch);
-          return new Error(`Object ${id} does not exist.`);
+          return new ObjectError("notFound", `Object ${id} does not exist.`, { reason: "notFound", objectId: id });
         }),
       };
     },
@@ -423,6 +423,7 @@ export function fixtureDirectWallet(
 }
 
 const PRIVY_USER = {
+  id: "did:privy:fixture-user",
   linkedAccounts: [
     {
       type: "wallet",
@@ -444,6 +445,7 @@ export function fixturePrivySession(behavior: FixtureSignerBehavior, network: st
     network,
     ready: async () => ({ authenticated: true, user: PRIVY_USER }),
     login: async () => PRIVY_USER,
+    verifyPrimary: async (userId) => userId === PRIVY_USER.id ? PRIVY_KEY.toSuiAddress() : null,
     createWallet: async () => ({ user: PRIVY_USER }),
     async signRawHash({ hash }) {
       behavior.onRequest?.();

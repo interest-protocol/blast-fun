@@ -3,12 +3,16 @@ import test, { after, beforeEach } from "node:test";
 import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, SOCIAL_CREATE_DRAFTS_PATH, type CreateDraftResponse } from "@blast/core/modules/social/contracts/create.ts";
 import { socialPricesPath } from "@blast/core/modules/social/contracts/prices.ts";
 import { GUEST_DRAFT_KEY, RETAINED_GUEST_DRAFT_KEY, GUEST_DRAFT_SCHEMA, GUEST_DRAFT_ACKNOWLEDGED_KEY, guestSourceDigest } from "./guest-draft-storage.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+
+const BUCK = listedType("BUCK");
 
 const dom = installTestDom();
 Object.defineProperty(dom.window.HTMLCanvasElement.prototype, "getContext", { value: () => null });
@@ -44,65 +48,17 @@ const account: SocialMeAccount = {
 // The list producer always includes this saved-draft summary beside its ID.
 const draftSummaryFields = { version: 1, name: "Saved draft", symbol: "SAVE", target: 1000, logo_url: null, updated_at_ms: 2 };
 const publish = { available: false, reasons: ["presale_not_deployed"] } as const;
+const SIGNED_IN_WALLET = `0x${"e1".padStart(64, "0")}`;
+// The signed-in wallet is answered here, so each test's own fetch sees the draft's requests only.
+let testFetch = globalThis.fetch;
+const pageFetch: typeof fetch = async (input, init) => String(input) === `${SOCIAL_WALLET_PATH}?identity=1`
+  ? Response.json({ address: SIGNED_IN_WALLET, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: 1 })
+  : testFetch(input, init);
+Object.defineProperty(globalThis, "fetch", { configurable: true, get: () => pageFetch, set: (next: typeof fetch) => { if (next !== pageFetch) testFetch = next; } });
 const draftIdFrom = (input: RequestInfo | URL) => new URL(String(input), "https://blast.test").pathname.split("/").at(-1);
 // The page keeps its step in the URL hash; each test starts without one.
 beforeEach(() => dom.window.history.replaceState(null, "", "/"));
 after(() => getQueryClient().clear());
-
-test("a paused checkpoint reopens after wallet recovery and stays bound to the wallet that wrote it in this tab", async () => {
-  const { useCreatePublish } = await import("./use-create-publish");
-  const { CreateReview } = await import("./CreateReview");
-  const { useCreateState } = await import("./create-store");
-  const address = `0x${"a".repeat(64)}`;
-  const other = `0x${"b".repeat(64)}`;
-  const draftId = "recovery-test";
-  const key = `blast:create:publish:v1:${address}:${draftId}`;
-  const checkpoint = JSON.stringify({ transactions: { publish_coin: {} } });
-  function Publishing() {
-    const state = useCreateState();
-    const { onPublish, differentWallet } = useCreatePublish({
-      state, api: () => ({ getAccessToken: async () => null }), save: async () => {},
-      saving: { current: null }, session: { current: null }, privy: { current: null },
-    });
-    return <><output>{differentWallet ? "switch wallets" : "ready"}</output><CreateReview state={state} onPublish={onPublish} /></>;
-  }
-  const client = createTestQueryClient();
-  const container = dom.document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  const motion = recordAnimations();
-  dom.document.body.append(container);
-  const root = createRoot(container);
-  const button = (label: string) => [...dom.document.querySelectorAll("button")].find(node => node.textContent === label);
-  try {
-    createStore.reset({ draftId, draft: filledSample(), publish: { available: true }, phase: "ready" });
-    window.localStorage.setItem(key, checkpoint);
-    await act(async () => root.render(withQueryClient(client, <Publishing />)));
-    assert.equal(button("Resume publishing")?.disabled, true);
-    await act(async () => dom.document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
-    await act(async () => motion.finishAll());
-    await act(async () => createStore.set({ selfAddress: address }));
-    assert.equal(createStore.get().publishLocked, true);
-    await act(async () => button("View publishing progress")!.click());
-    assert.equal(button("Resume publishing")?.disabled, false);
-    // A publish operation then paused after writing its first checkpoint. Local writes emit no storage event.
-    window.localStorage.removeItem(key);
-    await act(async () => createStore.set({ selfAddress: other }));
-    assert.equal(container.querySelector("output")?.textContent, "ready");
-    await act(async () => createStore.set({ selfAddress: address }));
-    window.localStorage.setItem(key, checkpoint);
-    await act(async () => createStore.set({ selfAddress: other }));
-    assert.equal(container.querySelector("output")?.textContent, "switch wallets");
-    assert.equal(button("Resume publishing")?.disabled, true);
-    await act(async () => createStore.set({ selfAddress: address }));
-    assert.equal(button("Resume publishing")?.disabled, false);
-  } finally {
-    await act(async () => root.unmount());
-    container.remove();
-    window.localStorage.removeItem(key);
-    client.clear();
-    createStore.reset();
-  }
-});
 
 test("Create updates the target check when the selected coin’s price arrives", async () => {
   const previousFetch = globalThis.fetch;
@@ -549,19 +505,19 @@ test("launch timing can be changed independently of wallet limits", async () => 
     await act(async () => buttons[0]!.click());
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
-    assert.equal(buttons[0]!.getAttribute("aria-pressed"), "true");
+    assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
     const helpers = container.querySelectorAll(".cr-timing-help");
     assert.equal(helpers.length, 3);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "true");
     }
-    assert.equal(buttons[1]!.getAttribute("aria-pressed"), "false");
+    assert.equal(buttons[1]!.getAttribute("aria-checked"), "false");
     await act(async () => buttons[1]!.click());
     assert.deepEqual(createStore.get().draft, draft);
     await render();
-    assert.equal(buttons[0]!.getAttribute("aria-pressed"), "false");
-    assert.equal(buttons[1]!.getAttribute("aria-pressed"), "true");
+    assert.equal(buttons[0]!.getAttribute("aria-checked"), "false");
+    assert.equal(buttons[1]!.getAttribute("aria-checked"), "true");
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "true");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "false");
@@ -573,13 +529,15 @@ test("launch timing can be changed independently of wallet limits", async () => 
   }
 });
 
-test("Review's Publish starts on one press for a ready draft and stays blocked during publishing", async () => {
+test("Review's Publish starts on one press for a ready draft, waits for uploads and follows a started publish", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ address: SIGNED_IN_WALLET, coin_type: SUI_COIN_TYPE, atoms: "10000000000", as_of_ms: Date.now() });
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
   let publications = 0;
-  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, step: "review", networkFees: "blast", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: filledSample(), publish: { available: true }, presaleFeeMist: 10_000_000_000n, step: "review", selfAddress: SIGNED_IN_WALLET, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   const render = () =>
     act(async () =>
       root.render(
@@ -599,35 +557,42 @@ test("Review's Publish starts on one press for a ready draft and stays blocked d
     );
   try {
     await render();
-    const button = () => container.querySelector<HTMLButtonElement>(".cr-publish-btn")!;
+    await act(async () => settleQueries(getQueryClient()));
+    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publishing"] button')!;
+    const off = () => button().getAttribute("aria-disabled") === "true";
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
-    assert.equal(button().disabled, false);
-    assert.equal(container.querySelector(".cr-cost")?.textContent, "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.");
+    assert.equal(button().textContent, "Publish for 10 SUI");
+    assert.equal(off(), false);
     await act(async () => button().click());
     assert.equal(publications, 1);
     createStore.set({ publishLocked: true, publishProgress: "2 of 4 · Register currency" });
     await render();
-    assert.equal(button().disabled, true);
-    createStore.set({ publishLocked: false, publishProgress: null, logoPreview: "blob:uploading" });
+    assert.equal(button().textContent, "View progress");
+    await act(async () => button().click());
+    assert.equal(publications, 1, "a started publish is followed, not started again");
+    assert.equal(createStore.get().reviewOpen, true);
+    createStore.set({ publishLocked: false, publishProgress: null, reviewOpen: false, logoPreview: "blob:uploading" });
     await render();
-    assert.equal(button().disabled, true);
+    assert.deepEqual([button().textContent, off()], ["Uploading…", true]);
     createStore.set({ logoPreview: null, allowlistUploading: true });
     await render();
-    assert.equal(button().disabled, true);
+    assert.deepEqual([button().textContent, off()], ["Uploading…", true]);
     createStore.set({ allowlistUploading: false });
     await render();
-    assert.equal(button().disabled, false);
-    // Incomplete drafts stay on Review and cannot publish.
+    assert.equal(off(), false);
+    // An incomplete draft cannot publish: the button names the first gap, and a press opens its field.
     createStore.set({ draft: { ...filledSample(), name: "" } });
     await render();
+    assert.equal(button().textContent, "Add a name");
+    assert.equal(createStore.get().step, "review");
     await act(async () => button().click());
     assert.equal(publications, 1);
-    assert.equal(button().disabled, true);
-    assert.equal(createStore.get().step, "review");
+    assert.deepEqual([createStore.get().step, createStore.get().flash?.path], ["token", "name"]);
   } finally {
     await act(async () => root.unmount());
     container.remove();
     createStore.reset();
+    globalThis.fetch = previousFetch;
   }
 });
 
@@ -721,6 +686,28 @@ test("Presale resume uses the settled Privy session for both list and detail whe
     assert.equal(createStore.get().phase, "ready");
     assert.equal(createStore.get().draftId, privyId);
     assert.equal(createStore.get().dirty, false);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("the publishing wallet is the signed-in one, never another wallet the account links", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).includes("resume=true")
+    ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: id }] })
+    : Response.json(savedRecoveryDraft(id));
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  try {
+    await screen.render(true, { ...account, wallets: [{ address: `0x${"51".padStart(64, "0")}`, kind: "slush", linked_at_ms: 1 }] });
+    await act(async () => settleQueries(getQueryClient()));
+    assert.equal(createStore.get().phase, "ready");
+    assert.equal(createStore.get().selfAddress, SIGNED_IN_WALLET);
+    await screen.render(false);
+    assert.equal(createStore.get().selfAddress, null);
   } finally {
     await screen.close();
     globalThis.fetch = previousFetch;
@@ -857,14 +844,14 @@ test("the logo, cover and allowlist upload buttons gate the picker and preserve 
 });
 
 test("checklist fixes open the field's step, focus it and expose its error, including folded links", async () => {
-  const { Readiness } = await import("./CreatePreview");
+  const { Readiness } = await import("./Readiness");
   const { useCreateState, issuesOf } = await import("./create-store");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   function Draft() {
     const state = useCreateState();
-    // The checklist as Details' right column draws it, kept on screen while the fixes open other steps.
+    // The checklist as Details draws it, kept on screen while the fixes open other steps.
     return <SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /><div data-test-readiness=""><Readiness issues={issuesOf(state)} state={state} /></div></SocialViewerProvider>;
   }
   const fix = (label: string) => container.querySelector<HTMLButtonElement>(`[data-test-readiness] button[aria-label="${label}"]`)!;
@@ -905,6 +892,7 @@ test("checklist fixes open the field's step, focus it and expose its error, incl
 
 test("the step bar, Continue and Back open steps in place as history entries; the draft, its uploads and its validation are untouched", async (t) => {
   const { useCreateState } = await import("./create-store");
+  const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
@@ -918,12 +906,14 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     const pending = frames.splice(0);
     await act(async () => pending.forEach((callback) => callback(0)));
   };
+  const router = { asPath: "/create", pathname: "/create", query: {}, push: t.mock.fn(), prefetch: async () => undefined };
   function Page() {
     const state = useCreateState();
-    return <SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /></SocialViewerProvider>;
+    // The link Node loads answers a press only under this router.
+    return <RouterContext value={router as never}><SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /></SocialViewerProvider></RouterContext>;
   }
   const current = () => container.querySelector('nav[aria-label="Steps"] [aria-current="page"]')?.textContent;
-  const link = (step: string) => container.querySelector<HTMLAnchorElement>(`nav[aria-label="Steps"] a[href="#${step}"]`)!;
+  const link = (step: string) => container.querySelector<HTMLAnchorElement>(`nav[aria-label="Steps"] a[href$="#${step}"]`)!;
   const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent === label)!;
   try {
     await act(async () => root.render(<Page />));
@@ -931,6 +921,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     assert.equal(dom.window.location.hash, "");
     await act(async () => link("details").dispatchEvent(testEvent("click")));
     assert.equal(current(), "Details");
+    assert.equal(router.push.mock.callCount(), 0, "the step opens in place");
     assert.equal(dom.window.location.hash, "#details");
     await flush();
     assert.equal(dom.document.activeElement, container.querySelector("[data-create-step]"));
@@ -939,7 +930,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     await act(async () => button("Back").click());
     assert.equal(current(), "Raise");
     assert.equal(dom.window.location.hash, "#raise");
-    await act(async () => button("Continue").click());
+    await act(async () => button("Continue to details").click());
     assert.equal(current(), "Details");
     // Back and Forward follow the history the steps added.
     dom.window.history.replaceState(null, "", "#token");
@@ -993,7 +984,7 @@ test("a recipient’s long SuiNS name resolves after Continue leaves the Raise s
     field.dispatchEvent(testEvent("input"));
   });
   assert.equal(field.value, name);
-  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue")!;
+  const next = [...container.querySelectorAll("button")].find((button) => button.textContent === "Continue to details")!;
   await act(async () => next.click());
   assert.equal(createStore.get().step, "details");
   assert.equal(lookup.mock.calls.length, 1);
@@ -1420,7 +1411,7 @@ test("venue controls refuse unsupported choices and expose only live pool tiers"
     const state = useCreateState();
     return <CreateForm state={state} issues={issuesOf(state)} onLogo={() => undefined} onList={() => undefined} />;
   }
-  createStore.reset({ phase: "ready", draft: { ...filledSample(), quote_type: raiseType("USDsui") }, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, step: "raise" });
+  createStore.reset({ phase: "ready", draft: { ...filledSample(), quote_type: BUCK }, quotes: [CREATE_QUOTE_TYPE, BUCK], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, step: "raise" });
   try {
     await act(async () => root.render(<ShellActionsProvider><Form /></ShellActionsProvider>));
     const cetus = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Pool venue"] button')].find((button) => button.textContent === "Cetus")!;
@@ -1432,7 +1423,7 @@ test("venue controls refuse unsupported choices and expose only live pool tiers"
     assert.equal(createStore.get().draft.venue, "bluefin");
     assert.equal(createStore.get().draft.quote_type, before.quote_type);
     assert.equal(createStore.get().draft.target, before.target);
-    assert.ok(container.textContent!.includes("USDsui"));
+    assert.ok(container.textContent!.includes("BUCK"));
     await act(async () => createStore.edit((draft) => ({ ...draft, quote_type: CREATE_QUOTE_TYPE, pool_fee: 3_000 })));
     assert.equal(cetus().disabled, false);
     await act(async () => cetus().click());
@@ -1460,12 +1451,12 @@ test("the quote picker focuses its selected row and moves both ways with wrap wh
     const down = new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     await act(async () => page.row("USDC").dispatchEvent(down));
     assert.equal(down.defaultPrevented, true);
-    assert.equal(dom.document.activeElement === page.row("USDsui"), true);
-    await act(async () => page.row("USDsui").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+    assert.equal(dom.document.activeElement === page.row("BUCK"), true);
+    await act(async () => page.row("BUCK").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
     assert.equal(dom.document.activeElement === page.row("SUI"), true);
     await act(async () => page.row("SUI").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
-    assert.equal(dom.document.activeElement === page.row("USDsui"), true);
-    await act(async () => page.row("USDsui").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
+    assert.equal(dom.document.activeElement === page.row("BUCK"), true);
+    await act(async () => page.row("BUCK").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })));
     assert.equal(dom.document.activeElement === page.row("USDC"), true);
     const unknown = new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true });
     await act(async () => page.row("USDC").dispatchEvent(unknown));
@@ -1473,7 +1464,7 @@ test("the quote picker focuses its selected row and moves both ways with wrap wh
     assert.equal(dom.document.activeElement === page.row("USDC"), true);
     assert.equal(page.row("USDC").getAttribute("aria-checked"), "true");
     assert.equal(page.row("SUI").getAttribute("aria-checked"), "false");
-    assert.equal(page.row("USDsui").getAttribute("aria-checked"), "false");
+    assert.equal(page.row("BUCK").getAttribute("aria-checked"), "false");
     assert.equal(createStore.get().draft.quote_type, page.originalQuote);
     assert.equal(createStore.get().quoteOpen, true);
   } finally {
@@ -1489,8 +1480,8 @@ test("the quote picker checks a pending row immediately and commits only at 240 
   try {
     await page.mount();
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    await act(async () => page.row("USDsui").click());
-    assert.equal(page.row("USDsui").getAttribute("aria-checked"), "true");
+    await act(async () => page.row("BUCK").click());
+    assert.equal(page.row("BUCK").getAttribute("aria-checked"), "true");
     assert.equal(page.row("USDC").getAttribute("aria-checked"), "false");
     assert.equal(createStore.get().draft.quote_type, page.originalQuote);
     assert.equal(createStore.get().quoteOpen, true);
@@ -1515,8 +1506,8 @@ test("the quote picker commits a checked pending row at zero ms under reduced mo
   try {
     await page.mount();
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    await act(async () => page.row("USDsui").click());
-    assert.equal(page.row("USDsui").getAttribute("aria-checked"), "true");
+    await act(async () => page.row("BUCK").click());
+    assert.equal(page.row("BUCK").getAttribute("aria-checked"), "true");
     assert.equal(createStore.get().draft.quote_type, page.originalQuote);
     assert.equal(createStore.get().quoteOpen, true);
     await act(async () => t.mock.timers.tick(0));
@@ -1529,41 +1520,21 @@ test("the quote picker commits a checked pending row at zero ms under reduced mo
   }
 });
 
-test("the production Raise picker accepts all four catalog coins on Bluefin", async (t) => {
-  const { createQuotes } = await import("@blast/core/modules/social/contracts/create.ts");
-  const quotes = createQuotes().filter((coin) => coin.symbol !== "TEST_SUI");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) {
-    const page = await quotePickerHarness();
-    try {
-      createStore.set({ quotes: quotes.map((coin) => coin.quote_type), cetusTiers: {} });
-      await page.mount();
-      await act(async () => page.row(symbol).click());
-      await act(async () => t.mock.timers.tick(240));
-      assert.equal(createStore.get().draft.quote_type, quotes.find((coin) => coin.symbol === symbol)!.quote_type);
-      assert.equal(createStore.get().draft.venue, "bluefin");
-      assert.equal(createStore.get().quoteOpen, false);
-    } finally {
-      await page.close();
-    }
-  }
-});
-
 async function quotePickerHarness() {
   const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
-  createStore.reset({ phase: "ready", draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quoteOpen: true, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui")], suiPrice: { usd_price: "3.42", as_of_ms: 1 }, cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
+  createStore.reset({ phase: "ready", draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quoteOpen: true, quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, BUCK], suiPrice: { usd_price: "3.42", as_of_ms: 1 }, cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 } });
   function Picker() {
     return <QuotePicker state={useCreateState()} />;
   }
   return {
     originalQuote: CREATE_QUOTE_TYPE,
-    pickedQuote: raiseType("USDsui"),
+    pickedQuote: BUCK,
     mount: () => act(async () => root.render(<Picker />)),
     row(symbol: string) {
       const group = dom.document.querySelector('[role="radiogroup"][aria-label="Raise in"]');
@@ -1583,28 +1554,30 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
   const draft = { ...filledSample(), venue: "cetus" as const, pool_fee: 10_000 };
-  const options = { phase: "ready" as const, draft, quoteOpen: true, quotes: [CREATE_QUOTE_TYPE, raiseType("USDsui")], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 } };
+  const options = { phase: "ready" as const, draft, quoteOpen: true, quotes: [CREATE_QUOTE_TYPE, BUCK], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 } };
   function Picker() {
     return <QuotePicker state={useCreateState()} />;
   }
-  const row = () => dom.document.querySelector<HTMLButtonElement>('[data-q="USDsui"]')!;
+  const row = () => dom.document.querySelector<HTMLButtonElement>('[data-q="BUCK"]')!;
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 280)); });
   createStore.reset(options);
   try {
     await act(async () => root.render(<Picker />));
-    assert.equal(row().getAttribute("aria-disabled"), "false");
+    // The shared control marks only an unavailable row, so a row a creator can
+    // pick carries no `aria-disabled` and is not a `disabled` button.
+    assert.equal(row().getAttribute("aria-disabled"), null);
+    assert.equal(row().disabled, false);
     assert.deepEqual(createStore.get().draft, draft);
-    assert.equal(row().getAttribute("aria-disabled"), "false");
     await act(async () => row().click());
     await settle();
-    assert.equal(createStore.get().draft.quote_type, raiseType("USDsui"));
+    assert.equal(createStore.get().draft.quote_type, BUCK);
     assert.equal(createStore.get().draft.venue, "bluefin");
     assert.equal(createStore.get().draft.target, draft.target);
 
@@ -1630,7 +1603,7 @@ function recoveryScreenHarness() {
   dom.document.body.append(container);
   let root = createRoot(container);
   const render = async (signedIn: boolean, identity: SocialMeAccount | null = account, status: "ready" | "signed_out" | "loading" | "error" = signedIn ? "ready" : "signed_out", sessionPending = false) => act(async () => root.render(
-    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
+    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} presaleFeeMist="10000000000" quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
   ));
   return {
     container, render,
@@ -1648,6 +1621,29 @@ function recoveryScreenHarness() {
     },
   };
 }
+
+test("the presale fee the server last gave stays through sign-in and an account switch; a started publish's own fee does not", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ drafts: [] });
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  const fees = () => [createStore.get().presaleFeeMist, createStore.get().agreedFeeMist];
+  try {
+    await screen.render(false, null, "loading", true);
+    assert.deepEqual(fees(), [10_000_000_000n, null]);
+    createStore.set({ presaleFeeMist: 25_000_000_000n });
+    await screen.render(false);
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+    await screen.render(true);
+    createStore.set({ agreedFeeMist: 30_000_000_000n });
+    await screen.render(true, { ...account, account_id: "another-owner" });
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
 
 function recoveredBrowserCopies() {
   const retained = "Opus v4 exact retained source";

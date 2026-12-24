@@ -30,7 +30,7 @@ test("no live component opens its own tooltip provider", () => {
 });
 
 test("the inspector and service status triggers answer a mouse press", () => {
-  const css = read("./InspectValue.module.css");
+  const css = read("./kit/CopyValue.module.css");
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{[^@]*\.trigger:active \{\s*transform: scale\(\.97\);/);
   assert.match(read("./ServiceStatus.module.css"), /@media \(hover: hover\) and \(pointer: fine\) \{[^@]*\.trigger:active \{ transform: scale\(\.97\);/);
 });

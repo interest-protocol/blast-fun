@@ -1,5 +1,6 @@
 "use client";
 
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { findBrowserRoute } from "../trade/trade-estimate.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -8,25 +9,22 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
-import { useActiveWalletQuery } from "../use-active-wallet";
-import { presaleDetailQuery, walletIdentityScope, walletQuery } from "../queries";
-import { useSocialViewer } from "../SignInGate";
+import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
@@ -38,21 +36,19 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
+import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
-import { readWalletOnce } from "./wallet-read";
+import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
+import { CoinTradeResume } from "./coin-trade-visibility.ts";
+import { viewerSession } from "../viewer-session";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
 export const DEPOSIT_POLL_MS = 5_000;
 export const DEPOSIT_POLL_LIMIT_MS = 10 * 60_000;
 
 const mainnet = () => new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-
-function newRequestId(): string {
-  return crypto.randomUUID();
-}
 
 /** The words for a wallet the sheet cannot sign with (OA-13). */
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
@@ -152,11 +148,31 @@ function useCoinNavigationDraft(
  */
 function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, viewer: ReturnType<typeof useSocialViewer>, open: boolean, show: ReturnType<typeof useCoinSheetState>["show"]) {
   const { inline, draftOwner } = initial;
+  const resume = useContext(CoinTradeResume);
   const surface = inline && draftOwner ? `inline:${draftOwner}` : "overlay";
-  useWalletActionDraft(surface, viewer.sessionIdentity === "wallet" ? "wallet" : "privy", restored => {
-    show(restored.screen, restored.coins, restored.walletDraft);
-  }, inline && open && viewer.signedIn && !viewer.sessionPending);
+  useWalletActionDraft(surface, viewerSession(viewer) === "wallet" ? "wallet" : "privy", restored => {
+    const coins = restored.coins ?? [];
+    const missing = initial.coins.filter(coin => !coins.some(saved => saved.key === coin.key));
+    show(restored.screen, [...coins, ...missing], restored.walletDraft);
+    resume?.();
+  }, inline && (open || resume !== null) && viewer.signedIn && !viewer.sessionPending);
   return surface;
+}
+
+/** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: Awaited<ReturnType<typeof runWithdraw>>) {
+  const amount = coinAmt(ask.coin, ask.amount);
+  const id = result.digest ? `withdraw:${result.digest}` : undefined;
+  if (result.status === "failed") {
+    toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
+    return;
+  }
+  const pending = result.status === "pending";
+  toast(`${pending ? "Sending" : "Sent"} ${amount}`, {
+    id,
+    sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+    transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
+  });
 }
 
 export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: Readonly<{ inlineSale?: SocialPresaleDetail["presale"]; inlineTrade?: TradeAction; opening?: CoinOpening; active?: boolean }>) {
@@ -168,7 +184,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const tradeKit = useTradeKit();
   const run = useShellActions();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const balances = useBalancesContext();
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
@@ -183,7 +198,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const walletDraftSurface = useCoinActionHandoff(initial, viewer, open, show);
   const read = walletReadFor(walletRead, accountId);
   /** The withdrawal in flight per request: its id and digest survive a retry of the same ask. */
-  const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
+  const attempt = useRef<WithdrawAttempt | null>(null);
   const getAccessToken = viewer.getAccessToken;
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
 
@@ -193,12 +208,12 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const { key: firstKey, mode: listMode } = walletListing(first, screen);
   const listing = useMemo(() => ({ page: 1, hide_small: hideSmallBalances, key: firstKey, keys: pinnedKeys, mode: listMode }), [hideSmallBalances, firstKey, pinnedKeys, listMode]);
   const currentScreen = screen ?? first;
-  const identity = useActiveWalletQuery();
   const identityOnly = currentScreen.kind === "trade" || currentScreen.kind === "wd";
   const readWallet = useCallback(
     async (fresh: boolean, signal?: AbortSignal) => {
       if (signal?.aborted) return null;
       if (identityOnly) {
+        const identity = walletIdentityQuery(accountId ?? "", api.getAccessToken);
         return readWalletOnce(() => queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }), signal);
       }
       const query = walletQuery(api.getAccessToken, listing);
@@ -209,7 +224,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       if (signal?.aborted) return null;
       return readWalletOnce(() => queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }), signal);
     },
-    [identity, api, identityOnly, queries, listing],
+    [accountId, api, identityOnly, queries, listing],
   );
 
   const load = useCallback(async (signal?: AbortSignal, fresh = false): Promise<SocialWallet | null> => {
@@ -218,10 +233,10 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     return readWallet(fresh, activeSignal).then(async (answer) => {
       if (activeSignal.aborted) return null;
       const walletKey = identityOnly
-        ? identity.queryKey
+        ? walletIdentityQuery(accountId ?? "", api.getAccessToken).queryKey
         : walletQuery(api.getAccessToken, listing).queryKey;
       if (answer === null) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load. Try again.", "service_unavailable") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load.", "service_unavailable") });
         return null;
       }
       let wallet = answer;
@@ -238,7 +253,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       }
       if (activeSignal.aborted) return null;
       if (wallet.address === null || (!identityOnly && wallet.coins === null)) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready. Reload and try again.", "blast_wallet_missing") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready yet.", "blast_wallet_missing") });
         return null;
       }
       setRead((current) => {
@@ -248,7 +263,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       });
       return wallet;
     });
-  }, [readWallet, accountId, identity, identityOnly, queries, api, listing, setRead]);
+  }, [readWallet, accountId, identityOnly, queries, api, listing, setRead]);
 
   useCoinNavigationDraft(draftOwner, open, viewer.signedIn, screen ?? first, show);
   // Sign-in updates balances in the existing sheet; it never starts a transaction or resets its inputs.
@@ -263,8 +278,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   // "It shows up here in a few seconds": while a deposit screen is open, read the wallet again and move the balances when a coin grew.
   const depositing = open && viewer.signedIn && !viewer.sessionPending && showsDepositAddress(screen);
-  // A layout effect, so a sign-out aborts the poll before it drops the viewer's reads: the poll never rereads for an ended viewer.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!depositing) return;
     const controller = new AbortController();
     const started = Date.now();
@@ -294,25 +308,24 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return false;
     const signal = walletSession.current?.signal;
     const wallet = read.wallet;
-    const signer = blastWalletSigner(wallet, (address) => privy.current?.signer(address) ?? null, walletSessionSigner);
+    const signer = blastWalletSigner(wallet, () => privy.current?.signer(wallet.address) ?? null, walletSessionSigner);
     if (!signer || signer.address !== wallet.address) {
-      toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }));
+      toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }), { tone: "error" });
       return false;
     }
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
-    if (attempt.current?.key !== key) {
-      const receipt = readWithdrawReceipt(key);
-      attempt.current = { key, requestId: receipt?.requestId ?? newRequestId(), digest: receipt?.digest ?? null };
-    }
-    const current = attempt.current;
-    const rememberDigest = (digest: string) => {
+    const current = withdrawAttempt(key, attempt.current);
+    attempt.current = current;
+    const rememberDigest = (digest: string | null) => {
       current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
+      if (digest === null) clearWithdrawReceipt(key);
+      else saveWithdrawReceipt(key, { requestId: current.requestId, digest });
     };
     const releaseAttempt = () => {
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
+    if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
     if (client.current === null) client.current = mainnet();
     const result = await runWithdraw(
       {
@@ -326,12 +339,12 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     );
     if (result.status === "pending") {
       rememberDigest(result.digest);
-      toast(`${diagnosticMessage("Withdrawal is still being confirmed. Retry to check it; this will not send it again.", { code: "execution_unconfirmed" })} Transaction: ${result.digest}.`);
+      withdrawToast(toast, ask, result);
       balances.changed();
       return "pending";
     }
     if (result.status === "failed") {
-      toast(result.message);
+      withdrawToast(toast, ask, result);
       if (result.digest) {
         // It reached Sui: whatever happened, the balances may have changed.
         balances.changed();
@@ -342,12 +355,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return false;
     }
     releaseAttempt();
-    const href = explorerTransactionUrl(explorer, result.digest);
     if (!signal?.aborted) setOpen(false);
-    toast(`Sent ${coinAmt(ask.coin, ask.amount)}`, {
-      sub: `To ${shortAddress(ask.recipient)}`,
-      ...(href ? { href, link: `View on ${EXPLORER_NAMES[explorer]}` } : {}),
-    });
+    withdrawToast(toast, ask, result);
     balances.changed();
     void load(signal);
     return true;
@@ -367,12 +376,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       acceptFee: ask.acceptFee,
       idempotencyKey: ask.idempotencyKey,
+      trackPending: inline,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     if (result.status === "pending" && !signal?.aborted) setOpen(false);
     void load(signal);
-    return { status: result.status };
+    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
   };
 
   const requestQuote = useCallback<CoinSheetTrading["requestQuote"]>((body, signal) => requestTradeQuote({ ...api, signal }, body), [api]);
@@ -400,19 +410,21 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     trade: runTradeAsk,
   };
 
+  const captureViewer = useCaptureViewerScope();
   const listHoldings = useCallback(async (page: number, search: string, mode: string, signal: AbortSignal) => {
-    const result = await queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode }));
+    // A cancel from a sign-out or switch is not read again: the picker's signal aborts only after the viewer clear.
+    const result = await rereadCancelled(() => queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode })), signal, captureViewer());
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (result.coins === null || !result.listing) throw new Error("Your coins could not load. Try again.");
     return { coins: result.coins.map(coinView), total: result.listing.total, page: result.listing.page };
-  }, [api, queries, listing]);
+  }, [api, captureViewer, queries, listing]);
 
   const copy = async (address: string) => {
     try {
       await navigator.clipboard.writeText(address);
       return true;
     } catch {
-      toast(diagnosticMessage("Copying is blocked here. Select the address instead.", { code: "request_failed" }));
+      toast(diagnosticMessage("Copying is blocked here. Select the address instead.", { code: "request_failed" }), { tone: "error" });
       return false;
     }
   };
@@ -423,6 +435,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       <CoinSheet
         extraCoins={selectedCoin.data ? [...extraCoins, selectedCoin.data] : extraCoins}
         first={first}
+        pageTrade={inline ? initial.first : undefined}
         inline={inline}
         draftKey={coinDraftKey("trade", draftOwner)}
         onClose={() => setOpen(false)}
@@ -455,7 +468,7 @@ function coinSheetWallet(
 ): CoinSheetWallet {
   if (viewer.sessionPending) return { status: "loading" };
   if (!viewer.signedIn) return { status: "visitor" };
-  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load. Refresh and try again.", "service_unavailable") };
+  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load.", "service_unavailable") };
   if (read.status !== "ready") return read;
   return { status: "ready", address: read.wallet.address!, fee: read.wallet.fee, coins: walletCoinViews(read.wallet), total: read.wallet.listing?.total, value: read.wallet.listing?.value_usd };
 }

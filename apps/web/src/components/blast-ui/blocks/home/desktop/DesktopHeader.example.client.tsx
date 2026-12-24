@@ -1,0 +1,25 @@
+"use client";
+
+import { XLogo } from "../../../Icons.tsx";
+import { WalletMenuFrame } from "../../../WalletMenuFrame.example.client.tsx";
+import { DesktopAccountMenu, PendingWalletRow, WalletDisclosure } from "./DesktopHeader.tsx";
+
+export type DesktopWalletExampleState = "paired" | "checking" | "collapsed" | "expanded";
+
+export function DesktopWalletExample({ wallets }: Readonly<{ wallets: DesktopWalletExampleState }>) {
+  const state = wallets === "paired" || wallets === "checking" ? wallets : "many";
+  const wallet = state === "checking"
+    ? { label: "0x51a5…51a5", description: "Slush", title: "0x51a5…51a5" }
+    : { label: "0x7a3f…7a3f", description: "X", title: "0x7a3f…7a3f" };
+  return (
+    <DesktopAccountMenu wallet={wallet}>
+      {() => (
+        <WalletDisclosure count={state === "many" ? 4 : 2} defaultOpen={wallets === "expanded"} label={wallet.label} mark={<XLogo />}>
+          {state === "checking" && <><PendingWalletRow /><WalletMenuFrame state="wallet-only" /></>}
+          {state === "paired" && <WalletMenuFrame state="paired" />}
+          {state === "many" && <WalletMenuFrame state="many" />}
+        </WalletDisclosure>
+      )}
+    </DesktopAccountMenu>
+  );
+}

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { FeelSignal } from "./feel-cues.ts";
 import { FEEL_HOLD_ARM_MS, FEEL_HOLD_STEP_MS, FEEL_SWALLOW_CLICK_MS } from "./feel-hold.ts";
 import { FeelHoldGesture, type HoldOutcome, type HoldRelease, type HoldTimers } from "./feel-hold-gesture.ts";
 import { FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
@@ -89,12 +88,10 @@ function rig(options: Readonly<{ usdc?: number | null }> = {}) {
   const charges: (number | null)[] = [];
   const releases: HoldRelease[] = [];
   const outcomes: HoldOutcome[] = [];
-  const played: FeelSignal[] = [];
   const gesture = new FeelHoldGesture({
     scope,
     events: window.target,
     clicks: document.target,
-    play: (signal) => played.push(signal),
     availableUsd: () => usdc,
     onCharge: (level) => charges.push(level),
     onRelease: (release) => releases.push(release),
@@ -112,7 +109,6 @@ function rig(options: Readonly<{ usdc?: number | null }> = {}) {
     charges,
     releases,
     outcomes,
-    played,
     setUsdc(value: number | null) {
       usdc = value;
     },
@@ -128,7 +124,6 @@ test("R3-13-AC-1: held 1.0 s it charges to $100; held 2.3 s to $1,000; released 
   assert.equal(one.gesture.level, 1);
   one.window.emit("pointerup", { pointerId: 1 });
   assert.deepEqual(one.releases, [{ level: 1, amountUsd: 100 }]);
-  assert.deepEqual(one.played.map((signal) => (signal.kind === "tick" ? `tick${signal.level}` : signal.kind)), ["tick0", "tick1"]);
 
   const long = rig();
   long.press();
@@ -168,13 +163,13 @@ test("R3-13: the rungs land on the gate's clock — 220 ms to arm, then 650 ms a
 });
 
 test("R3-13-AC-2: with $120 of USDC the ladder stops at $100, and the release commits $100", () => {
-  const { clock, press, gesture, window, releases, played } = rig({ usdc: 120 });
+  const { clock, press, gesture, window, releases, charges } = rig({ usdc: 120 });
   press();
   clock.advance(5_000);
   assert.equal(gesture.level, 1);
   window.emit("pointerup", { pointerId: 1 });
   assert.deepEqual(releases, [{ level: 1, amountUsd: 100 }]);
-  assert.equal(played.filter((signal) => signal.kind === "tick").length, 2, "no tick for a rung it cannot pay");
+  assert.deepEqual(charges, [0, 1, null], "it never shows a rung it cannot pay");
 });
 
 test("R3-13: the ladder reads the balance at every step, and waits on the first rung until the wallet has answered", () => {
@@ -372,7 +367,6 @@ test("R3-13: on an owner's task registry the hold's timers and listeners are the
     scope: holdScopeOnTasks(store.tasks),
     events,
     clicks: events,
-    play: () => undefined,
     availableUsd: () => 10_000,
     onCharge: (level) => charges.push(level),
     onRelease: () => undefined,

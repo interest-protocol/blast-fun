@@ -1,24 +1,26 @@
 "use client";
 
+import { useMotionMode } from "#web/components/ui-libraries/motion-mode.ts";
+import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { pctText } from "@blast/core/modules/social/create/model.ts";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
-import { DisclosureButton, DisclosureSummary, type ControlSize } from "#web/components/blast-ui/Button.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
-import { CheckIcon, ImageIcon } from "./create-icons";
+import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { COVER_GUIDE, fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
+import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import { signLabelText, type SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
@@ -30,35 +32,6 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
  * diagram.
  */
 
-export function MobilePreview({ children }: Readonly<{ children: ReactNode }>) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-
-  return <>
-    <DisclosureButton
-      aria-controls={id}
-      aria-expanded={open}
-      className={cx(createSlots.previewToggle)}
-      onClick={() => setOpen(!open)}
-      variant="ghost"
-    >Preview</DisclosureButton>
-    <div className={cx("cr-preview-body")} data-open={open || undefined} id={id}>
-      {children}
-    </div>
-  </>;
-}
-
-export function PhoneCoverGuide() {
-  const { width, height, minWidth, minHeight } = COVER_GUIDE;
-  return <div className={cx("cr-cover-guide")}>
-    <span>{`JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB · at least ${minWidth} × ${minHeight} px`}</span>
-    <details>
-      <DisclosureSummary>Cover recommendations</DisclosureSummary>
-      <span>{`${width} × ${height} px (3:1). Keep logos and text inside the safe area.`}</span>
-    </details>
-  </div>;
-}
-
 export type CrInProps = Readonly<{
   path: string;
   type: FieldType;
@@ -67,7 +40,9 @@ export type CrInProps = Readonly<{
   onLeave: (path: string) => void;
   bad: boolean;
   addressError?: string;
+  showLookupError?: boolean;
   label: string;
+  required?: boolean;
   placeholder?: string;
   maxLength?: number;
   max?: number;
@@ -77,7 +52,7 @@ export type CrInProps = Readonly<{
   className?: string;
   /** The input's id, for a visible `<label htmlFor>` naming it. */
   id?: string;
-  size?: ControlSize;
+  size?: "md" | "lg";
   /** The id of help text under the field, read with the field. */
   describedBy?: string;
 }>;
@@ -98,14 +73,14 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, label, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, showLookupError = true, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
     setLongInput(null);
     onValue(address);
   });
-  const error = destination.name ? destination.error : addressError;
+  const error = destination.name ? (showLookupError ? destination.error : null) : addressError;
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>
@@ -114,6 +89,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, label, path, class
         aria-describedby={description}
         aria-invalid={!!error || undefined}
         aria-label={label}
+        aria-required={required}
         autoCapitalize="off"
         autoComplete="off"
         data-allocation-address=""
@@ -166,6 +142,7 @@ function CrStandardIn(props: CrInProps) {
         aria-describedby={describedBy}
         aria-invalid={bad || undefined}
         aria-label={label}
+        aria-required={props.required}
         autoComplete="off"
         data-f={path}
         id={props.id}
@@ -218,16 +195,23 @@ export function CrField({
   );
 }
 
-/** A segmented choice (the shared `Segmented`); `stretch` fills its field with equal segments. */
+/** A choice between a few values (the shared `Seg`), filling its field. */
 export function CrSeg<Value extends string | number | boolean>({
   label,
   options,
   value,
   onChange,
   disabled,
-  stretch = true,
-}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void; stretch?: boolean }>) {
-  return <Segmented className={cx(createSlots.segment)} label={label} onChange={onChange} optionDisabled={disabled} options={options} stretch={stretch} value={value} />;
+}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void }>) {
+  return <Seg
+    aria-label={label}
+    items={options.map(([key, text]) => ({ value: String(key), label: text, disabled: disabled?.(key) }))}
+    onValueChange={(next) => {
+      const picked = options.find(([key]) => String(key) === next);
+      if (picked) onChange(picked[0]);
+    }}
+    value={String(value)}
+  />;
 }
 
 /** An on/off switch (`.switch`, `role=switch`, the System board's 46 × 28): on is ink, never pink. */
@@ -235,7 +219,7 @@ export function CrSwitch({ label, checked, onChange, disabled, controls, path, d
   return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
-export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
+export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "";
 
 /**
  * The coin's mark (the design's `crMark`): the logo; else a gradient tile
@@ -243,13 +227,15 @@ export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
  * tile with an image icon.
  */
 export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDraft, "name">; logo: string | null; size: CoinMarkSize }>) {
-  // One gradient id per mark: the page draws the right column twice (beside the step, and under it below 1220px).
+  // One gradient id per mark: a page can draw more than one.
   const gradient = useId();
-  if (logo) {
+  // Local files can contain raw animation until the server returns the sanitized poster.
+  const mode = useMotionMode();
+  const reduced = useReducedMotion();
+  if (logo && (!logo.startsWith("blob:") || (mode === "Full" && !reduced))) {
     return (
       <span className={cx("mk", size)}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded logo, any https host */}
-        <img alt="" src={logo} />
+        <CoinMedia alt="" detail src={logo} />
       </span>
     );
   }
@@ -285,7 +271,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
 export function CrTotal({ bps }: Readonly<{ bps: number }>) {
   return bps === 10_000 ? (
     <span className={cx("cr-total ok")}>
-      <CheckIcon />
+      <CheckIcon strokeWidth={2.6} />
       {pctText(bps)}
     </span>
   ) : (
@@ -366,7 +352,7 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
     <section aria-labelledby={heading} className={cx("cr-fold cr-g")} data-sec={id} id={sectionId} tabIndex={-1}>
       <h2 className={cx("cr-fold-h")}>
         <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx(createSlots.foldRow)} onClick={fold.toggle} variant="ghost">
-          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}>· {value}</span></span>
+          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}><span className={cx("cr-fold-dot")}>· </span>{value}</span></span>
         </DisclosureButton>
       </h2>
       <Collapse id={panel} open={fold.open}>

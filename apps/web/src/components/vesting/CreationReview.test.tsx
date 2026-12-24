@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.ts";
-import { CreationReview, type CreationReviewState } from "./CreationReview";
-import { reviewVestingAmount } from "./creation-display";
+import { publicPreferredCoins } from "#web/components/social/coins/coin-model.ts";
+import { ReviewContent, type CreationReviewState } from "#web/components/blast-ui/blocks/vesting/CreationReview.tsx";
+import { reviewVestingAmount } from "#web/lib/vesting/creation-display.ts";
 
 const A = `0x${"a".repeat(64)}`;
-const coin = PUBLIC_PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
+const coin = publicPreferredCoins().find((item) => item.symbol === "SUI")!;
 const review: CreationReviewState = {
   coin, sender: A,
   intent: { action: "create", coinType: coin.coinType, total: "124968397112711982", beneficiary: A, refundRecipient: A, cancelCapRecipient: `0x${"b".repeat(64)}`,
     schedule: { kind: "linear", start_ms: String(Date.parse("2026-10-17T22:30:00Z")), period_ms: "2592000000", periods: "12", cliff_ms: "0" } },
-  attempt: { request_id: "fixture", action: "create", state: "submitted", digest: "fixture", transaction_bytes: "not-signable", schedule_id: null, gas_budget: "7388640", expires_at_ms: 9999999999999, sponsor_reservation_id: "fixture" },
+  attempt: { request_id: "fixture", action: "create", state: "submitted", digest: "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W", transaction_bytes: "not-signable", schedule_id: null, gas_budget: "7388640", expires_at_ms: 9999999999999, sponsor_reservation_id: "fixture" },
 };
 function render(value = review) {
-  return renderToStaticMarkup(<CreationReview review={value} setReview={() => {}} wallet={{ busy: false, phase: "idle" }} confirm={async () => {}} error={null} />);
+  return renderToStaticMarkup(<ReviewContent review={value} wallet={{ busy: false, phase: "idle" }} create={async () => {}} error={null} />);
 }
 
 test("review amount groups whole digits and preserves every token digit and atomic fallback", () => {
@@ -34,6 +34,16 @@ test("review prioritizes schedule, retains separate roles and shows UTC directly
   for (const label of ["Recipient wallet", "Refund wallet", "Who can cancel", "Cancellation authority transfers with the CancelCap", "Paid by Blast"]) assert.ok(html.includes(label));
   assert.doesNotMatch(html, /Show exact UTC timestamps/);
   assert.doesNotMatch(html, /aria-expanded="true"/);
+});
+
+test("the final lock summary names the recipient and risk only before submission", () => {
+  const text = render().replace(/<[^>]+>/g, "");
+  assert.match(text, /Lock 124,968,397.112711982 SUI for 0xaaaa…aaaa, with unvested funds refunded if canceled.Create vesting in wallet/);
+  const fixed = render({ ...review, intent: { ...review.intent, refundRecipient: null, cancelCapRecipient: null } });
+  assert.match(fixed, /with no option to cancel/);
+  const pending = renderToStaticMarkup(<ReviewContent review={review} wallet={{ busy: false, phase: "idle" }} pending create={async () => {}} error={null} />);
+  assert.match(pending, /Check transaction status/);
+  assert.doesNotMatch(pending, /unvested funds refunded if canceled|Create vesting in wallet/);
 });
 
 test("cliff and single effective releases retain the model's actual dates and release count", () => {
@@ -61,9 +71,14 @@ test("custom review shows incremental exact amounts and irrevocable roles accura
 test("continuous linear review preserves first-claimable, cliff and fully-vested instants", () => {
   const start = BigInt(Date.parse("2026-10-17T22:30:00Z"));
   const duration = 31_104_000_000n;
-  const continuous = { ...review, intent: { ...review.intent, total: "1", schedule: {
+  const continuous = { ...review, intent: { ...review.intent, total: String(duration), schedule: {
     kind: "linear" as const, start_ms: String(start), period_ms: "1", periods: String(duration), cliff_ms: "2592000000",
   } } };
+  const single = render({ ...continuous, intent: { ...continuous.intent, total: "1" } });
+  assert.match(single, /1 release/);
+  assert.match(single, /Release date/);
+  assert.match(single, /2027-10-12 22:30 UTC/);
+  assert.doesNotMatch(single, /continuous/);
   const html = render(continuous);
   assert.match(html, /First claimable/);
   assert.match(html, /Fully vested/);
@@ -82,9 +97,9 @@ test("historical stepped review counts effective releases after cliff catch-up a
 });
 
 test("pending creation retains the original transaction and offers status checks", () => {
-  const html = renderToStaticMarkup(<CreationReview review={review} pending setReview={() => {}} wallet={{ busy: false, phase: "idle" }} confirm={async () => {}} error={null} />);
+  const html = renderToStaticMarkup(<ReviewContent review={review} pending wallet={{ busy: false, phase: "idle" }} create={async () => {}} error={null} />);
   assert.match(html, /Check transaction status/);
   assert.match(html, /Submitted. Awaiting confirmation/);
-  assert.match(html, /https:\/\/suiscan.xyz\/mainnet\/tx\/fixture/);
+  assert.match(html, /https:\/\/suiscan.xyz\/mainnet\/tx\/BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W/);
   assert.doesNotMatch(html, /Create vesting in wallet/);
 });

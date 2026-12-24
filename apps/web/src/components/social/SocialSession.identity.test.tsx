@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act } from "react";
+import { act, useContext } from "react";
+import { HeaderWalletPreview } from "../blast-ui/header-profile-preview.ts";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { QueryProvider } from "#web/lib/query/provider.tsx";
+import { QueryProvider, useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
 const ACCOUNT_A = "00000000-0000-4000-8000-000000000001";
@@ -100,8 +101,9 @@ test("production SocialSession publishes a new principal during a held then refu
   function Probe() {
     current = useSocialAccount();
     viewer = useSocialViewer();
+    const preview = useContext(HeaderWalletPreview);
     return (
-      <span>
+      <span data-preview={preview?.address}>
         {current.status} {current.account?.account_id}
       </span>
     );
@@ -123,10 +125,23 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(currentAccountId(), ACCOUNT_A);
     assert.equal(current.sessionIdentity, "principal-A");
     assert.equal(viewer.sessionIdentity, "principal-A");
+    const accountQuery = client.getQueryCache().find({ queryKey: queryKeys.me.account("principal-A"), exact: true });
+    assert.equal(accountQuery?.getObserversCount(), 1, "only the session observes the account query");
+    const unchanged = current;
+    await render();
+    assert.equal(current, unchanged, "rendering the same session preserves the shared account value");
+    const { setAccountSwitchVerifying } = await import("./account-selection");
+    await act(async () => setAccountSwitchVerifying(true, {
+      address: "pending-address", sessionIdentity: "wallet", source: client, sourceSession: "principal-A",
+      sourceAccount: ACCOUNT_A, target: new QueryClient(), user: "principal-A",
+    }));
+    assert.equal(document.querySelector("[data-preview]")?.getAttribute("data-preview"), "pending-address");
     client.setQueryData(["blast", "me", "private"], "A private");
     privy.user = { id: "principal-B" };
     await render();
     await waitFor(() => answerB !== undefined, "principal B's held lookup");
+    assert.equal(document.querySelector("[data-preview]"), null);
+    await act(async () => setAccountSwitchVerifying(false));
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(current.status, "loading");
     assert.equal(viewer.sessionIdentity, "principal-B");
@@ -150,10 +165,6 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(viewer.sessionIdentity, "principal-B");
     assert.ok(reads.some((token) => token.endsWith("principal-B")));
-    // A live session keeps this browser off shared page copies; signing out lets it have them again.
-    assert.match(document.cookie, /(?:^|; )blast_member=1(?:;|$)/);
-    await act(async () => viewer.signOut?.());
-    assert.doesNotMatch(document.cookie, /blast_member=/);
   } finally {
     await act(async () => root.unmount());
     client.clear();
@@ -163,7 +174,7 @@ test("production SocialSession publishes a new principal during a held then refu
   }
 });
 
-test("the shared client reads and acts as the chosen account while both sign-ins remain live", async () => {
+test("an expired secondary credential cannot take over the selected account", async () => {
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
   let getPrivyToken = true;
   Object.assign(globalThis, {
@@ -184,6 +195,7 @@ test("the shared client reads and acts as the chosen account while both sign-ins
   let viewer!: ReturnType<typeof useSocialViewer>;
   let current!: ReturnType<typeof useSocialAccount>;
   let walletExpired = false;
+  let revocations = 0;
 
   document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
   const reads: (string | null)[] = [];
@@ -193,6 +205,13 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     }
     const token = new Headers(init?.headers).get("authorization");
     reads.push(token);
+    if (init?.method === "DELETE") {
+      assert.equal(token, null);
+      assert.equal(String(url), "/api/social/sign-in/session");
+      revocations++;
+      document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
+      return Response.json({ signed_in: false });
+    }
     if (!token && walletExpired) {
       document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
       return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
@@ -232,8 +251,9 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     await act(async () => current.refresh());
     await waitFor(() => !viewer.signedIn, "the selected Slush session to expire");
     await act(async () => {});
-    assert.ok(reads.every((token) => token === null), "Slush expiry does not select Privy");
+    assert.equal(reads.at(-1), null, "Slush expiry does not select Privy");
 
+    walletExpired = false;
     document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
     await act(async () => {
       assert.equal(rememberAccountSession("privy"), true);
@@ -241,13 +261,75 @@ test("the shared client reads and acts as the chosen account while both sign-ins
     });
     await waitFor(() => viewer.callsign === "privy_pilot", "the selected Privy account");
     assert.deepEqual((await socialRequestAuth(viewer.getAccessToken))?.headers, { authorization: "Bearer principal-A" });
-    assert.match(document.cookie, /__Host-blast_wallet_hint=1/);
+    await waitFor(() => !document.cookie.includes("__Host-blast_wallet_hint"), "foreign wallet cookie cleared");
+    assert.equal(revocations, 1);
+    assert.ok(!current.linkedSession);
     getPrivyToken = false;
     assert.equal(await socialRequestAuth(viewer.getAccessToken), null, "a missing Privy token cannot authenticate as Slush");
   } finally {
     await act(async () => root.unmount());
     client.clear();
     globalThis.fetch = original;
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});
+
+test("only the verified principal's first pending account can warm the portfolio", async (t) => {
+  const { useWalletSession } = await import("./WalletSession");
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  const auth = { ...privy, user: { id: "principal-A", linkedAccounts: [] } };
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true, t013Privy: auth,
+  });
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const response = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", () => response.promise);
+  let current!: ReturnType<typeof useSocialAccount>;
+  let wallet!: ReturnType<typeof useWalletSession>;
+  let active!: QueryClient;
+  function Probe() {
+    active = useAppQueryClient();
+    current = useSocialAccount();
+    wallet = useWalletSession();
+    return null;
+  }
+  const render = () => act(async () => root.render(
+    <QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>,
+  ));
+  const candidate = { address: `0x${"a".repeat(64)}`, sessionIdentity: "principal-A" };
+  try {
+    const { HOME_FEED_ENDPOINT } = await import("./feed-client");
+    const feed = queryKeys.feed.list(HOME_FEED_ENDPOINT);
+    client.setQueryData(feed, { pages: [], pageParams: [] }, { updatedAt: 123 });
+    client.setQueryData(queryKeys.me.portfolioRead(), "old viewer");
+    await render();
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    const prepared = new QueryClient();
+    await act(async () => wallet.activateVerified!("privy", { ...candidate, client: prepared }));
+    assert.equal(active, prepared);
+    assert.equal(active.getQueryState(feed)?.dataUpdatedAt, 123);
+    assert.equal(active.getQueryData(queryKeys.me.portfolioRead()), undefined);
+    assert.equal(client.getQueryCache().getAll().length, 0);
+    assert.equal(current.status, "loading");
+    assert.equal(current.pendingPortfolioWallet, candidate.address);
+    auth.user.id = "principal-B";
+    await render();
+    assert.equal(current.sessionIdentity, "principal-B");
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    auth.user.id = "principal-A";
+    await render();
+    assert.equal(current.pendingPortfolioWallet, undefined, "a discarded hint never returns");
+    await act(async () => wallet.activateVerified!("privy", candidate));
+    assert.equal(current.pendingPortfolioWallet, candidate.address);
+    await act(async () => response.resolve(Response.json({}, { status: 503 })));
+    await waitFor(() => current.status === "error", "account refusal");
+    assert.equal(current.pendingPortfolioWallet, undefined);
+    assert.equal(current.account, null);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
     dom.window.close();
     Reflect.deleteProperty(globalThis, "t013Privy");
   }
@@ -310,13 +392,15 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
     });
 
     let account!: ReturnType<typeof useSocialAccount>;
+    const room: (number | undefined)[] = [];
     function Probe() {
       account = useSocialAccount();
+      if (account.status === "loading" && account.sessionIdentity) room.push(account.walletCount);
       return null;
     }
 
     const tree = () => <QueryProvider client={client}>
-      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed}><Probe /></SocialSession>
+      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed} walletCount={2}><Probe /></SocialSession>
     </QueryProvider>;
     const render = () => act(async () => root!.render(tree()));
 
@@ -347,12 +431,14 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       if (scenario === "wallet") {
         await waitFor(() => account.status === "ready", "the selected wallet account");
         assert.deepEqual(account.account, networkAccount);
-        assert.deepEqual(reads, [""]);
+        assert.deepEqual(reads, ["", `Bearer ${privySeedDid}`]);
         assert.equal(client.getQueryData(queryKeys.me.account(privySeedDid)), undefined);
         return;
       }
       assert.equal(account.status, "loading");
       assert.equal(account.account, null);
+      // Until the session is confirmed the page's answer gives a number to hold room for, and nothing else.
+      assert.equal(account.walletCount, 2);
       assert.deepEqual(reads, []);
 
       const previousPrivateKey = ["blast", "me", "private-fixture"];
@@ -396,6 +482,7 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       }
 
       if (scenario === "mismatch") {
+        assert.deepEqual([...new Set(room)], [undefined], "another person's count holds no room");
         auth.user = { id: privySeedDid, linkedAccounts: [] };
         await render();
         await waitFor(() => reads.length === 2 && account.status === "ready", "new account read after switching to the original account");
@@ -591,36 +678,137 @@ async function withHandleSync(
   }
 }
 
-test("two direct sign-ins started without a wallet session each notify other wallet tabs on success", async (t) => {
-  const { WalletSessionProvider, useWalletSession } = await import("./WalletSession");
+for (const [status, description] of [
+  [503, "a failed ownership lookup and repeated sign-out failures cannot resume X"],
+  [401, "a rejected inactive X session is logged out and cannot be refreshed into view"],
+  [200, "a selected Slush session signs out a foreign X account and never resumes it"],
+] as const) test(description, async () => {
+  const unavailable = status === 503;
+  // X is signed in to account A; Slush runs account B in this tab. An unlink of B's Slush ended B's wallet session.
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
-  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  const root = createRoot(document.getElementById("mount")!);
-  const a = Promise.withResolvers<string>();
-  const b = Promise.withResolvers<string>();
-  const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
-  let session!: ReturnType<typeof useWalletSession>;
-  function Probe() { session = useWalletSession(); return null; }
-  t.mock.method(globalThis, "fetch", async (path: RequestInfo | URL) => {
-    if (String(path).endsWith("challenge")) return Response.json({
-      challenge_id: "00000000-0000-4000-8000-000000000001", message: "Verify Blast wallet", expires_at_ms: 100,
-    });
-    document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
-    return new Response(null, { status: 201 });
+  let logouts = 0;
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; if (unavailable) throw new Error("logout unavailable"); } },
   });
+  const { rememberAccountSession, selectedAccountSession } = await import("./account-selection");
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const original = globalThis.fetch;
+  const methods: string[] = [];
+  let viewer!: ReturnType<typeof useSocialViewer>;
+  document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+  globalThis.fetch = async (url, init) => {
+    methods.push(`${init?.method ?? "GET"} ${String(url)}`);
+    if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
+    const token = new Headers(init?.headers).get("authorization");
+    if (token && status !== 200) return new Response(null, { status });
+    if (init?.method === "DELETE") {
+      document.cookie = "__Host-blast_wallet_hint=; Max-Age=0; Path=/; Secure";
+      return Response.json({ signed_in: false });
+    }
+    return Response.json({
+      account: {
+        account_id: token ? ACCOUNT_A : ACCOUNT_B,
+        kind: "new",
+        callsign: token ? "privy_pilot" : "slush_pilot",
+        display_name: null,
+        avatar_url: null,
+        x_handle: null,
+        verified: false,
+        onboarding: { shown: true, completed: true },
+        privacy: "public",
+        sharing_since_ms: null,
+        wallets: [],
+      },
+    });
+  };
+  function Probe() {
+    viewer = useSocialViewer();
+    return null;
+  }
   try {
-    await act(async () => root.render(<WalletSessionProvider><Probe /></WalletSessionProvider>));
-    assert.equal(session.active, false);
-    const attempts = [a, b].map((proof, i) => session.signIn({
-      connect: async () => addresses[i], signPersonalMessage: () => proof.promise, disconnect: async () => undefined,
-    }));
-    await act(async () => { a.resolve("proof-A"); assert.equal(await attempts[0], "signed-in"); });
-    const first = window.localStorage.getItem("blast:direct-wallet-replaced");
-    assert.ok(first);
-    await act(async () => { b.resolve("proof-B"); assert.equal(await attempts[1], "signed-in"); });
-    assert.notEqual(window.localStorage.getItem("blast:direct-wallet-replaced"), first);
+    assert.equal(rememberAccountSession("wallet"), true);
+    await act(async () => root.render(<QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>));
+    await waitFor(() => viewer.callsign === "slush_pilot", "the Slush account");
+    if (unavailable) {
+      await waitFor(() => methods.filter(method => method === "GET /api/social/me").length >= 2, "ownership lookup");
+      await act(async () => { await viewer.leaveWallet!(); });
+      assert.equal(selectedAccountSession(document.cookie), "wallet");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await act(async () => { await assert.rejects(viewer.signOut!(), /logout unavailable/); });
+        assert.equal(selectedAccountSession(document.cookie), "wallet");
+        assert.equal(viewer.signedIn, false);
+      }
+      return;
+    }
+    await waitFor(() => logouts === 1, "foreign X logout");
+    methods.length = 0;
+    // jsdom does not navigate on reload; the choice it leaves behind is what the reloaded tab opens.
+    await act(async () => { await viewer.leaveWallet!(); });
+    assert.equal(selectedAccountSession(document.cookie), "wallet", "the ended wallet stays selected so the tab cannot resume the other account");
+    assert.equal(logouts, 1);
+    assert.deepEqual(methods.filter((call) => call.startsWith("DELETE")), [], "no wallet sign-out that could end another tab's wallet");
   } finally {
     await act(async () => root.unmount());
+    client.clear();
+    globalThis.fetch = original;
     dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});
+
+test("a same-account session stays hidden through a failed lookup, recovers, and signs out both providers even on partial failure", async () => {
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  let logouts = 0;
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; } },
+  });
+  document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const original = globalThis.fetch;
+  let checks = 0;
+  let deletes = 0;
+  let current!: ReturnType<typeof useSocialAccount>;
+  let viewer!: ReturnType<typeof useSocialViewer>;
+  function Probe() {
+    current = useSocialAccount();
+    viewer = useSocialViewer();
+    return null;
+  }
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === "DELETE") {
+      deletes++;
+      return new Response(null, { status: 503 });
+    }
+    if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
+    if (!new Headers(init?.headers).has("authorization") && ++checks === 1) return new Response(null, { status: 503 });
+    return Response.json({ account: {
+      account_id: ACCOUNT_A, kind: "new", callsign: "same_pilot", display_name: null, avatar_url: null,
+      x_handle: null, verified: false, onboarding: { shown: true, completed: true },
+      privacy: "public", sharing_since_ms: null, wallets: [],
+    } });
+  };
+  try {
+    await act(async () => root.render(<QueryProvider client={client}><SocialSession><Probe /></SocialSession></QueryProvider>));
+    await waitFor(() => checks === 1, "the failed ownership check");
+    assert.ok(!current.linkedSession);
+    await waitFor(() => current.linkedSession, "the recovered same-owner pair");
+    assert.equal(checks, 2);
+    assert.equal(logouts, 0);
+    await act(async () => { await assert.rejects(viewer.signOut!(), /wallet session did not end/); });
+    assert.equal(deletes, 1);
+    assert.equal(logouts, 1);
+    assert.ok(document.cookie.includes("blast_active_account=privy"), "the failed wallet logout cannot activate the wallet");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    globalThis.fetch = original;
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
   }
 });

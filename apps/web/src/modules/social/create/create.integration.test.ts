@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -26,8 +27,7 @@ import {
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
   CREATE_TEST_SUI_QUOTE_TYPE,
-  catalogQuoteTypes,
-  createQuotes,
+  presaleQuotes,
   type CreateAllowlistSummary,
   type CreateDraft,
   type CreateDraftPage,
@@ -46,7 +46,10 @@ import type { SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts
 import type { SocialSaleMetadataResponse } from "@blast/core/modules/social/contracts/sales.ts";
 import { createStore } from "#web/components/social/create/create-store.ts";
 import { uuid } from "../../../../../../packages/core/test/kit.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+
+const BUCK = listedType("BUCK");
+const BROOK = listedType("BROOK");
 
 /**
  * Social-feed UI-20: the Create draft routes over migration 0068 as the web
@@ -209,7 +212,7 @@ test("Create restores only drafts saved after the latest publication and allows 
     const coinPlan = (id: string) => withStore.publish.POST(request(did, `${path(id)}/publish`, {
       method: "POST", json: { version: 1, creator: ACCOUNTS.kai.wallet, step: "publish_coin" },
     }), testClient());
-    const resume = () => withStore.list.GET(request(did, `${path()}?limit=1&resume=true`), testClient());
+    const resume = () => withStore.list.GET(request(did, `${path()}?catalog_quotes=1&limit=1&resume=true`), testClient());
     const oldId = uuid(0xf01);
     const completedId = uuid(0xf02);
     await ok(await save(oldId), 201, "create-draft-response");
@@ -258,7 +261,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
-      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
       accounts,
       primary: () => web,
     });
@@ -303,7 +306,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
           } } as unknown as ClientWithCoreApi;
           return prepareWalletCoinPublication(client, transaction, signal);
         },
-        cetusTiers: async () => ({ [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [raiseType("USDsui")]: [[200, 10_000]], [raiseType("WAL")]: [[200, 10_000]] }),
+        cetusTiers: async () => ({ [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [BUCK]: [[200, 10_000]], [BROOK]: [[200, 10_000]] }),
         bluefinOptions: async () => ({ status: "ready", min_tick: -443_636, max_tick: 443_636 }),
         template: null,
         wallets: async (accountId) => (await accounts.wallets(accountId)).map((row) => row.address),
@@ -855,21 +858,23 @@ test("R3-42-AC-1/5: the draft answer lists the coins a sale can raise: normal qu
   withDatabase(async ({ admin, routes, routesWith, suiPrice }) => {
     const { did } = ACCOUNTS.kai;
     const id = uuid(0xe1);
+    const everyQuote = presaleQuotes().map((quote) => quote.quote_type).filter((type) => type !== CREATE_TEST_SUI_QUOTE_TYPE);
+    const withoutSui = everyQuote.filter((type) => type !== CREATE_SUI_QUOTE_TYPE);
     // No price source at all: non-SUI quotes, nothing to convert at.
     const plain = await ok<CreateDraftResponse>(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft: named("Meridian") } }), testClient()), 201, "create-draft-response");
-    assert.deepEqual([plain.quotes, plain.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
+    assert.deepEqual([plain.quotes, plain.sui_price], [withoutSui, null]);
     const priced = routesWith({ quotePrice: suiPrice });
     // A source but no SUI row: still non-SUI quotes.
     const none = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([none.quotes, none.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
+    assert.deepEqual([none.quotes, none.sui_price], [withoutSui, null]);
     await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, 3.42, $2, 'pyth')", [CREATE_SUI_QUOTE_TYPE, SUI_AS_OF]);
     const read = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual(read.quotes, [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")]);
+    assert.deepEqual(read.quotes, everyQuote);
     assert.deepEqual(read.sui_price, { usd_price: "3.42", as_of_ms: SUI_AS_OF });
     // A read that fails answers non-SUI quotes, never a guessed rate.
     const failing = routesWith({ quotePrice: () => readSuiQuotePrice({ read: async () => { throw new Error("replica down"); } }) });
     const down = await ok<CreateDraftResponse>(await failing.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([down.quotes, down.sui_price], [[CREATE_QUOTE_TYPE, raiseType("USDsui"), raiseType("WAL"), raiseType("DEEP"), raiseType("hashiBTC")], null]);
+    assert.deepEqual([down.quotes, down.sui_price], [withoutSui, null]);
   }));
 
 test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figures, never converted again", { skip }, () =>
@@ -894,9 +899,10 @@ test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figu
 
 for (const { quoteType, symbol, decimals } of [
   { quoteType: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
-  { quoteType: raiseType("USDsui"), symbol: "USDsui", decimals: 6 },
-  { quoteType: raiseType("WAL"), symbol: "WAL", decimals: 9 },
-  ...createQuotes().filter(({ quote_type }) => catalogQuoteTypes().includes(quote_type)).map(({ quote_type, symbol, decimals }) => ({ quoteType: quote_type, symbol, decimals })),
+  { quoteType: BUCK, symbol: "BUCK", decimals: 6 },
+  { quoteType: listedType("vaultBTC"), symbol: "vaultBTC", decimals: 8 },
+  { quoteType: listedType("CENT"), symbol: "CENT", decimals: 2 },
+  { quoteType: listedType("OLDIE"), symbol: "OLDIE", decimals: 9 },
 ]) {
 test(`publishing a ${symbol} draft requires policy approval and uses its quote and decimals`, { skip }, () =>
   withDatabase(async ({ routesWith }) => {

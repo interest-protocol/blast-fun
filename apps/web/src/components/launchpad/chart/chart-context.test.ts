@@ -31,3 +31,11 @@ test("widening compares current trades on the same interval grid", () => {
   assert.equal(contextImproves([NOW - 30 * HOUR, start], all, [start, start + 300_000], fine, NOW), true);
   assert.equal(contextImproves([start], all, [start, start + 300_000], fine, NOW), false);
 });
+
+test("a finer history must reveal new activity and preserve both ends of a sparse move", () => {
+  const fine = { range: "all", interval: "1m" } as const;
+  const last = 90 * 24 * HOUR;
+  assert.equal(contextImproves([0, 60_000, last], fine, [0, last], all, NOW), true);
+  assert.equal(contextImproves([0, 60_000, 120_000], fine, [0, last], all, NOW), false);
+  assert.equal(contextImproves([0, last], fine, [0, last], all, NOW), false);
+});

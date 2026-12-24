@@ -1,14 +1,14 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { ReactNode } from "react";
 
 import type { RecordedRoute } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
-import { OpeningRoundState } from "../opening/OpeningRoundFacts";
 import styles from "./Coin.module.css";
-import { describeReason, venueMarketCatchingUp } from "./coin-view";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { capitalized, describeReason, venueMarketCatchingUp } from "./coin-view";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { venueName } from "@blast/core/lib/format.ts";
 
@@ -104,7 +104,7 @@ export function CoinExecution({ page, actions = {}, market = null }: Readonly<{
     case "unverified":
       return (
         <div className={styles.execution} data-availability={availability.kind}>
-          <p className={styles.executionState}>Trading is unavailable. {availability.reason}</p>
+          <p className={styles.executionState}>Trading is unavailable. {capitalized(describeReason(availability.reason))}.</p>
           <ClosedTrading />
           <Pending>Nothing can be signed until the launch object can be read. Reload the page to try again.</Pending>
         </div>
@@ -150,7 +150,7 @@ export function CoinExecution({ page, actions = {}, market = null }: Readonly<{
               row
               role="status"
               title="Market data is catching up"
-              action={<ButtonLink href={`/coin/${launchId}`} size="sm">Reload</ButtonLink>}
+              action={<KitButtonLink href={`/coin/${launchId}`} size="xs">Reload</KitButtonLink>}
             />
           ) : (
             <Pending>Trading on {venueName(availability.route.venue)} is unavailable: {describeReason(availability.reason)}.</Pending>
@@ -203,7 +203,9 @@ function OpeningRoundExecution({ page, availability, actions, coinType, market }
   return (
     <div className={styles.execution} data-availability={availability.kind}>
       <p className={styles.executionState}>
-        <OpeningRoundState endsAtMs={endsAtMs} readAtMs={readAtMs} />
+        {endsAtMs !== null && readAtMs >= endsAtMs
+          ? <>Opening round ended on <DateStamp at={endsAtMs} label="opening-round end time" />. Anyone can settle it.</>
+          : "Opening round: bids are open."}
       </p>
 
       <ClosedTrading />

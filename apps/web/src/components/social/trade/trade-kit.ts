@@ -37,13 +37,21 @@ export type TradeSendInput = Readonly<{
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
+  /** Whether the account that requested the trade still authorizes submission. */
+  canSubmit?: () => boolean;
+  /** Keep a status read available to the caller if the submitted transaction is still pending. */
+  trackPending?: boolean;
+  /** Home presents its own receipt after send returns. */
+  receiptToast?: "caller";
 }>;
+
+export type TradeSettlement = "confirmed" | "failed" | "pending";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
-  | Readonly<{ status: "traded"; title: string }>
+  | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string }>
+  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */

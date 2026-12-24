@@ -1,79 +1,83 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { canCreatePnlCard } from "./pnl-model.ts";
-import { PNL_CARD_TEMPLATES, pnlCardDescription, pnlCardPng, pnlCardSvg, pnlCardTemplates } from "./pnl-card.ts";
+import { canCreatePnlCard, cardSkipNote, pricedTotals, skipCount, skipNote, pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { pnlCardDescription, pnlCardPng, pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 
-test("social PnL cards show the headline result without calculation details", () => {
+test("portfolio artwork uses the actual signed result and the supplied valuation line", () => {
+  const svg = pnlCardSvg({ ...card, returnText: "−18.5%", values: [250, 210, 220, 180] });
+  for (const text of ["PORTFOLIO", "−18.5%", "−$170.00", "@nova", "#FF6B7E", 'width="1200" height="675"', 'stroke="#FF6B7E"']) assert.ok(svg.includes(text));
+  assert.doesNotMatch(svg, />BUY<|>SELL</);
+  assert.throws(() => pnlCardSvg({ ...card, figures: { ...card.figures, total_usd: null } }), /incomplete/);
+  assert.equal(canCreatePnlCard({ ...card.figures, realized_usd: null }), false);
+});
+
+test("a total that skips coins keeps its card: the same figure, read as approximate, with the coins it leaves out", () => {
+  assert.equal(skipNote(["BCAT", "NPCS", "A", "B", "C", "D"]), "Skips BCAT, NPCS and 4 more");
+  assert.equal(skipNote(["QSUI"]), "Skips QSUI");
+  assert.equal(skipNote([]), "Approximate");
+  assert.equal(cardSkipNote(["BCAT", "NPCS", "A", "B", "C", "D"]), "Skips BCAT, NPCS and 4 more");
+  assert.equal(cardSkipNote(["ABCDEFGHIJKLMNOP", "QRSTUVWXYZABCDEF", "A"]), "Skips 3 coins", "two long tickers would run into the chart tag");
+  // 30 characters is the most the replay's 360px line holds in wide glyphs; one more counts instead.
+  assert.equal(cardSkipNote(["WWWWWW", "MMMMM", "A", "B"]), "Skips WWWWWW, MMMMM and 2 more", "30 characters fit");
+  assert.equal(cardSkipNote(["WWWWWW", "MMMMMM", "A", "B"]), "Skips 4 coins", "31 do not");
+  assert.equal(cardSkipNote(["ABCDEFGHIJKLMNOPQRSTUVWXYZ"]), "Skips 1 coin");
+  // Two coins can share a ticker: it is named once, and both are counted.
+  const coin = PROFILE_PNL.assets[0]!;
+  const unvalued = ["ABC", "ABC", "XYZ"].map((symbol, index) => ({ ...coin, coin_type: `0x${index}::coin::COIN`, symbol, total_usd: null }));
+  const { excluded } = pricedTotals({ assets: [coin, ...unvalued], wallet_sync: PROFILE_PNL.wallet_sync, totals: { realized_usd: null, unrealized_usd: null, total_usd: null } })!;
+  assert.equal(skipCount(excluded), "Skips 3 coins");
+  assert.equal(skipNote(excluded), "Skips ABC and XYZ");
+  const svg = pnlCardSvg({ ...card, note: "Skips BCAT, NPCS and 4 more" });
+  assert.equal(svg.split(">≈\u00a0−$170.00</text>").length, 2);
+  assert.match(svg, /fill="#B5B5BF">Skips BCAT, NPCS and 4 more<\/text>/);
+  assert.match(pnlCardDescription({ ...card, note: "Skips QSUI" }), /PnL since launch ≈\u00a0−\$170\.00\. Skips QSUI\.$/);
+  assert.doesNotMatch(pnlCardSvg(card), /Skips|≈/);
+  const returned = pnlCardSvg({ ...card, returnText: "−12%", note: "Skips QSUI" });
+  assert.match(returned, />−12%<\/text>/);
+  assert.match(returned, />≈\u00a0−\$170\.00<\/text>/, "the dollar line under a return keeps the ≈");
+});
+
+test("a known dollar result stands alone when return on cost is unavailable", () => {
   const svg = pnlCardSvg(card);
-  for (const text of ["ACCOUNT PnL", "PnL SINCE LAUNCH", "−$170.00", "THIS IS FINE.", "@nova", "blast.fun/?ref=nova"]) assert.ok(svg.includes(text), text);
-  assert.ok(svg.includes('width="1200" height="675"'));
-  assert.ok(svg.includes('fill="#FFFFFF"'));
-  assert.ok(svg.includes('fill="#FF4C98"'));
-  for (const detail of ["REALIZED", "UNREALIZED", "Snapshot", "Gas excluded", "Transfers", "wallet", "−$130.00", "−$40.00"]) assert.ok(!svg.includes(detail), detail);
+  assert.equal(svg.split(">−$170.00</text>").length, 2);
+  assert.doesNotMatch(svg, />—<|>0%</);
 });
 
-test("coin cards include closed losses and open gains, without substituting unknown PnL for zero", () => {
-  for (const asset of PROFILE_PNL.assets) {
-    const expected = asset.total_usd === "80.00"
-      ? { sticker: "/social/pnl-gain-meme.webp", amount: "+$80.00", color: "#117A43", caption: "MONEY PRINTER GO BRRR." }
-      : { sticker: "/social/pnl-loss-meme.webp", amount: "−$250.00", color: "#D32F45", caption: "THIS IS FINE." };
-    const svg = pnlCardSvg({ ...card, figures: asset, asset });
-    assert.ok(svg.includes(`$${asset.symbol}`));
-    assert.ok(svg.includes(`href="${expected.sticker}"`));
-    assert.ok(svg.includes(asset.tracked_balance === "0" ? "PnL SINCE LAUNCH · CLOSED" : "PnL SINCE LAUNCH"));
-    assert.ok(svg.includes(`fill="${expected.color}">${expected.amount}</text>`), "green gains and red losses retain explicit signs");
-    assert.ok(svg.includes(expected.caption));
-    assert.ok(pnlCardDescription({ ...card, figures: asset, asset }).includes(expected.amount));
-  }
-  const zero = { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" };
-  assert.ok(pnlCardSvg({ ...card, figures: zero }).includes("EVEN STEVEN."));
-  for (const total_usd of [null, "NaN"]) {
-    const figures = { ...zero, total_usd };
-    assert.equal(canCreatePnlCard(figures), false);
-    assert.throws(() => pnlCardSvg({ ...card, figures }), /incomplete/);
-  }
-  assert.equal(canCreatePnlCard({ ...zero, realized_usd: null }), false);
+test("coin artwork plots only confirmed actions and fits four-digit returns", () => {
+  const trade = { invested_usd: "100.00", realized_usd: "120.00", prices: [1, 1.5, 2.2], bought: true };
+  const asset = { ...PROFILE_PNL.assets[0]!, last_closed_trade: trade, open_trade: trade };
+  const coin = { ...card, figures: asset, asset, returnText: "+1,280.00%" };
+  const svg = pnlCardSvg({ ...coin, period: "Last closed trade" });
+  assert.match(svg, />Last closed trade</);
+  assert.match(svg, />BUY</);
+  assert.match(svg, />SELL</);
+  assert.match(svg, /fill="#3FD38B">\+1,280.00%</);
+  assert.doesNotMatch(pnlCardSvg({ ...coin, period: "Open trade" }), />SELL</);
+  assert.ok(pnlCardDescription(coin).includes("+$80.00"));
+  const escaped = pnlCardSvg({ ...coin, callsign: "<x>&" });
+  assert.ok(escaped.includes("@&lt;x&gt;&amp;"));
 });
 
-test("card labels escape SVG markup and large exact amounts fit within the card", () => {
-  const svg = pnlCardSvg({ ...card, callsign: '<script>alert("x")</script>&', figures: { ...card.figures, total_usd: "9007199254740993.12" } });
-  assert.ok(!svg.includes("<script>"));
-  assert.ok(svg.includes('&lt;script&gt;alert("x")&lt;/script&gt;&amp;'));
-  assert.ok(svg.includes("+$9,007,199,254,740,993.12"));
-  assert.ok(svg.includes('textLength="580"'));
+test("an open card never reconstructs a price from a rounded dollar amount", () => {
+  const asset = { ...PROFILE_PNL.assets[0]!, open_trade: { invested_usd: "0.01", realized_usd: "0.00", prices: [0.004], bought: true } };
+  const open = { ...card, asset, period: "Open trade" as const };
+  assert.doesNotMatch(pnlCardSvg(open), />BUY</);
+  assert.match(pnlCardSvg({ ...open, mark: 0.004 }), />BUY</);
 });
-
-test("meme captions and embedded artwork preserve PnL", async () => {
-  const image = "data:image/png;base64,aGVsbG8=";
-  const svg = pnlCardSvg(card, { meme: "diamond", image });
-  assert.ok(svg.includes("DIAMOND HANDS."));
-  assert.ok(svg.includes("−$170.00"));
-  assert.ok(svg.includes(`href="${image}"`));
-  assert.ok(!svg.includes("/social/pnl-loss-meme.webp"), "custom artwork replaces the automatic loss sticker");
-  assert.ok(pnlCardSvg(card).includes('/social/pnl-loss-meme.webp'), "removing custom artwork restores the default");
-  assert.ok(svg.includes('x="0" y="0" width="1200" height="675" preserveAspectRatio="xMidYMid slice"'), "artwork fills the whole background");
-  assert.ok(svg.indexOf("<image ") < svg.indexOf("@nova"), "the result and identity render above the image");
-  assert.ok(svg.includes('fill="url(#readability)"'), "keep text legible over custom photos");
-  for (const image of ['https://outside.test/meme.png', 'data:image/svg+xml,<svg/>', 'data:image/png;base64,x" onload="alert(1)']) {
-    assert.throws(() => pnlCardSvg(card, { meme: "fine", image }), /prepared card image/);
-  }
-});
-
 
 test("coin identity survives export, including closed positions and unavailable icons", async (t) => {
   const asset = PROFILE_PNL.assets[1];
   const coinCard = { ...card, figures: asset, asset };
   const icon = "data:image/png;base64,aWNvbg==";
-  const svg = pnlCardSvg(coinCard, { meme: "auto", coinIcon: icon });
+  const svg = pnlCardSvg(coinCard, { coinIcon: icon });
   assert.ok(svg.includes(`href="${icon}"`));
-  assert.ok(svg.includes('clip-path="url(#coin-icon)"'));
-  assert.ok(svg.includes("PnL SINCE LAUNCH · CLOSED"));
-  assert.ok(!pnlCardSvg(card).includes('clip-path="url(#coin-icon)"'), "account cards have no coin identity");
+  assert.ok(svg.includes('clip-path="url(#cic)"'));
+  assert.ok(!pnlCardSvg(card).includes('clip-path="url(#cic)"'), "account cards have no coin identity");
   assert.match(pnlCardSvg(coinCard), /text-anchor="middle"[^>]*>L<\/text>/, "missing icons use the coin initial");
-  assert.throws(() => pnlCardSvg(coinCard, { meme: "auto", coinIcon: 'https://outside.test/icon.png' }), /prepared card image/);
+  assert.throws(() => pnlCardSvg(coinCard, { coinIcon: 'https://outside.test/icon.png' }), /prepared card image/);
 
   const oldImage = Object.getOwnPropertyDescriptor(globalThis, "Image");
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -100,77 +104,24 @@ test("coin identity survives export, including closed positions and unavailable 
   const remote = { ...coinCard, asset: { ...asset, icon_url: "https://coins.test/lumn.png" } };
   assert.equal((await pnlCardPng(remote)).type, "image/png");
   const exported = () => decodeURIComponent(decoded.at(-1)!.split(",").slice(1).join(","));
-  assert.ok(exported().includes(`href="${icon}" x="64"`), "remote icon is embedded in the exported artwork");
+  assert.ok(exported().includes(`href="${icon}" x="44"`), "remote icon is embedded in the exported artwork");
   assert.ok(!exported().includes("https://coins.test"), "the export has no dependency on a remote icon");
   blocked = true;
   assert.equal((await pnlCardPng(remote)).type, "image/png");
   assert.match(exported(), /text-anchor="middle"[^>]*>L<\/text>/, "an unavailable icon does not prevent sharing a closed loss");
-  await pnlCardPng(coinCard, { meme: "auto", template: "death", image: icon });
-  assert.ok(exported().includes("sayin it since $MELANIA"), "custom artwork preserves the selected Death caption");
-  assert.ok(exported().includes('fill="#D32F45">−$250.00'), "custom artwork retains readable loss text");
 });
 
-
-test("the Death meme pairs its own background with the last-time caption and preserves embedded artwork", () => {
-  const asset = PROFILE_PNL.assets[1];
-  const closed = { ...card, figures: asset, asset };
-  const death = pnlCardSvg(closed, { meme: "last" });
-  for (const value of ["/social/pnl-death-meme.webp", "This is the last time.", "sayin it since $MELANIA", "−$250.00", "$LUMN", "PnL SINCE LAUNCH · CLOSED"]) assert.ok(death.includes(value), value);
-  assert.ok(!death.includes("THIS IS FINE."));
-  const custom = "data:image/png;base64,aGVsbG8=";
-  const personalized = pnlCardSvg(closed, { meme: "last", image: custom });
-  assert.ok(personalized.includes(`href="${custom}"`));
-  assert.ok(!personalized.includes("/social/pnl-death-meme.webp"));
-  assert.ok(personalized.includes("sayin it since $MELANIA"));
-  assert.ok(!pnlCardSvg(closed).includes("sayin it since $MELANIA"), "other versions keep their own captions");
+test("a wallet coin card names the public address and selected period on both surfaces", () => {
+  const asset = PROFILE_PNL.assets[0]!;
+  const wallet = { ...card, address: "0xaaaa…bbbb", wallet: true, asset, figures: asset, days: 30 as const, period: "Since launch" as const };
+  const svg = pnlCardSvg(wallet);
+  assert.match(svg, />30D</);
+  assert.match(svg, />0xaaaa…bbbb</);
+  assert.doesNotMatch(svg, /@nova|Since launch/);
+  assert.equal(pnlCardDescription(wallet), "0xaaaa…bbbb · $KSTL · 30 days · +$80.00");
 });
 
-test("handoff styles retain live PnL, coin identity and closed losses without sample returns", () => {
-  const asset = PROFILE_PNL.assets[1];
-  const closed = { ...card, figures: asset, asset };
-  assert.equal(PNL_CARD_TEMPLATES.length, 9);
-  for (const template of PNL_CARD_TEMPLATES.slice(0, 6)) {
-    const svg = pnlCardSvg(closed, { meme: "auto", template: template.value });
-    assert.ok(svg.includes(`href="${template.artwork}"`), template.label);
-    for (const value of ["−$250.00", "$LUMN", "PnL SINCE LAUNCH · CLOSED", "@nova"]) assert.ok(svg.includes(value), `${template.label}: ${value}`);
-    for (const sample of ["128.4%", "1,284.00", "ORBIT", "mikecantmiss", "ENTRY", "EXIT", "INVESTED", "HELD"]) assert.ok(!svg.includes(sample), sample);
-    assert.ok(svg.includes(`fill="${template.ink.down}">−$250.00`));
-    assert.ok(!svg.includes('fill="url(#readability)"'), "preserve handoff background colors");
-  }
-});
-
-for (const scenario of [
-  { total: "1284.00", amount: "+$1,284.00", tone: "up", count: 7 },
-  { total: "-1284.00", amount: "−$1,284.00", tone: "down", count: 8 },
-  { total: "0.00", amount: "$0.00", tone: "paper", count: 6 },
-] as const) {
-  test(`eligible designs preserve exact figures for ${scenario.amount}`, async () => {
-    const current = { ...card, figures: { realized_usd: scenario.total, unrealized_usd: "0.00", total_usd: scenario.total } };
-    const before = structuredClone(current);
-    const templates = pnlCardTemplates(current);
-    assert.equal(templates.length, scenario.count);
-    for (const template of PNL_CARD_TEMPLATES) {
-      const style = { meme: "auto", template: template.value } as const;
-      if (!templates.includes(template)) {
-        assert.throws(() => pnlCardSvg(current, style), /design is unavailable/);
-        await assert.rejects(pnlCardPng(current, style), /design is unavailable/);
-        continue;
-      }
-      const svg = pnlCardSvg(current, style);
-      for (const value of [scenario.amount, "@nova", "ACCOUNT PnL", "PnL SINCE LAUNCH", "blast.fun/?ref=nova", template.artwork]) assert.ok(svg.includes(value), `${template.label}: ${value}`);
-      const result = svg.match(/<text\b[^>]*>[^<]*<\/text>/g)?.find((element) => element.endsWith(`>${scenario.amount}</text>`));
-      assert.ok(result?.includes(`fill="${template.ink[scenario.tone]}"`));
-    }
-    assert.deepEqual(current, before);
-  });
-}
-
-test("all eligible designs preserve coin identity and closed losses", () => {
-  const closed = PROFILE_PNL.assets[1];
-  const closedCard = { ...card, asset: closed, figures: closed };
-  for (const template of pnlCardTemplates(closedCard)) {
-    const svg = pnlCardSvg(closedCard, { meme: "auto", template: template.value });
-    for (const value of ["−$250.00", "$LUMN", "PnL SINCE LAUNCH · CLOSED", "blast.fun/?ref=nova"]) assert.ok(svg.includes(value));
-  }
-  assert.ok(pnlCardSvg(card, { meme: "auto", template: "death" }).includes("sayin it since $MELANIA"));
+test("a short profit under a dollar keeps both of its cents, up or down", () => {
+  const short = (value: string) => pnlFigure(value, false, true).text;
+  assert.deepEqual(["0.3", "-0.3", "0.05", "12.4", "0"].map(short), ["+$0.30", "−$0.30", "+$0.05", "+$12", "$0"]);
 });

@@ -92,7 +92,14 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };
   let live = true;
   t.after(async () => { if (live) await unmount(); sonner.dismiss(); });
-  const action = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Reset draft") ?? null;
+  // Two labels, one control. A draft that never launched is reset by it, and
+  // says so; a launch that has started is not — its draft stays, because it is
+  // the only page that can finish that launch — so there the control reads
+  // "Start another coin" (`LaunchScreen.stuck-launch.test.tsx` pins the
+  // wording). This finds the control either way, so these cases keep asking
+  // whether a way out is offered, not which words it uses.
+  const RESET_LABELS = ["Reset draft", "Start another coin"];
+  const action = () => [...container.querySelectorAll("button")].find((button) => RESET_LABELS.includes(button.textContent ?? "")) ?? null;
   /** The toast the page handed the shell, and its undo as the trader presses it. */
   const offer = async () => {
     // sonner's list also carries dismissals; a live toast is the one with markup.
@@ -845,7 +852,7 @@ test("Cover removal reconciles an unconfirmed text save before advancing the ser
 });
 
 for (const [status, code] of [[422, "draft_limit"], [409, "draft_conflict"]] as const) {
-  test(`A refused save prevents cover removal and keeps the diagnostic visible (${code})`, async (t) => {
+  test(`A refused save prevents cover removal and explains how to recover (${code})`, async (t) => {
     const page = await mountPage(t, typed({ dirty: true }), { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
@@ -860,8 +867,11 @@ for (const [status, code] of [[422, "draft_limit"], [409, "draft_conflict"]] as 
     const root = createRoot(host);
     t.after(() => act(async () => root.unmount()));
     await act(async () => root.render(<>{toast}</>));
-    assert.match(host.textContent ?? "", /The cover couldn’t be removed/);
-    assert.ok(host.textContent?.includes(`Code: ${code}. Reference: cover-save-42.`));
+    assert.match(host.textContent ?? "", /The banner couldn’t be removed/);
+    assert.match(host.textContent ?? "", code === "draft_conflict"
+      ? /Copy your unsaved edits before reloading it\./
+      : /It will retry when you edit again\./);
+    assert.doesNotMatch(host.textContent ?? "", /Code:|Reference:|cover-save-42|draft_limit|draft_conflict/);
   });
 }
 
@@ -1485,29 +1495,28 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   }
 
   // An undo offered before the launch started is refused once it has. The
-  // first buy is the one field a launching draft still takes, so the coin here
-  // differs from the offer by that alone: without the undo's own guard the
-  // store would write the old coin's buy back under the launch.
+  // form here still reads as the reset's blank coin, so nothing but the
+  // undo's own launch guards stands between the offer and the store.
   launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000106" }));
   const offered = startLaunchAgain();
   assert.ok(offered, "the reset landed while the coin was still the creator's");
   assert.equal(offered.draft.first_buy, 25, "the coin it put aside had a first buy of its own");
 
-  launchStore.set({ draft: { ...offered.draft, first_buy: 1 }, publishing: true });
+  launchStore.set({ publishing: true });
   assert.equal(restoreLaunchDraft(offered), false, "the undo takes no edit on a coin heading for the chain");
-  assert.equal(launchStore.get().draft.first_buy, 1, "so it launches with the buy it is launching with");
+  assert.equal(launchStore.get().draft.first_buy, 0, "so it launches with the blank coin's buy, not the old one");
 
-  launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab", draft: launchStore.get().draft });
+  launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab" });
   assert.equal(restoreLaunchDraft(offered), false, "and a coin already on the chain takes none either");
-  assert.equal(launchStore.get().draft.first_buy, 1, "and keeps what it launched with");
+  assert.equal(launchStore.get().draft.name, "", "and keeps what it launched with");
 
-  // The sharp case for the launched coin: where the form already reads as the
-  // offer, the store's refusal to edit is invisible to a value check, so the
-  // undo would go on to rewrite the marks and the step of a coin on the chain.
+  // The sharp case for the launched coin: the store's refusal to edit is
+  // invisible to a value check, so without the guard the undo would go on to
+  // rewrite the marks and the step of a coin on the chain.
   launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000107" }));
   const standing = startLaunchAgain();
   assert.ok(standing, "an offer made while the coin was still the creator's");
-  launchStore.set({ draft: standing.draft, publishedLaunchId: "00000000-0000-4000-8000-0000000002ac" });
+  launchStore.set({ publishedLaunchId: "00000000-0000-4000-8000-0000000002ac" });
   const onChain = launchStore.get();
   assert.equal(restoreLaunchDraft(standing), false, "the undo stops at the launched coin, however little it would change");
   const launched = launchStore.get();
@@ -1582,6 +1591,128 @@ test("A reset the server refuses because the coin is live puts that launch back 
   assert.doesNotMatch(host.textContent ?? "", /Retry/);
 });
 
+/** The text of the newest toast the page handed the shell. */
+async function newestToastText(t: import("node:test").TestContext): Promise<string> {
+  const entry = sonner.getToasts().at(-1);
+  const toast = entry && "jsx" in entry ? entry.jsx : null;
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<>{toast}</>));
+  return host.textContent ?? "";
+}
+
+test("A reset the server refuses because the draft was saved since reloads that draft on its first step", async (t) => {
+  const initial = typed({ staleDraft: true });
+  const stored = await draftResponse({ ...initial, stored: { creation_stamp: "1765000000.123456" } as LaunchDraftResponse }, initial.draft, initial.version).json() as LaunchDraftResponse;
+  const newer = await draftResponse({ ...initial, stored }, { ...initial.draft, name: "Pip From Another Tab" }, 7).json() as LaunchDraftResponse;
+  const calls: { method: string; body: unknown }[] = [];
+  const page = await mountPage(t, { ...initial, stored }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      const method = init?.method ?? "GET";
+      calls.push({ method, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+      // The server kept the newer draft and attached it, answered without this page's capabilities.
+      if (method === "PUT") return Response.json({ error: { code: "draft_conflict", draft: { ...newer, creation_stamp: undefined } } }, { status: 409 });
+      return Response.json(newer);
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  await page.press();
+  await waitFor(() => launchStore.get().draftId === initial.draftId && launchStore.get().version === 7, "the newer draft is back in the editor");
+
+  // The abandon named the version this page saw, so the server could keep the newer one.
+  assert.deepEqual(calls[0], { method: "PUT", body: { abandon: true, creation_stamp: "1765000000.123456", version: initial.version } });
+  assert.deepEqual(calls.map(({ method }) => method), ["PUT", "GET"], "one abandon, one full read, no retry");
+  const reloaded = launchStore.get();
+  assert.equal(reloaded.draft.name, "Pip From Another Tab");
+  assert.equal(reloaded.stored?.creation_stamp, "1765000000.123456", "the full read, not the refusal's copy");
+  assert.deepEqual([reloaded.staleDraft, reloaded.saveConflict, reloaded.dirty], [false, false, false]);
+  assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the kept draft, not the blank one");
+  assert.equal(reloaded.step, "coin", "an editable draft opens where a fresh load opens it, not on Review");
+  const text = await newestToastText(t);
+  assert.match(text, /\$PIP was saved again after this page loaded it\. Reloaded it; nothing was reset\./);
+  assert.doesNotMatch(text, /Retry|couldn’t sync|version|abandon/);
+});
+
+test("A refused reset leaves the creator's typing in the blank editor and offers the kept draft instead", async (t) => {
+  const initial = typed({ staleDraft: true });
+  const newer = await draftResponse(initial, { ...initial.draft, name: "Pip From Another Tab" }, 7).json() as LaunchDraftResponse;
+  let answerAbandon!: () => void;
+  const abandonAnswered = new Promise<void>((resolve) => { answerAbandon = resolve; });
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      if (init?.method !== "PUT") return Response.json(newer);
+      await abandonAnswered;
+      return Response.json({ error: { code: "draft_conflict", draft: newer } }, { status: 409 });
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  await page.press();
+  const blankId = launchStore.get().draftId;
+  await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Second coin" })));
+  const before = sonner.getToasts().at(-1)?.id;
+  answerAbandon();
+  await waitFor(() => { const entry = sonner.getToasts().at(-1); return entry !== undefined && "jsx" in entry && entry.id !== before; }, "the refusal is reported");
+  const text = await newestToastText(t);
+  assert.match(text, /\$PIP was saved again after this page loaded it\. Nothing was reset\./);
+  assert.match(text, /Reload it/);
+  assert.equal(launchStore.get().draftId, blankId, "the blank editor and its typing stay until the creator chooses");
+  assert.equal(launchStore.get().draft.name, "Second coin");
+});
+
+/** Mounts a page whose reset abandons through `answer`, and records each abandon body it sends. */
+async function mountAbandoning(t: import("node:test").TestContext, state: LaunchState, answer: (body: Record<string, unknown>) => Response) {
+  const bodies: Record<string, unknown>[] = [];
+  const page = await mountPage(t, state, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return answer(body);
+    },
+  }), abandons: true });
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  return { page, bodies };
+}
+
+test("A reset over a held save conflict sends no version: the creator chose to reset over the newer save", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ saveConflict: true, dirty: true }), () => Response.json({ abandoned: true }));
+  await page.press();
+  await waitFor(() => bodies.length === 1, "the abandon went out");
+  assert.deepEqual(bodies, [{ abandon: true }]);
+});
+
+test("A reset from a stale draft still names the version it saw", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ staleDraft: true }), () => Response.json({ abandoned: true }));
+  await page.press();
+  await waitFor(() => bodies.length === 1, "the abandon went out");
+  assert.deepEqual(bodies, [{ abandon: true, version: typed().version }]);
+});
+
+test("A backend that refuses the version gets the reset once more without it, and the reset succeeds", async (t) => {
+  const { page, bodies } = await mountAbandoning(t, typed({ staleDraft: true }), (body) => "version" in body
+    ? Response.json({ error: { code: "invalid_request" } }, { status: 400 })
+    : Response.json({ abandoned: true }));
+  const before = sonner.getToasts().at(-1)?.id;
+  await page.press();
+  await waitFor(() => bodies.length === 2, "the abandon went out again");
+  assert.deepEqual(bodies, [{ abandon: true, version: typed().version }, { abandon: true }]);
+  // Let the retried answer settle: flush pending microtasks inside act.
+  for (let turn = 0; turn < 5; turn += 1) await act(async () => { await Promise.resolve(); });
+  assert.notEqual(launchStore.get().draftId, typed().draftId, "the reset opened a fresh draft");
+  const entry = sonner.getToasts().at(-1);
+  assert.ok(!entry || entry.id === before || !/couldn’t sync|not reset/.test(await newestToastText(t)), "no failure is reported for a reset that worked");
+  assert.equal(bodies.length, 2, "and no third request");
+});
+
 test("An image-only draft can reset and Undo", async (t) => {
   const logoUrl = "https://blob.example/pip.webp";
   const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", version: 2, logoUrl }));
@@ -1591,6 +1722,19 @@ test("An image-only draft can reset and Undo", async (t) => {
   assert.equal(launchStore.get().dirty, true);
   await (await page.offer())!.press();
   assert.equal(launchStore.get().logoUrl, logoUrl);
+});
+
+test("Undo still restores after the reset's save answer lands in the server's key order", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  const offer = await page.offer();
+  // The autosave answer: the blank draft as the server returns it, the recipient key moved.
+  const { creator_fee_recipient, ...rest } = launchStore.get().draft;
+  await act(async () => launchStore.set({ draft: { creator_fee_recipient, ...rest } }));
+  assert.equal(page.action(), null, "the blank coin does not offer Reset draft again");
+  await offer!.press();
+  assert.equal(launchStore.get().draft.name, typed().draft.name, "the coin came back");
+  assert.equal(refusal(), null);
 });
 
 test("The undo belongs to the account it was offered on", async (t) => {
@@ -1603,10 +1747,9 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
   assert.equal(refusal()?.duration, Infinity, "the failed Undo stays visible until dismissed");
-  await waitFor(() => {
-    assert.match(dom.document.querySelector(".err-code")?.textContent ?? "", /draft_undo_unavailable/);
-    return true;
-  }, "the failure's diagnostic code is rendered", 2_000);
+  const error = await waitFor(() => [...dom.document.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("That coin isn’t open for Undo any more.")), "the failed Undo explains why", 2_000);
+  assert.doesNotMatch(error.textContent!, /Code:|draft_undo_unavailable/);
 
   await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
   assert.ok(refusal(), "editing alone doesn't dismiss the failure");

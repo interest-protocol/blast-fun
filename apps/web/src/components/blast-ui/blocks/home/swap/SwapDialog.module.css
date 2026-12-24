@@ -1,0 +1,280 @@
+/* The board sets these inline on the Swap dialog; kit.css draws everything else (`sw-*`, `k-amt`, `k-presets`).
+   Named twice to outrank the kit's own sheet whichever stylesheet loads last. */
+[data-blast-ui] .dialog.dialog {
+  gap: 0.75rem;
+  /* The kit sheet's own sides, in its unit, which the button's ground reaches. */
+  --sheet-px: 16px;
+  /* The title, both amounts and the settings start on one edge. */
+  --ticket-inset: 0.5rem;
+  /* Room for a full press on each percent, beside the dollars. */
+  --pick: 2.75rem;
+  /* With the keyboard open, the amount in focus scrolls clear of the button standing over the form. */
+  scroll-padding-block-end: 5rem;
+}
+
+/* Reserve one line for the buy price through direction changes and late price data. */
+.price {
+  min-block-size: 18px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--board-ink-soft);
+}
+
+/* The board paints the dialog's letter tiles inline: a tint straight on the dialog (no raised underlay). */
+[data-blast-ui] .dialog :global(.k-tile[data-tone]) {
+  background: var(--k-tile-bg);
+}
+
+.receive {
+  --amount-max-size: 2.25rem;
+}
+
+@media (width > 760px) {
+  [data-blast-ui] .dialog.dialog {
+    width: 28.75rem;
+    padding: 1rem var(--sheet-px) var(--sheet-px);
+    --sheet-px: 0.75rem;
+  }
+
+  [data-blast-ui] .dialog > :global(.k-head) { padding: 0 0.5rem; }
+
+  /* Keep the receive panel still while the 28px shortcuts finish loading. */
+  [data-blast-ui] .dialog :global(.sw-get .k-amt-top) {
+    min-block-size: 1.25rem;
+  }
+}
+
+/* The button stays in view while the form scrolls behind it on a short window. */
+.form { flex: none; }
+.dock {
+  position: sticky;
+  z-index: 2;
+  /* Down through the window's own bottom padding, or the form shows under it. */
+  inset-block-end: calc(-1 * var(--sheet-px));
+  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
+  padding: 0.5rem var(--sheet-px) var(--sheet-px);
+  background: var(--card);
+}
+
+[data-blast-ui] .dialog.picking {
+  /* The window's own ceiling still holds with the keyboard open. */
+  block-size: 31rem;
+  overflow: hidden;
+}
+/* With no room for a list under the search, the whole window scrolls behind it. */
+@container (height < 24rem) {
+  [data-blast-ui] .dialog.picking { overflow-y: auto; scroll-padding-block: 3.5rem 0; }
+  [data-blast-ui] .dialog .picker > :global(.sw-q) {
+    position: sticky; z-index: 1; inset-block-start: 0;
+    background: linear-gradient(var(--chip), var(--chip)), var(--glass-ground);
+    box-shadow: 0 -.5rem 0 var(--glass-ground), 0 .25rem 0 var(--glass-ground);
+  }
+  [data-blast-ui] .dialog .picker.picker, [data-blast-ui] .dialog .pickList.pickList { flex: none; overflow: visible; }
+}
+
+[data-blast-ui] .dialog .picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-block-size: 0;
+}
+
+.picker > :global(.sw-q),
+.baseCoins {
+  flex: none;
+}
+
+.baseCoins {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pickerScopes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+[data-blast-ui] .pickerScopes button {
+  min-block-size: 2rem;
+  padding-inline: 0.75rem;
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] :is(.pickerScopes, .baseCoins) button {
+    min-block-size: 2.75rem;
+  }
+}
+
+[data-blast-ui] .dialog .pickList {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  block-size: auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem 0.25rem 0.5rem;
+  scroll-padding-block: 0.25rem 0.5rem;
+}
+
+.pickList:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
+[data-blast-ui] .dialog :global(.sw-cb .sw-ci),
+[data-blast-ui] .dialog :global(.sw-chip .sw-ci) {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+[data-blast-ui] .dialog :global(.k-btn.k-coin.sw-cb .k-tile),
+[data-blast-ui] .dialog :global(.sw-chip .k-tile) {
+  --k-s: 1.25rem;
+  --k-r: 50%;
+}
+
+@media (max-width: 760px) {
+  .price { justify-content: center; }
+
+  [data-blast-ui] .dialog :global(.k-amt-top),
+  [data-blast-ui] .dialog :global(.k-amt-row),
+  [data-blast-ui] .dialog :global(.sw-gh) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  [data-blast-ui] .dialog :global(.k-amt-top),
+  [data-blast-ui] .dialog :global(.k-amt-row) {
+    justify-content: space-between;
+  }
+
+  [data-blast-ui] .dialog :global(.k-amt-top),
+  [data-blast-ui] .dialog :global(.k-amt-sub),
+  [data-blast-ui] .dialog :global(.sw-gh),
+  [data-blast-ui] .dialog :global(.sw-r2) {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+
+  .receive {
+    --amount-max-size: clamp(1.375rem, 7vw, 1.75rem);
+  }
+
+  [data-blast-ui] .dialog :global(.k-amt-row input),
+  [data-blast-ui] .dialog :global(.k-amt-row output) {
+    font-family: inherit;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-blast-ui] .dialog :global(.k-amt-row input) {
+    min-inline-size: 0;
+    font-size: clamp(1.375rem, 7vw, 1.75rem);
+    inline-size: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-cb),
+  [data-blast-ui] .dialog :global(.sw-sel) {
+    flex: none;
+    min-block-size: 2.75rem;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-hp) {
+    display: none;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-flip[aria-disabled="true"]) {
+    color: var(--muted);
+  }
+
+  [data-blast-ui] .dialog :global(.sw-gh) {
+    margin: 0 0 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  /* With the keyboard open on a short phone the whole step scrolls, so results always keep room. */
+  [data-blast-ui] .dialog .picker {
+    margin: -0.25rem -0.5rem 0;
+    padding: 0.25rem 0.5rem 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The list bleeds by its rows' own padding, so headings, cards and logos start under the search field's edge. */
+  [data-blast-ui] .dialog .pickList {
+    flex-basis: 9rem;
+    flex-shrink: 0;
+    /* At its top a swipe down reaches the search field again; the step itself still stops at its own ends. */
+    overscroll-behavior: auto;
+    margin-inline: -0.5rem;
+    padding-inline: 0;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-gh svg) {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+
+  [data-blast-ui] .pickerScopes button {
+    padding-inline: 0.5rem;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-row) {
+    padding-inline: 0.5rem;
+    inline-size: 100%;
+    text-align: start;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-row .sw-ci) {
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: 50%;
+    object-fit: contain;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-row .k-tile) {
+    --k-s: 2rem;
+    --k-r: 50%;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-rv) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: nowrap;
+  }
+
+  [data-blast-ui] .dialog :global(.sw-r2[data-dir="up"]) {
+    color: var(--up);
+  }
+
+  [data-blast-ui] .dialog :global(.sw-r2[data-dir="down"]) {
+    color: var(--down);
+  }
+
+  [data-blast-ui] .dialog :global(.sw-none) {
+    margin: 1rem 0;
+    text-align: center;
+    color: var(--muted);
+  }
+
+  [data-blast-ui] .dialog :global(.sw-row[aria-current="true"]) {
+    background-color: var(--board-fill-high);
+  }
+}

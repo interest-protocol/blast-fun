@@ -1,0 +1,89 @@
+/* The board's inline look of the profile ball in the tab bar, and the menu it opens as a sheet. */
+[data-blast-ui] .ball.ball {
+  position: relative;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  height: 3.25rem;
+  border-radius: var(--rd-s);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--board-ink-soft);
+}
+
+/* Match the size of the other navigation icons. */
+[data-blast-ui] .face {
+  --header-action-height: 1.5rem;
+  width: var(--header-action-height);
+  height: 1.5rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(120% 120% at 28% 18%, var(--white-16), transparent 46%), linear-gradient(150deg, var(--board-ball-hi), var(--board-ball-lo) 70%);
+  color: var(--ink-2);
+  box-shadow: inset 0 1px 0 var(--white-14), inset 0 -1px 1px var(--board-shadow-45), 0 0 0 1px var(--board-tint-5), 0 8px 16px -8px var(--board-shadow-80);
+}
+
+/* One weight, one icon size and the words' own ink make every item one family. Pink stays for what is new. */
+[data-blast-ui] .sheet :global(.m-pm-i) { font-weight: 500; }
+[data-blast-ui] .sheet :global(.m-pm-i) > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: inherit;
+}
+
+/* The account's own rows: plain, the full width, over the one line in the menu. */
+[data-blast-ui] .rows { display: grid; gap: .125rem; }
+[data-blast-ui] .rows:empty, [data-blast-ui] .rows:empty + [role="separator"] { display: none; }
+/* That line also ends the account and an unfolded wallet list, so neither draws its own. */
+[data-blast-ui] .rows > .account { margin: 0; border: 0; padding: 0; }
+[data-blast-ui] .rows [role="separator"] { display: none; }
+
+/* Places are tiles, three across. Settings are one strip under them, five at most. Both draw the icon over its word. */
+[data-blast-ui] .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+[data-blast-ui] .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: .5rem; }
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i) {
+  flex-direction: column;
+  justify-content: center;
+  height: 5rem;
+  padding: 0;
+  border-radius: var(--rd-m);
+  background: var(--home-control);
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+[data-blast-ui] .tiles :global(.m-pm-i) > svg { width: 1.5rem; height: 1.5rem; }
+[data-blast-ui] .strip :global(.m-pm-i) { gap: .25rem; height: 3.5rem; background: transparent; font-size: .8125rem; }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i):hover { background: var(--home-control-on); }
+}
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i):is(:active, :focus-visible) { background: var(--home-control-on); }
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i) > :global(.t) { flex: none; }
+
+/* A mark (unread, the status light) stands beside its word and takes no room, so the word stays centred. */
+[data-blast-ui] .word { position: relative; }
+[data-blast-ui] .word > :global(.t) { display: block; }
+[data-blast-ui] .word > :last-child { position: absolute; inset-block: 0; inset-inline-start: 100%; margin: auto 0 auto .25rem; }
+[data-blast-ui] .strip .word > :last-child { width: .875rem; height: .875rem; margin-inline-start: .125rem; }
+/* On the narrowest phone the last cell's light needs this room to clear the sheet's edge. */
+@media (max-width: 22.4375rem) {
+  [data-blast-ui] .strip { padding-inline-end: .25rem; }
+}
+
+/* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */
+[data-blast-ui] .alert {
+  position: absolute;
+  top: calc(50% - 0.75rem - 0.0625rem);
+  right: calc(50% - 0.75rem - 0.0625rem);
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--pink-accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}

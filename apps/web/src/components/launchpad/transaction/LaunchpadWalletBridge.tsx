@@ -2,17 +2,23 @@
 
 // The production wallet bridge. It is loaded and mounted only after a
 // launchpad action asks for a signer, so public readers never initialize
-// Privy or a wallet connection. The owner pilot checks the authenticated
-// Blast wallet before selecting an embedded Sui key. Direct wallets stay independent.
+// Privy or a wallet connection. Every embedded Sui connection requires
+// Blast's signed-in wallet identity. Direct wallets stay independent.
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import type { User } from "@privy-io/react-auth";
+import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { startPrivy, usePrivyLoginEvents, usePrivySession } from "#web/components/auth/privy-session.ts";
+import { startPrivy, usePrivyLoginEvents, usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { PrivySessionProvider, usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 
-import { findEmbeddedSuiWallet, hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
-import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
+import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { QueryRefusal } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { fetchSocialAccount } from "#web/components/social/social-account-client.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
 import { requirePrivyAccessToken } from "#web/components/social/use-active-privy-session.ts";
 
 import type { SignerKind } from "./action-machine";
@@ -73,17 +79,51 @@ function WalletPart({
   return null;
 }
 
+async function readPrimaryWallet(client: QueryClient, userId: string, activeSession: () => PrivyRuntime) {
+  const getAccessToken = async () => {
+    const token = await requirePrivyAccessToken(activeSession().getAccessToken);
+    activeSession();
+    return token;
+  };
+  const scope = walletIdentityScope({ sessionIdentity: userId, callsign: null });
+  const readWallet = () => client.fetchQuery({ ...walletIdentityQuery(scope, getAccessToken), staleTime: 0 });
+  try {
+    return await readWallet();
+  } catch (error) {
+    if (!(error instanceof QueryRefusal && error.httpStatus === 409 && error.code === "account_required")) {
+      throw error;
+    }
+  }
+
+  // On first login the wallet request may beat SocialSession. Join its account
+  // query, or use the same onboarding flow when the bridge is mounted alone.
+  activeSession();
+  const profile = await client.fetchQuery({
+    queryKey: queryKeys.me.account(userId),
+    queryFn: async ({ signal }) => {
+      const result = await fetchSocialAccount({ getAccessToken, signal });
+      if (result.status === "error") throw new PublicError("Your account could not load. Try again.", result);
+      return result;
+    },
+    retry: false,
+    staleTime: 0,
+  });
+  activeSession();
+  if (profile.status !== "ready" || !profile.account) {
+    throw new Error("Sign in again to verify your Blast account.");
+  }
+  return readWallet();
+}
+
 function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network: string }>) {
   const session = usePrivySession();
+  const client = useAppQueryClient();
   const pendingLogin = useRef<{
     resolve: (user: User) => void;
     reject: (error: Error) => void;
   } | null>(null);
   usePrivyLoginEvents((event) => {
-    if (event.kind === "login" && !hasPinnedPrimary(event.user)) {
-      pendingLogin.current?.resolve(event.user);
-      pendingLogin.current = null;
-    } else if (event.kind === "login-error") {
+    if (event.kind === "login-error") {
       pendingLogin.current?.reject(new Error(`Privy sign-in did not finish (${event.code}).`));
       pendingLogin.current = null;
     }
@@ -98,16 +138,10 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
   // it builds the WalletConnect entries asynchronously, so they must not wait for login.
   // A signed-in trader never opens the picker, so WalletConnect stays off.
   const runtime = session.runtime;
-  const primary = useRef<{ userId: string; address: string } | undefined>(undefined);
-  const activeDid = runtime?.authenticated ? runtime.user?.id : null;
-  useLayoutEffect(() => {
-    primary.current = undefined;
-    return () => { primary.current = undefined; };
-  }, [activeDid]);
-  // Privy can report a completed login before its bearer token reaches the runtime.
+  // Privy's login event can arrive before its bearer token and user reach the active session.
   useEffect(() => {
-    if (runtime?.authenticated && runtime.user && hasPinnedPrimary(runtime.user)) {
-      pendingLogin.current?.resolve(runtime.user);
+    if (runtime?.authenticated && runtime.user && pendingLogin.current) {
+      pendingLogin.current.resolve(runtime.user);
       pendingLogin.current = null;
     }
   }, [runtime]);
@@ -116,26 +150,31 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
 
   useEffect(() => {
     const started = async () => latest.current ?? startPrivy(load);
+    let primary: { userId: string; address: string | null } | undefined;
+    function ownsSession(userId: string) {
+      return latest.current?.authenticated && latest.current.user?.id === userId;
+    }
     function activeSession(userId: string) {
       const current = latest.current;
-      if (!current?.authenticated || current.user?.id !== userId) throw new Error("The active account changed.");
+      if (!current?.authenticated || current.user?.id !== userId) {
+        throw new Error("The active account changed.");
+      }
       return current;
+    }
+    async function verifyPrimary(userId: string) {
+      activeSession(userId);
+      const identity = await readPrimaryWallet(client, userId, () => activeSession(userId));
+      activeSession(userId);
+      if (identity.signer !== "privy") {
+        throw new Error("The active account changed.");
+      }
+      primary = { userId, address: identity.address };
+      return identity.address;
     }
     const state = {
       network,
-      verifyPrimary: async (userId: string) => {
-        const result = await fetchWalletIdentity({
-          getAccessToken: () => requirePrivyAccessToken(activeSession(userId).getAccessToken),
-        });
-        const current = activeSession(userId);
-        if (result.status !== "ok" || result.body.signer !== "privy" || !result.body.address ||
-            !findEmbeddedSuiWallet(current.user, result.body.address)) {
-          throw new Error("Your main Sui wallet could not be verified. Try again.");
-        }
-        primary.current = { userId, address: result.body.address };
-        return result.body.address;
-      },
       ready: started,
+      verifyPrimary,
       login: async () => {
         const privy = await started();
         return new Promise<User>((resolve, reject) => {
@@ -144,38 +183,32 @@ function PrivyPart({ onReady, network }: Readonly<{ onReady: PartReady; network:
         });
       },
       createWallet: async () => {
-        const current = await started();
-        if (hasPinnedPrimary(current.user)) throw new Error("Your main wallet could not be verified.");
-        return current.createWallet({ chainType: "sui" });
+        if (primary?.address !== null) throw new Error("Your main wallet could not be verified.");
+        return activeSession(primary.userId).createWallet({ chainType: "sui" });
       },
       signRawHash: async (input: Parameters<NonNullable<typeof latest.current>["signRawHash"]>[0]) => {
-        const current = await started();
-        if (primary.current || hasPinnedPrimary(current.user)) {
-          const verified = primary.current;
-          if (!verified || input.address !== verified.address ||
-              findEmbeddedSuiWallet(activeSession(verified.userId).user, verified.address)?.address !== input.address) {
-            throw new Error("The active account changed.");
-          }
-          const result = await current.signRawHash(input);
-          activeSession(verified.userId);
-          if (primary.current !== verified) throw new Error("The active account changed.");
-          return result;
+        const session = await started();
+        if (!primary?.address || !ownsSession(primary.userId) || input.address !== primary.address ||
+          findEmbeddedSuiWallet(session.user, primary.address)?.address !== input.address) {
+          throw new Error("The active account changed.");
         }
-        return current.signRawHash(input);
+        return session.signRawHash(input);
       },
       accessToken: async () => (await started()).getAccessToken(),
     };
     onReady("privy", {
-      current: () =>
-        latest.current?.authenticated && (!primary.current || latest.current.user?.id === primary.current.userId)
-          ? currentPrivySigner(state, latest.current.user, primary.current?.address)
-          : null,
+      current: () => {
+        if (!primary?.address || !latest.current?.authenticated || !ownsSession(primary.userId)) {
+          return null;
+        }
+        return currentPrivySigner(state, latest.current.user, primary.address);
+      },
       connect: () => {
-        primary.current = undefined;
+        primary = undefined;
         return connectPrivySigner(state);
       },
     });
-  }, [latest, load, network, onReady]);
+  }, [client, latest, load, network, onReady]);
   return null;
 }
 

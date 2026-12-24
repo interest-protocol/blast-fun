@@ -14,6 +14,6 @@ test("the minimum rounds up, and a tolerance runs from 0 up to, not including, 1
 // Fails if a bps figure is read through floats (`1.005×` reads `1.00×` with toFixed).
 test("basis points read as an exact percentage and a multiple rounded half up", () => {
   assert.deepEqual([5, 25, 50, 100, 255, 10_000].map((bps) => bpsPercent(bps)), ["0.05%", "0.25%", "0.5%", "1%", "2.55%", "100%"]);
-  assert.equal(bpsPercent(-50n), "-0.5%");
+  assert.equal(bpsPercent(-50n), "−0.5%");
   assert.deepEqual([12_500, 10_050, 10_000].map(bpsMultiple), ["1.25×", "1.01×", "1.00×"]);
 });

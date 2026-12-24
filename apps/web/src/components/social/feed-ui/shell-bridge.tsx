@@ -51,6 +51,8 @@ export type FeedOverlays = Readonly<{
    * coins sheet (R3-33), the sale page's bar (R3-34). See `trade/trade-kit.ts`.
    */
   tradeKit?: TradeKit;
+  /** Trading is on: a page's one-press buys show. */
+  trading?: boolean;
 }>;
 
 const FeedOverlaysContext = createContext<FeedOverlays>({});
@@ -70,6 +72,11 @@ export function useCommitKit(): CommitKit | null {
 /** The shell's trade path, or null where no trade host is mounted (a development fixture, a page outside the shell). */
 export function useTradeKit(): TradeKit | null {
   return useContext(FeedOverlaysContext).tradeKit ?? null;
+}
+
+/** Whether trading is on, for a page that offers a one-press buy. */
+export function useTradingOn(): boolean {
+  return useContext(FeedOverlaysContext).trading ?? false;
 }
 
 /** The shell's claim transaction, or undefined where none is mounted or claiming is off. */

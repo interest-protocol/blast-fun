@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test, { type TestContext } from "node:test";
+
+import { installTestDom, isOff, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { WalletWithdrawInput, WithdrawalPreference } from "./use-wallet-withdraw.ts";
+import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+
+const lookups: { answer: (address: string | null) => void; fail: () => void }[] = [];
+Object.assign(globalThis, { lookUpName: () => new Promise((resolve, reject) => lookups.push({ answer: resolve, fail: () => reject(new Error("offline")) })) });
+const namesUrl = `data:text/javascript,${encodeURIComponent("export const resolveSuiName = () => globalThis.lookUpName();")}`;
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "#web/lib/sui-address-input.ts" && context.parentURL?.endsWith("/use-wallet-withdraw.ts")) return { shortCircuit: true, url: namesUrl };
+  return next(specifier, context);
+} });
+
+const { document, window } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { useWalletWithdraw } = await import("./use-wallet-withdraw.ts");
+const { WalletWithdraw } = await import("#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx");
+
+async function ready(t: TestContext, initial: WithdrawalPreference = { status: "ready" }) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const recipient = "0x" + "b".repeat(64);
+  const send = t.mock.fn<WalletWithdrawInput["send"]>(async () => ({ status: "sent", digest: "receipt" }));
+  let view!: WalletWithdrawView;
+  function Form({ preference, own }: Pick<WalletWithdrawInput, "preference" | "own">) {
+    view = useWalletWithdraw({
+      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined, onDone: () => undefined,
+      coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
+        atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
+    });
+    return <WalletWithdraw view={view} />;
+  }
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64)) => act(async () => root.render(<Form own={own} preference={preference} />));
+  await render(initial);
+  await act(async () => {
+    assert.equal(view.step, "list");
+    view.onPick("sui");
+  });
+  await act(async () => {
+    assert.equal(view.step, "form");
+    view.onAmount("2");
+    view.onTo(recipient);
+  });
+  const form = () => {
+    assert.equal(view.step, "form");
+    return view;
+  };
+  const button = () => host.querySelector<HTMLButtonElement>("#ws-wd-go")!;
+  /** A press through the button itself, and the frame in which it moves the focus. */
+  const press = () => act(async () => {
+    button().click();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  return { button, form, host, press, render, send, view: () => view };
+}
+
+test("Withdraw starts immediately by default and ignores a second press before React renders", async (t) => {
+  const { form, send, view } = await ready(t);
+  await act(async () => {
+    form().action.onPress();
+    form().action.onPress();
+    assert.equal(send.mock.callCount(), 1);
+  });
+  const done = view();
+  assert.ok(done.step === "done");
+  assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
+});
+
+test("the whole address stands above the button for a typed address and for a name", async (t) => {
+  const { form, host } = await ready(t);
+  const line = () => host.querySelector("#ws-wd-line")!.textContent;
+  assert.equal(line(), `Send 2 SUI ($6.00) to0x${"b".repeat(64)}Transfers can’t be reversed.`);
+  const asked = lookups.length;
+  await act(async () => form().onTo("pal.sui"));
+  assert.equal(line(), "", "nothing to check until the name answers");
+  await waitFor(() => lookups.length === asked + 1, "the lookup");
+  await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+  assert.equal(line(), `Send 2 SUI ($6.00) to pal.sui0x${"c".repeat(64)}Transfers can’t be reversed.`);
+});
+
+test("a send that breaks off gives the button back, and says to check the wallet first", async (t) => {
+  const { button, form, press, send, view } = await ready(t);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  await press();
+  assert.equal(form().action.working, null, "the button no longer says Sending");
+  assert.match(form().line.text, /Check your wallet before trying again/);
+  assert.equal(form().line.err, true);
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await press();
+  assert.equal(send.mock.callCount(), 2);
+  assert.equal(view().step, "done");
+});
+
+test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {
+  const { form, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  const clear = t.mock.method(window, "clearInterval");
+  await act(async () => form().action.onPress());
+  assert.equal(form().action.working, "Sending in 3");
+  await render({ status: "ready", undoAccount: "bob" });
+  assert.equal(clear.mock.callCount(), 1);
+  assert.equal(form().counting, false);
+  assert.equal(send.mock.callCount(), 0);
+  await act(async () => form().action.onPress());
+  assert.equal(form().action.working, "Sending in 3");
+  await act(async () => form().onUndo());
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("a late opt-in and a failed settings read never start an immediate send", async (t) => {
+  const { button, form, press, render, send } = await ready(t, { status: "pending" });
+  assert.equal(form().action.waiting, "Checking your settings");
+  await press();
+  const retry = t.mock.fn();
+  await render({ status: "error", retry });
+  assert.equal(button().textContent, "Settings didn’t load. Try again");
+  await press();
+  assert.equal(retry.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 0);
+  await render({ status: "ready", undoAccount: "alice" });
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await press();
+  assert.equal(button().textContent, "Sending in 3");
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("a double tap on Undo stops the withdrawal and never starts it again", async (t) => {
+  const { button, form, host, press, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  await press();
+  assert.equal(form().counting, true);
+  const undo = [...host.querySelectorAll("button")].find((each) => each.textContent === "Undo")!;
+  await act(async () => undo.click());
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await act(async () => secondTap(button()));
+  assert.equal(form().counting, false);
+  await press();
+  assert.equal(form().counting, true, "the next press counts");
+  await act(async () => form().onUndo());
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("leaving the page cancels an opted-in withdrawal", async (t) => {
+  const { form, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  await act(async () => form().action.onPress());
+  assert.equal(form().counting, true);
+  await act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
+  assert.equal(form().counting, false);
+  assert.equal(send.mock.callCount(), 0);
+});
+
+test("a press on what is wrong goes to that field, and a ready button sends once", async (t) => {
+  const { button, form, press, send } = await ready(t);
+  await act(async () => form().onAmount("9"));
+  assert.equal(button().textContent, "Not enough SUI");
+  await press();
+  assert.equal(document.activeElement?.id, "ws-wd-amt");
+  assert.equal(document.activeElement?.getAttribute("aria-describedby"), button().id, "the field reads the reason");
+  await act(async () => form().onAmount("2"));
+  await act(async () => form().onTo("0x12"));
+  await press();
+  assert.equal(document.activeElement?.id, "ws-wd-to");
+  assert.equal(document.activeElement?.getAttribute("aria-describedby"), button().id);
+  assert.equal(send.mock.callCount(), 0);
+  await act(async () => form().onTo("0x" + "b".repeat(64)));
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  await act(async () => secondTap(button()));
+  assert.equal(send.mock.callCount(), 0, "the second tap of the press on the reason");
+  await press();
+  assert.equal(send.mock.callCount(), 1);
+});
+
+test("a name that did not load is looked up again from the button, and only a press begun after it answers sends", async (t) => {
+  const { button, form, press, send } = await ready(t);
+  const asked = lookups.length;
+  await act(async () => form().onTo("pal.sui"));
+  assert.ok(isOff(button()));
+  await waitFor(() => lookups.length === asked + 1, "the first lookup");
+  await act(async () => lookups[asked]!.fail());
+  assert.equal(button().textContent, "That name didn’t load. Try again");
+  await press();
+  assert.equal(button().textContent, "Withdraw 2 SUI");
+  assert.ok(isOff(button()));
+  await waitFor(() => lookups.length === asked + 2, "the second lookup");
+  await pressDuring(button(), () => act(async () => lookups[asked + 1]!.answer("0x" + "c".repeat(64))));
+  assert.ok(!isOff(button()));
+  assert.equal(send.mock.callCount(), 0, "a press that began while the name was looked up");
+  await press();
+  assert.deepEqual(send.mock.calls.map(({ arguments: [coin, atoms, to] }) => [coin.symbol, atoms, to]), [["SUI", 2_000_000_000n, "0x" + "c".repeat(64)]]);
+});
+
+for (const [how, typed] of [["typed", ["pal.su", "pal.sui"]], ["pasted", ["pal.sui"]]] as const) {
+  test(`a name ${how} again waits for its own answer, and never sends to the address it had before`, async (t) => {
+    const { button, host, press, send } = await ready(t);
+    const asked = lookups.length;
+    const field = host.querySelector<HTMLInputElement>("#ws-wd-to")!;
+    const enter = (name: string) => act(async () => { setInputValue(field, name); field.dispatchEvent(testEvent("input")); });
+    await enter("pal.sui");
+    await waitFor(() => lookups.length === asked + 1, "the first lookup");
+    await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+    assert.ok(!isOff(button()));
+    for (const name of typed) await enter(name);
+    assert.ok(isOff(button()));
+    await press();
+    assert.equal(send.mock.callCount(), 0);
+    await waitFor(() => lookups.length === asked + 2, "the second lookup");
+    await act(async () => lookups[asked + 1]!.answer("0x" + "d".repeat(64)));
+    await press();
+    assert.deepEqual(send.mock.calls.map(({ arguments: [, , to] }) => to), ["0x" + "d".repeat(64)]);
+  });
+}
+
+test("a press sends nothing when the amount, the address, the wallet or the Undo choice changed before it lifts", async (t) => {
+  const { button, form, press, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  const wallet = "0x" + "e".repeat(64);
+  const changes = [
+    () => act(async () => form().onPreset(50)),
+    () => act(async () => form().onTo("0x" + "d".repeat(64))),
+    () => render({ status: "ready", undoAccount: "alice" }, wallet),
+    () => render({ status: "ready" }, wallet),
+  ];
+  for (const change of changes) {
+    await pressDuring(button(), change);
+    assert.match(button().textContent, /^Withdraw .+ SUI$/);
+    assert.equal(form().counting, false);
+    assert.equal(send.mock.callCount(), 0);
+  }
+  await press();
+  assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to] }) => [atoms, to]), [[2_500_000_000n, "0x" + "d".repeat(64)]], "the next press sends what is on screen");
+});
+
+test("Withdraw says no balance while balances are hidden", async (t) => {
+  document.body.dataset.blastUi = "";
+  document.body.dataset.amounts = "hidden";
+  t.after(() => { delete document.body.dataset.blastUi; delete document.body.dataset.amounts; });
+  const { host, form } = await ready(t);
+  assert.match(host.textContent!, /Available ••••/);
+  await act(async () => form().onChange());
+  assert.match(host.querySelector("li")!.textContent!, /^SUISui••••$/);
+});

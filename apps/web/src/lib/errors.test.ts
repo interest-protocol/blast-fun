@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publicErrorCopy, diagnosticFor, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic } from "./errors.ts";
+import { publicErrorCopy, diagnosticMessage, PublicError, publicErrorMessage, responseError, splitDiagnostic, withoutDiagnostic } from "./errors.ts";
 
 test("provider messages and arbitrary codes never reach public copy", () => {
   const response = new Response(null, { status: 503, headers: { "x-request-id": "support-123" } });
@@ -36,35 +36,12 @@ test("a diagnostic message splits into its sentence and the code line it keeps v
     detail: "Code: service_unavailable. Reference: ref-1.",
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
+  // Signing preflight codes are kebab-case; a toast drops them like any other code.
+  assert.equal(withoutDiagnostic("Nothing was signed. Try again shortly. Code: fresh-read-unavailable."), "Nothing was signed. Try again shortly.");
 });
 
-test("our own sentence survives a PublicError, and still carries its code", () => {
-  // `publicErrorMessage` hands back the error's message whenever it is a PublicError, so a
-  // caller's sentence is dropped exactly when the server answered. That is right for a
-  // generic fallback and wrong for a sentence stating something only we know: the buyer
-  // vesting card promised "Showing the last known balances" and the reader never saw it.
-  const sentence = "Couldn\u2019t refresh buyer vesting. Showing the last known balances.";
-  const error = responseError({ error: { code: "service_unavailable" } },
-    new Response(null, { status: 503, headers: { "x-request-id": "vest-9" } }));
-
-  assert.doesNotMatch(publicErrorMessage(error, sentence), /last known balances/);
-  const kept = diagnosticFor(sentence, error);
-  assert.match(kept, /Showing the last known balances/);
-  assert.match(kept, /Code: service_unavailable/);
-  assert.match(kept, /Reference: vest-9/);
-
-  // A plain Error carries no code of its own, so the caller's default is used.
-  assert.match(diagnosticFor(sentence, new Error("private token")), /Code: request_failed/);
-  assert.doesNotMatch(diagnosticFor(sentence, new Error("private token")), /private|token/);
-
-  // A PublicError whose code is only the generic default must not clobber the caller's
-  // own classification: the withdrawal paths know "wallet_rejected" and the error does not.
-  const generic = new PublicError("Something failed.");
-  assert.equal(generic.code, "request_failed");
-  assert.match(diagnosticFor("Withdrawal cancelled. Nothing was sent.", generic, "wallet_rejected"),
-    /Nothing was sent\. Code: wallet_rejected\./);
-  // A specific code still wins, because it is closer to the cause than the caller's guess.
-  assert.match(diagnosticFor("Withdrawal cancelled. Nothing was sent.",
-    new PublicError("No.", { code: "insufficient_balance" }), "wallet_rejected"),
-    /Code: insufficient_balance/);
+test("the wallet and bridge failure codes the screens show are kept, not flattened to request_failed", () => {
+  for (const code of ["sign_failed", "invalid_response", "wallet_confirmation_incomplete", "bridge_quote_expired", "bridge_send_failed", "bridge_balance_failed", "bridge_wallet_wrong_chain", "withdraw_build_failed"]) {
+    assert.equal(diagnosticMessage("It did not finish.", { code }), `It did not finish. Code: ${code}.`, code);
+  }
 });

@@ -1,7 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
@@ -110,6 +110,7 @@ export function InlineCommit({ kit, presaleId, fallback, onCommitted, purchase: 
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
+    if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };
     if (surface.current === origin && origin?.dataset.presaleId === presaleId) {
       setRound((count) => count + 1);
@@ -154,9 +155,9 @@ function CommitReadNotice({ notice, purchase, onRetry }: Readonly<{ notice: { st
     <div className={purchase ? styles.purchaseBody : undefined}>
       <div className={styles.readNotice}>
         <p role="status">{notice.message}</p>
-        <ButtonBase look="quiet" onClick={onRetry}>Retry</ButtonBase>
+        {purchase ? null : <KitButton onClick={onRetry}>Try again</KitButton>}
       </div>
     </div>
-    {purchase ? <div className={styles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><Button className={styles.primary} disabled size="lg" variant="primary">Presale terms unavailable</Button></div> : null}
+    {purchase ? <div className={styles.purchaseFooter}><MainAction block={{ reason: "Try again", fix: onRetry }} onPress={onRetry} verb="Buy allocation" /></div> : null}
   </div>;
 }

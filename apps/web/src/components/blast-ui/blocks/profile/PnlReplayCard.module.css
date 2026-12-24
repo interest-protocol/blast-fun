@@ -1,0 +1,4 @@
+.replay { display: grid; gap: 0.5rem; width: 100%; max-width: 22.5rem; margin-inline: auto; }
+.art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
+.controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
+.speed { font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; }

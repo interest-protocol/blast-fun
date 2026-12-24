@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { MARKET_STREAM_BUDGET } from "../../launchpad-contract/market-stream.ts";
 import { financialDecimalSchema, type FinancialReadonly } from "./financial-wire.ts";
-import { homeCoinSchema, homeDexSidesSchema } from "./home-schemas.ts";
+import { homeCoinSchema, homeDexSidesSchema, homeRecentVolumeSchema } from "./home-schemas.ts";
 import { HOME_PAGE_DEFAULT } from "./home.ts";
 
 const count = z.number().int().nonnegative();
 const row = z.object({
   key: z.string().min(1),
+  promoted_until_ms: homeCoinSchema.shape.promoted_until_ms,
   coin_type: homeCoinSchema.shape.coin_type,
   symbol: homeCoinSchema.shape.symbol,
   name: homeCoinSchema.shape.name,
@@ -18,6 +19,7 @@ const row = z.object({
   volume_usd: financialDecimalSchema.nullable(),
   volume_complete: z.boolean(),
   volume_below_cent: z.boolean(),
+  volume_5m: homeRecentVolumeSchema.optional(),
   activity_events: count,
   participants: count,
   /** The DEX coverage `trades` rests on; `trades` itself counts curve trades plus Cetus and Bluefin swaps. */
@@ -32,8 +34,13 @@ const row = z.object({
   (!value.volume_complete || value.volume_usd !== null),
 );
 
+export const homeRankWindowSchema = z.enum(["1h", "24h"]);
+export type HomeRankWindow = z.infer<typeof homeRankWindowSchema>;
+export const homeRankKind = (window: HomeRankWindow) => `home_trending_${window}` as const;
+
 export const homeRankSnapshotSchema = z.object({
-  kind: z.literal("home_discover_24h"),
+  // The live servers publish `home_discover_24h`, ordered by relevance; the website draws only the volume kinds.
+  kind: z.enum(["home_discover_24h", homeRankKind("1h"), homeRankKind("24h")]),
   revision: z.number().int().positive(),
   clock_ms: count,
   dex_clock_ms: count.nullable(),

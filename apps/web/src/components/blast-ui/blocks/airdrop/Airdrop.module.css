@@ -1,0 +1,153 @@
+/* The Airdrop page: the form beside a sticky summary (stacked under 900px, with a dock holding the cost and Send), as Create vesting lays out. */
+.page { padding: 0 0 3.5rem; color: var(--ink); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
+.fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
+.section { composes: surface from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
+/* A CSV held over the wallets: the card lifts a tone, as a pressed row does. */
+:global([data-blast-ui]) .fields .section[data-dragging] { background: var(--raised); }
+.section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
+.heading { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
+.number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--rd-s); background: var(--raised); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.label { display: grid; gap: 0.5rem; min-width: 0; color: var(--ink-2); font-size: 0.8125rem; font-weight: 550; }
+.amount input { height: 3rem; font: 550 1.125rem var(--display); }
+.amount > span { flex-shrink: 0; max-width: 6rem; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; }
+
+.listFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.listFoot b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.listCount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+/* "3 to fix": amber, and a tap opens those rows. */
+/* Doubled to outrank the kit text button it is built on. */
+.listFoot .fixChip.fixChip { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; height: 1.5rem; padding: 0 0.5rem; border-radius: var(--rd-f); background: var(--warn-soft); color: var(--warn); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.listFoot .fixChip.fixChip svg { width: 0.875rem; height: 0.875rem; }
+@media (pointer: coarse) { .fixChip { position: relative; } .fixChip::after { content: ""; position: absolute; inset: -0.75rem 0; } }
+
+/* Wallet rows: number, address, amount (amounts per wallet), remove; a row's note sits under it. */
+/* Search and order on one line: search sized to an address prefix, order at the end. */
+.rowTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.rowSearch { flex: 1 1 6rem; max-width: 14rem; min-width: 0; }
+.rowViews { flex: none; margin-inline-start: auto; }
+.rowSearch > svg { flex: none; width: 1rem; height: 1rem; margin-inline-start: 0.75rem; color: var(--muted); }
+.rows { display: grid; gap: 0.5rem; min-width: 0; }
+.rowHead, .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 2.25rem; column-gap: 0.5rem; align-items: center; }
+.rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: 2rem minmax(0, 1fr) minmax(7rem, 9rem) 2.25rem; }
+.rowHead { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.rowHeadAmount { grid-column: -3; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 0.75rem; }
+.rowIndex { color: var(--faint); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.rowList { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.row { row-gap: 0.25rem; }
+.address { font: 500 0.8125rem/1.25rem var(--mono); }
+.rowAmount { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+/* Same amount: the shared amount in the same column, quiet, ending where a typed amount ends. */
+.rowEach { min-width: 0; overflow: hidden; padding-inline-end: 0.75rem; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+/* A row to fix is amber like its note; red stays for what failed. */
+.row input[aria-invalid="true"] { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
+.rowNote { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 0.25rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
+.rowNote[data-kind="issue"] { color: var(--warn); }
+.rowNote svg { flex: none; width: 0.875rem; height: 0.875rem; transform: translateY(0.125rem); color: var(--warn); }
+.rowsMore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 0.75rem; font-size: 0.8125rem; font-weight: 600; }
+.pager span span { color: var(--muted); font-weight: 500; }
+/* Add wallet and Clear all centred under the list, set apart from the last row; Undo on its own line below. */
+.rowActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.75rem; margin-top: 0.5rem; }
+.undo { display: flex; flex-basis: 100%; align-items: center; justify-content: center; gap: 0.25rem; color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 560px) {
+  .rowHead, .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
+  .rows[data-amounts="typed"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 6.5rem 2.25rem; }
+  /* The one shared amount already sits above the list; the address takes its room. */
+  .rows[data-amounts="same"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 2.25rem; }
+  .rows[data-amounts="same"] :is(.rowHead, .rowEach) { display: none; }
+  .rowIndex { display: none; }
+  .rowNote { grid-column: 1 / -1; }
+}
+
+/* The card beside the form, as Create vesting draws it: heading, coin and headline, one status line, a progress track, the facts, then Send. */
+.summary { composes: surface solid from "../../FadeCard.module.css"; position: sticky; top: 5.3125rem; min-width: 0; padding: 1rem; }
+.summaryBody { min-width: 0; }
+.summaryHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.summaryHeading h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
+.summaryHeading span { color: var(--muted); font-size: 0.75rem; }
+.headline { display: flex; align-items: center; gap: 0.75rem; min-height: 2.25rem; margin: 1rem 0 0; font: 600 1.5rem/2rem var(--display); letter-spacing: -1px; }
+.headline > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+/* One line under the headline in every state, so the card keeps its height: amber needs the trader, red failed. */
+.note { display: flex; align-items: center; gap: 0.25rem; min-height: 1.25rem; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.note svg { flex: none; width: 0.875rem; height: 0.875rem; }
+.note[data-tone="warn"] { color: var(--warn); }
+.note[data-tone="down"] { color: var(--down); }
+.note[data-tone="done"] { color: var(--ink); font-weight: 550; }
+.note[data-tone="done"] svg { color: var(--up); }
+/* The track keeps its place before sending, so starting fills it instead of pushing the facts down. */
+.track { margin-top: 0.75rem; }
+.track[data-idle] { visibility: hidden; }
+.facts { display: grid; gap: 1rem; margin: 1.5rem 0 0; }
+.facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.facts dt { color: var(--muted); font-size: 0.75rem; }
+.facts dd { margin: 0; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+/* Reserve the reason line even while the wallet is loading or signed out. */
+.action { display: grid; grid-template-rows: minmax(1.25rem, auto) auto; gap: 0.75rem; margin-top: 1.5rem; }
+/* Start over takes the row under it. */
+.action > button:not(.secondary) { grid-row: 2; }
+/* The line above Send: an error, or who pays the gas. Send itself says what it waits for. One line kept in every state. */
+.reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 1.25rem; margin: 0; padding: 0; color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; }
+.reason svg { flex: none; width: 0.875rem; height: 0.875rem; }
+.reason[data-tone="down"] { color: var(--down); }
+.secondary { justify-self: center; }
+/* The All transactions row, kept empty before sending so Send and the facts never move when it appears. */
+.foot { min-height: 2.5rem; margin-top: 0.75rem; }
+
+/* Every transaction behind one tap; a sent row is one link, the whole row. */
+.batches { display: grid; gap: 0.125rem; margin: 0; padding: 0.25rem 0 0; list-style: none; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
+.batch { display: grid; grid-template-columns: minmax(0, 1fr) auto 1rem; align-items: center; gap: 0.75rem; min-height: 2.75rem; color: var(--ink); font-size: 0.8125rem; text-decoration: none; }
+.batches a.batch { color: var(--ink); }
+a.batch:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offset: -0.125rem; }
+/* Flush with the facts, so hover lifts the row's text and arrow instead of a box. */
+@media (hover: hover) and (pointer: fine) { a.batch:hover .batchLink, a.batch:hover .batchName span { color: var(--ink); } }
+.batchName { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.batchName span { color: var(--muted); font-weight: 500; }
+.batchLink { display: inline-flex; color: var(--muted); }
+.batchLink svg { width: 0.875rem; height: 0.875rem; }
+.state { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); font-weight: 550; white-space: nowrap; }
+.state svg { width: 0.875rem; height: 0.875rem; }
+.state[data-phase="sent"] { color: var(--ink); }
+.state[data-phase="sent"] svg { color: var(--up); }
+.state[data-phase="unconfirmed"] { color: var(--warn); }
+.state[data-phase="failed"] { color: var(--down); }
+
+/* The phone and narrow-window dock: the total, the wallets and Send stay in reach while the list scrolls. */
+.dock { display: none; }
+
+@media (max-width: 1054px) { .layout { grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1rem; } }
+@media (max-width: 900px), (max-height: 850px) { .summary { position: static; } }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  /* Stacked, the card ends the page, so growing moves nothing: no empty row is kept for All transactions. */
+  .foot[data-idle] { display: none; }
+  .summary .action { display: none; }
+  .dock {
+    position: sticky;
+    bottom: var(--shell-dock-clearance, 0px);
+    z-index: 5;
+    display: grid;
+    /* A long reason on Send takes a second line before it squeezes the total. */
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--rd-l);
+    background: var(--card);
+  }
+  .dockTotal { grid-row: 1; grid-column: 1; min-width: 0; margin: 0; font: 600 1.0625rem/1.5rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dockMeta { grid-row: 2; grid-column: 1; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
+  /* Send (or Sign in) on the right of the total and its cost line; alone and full width while there is no total. */
+  .dock > button:not(.secondary) { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+  .dock[data-bare] { grid-template-columns: minmax(0, 1fr); }
+  .dock[data-bare] > button:not(.secondary) { grid-row: 1; grid-column: 1; }
+  .dock > .reason { grid-row: 3; grid-column: 1 / -1; }
+  .dock > .secondary { grid-row: 4; grid-column: 1 / -1; }
+  .dockMeta[data-tone="warn"] { color: var(--warn); }
+  .dockMeta[data-tone="down"] { color: var(--down); }
+}
+@media (max-width: 760px) {
+  .page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+  .dock { bottom: var(--shell-phone-nav-height, max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px)))); }
+}

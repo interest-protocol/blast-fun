@@ -1,0 +1,37 @@
+[data-blast-ui] .balance {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  padding: 0;
+  min-height: 1.5rem;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--rd-xs);
+}
+.balance > svg { width: .875rem; height: .875rem; flex: none; }
+.balance > span { white-space: nowrap; }
+.balance:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
+[data-blast-ui] .balance:is(:active, [aria-expanded="true"]) { color: var(--ink); }
+@media (hover: hover) {
+  [data-blast-ui] .balance:hover { color: var(--ink); }
+}
+[data-blast-ui] .amount:global(.k-pop) {
+  /* The compact shell omits the desktop popover placement rules. */
+  position: absolute;
+  top: calc(100% + .5rem);
+  left: 0;
+  right: auto;
+  width: max-content;
+  max-width: calc(100vw - 4rem);
+  padding: .5rem .75rem;
+  border-radius: var(--rd-m);
+  font-size: .875rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

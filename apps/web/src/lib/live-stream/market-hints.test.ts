@@ -36,6 +36,20 @@ test("a starting market stream is waited for: its hello takes the hints, no acti
   carrier.stop();
 });
 
+// This fails if the market carrier drops trades sent as they execute, before their checkpoint commits.
+test("a market stream forwards provisional trades like committed activity", () => {
+  const carrier = beginMarketHints();
+  const hints = marketHintTransport("/hints", activityOnly().create, queueMicrotask);
+  const frames: string[] = [];
+  hints.onmessage = ({ data }) => frames.push(String(data));
+  const provisional = JSON.stringify({ type: "activity_provisional", activity_id: "11:0:2:0" });
+  carrier.frame(HELLO);
+  carrier.frame(provisional);
+  assert.deepEqual(frames, [HELLO, provisional]);
+  hints.close();
+  carrier.stop();
+});
+
 // This fails if a tab with a market stream ever holds a second socket for its hints.
 test("while a market stream exists its hints wait for it, however long; the activity-only socket opens once it ends", async () => {
   const carrier = beginMarketHints();

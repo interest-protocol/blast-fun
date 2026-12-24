@@ -1,0 +1,52 @@
+/* CSS picks the first frame before the live viewport takes over. */
+.history, .phoneTree, .wideTree { display: contents; }
+@media (width > 760px) { .phoneTree { display: none; } }
+@media (max-width: 760px) { .wideTree { display: none; } }
+
+.history { --launch-height: 4.5rem; }
+.history[data-density="focus"] { --launch-height: 4rem; }
+.rankings { container-type:inline-size; min-width:0; font-size:.8125rem; color:var(--muted); padding-top:.75rem; }
+/* Fit whole cards, leaving at least 13rem apiece. */
+@container (width < 67rem) { .rankStrip { --cards:4; } }
+@container (width < 53.5rem) { .rankStrip { --cards:3; } }
+@container (width < 40rem) { .rankStrip { --cards:2; } }
+.rankViewport { overflow:clip; overscroll-behavior-x:contain; }
+.rankStrip {
+  display:flex; align-items:center; height:3.5rem; white-space:nowrap;
+  user-select:none; touch-action:pan-y pinch-zoom;
+}
+/* Include the last gap in the measured loop, keeping #10 and #1 evenly spaced. */
+.rankStrip > .rankItem { margin-right:.5rem; }
+.rankItem { position:relative; flex:0 0 calc((100% + .5rem) / var(--cards, 5) - .5rem); height:100%; min-width:0; }
+/* The Boosted mark stands on the lower right corner of the picture. The place before the picture has one width, so the corner does too. */
+.rankPlace { flex:none; min-width:1rem; font-variant-numeric:tabular-nums; }
+[data-blast-ui] .rankItem > .rankPaid { inset:auto auto 0 3rem; inline-size:1.5rem; }
+@media (pointer:coarse) {
+  .rankItem > .rankPaid::after { content:""; position:absolute; inset:-.125rem 0 0 -1.25rem; }
+}
+.rankEmpty { display:flex; gap:.5rem; align-items:center; }
+.rankEmpty svg { width:1rem; height:1rem; }
+.rankStrip a, .rankStrip .placeholder {
+  display:flex; gap:.5rem; align-items:center; padding-inline:.5rem; height:100%; min-width:0;
+  background:var(--card); border-radius:var(--rd-toolbar); box-shadow:inset 0 0 0 1px var(--hair);
+}
+.rankLoading { flex:0 0 100%; display:flex; gap:.5rem; height:100%; overflow:clip; }
+.placeholder .place { width:1rem; height:.75rem; }
+.placeholder .logo { flex:none; width:2rem; height:2rem; border-radius:var(--rd-s); }
+.lines { flex:1; display:grid; gap:.25rem; }
+.lines > span { width:55%; height:.75rem; }
+.lines > span + span { width:85%; height:.625rem; }
+.rankStrip a:is(:hover,:focus-visible) { background:var(--raised); box-shadow:inset 0 0 0 1px var(--pink-line); }
+.rankPicture { display:inline-flex; flex:none; }
+.rankInfo { display:grid; min-width:0; gap:.125rem; }
+.rankInfo b, .rankInfo > span > span { overflow:hidden; text-overflow:ellipsis; }
+.rankInfo b { color:var(--ink); font-size:.875rem; font-weight:600; }
+.rankInfo > .rankName { align-items:baseline; }
+.rankName > :global(.k-delta) { flex:none; }
+.rankInfo > span { display:flex; gap:.5rem; font-size:.75rem; min-width:0; font-variant-numeric:tabular-nums; }
+/* Whole facts only: one that finds no room on a narrow card wraps out of sight instead of losing its last digits. */
+.rankInfo > .rankFacts { flex-wrap:wrap; height:1rem; line-height:1rem; overflow:hidden; }
+.rankFacts::before { content:""; height:1rem; margin-inline-end:-.5rem; }
+@media (max-width:760px) {
+  .rankings { margin:.25rem .5rem; }
+}

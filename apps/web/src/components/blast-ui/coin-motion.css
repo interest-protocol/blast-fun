@@ -1,0 +1,60 @@
+[data-blast-ui] :where([data-list-row][data-stat], [data-coin-identity]) { position: relative; }
+[data-blast-ui] .blast-energy {
+  --energy: var(--pink);
+  --highlight-tint: var(--coin-spawn-tint);
+  --pulse-tint: var(--coin-pulse-tint);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: var(--rd-m);
+  overflow: clip;
+  background: radial-gradient(ellipse 95% 140% at var(--origin-x, 50%) var(--origin-y, 50%), var(--highlight-tint), transparent 92%);
+}
+[data-blast-ui] .blast-energy[data-gold] { --energy: var(--warn); --highlight-tint: var(--coin-graduation-tint); --pulse-tint: var(--coin-milestone-tint); }
+[data-blast-ui] .blast-energy:is([data-cue="activation"], [data-cue="milestone"]) {
+  background: radial-gradient(circle 60px at var(--origin-x, 50%) var(--origin-y, 50%), var(--pulse-tint), transparent);
+}
+.blast-origin { position: absolute; top: var(--origin-y, 50%); left: var(--origin-x, 50%); }
+.blast-wave { position: absolute; inset: -23px; border: 1.5px solid var(--energy); border-radius: 50%; }
+.blast-spark, .blast-bolt {
+  position: absolute;
+  inset: -4px;
+  background: var(--energy);
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+}
+.blast-bolt { inset: -8px -6px; clip-path: polygon(57% 0, 6% 57%, 45% 57%, 31% 100%, 96% 39%, 57% 39%); }
+[data-blast-ui] .lr-rsvg .fl { transition: stroke-dasharray var(--t3) var(--ease-std); animation: none; }
+[data-blast-ui] .lr-rsvg[data-t] .fl, [data-blast-ui] [data-slot="bonding-ring"] svg * { animation: none !important; }
+[data-blast-ui] .num { font-variant-numeric: tabular-nums; }
+[data-blast-ui] .rl, [data-blast-ui] .rl > span { animation: none !important; }
+[data-blast-ui] [data-list-row] .k-tile { transition: translate var(--t1) var(--ease-std); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-blast-motion="Full"] [data-list-row]:hover .k-tile { translate: 0 -1px; }
+}
+html[data-blast-motion="Subtle"] [data-blast-ui] :is(.rl, .hm-pop, .fl, .k-tile) { animation: none !important; }
+html[data-blast-motion="Off"] :is([data-blast-ui], [data-blast-ui] *, [data-kit] *),
+html[data-blast-motion="Off"] [data-blast-ui] *::before,
+html[data-blast-motion="Off"] [data-blast-ui] *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: .01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .lr-rsvg .fl { transition: none; }
+}
+[data-blast-ui] [data-coin-pin] svg {
+  transition: fill var(--t1) ease, scale var(--t1) var(--ease-std);
+  fill: transparent;
+}
+[data-blast-ui] [data-coin-pin][aria-pressed="true"] svg { fill: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-blast-motion="Full"] [data-coin-pin]:active svg { scale: .94; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-blast-motion="Full"] [data-coin-pin]:active svg,
+  html[data-blast-motion="Full"] [data-coin-pin][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
+}

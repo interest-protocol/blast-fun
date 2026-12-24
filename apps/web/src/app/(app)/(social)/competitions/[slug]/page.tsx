@@ -1,3 +1,4 @@
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompetitionScreen } from "#web/components/social/competitions/CompetitionScreen.tsx";
@@ -8,5 +9,5 @@ export default async function CompetitionPage({
 }: Readonly<{ params: Promise<{ slug: string }> }>) {
   const { slug } = await params;
   if (!competitionSlug.safeParse(slug).success) notFound();
-  return <CompetitionScreen key={slug} slug={slug} />;
+  return <><BackBar href="/competitions" label="Competitions" /><CompetitionScreen key={slug} slug={slug} /></>;
 }
