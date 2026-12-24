@@ -39,6 +39,7 @@ import { homeTickerCoin } from "./ticker-coin.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
 import { useHomeFreshness } from "./use-home-freshness.ts";
+import { paidCoins, withPaidCoins } from "./paid-places";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
@@ -313,11 +314,16 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     const membership = showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns;
     return liveBoard(membership, laneless ? pools.launches : [], stats, nowMs);
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
-  useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
+  // The read answers for the coins with a paid place. One that its column leaves out streams like the rest.
+  const clockMs = Math.max(nowMs, data?.clock_ms ?? 0);
+  const paid = useMemo(() => paidCoins(data?.promoted, stats, clockMs), [data?.promoted, stats, clockMs]);
+  const until = useMemo(() => new Map((data?.promoted ?? []).map((coin) => [homeCoinKey(coin), coin.promoted_until_ms ?? 0] as const)), [data?.promoted]);
+  const followedBoard = useMemo(() => board && withPaidCoins(board, paid), [board, paid]);
+  useLayoutEffect(() => { boardRef.current = followedBoard; }, [followedBoard, boardRef]);
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView(usesPools);
-  const viewed = useMemo(() => board && usesPools && inView ? viewedPools(board, inView) : [], [board, usesPools, inView]);
+  const viewed = useMemo(() => followedBoard && usesPools && inView ? viewedPools(followedBoard, inView) : [], [followedBoard, usesPools, inView]);
   const poolKey = viewed.join(",");
   // The visible rows need coverage even before the subscription is applied.
   // Readiness for the previous viewport cannot clear an active warning.
@@ -334,10 +340,10 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   useEffect(() => setPools(viewed), [poolKey, setPools]);
 
   const hasBoard = board !== null;
-  const all = useMemo(() => board
-    ? [...new Map(APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row] as const))).values()]
-    : [], [board]);
-  const graduated = useMemo(() => board?.graduated ?? [], [board]);
+  const all = useMemo(() => followedBoard
+    ? [...new Map(APP_HOME_COLUMNS.flatMap((column) => followedBoard[column].map((row) => [statKey(row.coin_type), row] as const))).values()]
+    : [], [followedBoard]);
+  const graduated = useMemo(() => followedBoard?.graduated ?? [], [followedBoard]);
   const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], hasBoard);
   const trades = useHomeTrades(all, hasBoard && trackTrades, tradeHistory);
   const onPriceTrade = onTradeCue === undefined ? undefined : (trade: MarketTradeCue) => {
@@ -362,6 +368,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     /** Watches a row (by `data-stat`) so its pool streams while visible on a relay with limited lane data. */
     observe: usesPools ? observeRow : undefined,
     trades: trades.state,
+    paid: { coins: paid, until, clockMs },
     refetch: () => void read.refetch(),
   };
 }

@@ -81,12 +81,14 @@ export class Board {
   readonly born = new Map<number, number>();
   /** Coins whose holder snapshot went away (a `holders_unavailable` tick): their reads carry no count either. */
   readonly holdersUnavailable = new Set<number>();
+  /** Coins someone paid to boost, earliest payer first, and when each boost ends. */
+  readonly boosts = new Map<number, number>();
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -174,7 +176,8 @@ export class Board {
         marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd),
         verified: coin.known_deployer, launchedMs: coin.launched_ms, progressBps: coin.progress_bps, lastTradeMs: coin.last_trade_ms,
       }, clock))]));
-    return { window, clock_ms: clock, as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 }, columns };
+    const promoted = [...this.boosts].map(([n, end]) => ({ ...this.row(n, window, liveMetrics, dexSides), promoted_until_ms: end }));
+    return { window, clock_ms: clock, as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 }, columns, ...(promoted.length > 0 && { promoted }) };
   }
 
   /** The coin_stats frame for one coin, after its stats moved. */

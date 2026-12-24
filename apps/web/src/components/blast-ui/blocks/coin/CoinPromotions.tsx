@@ -12,7 +12,7 @@ import styles from "./CoinPromotions.module.css";
 /** What is for sale: its price, and the buying form its button opens. */
 type Sale = Readonly<{ price: CoinPriceValue; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }>;
 
-/** The coin's boost on Trending. `until` and `opens` are times in the reader's clock. */
+/** The coin's boost on Home. `until` and `opens` are times in the reader's clock. */
 export type BoostStatus = Readonly<{
   /** Set while the coin is boosted: when its paid time ends. */
   until: string | null;
@@ -62,7 +62,7 @@ function BoostRow({ symbol, boost: { until, terms, more, opens, check, sale } }:
   const action = check && !sale?.open
     ? <KitButton size="md" className={styles.buy} disabled={check.busy} onClick={check.onCheck}>Check payment</KitButton>
     : sale && <SaleSheet sale={sale} label={boosted ? more : "Boost"} title={`Boost $${symbol}`} />;
-  return <Row icon={<BoostedIcon />} boosted={boosted} title={boosted ? "Boosted" : "Trending boost"}
+  return <Row icon={<BoostedIcon />} boosted={boosted} title={boosted ? "Boosted" : "Boost on Home"}
     detail={check ? checkDetail(check.busy) : boostDetail({ until, terms, opens })} action={action} />;
 }
 

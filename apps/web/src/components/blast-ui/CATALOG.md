@@ -1210,7 +1210,7 @@ The coin after an amount as its 16px logo: the coin's own icon, a known quote's 
 
 [blocks/coin/BoostForm.tsx](blocks/coin/BoostForm.tsx) · examples [blocks/coin/BoostForm.example.tsx](blocks/coin/BoostForm.example.tsx) · `/dev/ui#blocks/coin/BoostForm`
 
-Paying for a coin's boost on Trending (`contracts/promotions.ts`).
+Paying for a coin's boost on Home (`contracts/promotions.ts`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2072,6 +2072,7 @@ The gold mark on a boosted coin, a sibling of the stretched link: the mouse over
 | --- | --- | --- |
 | `paid-mark` | Tap the megaphone to explain the placement | both |
 | `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
+| `paid-launches-desktop` | A Launches column with a paid second place | desktop |
 | `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
 
 ### PresaleTag

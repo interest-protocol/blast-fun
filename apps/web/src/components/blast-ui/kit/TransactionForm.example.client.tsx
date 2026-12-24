@@ -103,7 +103,7 @@ const STORIES = {
   },
   boost: {
     "aria-label": "Boost X69", action: { verb: "Pay 25 SUI", onPress: act },
-    inputs: <AmountOutput fit={false} label="On Trending at" trailing={<Coin picks={false} symbol="X69" />} value="#2 to #5" />,
+    inputs: <AmountOutput fit={false} label="On Trending, Top 10 and Launches" trailing={<Coin picks={false} symbol="X69" />} value="#2 to #5" />,
     facts: [{ label: "Starts", value: "Now" }, { label: "Lasts", value: "24 hours" }, { label: "Shown with", value: "A gold megaphone" }, BLAST_PAYS],
     details: [{ label: "First place", value: "Earned, never sold" }, { label: "Market cap under $1K", value: "Hidden, still runs" }, { label: "Blast can take it down", value: "Yes" }],
   },

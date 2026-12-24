@@ -11,18 +11,28 @@ import styles from "./PaidMark.module.css";
 const SourceRanks = createContext<ReadonlyMap<string, number> | undefined>(undefined);
 const PaidCoins = createContext<ReadonlySet<string>>(new Set());
 
-/** One expiry timer per list. Resolve against the live keys even while rank movement is held. */
-export function PaidTrending({ until, sourceRanks, nowMs, children }: Readonly<{
-  sourceRanks?: ReadonlyMap<string, number>;
-  until: ReadonlyMap<string, number>; nowMs: number; children: ReactNode;
-}>) {
+/** The coins whose paid time runs. One expiry timer per list. */
+export function usePaidKeys(until: ReadonlyMap<string, number>, nowMs: number): ReadonlySet<string> {
   const clock = useBoundaryClock((now) => {
     let next: number | undefined;
     for (const end of until.values()) if (end > now && (next === undefined || end < next)) next = end;
     return next;
   }, nowMs);
-  const keys = useMemo(() => new Set([...until].filter(([, end]) => end > clock).map(([key]) => key)), [until, clock]);
+  return useMemo(() => new Set([...until].filter(([, end]) => end > clock).map(([key]) => key)), [until, clock]);
+}
+
+/** Marks the coins that hold a paid place. The keys are the live ones, even while rank movement is held. */
+export function PaidPlaces({ keys, sourceRanks, children }: Readonly<{
+  keys: ReadonlySet<string>; sourceRanks?: ReadonlyMap<string, number>; children: ReactNode;
+}>) {
   return <SourceRanks value={sourceRanks}><PaidCoins value={keys}>{children}</PaidCoins></SourceRanks>;
+}
+
+export function PaidTrending({ until, nowMs, ...places }: Readonly<{
+  sourceRanks?: ReadonlyMap<string, number>;
+  until: ReadonlyMap<string, number>; nowMs: number; children: ReactNode;
+}>) {
+  return <PaidPlaces keys={usePaidKeys(until, nowMs)} {...places} />;
 }
 
 export function usePaidCoin(key: string) {
@@ -35,7 +45,7 @@ export function useTrendingPosition(key: string, fallback: number | undefined) {
   return { rank, paid: paid && rank !== 1 };
 }
 
-const PAID_PLACE = "Someone paid for this place. First place is always earned.";
+const PAID_PLACE = "Someone paid for this place. A boost counts on Trending, Top 10 and Launches. First place is always earned.";
 
 /**
  * The gold mark on a boosted coin, a sibling of the stretched link: the mouse over it, or a tap, says the place is

@@ -15,9 +15,11 @@ const POINTED = ".tr-r :has(> .k-qbuy) { opacity: 1 !important; pointer-events: 
 
 /** Every place a boosted coin is shown, on Home's own parts. */
 async function loadPlaces() {
-  const [paid, rows, phoneCoins, card, cardCoins, table, tableRows, strip, trending, query, home, density] = await Promise.all([
+  const [paid, rows, laneRows, column, phoneCoins, card, cardCoins, table, tableRows, strip, trending, query, home, density] = await Promise.all([
     import("../src/components/blast-ui/blocks/home/PaidMark.tsx"),
     import("../src/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx"),
+    import("../src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx"),
+    import("../src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx"),
     import("../src/components/blast-ui/blocks/home/phone/example-phone-coins.ts"),
     import("../src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx"),
     import("../src/components/blast-ui/blocks/home/desktop/example-coins.ts"),
@@ -29,7 +31,7 @@ async function loadPlaces() {
     import("@blast/core/modules/social/contracts/home.ts"),
     import("../src/components/social/app-home/AppHomeScreen.module.css"),
   ]);
-  return { ...paid, ...rows, ...phoneCoins, ...card, ...cardCoins, ...table, ...tableRows, ...strip, ...trending, ...query, ...home, density: density.default };
+  return { ...paid, ...rows, ...laneRows, ...column, ...phoneCoins, ...card, ...cardCoins, ...table, ...tableRows, ...strip, ...trending, ...query, ...home, density: density.default };
 }
 type Places = Awaited<ReturnType<typeof loadPlaces>>;
 
@@ -67,6 +69,20 @@ function cards(places: Places, on: boolean) {
     {coins.map((coin, at) => <DesktopCoinCard coin={coin} key={coin.key} onQuickBuy={noop} quickBuy={{ ...QUICK_BUY_2_SUI, amount: at % 2 ? "2" : "1250" }}
       quickSell={PICTURE_CARD_HELD.has(coin.symbol) ? { held: true, onSell: noop } : undefined} />)}
   </DesktopCoinGrid></div></Boosts>;
+}
+
+/** Launches as it stands on the desktop, a narrow and a wide column: the same coins, each held and not held. */
+function lanes(places: Places, on: boolean) {
+  const { BOARD_TRENDING, BUSY_ACTIVITY, HEAVY_ACTIVITY, DesktopCoinRow, DesktopLane, EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_LANE, QUICK_BUY_2_SUI, density } = places;
+  const { spark } = BOARD_TRENDING[0]!.coin;
+  const coins = [NEW_LANE[0]!, NEW_LANE[1]!, EDGE_COINS[2]!, GRADUATING_LANE[0]!, GRADUATED_LANE[0]!].flatMap((coin) => [false, true].map((held) =>
+    ({ held, coin: { ...coin, key: `${coin.key}-${held}`, address: `0x${coin.key}`, verified: true, spark, holders: 18_412, activity: held ? HEAVY_ACTIVITY : BUSY_ACTIVITY } })));
+  return <Boosts keys={coins.map(({ coin }) => coin.key)} on={on} places={places}><div className={density.history} data-density="standard"><div data-desktop-home="" style={{ display: "flex", gap: 16 }}>
+    {[320, 420].map((width) => <div key={width} style={{ flex: "none", width }}><DesktopLane empty="" filter={{}} lane="new" onFilterChange={noop} title="New">
+      {coins.map(({ coin, held }) => <DesktopCoinRow coin={coin} key={coin.key} lane={coin.kind === "bonding" ? "new" : coin.kind === "graduated" ? "graduated" : "graduating"} onQuickBuy={noop}
+        quickBuy={QUICK_BUY_2_SUI} quickSell={held ? { held: true, onSell: noop } : undefined} />)}
+    </DesktopLane></div>)}
+  </div></div></Boosts>;
 }
 
 function table(places: Places, on: boolean) {
@@ -234,6 +250,8 @@ test("the Boosted mark stands on the picture: no words under it, the picture sti
     ["touch cards", tablet, [768, 1024], cards],
     ["table", desktop, [780, 860, 924, 940, 1100, 1400], table],
     ["touch table", tablet, [924], table],
+    ["Launches rows", desktop, [780], lanes],
+    ["touch Launches rows", tablet, [780], lanes],
   ];
   const { parts, styles } = await withStyles(loadPlaces);
   const runs = cases.flatMap(([name, page, widths, draw, finger]) => {

@@ -116,7 +116,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, paid, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
   useAnnounceTickerHint(announcement);
 
   const timeframe = home.trendingWindow;
@@ -256,7 +256,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                     * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                     */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
