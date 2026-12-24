@@ -22,7 +22,9 @@ export type PnlReplay = Readonly<{
   sale?: Readonly<{ identity: string; result: string; description: string; cost: number; proceeds: number; board?: string }>;
   callsign: string;
   avatar?: string | null;
-  /** "Open", "Closed", "7 days"… the status beside the coin or portfolio. */
+  /** What a coin's position cost and what it is worth. The card shows the two when too few prices are known to draw a line. */
+  amounts?: readonly [cost: number, worth: number];
+  /** "Open position", "7 days"… the status beside the coin or portfolio. */
   status: string;
   endMs: number;
   coin?: Readonly<{ symbol: string; icon?: string | null }>;
@@ -40,9 +42,9 @@ export type PnlReplay = Readonly<{
   note?: string;
 }>;
 
-/** Thin markets can still replay the two amounts on a completed receipt. */
+/** Thin markets can still replay the two amounts on a completed receipt or a position. */
 export function canPlay(replay: PnlReplay) {
-  return replay.line.length > 1 || !!(replay.sale && Math.max(replay.sale.cost, replay.sale.proceeds) > 0);
+  return replay.kind === "trade" || replay.line.length > 1 || !!(replay.sale && Math.max(replay.sale.cost, replay.sale.proceeds) > 0);
 }
 
 export type ReplayFrame = Readonly<{
@@ -69,6 +71,16 @@ function tradePercentageTone(kind: PnlReplay["kind"], text: string | null): Repl
   return text && /^[−-]/.test(text) ? "down" : null;
 }
 
+/** Without a line there is no moment between the cost and the worth to tell, so the result only grows with the second amount. */
+function amountsFrame({ amounts, kind, returnText, total }: PnlReplay, progress: number): ReplayFrame {
+  const x = Math.min(1, Math.max(0, progress));
+  const result = Number(total) * Math.max(0, 2 * x - 1);
+  const cost = amounts?.[0] ?? 0;
+  const figure = pnlFigure(x === 1 ? total : result.toFixed(2));
+  const pct = x === 1 || !returnText || cost === 0 ? returnText : signedPct(result / cost * 100);
+  return { x, value: 0, pnl: figure.text, tone: figure.tone ?? tradePercentageTone(kind, pct), pct, tag: "" };
+}
+
 /** Where the head is at `progress` (0…1 of the replay time), and the figures it reads there. */
 export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
   const { line } = replay;
@@ -79,6 +91,7 @@ export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
     return { x, value, pnl: replay.sale.result, tone: pnlFigure(replay.total).tone, pct: replay.returnText,
       tag: shortDollars(value) };
   }
+  if (line.length < 2) return amountsFrame(replay, progress);
   const first = line[0]!;
   const last = line.at(-1)!;
   const span = Math.max(1, last.at - first.at);
@@ -126,7 +139,7 @@ export function lastingMarks(marks: readonly ReplayMark[], max = 24): ReplayMark
  * The words for one coin's trades: where the first buy was, unless older trades are missing, and the last sale. A trade
  * the coin had no price at says no figure.
  */
-export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], caps: readonly Pick<ReplayPoint, "at" | "value">[], complete = true): ReplayMark[] {
+export function tradeMarks(trades: readonly Pick<ReplayMark, "at" | "side">[], caps: readonly Pick<ReplayPoint, "at" | "value">[], complete = true): ReplayMark[] {
   const known = new Map(caps.map(cap => [cap.at, cap.value]));
   const bought = complete ? trades.findIndex(trade => trade.side === "buy") : -1;
   const sold = trades.findLastIndex(trade => trade.side === "sell");
@@ -135,35 +148,4 @@ export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], 
     ...(index === bought && { word: "Bought" }),
     ...(index === sold && { word: "Sold" }),
   })));
-}
-
-export type ReplayTrade = Readonly<{ at: number; side: "buy" | "sell"; usd: number }>;
-
-/**
- * One coin's position along its market-cap line. A buy of $u at market cap M takes u / M of the supply, so the
- * holding's worth at any later cap is that share times the cap: no token amounts or decimals are needed.
- */
-export function tradeLine(caps: readonly Readonly<{ at: number; value: number }>[], trades: readonly ReplayTrade[]) {
-  const times = [...new Set([...caps.map(c => c.at), ...trades.map(t => t.at)])].sort((a, b) => a - b);
-  const capAt = (at: number) => valueAt(caps.map(c => ({ ...c, pnl: 0, pct: null })), at);
-  const queue = [...trades].sort((a, b) => a.at - b.at);
-  let share = 0, basis = 0, realized = 0, invested = 0, bought = 0;
-  const line: ReplayPoint[] = [];
-  for (const at of times.filter(t => t >= (queue[0]?.at ?? 0))) {
-    const value = capAt(at);
-    while (queue[0] && queue[0].at <= at) {
-      const trade = queue.shift()!;
-      const cap = capAt(trade.at);
-      if (trade.side === "buy") { share += trade.usd / cap; basis += trade.usd; invested += trade.usd; bought += trade.usd / cap; }
-      else if (share > 0) {
-        const part = Math.min(1, trade.usd / (share * cap));
-        realized += trade.usd - basis * part;
-        basis *= 1 - part;
-        share *= 1 - part;
-      }
-    }
-    const pnl = realized + share * value - basis;
-    line.push({ at, value, pnl, pct: invested ? pnl / invested * 100 : null });
-  }
-  return { line, invested, averageEntry: bought ? invested / bought : null };
 }

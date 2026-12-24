@@ -168,6 +168,8 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
+/** Outcomes the sentence already says in full. Their code tells nobody more, unless it comes with a server's reference. */
+const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed)\.$/;
 const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
@@ -178,11 +180,13 @@ export function withoutDiagnostic(message: string): string {
 /**
  * A diagnostic message split for display (docs/errors.md keeps the code and
  * reference visible): the plain sentence, and the "Code: …" tail for a muted
- * second line. Detail is null when the message carries no code.
+ * second line. Detail is null when the message carries no code, or one that repeats the sentence.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
   const at = message.search(DIAGNOSTIC);
-  return at < 0 ? { text: message, detail: null } : { text: message.slice(0, at), detail: message.slice(at + 1) };
+  if (at < 0) return { text: message, detail: null };
+  const detail = message.slice(at + 1);
+  return { text: message.slice(0, at), detail: SAID_IN_FULL.test(detail) ? null : detail };
 }
 
 /** Marks fixed local text as safe to show after an async flow throws. */

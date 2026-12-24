@@ -57,7 +57,7 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
       const read = await (data || week ? fetchNextPage({ cancelRefetch: false }) : refetch());
       if (signal?.aborted) return false;
       if (read.isError) {
-        toast(diagnosticMessage("Older signals couldn’t load. Try again.", apiResultOfError(read.error)));
+        toast(diagnosticMessage("Older signals couldn’t load. Try again.", apiResultOfError(read.error)), { id: "older-signals", tone: "error", life: 7000 });
         return false;
       }
       const pages = read.data?.pages ?? [];

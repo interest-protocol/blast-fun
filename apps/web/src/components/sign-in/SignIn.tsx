@@ -11,7 +11,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { GoogleLogo, HelmetMark, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -159,7 +159,7 @@ export function SignInContent({
       </div>
       {message ? (
         <p className={styles.message} role={message.alert ? "alert" : "status"}>
-          {message.text}
+          <DiagnosticText message={message.text} />
         </p>
       ) : null}
       <p className={styles.fine}>
