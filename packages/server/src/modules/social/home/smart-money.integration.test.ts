@@ -84,7 +84,7 @@ test(
       assert.deepEqual([own.trades.length, own.publicWallets, own.accountWallets], [30, undefined, undefined]);
       const rest = await ofCoin(activityAssets.coin + "&before=" + own.next);
       assert.deepEqual([rest.trades.map(({ position }: { position: string }) => position), rest.next], [["900:1:0:0"], null]);
-      assert.deepEqual((await ofCoin("0x2::sui::SUI")).trades, []);
+      assert.deepEqual((await ofCoin("0x" + "9".repeat(64) + "::none::NONE")).trades, []);
       // A name the account had before finds the same wallets.
       await admin.query("INSERT INTO social_callsign_aliases (callsign, account_id) SELECT 'maya_before', account_id FROM social_accounts WHERE callsign='maya'");
       const { publicWallets, accountWallets } = await read("callsign=maya&outcome=all");

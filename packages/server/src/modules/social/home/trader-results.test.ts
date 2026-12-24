@@ -16,7 +16,7 @@ const row = (kind: CostBasisRow["kind"], symbol: Symbol, atoms: string, usd: str
   kind, asset_id: idOf(symbol), presale_id: idOf(symbol), actor: "wallet", coin_amount: atoms, quote_amount: "1", quote_refund: null, usd_value: usd, timestamp_ms: day(date),
 });
 const hold = (symbol: Symbol, balance: string, usd_price: string) => ({
-  coin_type: `${idOf(symbol)}::coin::${symbol}`, symbol, name: null, icon_url: null, decimals: 0, presale_id: idOf(symbol), balance, price: { usd_price, as_of_ms: NOW },
+  coin_type: `${idOf(symbol)}::coin::${symbol}`, symbol, name: null, icon_url: null, decimals: 0, presale_id: idOf(symbol), balance, price: { usd_price, as_of_ms: NOW }, priceUnavailable: false,
 });
 
 test("a trader's wins, losses and holdings add up to the figure, each coin once and the biggest first", () => {
@@ -50,6 +50,31 @@ test("a trader's wins, losses and holdings add up to the figure, each coin once 
     ["HALO", "10.00", "10", "20.00", "-10.00", "2026-12-04"],
     ["GIFT", "5.00", "0", "0.00", "0.00", null],
   ]);
+});
+
+// The amounts of real traders on 24 December: their whole list of sales added up to a third of the figure, or to a loss.
+test("a coin that also paid a reward, or that was sent on, keeps its sales in the lists", () => {
+  const history = pnlHistory({ truncated: false, rows: [
+    // Bought in the presale and sold out; the reward came later and is all that is left.
+    row("trade_buy", "HALO", "100", "1660.86", 1), row("trade_sell", "HALO", "50", "1623.14", 2), row("trade_sell", "HALO", "50", "1376.24", 3),
+    row("reward_paid", "HALO", "1", null, 4),
+    // The reward came between two sales, and went with the second.
+    row("trade_buy", "KITE", "100", "467.81", 1), row("trade_sell", "KITE", "50", "753.50", 2), row("reward_paid", "KITE", "1", null, 3),
+    row("trade_sell", "KITE", "51", "1077.53", 4),
+    // Two fifths went to another wallet at their cost.
+    row("trade_buy", "ORBIT", "100", "2500", 1), row("pnl_transfer_out", "ORBIT", "40", null, 2), row("trade_sell", "ORBIT", "60", "2482.76", 3),
+    row("trade_buy", "GIFT", "10", "84.34", 1), row("trade_sell", "GIFT", "10", "76.35", 2),
+  ] });
+  const holdings: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: [hold("HALO", "1", "0.69")] };
+  const pnl = historyPnl(history, holdings, metadata, NOW);
+  const account = { wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) };
+  const { pnl_usd, wins, losses, holding } = namedResults(traderResults(account, traderHoldingsOf(holdings, pnl, NOW)!, NOW)!, metadata);
+  const lines = ({ coins }: { coins: readonly { symbol: string; pnl_usd: string }[] }) => coins.map((coin) => [coin.symbol, coin.pnl_usd]);
+
+  assert.deepEqual(lines(wins), [["KITE", "1363.22"], ["HALO", "1338.52"], ["ORBIT", "982.76"]]);
+  assert.deepEqual(lines(losses), [["GIFT", "-7.99"]]);
+  assert.deepEqual(lines(holding), [["HALO", "0.69"]]);
+  assert.deepEqual([wins.usd, losses.usd, holding.usd, pnl_usd], ["3684.50", "-7.99", "0.69", "3677.20"]);
 });
 
 test("the first ten coins of each list always carry their picture; the other forty of each stay under 100 KB together", () => {
