@@ -9,13 +9,17 @@ import { createStore } from "zustand/vanilla";
 /** `unknown`: nobody could say how it ended. */
 export type TradeEnd = "confirmed" | "failed" | "unknown";
 /**
- * Says how the shown trade ended, and for a failure why. `money` is what a sale brought in, or what a buy paid when that
+ * Says how the shown trade ended, and for a failure why; before that, that it waits for the wallet's trades before it and
+ * that its turn has come. `money` is what a sale brought in, or what a buy paid when that
  * was not its `amount`. Only the first word counts, but the money may still come after it.
  */
-export type TradeShow = (end: TradeEnd, why?: string, money?: string) => void;
+export type TradeShow = (now: TradeEnd | "waiting" | "going", why?: string, money?: string) => void;
 
 /** What a trade is called on its way and done, wherever it is said. */
-export const TRADE_VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
+export const TRADE_VERBS = {
+  buy: { waiting: "Waiting to buy", pending: "Buying", confirmed: "Bought" },
+  sell: { waiting: "Waiting to sell", pending: "Selling", confirmed: "Sold" },
+} as const;
 
 /** On the box of a coin that shows its trades, with the trade's `coin` as its value: money flies there. */
 export const TRADE_COIN = "data-trade-coin";
@@ -36,13 +40,15 @@ export type ShownTrade = Readonly<{
   iconUrl?: string | null;
 }>;
 
-/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so; `at` counts up with every news of any trade. */
-export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; late: boolean; /** The same end, for whoever waits for it: also when the coin no longer shows it. */ ended: Promise<TradeEnd> }>;
+/** One trade as it stands. `end` is null while it is on its way; `waiting` while the wallet's trades before it are; `late` once that takes long enough to say so; `at` counts up with every news of any trade. */
+export type OwnTrade = ShownTrade & Readonly<{ id: number; at: number; end: TradeEnd | null; why?: string; money?: string; waiting?: boolean; late: boolean; /** The same end, for whoever waits for it: also when the coin no longer shows it. */ ended: Promise<TradeEnd> }>;
 
 /** A trade slower than this says "Still buying". */
 export const LATE_MS = 5_000;
-/** Still open after this, nobody is waiting for the answer any more: the toast has it. */
+/** Still open after this, the coin says so and is free again. The answer is shown on it when it comes. */
 export const LONGEST_MS = 90_000;
+/** What it says then. */
+export const NOT_FINISHED = "Not finished yet. We keep looking.";
 /** How long "Bought 2 SUI" stays on the coin. */
 export const DONE_MS = 2_600;
 /** How long a reason does: there is more to read. */
@@ -107,40 +113,61 @@ export function forgetTrade({ wallet, coin, id }: OwnTrade): void {
 let last = 0;
 let news = 0;
 
-/** Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. */
+/** Changes a trade on its coin, or with null takes it off. A newer trade that stands there stays as it is. */
+function changeShown(begun: OwnTrade, next: Partial<OwnTrade> | null): void {
+  const key = keyOf(begun.wallet, begun.coin);
+  const now = ownTrades.getState().get(key);
+  // Gone from its coin, only an end brings it back.
+  if (now ? now.id !== begun.id : !next?.end) return;
+  const trades = new Map(ownTrades.getState());
+  if (next) trades.set(key, { ...(now ?? begun), ...next });
+  else trades.delete(key);
+  ownTrades.setState(trades, true);
+}
+
+/**
+ * Shows a trade on its coin until the returned function says how it ended. A newer one takes its place. An end nobody
+ * could say at first (`unknown`) may still be followed by the real one.
+ */
 export function showTrade(shown: ShownTrade): TradeShow {
   const key = keyOf(shown.wallet, shown.coin);
   const id = ++last;
-  const change = (next: Partial<OwnTrade> | null) => {
-    const now = ownTrades.getState().get(key);
-    if (now?.id !== id) return;
-    const trades = new Map(ownTrades.getState());
-    if (next) trades.set(key, { ...now, ...next });
-    else trades.delete(key);
-    ownTrades.setState(trades, true);
-  };
   let settle!: (end: TradeEnd) => void;
   const ended = new Promise<TradeEnd>((resolve) => { settle = resolve; });
+  const begun: OwnTrade = { ...shown, id, at: ++news, end: null, late: false, ended };
+  const change = (next: Partial<OwnTrade> | null) => changeShown(begun, next);
   const trades = new Map(ownTrades.getState());
   trades.delete(key);
-  ownTrades.setState(trades.set(key, { ...shown, id, at: ++news, end: null, late: false, ended }), true);
+  ownTrades.setState(trades.set(key, begun), true);
 
-  let over = false;
+  let over: TradeEnd | null = null;
   let traded = false;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  const setTimers = (next: typeof timers) => {
+    for (const timer of timers) clearTimeout(timer);
+    timers = next;
+  };
+  const watch = () => setTimers([setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown", NOT_FINISHED), LONGEST_MS)]);
+  const turn = (waiting: boolean) => {
+    if (over) return;
+    // It is slow from its turn on, not from the press.
+    watch();
+    change({ waiting, late: false, at: ++news });
+  };
   const end: TradeShow = (how, why, money) => {
+    if (how === "waiting" || how === "going") return turn(how === "waiting");
     // It counts however late it comes: also long after the coin stopped showing it.
     if (how === "confirmed" && !traded) {
       traded = true;
       rememberTraded(shown);
     }
-    if (over) return money ? change({ money }) : undefined;
-    over = true;
+    if (over === "unknown" ? how === "unknown" : over) return money ? change({ money }) : undefined;
+    over = how;
     settle(how);
-    for (const timer of timers) clearTimeout(timer);
-    if (how === "confirmed") change({ end: how, money, late: false, at: ++news });
+    if (how === "confirmed") change({ end: how, why: undefined, money, late: false, at: ++news });
     else change(why ? { end: how, why, late: false, at: ++news } : null);
-    setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
+    setTimers([setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS)]);
   };
-  const timers = [setTimeout(() => change({ late: true, at: ++news }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
+  watch();
   return end;
 }

@@ -58,5 +58,5 @@ export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsu
   else if (unsure) show("unknown", message);
   else if (kind !== "ok") show("failed", message ?? unavailable);
   else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
-  else if (!recheck) show("unknown");
+  else if (!recheck) show("unknown", "Sent. See your activity for how it ended.");
 }
