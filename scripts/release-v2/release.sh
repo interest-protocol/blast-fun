@@ -7,6 +7,8 @@ node scripts/release-v2/merge.mjs --dev "$1" --main "${2:-origin/main}" --commit
 npm run --silent contracts:generate -w @blast/core
 npm run --silent generate:relay-routes -w @blast/web
 npm run --silent generate:site-theme-colors -w @blast/web
+# The React check compares this release with the `dev` it was made from.
+sed -i "s/RELEASE_DEV_COMMIT/$(git rev-parse "$1")/" .github/workflows/contributor.yml
 # The list of unlinked documents, without those the joined tree removed or links. A stored copy would itself name each one.
 node -e '
 const fs = require("node:fs"), list = "scripts/eslint/docs-unreachable-ledger.json", linked = ["apps/backend-api/real-reader-verification.md", "packages/core/src/modules/social/referrals/README.md"];

@@ -107,4 +107,9 @@ Settled after the first run of all checks on GitHub (24 December):
 - The document lists lost every entry that is gone or linked, and their limit went down with them.
 - `cetus-route.test.ts` is `main`'s only: `dev`'s differs by the newer Cetus library, which the release does not take.
 
+Two checks, for this release only, with Jose's yes (24 December). Both go with the first pull request after `dev` restarts from `main`:
+
+- The React check (`contributor.yml`) compares #1606 and its queue run with the `dev` commit the release was made from. No other pull request is touched.
+- The list check (`ledger-growth.test.mjs`) still compares all six lists with `main`, and names the 15 entries this release brings: 3 contracts, 12 drawings.
+
 Delete this folder after the release is merged.
