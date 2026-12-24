@@ -63,6 +63,7 @@ import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./noti
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
 import { AfterBuy } from "./theses/AfterBuy.tsx";
+import { ThesisWindow } from "./theses/ThesisWindow.tsx";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
@@ -264,6 +265,7 @@ function SocialShellContent({
           {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
           <CoinsOverlay />
           <CelebrationHost />
+          <ThesisWindow />
           <LiveQueries />
           <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />
           {commit.node}

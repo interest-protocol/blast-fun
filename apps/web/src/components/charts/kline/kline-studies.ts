@@ -176,6 +176,15 @@ export function marketCapLabel(value: number) {
   return value >= 1_000 ? compactCap.format(value) : value > 0 ? readableUsd(numberDecimal(value)) : capText(value);
 }
 
+/**
+ * A figure the library writes in full, as the market cap's tag writes its own: "6,343,495" is $6.3435M. Null under a
+ * thousand, where RSI and small volumes are, and for text that is no plain number.
+ */
+export function longCapText(text: string): string | null {
+  const value = Number(text.replaceAll(",", ""));
+  if (!(Math.abs(value) >= 1_000)) return null;
+  return (value < 0 ? MINUS : "") + marketCapLabel(Math.abs(value));
+}
 
 let priceAxesRegistered = false;
 

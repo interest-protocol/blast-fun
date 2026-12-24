@@ -170,7 +170,7 @@ function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coi
   held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
 }>) {
   const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
-  return <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
+  return <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
     pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }

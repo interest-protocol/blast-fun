@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dollarBars, dollarHigh, tradedHigh, type Bar } from "./candle-bars.ts";
+import { dollarBars, dollarHigh, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
 import { barChanges, barTone, foldTrades } from "./kline-model.ts";
 
 /** One bar of several trades, with the dollars per quote coin its volume gives. */
@@ -89,4 +89,5 @@ test("the high on screen is a trade's or the price now, never a quiet bar repric
   assert.equal(tradedHigh(dollarBars([priced(0, 9, 1, 12), priced(1, 9, 1)], 1, 1), true), 12, "Live's first second opened at a trade");
   assert.equal(tradedHigh(dollarBars([priced(0, 7, 1)], 1.5, 1), true), 10.5, "the price now, above every trade");
   assert.equal(tradedHigh([{ ...priced(0, 10), volume: 0 }], true), 0, "nothing traded");
+  assert.equal(provenHigh(dollarBars([priced(0, 12, 1), priced(1, 7, 1)], 1, 1), true, false), 7, "days: the last trade, not a high at an average rate");
 });
