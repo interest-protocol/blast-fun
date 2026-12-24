@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
@@ -205,20 +206,34 @@ function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; sid
   return waiter(t);
 }
 
-test("a trade past its time stays open while Sui does not answer, and closes without a word once Sui does not know it", async (t) => {
+/** Asks a Sui that answers each look with `answer`, through the app's own read. */
+const askSui = (answer: (digest: string) => object): Ask => (digest) =>
+  readTradeSettlement({ core: { getTransaction: async () => answer(digest) } } as unknown as ClientWithCoreApi, digest);
+/** How the Sui client says that no such transaction exists. */
+const notFound = (digest: string): never => { throw new TransactionError("notFound", digest); };
+
+test("a trade past its time stays open while Sui does not answer or still settles it, and closes without a word once Sui does not know it", async (t) => {
   const wait = open(t, { digest: "past", side: "buy", minutes: 20 });
-  let reachable = false;
-  const page = await form(t, async () => {
-    if (!reachable) throw new Error("no answer");
-    return "pending";
-  });
+  let answer: (digest: string) => object = () => { throw new Error("no answer"); };
+  const page = await form(t, askSui((digest) => answer(digest)));
   await wait(60_000);
   assert.equal(page.last()?.now, "unsure");
-  assert.equal(leftOpen(place).length, 1);
-  reachable = true;
+  answer = (digest) => ({ Transaction: { digest, checkpoint: null, effects: { transactionDigest: digest, status: { success: true } } } });
   await wait(120_000);
+  assert.equal(page.last()?.now, "unsure", "executed, and not in a checkpoint yet");
+  assert.equal(leftOpen(place).length, 1);
+  answer = notFound;
+  await wait(240_000);
   assert.equal(page.last(), null);
   assert.deepEqual([leftOpen(place), page.ends], [[], []]);
+});
+
+test("a trade Sui does not know stays open for as long as it can still go through", async (t) => {
+  const wait = open(t, { digest: "young", side: "buy", minutes: 5 });
+  const page = await form(t, askSui(notFound));
+  await wait(120_000);
+  assert.equal(page.last()?.now, "unsure");
+  assert.equal(leftOpen(place).length, 1);
 });
 
 test("a later trade of the coin does not hide an open one: each is told, and the one still looked for holds the button", async (t) => {

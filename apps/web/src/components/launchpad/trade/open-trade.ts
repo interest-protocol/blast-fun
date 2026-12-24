@@ -1,3 +1,4 @@
+import { TransactionError } from "@mysten/sui/client";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
@@ -132,8 +133,13 @@ async function settleOpenTrade(ask: () => Promise<TradeSettlement>, { atMs, unti
   const sentMs = Math.min(atMs, Date.now());
   const look = async () => {
     const over = Date.now() > untilMs;
-    const now = await ask();
-    return over && now === "pending" ? "gone" : now;
+    try {
+      return await ask();
+    } catch (error) {
+      // Only this says that Sui does not know it. A trade it is still settling answers "pending".
+      if (over && error instanceof TransactionError && error.reason === "notFound") return "gone";
+      throw error;
+    }
   };
   // Another tab may be on it.
   await new Promise((resolve) => setTimeout(resolve, sentMs + OWN_FORM_MS - Date.now()));
