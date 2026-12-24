@@ -1153,9 +1153,7 @@ export async function assembleCoins(
   // beside them, never on top of them. None of them rejects.
   const optional = Promise.all([
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
-    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
-      ? shortVolumes(context, onDex(markets), "1h", bounds, kinds, step)
-      : null,
+    asksHourSwaps(context, span.window) ? shortVolumes(context, onDex(markets), "1h", bounds, kinds, step) : null,
     // Live curves too: a short volume is their curve trades, as on the app Home.
     context.includeRecentVolume ? shortVolumes(context, markets, "5m", bounds, kinds, step) : null,
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
@@ -1253,6 +1251,11 @@ const SHORT_VOLUMES = {
   "1h": { source: "home_dex_swaps_1h", step: "dex_swaps_1h", slot: createSemaphore(1) },
   "5m": { source: "home_volume_5m", step: "volume_5m", slot: createSemaphore(1) },
 } as const;
+
+/** Whether the page asks for each coin's swaps of the last hour, beside its day's. */
+function asksHourSwaps(context: HomeReadContext, window: HomeSpan["window"]): boolean {
+  return window === "24h" && Boolean(context.includeDexSwaps && context.includeDexHour && context.includeDexVolume);
+}
 
 /** Optional: a failed or slow read gives `undefined`, which drops its field (the figure then says nothing), never the page. */
 async function shortVolumes(
