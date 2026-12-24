@@ -16,6 +16,7 @@ import { readWalletHoldings, type readChainHoldings } from "./wallet-holdings.ts
 const DAY = 86_400_000;
 export const REPLAY_POINTS = 48;
 export const REPLAY_TRADES = 100;
+/** The most prices one replay looks up: one for each coin held at each cut. */
 const MAX_MARKS = 960;
 const USD_UNIT = 1e18;
 
@@ -42,7 +43,6 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   const since = new Map<string, number>();
   let sold: Sold = { realized: 0n, unknown: 0 };
   let now = 0;
-  let budget = MAX_MARKS;
   // The PnL withholds a coin whose balance history is missing, so the line leaves it out too.
   const covered = (id: string) => !ledger.uncoveredAssets?.has(id);
   function cut(coins: ReadonlyMap<string, CoinLedgerState>) {
@@ -51,11 +51,10 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
       const item = metadata.get(id);
       // An unpriced or unknown-cost coin is left out of the line; the card's ≈ already says so.
       if (!state.tracked || !item || (coin && item.coin_type !== coin)) continue;
-      if (state.unknown || !covered(id) || budget === 0) {
+      if (state.unknown || !covered(id)) {
         point.unknown = true;
         continue;
       }
-      budget--;
       point.marks.push({ id, coin: item.coin_type, at: point.at, atoms: state.tracked.toString(), decimals: item.decimals, basis: state.basis });
     }
     cuts.push(point);
@@ -130,6 +129,16 @@ function tradeRows(trades: readonly Trade[], assets: readonly PnlAssetMetadata[]
   });
 }
 
+/** Someone who holds many coins gets fewer cuts, evenly spread, so that each one still counts every coin. */
+function affordable(cuts: readonly Cut[]): readonly Cut[] {
+  const last = cuts.length - 1;
+  for (let step = 1; step < last; step++) {
+    const kept = cuts.filter((_, i) => i === 0 || (last - i) % step === 0);
+    if (kept.reduce((marks, cut) => marks + cut.marks.length, 0) <= MAX_MARKS) return kept;
+  }
+  return cuts.filter((_, i) => i === 0 || i === last);
+}
+
 /** The portfolio: trading PnL over the range at evenly spaced cuts, counting the coins that can be valued. */
 export async function portfolioReplay(db: ReadableDatabase, ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
   now: number, range: PnlReplayRange): Promise<PnlReplay> {
@@ -137,7 +146,8 @@ export async function portfolioReplay(db: ReadableDatabase, ledger: CostBasisLed
   const first = ledger.rows.map(row => Number(row.timestamp_ms)).find(Number.isSafeInteger);
   const start = range === "all" ? Math.min(end - DAY, (first ?? end) - 1) : end - (range === "1w" ? 7 : 30) * DAY;
   const times = spread(start, end, REPLAY_POINTS);
-  const { cuts, trades } = walk(ledger, assets, times);
+  const { cuts: all, trades } = walk(ledger, assets, times);
+  const cuts = affordable(all);
   const prices = await priceCuts(db, cuts.flatMap(point => point.marks));
   const pnl = cuts.map(point => {
     let open = 0n;

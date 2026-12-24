@@ -31,6 +31,19 @@ test("the portfolio replay draws in-range PnL from zero and keeps each dated tra
   assert.deepEqual(replay.trades.map(t => [t.side, t.usd, t.symbol]), [["buy", 100, "COIN"], ["sell", 150, "COIN"]]);
 });
 
+test("someone who holds many coins gets fewer points, and every point counts every coin", async () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `0x${i.toString(16).padStart(64, "0")}`);
+  const many = ids.map(id => ({ ...assets[0]!, presale_id: id, coin_type: id + "::coin::COIN" }));
+  const rows = ids.map(id => ({ ...row("trade_buy", "100", "100", NOW - 3 * DAY), asset_id: id, presale_id: id }));
+  let looked = 0;
+  const counted = { read: async (sql: string, params: unknown[]) => { looked = (params[0] as string[]).length; return db.read(sql, params); } } as unknown as ReadableDatabase;
+  const replay = await portfolioReplay(counted, { rows, truncated: false }, many, NOW, "1w");
+  // Each coin was bought for $100 and is worth $200.
+  assert.deepEqual([...new Set(replay.points.map(point => point.value_usd))], [0, 10_000]);
+  assert.equal(replay.points.at(-1)!.at_ms, NOW);
+  assert.ok(replay.points.length > 10 && looked <= 960, `${replay.points.length} points, ${looked} prices`);
+});
+
 test("a coin whose balance history is missing keeps its trades but moves no line", async () => {
   // It sold 100 rewards with the 100 it bought. Without receipts the ledger holds no reward, so its sale has no true gain.
   const rows = [row("trade_buy", "100", "100", NOW - 3 * DAY), row("trade_sell", "200", "150", NOW - DAY)];
