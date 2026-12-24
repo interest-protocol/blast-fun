@@ -411,10 +411,8 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
 }
 
 /** The step under way, in the button's words. */
-function creationStep({ preparing, checking, wallet }: CreationForm): string | null {
+function creationStep({ preparing, wallet }: CreationForm): string | null {
   if (preparing) return "Preparing your review…";
-  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
-  if (checking) return "Checking transaction status…";
   return wallet.busy ? wallet.phase : null;
 }
 
@@ -442,7 +440,10 @@ function creationAction(form: CreationForm, signIn: () => void): Pick<MainAction
 }
 
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
-  return <MainAction {...creationAction(form, useOpenSignIn())} id="vesting-review" type="submit" />;
+  const { checking, preparing, wallet: { viewer } } = form;
+  const checks = checking && !preparing && (viewer.sessionPending || viewer.signedIn);
+  const action = creationAction(form, useOpenSignIn());
+  return <MainAction {...action} id="vesting-review" type="submit" working={checks ? "Checking transaction status…" : action.working} />;
 }
 
 function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
