@@ -32,7 +32,7 @@ import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, typ
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
-import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModeWords } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinRow.module.css";
@@ -155,7 +155,6 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
         <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
         {paid && <PaidMark coin={coin.name} className={styles.paid} />}
-        <BuyModePicture coin={buyMode} />
       </span>
       <span className={clsx("k-row-main", styles.main, buyModeSlots.lines)}>
         <span className={clsx("lr2-l1", styles.line)}>
