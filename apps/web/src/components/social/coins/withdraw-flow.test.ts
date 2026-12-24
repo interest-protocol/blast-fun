@@ -5,17 +5,18 @@ beforeEach(() => fastTimeouts());
 afterEach(() => mock.restoreAll());
 
 import { bcs } from "@mysten/sui/bcs";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError, SuiGrpcClient } from "@mysten/sui/grpc";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder, Transaction } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SEND_SETTLES_WITHIN_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { selectedAccountSession, switchAccountSession } from "../account-selection.ts";
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
-import { clearWithdrawReceipt, reloadAfterWithdrawal, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
 import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 
 /**
@@ -65,6 +66,9 @@ const transfer = (status: string, digest: string | null, failure: string | null 
   { request_id: REQUEST, coin_type: body.coin_type, amount: body.amount, recipient: body.recipient, fee: "sponsored", status, digest, failure, created_at_ms: 1, settled_at_ms: null },
 ];
 
+/** The end of the sponsor's reservation. */
+const SEND_BY_MS = Date.parse("2026-12-24T10:00:00Z");
+
 /** What the sponsor would answer: the caller's kind with gas data around it. */
 const sponsor = (mutate?: (kind: Uint8Array) => Uint8Array) => (body: Record<string, unknown>): [number, unknown] => {
   const kind = fromBase64(String(body.transaction_kind_bytes));
@@ -76,7 +80,7 @@ const sponsor = (mutate?: (kind: Uint8Array) => Uint8Array) => (body: Record<str
       expiration: { None: true },
     },
   }).toBytes();
-  return [200, { reservation_id: "6f1a5c2e-1111-4222-8333-944445555666", transaction_bytes: toBase64(bytes), sponsor_signature: "", expires_at_ms: 9, gas_budget: "2000000" }];
+  return [200, { reservation_id: "6f1a5c2e-1111-4222-8333-944445555666", transaction_bytes: toBase64(bytes), sponsor_signature: "", expires_at_ms: SEND_BY_MS, gas_budget: "2000000" }];
 };
 
 function sponsoredSigner(signed: Uint8Array[]): WithdrawSigner {
@@ -477,6 +481,56 @@ test("a sponsor's refusal takes the saved digest away again, before a waiting re
   assert.equal(refused.status, "failed");
   assert.equal(refused.digest, null);
   assert.deepEqual(order, [TransactionDataBuilder.getDigestFromBytes(signed[0]!), null, "reload"]);
+});
+
+test("a sponsored withdrawal that never left the browser is said not sent once a node past its time does not have it", async (t) => {
+  const key = "viewer|wallet|sui|never-sent";
+  t.after(() => clearWithdrawReceipt(key));
+  const signed: Uint8Array[] = [];
+  // The server cannot vouch for a digest it never saw.
+  const unknown = () => [503, { error: { code: "service_unavailable" } }] as [number, unknown];
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), ...Array.from({ length: 9 }, () => unknown)],
+    "POST /api/presale/sponsor": [sponsor()],
+  });
+  const lost: typeof globalThis.fetch = (path, init) => String(path).endsWith("/execute") ? Promise.reject(new TypeError("Failed to fetch")) : fetch(path, init);
+  let node: () => Promise<unknown> = async () => { throw new Error("node unreachable"); };
+  const opened = { key, requestId: REQUEST, digest: null };
+  const press = () => {
+    const attempt = withdrawAttempt(key, opened);
+    return runWithdraw({
+      api: { getAccessToken: async () => "t", fetch: lost }, signer: sponsoredSigner(signed),
+      client: { core: { ...client.core, getTransaction: () => node() } } as unknown as ClientWithCoreApi,
+      knownDigest: attempt.digest, sendByMs: attempt.sendByMs, onDigest: (digest, sendByMs) => rememberWithdrawDigest(attempt, digest, sendByMs),
+    }, { ...request, requestId: attempt.requestId });
+  };
+  assert.equal((await press()).status, "pending");
+  assert.equal(withdrawAttempt(key, null).sendByMs, SEND_BY_MS, "the end of the reservation, by the server's clock");
+
+  const missing = (meta: Record<string, string>) => async () => {
+    throw new TransactionError("notFound", DIGEST, { cause: new RpcError("not found", "NOT_FOUND", meta) });
+  };
+  const missingAt = (ms: number) => missing({ "x-sui-timestamp-ms": String(ms) });
+  const over = SEND_BY_MS + SEND_SETTLES_WITHIN_MS;
+  for (const [why, answer] of [
+    ["an unreadable node proves nothing", node],
+    ["Sui has it", async () => ({ $kind: "Transaction", Transaction: {} })],
+    ["it may still land, or this node is behind", missingAt(over)],
+    ["a node that does not say its time proves nothing", missing({})],
+    ["the node may have dropped one that did land", missingAt(SEND_BY_MS + 7 * 86_400_000 + 1)],
+  ] as const) {
+    node = answer;
+    assert.equal((await press()).status, "pending", why);
+  }
+  node = missingAt(over + 1);
+  assert.deepEqual(await press(), {
+    status: "failed", message: "This withdrawal was not sent. Your coins did not move. Press again to send it.", digest: null, neverSent: true,
+  });
+  assert.equal(signed.length, 1, "asking never signs");
+  assert.equal(calls.filter(({ method }) => method === "POST").length, 1);
+
+  clearWithdrawReceipt(key);
+  assert.notEqual(withdrawAttempt(key, null).requestId, REQUEST, "the next press is a new withdrawal");
 });
 
 test("a press continues the send that got its digest after this form opened", (t) => {
