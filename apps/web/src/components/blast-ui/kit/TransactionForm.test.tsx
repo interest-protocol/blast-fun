@@ -158,7 +158,9 @@ test("a message stands on the side that leaves the button where it was pressed, 
 
   covered = false;
   await render(form());
-  t.mock.property(window, "visualViewport", { offsetTop: 0, height: 480 } as VisualViewport);
+  // jsdom has no `visualViewport` either.
+  Object.defineProperty(window, "visualViewport", { configurable: true, value: { offsetTop: 0, height: 480 } });
+  t.after(() => { Reflect.deleteProperty(window, "visualViewport"); });
   await render(form({ error: "The price moved." }));
   assert.equal(said(), "over", "a message behind a phone's keyboard would not be read");
 });
