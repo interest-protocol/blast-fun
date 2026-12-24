@@ -81,6 +81,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/coins/:coin/group-activity", ["POST"]],
   ["/api/social/profiles/:callsign/pnl", ["GET", "HEAD"]],
   ["/api/social/profiles/:callsign/portfolio", ["GET", "HEAD"]],
+  ["/api/social/activity/:activity_id/alert", ["GET", "HEAD"]],
   ["/api/presale/presales/:presale_id/proof", ["GET", "HEAD"]],
   ["/api/presale/allowlists/:allowlist_id/bind", ["POST"]],
   ["/api/presale/allowlists/:allowlist_id/entries", ["GET", "HEAD"]],
