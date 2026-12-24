@@ -2723,7 +2723,8 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     const currentChain = () => (chain = launchTradeChain({ balances: { ...balances } }));
     const quoteId = async (inCoin = wal, cheaperBps = 0n) => {
       const quote = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
-      return sealTradeQuote(key, { ...quote, amountIn: quote.amountIn * (10_000n - cheaperBps) / 10_000n });
+      const amountIn = quote.amountIn * (10_000n - cheaperBps) / 10_000n;
+      return sealTradeQuote(key, { ...quote, amountIn, route: { ...quote.route, amountIn } });
     };
     const sponsoredKinds: Transaction[] = [];
     let otherTab: (() => Promise<void>) | null = null;
@@ -3712,11 +3713,12 @@ test("a launch that needs its creation digest never leaves an open creation behi
       }
       const plan = await ok<LaunchPublishPlan>(await publish("create_launch"));
       const digest = await storedDigest(admin, id, "create_launch");
+      assert.deepEqual(await ok<LaunchPublishPlan>(await publish("create_launch")), plan, name);
 
       // Still pending, neither a lower first buy nor quotes past their expiry let the creation go.
       await refusal(await lower(), 409, "draft_published");
       await admin.query("UPDATE social_launch_drafts SET publication = jsonb_set(publication, '{steps,create_launch,routeExpiresAtMs}', '1') WHERE draft_id = $1", [id]);
-      assert.deepEqual(await ok<LaunchPublishPlan>(await publish("create_launch")), plan, name);
+      assert.equal((await refusal(await publish("create_launch"), 400, "invalid_request")).reason, "plan_already_built", name);
       assert.equal(await storedDigest(admin, id, "create_launch"), digest);
       assert.deepEqual(await history(admin, id), [], name);
 
