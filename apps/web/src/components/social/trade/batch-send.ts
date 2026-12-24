@@ -56,7 +56,7 @@ const stopped = (message: string, code: string, diagnostic: ErrorDiagnostic = {}
 /** The wallet that signs, and whether it opens a window to ask. */
 export async function batchSigner(deps: BatchDependencies, walletAddress: string): Promise<Readonly<{ signer: SponsoredSigner; asks: boolean }>> {
   const wallet = await deps.wallet();
-  const same = wallet !== null && normalizeSuiAddress(wallet.address) === normalizeSuiAddress(walletAddress);
+  const same = wallet?.address != null && normalizeSuiAddress(wallet.address) === normalizeSuiAddress(walletAddress);
   const signer = same ? blastWalletSigner(wallet, deps.embedded, deps.walletSigner) : null;
   if (signer === null) throw stopped(WALLET_NOT_READY, "signer-unavailable");
   return { signer, asks: wallet?.signer !== "privy" };
