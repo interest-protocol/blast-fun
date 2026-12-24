@@ -97,6 +97,30 @@ test("with no database answer and no copy there is no list", async () => {
   assert.equal(installedCoinCatalog(), null);
 });
 
+/** LEAF is a raise coin; this names it like an older one. */
+const twoUsdc = () => LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, symbol: "USDC" } : row));
+
+test("a new process takes the good copy before a refused list", async () => {
+  const { copy, database } = setup(twoUsdc(), JSON.stringify(renamed("Leaf copy")));
+  await createListedCoins({ database, copy }).refresh();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf copy");
+});
+
+test("a new process with no good list anywhere leaves out only the wrong coin, and takes the corrected list", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI"));
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  assert.equal(installedCoinCatalog(), null, "nothing works without SUI");
+  state.answer = twoUsdc();
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF), undefined);
+  assert.equal(coreCoin(CENT)?.decimals, 2);
+  assert.equal(state.store.has(KEY), false, "a refused list never becomes the copy");
+  state.answer = LISTED_COIN_ROWS;
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.symbol, "LEAF");
+});
+
 test("a copy that cannot be written does not lose the list", async () => {
   const { state, ...deps } = setup(LISTED_COIN_ROWS);
   state.redisUp = false;

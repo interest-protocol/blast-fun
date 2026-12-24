@@ -102,11 +102,34 @@ test("a page still opens when there is no list anywhere, and the next visitor as
   assert.equal(listedCoins().length, SHOWN);
 });
 
-test("a list with a broken coin never becomes the region's copy", async () => {
-  site.answer = () => Response.json({ coins: LISTED_COIN_ROWS.map((row) => (row.coin_type === LEAF ? { ...row, decimals: 99 } : row)) });
+const brokenLeaf = () => Response.json({ coins: LISTED_COIN_ROWS.map((row) => (row.coin_type === LEAF ? { ...row, decimals: 99 } : row)) });
+
+test("a list with a wrong coin takes no good list's place, on a running instance or a new one", async () => {
+  await startListedCoins();
   await keepListedCoins();
-  assert.equal(installedCoinCatalog(), null);
-  assert.equal(site.region, undefined);
+  await site.later[0]!();
+  site.answer = brokenLeaf;
+  mock.timers.tick(60_000);
+  await keepListedCoins();
+  await site.later[1]!();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf");
+  clearCoinCatalog();
+  await startListedCoins();
+  await keepListedCoins();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf");
+});
+
+test("with no good list anywhere the site opens without the wrong coin, and takes the corrected list", async () => {
+  site.answer = brokenLeaf;
+  await startListedCoins();
+  await keepListedCoins();
+  assert.equal(coreCoin(LEAF), undefined);
+  assert.equal(coreCoin(listedType("BROOK"))?.logoUrl, "/blast-ui/coins/wal.webp");
+  assert.equal(listedCoins().length, SHOWN - 1);
+  site.answer = () => Response.json({ coins: LISTED_COIN_ROWS });
+  await keepListedCoins();
+  await site.later[0]!();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf");
 });
 
 test("a build reads no list, so an outage never fails a deploy", async () => {

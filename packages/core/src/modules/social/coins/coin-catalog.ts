@@ -137,9 +137,14 @@ export class CoinCatalogUnavailable extends Error {
 /** The list as it was sent is not usable. Names the field only: the caller keeps its last good copy. */
 export class CoinCatalogInvalid extends Error {
   readonly code = "coin_catalog_invalid";
-  constructor(reason: string) {
+  readonly reason: string;
+  /** The coin that is wrong, where the list would do without it. */
+  readonly row: ListedCoinRow | undefined;
+  constructor(reason: string, row?: ListedCoinRow) {
     super(`The coin list was refused: ${reason}.`);
     this.name = "CoinCatalogInvalid";
+    this.reason = reason;
+    this.row = row;
   }
 }
 
@@ -153,7 +158,36 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
     const issue = parsed.error.issues[0];
     throw new CoinCatalogInvalid(`${issue?.path.join(".") || "list"} ${issue?.code ?? ""}`.trim());
   }
-  const rows = parsed.data.toSorted((left, right) => left.position - right.position);
+  return catalogOf(parsed.data);
+}
+
+/**
+ * For a process with no good list at all, not even a copy: the rows of a refused list without the coins that are wrong,
+ * and what was wrong with each. One wrong coin must not take every other coin off the site. The coin is unknown then, as
+ * any coin that is not listed. Nothing works without SUI and USDC, so a list without them is still refused.
+ */
+export function withoutWrongCoins(input: unknown): Readonly<{ rows: readonly ListedCoinRow[]; wrong: readonly string[] }> {
+  const wrong: string[] = [];
+  let rows = (Array.isArray(input) ? input : []).flatMap((row: unknown, index) => {
+    const parsed = listedCoinSchema.safeParse(row);
+    if (!parsed.success) wrong.push(`${index}.${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.code}`);
+    return parsed.success ? [parsed.data] : [];
+  });
+  for (;;) {
+    try {
+      return { rows: catalogOf(rows).rows, wrong };
+    } catch (error) {
+      if (!(error instanceof CoinCatalogInvalid) || !error.row) throw error;
+      wrong.push(error.reason);
+      rows = rows.filter((row) => row !== error.row);
+    }
+  }
+}
+
+const isPayCoin = (row: ListedCoinRow) => row.coin_type === SUI_COIN_TYPE || row.coin_type === USDC_COIN_TYPE;
+
+function catalogOf(unsorted: readonly ListedCoinRow[]): CoinCatalog {
+  const rows = unsorted.toSorted((left, right) => left.position - right.position);
   onlyOnce(rows, "coin_type");
   onlyOnce(rows, "position");
   onlyOnce(rows, "raise_order");
@@ -163,14 +197,14 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
 
   const listed = rows.filter((row) => row.kind !== "test");
   const nameless = listed.find((row) => row.category === null);
-  if (nameless) throw new CoinCatalogInvalid(`${nameless.symbol} has no category`);
+  if (nameless) throw new CoinCatalogInvalid(`${nameless.symbol} has no category`, nameless);
   const poolCoins = new Map<string, ListedPoolCoin>();
   const poolKeys = new Set<string>();
   for (const row of listed) {
     const coin = poolCoinOf(row, byRowType);
     if (!coin) continue;
     for (const key of coin.poolKeys) {
-      if (poolKeys.has(key)) throw new CoinCatalogInvalid(`${row.symbol} shares a pool`);
+      if (poolKeys.has(key)) throw new CoinCatalogInvalid(`${row.symbol} shares a pool`, row);
       poolKeys.add(key);
     }
     poolCoins.set(row.coin_type, coin);
@@ -196,17 +230,27 @@ function checkPayCoins(rows: readonly ListedCoinRow[], byType: ReadonlyMap<strin
     if (row.decimals !== decimals) throw new CoinCatalogInvalid(`${symbol} has other decimals than on chain`);
   }
   // Create shows a raise coin by its ticker, with a dollar sign for USDC.
-  const tickers = rows.filter((row) => row.raise_order !== null).map((row) => row.symbol.toUpperCase());
-  const twice = tickers.find((ticker, index) => tickers.indexOf(ticker) !== index);
-  if (twice) throw new CoinCatalogInvalid(`two raise coins are called ${twice}`);
+  const twice = secondOf(rows.filter((row) => row.raise_order !== null), (row) => row.symbol.toUpperCase());
+  if (twice) throw new CoinCatalogInvalid(`two raise coins are called ${twice.symbol.toUpperCase()}`, twice);
   // A raise is cut to cents and paid in 64-bit atoms, up to a billion coins.
   const unpayable = rows.find((row) => row.raise_order !== null && (row.decimals < 2 || row.decimals > 9));
-  if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`);
+  if (unpayable) throw new CoinCatalogInvalid(`${unpayable.symbol} cannot be raised in with ${unpayable.decimals} decimals`, unpayable);
 }
 
 function onlyOnce(rows: readonly ListedCoinRow[], field: "coin_type" | "position" | "raise_order" | "wallet_order"): void {
-  const values = rows.map((row) => row[field]).filter((value) => value !== null);
-  if (new Set(values).size !== values.length) throw new CoinCatalogInvalid(`${field} is there twice`);
+  const twice = secondOf(rows.filter((row) => row[field] !== null), (row) => row[field]);
+  if (twice) throw new CoinCatalogInvalid(`${field} is there twice`, twice);
+}
+
+/** The first coin that has what a coin before it already has. SUI and USDC keep theirs, then the older raise coin does. */
+function secondOf(rows: readonly ListedCoinRow[], valueOf: (row: ListedCoinRow) => unknown): ListedCoinRow | undefined {
+  const seen = new Set<unknown>();
+  const age = (row: ListedCoinRow) => (isPayCoin(row) ? -1 : row.raise_order ?? Infinity);
+  return rows.toSorted((left, right) => age(left) - age(right) || left.position - right.position).find((row) => {
+    if (seen.has(valueOf(row))) return true;
+    seen.add(valueOf(row));
+    return false;
+  });
 }
 
 const chartPool = (row: ListedCoinRow) => row.pools.find((pool) => pool.role === "chart");
@@ -242,10 +286,10 @@ function poolCoinOf(row: ListedCoinRow, rows: ReadonlyMap<string, ListedCoinRow>
   const chart = charts[0];
   // The chart, the trades and the FDV of one page are all in one coin.
   if (!chart || charts.length > 1 || row.pools.some((pool) => pool.quote_type !== chart.quote_type)) {
-    throw new CoinCatalogInvalid(`${row.symbol} needs one chart pool, and one quote for all its pools`);
+    throw new CoinCatalogInvalid(`${row.symbol} needs one chart pool, and one quote for all its pools`, row);
   }
   const quote = rows.get(chart.quote_type);
-  if (!quote || quote.kind === "test" || quote.coin_type === row.coin_type) throw new CoinCatalogInvalid(`${row.symbol} has a pool in an unlisted coin`);
+  if (!quote || quote.kind === "test" || quote.coin_type === row.coin_type) throw new CoinCatalogInvalid(`${row.symbol} has a pool in an unlisted coin`, row);
   const tapes = row.pools.filter((pool) => pool !== chart);
   return {
     ...listedCoinOf(row),

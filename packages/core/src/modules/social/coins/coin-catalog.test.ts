@@ -20,6 +20,7 @@ import {
   installCoinCatalog,
   isStandalonePool,
   trackedPoolCoins,
+  withoutWrongCoins,
   type ListedCoinRow,
 } from "./coin-catalog.ts";
 
@@ -129,6 +130,36 @@ for (const [reason, why, rows] of [
     assert.equal(coinCatalog(), good);
   });
 }
+
+/** CENT changed, and moved to the top of the list. */
+const centFirst = (change: Partial<ListedCoinRow>) => LISTED_COIN_ROWS.map((row) => (row.symbol === "CENT" ? { ...row, ...change, position: 0 } : { ...row, position: row.position + 1 }));
+
+for (const [what, rows, out, wrong] of [
+  ["the newer raise coin, when it wears USDC's ticker and stands before USDC", centFirst({ symbol: "usdc" }), ["CENT"], /^two raise coins are called USDC$/],
+  ["the other coin, when it has USDC's raise number and stands before USDC", centFirst({ raise_order: 1 }), ["CENT"], /^raise_order is there twice$/],
+  ["the newer of two raise coins under one ticker", withRow("BROOK", { symbol: "Cent" }), ["CENT"], /^two raise coins are called CENT$/],
+  ["a coin with broken decimals", withRow("LEAF", { decimals: "9" }), ["LEAF"], /decimals invalid_type$/],
+  ["a coin without a category", withRow("LEAF", { category: null }), ["LEAF"], /^LEAF has no category$/],
+  ["a raise coin that cannot be paid", withRow("CENT", { decimals: 1 }), ["CENT"], /^CENT cannot be raised in/],
+  ["a coin with two chart pools", withRow("LEAF", { pools: [pool("a8", SUI_COIN_TYPE, "chart"), pool("a9", SUI_COIN_TYPE, "chart")] }), ["LEAF"], /^LEAF needs one chart pool/],
+  ["a coin priced in a coin that is not listed", withRow("LEAF", { pools: [pool("a9", listedType("TEST_SUI"), "chart")] }), ["LEAF"], /^LEAF has a pool in an unlisted coin$/],
+  ["the second coin of one pool", withRow("LEAF", { pools: LISTED_COIN_ROWS[3]!.pools }), ["LEAF"], /^LEAF shares a pool$/],
+  ["nothing but the copy of a coin that is there twice", [...LISTED_COIN_ROWS, { ...LISTED_COIN_ROWS[1]!, position: 99 }], [], /^coin_type is there twice$/],
+] as const) {
+  test(`without its wrong coins a refused list leaves out ${what}`, () => {
+    clearCoinCatalog();
+    const left = withoutWrongCoins(rows);
+    const kept = new Set(installCoinCatalog(left.rows).rows.map((row) => row.coin_type));
+    assert.deepEqual(symbols(LISTED_COIN_ROWS.filter((row) => !kept.has(row.coin_type))), out);
+    assert.equal(left.wrong.length, 1);
+    assert.match(left.wrong[0]!, wrong);
+  });
+}
+
+test("a list without SUI stays refused, also without its wrong coins", () => {
+  assert.throws(() => withoutWrongCoins(LISTED_COIN_ROWS.filter((row) => row.symbol !== "SUI")), /SUI is missing/);
+  assert.throws(() => withoutWrongCoins(null), /SUI is missing/);
+});
 
 test("a known coin keeps its decimals and its raise number while a process runs", () => {
   const good = coinCatalog();
