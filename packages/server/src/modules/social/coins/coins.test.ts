@@ -24,29 +24,33 @@ const USDC = PORTFOLIO_COIN_TYPES.usdc;
 const QUOTE = `0x${"0".repeat(63)}3::usd::USD`;
 const ROW: Pick<TransferRow, "sender" | "recipient" | "coin_type" | "amount"> = { sender: SENDER, recipient: RECIPIENT, coin_type: USDC, amount: "100000000" };
 
+const origin = "https://blast.fun";
+const now = 1_790_000_000_000;
+const down = () => { throw new Error("Unavailable"); };
+
+/** A route kit whose every bearer token is one signed-in account. */
+const signedInKit = () => createSocialRouteKit({
+  expectedOrigin: origin,
+  verifyAccessToken: async () => ({ appId: "test", expiration: now + 1000, issuedAt: now, issuer: "privy.io", sessionId: "test", userId: "did:privy:wallet-test" }),
+  accounts: {
+    resolve: async () => ({ account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "wallet_test", display_name: null, avatar_url: null, x_handle: null, verified: false, onboarding: { shown: false, completed: false }, privacy: "public", sharing_since_ms: null }),
+    resolveWallet: async () => null,
+  },
+  limiter: new MemoryRateLimiter(),
+  tradingVisible: () => true,
+  primary: down,
+  metricSampleRate: 0,
+});
+
 test("the authenticated exact wallet route distinguishes balance, zero and read failure without a wallet listing", async () => {
-  const origin = "https://blast.fun";
-  const now = 1_790_000_000_000;
   let address: string | null = SENDER;
   let value = "95240600";
   let exactReads = 0;
   let listingReads = 0;
   let eligibilityReads = 0;
   const started = Promise.withResolvers<void>();
-  const down = () => { throw new Error("Unavailable"); };
   const routes = createSocialCoinsRoutes({
-    kit: createSocialRouteKit({
-      expectedOrigin: origin,
-      verifyAccessToken: async () => ({ appId: "test", expiration: now + 1000, issuedAt: now, issuer: "privy.io", sessionId: "test", userId: "did:privy:wallet-test" }),
-      accounts: {
-        resolve: async () => ({ account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "wallet_test", display_name: null, avatar_url: null, x_handle: null, verified: false, onboarding: { shown: false, completed: false }, privacy: "public", sharing_since_ms: null }),
-        resolveWallet: async () => null,
-      },
-      limiter: new MemoryRateLimiter(),
-      tradingVisible: () => true,
-      primary: down,
-      metricSampleRate: 0,
-    }),
+    kit: signedInKit(),
     blastWallet: async () => address,
     database: () => ({ read: async <Row extends import("pg").QueryResultRow>(sql: string) => {
       eligibilityReads += 1;
@@ -110,6 +114,34 @@ test("the authenticated exact wallet route distinguishes balance, zero and read 
   assert.equal(exactReads, 5);
   assert.equal(listingReads, 0);
   assert.equal(eligibilityReads, 5);
+});
+
+test("the wallet route sends the check only to a list read that asks for it", async () => {
+  const joey = `0x${"70".repeat(32)}::joey::JOEY`;
+  const routes = createSocialCoinsRoutes({
+    kit: signedInKit(),
+    blastWallet: async () => SENDER,
+    database: () => ({
+      read: async (sql: string) => ({ rows: sql.includes("social_coin_trust") ? [{ presale_id: null, sale_token: joey, verified: true }] : [] }),
+    } as unknown as ReadableDatabase),
+    fullnode: () => ({
+      listBalances: async () => ({ balances: [{ coinType: joey, balance: "5" }], hasNextPage: false, cursor: null }),
+      getBalance: async () => ({ balance: { balance: "0" } }),
+    }),
+    transactions: down,
+    now: () => now,
+  });
+  const read = (query: string) => routes.wallet(new Request(`${origin}${SOCIAL_WALLET_PATH}${query}`, { headers: { Authorization: "Bearer test" } }), testClient());
+  const checked = async (query: string) => {
+    const { coins } = await (await read(query)).json() as { coins: readonly { coin_type: string; verified_team?: boolean }[] };
+    const held = coins.find((coin) => coin.coin_type === joey);
+    assert.ok(held, query);
+    return held.verified_team;
+  };
+  assert.equal(await checked("?marks=1"), true);
+  assert.equal(await checked("?marks=1&page=1"), true);
+  assert.equal(await checked("?page=1"), undefined);
+  assert.equal((await read("?identity=1&marks=1")).status, 400);
 });
 
 test("a withdrawal is confirmed only when the Blast wallet sent exactly the amount of the coin to the recipient", () => {
