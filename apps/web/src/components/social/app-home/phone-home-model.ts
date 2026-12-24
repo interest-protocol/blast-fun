@@ -9,7 +9,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
-import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
@@ -227,10 +227,11 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   if (route === null) return null;
   const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
   const held = balances?.[spend.pay];
+  const said = quick.balancesHidden ? HIDDEN_AMOUNT : held && heldText(held, spend.pay);
   return {
     route, action, pay: spend.pay, amount: spend.amount,
     ...(route === "curve" && home.quote?.type ? { curveQuoteType: home.quote.type } : {}),
-    pill: { amount: spend.amount, coin: quickPayCoin(spend.pay).symbol, ...quickPayFacts(route, spend, held), held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
+    pill: { amount: spend.amount, coin: quickPayCoin(spend.pay).symbol, ...quickPayFacts(route, spend, held), held: held === undefined ? null : said, signs: buySigns(route) },
   };
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { kitSlots } from "./board-slots.ts";
-import { ActionButton } from "./ActionButton.tsx";
+import { ActionButton, type ActionButtonPresses } from "./ActionButton.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentPropsWithRef, MouseEventHandler, ReactNode, Ref } from "react";
@@ -68,6 +68,7 @@ export type IconButtonProps = Omit<
   "style" | "children"
 > &
   IconButtonLook &
+  Pick<ActionButtonPresses, "steps"> &
   AccessibleName & {
     /** Pending: the icon gives way to the thin ring (`aria-busy`); the icon must carry `k-ico`. */
     busy?: boolean;

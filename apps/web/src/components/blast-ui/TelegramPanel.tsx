@@ -7,6 +7,7 @@ import { compareExact, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, shortCoinType } from "@blast/core/web/format.ts";
 import { useEffect, useRef, useState } from "react";
 import { useDevicePrefs } from "./device-prefs.ts";
+import { OwnAmount } from "./use-shell-prefs.ts";
 import { FieldGroup, FieldInput } from "./kit/Field.tsx";
 import { MainAction } from "./kit/MainAction.tsx";
 import { CopyButton } from "./CopyButton.tsx";
@@ -488,7 +489,7 @@ function WalletBalance({ wallet, busy, showDeposit, walletAction, onWalletAction
   return (
     <>
       <div className={styles.row} aria-live="polite">
-        <strong>{wallet.balanceMist === null ? "Balance unavailable" : atomsGrouped(wallet.balanceMist, 9) + " SUI"}</strong>
+        <strong>{wallet.balanceMist === null ? "Balance unavailable" : <><OwnAmount text={atomsGrouped(wallet.balanceMist, 9)} /> SUI</>}</strong>
         <span>{shortCoinType(wallet.address)}</span>
       </div>
       <p>Withdrawals are off here.</p>

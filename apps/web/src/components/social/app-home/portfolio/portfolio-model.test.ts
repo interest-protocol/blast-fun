@@ -260,7 +260,7 @@ test("the holdings list explains presale funds included in the headline, preserv
   const unpriced = { ...state, summary: { ...state.summary, total_usd: null, breakdown: { coins: null, committed: 850, claimable: null },
     known_breakdown: { coins: 10, committed: 850, claimable: 30 } } };
   assert.equal(presaleFundsNote(unpriced, false), "Presales · $850.00 committed");
-  assert.equal(presaleFundsNote(unpriced, true), undefined);
+  assert.equal(presaleFundsNote(unpriced, true), "Presales · ••••");
   const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
   const priced = liveCoin(unknown, 1.1);
   assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);

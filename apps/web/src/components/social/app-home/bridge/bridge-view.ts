@@ -107,7 +107,7 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
       name: token.name ?? token.symbol,
       usd: "",
       amount,
-      label: `${token.symbol} on ${name}${amount ? `, ${amount} held` : ""}`,
+      label: `${token.symbol} on ${name}`,
       current: on,
     };
   });

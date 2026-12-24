@@ -15,6 +15,7 @@ import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackButton } from "../PageBack.tsx";
 import { CloseIcon } from "../Icons.tsx";
+import { pressMenuOnce } from "../menu-keys.ts";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
@@ -190,6 +191,7 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
           className={clsx("k-glass-thick k-sheet menu", styles.menuSheet, className)}
           data-kit=""
           onClickCapture={holdHeight}
+          onKeyDownCapture={pressMenuOnce}
           ref={setSheet}
           // A menu takes focus on its first frame, which a hidden sheet cannot: only the way out hides it,
           // and `inert` keeps a quick Enter from choosing a row that is leaving.

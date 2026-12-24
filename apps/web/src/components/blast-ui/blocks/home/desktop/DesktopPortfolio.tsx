@@ -32,6 +32,7 @@ import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
+import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
@@ -430,7 +431,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
-      <div className={styles.head}><PortfolioTotal portfolio={portfolio} /></div>
+      <div className={styles.head}><PortfolioTotal portfolio={portfolio} /><BalancesEye /></div>
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>

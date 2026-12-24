@@ -12,6 +12,7 @@ import { KitDialog } from "../../../kit/KitDialog.tsx";
 import { KitScreenPopup } from "../../../kit/KitScreenPopup.tsx";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import { useIsMac } from "../../../platform.ts";
+import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { newsLine, ownTradeView, tradeWords, type BuyModeNews } from "../desktop/buy-mode.ts";
 import { PayLogo } from "../desktop/BuyMode.tsx";
 import { MouseButton } from "../desktop/MouseButton.tsx";
@@ -107,7 +108,8 @@ export function BoardNews({ news, wallet, children }: Readonly<{
 }>) {
   const pressed = useStore(news);
   const trade = latestNews(useOwnTrades(wallet));
-  const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
+  const { amountsHidden } = useShellPrefs();
+  const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade, amountsHidden) });
   return <>
     <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>
     <span className={styles.news} role="status">{now && newsLine(now)}</span>

@@ -2601,6 +2601,16 @@ Trending's controls on the phone, above its list: the timeframe, which coins ran
 | `trending-following-quiet` | Trending, Following on, traders quiet | phone |
 | `trending-following-signed-out` | Trending, signed out: the chip signs in | phone |
 
+### BalancesEye
+
+[blocks/home/portfolio/BalancesEye.tsx](blocks/home/portfolio/BalancesEye.tsx) · examples [blocks/home/portfolio/BalancesEye.example.tsx](blocks/home/portfolio/BalancesEye.example.tsx) · `/dev/ui#blocks/home/portfolio/BalancesEye`
+
+Hides and shows the trader's own amounts on the whole site, remembered on this device.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `balances-eye` | Hides and shows every own amount | both |
+
 ### PortfolioSell
 
 [blocks/home/portfolio/PortfolioSell.tsx](blocks/home/portfolio/PortfolioSell.tsx) · examples [blocks/home/portfolio/PortfolioSell.example.tsx](blocks/home/portfolio/PortfolioSell.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioSell`

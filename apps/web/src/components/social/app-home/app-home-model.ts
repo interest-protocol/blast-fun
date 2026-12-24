@@ -829,6 +829,8 @@ export type QuickBuy = Readonly<{
   slippageBps: number;
   /** Saved amount to restore when the user switches currency. */
   amounts?: Readonly<Record<QuickPay, string>>;
+  /** The trader hides balances, so a ⚡ says dots for what the wallet holds. */
+  balancesHidden?: boolean;
 }>;
 
 /** What one ⚡ press spends: the amount and the wallet coin it is paid in. */

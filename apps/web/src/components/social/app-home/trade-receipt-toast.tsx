@@ -5,6 +5,7 @@ import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 import type { RowBuy } from "./phone-home-model";
@@ -17,9 +18,15 @@ type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string
 export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
   const verb = TRADE_VERBS[side][status];
   const what = amount
-    ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named />
+    ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named own />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;
-  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <> for {paid}</>}</> };
+  return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <PaidWith paid={paid} />}</> };
+}
+
+/** What a buy cost, unless the trader hides their amounts. */
+function PaidWith({ paid }: Readonly<{ paid: string }>) {
+  const { amountsHidden } = useShellPrefs();
+  return amountsHidden ? null : <> for {paid}</>;
 }
 
 type Receipt = Readonly<{

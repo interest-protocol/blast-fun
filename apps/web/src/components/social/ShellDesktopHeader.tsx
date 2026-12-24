@@ -28,7 +28,6 @@ import { useKeptBlastMode } from "#web/components/blast-ui/blocks/home/desktop/b
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { shellAccountMenu } from "./shell-account-menu.tsx";
@@ -36,7 +35,7 @@ import { ShellHeaderMoney } from "./shell-header-money.tsx";
 import { useSocialViewer } from "./SignInGate";
 import type { HeaderAccountState } from "./use-header-account-state";
 import { usePortfolio } from "./app-home/portfolio";
-import { useQuickBuys } from "./app-home/use-home-controller";
+import { useQuickBuys, useQuickPreset } from "./app-home/use-home-controller";
 import { usePayBalances } from "./app-home/use-home-rows";
 import { useQuickBuy } from "./app-home/use-quick-buy";
 import { useViewerAvatar } from "./app-home/use-viewer-avatar.ts";
@@ -123,7 +122,7 @@ function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; 
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
 export function useShellMoney(trading: boolean, positions = false) {
-  const [preset] = usePresetPrefs();
+  const quick = useQuickPreset();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
   const presetTrigger = useKitPopoverTrigger();
@@ -131,7 +130,7 @@ export function useShellMoney(trading: boolean, positions = false) {
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const portfolio = usePortfolio({ quick, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
   const money = <ShellHeaderMoney
     balances={balances}
     portfolio={portfolio}
