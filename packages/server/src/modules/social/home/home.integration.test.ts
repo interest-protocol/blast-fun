@@ -38,6 +38,7 @@ import {
   HOME_WINDOWS,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -59,6 +60,7 @@ import { readWalletCallsign } from "@blast/server/modules/social/portfolio/walle
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
+import { sum } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -1865,6 +1867,15 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     const before = await read("&markets=live");
     assert.equal(before.total, 1);
     assert.equal(before.traders[0]?.portfolio.pnl_usd, (await read("")).traders[0]?.portfolio.pnl_usd);
+    const { pnl_usd, wins, losses, holding } = await (await traders("?results=maya")).json() as HomeTraderResults;
+    assert.equal(pnl_usd, before.traders[0]!.portfolio.pnl_usd);
+    assert.equal(sum([wins.usd, losses.usd, holding.usd]), pnl_usd);
+    assert.deepEqual(holding.coins.map(({ symbol }) => symbol), before.traders[0]!.holdings!.map(({ symbol }) => symbol));
+    assert.equal((await traders("?results=nobody")).status, 404);
+    // Lists of an earlier pass would add up to an earlier figure.
+    await admin.query("UPDATE social_trader_pnl SET live_results = jsonb_set(live_results, '{as_of_ms}', '1')");
+    assert.equal((await traders("?results=maya")).status, 404);
+    assert.equal((await traders("?results=maya&page=2")).status, 400);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE callsign='maya'");
     assert.equal((await read("&markets=live")).total, 0);
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE callsign='maya'");

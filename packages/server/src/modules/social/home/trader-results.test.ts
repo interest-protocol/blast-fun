@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { historyPnl, pnlHistory } from "@blast/server/modules/social/portfolio/pnl.ts";
+import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
+import { traderHoldingsOf, traderPortfolioOf } from "./traders.ts";
+import { namedResults, resultCoins, traderResults } from "./trader-results.ts";
+
+const NOW = Date.UTC(2026, 11, 24, 12);
+const day = (date: number) => String(Date.UTC(2026, 11, date, 9));
+const SYMBOLS = ["HALO", "KITE", "ORBIT", "GIFT"] as const;
+type Symbol = (typeof SYMBOLS)[number];
+const idOf = (symbol: Symbol) => `0x${String(SYMBOLS.indexOf(symbol) + 1).repeat(64)}`;
+const metadata = SYMBOLS.map((symbol) => ({ presale_id: idOf(symbol), coin_type: `${idOf(symbol)}::coin::${symbol}`, symbol, icon_url: null, decimals: 0 }));
+const row = (kind: CostBasisRow["kind"], symbol: Symbol, atoms: string, usd: string | null, date: number): CostBasisRow => ({
+  kind, asset_id: idOf(symbol), presale_id: idOf(symbol), actor: "wallet", coin_amount: atoms, quote_amount: "1", quote_refund: null, usd_value: usd, timestamp_ms: day(date),
+});
+const hold = (symbol: Symbol, balance: string, usd_price: string) => ({
+  coin_type: `${idOf(symbol)}::coin::${symbol}`, symbol, name: null, icon_url: null, decimals: 0, presale_id: idOf(symbol), balance, price: { usd_price, as_of_ms: NOW }, priceUnavailable: false,
+});
+
+test("a trader's wins, losses and holdings add up to the figure, each coin once and the biggest first", () => {
+  const history = pnlHistory({ truncated: false, rows: [
+    row("trade_buy", "HALO", "100", "100", 1), row("trade_sell", "HALO", "50", "80", 2),
+    // All of it goes and it is bought again: held since the second buy, and one line for both sales.
+    // That second sale went over two pools.
+    row("trade_sell", "HALO", "20", "36", 3), row("trade_sell", "HALO", "30", "54.01", 3), row("trade_buy", "HALO", "10", "20", 4),
+    row("trade_buy", "KITE", "10", "50", 5), row("trade_sell", "KITE", "10", "20", 6),
+    // Bought coins that leave and come back were still bought on the 7th. The rest somebody sent.
+    row("trade_buy", "ORBIT", "10", "10", 7), row("pnl_transfer_out", "ORBIT", "10", null, 8), row("pnl_transfer_in", "ORBIT", "15", null, 9),
+    // Bought and sold on days 1 and 2 at no gain; what is held now is a gift.
+    row("trade_buy", "GIFT", "3", "3", 1), row("trade_sell", "GIFT", "3", "3", 2), row("pnl_transfer_in", "GIFT", "5", null, 10),
+  ] });
+  const holdings: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW },
+    holdings: [hold("HALO", "10", "1"), hold("ORBIT", "15", "4"), hold("GIFT", "5", "1")] };
+  const pnl = historyPnl(history, holdings, metadata, NOW);
+  const held = traderHoldingsOf(holdings, pnl, NOW)!;
+  const account = { wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) };
+  assert.equal(traderResults(account, held.slice(1), NOW), null, "lists that miss a part of the figure are no answer");
+  const stored = traderResults(account, held, NOW)!;
+  const { wins, losses, holding, pnl_usd } = namedResults(stored, metadata);
+
+  assert.deepEqual([pnl_usd, wins.usd, losses.usd, holding.usd], ["60.01", "70.01", "-30.00", "20.00"]);
+  assert.equal(pnl_usd, pnl.totals.total_usd);
+  assert.equal(resultCoins(stored).length, 4);
+  assert.deepEqual(wins.coins.map(({ symbol, cost_usd, sold_usd, amount, sales, sold_on }) => [symbol, cost_usd, sold_usd, amount, sales, sold_on]),
+    [["HALO", "100.00", "170.01", "100", 2, "2026-12-03"]]);
+  assert.deepEqual(losses.coins.map(({ symbol, pnl_usd: lost }) => [symbol, lost]), [["KITE", "-30.00"]]);
+  assert.deepEqual(holding.coins.map((coin) => [coin.symbol, coin.value_usd, coin.bought, coin.cost_usd, coin.pnl_usd, coin.held_since]), [
+    ["ORBIT", "60.00", "10", "10.00", "30.00", "2026-12-07"],
+    ["HALO", "10.00", "10", "20.00", "-10.00", "2026-12-04"],
+    ["GIFT", "5.00", "0", "0.00", "0.00", null],
+  ]);
+});
+
+// The amounts of real traders on 24 December: their whole list of sales added up to a third of the figure, or to a loss.
+test("a coin that also paid a reward, or that was sent on, keeps its sales in the lists", () => {
+  const history = pnlHistory({ truncated: false, rows: [
+    // Bought in the presale and sold out; the reward came later and is all that is left.
+    row("trade_buy", "HALO", "100", "1660.86", 1), row("trade_sell", "HALO", "50", "1623.14", 2), row("trade_sell", "HALO", "50", "1376.24", 3),
+    row("reward_paid", "HALO", "1", null, 4),
+    // The reward came between two sales, and went with the second.
+    row("trade_buy", "KITE", "100", "467.81", 1), row("trade_sell", "KITE", "50", "753.50", 2), row("reward_paid", "KITE", "1", null, 3),
+    row("trade_sell", "KITE", "51", "1077.53", 4),
+    // Two fifths went to another wallet at their cost.
+    row("trade_buy", "ORBIT", "100", "2500", 1), row("pnl_transfer_out", "ORBIT", "40", null, 2), row("trade_sell", "ORBIT", "60", "2482.76", 3),
+    row("trade_buy", "GIFT", "10", "84.34", 1), row("trade_sell", "GIFT", "10", "76.35", 2),
+  ] });
+  const holdings: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: [hold("HALO", "1", "0.69")] };
+  const pnl = historyPnl(history, holdings, metadata, NOW);
+  const account = { wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) };
+  const { pnl_usd, wins, losses, holding } = namedResults(traderResults(account, traderHoldingsOf(holdings, pnl, NOW)!, NOW)!, metadata);
+  const lines = ({ coins }: { coins: readonly { symbol: string; pnl_usd: string }[] }) => coins.map((coin) => [coin.symbol, coin.pnl_usd]);
+
+  assert.deepEqual(lines(wins), [["KITE", "1363.22"], ["HALO", "1338.52"], ["ORBIT", "982.76"]]);
+  assert.deepEqual(lines(losses), [["GIFT", "-7.99"]]);
+  assert.deepEqual(lines(holding), [["HALO", "0.69"]]);
+  assert.deepEqual([wins.usd, losses.usd, holding.usd, pnl_usd], ["3684.50", "-7.99", "0.69", "3677.20"]);
+});
+
+test("the first ten coins of each list always carry their picture; the other forty of each stay under 100 KB together", () => {
+  const id = (n: number) => `0x${String(n).padStart(64, "0")}`;
+  const coins = Array.from({ length: 50 }, (_, n) => ({ id: id(n), pnl_usd: "123456.78", cost_usd: "123456.78", sold_usd: "246913.56",
+    amount: "123456789012345678", sales: 12, sold_on: "2026-12-03" }));
+  const held = coins.map((coin) => ({ id: coin.id, pnl_usd: coin.pnl_usd, balance: coin.amount, value_usd: coin.sold_usd, bought: coin.amount,
+    cost_usd: coin.cost_usd, held_since: coin.sold_on }));
+  const list = <Coin>(rows: Coin[]) => ({ usd: "0.00", total: rows.length, coins: rows });
+  const image = `data:image/png;base64,${"A".repeat(65_000)}`;
+  const small = `data:image/png;base64,${"A".repeat(12_000)}`;
+  const iconAt = (n: number) => {
+    if (n < 10) return image;
+    if (n < 20) return small;
+    return `https://${"a".repeat(60)}/${n}.png`;
+  };
+  const named = namedResults({ pnl_usd: "0.00", as_of_ms: NOW, wins: list(coins), losses: list(coins), holding: list(held) },
+    coins.map((coin, n) => ({ presale_id: coin.id, coin_type: `${coin.id}::coin::LONGSYMBOL`, symbol: "LONGSYMBOL",
+      icon_url: iconAt(n), decimals: 9 })));
+  const lists = [named.wins.coins, named.losses.coins, named.holding.coins];
+  for (const rows of lists) assert.ok(rows.slice(0, 10).every(({ icon_url }) => icon_url === image));
+  assert.equal(named.wins.coins[10]!.icon_url, small);
+  assert.equal(named.holding.coins[10]!.icon_url, null);
+  assert.match(named.holding.coins[49]!.icon_url!, /^https:/);
+  assert.ok(JSON.stringify(lists.map((rows) => rows.slice(10))).length < 100_000);
+});
