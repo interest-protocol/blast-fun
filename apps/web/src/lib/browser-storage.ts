@@ -27,3 +27,11 @@ export function writeBrowserStorage(scope: StorageScope, key: string, value: str
     return false;
   }
 }
+
+export function removeBrowserStorage(scope: StorageScope, key: string): void {
+  try {
+    browserStorage(scope)?.removeItem(key);
+  } catch {
+    // A storage that refuses this is not read either.
+  }
+}

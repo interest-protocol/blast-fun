@@ -4,3 +4,26 @@
  * every control in it.
  */
 .bridge.bridge { block-size: min(43rem, calc(100% - 4rem)); }
+
+/*
+ * A picker and a wallet list bring their own way back. It stands where the sheet's stood, so Back never moves
+ * under the thumb: the line naming the wallet steps aside, and the title keeps the middle.
+ */
+.bridge :global(.ws-pn):has([data-ws-step="pick"], [data-ws-step="wallets"]) > [data-ws-wallet] { display: none; }
+.bridge :global(.ws-pkh) { margin-block: -.25rem; }
+.bridge :global(.ws-pkt) { flex: 1; padding-inline-end: 3rem; text-align: center; }
+
+/*
+ * With the keyboard open, Withdraw stays in reach while the form scrolls behind it. A field in use stops above
+ * it, higher still when a reason of four lines stands there. Three names, to outrank the kit's own scroll room.
+ */
+.withdraw.withdraw.withdraw { scroll-padding-block-end: 8.5rem; }
+.withdraw:has([data-ws-dock] [data-err="true"]) { scroll-padding-block-end: 11rem; }
+.withdraw [data-ws-dock] {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: -1rem;
+  margin: 0 -1rem -1rem;
+  padding: .5rem 1rem 1rem;
+  background: var(--card);
+}

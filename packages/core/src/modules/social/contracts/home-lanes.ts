@@ -148,7 +148,7 @@ const quote = z.union([
   // rolling deploy, and the whole frame used to fail the schema over one coin.
   // An index this build cannot name is resolved by the read that follows.
   z.number().int().min(0).max(255),
-  z.object({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+  z.object({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**

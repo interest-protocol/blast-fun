@@ -40,6 +40,8 @@ test("the shared Home copy reads Launches with no visitor, and a failed, missing
     assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
     state.body = JSON.stringify(board);
     assert.deepEqual((await readSharedAppHome())?.columns, board.columns);
+    state.body = JSON.stringify({ ...board, added_later: [] });
+    assert.deepEqual((await readSharedAppHome())?.columns, board.columns, "a field a newer server adds costs no board");
     assert.ok(state.reads.length > 0);
     for (const read of state.reads) assert.deepEqual({ ...read, path: "" }, { path: "", headers: 0, relay: "shared", bounded: true }, read.path);
 
