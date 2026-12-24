@@ -286,21 +286,14 @@ function useReducedMotion() {
   return reduced;
 }
 
-/** Where the card's parts sit on its face: x, y, width and height. */
-const PARTS = {
-  coin: [22, 22, 34, 34], name: [65, 31, 84, 18], status: [262, 32, 76, 14], result: [22, 92, 196, 46], detail: [22, 156, 148, 16],
-  line: [22, 231, 316, 115], owner: [22, 396, 48, 48], handle: [80, 412, 104, 16], brand: [250, 404, 88, 32],
-} as const;
-
-const across = (x: number) => x / REPLAY_W * 100 + "%";
-const down = (y: number) => y / REPLAY_H * 100 + "%";
+/** The card's parts while it loads; the stylesheet puts each in its place on the face. */
+const PARTS = ["coin", "name", "status", "result", "detail", "line", "owner", "handle", "brand"] as const;
 
 function Shapes({ label }: Readonly<{ label: string }>) {
   return <SkeletonRegion label={label}>
-    {Object.entries(PARTS).map(([part, [x, y, w, h]]) =>
-      <span key={part} className={styles.shape} style={{ left: across(x), top: down(y), width: across(w), height: down(h) }}>
-        <SkeletonBox round={part === "coin" || part === "owner"} />
-      </span>)}
+    {PARTS.map(part => <span key={part} className={styles.shape} data-part={part}>
+      <SkeletonBox round={part === "coin" || part === "owner"} />
+    </span>)}
   </SkeletonRegion>;
 }
 

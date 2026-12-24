@@ -1,7 +1,7 @@
 import type { PNL_REPLAY_TRADES, PnlReplay as ReplayRead, PnlReplayRange } from "@blast/core/web/contracts/pnl.ts";
 import type { PnlCard } from "./pnl-card.ts";
 import { pnlFigure } from "./pnl-model.ts";
-import { lastingMarks, tradeMarks, type PnlReplay, type ReplayMark, type ReplayPoint } from "./pnl-replay.ts";
+import { lastingMarks, tradeMarks, type PnlReplay, type ReplayPoint } from "./pnl-replay.ts";
 
 const DAY = 86_400_000;
 /** The portfolio's coin marks are bigger than a trade's letters, so fewer fit. */

@@ -2,7 +2,20 @@
 .art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
 /* The card's place before there is a card, on the page's own surface: a failure's words sit in it too. */
 .frame { position: relative; display: grid; place-items: center; aspect-ratio: 360 / 456; border-radius: var(--rd-f); background: var(--track); }
-.shape { position: absolute; }
+/* A part's place in the card's own 360 by 456 units. */
+.shape {
+  position: absolute; left: calc(var(--x) / 360 * 100%); top: calc(var(--y) / 456 * 100%);
+  width: calc(var(--w) / 360 * 100%); height: calc(var(--h) / 456 * 100%);
+}
+.shape[data-part="coin"] { --x: 22; --y: 22; --w: 34; --h: 34; }
+.shape[data-part="name"] { --x: 65; --y: 31; --w: 84; --h: 18; }
+.shape[data-part="status"] { --x: 262; --y: 32; --w: 76; --h: 14; }
+.shape[data-part="result"] { --x: 22; --y: 92; --w: 196; --h: 46; }
+.shape[data-part="detail"] { --x: 22; --y: 156; --w: 148; --h: 16; }
+.shape[data-part="line"] { --x: 22; --y: 231; --w: 316; --h: 115; }
+.shape[data-part="owner"] { --x: 22; --y: 396; --w: 48; --h: 48; }
+.shape[data-part="handle"] { --x: 80; --y: 412; --w: 104; --h: 16; }
+.shape[data-part="brand"] { --x: 250; --y: 404; --w: 88; --h: 32; }
 .shape > * { width: 100%; height: 100%; }
 /* As high as its buttons, so the row holds its place while it is empty. */
 .controls { min-height: 2.75rem; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; }
