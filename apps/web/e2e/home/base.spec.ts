@@ -10,9 +10,9 @@ import { test } from "node:test";
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
 import { board as leaderboard } from "../../src/components/blast-ui/blocks/leaderboard/example-board.ts";
-import { COINS, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
-import { poolOf } from "../stub/board.ts";
+import { POOL_COIN, poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -172,10 +172,10 @@ test("phone: fenced pools need actual prices before the recovery notice", async 
   await warning.click();
   // The stub sends a live fence immediately, but the first price only on a tick.
   for (const coin of Object.values(COINS)) {
-    if (coin.lane === "new" && coin.symbol !== "MOON") await stub.tick({ symbol: coin.symbol, marketOnly: true });
+    if (coin.lane === "new" && coin.symbol !== CURVE_COIN) await stub.tick({ symbol: coin.symbol, marketOnly: true });
   }
   assert.ok(await warning.isVisible(), "the last visible pool still lacks its price");
-  await stub.tick({ symbol: "MOON", cap: 12500, marketOnly: true });
+  await stub.tick({ symbol: CURVE_COIN, cap: 12500, marketOnly: true });
   await livePrices(home.page).waitFor();
   assert.equal(marketCap(await rowText(moon)), 12500, "the current price publishes with recovery");
 });
@@ -332,7 +332,7 @@ test("phone: Trending explains missing figures and leaves the chart clear on a n
     const answer = await fetch(new URL(url.pathname + url.search, STUB_URL));
     const payload = await answer.json();
     const coins = payload.coins as Record<string, unknown>[];
-    const august = coins.find((coin) => coin.symbol === "AUG");
+    const august = coins.find((coin) => coin.symbol === POOL_COIN);
     assert.ok(august, "the Trending fixture includes August");
     Object.assign(august, { change_24h_bps: null, fdv_usd: null, live_inputs: undefined, mobile_market: undefined });
     await route.fulfill({ json: payload });
@@ -721,7 +721,7 @@ for (const frame of FRAMES) {
       await home.live({ scope: `pool:${poolOf(COINS[symbol]!)}` });
       const updated = await stub.tick({ symbol, holders, volume, capPct: 20 });
       // A stale publisher freezes the phone's rotating slot. Both figures must update in place.
-      await expectHolders(row, frame, holders, symbol === "MOON" ? 281 : undefined, true);
+      await expectHolders(row, frame, holders, symbol === CURVE_COIN ? 281 : undefined, true);
       const daily = row.locator(`[title="24h volume: $${volume}"]`);
       await daily.waitFor({ state: frame === "phone" ? "attached" : "visible" });
       if (frame === "phone") assert.ok(await daily.isVisible() || await row.locator(`[title^="${holders} holders"]`).isVisible());
@@ -1214,7 +1214,7 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought AUG/ });
+    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+AUG/ });
     await Promise.all([
       home.wallet.approve(),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
@@ -1226,7 +1226,7 @@ for (const frame of FRAMES) {
       assert.ok(box);
       await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
-    const fill = await expectTradeReceipt(home.page, /Bought AUG/, request);
+    const fill = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
     assert.equal(await receipt.filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
@@ -1274,7 +1274,7 @@ for (const frame of FRAMES) {
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await expectTradeReceipt(home.page, /Bought MOON/, request, "suivision");
+    await expectTradeReceipt(home.page, /Bought\s+MOON/, request, "suivision");
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {

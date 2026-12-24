@@ -18,7 +18,7 @@ import { classifiedActivityBody, venueTradesBody } from "../../../../packages/co
 import { launchRewardsBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
 import { candleFixtureBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { COIN_FIXTURE, curvePoolBody, venuePoolBody, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
-import { launchIdOf, type BoardCoin } from "./board.ts";
+import { launchIdOf, POOL_COIN, type BoardCoin } from "./board.ts";
 import { coinRewrites, rewrite, venuePoolOf } from "./coin-fixtures.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
 
@@ -102,7 +102,7 @@ function launchActivity(request: RouteRequest): Response {
       tradeFees: request.url.searchParams.get("trade_fees") === "true",
       labelReasons: request.url.searchParams.get("label_reasons") === "true",
       volumeUsd: request.url.searchParams.get("volume_usd") === "true",
-      busy: coin.symbol === "AUG",
+      busy: coin.symbol === POOL_COIN,
     },
     Date.now(),
     1_000,
