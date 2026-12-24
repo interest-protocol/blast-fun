@@ -224,7 +224,6 @@ function TeamWallets({ form }: Readonly<{ form: Form }>) {
 
 function Supply({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
-  const split = launchSplit(draft, form.rules);
   const id = useId();
   return <>
     <div className={styles.group}>
