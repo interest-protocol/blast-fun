@@ -57,7 +57,7 @@ const walletVesting = (rows: readonly Recipient[]): readonly FormFact[] =>
 function coinGroup({ draft }: ReviewInput): Group {
   const after = draft.burnable ? "Burn only" : "Fixed supply";
   return {
-    title: "Coin", value: `${after} · ${draft.decimals} decimals`, sections: ["token"], wallets: [],
+    title: "Coin", value: `${after} · ${draft.decimals} decimals`, sections: ["token"], payees: [],
     rows: [
       { label: "Total supply", value: fieldNumber(draft.supply) },
       { label: "After launch", value: after },
@@ -126,7 +126,7 @@ function raiseGroup({ draft, allowlistWallets }: ReviewInput): Group {
   const closes = draft.start_ms === null ? `${dayCount(draft.days)} after it opens` : utc(draft.start_ms + draft.days * DAY);
   const target = draft.target > 0 ? draftTarget(draft) : "—";
   return {
-    title: "Raise", value: `${target} · ${dayCount(draft.days)}`, sections: ["raise", "join"], wallets: [],
+    title: "Raise", value: `${target} · ${dayCount(draft.days)}`, sections: ["raise", "join"], payees: [],
     rows: [
       { label: "Target", value: target },
       { label: "Opens", value: draft.start_ms === null ? "When you publish" : utc(draft.start_ms) },
@@ -140,7 +140,7 @@ function raiseGroup({ draft, allowlistWallets }: ReviewInput): Group {
 function tokenGroup({ draft, fees }: ReviewInput): Group {
   const { buyer_vesting: buyers } = draft;
   return {
-    title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], wallets: recipients(draft.token_recipients),
+    title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], payees: recipients(draft.token_recipients),
     rows: [
       { label: "Buyers", value: pctText(draft.buyers_bps) },
       { label: "Pool", value: pctText(draft.pool_bps) },
@@ -154,7 +154,7 @@ function tokenGroup({ draft, fees }: ReviewInput): Group {
 function raiseSplitGroup({ draft, fees }: ReviewInput): Group {
   const pool = pctText(Math.max(0, draftTerms(draft, fees).lpBps));
   return {
-    title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], wallets: recipients(draft.raise_recipients),
+    title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], payees: recipients(draft.raise_recipients),
     rows: [
       { label: "Pool", value: pool },
       { label: "Blast", value: pctText(fees.raise_bps) },
@@ -167,7 +167,7 @@ function launchGroup({ draft, fees }: ReviewInput): Group {
   const terms = draftTerms(draft, fees);
   const venue = venueName(draft.venue);
   return {
-    title: "Pool", value: `${venue} · ${ppmPct(draft.pool_fee)}`, sections: ["launch"], wallets: [],
+    title: "Pool", value: `${venue} · ${ppmPct(draft.pool_fee)}`, sections: ["launch"], payees: [],
     rows: [
       { label: "Venue", value: venue },
       { label: "Pool fee", value: ppmPct(draft.pool_fee) },
@@ -192,7 +192,7 @@ function feesGroup({ draft, fees, selfAddress }: ReviewInput): Group {
       { label: "Holders", value: `${pctText(draft.holders_bps)} of the rest` },
       ...(draft.holders_bps > 0 ? [{ label: "Holder rewards", value: "Daily" }] : []),
     ],
-    wallets: draft.fee_recipients.map((row, index) => ({
+    payees: draft.fee_recipients.map((row, index) => ({
       label: `${index + 1}. ${pctText(row.bps)} of the rest · ${row.self ? "You" : row.label.trim() || "Recipient"}`,
       address: row.self ? selfAddress ?? "" : row.address,
     })),
@@ -202,12 +202,12 @@ function feesGroup({ draft, fees, selfAddress }: ReviewInput): Group {
 function aboutGroup({ draft }: ReviewInput): Group {
   const rows = linkRows(reviewLinks(draft));
   const added = rows.length + (draft.tagline.trim() ? 1 : 0);
-  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", sections: ["links"], rows, wallets: [], said: [draft.tagline] };
+  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", sections: ["links"], rows, payees: [], said: [draft.tagline] };
 }
 
 function signaturesGroup({ draft }: ReviewInput): Group {
   return {
-    title: "Signatures", value: `${PRESALE_WALLET_STEPS.length} in your wallet`, sections: [], wallets: [],
+    title: "Signatures", value: `${PRESALE_WALLET_STEPS.length} in your wallet`, sections: [], payees: [],
     rows: PRESALE_WALLET_STEPS.map((step, index) => ({ label: `Signature ${index + 1}`, value: <SignLabelText label={presaleSignLabel(step, draft.symbol)} /> })),
   };
 }

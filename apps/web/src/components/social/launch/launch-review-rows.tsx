@@ -26,7 +26,7 @@ export function aboutGroup({ draft }: Pick<LaunchState, "draft">): ReviewGroup {
     ["Docs", draft.docs_url], ["Audit", draft.audit_url],
   ]);
   const added = rows.length + [draft.description, draft.tagline].filter((words) => words.trim()).length;
-  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", rows, wallets: [], said: [draft.tagline, draft.description] };
+  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", rows, payees: [], said: [draft.tagline, draft.description] };
 }
 
 /** Where the creator's fees go, in the words the form uses. */
@@ -37,7 +37,7 @@ export function creatorDestination(draft: LaunchDraft): string {
 function supplyGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const split = launchSplit(draft, rules);
   return {
-    title: "Supply", value: `Curve ${pct(split.curve_bps)} · pool ${pct(split.pool_bps)}`, wallets: named(draft.recipients, "Team wallet"),
+    title: "Supply", value: `Curve ${pct(split.curve_bps)} · pool ${pct(split.pool_bps)}`, payees: named(draft.recipients, "Team wallet"),
     rows: [
       { label: "Total supply", value: "1,000,000,000" },
       ...share("Curve", split.curve_bps), ...share("Pool", split.pool_bps), ...share("Blast", split.protocol_bps),
@@ -53,7 +53,7 @@ function curveGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const unit = <Unit symbol={quoteLabel(draft.quote_type)} />;
   const amount = (value: string) => <>{value} {unit}</>;
   return {
-    title: "Curve", wallets: [], value: <>Raise {amount(compact(draft.graduation_target))}</>,
+    title: "Curve", payees: [], value: <>Raise {amount(compact(draft.graduation_target))}</>,
     rows: [
       { label: "Starting liquidity", value: amount(launchAmount(draft.virtual_quote)) },
       { label: "Raise target", value: amount(launchAmount(draft.graduation_target)) },
@@ -69,7 +69,7 @@ function poolGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const venue = venueName(draft.venue);
   const spacing = launchVenueTiers(rules, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee)?.[0];
   return {
-    title: "Pool", wallets: [], value: `${venue} · ${ppmPct(draft.pool_fee)}`,
+    title: "Pool", payees: [], value: `${venue} · ${ppmPct(draft.pool_fee)}`,
     rows: [
       { label: "Venue", value: venue },
       { label: "Pool fee", value: ppmPct(draft.pool_fee) },
@@ -87,7 +87,7 @@ function feesGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const creator = launchCreatorFeeRecipient(draft);
   return {
     title: "Fees", value: `${creatorDestination(draft)} · ${pct(draft.creator_fee_bps)}`,
-    wallets: [...(creator.kind === "address" ? [{ label: "Creator fees to", address: creator.address }] : []), ...named(draft.fee_recipients, "Fee wallet")],
+    payees: [...(creator.kind === "address" ? [{ label: "Creator fees to", address: creator.address }] : []), ...named(draft.fee_recipients, "Fee wallet")],
     rows: [
       ...(creator.kind === "address" ? [] : [{ label: "Creator fees to", value: creatorDestination(draft) }]),
       ...(creator.kind === "publishing_wallet" ? [] : [EDITING_RIGHTS]),

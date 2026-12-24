@@ -16,7 +16,7 @@ export type ReviewGroup = Readonly<{
   title: string;
   value: ReactNode;
   rows: readonly FormFact[];
-  wallets: readonly ReviewWallet[];
+  payees: readonly ReviewWallet[];
   /** The creator's own words, shown whole above the rows. */
   said?: readonly string[];
   /** Something in it must be put right first: "Check fees". */
@@ -53,10 +53,10 @@ export function ReviewHead({ draft, logo, banner, sub, sheet, titleId, titleRef,
 export function ReviewGroups({ groups }: Readonly<{ groups: readonly ReviewGroup[] }>) {
   const id = useId();
   const [open, setOpen] = useState<string | null>(null);
-  return <>{groups.map(({ title, value, rows, wallets, said = [], warning }, index) => (
+  return <>{groups.map(({ title, value, rows, payees, said = [], warning }, index) => (
     <FormSection id={`${id}-${index}`} key={title} label={title} onToggle={() => setOpen(open === title ? null : title)} open={open === title} value={value} warning={warning}>
       <Said words={said} />
-      <FactRows rows={[...rows, ...wallets.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
+      <FactRows rows={[...rows, ...payees.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
     </FormSection>
   ))}</>;
 }

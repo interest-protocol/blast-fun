@@ -332,10 +332,10 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
   const tokens = reviewGroup(state, "Token split");
   assert.deepEqual([tokens.facts["Buyers"], tokens.facts["Pool"]], ["45%", "30%"]);
   assert.deepEqual([tokens.facts["Wallet 1 vests"], tokens.facts["Wallet 1 cliff"]], ["12 mo", "3 mo"]);
-  assert.match(tokens.wallets[0]!.label, /^1\. [\d.]+% · Team wallet$/);
+  assert.match(tokens.payees[0]!.label, /^1\. [\d.]+% · Team wallet$/);
   const fees = reviewGroup(state, "Trading fees");
   assert.deepEqual([fees.facts["Blast"], fees.facts["Holders"], fees.facts["Holder rewards"]], ["15% of all fees", "50% of the rest", "Daily"]);
-  assert.equal(fees.wallets[0]!.label, "1. 50% of the rest · You");
+  assert.equal(fees.payees[0]!.label, "1. 50% of the rest · You");
   assert.equal(publishOffLine(["quote_unavailable"]), "No allowed raise coin is available right now. Your draft is saved.");
   assert.equal(publishOffLine(["creation_policy"]), "Presale permissions couldn’t be read from Sui. Try again shortly. Your draft is saved.");
   assert.equal(publishOffLine(["quote_unavailable"], false), "No allowed raise coin is available right now.", "the paused sheet's note says it instead");
@@ -459,7 +459,7 @@ test("the review marks an empty wallet, and a signed-out creator is only asked t
   const signedOut = publishing(ready({ ...open, draft, phase: "visitor" }));
   assert.match(words(signedOut), /Sign in/);
   const split = reviewGroup(state, "Token split");
-  assert.deepEqual(split.wallets.map((row) => row.address), ["", ""]);
+  assert.deepEqual(split.payees.map((row) => row.address), ["", ""]);
   // Review opens no group by itself: a group that needs a fix says so on its own line.
   assert.deepEqual([split.warning, reviewGroup(state, "Raise split").warning, reviewGroup(state, "Pool").warning], ["Check token split", undefined, undefined]);
   const review = view(state);
