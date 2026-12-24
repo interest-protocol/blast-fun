@@ -1,5 +1,9 @@
-/* From one state to the next the fill, the edge and the words' colour turn together. */
+/*
+ * From one state to the next the fill, the edge and the words' colour turn together. A reason on two lines
+ * fits the height of one, so the button never moves what stands above it.
+ */
 button:global(.k-btn).main:global(:is([data-blast-ui] *)) {
+  padding-block: .25rem;
   transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform .16s var(--ease-std);
 }
 
