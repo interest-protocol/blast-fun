@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { ClaimPath } from "#web/components/social/claim/claims.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
 import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -33,6 +34,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { FeedOverlaysProvider } = await import("#web/components/social/feed-ui/shell-bridge.tsx");
 const { PortalHost } = await import("#web/components/ui-libraries/portal.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { CreatorFees } = await import("./CreatorFees.tsx");
 
 test("only the assigned account can claim rights and the fee-cap wallet can withdraw", async (t) => {
@@ -216,7 +218,17 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => { await client.invalidateQueries({ queryKey: ["blast", "public", "creator-fees"] }); });
   await waitFor(() => panel()?.querySelector('[data-claim="claim_launch_fees"]')?.textContent === "Claim 1 SUI", "curve-only claim once the pool is empty");
   assert.equal(poolAction(), null);
+  // Hidden balances cover the creator's own fees, on the card and its button. To anyone else they are the coin's public figure.
+  document.body.setAttribute("data-blast-ui", "");
+  t.after(() => { setShellPref("amountsHidden", false); document.body.removeAttribute("data-blast-ui"); });
+  await act(async () => setShellPref("amountsHidden", true));
+  await act(async () => settleQueries(client));
+  assert.ok(quoteRow()?.includes(HIDDEN_AMOUNT));
+  assert.equal(button()?.textContent, "Claim fees");
+  await render("launcher");
+  await waitFor(() => quoteRow() === "1 SUI", "the coin's fees in sight of another account");
   await render();
+  assert.equal(quoteRow(), "1 SUI");
   assert.equal(button(), null);
 });
 

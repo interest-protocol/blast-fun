@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useContext, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -28,7 +28,8 @@ import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStam
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderRows, ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -41,6 +42,7 @@ type IndexedActivityProps = Readonly<{
 
 function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
   const { recent, unavailable, pending, retry } = trades;
+  const own = ownKeys(useContext(SocialAccountContext)?.account);
   const swaps = trades.rankable.slice(0, POOL_TRADES_LOOKBACK);
   if (unavailable) return <PoolTraders retry={() => void retry()} />;
   if (pending) return <PoolTraders pending />;
@@ -49,7 +51,7 @@ function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
     const usd = executionUsd(row.volumeUsd, quote.quoteType, exactAtoms(row.amounts.quote, quote.quoteDecimals));
     return { actor: row.actor, kind: row.kind, usd };
   }));
-  return <PoolTraders rows={ranked} swapCount={swaps.length} />;
+  return <PoolTraders rows={ranked} own={own} swapCount={swaps.length} />;
 }
 
 export function usePoolActivity(coinType: string, symbol: string, source: string | IndexedActivityProps): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
@@ -133,11 +135,12 @@ function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{
 }
 
 function RankedTraders({ coinKey }: Readonly<{ coinKey: string }>) {
+  const own = ownKeys(useContext(SocialAccountContext)?.account);
   const read = useQuery({
     queryKey: [...queryKeys.home.all, "pool-traders", coinKey],
     queryFn: ({ signal }) => fetchHomeThread(coinKey, "24h", null, signal, { exactTradeUsd: true }),
     staleTime: 30_000,
   }, useAppQueryClient());
-  return <PoolTraders rows={read.data && rankPoolTraders(read.data.participants)}
+  return <PoolTraders rows={read.data && rankPoolTraders(read.data.participants)} own={own}
     partial={!!read.data?.next_cursor} pending={read.isPending} retry={() => void read.refetch()} />;
 }

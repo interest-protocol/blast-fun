@@ -5,14 +5,14 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge } from "../activity/solid-event.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { EASE_OUT, T1, T3 } from "#web/components/blast-ui/motion-tokens.ts";
-import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
@@ -116,8 +116,7 @@ function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
   large: boolean;
   showAge: boolean;
 }>) {
-  const { amountsHidden } = useShellPrefs();
-  const status = useTradeNotice(cue, large && !amountsHidden);
+  const status = useTradeNotice(cue, large);
   const paid = trade && exactAtoms(trade.quoteAmount, source.decimals);
   const amount = paid && paid.n > BigInt(0) && source.symbol ? compactTradeValue(paid, source.symbol, "\u00a0") : null;
   const sameTrade = trade?.cursor === source.trade?.cursor;
@@ -151,7 +150,6 @@ function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, largeBuy 
   placement: TradePlacement;
   largeBuy: boolean;
 }>) {
-  const { amountsHidden } = useShellPrefs();
   const headline = placement === "headline";
   // Reserve the same number of lines for every trade size in this quote currency.
   const widthSample = useMemo(() => {
@@ -161,24 +159,22 @@ function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, largeBuy 
     return `${side} · ${"8".repeat(digits)} ${symbol}`;
   }, [decimals, headline, symbol]);
   const fill = useTradeFill(cue, trade?.side, headline);
-  const highlight = largeBuy && !amountsHidden;
-  const status = useTradeNotice(headline ? cue : null, highlight);
+  const status = useTradeNotice(headline ? cue : null, largeBuy);
   return <div className={styles.slot} data-chart-last-trade={placement} data-idle={!trade || undefined}>
     <span className={styles.label} data-idle={!trade || undefined}>Last trade{trade && <> <TradeAge at={trade.timestampMs} /></>}</span>
     <span aria-hidden="true" className={styles.measure} data-width-sample={widthSample} />
-    {trade && <LastTradeValue trade={trade} usd={usd} decimals={decimals} symbol={symbol} hidden={amountsHidden} highlight={highlight} fill={fill} />}
+    {trade && <LastTradeValue trade={trade} usd={usd} decimals={decimals} symbol={symbol} highlight={largeBuy} fill={fill} />}
     {headline && <span className="sr-only" role="status" ref={status} />}
   </div>;
 }
 
-function LastTradeValue({ trade, usd, decimals, symbol, hidden, highlight, fill }: Readonly<{
-  trade: LastTrade; usd: string | null; decimals: number | null; symbol: string; hidden: boolean; highlight: boolean;
+function LastTradeValue({ trade, usd, decimals, symbol, highlight, fill }: Readonly<{
+  trade: LastTrade; usd: string | null; decimals: number | null; symbol: string; highlight: boolean;
   fill: RefObject<HTMLSpanElement | null>;
 }>) {
   const side = trade.side === "sell" ? "Sell" : highlight ? "Large buy" : "Buy";
   const quote = decimals === null ? null : formatAmountShort(trade.quoteAmount, decimals) + " " + symbol;
-  const shown = usd ?? quote;
-  const amount = shown !== null && hidden ? HIDDEN_AMOUNT : shown;
+  const amount = usd ?? quote;
   return <span className={styles.value} data-trade-cue={trade.side}>
     <span aria-hidden="true" className={styles.fill} ref={fill} />
     <span className={styles.text}>{side}{amount !== null && <>{" · "}{amount === NO_VALUE ? <WaitingFigure sample="00.0K" /> : amount}</>}</span>

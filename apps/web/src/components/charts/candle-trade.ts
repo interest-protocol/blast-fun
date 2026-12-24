@@ -31,8 +31,8 @@ function candleTradeAmount(atoms: bigint, decimals: number) {
   return subscriptZeros(formatAmountShort(atoms, decimals));
 }
 
-export function candleTradeLabel(trade: CandleTrade | null | undefined, sources: readonly Source[], decimals: number | null, hidden: boolean) {
-  if (!trade || decimals === null || hidden) return null;
+export function candleTradeLabel(trade: CandleTrade | null | undefined, sources: readonly Source[], decimals: number | null) {
+  if (!trade || decimals === null) return null;
   const index = sources.findIndex(source => matchesTrade(trade, source));
   if (index < 0) return null;
   const { side, memeAmount } = trade.trade;

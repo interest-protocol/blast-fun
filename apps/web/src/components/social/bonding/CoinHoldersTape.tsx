@@ -21,7 +21,7 @@ import { leaderboard } from "#web/components/blast-ui/blocks/leaderboard/feed.ts
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
-import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { holderTags, holderTheses, ownKeys, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { readLaunchTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
@@ -247,7 +247,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const failed = snapshot.isError || ranking.isError;
   const dev = useWalletHolding(source, "dev", coinType, inView, snapshot, pageWith(source?.dev?.address), failed);
   const launcher = useWalletHolding(source, "launcher", coinType, inView, snapshot, pageWith(source?.launcher?.address), failed);
-  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, observe, theses };
+  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(account), observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

@@ -35,7 +35,7 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
-import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
+import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, useLooksLikeCreator, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
 
@@ -209,6 +209,7 @@ export function CreatorFees(props: FeePanel) {
 function FeeBalances({ launch, expected, units, recipientPending, capId, visible }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const path = useShellClaimPath();
+  const { amountsHidden } = useShellPrefs();
   const { data, isError, isFetching, refetch } = useCreatorRewards(launch.launchId, expected, visible, true);
 
   useEffect(() => {
@@ -231,11 +232,14 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   }, [refetch, units.coinType, visible]);
 
   const signedIn = viewer.signedIn && !viewer.sessionPending;
+  // Everyone sees what a coin earns its creator. For the creator it is their own money, so it hides until we know.
+  const creator = useLooksLikeCreator({ launchId: launch.launchId, visible: visible && signedIn && amountsHidden, recipientPending, capId });
+  const hidden = amountsHidden && (viewer.signedIn || !!viewer.sessionPending) && creator !== false;
   const key = `${walletIdentityScope(viewer)}:${launch.launchId}`;
   const rights = signedIn && recipientPending && claimPathSupports(path, "claim_creator_caps")
     ? <ClaimRights key={key} launch={launch} /> : null;
   if (isError) return <>
-    {data && <FeeSummary units={units} creator={data.creator} pool={data.pool} />}
+    {data && <FeeSummary units={units} creator={data.creator} pool={data.pool} hidden={hidden} />}
     <div className={styles.feeDelay}>
       <span role="status">{data ? "Last update · Retrying automatically" : "Fees delayed · Retrying automatically"}</span>
       <KitButton size="xs" variant="text" loading={isFetching} loadingLabel="Checking fees" onClick={() => void refetch()}>Refresh</KitButton>
@@ -244,7 +248,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
   </>;
   if (!data) return <><SkeletonLine label="Checking fees" />{rights}</>;
   return <>
-    <FeeSummary units={units} creator={data.creator} pool={data.pool} />
+    <FeeSummary units={units} creator={data.creator} pool={data.pool} hidden={hidden} />
     {rights}
     {signedIn && !recipientPending && capId && claimPathSupports(path, data.pool && hasBalance(data.pool) ? "claim_launch_all_fees" : "claim_launch_fees") &&
       <OwnedFees key={key} visible={visible} capId={capId} launch={launch} units={units} curve={data.creator} pool={data.pool} refresh={() => void refetch()} />}

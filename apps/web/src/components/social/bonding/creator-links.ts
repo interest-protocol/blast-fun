@@ -91,8 +91,9 @@ export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; re
  * Whether this viewer looks like the creator, from reads the card makes anyway: before the claim,
  * the claim eligibility; after it, their wallet holds the caps (both caps go to the claimant).
  * Only then does the links read run, so other viewers add no request. The server decides.
+ * Null until those reads answer.
  */
-export function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean {
+export function useLooksLikeCreator({ launchId, visible, recipientPending, capId }: CreatorLinksGate): boolean | null {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   // The card's claim button already reads eligibility when this shell can claim; only read it here
@@ -102,7 +103,10 @@ export function useLooksLikeCreator({ launchId, visible, recipientPending, capId
   const wallet = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: visible && !recipientPending && !!capId }, client);
   const address = wallet.data?.address ? normalizeSuiAddress(wallet.data.address) : null;
   const owner = useQuery({ ...curveFeeCapOwnerQuery(capId ?? ""), enabled: visible && !!address && !!capId, staleTime: TRADE_REFRESH_MS }, client);
-  return recipientPending ? eligibility.isSuccess : !!address && owner.data === address;
+  if (recipientPending) return eligibility.isPending ? null : eligibility.isSuccess;
+  if (!capId) return false;
+  if (wallet.isPending || (address && owner.isPending)) return null;
+  return !!address && owner.data === address;
 }
 
 
@@ -120,7 +124,7 @@ export function useCreatorLinks(gate: CreatorLinksGate) {
       if (result.status === "refused" && (result.code === "not_creator_recipient" || result.code === "not_found")) return null;
       return unwrapApiResult(result);
     },
-    enabled: creator,
+    enabled: creator === true,
     staleTime: Infinity,
     retry: 1,
     refetchOnWindowFocus: false,

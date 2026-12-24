@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { exactText } from "@blast/core/lib/exact-amount.ts";
+import { isOwnRow } from "./holders-tape.ts";
 import type { Participant, rankPoolTraders } from "./pool-traders.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -46,15 +47,16 @@ function PendingTraders() {
   </SkeletonRegion>;
 }
 
-export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readonly<{
-  rows?: Ranked; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
+/** `own`: the viewer's own rows (`ownKeys`), whose money hides with their balances. */
+export function PoolTraders({ rows, own, partial, pending, retry, swapCount }: Readonly<{
+  rows?: Ranked; own?: ReadonlySet<string>; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingTraders />;
   if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Retry</KitButton>} />;
   if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No swaps available to rank"} />;
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
-  const amount = (value: Ranked[number]["total"]) => amountsHidden ? HIDDEN_AMOUNT : readableUsd(exactText(value));
+  const amount = (row: Ranked[number], leg: "bought" | "sold" | "total") => amountsHidden && isOwnRow(own, row.actor) ? HIDDEN_AMOUNT : readableUsd(exactText(row[leg]));
   return <div className={styles.board}>
     <div className={styles.scope}>{swapCount !== undefined ? `Volume · last ${swapCount} ${swapCount === 1 ? "swap" : "swaps"}` : partial ? "24h volume · Latest participants" : "24h volume"}</div>
     {COLUMNS}
@@ -62,11 +64,11 @@ export function PoolTraders({ rows, partial, pending, retry, swapCount }: Readon
       <span className={styles.rank}>{i + 1}</span><Identity actor={row.actor} />
       <span className={styles.figures}>
         <span className={styles.amount}>{row.count}<span>{row.count === 1 ? " trade" : " trades"}</span></span>
-        <span className={styles.amount} data-leg={row.bought.n ? "buy" : "none"}><span>Bought </span>{amount(row.bought)}</span>
-        <span className={styles.amount} data-leg={row.sold.n ? "sell" : "none"}><span>Sold </span>{amount(row.sold)}</span>
+        <span className={styles.amount} data-leg={row.bought.n ? "buy" : "none"}><span>Bought </span>{amount(row, "bought")}</span>
+        <span className={styles.amount} data-leg={row.sold.n ? "sell" : "none"}><span>Sold </span>{amount(row, "sold")}</span>
       </span>
       <span className={styles.result}>
-        <strong><span className="sr">Volume </span>{amount(row.total)}</strong>
+        <strong><span className="sr">Volume </span>{amount(row, "total")}</strong>
         <span className={styles.sides}>
           {!!row.bought.n && <span data-leg="buy">Bought</span>}
           {!!row.sold.n && <span data-leg="sell">Sold</span>}

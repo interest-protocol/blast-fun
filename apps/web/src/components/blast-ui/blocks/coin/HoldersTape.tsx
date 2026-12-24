@@ -31,7 +31,7 @@ import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
-export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses, supply, suiNames, emptyNote, observe, stale = false }: Readonly<{
+export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses, supply, suiNames, own, emptyNote, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
   symbol?: string;
   tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
@@ -41,6 +41,8 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
   holders: readonly HomeHolderPosition[];
   supply?: MarketCapSupply | null;
   suiNames?: ReadonlyMap<string, string>;
+  /** The viewer's own rows (`ownKeys`), whose money hides with their balances. */
+  own?: ReadonlySet<string>;
   theses?: ReadonlyMap<string, HolderThesis>;
   emptyNote: string;
   /** The newest read failed and these rows are the last good answer; say so rather than hide it. */
@@ -90,7 +92,7 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
       {rows.map(row => {
         const thesis = row.address && !stale ? theses?.get(row.address) : undefined;
         const open = expanded === row.key;
-        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} smartRule={smartRule} columns={columns} hidden={amountsHidden} observe={observe}
+        return <HolderRowView key={row.key} symbol={symbol} row={row} tags={row.address && !stale ? tags?.get(row.address) : undefined} smartRule={smartRule} columns={columns} hidden={amountsHidden && !!own?.has(row.key)} observe={observe}
           decimals={decimals} balance={holders[row.rank - 1]!.balance} thesis={thesis} open={open}
           toggle={() => setExpanded(open ? null : row.key)} />;
       })}

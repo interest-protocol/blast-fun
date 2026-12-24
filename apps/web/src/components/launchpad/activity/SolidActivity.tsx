@@ -5,10 +5,9 @@ import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EASE_OUT } from "#web/components/blast-ui/motion-tokens.ts";
-import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import styles from "./SolidActivity.module.css";
 
@@ -66,9 +65,8 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
   return fill;
 }
 
-function tradeAmount(cue: SolidCue, hidden: boolean, showSide: boolean) {
+function tradeAmount(cue: SolidCue, showSide: boolean) {
   if (cue.amount === null) return null;
-  if (hidden) return HIDDEN_AMOUNT;
   if (showSide || cue.kind === "commit") return cue.amount;
   return (cue.kind === "sell" ? "−" : "+") + cue.amount;
 }
@@ -76,12 +74,11 @@ function tradeAmount(cue: SolidCue, hidden: boolean, showSide: boolean) {
 /** The quiet amount stays in place. Only the confirmed foreground event lights the fill. */
 export function SolidActivity({ cue, limitRestarts = false, showSide = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean; showSide?: boolean }>) {
   const fill = useSolidFill(cue, limitRestarts);
-  const { amountsHidden } = useShellPrefs();
   if (!cue) return null;
-  const amount = tradeAmount(cue, amountsHidden, showSide);
+  const amount = tradeAmount(cue, showSide);
   const venue = cue.venue && ["bluefin", "cetus", "aftermath"].includes(cue.venue) ? cue.venue : null;
   return (
-    <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
+    <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
       <span className={clsx(styles.amount, "ticker")}>

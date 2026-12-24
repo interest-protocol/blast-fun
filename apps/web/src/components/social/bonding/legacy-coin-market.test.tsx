@@ -796,10 +796,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
   assert.equal(flashes().length, 3);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), false);
+  assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
-  await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), true);
 
   const sharedPrimary = {
     ...shared(51, pinned.quote_amount), venue: "cetus", pool_id: primary.split(":")[1],

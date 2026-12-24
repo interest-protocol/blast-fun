@@ -172,6 +172,16 @@ export function withOwnNames(names: ReadonlyMap<string, string>, account: Pick<S
   return named;
 }
 
+/** Who the viewer is in a public list: their callsign and each of their wallets. */
+export function ownKeys(account: Pick<SocialMeAccount, "callsign" | "wallets"> | null | undefined): ReadonlySet<string> {
+  return new Set(account ? [account.callsign, ...account.wallets.map(({ address }) => address)] : []);
+}
+
+/** Whether a public row is the viewer's own (`ownKeys`). */
+export function isOwnRow(own: ReadonlySet<string> | undefined, actor: HomeHolderPosition["actor"]): boolean {
+  return !!own?.has(actor.type === "account" ? actor.callsign : actor.address);
+}
+
 /** A positive holding below one basis point floors to zero in the snapshot. */
 export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_bps">): string | null {
   if (bps === null || !Number.isFinite(bps) || bps < 0) return null;

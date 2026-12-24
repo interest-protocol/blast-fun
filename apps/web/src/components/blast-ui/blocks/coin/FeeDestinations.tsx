@@ -1,10 +1,9 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { LaunchRewards } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { SpinnerRow } from "../../kit/Spinner.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
-import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { feeDestinations } from "./fee-destinations.ts";
 import type { FeeUnits } from "./fee-amount.ts";
 import { compactTradeValue } from "./trade-value.ts";
@@ -15,8 +14,6 @@ const ALL_BPS = BigInt(10_000);
 
 type Units = Readonly<{ scale: number; symbol: string }>;
 function Amount({ value, unit }: Readonly<{ value: bigint; unit: Units }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden) return <span>{HIDDEN_AMOUNT} {unit.symbol}</span>;
   const exact = atomsGrouped(value, unit.scale);
   if (exact.length <= 9) return <span className={styles.value}>{exact} {unit.symbol}</span>;
   return <CopyValue label="fee amount" value={exact + " " + unit.symbol}>

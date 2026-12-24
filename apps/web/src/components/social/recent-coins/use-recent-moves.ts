@@ -90,20 +90,18 @@ function addPageMoves(moves: Map<string, RecentMove>, page: MarketPage, coins: r
   }
 }
 
-export function useRecentMoves(coins: readonly RecentCoin[], current: string, hidden: boolean) {
+export function useRecentMoves(coins: readonly RecentCoin[], current: string) {
   const terminal = useTerminalMove(current);
   const batches = recentMarketBatches(coins, current);
   const client = useAppQueryClient();
-  // A stored link needs a public market even when amounts are masked. Skip
-  // polling and streaming prices in that mode.
   const reads = useQueries({ queries: batches.map(ids => ({
-    ...recentCoinsQuery(ids), refetchInterval: hidden ? false as const : marketPoll,
+    ...recentCoinsQuery(ids), refetchInterval: marketPoll,
   })) }, client);
   const excluded = new Set(reads.flatMap(read => read.data?.excluded ?? []));
   const answers = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);
   const rows = answers.flatMap(page => page.coins);
-  const latest = useHomePrices(rows, !hidden && batches.length > 0);
-  const now = useChartClock(5_000, !hidden && (batches.length > 0 || terminal.change === undefined));
+  const latest = useHomePrices(rows, batches.length > 0);
+  const now = useChartClock(5_000, batches.length > 0 || terminal.change === undefined);
 
   const waiting = new Set(reads.flatMap((read, i) => !read.data ? batches[i] : []));
   const pending = coins.filter(coin => coin.coinType === current ? terminal.change === undefined : waiting.has(coin.presaleId ?? coin.coinType));
@@ -112,7 +110,7 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string, hi
   for (const read of reads) {
     const page = read.data;
     if (!page) continue;
-    addPageMoves(moves, page, coins, current, latest, !hidden && read.isSuccess && !read.failureCount ? now : null);
+    addPageMoves(moves, page, coins, current, latest, read.isSuccess && !read.failureCount ? now : null);
   }
   return { moves, excluded, loading: reads.some(read => read.isPending) };
 }
