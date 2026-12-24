@@ -50,7 +50,7 @@ export function presaleCoinView(value: unknown, key: string): WalletCoinView | n
 }
 
 export async function fetchTradeCoins(
-  query: Readonly<{ q?: string | null; cursor?: string | null }>,
+  query: Readonly<{ q?: string | null; cursor?: string | null; includeLaunch?: boolean }>,
   signal?: AbortSignal,
   request: typeof fetch = gatedFetch,
 ): Promise<SocialTradeCoinPage> {

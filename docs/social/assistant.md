@@ -1,6 +1,7 @@
 # The assistant on the website
 
-Status: contract only, 23 December 2026. No screen uses it yet and the agent's side is not built.
+Status, 24 December 2026: the chat is built and off (`BLAST_ASSISTANT_ENABLED`). The website's
+`/api/agent/…` route and the agent's side of it are not built, so a question gets no answer yet.
 
 One Blast account has one agent, on Telegram and on the website. The agent (repository
 `blast-agent`) thinks, remembers and words every answer. The website draws the answers. A trade
@@ -17,7 +18,7 @@ An account without an invite gets `notAdmitted` (403) on every route.
 
 | Route on the agent | Request | Answer | Called when |
 | --- | --- | --- | --- |
-| `GET /v1/me` | | `meSchema` | the panel or the page opens |
+| `GET /v1/me` | | `meSchema` | the person's page opens |
 | `POST /v1/chat` | `chatRequestSchema` | events, `chatEventSchema` | a message is sent |
 | `PATCH /v1/settings` | `settingsChangeSchema` | `settingsSchema` | a setting changes |
 | `GET /v1/models?provider&query&cursor` | | `modelsSchema` | the model picker opens |
@@ -41,10 +42,16 @@ Any other answer is `refusalSchema`. The Telegram link keeps the website's own r
 
 - **A turn is paid once.** The browser makes the turn's id. The same id again returns the same turn.
 - **Stop means stop.** When the browser closes the stream, the agent stops working on the turn.
-- **Figures come whole.** Text may stream. A table, a chart or a trade is sent once, complete. A
-  figure that is not known is `null`, and what is missing stands in `gaps`.
-- **Names are numbered.** `names` comes before the text that uses it. `[2]` in the text becomes a
-  link to coin or wallet 2, and "open 2" typed back means the same one.
+- **Say what it does.** `doing` is what Telegram shows while a person waits: "Checking JOEY". The
+  website words it, from the first moment and without a request.
+- **An answer grows, and can shrink.** Each `answer` holds everything written so far and replaces the
+  one before. A line that fails a later check is left out of the next one. What must not be shown
+  early (a person's own money, facts of another coin) comes with the last `answer` only.
+- **Figures come whole.** A figure is finished text with its name. One that is not known is left out,
+  and what is missing is a `note`.
+- **Rows are numbered.** "open 2" typed back means number 2 of the last answer.
+- **Never silent.** At least one line every 15 seconds, or a comment line (`:`) when nothing changed.
+  The website calls a stream dead after 40 silent seconds and offers to ask again with the same turn.
 - **A trade is a wish, not an order.** The block holds the side, the coin and the amount. It has no
   price, route or bytes, and the website ignores any it is sent.
 - **A key goes in and never comes out.** Not in an answer, a log or an error. The website's server
@@ -68,9 +75,9 @@ Agreed with the voice chat on 23 December 2026. Not built on either side.
 ## Scale
 
 A closed chat makes no requests: no timer, no socket, no unread count. With 10,000 tabs open and
-the chat closed, that is 0 requests a second. An open panel makes one read (`/v1/me`) and then one
-stream per message. If one tab in ten opens the panel in the same five minutes, that is about 3
-reads a second. These are estimates and nothing has been measured.
+the chat closed, that is 0 requests a second. Opening the chat asks nothing either. A message is one
+stream, and one trade button pressed is one coin read. If one tab in ten sends a message in the same
+five minutes, that is about 3 streams started a second. This is an estimate and nothing was measured.
 
 ## Open questions
 

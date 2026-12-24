@@ -3,6 +3,7 @@ import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
 import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
+import { AssistantProvider } from "#web/components/assistant/AssistantSlot.tsx";
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
 import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { LEGACY_PRESET_COOKIE, parsePresetPrefs, PRESET_PREFS_COOKIE } from "#web/components/blast-ui/preset-prefs.ts";
@@ -29,7 +30,7 @@ export default async function AppLayout({
 }: Readonly<{ children: ReactNode; rail: ReactNode; banner: ReactNode }>) {
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce");
-  const { social, trading } = await requestLaunchFlags();
+  const { social, trading, assistant } = await requestLaunchFlags();
   if (!social) {
     // As in the app shell, the layout owns the page's <main>.
     return <PublicPage nonce={nonce}><main>{children}</main></PublicPage>;
@@ -77,7 +78,7 @@ export default async function AppLayout({
           servedWallet={readHeaderWallet(accountRequest, initialAccount?.accountSeed, backendPrivateServerRead)}
         >
           <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
-            <SocialRouteFeedback>{shell}</SocialRouteFeedback>
+            <SocialRouteFeedback><AssistantProvider on={assistant}>{shell}</AssistantProvider></SocialRouteFeedback>
           </BridgeProvider>
         </SocialSession>
       </PresaleProviders>

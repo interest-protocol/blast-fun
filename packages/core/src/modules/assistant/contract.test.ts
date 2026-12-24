@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chatBlockSchema, chatEventSchema, chatRequestSchema, keyStateSchema, settingsChangeSchema, settingsSchema } from "./contract.ts";
+import { answerPartSchema, chatRequestSchema, keyStateSchema, readChatEvent, settingsChangeSchema, settingsSchema } from "./contract.ts";
 
 const turn = "0b5e7f0e-3c1a-4c55-9c55-0a4b1f0f7d11";
 const coin = { network: "sui:mainnet", id: "0x2::sui::SUI" };
@@ -14,26 +14,30 @@ test("a question carries the coin on screen and nothing the agent did not ask fo
   assert.equal(chatRequestSchema.safeParse({ ...ask, context: { page: "coin", balance: "12" } }).success, false);
 });
 
-test("an open tab reads an event with a field added later, and refuses a kind it cannot draw", () => {
-  const event = chatEventSchema.parse({ kind: "text", delta: "Up 12%", later: true });
-  assert.deepEqual(event, { kind: "text", delta: "Up 12%" });
-  assert.equal(chatEventSchema.safeParse({ kind: "dance" }).success, false);
+test("an open tab reads a newer event as far as it knows it", () => {
+  const words = { kind: "words", text: "Up a lot today." };
+  assert.deepEqual(readChatEvent({ kind: "answer", parts: [words, { kind: "map" }], later: true }), { kind: "answer", parts: [words] });
+  assert.deepEqual(readChatEvent({ kind: "doing", doing: { what: "dancing" } }), { kind: "doing", doing: { what: "data" } });
+  assert.deepEqual(readChatEvent({ kind: "failed", why: "tired" }), { kind: "failed", why: "unavailable" });
+  assert.equal(readChatEvent({ kind: "map" }), null);
 });
 
-test("a table with a hole in a row is refused, and an unknown figure is null", () => {
-  const table = {
-    kind: "table", title: "Top coins", columns: ["Market cap", "24h"], gaps: [],
-    rows: [{ n: 1, label: "NOGAS", cells: [{ kind: "usd", value: null }, { kind: "change", bps: -40 }] }],
-  };
-  assert.equal(chatBlockSchema.safeParse(table).success, true);
-  assert.equal(chatBlockSchema.safeParse({ ...table, columns: ["Market cap"] }).success, false);
+test("a warning that cannot be read fails the answer instead of going missing", () => {
+  const note = { kind: "note", about: "warning" };
+  assert.throws(() => readChatEvent({ kind: "answer", parts: [{ kind: "words", text: "Looks fine." }, note] }));
+  assert.throws(() => readChatEvent({ kind: "answer", parts: [{ text: "Looks fine." }] }));
+});
+
+test("a coin's broken logo costs the logo and not the figures", () => {
+  const facts = { kind: "facts", name: "JOEY", coin, facts: [{ name: "Market cap", value: "$4.2M" }] };
+  assert.deepEqual(answerPartSchema.parse({ ...facts, icon: "not a link" }), { ...facts, icon: null });
 });
 
 test("a proposed trade drops anything that could be signed", () => {
-  const block = chatBlockSchema.parse({
-    kind: "trade", n: 1, side: "buy", amount: { kind: "exact", value: "5", coin, symbol: "SUI" }, bytes: "AAAC", minimum: "1",
+  const part = answerPartSchema.parse({
+    kind: "trade", side: "buy", coin, symbol: "SUI", amount: { kind: "open" }, bytes: "AAAC", minimum: "1",
   });
-  assert.deepEqual(Object.keys(block).sort(), ["amount", "kind", "n", "side"]);
+  assert.deepEqual(Object.keys(part).sort(), ["amount", "coin", "kind", "side", "symbol"]);
 });
 
 test("a saved key never comes back", () => {

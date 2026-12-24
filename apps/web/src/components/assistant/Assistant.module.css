@@ -1,0 +1,46 @@
+/* Over the page and its own sticky bars, under the shell's. On a phone, above any second bar, so it stands in one place on every page. */
+.launcher.launcher {
+  position: fixed;
+  z-index: 30;
+  inset: auto 1rem calc(5rem + env(safe-area-inset-bottom, 0px)) auto;
+  border-radius: 62.4375rem;
+  box-shadow: var(--sh-2);
+  transition: opacity var(--t2) var(--ease-std);
+}
+/* It shows again at once, so closing the chat can give it the focus back. */
+.launcher.launcher[aria-expanded="true"] { visibility: hidden; opacity: 0; transition: opacity var(--t2) var(--ease-std), visibility var(--t2); }
+/* A coin page keeps its Buy or Sell in that corner. */
+:global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) .launcher.launcher { inset-block-end: 8.75rem; }
+@media (max-width: 760px) {
+  .launcher.launcher, :global(html):has(:global([data-coin-trade-dock])) .launcher.launcher { inset-block-end: calc(9rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Answers are read, so the page behind them stays faint. */
+[data-blast-ui] :is(.panel.panel, .sheet.sheet) { --layer-fill: var(--glass-ground-tint-94); }
+
+/* The portfolio's drawer without its scrim: the same place, corners and slide. Under the menus and the windows. */
+[data-blast-ui] .panel.panel {
+  position: fixed;
+  z-index: 47;
+  inset: 4rem 0 4.5rem auto;
+  inline-size: 26rem;
+  display: flex;
+  flex-direction: column;
+  border-start-start-radius: var(--rd-l);
+  border-end-start-radius: var(--rd-l);
+  overflow: clip;
+  visibility: hidden;
+  transform: translateX(100%);
+  transition: transform var(--t2) cubic-bezier(.4, 0, 1, 1), opacity var(--t2) ease-out, visibility var(--t2);
+}
+[data-blast-ui] .panel.panel[data-open] { visibility: visible; transform: none; transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .panel.panel { transform: none; opacity: 0; }
+  [data-blast-ui] .panel.panel[data-open] { opacity: 1; }
+}
+.head { display: flex; align-items: center; gap: .5rem; padding: .75rem .75rem .5rem 1rem; }
+.head > :first-child { flex: 1; }
+
+/* As tall as a sheet can be, so an answer never moves its head. */
+.sheet.sheet.sheet { gap: .5rem; block-size: 100%; padding-inline: 0; padding-block-end: 0; overflow: hidden; }
+.sheet > :global(.k-head) { padding-inline: 1rem; }
