@@ -94,8 +94,8 @@ function supersede(checkpoint: Checkpoint, saved: Saved | undefined, replacement
  * second later (a submitted transaction can take a moment to reach another node). A read that
  * fails is thrown, never taken as "did not land".
  */
-async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Checkpoint, "superseded"> | undefined, signal?: AbortSignal): Promise<string | null> {
-  const list = checkpoint?.superseded ?? [];
+async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Checkpoint, "superseded"> | undefined, signal?: AbortSignal, others: readonly Pick<Saved, "digest" | "package">[] = []): Promise<string | null> {
+  const list = [...checkpoint?.superseded ?? [], ...others];
   if (list.length === 0) return null;
   const read = async () => {
     const found = await Promise.all(list.map((entry) => findTransaction(client, entry.digest)));
@@ -313,7 +313,9 @@ export async function launchReceipt(
     return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
   }
   // A replaced `create_launch` that landed after all is the launch: it is recorded, never refused.
-  const replaced = await landedSuperseded(input.client, localCheckpoint);
+  // Another device may have replaced the one this browser signed: only this browser still knows that one.
+  const signedHere = localCheckpoint?.transactions.create_launch;
+  const replaced = await landedSuperseded(input.client, localCheckpoint, undefined, signedHere && signedHere.digest !== creationStep?.digest ? [signedHere] : []);
   if (replaced) return { launchId: replaced };
   const publication = progress?.publish_coin ?? local?.publish_coin;
   if (publication?.corePackage) {

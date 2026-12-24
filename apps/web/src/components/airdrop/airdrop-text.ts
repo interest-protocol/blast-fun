@@ -14,9 +14,10 @@ export function gasText(atoms: bigint): string {
   return `up to ${rounded === 0n ? "0" : atomsGrouped(rounded, 9)}\u00a0SUI`;
 }
 
-/** "You have 40,000 PIP, 11,200 short", when the wallet holds less than the airdrop sends. */
-export function shortfallText(balance: bigint | null, total: bigint, decimals: number, symbol: string): string | null {
+/** "You have 40,000 PIP, 11,200 short", when the wallet holds less than the airdrop sends. While amounts are hidden it names neither: what is short gives the balance away. */
+export function shortfallText(balance: bigint | null, total: bigint, decimals: number, symbol: string, hidden: boolean): string | null {
   if (balance === null || total <= balance) return null;
+  if (hidden) return `Not enough ${symbol} in your wallet`;
   return `You have ${amountText(balance, decimals, symbol)}, ${atomsGrouped(total - balance, decimals)} short`;
 }
 

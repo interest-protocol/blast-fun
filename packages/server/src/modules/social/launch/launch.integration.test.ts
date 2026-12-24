@@ -2721,7 +2721,10 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     // A fresh chain per read, so each one sees the balances as the test has set them.
     let chain = launchTradeChain();
     const currentChain = () => (chain = launchTradeChain({ balances: { ...balances } }));
-    const quoteId = async (inCoin = wal) => sealTradeQuote(key, await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now }));
+    const quoteId = async (inCoin = wal, cheaperBps = 0n) => {
+      const quote = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+      return sealTradeQuote(key, { ...quote, amountIn: quote.amountIn * (10_000n - cheaperBps) / 10_000n });
+    };
     const sponsoredKinds: Transaction[] = [];
     let otherTab: (() => Promise<void>) | null = null;
     const validBefore: (number | undefined)[] = [];
@@ -2820,7 +2823,7 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.ok(sponsored.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
     assert.ok(!JSON.stringify(sponsored.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
     assert.ok(chain.log.some((entry) => entry.kind === "simulate"), "the whole step was dry-run before it was sponsored");
-    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; payCoins?: unknown; plan: LaunchPublishPlan } }>(
+    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; payments?: unknown; plan: LaunchPublishPlan } }>(
       "SELECT publication->'steps'->'create_launch' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
     assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
 
@@ -2829,14 +2832,22 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() })), first);
     assert.deepEqual(statusAsks, [false]);
 
-    // A request that pays another way is never handed it: refused while it may still be sent, in either direction.
+    // Nor for a price that moved a little.
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(wal, 200n) })), first);
+
+    // A request that pays another way, or clearly less, is never handed it: refused while it may still be sent, in either direction.
     revocable = false;
-    for (const other of [{}, { first_buy_quote_id: await quoteId(sui) }]) {
+    for (const other of [{}, { first_buy_quote_id: await quoteId(sui) }, { first_buy_quote_id: await quoteId(wal, 400n) }]) {
       const swapped = await refusal(await publish({ step: "create_launch", coin, ...other }), 400, "invalid_request");
       assert.deepEqual([swapped.field, swapped.reason], ["first_buy_quote_id", "plan_already_built"]);
     }
+    assert.deepEqual((await storedStep()).payments, [null, { coin: wal, atoms: String(quoted.amountIn) }]);
+    // A swap an older server stored does not say what it pays with.
+    await admin.query("UPDATE social_launch_drafts SET publication = publication #- '{steps,create_launch,payments}' WHERE draft_id=$1", [id]);
+    for (const other of [{}, { first_buy_quote_id: await quoteId() }]) {
+      assert.equal((await refusal(await publish({ step: "create_launch", coin, ...other }), 400, "invalid_request")).reason, "plan_already_built");
+    }
     revocable = true;
-    assert.deepEqual((await storedStep()).payCoins, [null, wal]);
 
     // After it, the unsubmitted plan is revoked and a fresh quote builds the next one.
     now += 21_000;

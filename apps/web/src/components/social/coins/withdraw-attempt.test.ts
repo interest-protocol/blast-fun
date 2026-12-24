@@ -50,6 +50,7 @@ test("a memory-only receipt remains recoverable on another route after switching
   const key = "source-account|withdrawal";
   const receipt = { requestId: "request", digest: "11111111111111111111111111111111" };
   saveWithdrawReceipt(key, receipt);
+  assert.match(document.cookie, /__Host-blast_withdraw_/, "kept at once: the trader may refresh the page");
   let reloaded = false;
   reloadAfterWithdrawal(() => { reloaded = true; });
   assert.ok(reloaded);

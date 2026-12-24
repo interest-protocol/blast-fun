@@ -310,7 +310,7 @@ test("plan_already_built is answered by the bytes already built only when they l
   }
   const api = scripted([refusal, built]);
   const { done, signs } = run(chain({ landed: () => false }).client, storage(null), api.fetch);
-  await assert.rejects(done, /already prepared to pay the fee \(2\u00a0SUI\) from your wallet directly.*Code: invalid_request\/plan_already_built\./);
+  await assert.rejects(done, /already prepared to pay the fee \(2\u00a0SUI\) another way.*Code: invalid_request\/plan_already_built\./);
   assert.equal(signs(), 0);
 });
 

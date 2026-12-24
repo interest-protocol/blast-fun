@@ -17,14 +17,14 @@ export function reloadAfterWithdrawal(reload: () => void): void {
 
 function flushPendingReload(): void {
   if (!pendingReload || broadcasts) return;
-  if (unsaved.size && !persistReceiptsForReload()) return;
+  if (unsaved.size && !persistReceipts()) return;
   const reload = pendingReload;
   pendingReload = null;
   reload();
 }
 
-// A forced session change can arrive while sessionStorage is disabled. A host-only
-// session cookie keeps the receipt reachable across navigation back to the original wallet.
+// The page can reload while sessionStorage is disabled or full. A host-only
+// session cookie keeps the receipt reachable, also after going back to the original wallet.
 const recoveryPrefix = "__Host-blast_withdraw_";
 function recoveryName(key: string): string {
   return recoveryPrefix + bytesToHex(sha256(utf8ToBytes(key)));
@@ -36,7 +36,7 @@ function recoveryValue(key: string): string | undefined {
   return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
 }
 
-function persistReceiptsForReload(): boolean {
+function persistReceipts(): boolean {
   try {
     for (const key of unsaved) {
       const receipt = receipts.get(key)!;
@@ -77,6 +77,8 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
     unsaved.delete(key);
   } catch {
     unsaved.add(key);
+    // A refresh of the page must not lose it either.
+    persistReceipts();
   }
   flushPendingReload();
 }
