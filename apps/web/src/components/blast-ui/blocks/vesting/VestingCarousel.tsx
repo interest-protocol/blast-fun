@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { lockedSchedules } from "#web/lib/vesting/discovery.ts";
 import { developerRole, type DirectoryRow } from "#web/lib/vesting/directory.ts";

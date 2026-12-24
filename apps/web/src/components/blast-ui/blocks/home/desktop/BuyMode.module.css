@@ -223,14 +223,14 @@
 :global(.gc-img) > .over .bolts svg { inline-size: 1.375rem; block-size: 1.375rem; }
 :global(.gc-img) > .over .paid.paid { inset: auto .5rem .5rem auto; inline-size: 2.5rem; block-size: 2.5rem; }
 
-/* Nothing travels, jumps or shakes: the light and the edge breathe, and the words are the same. */
+/* Nothing travels, jumps, shakes or breathes: the edge stays lit, the loader turns slowly as every loader does, and the words are the same. */
 @media (prefers-reduced-motion: reduce) {
   .fill::before, .face[data-is] .fill::before, .big[data-gray]::after { transition: none; }
   .face[data-is="wait"] { --part: 1; }
   .face[data-is="wait"] .fill { opacity: .5; }
-  .face[data-is="wait"] :is(.beam, .ring)::before { inset: 0; background: var(--tone); transform: none; animation: still 1.8s ease-in-out infinite alternate; }
+  .face[data-is="wait"] :is(.beam, .ring)::before { inset: 0; background: var(--tone); transform: none; animation: none; }
+  .face[data-is="wait"] .halo { opacity: .15; animation: none; }
   .face[data-is="failed"] .say, :global([data-own-trade="done"]) .picture, .paid.paid { animation: none; }
   .wave, .bolts { display: none; }
-  .spin::after, [data-side="sell"] > .spin::after { background: var(--tone-hi); animation: still 1.8s ease-in-out infinite alternate; }
+  .spin::after { animation-duration: 2.4s; }
 }
-@keyframes still { from { opacity: 0; } }

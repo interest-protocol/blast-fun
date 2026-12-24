@@ -1,4 +1,4 @@
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { dollars, quantity } from "./trade-rows.ts";
 

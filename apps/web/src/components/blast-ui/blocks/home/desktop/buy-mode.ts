@@ -34,10 +34,10 @@ export type BuyModeCoin = Readonly<{
   href: string;
   /** The wallet that trades, "" while it is not known. */
   wallet: string;
-  /** What else a trade stands on (wallet, slippage). A press trades only while this and `setting` stay the same, and not right after this changed. */
+  /** What else a trade stands on (wallet, slippage). A press trades only while this and its side's `setting` stay the same, and not right after this changed. */
   terms: string;
-  /** The amount and the pay coin. The trader sets them in the bar on the way to a coin, so the next click counts at once. */
-  setting: string;
+  /** The amount and the coin a buy pays with, and the coin a sale pays out in. The trader sets them in the bar on the way to a coin, so the next click counts at once. */
+  setting: Readonly<{ buy: string; sell: string }>;
   buy: BuyModeSide;
   sell: BuyModeSide;
   /** Takes away why the last trade failed. While there is one, a press does only that: it was made on the words. */
@@ -70,12 +70,12 @@ export function ownTradeView(trade: OwnTrade): NonNullable<BuyModeView> {
   return { ...shown, into, text: `${late ? `Still ${verb.toLowerCase()}` : verb} ${amount}`, is: "underway" };
 }
 
-const PAID = /^(.+) (\S+) (SUI|USDC)$/;
+const PAID = /^(?:(.+)\s)?(\S+)\s(SUI|USDC)$/;
 
-/** A trade's words as they are drawn: the pay coin's own mark stands in the place of its name. */
+/** A trade's words as they are drawn: the pay coin's own mark stands in the place of its name. An amount alone has no verb. */
 export function tradeWords({ text }: Pick<Exclude<BuyModeView, null | { note: string }>, "text">): Readonly<{ verb: string; pay?: PayCoin; figure?: string }> {
-  const [, verb, figure, pay] = PAID.exec(text) ?? [];
-  return verb ? { verb, figure, pay: pay as PayCoin } : { verb: text };
+  const [, verb = "", figure, pay] = PAID.exec(text) ?? [];
+  return figure ? { verb, figure, pay: pay as PayCoin } : { verb: text };
 }
 
 function coinLine(symbol: string, into?: string): string {
@@ -114,7 +114,7 @@ export type BuyModeFaceHandle = Readonly<{
   coin: () => BuyModeCoin;
   /** Its place in the page, whatever is scrolled. */
   box: () => Readonly<{ left: number; top: number }>;
-  /** Since when it stands under the amount and the pay coin it would trade with now. */
+  /** Since when the trader can see the amount and the pay coin it would trade with now, infinite before that. */
   setAt: () => number;
   show: (view: BuyModeView) => void;
 }>;

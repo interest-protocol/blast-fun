@@ -14,7 +14,7 @@ import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { SOCIAL_WATCHLIST_LIMIT, type SocialWatchlistIds, type SocialWatchlistKeys, type SocialWatchlistPage } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { PRESALE_STORY_ACCOUNTS, seedPresaleStory, type PresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialWatchlistRoutes } from "@blast/server/modules/social/watchlist/route.ts";
@@ -152,7 +152,7 @@ test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest 
 test("A curve coin and a tracked pool coin are saved by type and stay off the sales page", { skip }, () =>
   withFixture(async ({ admin, story, send }) => {
     const curve = `0x${"c7".repeat(32)}::curve::CURVE`;
-    const tracked = BLAST_V1_COINS[0].coinType;
+    const tracked = listedType("OLDIE");
     await admin.query(`INSERT INTO blast_infra_fixture.vaults
       (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
       VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`, [`0x${"c8".repeat(32)}`, curve, `0x${"f".repeat(64)}::cetus::Venue`, `0x${"2".padStart(64, "0")}::sui::SUI`]);

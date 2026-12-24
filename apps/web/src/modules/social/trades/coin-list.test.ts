@@ -8,7 +8,8 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { SOCIAL_TRADE_BASE_COINS, SOCIAL_TRADE_VENUES, tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COIN_METADATA_SQL } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { isTradeCoinPage } from "#web/components/social/coins/swap-client.ts";
 import { TRADE_PRICES_SQL, TRADE_SALE_COINS_SQL } from "@blast/server/modules/social/trades/coins.ts";
@@ -122,30 +123,30 @@ test("a search's first page leads with the ecosystem coins it names, even with n
   });
   const none = await readTradeCoinPage(dbWith([]), parseTradeCoinListQuery(url("?q=SUI")), NOW);
   assert.deepEqual(none.coins[0], { coin_type: SOCIAL_TRADE_BASE_COINS.sui, symbol: "SUI", name: "Sui", decimals: 9, icon_url: coreCoin(SOCIAL_TRADE_BASE_COINS.sui)!.logoUrl, usd_price: "3.1", presale_id: null });
-  assert.ok(none.coins.some((coin) => coin.symbol === "haSUI") && none.coins.every((coin) => coin.presale_id === null));
+  assert.ok(none.coins.some((coin) => coin.symbol === "suiTETHER") && none.coins.every((coin) => coin.presale_id === null));
   assert.deepEqual(createSocialValidator().validate("trade-coin-page", none), { valid: true, errors: [] });
   const sales = [5, 6, 7, 8].map((n) => ({ ...sale, presale_id: id(n), sale_token: `${id(n)}::coin::SUI${n}`, sale_symbol: `SUI${n}` }));
   const shared = await readTradeCoinPage(dbWith(sales), { q: "sui", cursor: null, limit: 5 }, NOW);
-  assert.deepEqual(shared.coins.map((coin) => coin.symbol), ["SUI", "suiUSDT", "SUI5", "SUI6", "SUI7"], "exact ticker, then ticker prefixes, at most half the page, so Blast coins still show");
+  assert.deepEqual(shared.coins.map((coin) => coin.symbol), ["SUI", "suiTETHER", "SUI5", "SUI6", "SUI7"], "exact ticker, then ticker prefixes, at most half the page, so Blast coins still show");
   assert.deepEqual(decodeTradeCoinCursor(shared.next_cursor!), { symbol: "SUI7", presaleId: id(7) }, "the next page resumes after the last sale shown");
-  for (const q of ["Just One Sui", "JustOneSui"]) {
+  for (const q of ["Just One Coin", "JustOneCoin"]) {
     const page = await readTradeCoinPage(dbWith([]), parseTradeCoinListQuery(url(`?q=${q}`)), NOW);
-    assert.equal(page.coins[0]?.symbol, "ONE");
-    assert.equal(page.coins[0]?.name, "Just One Sui");
+    assert.equal(page.coins[0]?.symbol, "SOLO");
+    assert.equal(page.coins[0]?.name, "Just One Coin");
   }
-  for (const q of ["hashi", "hashiBTC", "BTC"]) {
+  for (const q of ["vault", "vaultBTC", "BTC"]) {
     const page = await readTradeCoinPage(dbWith([]), parseTradeCoinListQuery(url(`?q=${q}`)), NOW);
-    assert.equal(page.coins[0]!.symbol, "hashiBTC", `"${q}" finds Hashi BTC by its curated ticker`);
+    assert.equal(page.coins[0]!.symbol, "vaultBTC", `"${q}" finds Vault BTC by its curated ticker`);
   }
   // A Blast coin whose ticker is exactly "BTC" still follows the curated Bitcoin coins, so it never stands in for one.
   const btc = await readTradeCoinPage(dbWith([{ ...sale, presale_id: id(9), sale_token: `${id(9)}::coin::BTC`, sale_symbol: "BTC", sale_name: "Blast BTC" }]), parseTradeCoinListQuery(url("?q=BTC")), NOW);
   assert.deepEqual(btc.coins.map((coin) => [coin.symbol, coin.presale_id !== null]), [
-    ["hashiBTC", false], ["WBTC", false], ["suiWBTC", false], ["xBTC", false], ["LBTC", false], ["tBTC", false], ["BTC", true],
+    ["vaultBTC", false], ["BTC", true],
   ]);
 });
 
 test("exact wallet-coin lookups share quote eligibility, including base, curated ecosystem and high-precision indexed coins", async () => {
-  const wal = coreCoin("0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL")!;
+  const brook = coreCoin(listedType("BROOK"))!;
   const validator = createSocialValidator();
   const type = `${id(99)}::coin::TOKEN`;
   const metadata = { coin_type: type, symbol: "TOKEN", name: "Indexed token", decimals: 24, icon_url: "https://blast.test/token.png", is_presale: false };
@@ -157,7 +158,7 @@ test("exact wallet-coin lookups share quote eligibility, including base, curated
       return { rows: rows as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
     },
   };
-  for (const coinType of [SOCIAL_TRADE_BASE_COINS.sui, SOCIAL_TRADE_BASE_COINS.usdc, wal.coinType, type]) {
+  for (const coinType of [SOCIAL_TRADE_BASE_COINS.sui, SOCIAL_TRADE_BASE_COINS.usdc, brook.coinType, type]) {
     const page = await readTradeCoinPage(db, parseTradeCoinListQuery(url(`?q=${encodeURIComponent(coinType)}`)), NOW);
     assert.equal(page.coins.length, 1, coinType);
     assert.equal(page.coins[0]!.coin_type, coinType);
@@ -166,7 +167,7 @@ test("exact wallet-coin lookups share quote eligibility, including base, curated
     assert.equal(isTradeCoinPage(page), true, "the browser accepts the quote server's metadata precision");
     assert.deepEqual(validator.validate("trade-coin-page", page), { valid: true, errors: [] });
     if (coinType === type) assert.equal(page.coins[0]!.decimals, 24);
-    if (coinType === wal.coinType) assert.deepEqual([page.coins[0]!.name, page.coins[0]!.decimals, page.coins[0]!.icon_url], [wal.name, 9, wal.logoUrl], "unindexed ecosystem coins use the curated identity");
+    if (coinType === brook.coinType) assert.deepEqual([page.coins[0]!.name, page.coins[0]!.decimals, page.coins[0]!.icon_url], [brook.name, 6, brook.logoUrl], "unindexed ecosystem coins use the curated identity");
     assert.equal(page.next_cursor, null);
   }
   for (const excluded of [{ ...metadata, is_presale: true }, { ...metadata, decimals: null }]) {

@@ -1,5 +1,5 @@
 import type { VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
-import { coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 type HistoryFigure = Readonly<{ label: "Claimed" | "Paid" | "Refund" | "Total"; atoms: string }>;
 

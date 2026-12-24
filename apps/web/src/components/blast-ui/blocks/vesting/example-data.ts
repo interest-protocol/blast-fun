@@ -1,7 +1,7 @@
 import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import type { CreationInput } from "#web/lib/vesting/creation-model.ts";
 import type { CreationReviewState } from "./CreationReview.tsx";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 const address = (digit: string) => "0x" + digit.repeat(64);
 export const row: DirectoryRow = {
@@ -14,8 +14,7 @@ export const row: DirectoryRow = {
 export const rows = [row, { ...row, schedule_id: address("5"), developer: row.beneficiary, refund_recipient: row.creator }];
 export const now = 1797292800000n;
 const A = `0x${"a".repeat(64)}`;
-const sui = PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
-export const coin = { ...sui, key: "sui", iconUrl: sui.logoUrl, round: true };
+export const coin = { key: "sui", coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, iconUrl: "/blast-ui/coins/sui.svg", round: true };
 export const review: CreationReviewState = {
   coin, sender: A,
   intent: { action: "create", coinType: coin.coinType, total: "124968397112711982", beneficiary: A, refundRecipient: A, cancelCapRecipient: `0x${"b".repeat(64)}`,

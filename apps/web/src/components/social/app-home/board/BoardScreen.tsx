@@ -11,6 +11,7 @@ import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.t
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { PortfolioTotal } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -25,7 +26,6 @@ import { useOpenSignIn } from "../../SignInGate.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state.ts";
 import { LANE_EMPTY_WORD, type QuickBuy } from "../app-home-model.ts";
 import { HomeRetry } from "../HomeRetry.tsx";
-import { PAY_COIN, PAY_DECIMALS } from "../phone-home-model.ts";
 import { QuickBuySheet } from "../PhoneFrame.tsx";
 import type { Portfolio } from "../portfolio/index.ts";
 import { useHomeWalletIdentity } from "../use-trading-portfolio.ts";
@@ -71,9 +71,10 @@ function BoardSays({ news, wallet, prices, ...hints }: Omit<ComponentProps<typeo
 /** Your total and what is left to buy with. */
 function BoardMoney({ portfolio, balances, pay }: Readonly<{ portfolio: Portfolio; balances: PayBalances; pay: QuickBuy["pay"] }>) {
   if (!portfolio.desktop) return <SkeletonLine label="Reading your balance" />;
+  const { symbol, decimals } = quickPayCoin(pay);
   return (
     <PortfolioTotal portfolio={portfolio.desktop} stacked>
-      <BoardBalance balance={portfolio.hidden ? HIDDEN_AMOUNT : headerToken(balances?.[pay], PAY_DECIMALS[pay])} coin={PAY_COIN[pay]} />
+      <BoardBalance balance={portfolio.hidden ? HIDDEN_AMOUNT : headerToken(balances?.[pay], decimals)} coin={symbol} />
     </PortfolioTotal>
   );
 }
@@ -134,7 +135,7 @@ export function BoardScreen({ onCover, onGone, ...input }: BoardScreenProps) {
   const count = useEffectEvent(() => track("board_open", { hand }));
   useEffect(() => count(), []);
 
-  const amounts = { buy: quick.amount ? `${quick.amount} ${PAY_COIN[quick.pay]}` : "your preset", sell: FIRST_SALE };
+  const amounts = { buy: quick.amount ? `${quick.amount} ${quickPayCoin(quick.pay).symbol}` : "your preset", sell: FIRST_SALE };
   const trading: BoardTrading = {
     quick, quickBuys, tap, balances, nowMs, quickSell: portfolio.quickSell, wallet: trader.wallet, instead: insteadOf(trader, priceStatus, signIn),
   };

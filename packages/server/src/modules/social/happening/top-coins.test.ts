@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HappeningCoin } from "@blast/core/modules/social/contracts/happening.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { rankTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
 
 const coin = (key: string, buyers: number | null, holders: number | null, change: number | null): HappeningCoin => ({
@@ -19,8 +19,7 @@ test("Trending uses buyer/holder ratio; Gainers excludes unknown, flat and negat
 });
 
 test("community Trending fills its limit after excluding majors and leaves Gainers intact", () => {
-  const major = ["DEEP", "CETUS", "WAL", "NAVX", "hashiBTC", "WBTC", "SUI"]
-    .map(symbol => coin(CORE_COINS.find(c => c.symbol === symbol)!.coinType, 100, 100, 500));
+  const major = ["BROOK", "HARBOR", "vaultBTC", "suiTETHER", "SUI"].map(symbol => coin(listedType(symbol), 100, 100, 500));
   const others = Array.from({ length: 50 }, (_, i) => coin(String(i), 6, 10, null));
   const all = [...major, ...others];
   const filtered = rankTopCoins(all, true);

@@ -50,7 +50,7 @@ function board({ hand = "finger", side = "buy", held = true }: Partial<{ hand: B
     element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 90, bottom: 90 }) as DOMRect;
     document.body.append(element);
     const coin = (): BuyModeCoin => ({
-      key, coinType: key, symbol: key, href: `/coin/${key}`, held: state.held, readAt: 0, wallet: "0xme", terms: "0xme", setting: "1 SUI",
+      key, coinType: key, symbol: key, href: `/coin/${key}`, held: state.held, readAt: 0, wallet: "0xme", terms: "0xme", setting: { buy: "1 SUI", sell: "SUI" },
       buy: { steps: [1, 2, 3, 4].map((by) => `Buy ${by} SUI`), covered: 4, send: (step) => sent.push(`${key} buy ${step + 1}`) },
       sell: { steps: ["Sell 25%", "Sell 50%", "Sell 75%", "Sell 100%"], covered: 4, blocked: state.held ? undefined : SOLD_OUT, send: (step) => sent.push(`${key} sell ${25 * (step + 1)}%`) },
     });

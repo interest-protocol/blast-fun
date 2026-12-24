@@ -1,4 +1,4 @@
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { suiPoolQuote, usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { CreatorEarning, CreatorVesting } from "@blast/core/web/contracts/creator-earnings.ts";
 
 import type { ClaimTarget } from "../claim/claims";
@@ -31,5 +31,5 @@ export const allocationTarget = (row: CreatorVesting): ClaimTarget => ({
   done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
 });
 
-/** The quotes Blast has logos for, by the symbol the earnings read carries. */
-export const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
+/** The type of a quote Blast has a logo for, by the symbol the earnings read carries. */
+export const quoteTypeOf = (symbol: string): string | undefined => [suiPoolQuote(), usdcPoolQuote()].find((quote) => quote.symbol === symbol)?.coinType;

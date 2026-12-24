@@ -13,6 +13,7 @@ import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { amountWithReceived, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
@@ -26,7 +27,7 @@ import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
-import { buySigns, PAY_COIN, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
+import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
 export type LivePrices = ReadonlyMap<string, number | null>;
@@ -207,10 +208,11 @@ export function sellAtoms(balance: string, pct: PortfolioSellPct, coinType: stri
 
 /**
  * The moment the wallet stood as its last finished read lists it. That read counts while the next one runs, as for Sell
- * itself. Undefined before the first one and once a read failed: then nobody can say that a coin is not held.
+ * itself. Undefined before the first one, once a read failed and once one came back
+ * without the coins: then nobody can say that a coin is not held.
  */
-export function walletReadAt(finished: SocialPortfolio | null, failed: boolean): number | undefined {
-  return finished?.coins && !failed ? finished.wallet_sync?.as_of_ms ?? 0 : undefined;
+export function walletReadAt(finished: SocialPortfolio | null, latest: SocialPortfolio | undefined, failed: boolean): number | undefined {
+  return finished?.coins && latest?.coins && !failed ? finished.wallet_sync?.as_of_ms ?? 0 : undefined;
 }
 
 /** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
@@ -273,7 +275,7 @@ export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, ba
   const tradeCoin = heldTradeCoin(coin, plan);
   if (!tradeCoin || plan.route === "sheet") return null;
   const { action, spend: { pay, amount } } = quickBuyAction(plan.route, tradeCoin, quick);
-  return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
+  return { route: plan.route, action, pay, amount, pill: { amount, coin: quickPayCoin(pay).symbol, ...quickPayFacts(plan.route, { amount, pay }, balances?.[pay]), signs: buySigns(plan.route) } };
 }
 
 /** Each figure's last flashed value and its flash: the update count and which way it went. */
@@ -349,10 +351,11 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   if (!wallet) return [];
   const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
+    const { symbol } = quickPayCoin(pay);
     return {
-      key: PAY_COIN[pay],
-      symbol: PAY_COIN[pay],
-      pay: PAY_COIN[pay],
+      key: symbol,
+      symbol,
+      pay: symbol,
       amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
       usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };

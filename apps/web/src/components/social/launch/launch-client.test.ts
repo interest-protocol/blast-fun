@@ -4,7 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDraftAbandonRequestSchema, launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
 import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
@@ -37,10 +37,10 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 
-test("a BLUB raise above a billion survives both save and reopen responses", async () => {
-  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
-  const value = { ...draft.draft, quote_type: blub.quote_type, graduation_target: 1_100_000_000_000.01, virtual_quote: 388_200_000_000 };
-  const response = { ...draft, draft: value, rules: { ...rules, quotes: [blub.quote_type] } };
+test("a raise in a two-decimal coin above a billion survives both save and reopen responses", async () => {
+  const cent = createQuotes().find((quote) => quote.symbol === "CENT")!;
+  const value = { ...draft.draft, quote_type: cent.quote_type, graduation_target: 1_100_000_000_000.01, virtual_quote: 388_200_000_000 };
+  const response = { ...draft, draft: value, rules: { ...rules, quotes: [cent.quote_type] } };
   const saved = await saveLaunchDraft(api(response), id, 0, value, {});
   const reopened = await fetchLaunchDraft(api(response), id);
   for (const result of [saved, reopened]) {

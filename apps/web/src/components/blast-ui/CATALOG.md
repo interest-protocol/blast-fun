@@ -2713,7 +2713,7 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least | desktop |
+| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least, a long name | desktop |
 | `trade-run-phone` | Runs of trades (phone) | phone |
 | `trade-run-deed` | A run's line alone | both |
 | `trade-run-window` | A run's trades in their window | both |

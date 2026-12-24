@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit --incremental false",
-    "test": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types --test --test-concurrency=1 'src/**/!(*.integration).test.ts'",
+    "test": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types --import ../../scripts/register-listed-coins.mjs --test --test-concurrency=1 'src/**/!(*.integration).test.ts'",
     "test:integration": "node ../../scripts/test-integration.mjs",
     "social:operator": "node --no-warnings --experimental-strip-types scripts/social-operator.ts"
   },

@@ -2,6 +2,8 @@ import { QSUI, qsuiFeed, buyVideo } from "./qsui.ts";
 import { identifyBuyer } from "./buyer.ts";
 import { createHash } from "node:crypto";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { createListedCoins, startListedCoins } from "@blast/core/modules/social/coins/listed-coins.ts";
 import { createRuntimePool, watcherPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool.ts";
 import { databaseEndpoint } from "@blast/core/modules/database/topology.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -142,6 +144,10 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
   if (!options) return log("telegram.disabled");
   const { routes, url } = options;
   const pool = createRuntimePool(url, { ...watcherPoolSettingsFromEnvironment(env), max: 1 }, "blast-telegram");
+  // The QSUI alerts name the coin that was paid. A pass before the list is here fails and runs again, so no alert names it wrong.
+  const coins = routes.some(({ config }) => qsuiFeed(config.feed))
+    ? startListedCoins(createListedCoins({ database: () => autocommitReader(pool, "telegram", { label: "telegram.listed_coins" }) }))
+    : null;
   const passes = routes.map(({ config, destination }) => {
     let nextPrune = 0;
     let nextHeartbeat = 0;
@@ -190,6 +196,7 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
       return signal.aborted ? 0 : Math.max(0, next - Date.now());
     });
   } finally {
+    coins?.stop();
     await pool.end();
   }
 }

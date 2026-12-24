@@ -2,7 +2,7 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
-import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";

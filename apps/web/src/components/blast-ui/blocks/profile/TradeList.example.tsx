@@ -1,4 +1,4 @@
-import { BLAST_V1_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { ExampleTrades } from "./TradeList.example.client.tsx";
 import { fillRow, receiptRows, type Fill } from "./trade-rows.ts";
@@ -16,7 +16,7 @@ const sale: Fill = { ...buy, id: "2", kind: "trade_sell", settlement: "gross", s
 const unpriced: Fill = { ...buy, id: "3", quote_symbol: "MANIFEST", quote_atoms: "200000000000", usd_value: null };
 const routed = {
   digest: "B".repeat(44), timestamp: "2026-01-01T00:00:00.123Z", payer: WALLET, recipient: WALLET, checkpoint: 9000000, net_gas_mist: "100000",
-  input: { coin_type: SUI_POOL_QUOTE.coinType, atoms: "4858950900" }, output: { coin_type: BLAST_V1_COINS[0].coinType, atoms: "106451341031" },
+  input: { coin_type: SUI_COIN_TYPE, atoms: "4858950900" }, output: { coin_type: USDC_COIN_TYPE, atoms: "16640000" },
 };
 const rows = [buy, sale, { ...sale, id: "4", symbol: "TIDE", usd_value: "18.20" }, unpriced].map(fill => fillRow(fill, WALLET));
 

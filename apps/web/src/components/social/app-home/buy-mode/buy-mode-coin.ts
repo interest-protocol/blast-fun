@@ -62,7 +62,7 @@ export function buyModeCoin({ key, coinType, symbol, logo, href, wallet, row, qu
   // A coin is not held only once a finished read says so: `held` is also false while the wallet is still being read.
   const readAt = sell?.readAt;
   const held = readAt === undefined ? null : Boolean(sell?.held);
-  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, readAt: readAt ?? 0, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: [quick.amount, quick.pay, sell?.out].join() };
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, readAt: readAt ?? 0, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: { buy: `${quick.amount} ${quick.pay}`, sell: sell?.out ?? "" } };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
   if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
   const busy = buying || Boolean(sell?.busy);

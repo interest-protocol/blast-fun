@@ -6,9 +6,9 @@ import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { CheckIcon, ReplyIcon, RocketIcon, ShareIcon } from "../../../Icons.tsx";
-import { rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
+import { isCoinCard, rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
 import { postLead } from "./post-lead.tsx";
-import { postMeta, tileTint } from "./post-parts.ts";
+import { tileTint } from "./post-parts.ts";
 import { PostBuy } from "./PostBuy.tsx";
 import { CoinWell } from "./PostParts.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
@@ -20,15 +20,15 @@ import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
  */
 export function PhonePost({ post, handlers, onTrades }: Readonly<{ post: PostView; handlers: PostHandlers; onTrades: (id: string) => void }>) {
   const { author } = post;
-  const { action, press } = postLead(post, handlers, onTrades, "phone");
+  const { time, action, press } = postLead(post, handlers, onTrades, "phone");
   return (
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
       avatar={author.kind === "team" ? <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
         : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
-      author={author.name} verified={author.verified} time={postMeta(post)}
+      author={author.name} verified={author.verified} time={time}
       action={action} body={post.text} press={press}
-      well={post.coin ? <CoinWell coin={post.coin} frame="phone" /> : null}
+      well={post.coin ? <CoinWell coin={post.coin} frame="phone" named={isCoinCard(post)} /> : null}
       actions={<PhoneActions handlers={handlers} post={post} />}
       buy={<PostBuy frame="phone" handlers={handlers} post={post} />}
       after={post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
@@ -36,7 +36,7 @@ export function PhonePost({ post, handlers, onTrades }: Readonly<{ post: PostVie
   );
 }
 
-/** Reply, rocket and share; a count shows only once there is one. */
+/** Reply, rocket and share; a count shows only once there is one. Nobody wrote a run of trades, so it has no rocket. */
 function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   return (
     <>
@@ -46,10 +46,12 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
           {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
         </BoardAction>
       ) : null}
-      <BoardAction surface="phonePostRocket" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
-        <RocketIcon />
-        {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
-      </BoardAction>
+      {post.run ? null : (
+        <BoardAction surface="phonePostRocket" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
+          <RocketIcon />
+          {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
+        </BoardAction>
+      )}
       <BoardAction surface="phonePostAction" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
         {post.shared ? <CheckIcon /> : <ShareIcon />}
       </BoardAction>

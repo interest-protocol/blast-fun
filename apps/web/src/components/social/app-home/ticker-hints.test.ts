@@ -5,6 +5,7 @@ import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modul
 
 import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 
+import { homeTickerCoin } from "./ticker-coin.ts";
 import { EMPTY_HINTS, HINT_RULES, offerHints, takeHint, tickerHintWatch, type TickerHint } from "./ticker-hints.ts";
 
 const NOW = 1_800_000_000_000;
@@ -144,6 +145,11 @@ test("a rush follows its count's time, and a launch needs figures observed durin
   before("new", undefined, view(), NOW - 1_000, NOW);
   const old = coin({ t: NOW - 5_000, w: { "5m": ["240.00", 0] } }, { born: NOW - 10_000 });
   assert.deepEqual(before("new", view(), view(old), NOW - 1_000, NOW), [], "observed before this subscription began");
+});
+
+test("a coin Home does not list for its name takes no ticker", () => {
+  const named = (name: string) => homeTickerCoin({ coinType: `0x${"4".padStart(64, "0")}::c::C`, name, symbol: "C" });
+  assert.deepEqual([named("Mysten Fags"), named("Mysten Cats")], [false, true]);
 });
 
 test("an expired hint does not outrank a fresh one for its coin", () => {

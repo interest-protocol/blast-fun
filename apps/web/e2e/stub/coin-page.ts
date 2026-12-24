@@ -9,7 +9,7 @@
  * Home opens its own page rather than a fixture that contradicts the row the reader just clicked.
  */
 import { encodeCoinWire } from "@blast/core/modules/launchpad-coin/wire.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinScreenFixture } from "../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { launchIdOf, PRESALE, type BoardCoin } from "./board.ts";
 import { coinRewrites, FIXTURE_DEPLOYMENT, rewrite } from "./coin-fixtures.ts";

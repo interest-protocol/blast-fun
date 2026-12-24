@@ -48,18 +48,24 @@ function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
 function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
   const element = useRef<HTMLSpanElement>(null);
   const [says, setSays] = useState<BuyModeView>(null);
-  const { wallet, coinType, setting } = read;
+  const { wallet, coinType } = read;
+  const setting = `${read.setting.buy},${read.setting.sell}`;
   const trade = useOwnTrade(wallet, coinType);
   const coin = boughtCoin(read, useBoughtAt(wallet, coinType));
   const { held } = coin;
   const latest = useRef(coin);
-  const setAt = useRef(0);
+  const setAt = useRef(Number.POSITIVE_INFINITY);
   const look = lookOf(says, trade);
   useLayoutEffect(() => {
     latest.current = coin;
   });
   useLayoutEffect(() => {
-    setAt.current = performance.now();
+    setAt.current = Number.POSITIVE_INFINITY;
+    // The second frame begins once the first one was painted.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { setAt.current = performance.now(); });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [setting]);
   useLayoutEffect(() => {
     const root = element.current?.parentElement;

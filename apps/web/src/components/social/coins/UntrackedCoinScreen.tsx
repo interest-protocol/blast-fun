@@ -1,4 +1,4 @@
-import { communityMarks, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";

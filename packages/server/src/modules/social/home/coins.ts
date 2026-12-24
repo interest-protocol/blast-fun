@@ -13,7 +13,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin, fromCatalog, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -48,7 +48,7 @@ import {
 import { tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
-import { readPriceHistories, TRACKING_STARTS } from "@blast/server/modules/social/prices/history.ts";
+import { readPriceHistories, trackingStarts } from "@blast/server/modules/social/prices/history.ts";
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
@@ -216,8 +216,8 @@ function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = 
   const source = scopedHomeCoinsSql(scope, params);
   const shorter = options.includeRollingChange ? clock : undefined;
   const trackingStart = "coalesce(tracking.started_at_ms, 0)";
-  const trackedCoinTypes = params.add([...TRACKING_STARTS.keys()]);
-  const trackedCoinStarts = params.add([...TRACKING_STARTS.values()]);
+  const trackedCoinTypes = params.add([...trackingStarts().keys()]);
+  const trackedCoinStarts = params.add([...trackingStarts().values()]);
   // Only Trending's presales carry savers. `OFFSET 0` keeps the lateral a subquery, so the view's
   // grouping runs per sale on its index instead of over every watchlist row.
   const savers = scope.kind === "discover" && scope.presales && !scope.presales.raising ? {
@@ -285,15 +285,16 @@ function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = 
   ${savers.join}`;
 }
 
-assertChainReadThroughViews(factsSql({ kind: "discover", presales: { clockMs: 0, fromMs: 0, raising: false }, curves: { fromMs: 0, toMs: 0, marketCheckpoint: 0, kinds: [] } }, new Params(), {
+const checkFactsSql = fromCatalog(() => assertChainReadThroughViews(factsSql({ kind: "discover", presales: { clockMs: 0, fromMs: 0, raising: false }, curves: { fromMs: 0, toMs: 0, marketCheckpoint: 0, kinds: [] } }, new Params(), {
   includeLiveInputs: true,
   includeRollingChange: true,
   includePostQuantum: true,
-}));
+})));
 
 /** The facts of every sale in `scope`, keyed by presale id; `span` dates the price clock and the new holders' baseline. */
 export async function readCoinFacts(db: ReadableDatabase, scope: SaleScope, span: Pick<HomeSpan, "fromMs" | "toMs">, options: HomeFactsOptions = {}): Promise<ReadonlyMap<string, FactsRow>> {
   if (scope.kind === "ids" && scope.presaleIds.length === 0) return new Map();
+  checkFactsSql();
   const params = new Params();
   const text = factsSql(scope, params, options);
   params.values[0] = span.toMs;
@@ -573,7 +574,7 @@ async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow
     trading.map((coin) => includeLiquidity && !isFillingCurve(coin) ? coin.pool_id : null),
     trading.map((coin) => coin.venue),
     trading.map((coin) => coin.quote_type),
-    trading.map((coin) => TRACKING_STARTS.get(coin.coin_type) ?? 0),
+    trading.map((coin) => trackingStarts().get(coin.coin_type) ?? 0),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
 }
@@ -624,7 +625,7 @@ function tradeCoverageOf(facts: FactsRow): TradeCoverage {
 function dayChangeOf(facts: FactsRow, price: ReturnType<typeof observedHomePrice>, clockMs: number | undefined) {
   // A dated current mark can be the only observable price, including a just-opened pool.
   const singlePrice = facts.price_24h_usd === null && clockMs !== undefined && facts.lifecycle === "migrated" &&
-    price && price.asOfMs >= (TRACKING_STARTS.get(facts.coin_type) ?? 0) && price.asOfMs > clockMs - HOME_WINDOW_MS["24h"] && price.asOfMs <= clockMs
+    price && price.asOfMs >= (trackingStarts().get(facts.coin_type) ?? 0) && price.asOfMs > clockMs - HOME_WINDOW_MS["24h"] && price.asOfMs <= clockMs
     ? price
     : null;
   const openUsd = facts.price_24h_usd ?? singlePrice?.price ?? null;
@@ -1040,7 +1041,7 @@ async function readHolderCoverage(db: ReadableDatabase, coins: readonly string[]
 
 function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
   const price = market?.price;
-  return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
+  return price && price.asOfMs >= (trackingStarts().get(coinType) ?? 0) ? price : undefined;
 }
 
 function withTrackedPoolMarket(

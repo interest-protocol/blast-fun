@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
@@ -36,13 +37,13 @@ const windowOf = (query: URLSearchParams | undefined) => query && (query.get("wi
 /** Answers Trending's Home read with the fixture coins; returns every query string it was asked with. */
 async function answerTrending(page: Page, total = POPULATED.length): Promise<URLSearchParams[]> {
   const asked: URLSearchParams[] = [];
-  const deep = CORE_COINS.find(coin => coin.symbol === "DEEP")!;
+  const brook = coreCoin(listedType("BROOK"))!;
   const coins = POPULATED.map(coin => coin.symbol === "SUI"
-    ? { ...coin, coin_type: deep.coinType, symbol: deep.symbol, name: deep.name } : coin);
+    ? { ...coin, coin_type: brook.coinType, symbol: brook.symbol, name: brook.name } : coin);
   await page.route(/\/api\/social\/home(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== deep.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
+    return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== brook.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
 }
@@ -238,7 +239,7 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   await row("QUILL").waitFor();
 });
 
-test("phone: a jump to a deep launch row keeps the same coin under the tap", async (t) => {
+test("phone: a jump to a brook launch row keeps the same coin under the tap", async (t) => {
   const { page } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
   // Start with a full lane so the scroll test does not depend on live rank updates.
   for (const symbol of ["LIME", "COMET", "MINT"]) await stub.addCoin({ lane: "new", symbol });
@@ -496,7 +497,7 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   assert.ok(asked.every(query => query.get("community_only") === "1"));
   const list = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
   await list.getByText(/Kestrel|KSTL/).first().waitFor();
-  assert.equal(await list.getByText(/DeepBook|DEEP/).count(), 0);
+  assert.equal(await list.getByText(/Brook/i).count(), 0);
 });
 
 test("phone: Trending's list end reads ten more rows while the read holds more", async (t) => {

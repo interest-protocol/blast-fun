@@ -5,9 +5,9 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { keyShortcuts } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { quickPayCoin, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import styles from "#web/components/blast-ui/PresetChip.module.css";
 import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -15,7 +15,7 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
-import { PAY_COIN, PAY_DECIMALS, quickPercentPresets } from "./app-home/phone-home-model.ts";
+import { quickPercentPresets } from "./app-home/phone-home-model.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { useHeaderAccountState } from "./use-header-account-state";
 
@@ -27,7 +27,7 @@ export type PayBalances = Readonly<Record<QuickPay, string>> | null;
 function usePayBalanceText(balances: PayBalances): Readonly<Record<PayCoin, string>> | null {
   const { amountsHidden } = useShellPrefs();
   if (useHeaderAccountState() !== "signed-in") return null;
-  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
+  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, quickPayCoin(coin).decimals) ?? "";
   return { SUI: balance("sui"), USDC: balance("usdc") };
 }
 
@@ -51,7 +51,7 @@ export function PresetPopover({ balances, trigger, payKey, ...shown }: Readonly<
     <DesktopPreset
       amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
       onAmount={change.onAmount} onPay={change.onPay} onSlippage={change.onSlippage}
-      pay={PAY_COIN[quick.pay]} payKey={payKey} presets={quickPercentPresets(quick, balances?.[quick.pay])}
+      pay={quickPayCoin(quick.pay).symbol} payKey={payKey} presets={quickPercentPresets(quick, balances?.[quick.pay])}
       slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
       dock={trigger} {...shown}
     />
@@ -64,6 +64,6 @@ export function PresetChip({ trigger, presetKey, className, ...props }: Readonly
   const { amountsHidden } = useShellPrefs();
   return <KitPopoverTrigger {...trigger} {...props} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
     render={<DisclosureButton size="chip" className={clsx(styles.chip, className)} leadingIcon={<BoltIcon className={styles.bolt} />}>
-      <span className={styles.label}>Buy preset</span> <b>{amountsHidden ? HIDDEN_AMOUNT : quick.amount} {PAY_COIN[quick.pay]}</b>
+      <span className={styles.label}>Buy preset</span> <b>{amountsHidden ? HIDDEN_AMOUNT : quick.amount} {quickPayCoin(quick.pay).symbol}</b>
     </DisclosureButton>} />;
 }

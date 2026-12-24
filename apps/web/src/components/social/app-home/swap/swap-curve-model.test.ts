@@ -9,7 +9,7 @@ import {
   curveAmount, curveCandidate, curveControls, curvePays, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
-import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
+import { actionView, suiCoin, usdcCoin } from "./swap-dialog-model.ts";
 import { exactMaxAmount, sellPresetAmount, typedAmount } from "../../trade/trade-ticket.ts";
 
 const MOON_TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -21,11 +21,11 @@ const SALE: WalletCoinView = tradableCoinView({ ...tradeCoin, presale_id: LAUNCH
 test("the curve trades a token against a base coin and leaves token pairs to the aggregator", () => {
   const comet = tradableCoinView({ ...tradeCoin, coin_type: `0x${"c".repeat(64)}::comet::COMET`, name: "Comet", symbol: "COMET" });
   assert.equal(curveCandidate({ pay: comet, get: MOON }), null);
-  assert.deepEqual(curveCandidate({ pay: SUI_COIN, get: MOON }), { direction: "buy", coin: MOON });
-  assert.deepEqual(curveCandidate({ pay: MOON, get: SUI_COIN }), { direction: "sell", coin: MOON });
-  assert.equal(curveCandidate({ pay: SUI_COIN, get: SALE }), null);
-  assert.equal(curveCandidate({ pay: SUI_COIN, get: USDC_COIN }), null);
-  assert.equal(curveCandidate({ pay: SUI_COIN, get: null }), null);
+  assert.deepEqual(curveCandidate({ pay: suiCoin(), get: MOON }), { direction: "buy", coin: MOON });
+  assert.deepEqual(curveCandidate({ pay: MOON, get: suiCoin() }), { direction: "sell", coin: MOON });
+  assert.equal(curveCandidate({ pay: suiCoin(), get: SALE }), null);
+  assert.equal(curveCandidate({ pay: suiCoin(), get: usdcCoin() }), null);
+  assert.equal(curveCandidate({ pay: suiCoin(), get: null }), null);
 });
 
 test("the opener's launch id counts only for the same coin, and never for a sale", () => {
@@ -47,7 +47,7 @@ test("a failed refresh can reuse the opener or cached launch only on Retry", () 
 });
 
 test("route: curve with a launch, pending while it is looked up, swap otherwise", () => {
-  const candidate = curveCandidate({ pay: SUI_COIN, get: MOON });
+  const candidate = curveCandidate({ pay: suiCoin(), get: MOON });
   const pending = { pending: true, launchId: null };
   const settled = { pending: false, launchId: null };
   const base = { candidate, enabled: true, migrated: new Set<string>() };
@@ -74,24 +74,24 @@ test("live board and lookup changes cannot replace the route of the selected coi
 });
 
 test("the other side becomes the curve's quote coin; a fitting pair is left alone", () => {
-  assert.equal(quoteCoinOf("0x2::sui::SUI", []), SUI_COIN);
-  assert.equal(quoteCoinOf(USDC_COIN_TYPE, []), USDC_COIN);
+  assert.equal(quoteCoinOf("0x2::sui::SUI", []), suiCoin());
+  assert.equal(quoteCoinOf(USDC_COIN_TYPE, []), usdcCoin());
   assert.equal(quoteCoinOf(MOON_TYPE, []), null);
-  const heldSui = { ...SUI_COIN, atoms: 5n };
+  const heldSui = { ...suiCoin(), atoms: 5n };
   assert.equal(quoteCoinOf(SUI_COIN_TYPE, [heldSui]), heldSui);
-  assert.equal(withQuoteCoin({ pay: SUI_COIN, get: MOON }, "buy", SUI_COIN), null);
-  assert.deepEqual(withQuoteCoin({ pay: USDC_COIN, get: MOON }, "buy", SUI_COIN), { pay: SUI_COIN, get: MOON });
-  assert.deepEqual(withQuoteCoin({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN), { pay: MOON, get: SUI_COIN });
-  assert.equal(switchedAmount({ pay: SUI_COIN, get: MOON }, "buy"), "10");
-  assert.equal(switchedAmount({ pay: USDC_COIN, get: MOON }, "buy"), "");
+  assert.equal(withQuoteCoin({ pay: suiCoin(), get: MOON }, "buy", suiCoin()), null);
+  assert.deepEqual(withQuoteCoin({ pay: usdcCoin(), get: MOON }, "buy", suiCoin()), { pay: suiCoin(), get: MOON });
+  assert.deepEqual(withQuoteCoin({ pay: MOON, get: usdcCoin() }, "sell", suiCoin()), { pay: MOON, get: suiCoin() });
+  assert.equal(switchedAmount({ pay: suiCoin(), get: MOON }, "buy"), "10");
+  assert.equal(switchedAmount({ pay: usdcCoin(), get: MOON }, "buy"), "");
 });
 
 test("a quote or execution can use only the displayed paid and received coin types", () => {
-  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", "0x2::sui::SUI", MOON_TYPE), true);
-  assert.equal(curvePairMatchesQuote({ pay: USDC_COIN, get: MOON }, "buy", SUI_COIN_TYPE, MOON_TYPE), false);
-  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", SUI_COIN_TYPE, USDC_COIN_TYPE), false);
-  assert.equal(curvePairMatchesQuote({ pay: MOON, get: SUI_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
-  assert.equal(curvePairMatchesQuote({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: suiCoin(), get: MOON }, "buy", "0x2::sui::SUI", MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: usdcCoin(), get: MOON }, "buy", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: suiCoin(), get: MOON }, "buy", SUI_COIN_TYPE, USDC_COIN_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: suiCoin() }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: usdcCoin() }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: null }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
 });
 
@@ -115,7 +115,7 @@ test("dollars: the quote amount at its rate, the dash without one", () => {
 
 const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0, notice: null };
 const input: CurveControlsInput = {
-  pair: { pay: SUI_COIN, get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
+  pair: { pay: suiCoin(), get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
   curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290" }, unpriced: false, state: editing, moved: false,
   rows: { facts: { minimum: { text: "648,737 MOON", exact: "648,737 MOON" }, blastFee: "1%", network: "Paid by Blast", rate: null, slippage: "0.5%", route: "Blast curve" }, feeLabel: "Curve fee" },
 };

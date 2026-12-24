@@ -1,5 +1,5 @@
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { communityMarks } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";

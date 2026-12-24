@@ -8,7 +8,7 @@ import { headerToken, headerWallet } from "#web/components/blast-ui/header-figur
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { quickPayCoin, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 
@@ -16,7 +16,6 @@ import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useServedBalance, useServedPress } from "./use-served-balance";
 import { PresetPopover, type PayBalances } from "./PresetPopover.tsx";
-import { PAY_DECIMALS } from "./app-home/phone-home-model.ts";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
@@ -38,8 +37,8 @@ function useDrawerPages(open: boolean) {
 }
 
 const payTokens = (balances: PayBalances): Readonly<Record<PayCoin, string>> => ({
-  SUI: headerToken(balances?.sui, PAY_DECIMALS.sui),
-  USDC: headerToken(balances?.usdc, PAY_DECIMALS.usdc),
+  SUI: headerToken(balances?.sui, quickPayCoin("sui").decimals),
+  USDC: headerToken(balances?.usdc, quickPayCoin("usdc").decimals),
 });
 
 /** The balance that came with the page, until the wallet's own is in. A press on it opens the drawer once that can open. */

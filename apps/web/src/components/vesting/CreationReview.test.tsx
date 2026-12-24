@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.ts";
+import { publicPreferredCoins } from "#web/components/social/coins/coin-model.ts";
 import { ReviewContent, type CreationReviewState } from "#web/components/blast-ui/blocks/vesting/CreationReview.tsx";
 import { reviewVestingAmount } from "#web/lib/vesting/creation-display.ts";
 
 const A = `0x${"a".repeat(64)}`;
-const coin = PUBLIC_PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
+const coin = publicPreferredCoins().find((item) => item.symbol === "SUI")!;
 const review: CreationReviewState = {
   coin, sender: A,
   intent: { action: "create", coinType: coin.coinType, total: "124968397112711982", beneficiary: A, refundRecipient: A, cancelCapRecipient: `0x${"b".repeat(64)}`,

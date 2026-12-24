@@ -97,31 +97,31 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(boxes.filter(box => box.top === boxes[0]!.top).length, frame === "phone" ? 3 : 5);
     assert.ok(boxes.every(box => Math.abs(box.width - box.height) < 1 && box.width >= 44 && box.fits));
     const symbols = await tiles.allInnerTexts();
-    for (const symbol of ["LOFI", "BLUB", "MANIFEST", "ONE"]) assert.ok(symbols.includes(symbol));
+    for (const symbol of ["LEAF", "CENT", "OLDIE", "SOLO"]) assert.ok(symbols.includes(symbol));
     assert.equal(await dialog.getByRole("button", { pressed: true }).innerText(), "SUI");
     const start = await search.boundingBox();
-    await search.fill("Just One Sui");
+    await search.fill("Just One Coin");
     assert.equal(await tiles.count(), 1);
-    await search.fill("JustOneSui");
+    await search.fill("JustOneCoin");
     assert.equal(await tiles.count(), 1);
     const typed = await search.boundingBox();
     assert.ok(start && typed && typed.x === start.x && typed.y === start.y, "typing moves nothing; Paste only gives its room back");
     await search.fill("no-such-pair");
     await dialog.getByRole("button", { name: "Clear search" }).click();
     assert.equal(await tiles.count(), boxes.length);
-    await search.fill("$one");
-    await dialog.getByRole("button", { name: "ONE Just One Sui" }).click();
+    await search.fill("$solo");
+    await dialog.getByRole("button", { name: "SOLO Just One Coin" }).click();
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, ONE");
+    assert.equal(await trigger.getAttribute("aria-label"), "Trading pair, SOLO");
     await trigger.click();
-    await dialog.getByRole("button", { name: "ONE Just One Sui", pressed: true }).waitFor();
+    await dialog.getByRole("button", { name: "SOLO Just One Coin", pressed: true }).waitFor();
   });
 
   test(`${frame}: a dip cannot inflate the suggested raise, and a pump respects the minimum`, async t => {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
     await page.route(url => url.pathname === "/api/social/prices" && url.searchParams.get("window") === "7d", route => {
       const coin = new URL(route.request().url()).searchParams.get("coin")!;
-      const spot = coin.endsWith("::LOFI") ? "0.5" : coin.endsWith("::MANIFEST") ? "1.2" : "8";
+      const spot = coin.endsWith("::LEAF") ? "0.5" : coin.endsWith("::OLDIE") ? "1.2" : "8";
       const now = Date.now();
       const points = Array.from({ length: 169 }, (_, i) => [now - (168 - i) * 3_600_000, i < 158 ? "1" : spot]);
       return route.fulfill({ json: {
@@ -134,17 +134,17 @@ for (const frame of ["phone", "desktop"] as const) {
     const target = field(page, "graduation_target");
     const note = page.getByText("The 500 SUI minimum", { exact: true });
     await page.getByText("The Pyth SUI price", { exact: true }).waitFor();
-    await choosePair(page, "LOFI");
+    await choosePair(page, "LEAF");
     // Sized from the live price, so each pair opens at $1,300 of market cap.
-    await page.getByText("The live LOFI price", { exact: true }).waitFor();
+    await page.getByText("The live LEAF price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "6040");
-    await choosePair(page, "MANIFEST");
-    await page.getByText("The live MANIFEST price", { exact: true }).waitFor();
+    await choosePair(page, "OLDIE");
+    await page.getByText("The live OLDIE price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "2520");
     assert.equal((await field(page, "virtual_quote").inputValue()).replaceAll(",", ""), "889.4");
-    await choosePair(page, "ONE");
+    await choosePair(page, "SOLO");
     await note.waitFor();
-    // At $3.20 per SUI the 500-SUI floor is 1,600 ONE, above the 377 suggested at $8.
+    // At $3.20 per SUI the 500-SUI floor is 1,600 SOLO, above the 377 suggested at $8.
     assert.equal((await target.inputValue()).replaceAll(",", ""), "1600");
     await target.fill("2100");
     await note.waitFor({ state: "hidden" });
@@ -378,7 +378,7 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
   assert.equal(await settings.locator("[data-total] [title=SUI]").count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
-  for (const symbol of ["WAL", "DEEP"]) {
+  for (const symbol of ["BROOK", "LEAF"]) {
     await field(page, "quote_type").click();
     const search = page.getByRole("searchbox");
     await search.fill("missing");

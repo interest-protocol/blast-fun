@@ -5,15 +5,15 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { CoinThesisReason, CoinThesisRefusal, CoinThesisSharedStamp, CoinThesisStamp } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { isFreshPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { COIN_SQL, chainSupplyOf, type CoinRow, type HoldersReadContext } from "@blast/server/modules/social/home/holders.ts";
+import { coinSql, chainSupplyOf, type CoinRow, type HoldersReadContext } from "@blast/server/modules/social/home/holders.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 /** A listed coin's figures as a stamp takes them. */
 export type ListedCoin = Readonly<{ coin_type: string; decimals: number; supply_atoms: string | null; price_usd: string | null }>;
 
-/** The coin's row when it is listed (a tracked pool's coin, `tracked_pool_only` in the holders read's `COIN_SQL`), else `not_found`. */
+/** The coin's row when it is listed (a tracked pool's coin, `tracked_pool_only` in the holders read's `coinSql`), else `not_found`. */
 export async function readListedCoinRow(db: ReadableDatabase, coinType: string): Promise<CoinRow> {
-  const coin = (await db.read<CoinRow>(COIN_SQL, [coinType])).rows[0];
+  const coin = (await db.read<CoinRow>(coinSql(), [coinType])).rows[0];
   if (!coin?.tracked_pool_only) throw new SocialRouteError("not_found");
   return coin;
 }

@@ -27,7 +27,7 @@ const none = () => undefined;
 const router = { push: none, replace: none, prefetch: none } as unknown as Router;
 const href = "/coin/0xa::cat::CAT";
 const side = { steps: [], covered: 0, send: none };
-const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", held: false, readAt: 1, href, wallet: "0xb", terms: "", setting: "", buy: side, sell: side };
+const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", held: false, readAt: 1, href, wallet: "0xb", terms: "", setting: { buy: "", sell: "" }, buy: side, sell: side };
 const quickSell = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 const coin = { ...NEW_LANE[4]!, href, verified: true, links: { x: "https://x.com/cat", web: "https://cat.fun" } };
 const shared = { buyMode, coin, onQuickBuy: none, quickBuy: QUICK_BUY_2_SUI, quickSell };

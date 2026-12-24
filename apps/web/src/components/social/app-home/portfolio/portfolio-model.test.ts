@@ -233,6 +233,11 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
   assert.deepEqual(walletBalances({ total_usd: 1, today: null }, [COIN], false), []);
 });
 
+test("a holder still sees a coin that Home's lists leave out for its name", () => {
+  const rows = walletBalances(WALLET, [{ ...COIN, symbol: "FAGS", name: "Mysten Fags" }], false);
+  assert.deepEqual([rows.at(-1)?.symbol, rows.at(-1)?.usd], ["FAGS", "$1,000.00"]);
+});
+
 test("every holding keeps its gain in the scrollable phone sheet", () => {
   const holdings = Array.from({ length: 8 }, (_, index) => ({
     ...COIN,
@@ -329,9 +334,10 @@ test("portfolio and coin gains use the same basis on a snapshot and a live mark"
 
 test("only a finished read says what the wallet does not hold, and a failed one takes that back", () => {
   const read = { ...PORTFOLIO, coins: [] };
-  assert.equal(walletReadAt(null, false), undefined);
-  assert.equal(walletReadAt(read, false), read.wallet_sync?.as_of_ms ?? 0, "read to the end, and empty");
-  assert.equal(walletReadAt(read, true), undefined);
+  assert.equal(walletReadAt(null, undefined, false), undefined);
+  assert.equal(walletReadAt(read, read, false), read.wallet_sync?.as_of_ms ?? 0, "read to the end, and empty");
+  assert.equal(walletReadAt(read, read, true), undefined);
+  assert.equal(walletReadAt(read, { ...read, coins: null }, false), undefined, "an answer whose coins could not be read");
 });
 
 test("a migrated presale holding can use its matching Trending or Theses row outside Launches", () => {

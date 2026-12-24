@@ -370,6 +370,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.coins",
   "chain_read_v1.launch_roles",
   "chain_read_v1.coin_metadata",
+  // The coins Blast lists (`social/coins/coin-catalog.ts`).
+  "chain_read_v1.listed_coins",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.coin_unavailable",
   "chain_read_v1.pools",
@@ -427,6 +429,12 @@ const RELATIONS = new RegExp(String.raw`\b(?:from|join)\s+([\w."]+)${ALIAS}((?:\
  * `FROM ONLY`, parenthesised or spaced-out names, `LATERAL` and partitions
  * (the grants refuse those), and it refuses a CTE named like a chain table.
  */
+/** The statement itself, checked by `assertChainReadThroughViews`: for one that is built when it is first read. */
+export function throughViews(text: string): string {
+  assertChainReadThroughViews(text);
+  return text;
+}
+
 export function assertChainReadThroughViews(text: string): void {
   const relations = [...text.matchAll(RELATIONS)].flatMap((match) => [
     match[1],

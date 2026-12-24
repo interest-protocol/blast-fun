@@ -8,7 +8,7 @@ import { useId } from "react";
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
 import { AlertCircleIcon, BoltIcon, CheckIcon, WalletIcon } from "../../../Icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { useBackToProfileMenu } from "../../../shell-actions.tsx";
 import styles from "./PhoneQuickBuySheet.module.css";
@@ -40,8 +40,6 @@ export type PhoneQuickBuySheetProps = Readonly<{
   fromMenu?: boolean;
 }>;
 
-const COINS: readonly PayCoin[] = ["SUI", "USDC"];
-
 function CoinMark({ coin, size }: Readonly<{ coin: PayCoin; size: 14 | 18 | 20 }>) {
   // eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it
   return <img alt="" className={styles.mark} height={size} src={PAY_COIN_ICON[coin]} width={size} />;
@@ -68,7 +66,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             <Seg
               aria-labelledby={payLabel}
               className={styles.pay}
-              items={COINS.map((each) => ({
+              items={PAY_COINS.map((each) => ({
                 value: each,
                 "aria-label": balances[each] === null ? `Pay with ${each}` : `Pay with ${each}, balance ${balances[each]}`,
                 icon: <CoinMark coin={each} size={18} />,
