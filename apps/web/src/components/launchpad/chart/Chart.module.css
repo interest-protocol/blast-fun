@@ -356,7 +356,8 @@
 .compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; min-block-size: 2.25rem; }
 .compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .5rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
-.chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
+.chart:has([data-phone-tools]) .alertCard { --alert-button: 44px; box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
+.alertCard > button { min-block-size: var(--alert-button, 0); }
 /* The phone row's controls are 36 px faces, so the chart keeps the height; the kit grows each tap to 44 px on a coarse
    pointer (kit.css `.k-btn::after`, `.k-ib::after`; the currency mark's select reaches past its face). */
 :global([data-blast-ui]) .compactHead .compactTools[data-phone-tools] :is(.phoneTraders, .expand, .timeframe) {

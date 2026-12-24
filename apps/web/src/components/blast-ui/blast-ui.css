@@ -1509,7 +1509,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-text: #c298ff;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & nav [aria-current="page"] svg { color: #14f195; }
+  & nav [aria-current="page"] svg { color: var(--nav-left, #14f195); }
 }
 
 [data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {
