@@ -558,7 +558,7 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
   try {
     await render();
     await act(async () => settleQueries(getQueryClient()));
-    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publishing"] button')!;
+    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publish presale"] [data-trade]')!;
     const off = () => button().getAttribute("aria-disabled") === "true";
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().textContent, "Publish for 10 SUI");
