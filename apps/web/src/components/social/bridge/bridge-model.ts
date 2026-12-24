@@ -1,6 +1,8 @@
 import { BRIDGE_LOGO, nativeCoinLogo } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -67,31 +69,33 @@ export function sourceAddressKey(chain: BridgeChain, address: string): string {
 export type DestinationToken = Readonly<{
   symbol: "SUI" | "USDC";
   decimals: number;
+  /** Mayan's request names the coin by this spelling, so SUI stays short. */
   coinType: string;
-  /** The coin's two metadata objects on Sui mainnet (read 2026-11-28). An auction order signs one of them as the coin to deliver. */
-  metadataId: string;
+  /** The coin's `CoinMetadata` object, which an MCTP auction order signs as the coin to deliver. Without it that route is refused. */
+  metadataId?: string;
+  /** The coin's `Currency` object, which a Fast MCTP auction order signs. */
   currencyId: string;
   logo: string;
 }>;
 
-export const DESTINATIONS: readonly DestinationToken[] = [
-  {
-    symbol: "SUI",
-    decimals: 9,
-    coinType: "0x2::sui::SUI",
-    metadataId: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3",
-    currencyId: "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc",
-    logo: BRIDGE_LOGO.sui,
-  },
-  {
-    symbol: "USDC",
-    decimals: 6,
-    coinType: USDC_COIN_TYPE,
-    metadataId: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
-    currencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
-    logo: BRIDGE_LOGO.usdc,
-  },
-];
+function destination(symbol: DestinationToken["symbol"], coinType: string): DestinationToken {
+  const coin = coreCoin(coinType);
+  if (!coin) throw new Error(`${symbol} is not in the coin list`);
+  return { symbol, decimals: coin.decimals, coinType, metadataId: METADATA_ID[symbol], currencyId: sharedCurrencyId(coinType), logo: BRIDGE_LOGO[symbol === "SUI" ? "sui" : "usdc"] };
+}
+
+// WIP: replaced by the coin record's `metadataId`; then `bridgeDestinations` becomes `fromCatalog(…)`.
+const METADATA_ID = {
+  SUI: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3",
+  USDC: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
+};
+let built: Readonly<Record<DestinationToken["symbol"], DestinationToken>> | undefined;
+
+/** The two coins the Bridge delivers on Sui, from the coin list. */
+export function bridgeDestinations(): Readonly<Record<DestinationToken["symbol"], DestinationToken>> {
+  built ??= { SUI: destination("SUI", "0x2::sui::SUI"), USDC: destination("USDC", USDC_COIN_TYPE) };
+  return built;
+}
 
 /** Validate before parsing so signs, exponents and excess precision cannot change a send. */
 export function parseBridgeAmount(text: string, decimals: number): { atoms: bigint | null; error?: string } {

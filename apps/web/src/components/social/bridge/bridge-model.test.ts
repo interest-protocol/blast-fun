@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
 import {
   parseBridgeAmount,
   amountText,
   bridgeBalanceText,
   CHAINS,
   cutDigits,
-  DESTINATIONS,
+  bridgeDestinations,
   exceedsBalance,
   presetField,
   quoteErrorText,
@@ -43,12 +45,12 @@ test("typed amounts become atoms; presets and the balance check keep gas back fo
 });
 
 test("quote rows: tiny fees, missing USD and time", () => {
-  const rows = quoteRows({ expectedAmountOut: 7.071843, minReceived: 7.00474, fee: 0.004, etaSeconds: 0 }, CHAINS.solana.tokens[0], DESTINATIONS[1]!);
+  const rows = quoteRows({ expectedAmountOut: 7.071843, minReceived: 7.00474, fee: 0.004, etaSeconds: 0 }, CHAINS.solana.tokens[0], bridgeDestinations().USDC);
   assert.deepEqual(rows, { amount: "7.07184", minimum: "7.00474", fee: "< $0.01", eta: "About 1\u00a0s" });
-  const unknownFee = quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: null, etaSeconds: 150 }, ETH, DESTINATIONS[0]!);
+  const unknownFee = quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: null, etaSeconds: 150 }, ETH, bridgeDestinations().SUI);
   assert.deepEqual([unknownFee.eta, unknownFee.fee], ["About 3\u00a0min", "\u2014"]);
-  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: 0, etaSeconds: 1 }, USDC, DESTINATIONS[1]!).fee, "$0.00");
-  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1 }, USDC, DESTINATIONS[1]!).eta, "—", "no time given, no time shown");
+  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1, fee: 0, etaSeconds: 1 }, USDC, bridgeDestinations().USDC).fee, "$0.00");
+  assert.equal(quoteRows({ expectedAmountOut: 1, minReceived: 1 }, USDC, bridgeDestinations().USDC).eta, "—", "no time given, no time shown");
 });
 
 test("amounts drop digits instead of rounding up, even where the browser ignores roundingMode", () => {
@@ -95,7 +97,7 @@ test("quote errors read as plain sentences with Mayan's limits, each saying what
 });
 
 test("every chain and coin logo is a file the app serves", () => {
-  const logos = [...Object.values(CHAINS).flatMap((chain) => [chain.logo, ...chain.tokens.map((token) => token.logo)]), ...DESTINATIONS.map((token) => token.logo)];
+  const logos = [...Object.values(CHAINS).flatMap((chain) => [chain.logo, ...chain.tokens.map((token) => token.logo)]), ...Object.values(bridgeDestinations()).map((token) => token.logo)];
   for (const logo of new Set(logos)) assert.ok(logo && existsSync(new URL(`../../../../public${logo}`, import.meta.url)), logo ?? undefined);
 });
 
@@ -112,4 +114,11 @@ test("the balance line cuts to six places, never rounds up, and never shows a he
   assert.equal(bridgeBalanceText(1_000_000_000n, 6), "1,000", "grouping starts at one thousand exactly");
   assert.equal(bridgeBalanceText(500_000_000n, 18), "0.0000000005");
   assert.equal(bridgeBalanceText(0n, 18), "0");
+});
+
+test("the coins to receive on Sui keep the exact values Mayan's request and our signing check use", () => {
+  const { SUI, USDC } = bridgeDestinations();
+  assert.deepEqual([SUI.symbol, SUI.decimals, SUI.coinType], ["SUI", 9, "0x2::sui::SUI"], "Mayan's request spells SUI short");
+  assert.deepEqual([USDC.symbol, USDC.decimals, USDC.coinType], ["USDC", 6, USDC_COIN_TYPE]);
+  assert.equal(bridgeDestinations().SUI, SUI, "the same object each time, so a render does not ask for a new quote");
 });

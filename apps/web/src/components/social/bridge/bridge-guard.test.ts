@@ -5,7 +5,7 @@ import test from "node:test";
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
 import { assertSendTarget, bridgeInReceipt, checkQuote, guardQuote, pickRoute, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
-import { CHAINS, DESTINATIONS, quoteRows } from "./bridge-model.ts";
+import { bridgeDestinations, CHAINS, quoteRows } from "./bridge-model.ts";
 
 // Live Mayan quotes captured 2026-11-26 with placeholder addresses.
 const QUOTES = JSON.parse(readFileSync(new URL("../../../../test/fixtures/social/bridge/blink-quotes.json", import.meta.url), "utf8")) as Record<"baseUsdcToSui" | "solToSuiUsdc", Quote>;
@@ -15,7 +15,7 @@ const BEFORE_EXPIRY = Date.parse("2026-11-26T08:40:00Z");
 const BASE_USDC: BridgeRequest = {
   chain: "base",
   token: CHAINS.base.tokens[1],
-  to: DESTINATIONS[0]!,
+  to: bridgeDestinations().SUI,
   amountIn64: "20000000",
   blastAddress: BLAST,
   sourceAddress: `0x${"11".repeat(20)}`,
@@ -23,7 +23,7 @@ const BASE_USDC: BridgeRequest = {
 const SOLANA_SOL: BridgeRequest = {
   chain: "solana",
   token: CHAINS.solana.tokens[0],
-  to: DESTINATIONS[1]!,
+  to: bridgeDestinations().USDC,
   amountIn64: "100000000",
   blastAddress: BLAST,
   sourceAddress: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
@@ -69,7 +69,7 @@ test("the guard refuses every quote that is not exactly what was asked", () => {
   assert.equal(reason(base, { ...BASE_USDC, chain: "arbitrum" }), "wrong chains");
   assert.equal(reason(base, { ...BASE_USDC, token: CHAINS.base.tokens[0] }), "wrong source token");
   assert.equal(reason(base, { ...BASE_USDC, amountIn64: "20000001" }), "wrong amount");
-  assert.equal(reason(base, { ...BASE_USDC, to: DESTINATIONS[1]! }), "wrong destination coin");
+  assert.equal(reason(base, { ...BASE_USDC, to: bridgeDestinations().USDC }), "wrong destination coin");
   assert.equal(reason(base, { ...BASE_USDC, blastAddress: `0x${"cd".repeat(32)}` }), "wrong recipient");
   assert.equal(reason(withOrder(base, (order) => (order.recipient = `0x${"cd".repeat(32)}`)), BASE_USDC), "wrong recipient");
   assert.equal(reason(base, { ...BASE_USDC, sourceAddress: `0x${"22".repeat(20)}` }), "wrong refund address");
@@ -103,7 +103,7 @@ test("a bound quote must protect the minimum shown and expire in the future", ()
 
 test("quote facts feed the rows: amount out, floor, fee, time", () => {
   const usdc = CHAINS.base.tokens[1];
-  assert.deepEqual(quoteRows(quoteFacts(QUOTES.baseUsdcToSui, usdc), usdc, DESTINATIONS[0]!), {
+  assert.deepEqual(quoteRows(quoteFacts(QUOTES.baseUsdcToSui, usdc), usdc, bridgeDestinations().SUI), {
     amount: "29.8142",
     minimum: "29.3968",
     fee: "$0.03",
@@ -141,7 +141,7 @@ test("an MCTP quote is refused when it is not what was asked", () => {
   assert.equal(refusal({ toChain: "base" }), "wrong chains");
   assert.equal(refusal({}, { ...BASE_USDC, token: CHAINS.base.tokens[0] }), "wrong source token");
   assert.equal(refusal({}, { ...BASE_USDC, amountIn64: "20000001" }), "wrong amount");
-  assert.equal(refusal({}, { ...BASE_USDC, to: DESTINATIONS[1]! }), "wrong destination coin");
+  assert.equal(refusal({}, { ...BASE_USDC, to: bridgeDestinations().USDC }), "wrong destination coin");
   assert.equal(refusal({ referrerBps: 5 }), "unexpected referrer");
   assert.equal(refusal({ gasDrop: 1 }), "unexpected gas drop");
   assert.equal(refusal({ gasless: true }), "gasless order");
@@ -178,7 +178,7 @@ test("the fee adds Mayan's three parts, and a missing part shows no figure", () 
   for (const missing of ["clientRelayerFeeSuccess", "protocolFeeUsd", "circleMaxFee64"]) {
     assert.equal(quoteFacts({ ...direct, [missing]: undefined } as Quote, usdc).fee, null, missing);
   }
-  assert.equal(quoteRows(quoteFacts(direct, usdc), usdc, DESTINATIONS[1]!).fee, "$0.02");
+  assert.equal(quoteRows(quoteFacts(direct, usdc), usdc, bridgeDestinations().USDC).fee, "$0.02");
 });
 
 test("auctions cover the displayed minimum and direct USDC estimates deduct all quoted fees", () => {
@@ -196,7 +196,7 @@ test("auctions cover the displayed minimum and direct USDC estimates deduct all 
   // Without an auction, only USDC arrives: what is bridged less the signed fees.
   assert.equal(reason({ ...auction, hasAuction: false }, ethAsk, LIVE_NOW), unsigned);
   const [direct] = live("base-usdc-usdc");
-  const ask: BridgeRequest = { ...BASE_USDC, to: DESTINATIONS[1]! };
+  const ask: BridgeRequest = { ...BASE_USDC, to: bridgeDestinations().USDC };
   assert.equal(direct.hasAuction, false);
   assert.equal(reason(direct, ask, LIVE_NOW), null);
   for (const change of [{ redeemRelayerFee: 1 }, { redeemRelayerFee64: "1000000" }, { circleMaxFee64: "1000000" }, { protocolBps: 100 }]) {

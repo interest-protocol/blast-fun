@@ -45,7 +45,7 @@ import {
   lineSignature,
   solanaTransactionUrl,
   CHAINS,
-  DESTINATIONS,
+  bridgeDestinations,
   exceedsBalance,
   isPausedError,
   PAUSED_TEXT,
@@ -688,7 +688,7 @@ function useBridgeInputs(choice?: BridgeChainChoice) {
   const [toIndex, setToIndex] = useState<0 | 1>(0);
   const [amount, setAmount] = useState("");
   const info = CHAINS[chain];
-  const selection: Selection = { chain, info, token, to: DESTINATIONS[toIndex]! };
+  const selection: Selection = { chain, info, token, to: bridgeDestinations()[toIndex === 0 ? "SUI" : "USDC"] };
   const chooseChain = (next: BridgeChain) => {
     if (next === chain) return choice?.switchNetwork?.();
     const pinned = info.tokens.findIndex((item) => sourceAddressKey(chain, item.mayan) === sourceAddressKey(chain, token.mayan));
@@ -809,7 +809,7 @@ function inboundQuoteDetails(reads: ReturnType<typeof useBridgeReads>, { info, t
   const refund = shown.type === "BLINK"
     ? { asset: { logo: info.logo, symbol: `${info.label} wallet` } }
     : shown.hasAuction
-      ? { asset: DESTINATIONS[1], label: "To your Blast wallet", afterFees: true as const }
+      ? { asset: bridgeDestinations().USDC, label: "To your Blast wallet", afterFees: true as const }
       : undefined;
   return {
     receive: { amount: bridgeInReceiptText(shown, to.decimals), asset: to, estimate: estimatesBridgeInReceipt(shown) },
@@ -1155,7 +1155,7 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
           className={styles.coinPick}
           disabled={busy}
           fit
-          items={DESTINATIONS.map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
+          items={Object.values(bridgeDestinations()).map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
           onValueChange={(index) => onTo(Number(index) as 0 | 1)}
           size="sm"
           value={String(toIndex)}
