@@ -465,8 +465,15 @@ test("T-028: a failed execute says what happened to the money, and every refusal
   }
   assert.equal(commitRefusalMessage({ status: "refused", code: "not_eligible", retryAfterSeconds: null }), "You’re not on this sale’s allowlist. Nothing was sent. Code: not_eligible.");
   assert.equal(commitRefusalMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 30 }), "Too many blasts for now. Nothing was sent. Try again later. Code: rate_limited.");
-  assert.match(commitRefusalMessage({ status: "refused", code: "payment_pending", retryAfterSeconds: null }), /^Your last buy is still confirming\. Wait a minute\. You won’t pay twice\. /);
   assert.equal(commitRefusalMessage({ status: "refused", code: "who_knows", retryAfterSeconds: null }), "That didn’t go through. Nothing was sent. Code: request_failed.");
+});
+
+test("row 249: a second buy that is held back says when it may go, on the trader's own clock", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 14, 20, 30) });
+  const held = (retryAfterSeconds: number | null) => commitRefusalMessage({ status: "refused", code: "payment_pending", retryAfterSeconds });
+  assert.match(held(690), /^Your last buy is not confirmed yet\. Try again at 14:32\. /);
+  assert.match(held(691), /^Your last buy is not confirmed yet\. Try again at 14:33\. /, "never a minute too early");
+  assert.match(held(null), /^Your last buy is not confirmed yet\. Try again in a few minutes\. /);
 });
 
 test("T-024-AC-3 (AC-096): the registration helper never throws and never waits past its ceiling", async () => {

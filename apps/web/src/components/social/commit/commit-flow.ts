@@ -117,6 +117,13 @@ export type CommitResult =
 /** The Blast wallet the commit would come from is not the one signing (or not there yet). */
 export const COMMIT_WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
+/** The trader's own clock, at the first whole minute a next try can go. */
+function retryMoment(afterSeconds: number | null): string {
+  if (afterSeconds === null) return "in a few minutes";
+  const minute = Math.ceil((Date.now() + afterSeconds * 1_000) / 60_000) * 60_000;
+  return `at ${new Date(minute).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 /**
  * The user-facing reason for a refused call. Every line says what happened to
  * the money, because that is the only thing the reader needs: the reference's
@@ -140,7 +147,7 @@ export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { statu
     case "not_eligible":
       return diagnosticMessage("You’re not on this sale’s allowlist. Nothing was sent.", result);
     case "payment_pending":
-      return diagnosticMessage("Your last buy is still confirming. Wait a minute. You won’t pay twice.", result);
+      return diagnosticMessage(`Your last buy is not confirmed yet. Try again ${retryMoment(result.retryAfterSeconds)}.`, result);
     case "blast_wallet_missing":
     case "not_embedded_wallet":
       return diagnosticMessage(COMMIT_WALLET_NOT_READY, result);
