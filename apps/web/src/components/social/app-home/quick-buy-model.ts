@@ -11,7 +11,7 @@ import { amountWithSymbol } from "../coins/pay-route.ts";
 import { payAtoms, type RowBuy } from "./phone-home-model.ts";
 
 /** The words when a buy stops for a reason the trade path did not name. */
-export const NOT_SENT = "Couldn’t buy. Nothing was sent.";
+export const NOT_SENT = "Nothing was sent. Try again.";
 const MOVED = "The price moved. Tap again. Nothing was sent.";
 
 export type CurveStep =

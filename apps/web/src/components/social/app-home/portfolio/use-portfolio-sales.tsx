@@ -5,8 +5,8 @@ import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
-import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
-import { showFailedTrade, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { NOT_SENT } from "#web/components/social/app-home/quick-buy-model.ts";
+import { notTraded, showFailedTrade, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
@@ -32,26 +32,29 @@ function releaseSale(current: ReadonlyMap<string, Reservation>, job: SellJob): R
 
 type Runner = typeof SellRunner;
 
-const UNAVAILABLE = "Quick Sell unavailable. Use Swap.";
-const SALE_FAILED = "Sale failed on Sui. You can try again.";
+/** One tap cannot finish the sale (a fee to accept): the coin's page can. */
+const NOT_IN_ONE_TAP = "Open the coin to sell it.";
+const SALE_FAILED = "It failed on Sui. You can try again.";
 
 /**
  * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
  * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
  */
 function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
+  const { symbol } = job.coin;
   if (outcome.kind === "cancelled") {
-    showToast(outcome.message, { tone: "neutral", id: job.toast, onShown });
+    showToast(notTraded("sell", symbol, outcome.message), { tone: "neutral", id: job.toast, onShown });
     return true;
   }
   if (outcome.kind !== "failed") return false;
   replan(job.key);
-  showToast(outcome.message, { tone: "error", id: job.toast, onShown });
+  // Nobody can say yet whether an unsure one was sold.
+  showToast(outcome.unsure ? `${symbol}: ${outcome.message}` : notTraded("sell", symbol, outcome.message), { tone: "error", id: job.toast, onShown });
   return true;
 }
 
 function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void) {
-  if (!unsentSell(job, outcome, replan, onShown)) showToast(UNAVAILABLE, { tone: "neutral", id: job.toast, onShown });
+  if (!unsentSell(job, outcome, replan, onShown)) showToast(notTraded("sell", job.coin.symbol, NOT_IN_ONE_TAP), { tone: "neutral", id: job.toast, onShown });
 }
 
 /** `1,180.13`, and every decimal of less than one coin, which would round to nothing. */
@@ -107,7 +110,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (loading.current) return;
     loading.current = true;
     importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
-      for (const queued of waiting.current) onSettled(queued, { kind: "failed", message: NOT_SOLD });
+      for (const queued of waiting.current) onSettled(queued, { kind: "failed", message: NOT_SENT });
       setJobs([]);
     }).finally(() => {
       loading.current = false;
@@ -126,7 +129,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
     refresh();
     if (status === "confirmed") showTradeReceipt({ ...saleReceipt(job, "confirmed", digest), onShown });
-    else showFailedTrade(job.toast, digest, diagnosticMessage(SALE_FAILED, { code: "execution_failed" }), onShown);
+    else showFailedTrade(job.toast, digest, diagnosticMessage(notTraded("sell", job.coin.symbol, SALE_FAILED), { code: "execution_failed" }), onShown);
   }, [refresh]);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
@@ -135,7 +138,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     const freeButton = endPress(key);
     const free = () => {
       freeButton();
-      showTapEnd(job.show, outcome, currentViewer, UNAVAILABLE);
+      showTapEnd(job.show, outcome, currentViewer, NOT_IN_ONE_TAP);
     };
     if (!currentViewer) {
       dismissToast(job.toast);

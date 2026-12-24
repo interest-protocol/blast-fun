@@ -4,7 +4,7 @@ import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { ownTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { dismissToast, hasActiveToast, lifeOfToast } from "#web/components/blast-ui/toast-actions.ts";
+import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -18,13 +18,23 @@ type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
-/** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
-export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
+/** What a trade's toast says before its fill is known: `Waiting to buy MOON`, `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
+export function tradeWords(side: Side, status: Status | "waiting", coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
   const verb = TRADE_VERBS[side][status];
   const what = amount
     ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named own />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;
   return { title: `${verb} ${coin.symbol}`, titleContent: <>{verb} {share && <>{share} of </>}{what}{paid && <PaidWith paid={paid} />}</> };
+}
+
+/** Why a one-tap trade did not happen, with its coin: many can be on their way at once. */
+export function notTraded(side: Side, symbol: string, why: string): string {
+  return `${symbol} not ${TRADE_VERBS[side].confirmed.toLowerCase()}. ${why}`;
+}
+
+/** A second press while the first is on its way does nothing, and says so. */
+export function alreadyTrading(side: Side, symbol: string): void {
+  showToast(`Already ${TRADE_VERBS[side].pending.toLowerCase()} ${symbol}. One press is enough.`, { tone: "neutral", id: "already-trading" });
 }
 
 /** What a buy cost, unless the trader hides their amounts. */
@@ -75,7 +85,8 @@ const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => 
  * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
  * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
  * the end of an older trade never touches a newer one; a new press clears what the last one left. While the coin tells
- * its own trade (`showTrade`, called first) there is none, until nobody can say how it ended.
+ * its own trade (`showTrade`, called first) there is none, until nobody can say how it ended. It follows that trade: one
+ * that stands in line says `Waiting to buy MOON for 10 SUI`.
  */
 export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">, isCurrentViewer: () => boolean): string {
   const key = `${side}:${coin.coinType}`;
@@ -88,10 +99,11 @@ export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coi
   const trade = [...ownTrades.getState().values()].findLast((each) => each.coin === shown && each.side === side);
   const id = trade ? pressOf(trade) : `trade-press:unshown-${++unshown}`;
   lastPress.set(key, { id, isCurrentViewer });
-  const show = () => {
-    const { title, titleContent } = tradeWords(side, "pending", coin, { paid, share });
+  const show = (status: "waiting" | "pending" = "pending") => {
+    const { title, titleContent } = tradeWords(side, status, coin, { paid, share });
     showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
   };
+  if (trade) followTurn(trade, (waiting) => { if (hasActiveToast(id)) show(waiting ? "waiting" : "pending"); });
   const told = toldByCoin(id);
   if (!told) {
     show();
@@ -103,6 +115,18 @@ export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coi
     if (end === "unknown" && silent && isCurrentViewer()) show();
   });
   return id;
+}
+
+/** Hears when a trade on its way begins to wait in line, and when its turn comes. */
+function followTurn({ id }: OwnTrade, tell: (waiting: boolean) => void): void {
+  let waits = false;
+  const stop = ownTrades.subscribe((trades) => {
+    const now = [...trades.values()].find((each) => each.id === id);
+    if (!now || now.end) return stop();
+    if (Boolean(now.waiting) === waits) return;
+    waits = !waits;
+    tell(waits);
+  });
 }
 
 /** After a sign-out or a change of account: closes the toasts of the presses the last viewer made. */
@@ -156,9 +180,7 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   }
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid: paidInstead.get(digest ?? "") ?? paid, amount });
-  // The same trade told again, by what it really paid or by a late check: words being written in its message keep it.
-  const life = digest ? lifeOfToast(receiptId) : undefined;
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown, life });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side, coin }, onShown });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */

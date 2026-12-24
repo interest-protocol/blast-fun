@@ -18,6 +18,7 @@ import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from 
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
 import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
+import { inTurn, NotSent } from "./trade-turns.ts";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -145,7 +146,7 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell" },
+    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell", coin: { coinType: quote.in_coin, ...COINS_SELL.in } },
   });
   assert.deepEqual(h.played, [], "the toast sounds, not the trade");
   assert.equal(h.moved(), 1, "the balances read again");
@@ -204,6 +205,119 @@ test("Blast not paying today: no sound, no toast, nothing recorded; the next sen
   const paid = await sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
   assert.equal(paid.status, "traded");
   assert.equal((h.calls.filter((call) => call.url === SOCIAL_TRADES_PATH).at(-1)?.body as Record<string, unknown>).accept_fee, true);
+});
+
+test("two buys paid with the same coin, pressed together: the second is built only once the first has landed", async () => {
+  const landed = Promise.withResolvers<void>();
+  const steps: string[] = [];
+  const buyer = (name: string) => {
+    const quote = buyQuote("blast");
+    const h = setup({ fee: "sponsored", create: () => { steps.push(`${name} built`); return { status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }; } });
+    const { fetch } = h.deps.api;
+    const holding = (async (url: string | URL | Request, init?: RequestInit) => {
+      const answer = await fetch!(url, init);
+      if (String(url).endsWith("/settle")) {
+        if (name === "first") await landed.promise;
+        steps.push(`${name} landed`);
+      }
+      return answer;
+    }) as typeof globalThis.fetch;
+    return sendTrade({ ...h.deps, api: { ...h.deps.api, fetch: holding } }, { quote, coins: COINS_BUY });
+  };
+  const both = [buyer("first"), buyer("second")];
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(steps, ["first built"]);
+  landed.resolve();
+  assert.deepEqual((await Promise.all(both)).map(({ status }) => status), ["traded", "traded"], "one press each, and both filled");
+  assert.deepEqual(steps, ["first built", "first landed", "second built", "second landed"]);
+});
+
+test("a trade that pays its own fee waits for the wallet's SUI, not only for the coin it pays with", async () => {
+  const quote = buyQuote("wallet");
+  const h = setup({ fee: "wallet", session: true, create: () => ({ status: 201, body: built(quote, "wallet", bytesFor(ADDRESS, ADDRESS)) }) });
+  const suiBuy = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, ["0x2::sui::SUI"], () => suiBuy.promise);
+  const paying = sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(h.calls, []);
+  suiBuy.resolve();
+  await before;
+  assert.equal((await paying).status, "traded");
+});
+
+test("a one-tap trade whose price ran out in line is priced again, for no less than its press; a form's is held to the number the person saw", async () => {
+  const old: SocialTradeQuote = { ...buyQuote("blast"), quote_id: "ran-out", min_out: "1000", expires_at_ms: Date.now() + 500 };
+  const now = (min_out: string): SocialTradeQuote => ({ ...buyQuote("blast"), quote_id: "fresh", min_out });
+  for (const [quote, requote, sent] of [
+    [old, async () => now("1000"), ["fresh", "1000"]],
+    [old, async () => now("1001"), ["fresh", "1001"]],
+    [old, async () => now("999"), null],
+    [old, async () => null, ["ran-out", "1000"]],
+    [old, undefined, ["ran-out", "1000"]],
+    [{ ...buyQuote("blast"), quote_id: "still good", min_out: "1000" }, async () => now("1001"), ["still good", "1000"]],
+  ] as const) {
+    const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
+    const result = await sendTrade(h.deps, { quote, requote, coins: COINS_BUY });
+    const create = h.calls.find((call) => call.url === SOCIAL_TRADES_PATH) as Readonly<{ body: { quote_id: string; min_out: string } }> | undefined;
+    assert.deepEqual(create ? [create.body.quote_id, create.body.min_out] : null, sent);
+    if (sent === null) {
+      assert.deepEqual(result, { status: "refused", code: "not_sent", message: "The price moved. Nothing was sent. Try again. Code: not_sent." });
+      assert.deepEqual(h.signed, []);
+    }
+  }
+});
+
+test("a trade behind a wallet window left open is not sent after 45 seconds, and says why", async (t) => {
+  const limits: AbortController[] = [];
+  t.mock.method(AbortSignal, "timeout", () => {
+    const limit = new AbortController();
+    limits.push(limit);
+    return limit.signal;
+  });
+  const open = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => open.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), requote: async () => assert.fail("nor priced"), coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "Another trade is still open in your wallet. Nothing was sent. Code: not_sent." });
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+  open.resolve();
+  await before;
+});
+
+test("a trade that still waits when its page is left is not sent, and says so", async () => {
+  const landed = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const page = new AbortController();
+  const told = Promise.withResolvers<void>();
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), coins: COINS_BUY, onTurn: () => told.resolve(), left: page.signal });
+  await told.promise;
+  page.abort(new NotSent("You left."));
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "You left. Code: not_sent." }, "at once, not when its turn comes");
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+  landed.resolve();
+  await before;
+});
+
+test("a trade whose person signed out or changed wallet while it waited is neither priced nor built", async () => {
+  const landed = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  let here = true;
+  const said: string[] = [];
+  const told = Promise.withResolvers<void>();
+  const onTurn = (now: string) => { said.push(now); told.resolve(); };
+  const quote = { ...buyQuote("blast"), expires_at_ms: Date.now() + 500 };
+  const waiting = sendTrade(h.deps, { quote, requote: async () => assert.fail("nor priced"), canSubmit: () => here, onTurn, coins: COINS_BUY });
+  await told.promise;
+  here = false;
+  landed.resolve();
+  await before;
+  assert.notEqual((await waiting).status, "traded");
+  assert.deepEqual(said, ["waiting", "going"]);
+  assert.deepEqual([h.calls, h.signed], [[], []]);
 });
 
 test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotency key; a fee prompt's second send keeps it", async () => {
@@ -492,7 +606,7 @@ test("an unreadable native SUI balance cannot claim zero funds or offer fee acce
   const result = await sendTrade({ ...h.deps, suiBalance: async () => null }, { quote, coins: CAPTURED_COINS });
   assert.equal(result.status, "refused");
   if (result.status === "refused") {
-    assert.match(result.message, /balance could not be checked/);
+    assert.match(result.message, /balance could not be checked.* Code: balance_unavailable\.$/);
     assert.doesNotMatch(result.message, /Not enough/);
   }
   assert.deepEqual([h.signed, h.executed, h.toasts], [[], [], []]);
@@ -518,7 +632,7 @@ test("a confirmed trade remains successful when display or balance refresh feedb
 });
 
 test("the words on the coin claim nothing the trade path did not say", () => {
-  const FALLBACK = "Quick Buy unavailable. Use Swap.";
+  const FALLBACK = "Open the coin to buy it.";
   const ends = (outcome: Parameters<typeof showTapEnd>[1], currentViewer = true) => {
     const said: unknown[] = [];
     showTapEnd((...end) => said.push(end.filter(Boolean)), outcome, currentViewer, FALLBACK);
@@ -528,7 +642,7 @@ test("the words on the coin claim nothing the trade path did not say", () => {
   assert.deepEqual(ends({ kind: "ok" }), [["confirmed"]]);
   assert.deepEqual(ends({ kind: "ok", paid: "12.4 USDC → 5 SUI" }), [["confirmed", "12.4 USDC"]], "what left the wallet");
   assert.deepEqual(ends({ kind: "ok", sent: true, recheck }), [], "followed until Sui answers");
-  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown"]]);
+  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown", "Sent. See your activity for how it ended."]]);
   assert.deepEqual(ends({ kind: "failed", message: "Price moved" }), [["failed", "Price moved"]]);
   assert.deepEqual(ends({ kind: "failed", message: "Couldn’t check", unsure: true }), [["unknown", "Couldn’t check"]]);
   assert.deepEqual(ends({ kind: "fallback" }), [["failed", FALLBACK]]);
