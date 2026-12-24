@@ -110,10 +110,12 @@ test("a board leaves out a sale that failed, a coin that already graduated and a
   const over = { end_ms: String(CLOCK - 1) };
   const columns = appHomeColumns({
     curves: base([curve("moved", 9_000), curve("dust", 8_000, { cap: 10 }), curve("fresh-dust", 100, { cap: 10 })]),
-    all: base([graduate("moved"), graduate("0xb5::c::C", { facts: { presale_id: "0xb5", curve_lifecycle: null } })]),
-    sales: base([sale("b1", 80, over), sale("b2", 100, over), sale("b3", 80, { start_ms: String(CLOCK + 1) }), sale("b4", 80, { lifecycle: "cancelled" }), sale("b5", 100, { lifecycle: "funded" })]),
+    // Twenty busier graduates rank above "moved": it left Bonding all the same.
+    all: base([graduate("moved"), ...Array.from({ length: 20 }, (_, i) => graduate(`busy${i}`, { volume: 1_000 })), graduate("0xb5::c::C", { facts: { presale_id: "0xb5", curve_lifecycle: null } })]),
+    sales: base([sale("b1", 80, over), sale("b2", 100, over), sale("b3", 80, { start_ms: String(CLOCK + 1) }), sale("b4", 80, { lifecycle: "cancelled" }), sale("b5", 100, { lifecycle: "funded" }), sale("b6", 0, { raise_target: "0" }), sale("b7", 130)]),
   }, "24h");
-  assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["0xb2::c::C"]);
+  assert.ok(!columns.graduated.some(({ coinType }) => coinType === "moved"));
+  assert.deepEqual(columns.graduating.map(({ coinType, progressBps }) => [coinType, progressBps]), [["0xb2::c::C", 10_000], ["0xb7::c::C", 10_000]]);
   assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["fresh-dust"]);
 });
 

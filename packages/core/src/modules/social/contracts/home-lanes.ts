@@ -191,7 +191,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     s: {
       // Bounded like the stream's: a figure past the frame's limits is unknown, and never stops the other coins' lanes.
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
-      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
+      h: coin.holders, p: coin.progress_bps, w: { [window]: [usdOrNull(coin.volume_usd), null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
 }
@@ -235,7 +235,7 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
           coins.push(homeLaneCoinOf(row, i, window, clockMs));
         } else {
           const known = coins[i]!;
-          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } } };
+          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [usdOrNull(row.volume_usd), null] } } };
         }
         if (!order[window].includes(i)) order[window].push(i);
       }

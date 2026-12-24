@@ -164,7 +164,7 @@ test("one window's read fills its own order, carries a raising presale's sale, a
   } as unknown as AppHomeCoin;
   // Its sale stays on the row after the pool opens; it raises no more.
   const migrated = { ...presale, coin_type: `0x${hex(7)}::done::DONE`, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null,
-    market_cap_usd: `${"9".repeat(41)}.00`, change_24h_bps: 1_999_990_000 } as AppHomeCoin;
+    market_cap_usd: `${"9".repeat(41)}.00`, change_24h_bps: 1_999_990_000, volume_usd: "1e+21" } as AppHomeCoin;
   const board = { clock_ms: opened + 5, columns: { new: [], graduating: [presale], graduated: [migrated] } } as unknown as AppHome;
   const { lanes } = homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision: 1, clock_ms: board.clock_ms, lanes: homeLanesOf({ "24h": board }, board.clock_ms) });
   assert.deepEqual(lanes.graduating.order, { "5m": [], "1h": [], "6h": [], "24h": [0] });
@@ -172,5 +172,5 @@ test("one window's read fills its own order, carries a raising presale's sale, a
   assert.deepEqual(raising?.r, ["73100000000", "100000000000", 41, opened, opened + 86_400_000]);
   assert.deepEqual([raising?.born, raising?.s.p, raising?.sale], [opened, 7_310, presale.presale_id]);
   const [done] = lanes.graduated.coins;
-  assert.deepEqual([done?.r, done?.born, done?.s.m, done?.s.c], [undefined, opened + 90_000_000, null, null]);
+  assert.deepEqual([done?.r, done?.born, done?.s.m, done?.s.c, done?.s.w["24h"]], [undefined, opened + 90_000_000, null, null, [null, null]]);
 });

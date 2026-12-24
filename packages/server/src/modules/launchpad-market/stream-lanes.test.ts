@@ -269,7 +269,8 @@ test("a presale nobody has backed yet keeps its place when a launch joins a full
 test("New re-ranks by live progress and restores launch order on a tie", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
-  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const send = (bytes: Uint8Array) => void sent.push(new TextDecoder().decode(bytes));
+  lanes.join("new", send);
   const order = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"];
   lanes.apply(membership(1, [1, 2]));
   lanes.flush();
@@ -280,6 +281,11 @@ test("New re-ranks by live progress and restores launch order on a tie", () => {
   lanes.stats({ ...stats(1, 31, "51.00"), progress_bps: 100 });
   lanes.flush();
   assert.deepEqual(order(), [1, 0]);
+  // A trade while nobody watched New: the next tab starts with it in place.
+  lanes.leave("new", send);
+  lanes.stats({ ...stats(1, 32, "52.00"), progress_bps: 4_800 });
+  lanes.join("new", send);
+  assert.deepEqual(order(), [0, 1]);
   lanes.stop();
 });
 

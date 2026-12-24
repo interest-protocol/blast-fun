@@ -295,7 +295,6 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const board = [window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : [])];
     const key = JSON.stringify([...board, ...(filters ? [appHomeFilterParams(filters).toString()] : [])]);
     // The version changes with the rules, so a release never serves the other build's lists.
-    const version = filters ? "v3" : "v4";
     const load: ReadLoad<AppHome> = filters
       ? (readAt) => filteredBoard(JSON.stringify(board), filters, (take, batchReadAt) => {
         // A filter can join after the bases were read: its board is as old as the build, not as its own request.
@@ -303,7 +302,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), options));
       }, readAt)
       : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, options));
-    return [key, sharedLoad(dependencies.shared, `app.home:${version}:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v4:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {

@@ -3614,7 +3614,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     const subject = "4400000001";
     const other = "4400000002";
     // The account's launches, oldest first: EARLY graduated, MID and LATE wait, CLAIMED has its wallet.
-    const launch = async (id: string, symbol: string, agoMs: number, xSubject: string | null, { lifecycle = "live", creator = null }: { lifecycle?: string; creator?: string | null } = {}) => {
+    const launch = async (id: string, symbol: string, agoMs: number, xSubject: string | null, { lifecycle = "live", creator = null, recorded = true }: { lifecycle?: string; creator?: string | null; recorded?: boolean } = {}) => {
       const coinType = coinOf(hex(id), symbol);
       const poolKey = `blast_curve:${hex(`${id}0`)}`;
       await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
@@ -3622,7 +3622,8 @@ test("App Home: a coin launched for an X account counts that account's earlier l
       await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
         VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [coinType, W.anon, creator, poolKey, now - agoMs]);
       await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, published_launch_id, published_at, creator_x_subject, creator_x_commitment)
-        VALUES (gen_random_uuid(), $1, 1, '{}', '{}', $2, $3, now(), $4, CASE WHEN $4::text IS NOT NULL THEN sha256(convert_to($3, 'UTF8')) END)`, [A.maya, coinType, hex(id), xSubject]);
+        VALUES (gen_random_uuid(), $1, 1, '{}', '{}', $2, $5, CASE WHEN $5::text IS NOT NULL THEN now() END, $4, CASE WHEN $4::text IS NOT NULL THEN sha256(convert_to($3, 'UTF8')) END)`,
+        [A.maya, coinType, hex(id), xSubject, recorded ? hex(id) : null]);
       return { coin_type: coinType, launch_id: hex(id) };
     };
     const early = await launch("f1", "EARLY", 5 * DAY, subject, { lifecycle: "migrated" });
@@ -3661,7 +3662,9 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     // KEPT sends its fees to its launcher's own Blast account, not claimed yet: the launcher is its dev. MID's launcher is not MID's.
     const kept = await launch("f9", "KEPT", HOUR, null);
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [W.mayaA, claimed.coin_type]);
-    const coins = [mid, claimed, kept];
+    // CUT was made for an account too, but its launch stopped before its draft was marked published: nobody is named.
+    const cut = await launch("fa", "CUT", HOUR, subject, { recorded: false });
+    const coins = [mid, claimed, kept, cut];
     const devs = await readAppHomeCreators({ replica }, coins.map(({ coin_type }) => coin_type));
     const madeFor = await readAppHomeMadeFor({ replica, primary }, coins);
     const devOf = ({ coin_type }: { coin_type: string }, known: typeof madeFor) => {
@@ -3669,8 +3672,8 @@ test("App Home: a coin launched for an X account counts that account's earlier l
       return line.creator === undefined ? "unknown" : line.creator?.address ?? "none";
     };
     // X lookups are off in tests, so MID has no line at all rather than a raw id.
-    assert.deepEqual(coins.map((coin) => devOf(coin, madeFor)), ["none", W.mayaA, W.anon]);
-    assert.deepEqual(coins.map((coin) => devOf(coin, null)), ["unknown", W.mayaA, "unknown"], "without the account read, an unclaimed coin says nothing");
+    assert.deepEqual(coins.map((coin) => devOf(coin, madeFor)), ["none", W.mayaA, W.anon, "none"]);
+    assert.deepEqual(coins.map((coin) => devOf(coin, null)), ["unknown", W.mayaA, "unknown", "unknown"], "without the account read, an unclaimed coin says nothing");
   }));
 
 test("App Home: Bonding is every curve at 50 % or more by fill, however many low curves trade; New the fullest under it, of any age; rows carry links and the latest trade", { skip }, () =>

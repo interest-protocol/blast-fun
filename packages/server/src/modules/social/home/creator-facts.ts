@@ -135,8 +135,9 @@ const MADE_FOR_PER_ACCOUNT = 200;
  * The requested published launches made for an X account, plus each such
  * account's earliest published launches (at most `MADE_FOR_PER_ACCOUNT`, walked
  * on `social_launch_drafts_creator_x_subject_idx`), so each requested coin's
- * earlier launches can be counted. Read on the primary: the replica role
- * cannot read `social_launch_drafts`.
+ * earlier launches can be counted. A coin whose launch was cut off before its
+ * draft was marked published comes back with no account: made for one, but not
+ * proven here. Read on the primary: the replica role cannot read `social_launch_drafts`.
  */
 const MADE_FOR_SQL = `SELECT made.* FROM (
   WITH requested AS MATERIALIZED (
@@ -151,6 +152,9 @@ const MADE_FOR_SQL = `SELECT made.* FROM (
     WHERE e.creator_x_subject = s.x_subject AND e.published_launch_id IS NOT NULL
     ORDER BY e.published_at LIMIT ${MADE_FOR_PER_ACCOUNT}
   ) d
+  UNION
+  SELECT p.coin_type, NULL::text FROM social_launch_drafts p
+  WHERE p.coin_type = ANY($2::text[]) AND p.published_launch_id IS NULL AND p.creator_x_commitment IS NOT NULL
 ) AS made`;
 
 /**
@@ -178,6 +182,7 @@ const MADE_FOR_COUNTS_SQL = `SELECT counted.* FROM (
          LEAST(l.launches, ${MADE_FOR_PER_ACCOUNT})::int AS launches,
          LEAST(l.graduated, ${MADE_FOR_PER_ACCOUNT})::int AS graduated
   FROM launched l WHERE l.coin_type = ANY($3::text[]) AND l.creator IS NULL
+  ORDER BY l.x_subject NULLS FIRST
 ) AS counted`;
 assertChainReadThroughViews(MADE_FOR_COUNTS_SQL);
 
@@ -185,7 +190,7 @@ assertChainReadThroughViews(MADE_FOR_COUNTS_SQL);
 const MADE_FOR_BUDGET_MS = 1_000;
 
 /** A page coin launched for an X account and not yet claimed, with that account's earlier launches. */
-export type MadeForCount = Readonly<{ coin_type: string; x_subject: string; launches: number; graduated: number }>;
+export type MadeForCount = Readonly<{ coin_type: string; x_subject: string | null; launches: number; graduated: number }>;
 
 /**
  * The page coins launched for an X account while no wallet has claimed them
@@ -201,8 +206,8 @@ export async function readMadeForCounts(
   const { primary } = db;
   if (launchIds.length === 0) return [];
   if (!primary) return null;
-  type MadeRow = { coin_type: string; x_subject: string };
-  const made = await optionalWithinBudget("app_home_made_for", async () => (await primary.read<MadeRow>(MADE_FOR_SQL, [launchIds])).rows,
+  type MadeRow = { coin_type: string; x_subject: string | null };
+  const made = await optionalWithinBudget("app_home_made_for", async () => (await primary.read<MadeRow>(MADE_FOR_SQL, [launchIds, coins.map((coin) => coin.coin_type)])).rows,
     MADE_FOR_BUDGET_MS, null);
   if (!made) return null;
   const madeTypes = new Set(made.map((row) => row.coin_type));
@@ -228,12 +233,12 @@ export async function readAppHomeMadeFor(
   const rows = await readMadeForCounts(db, coins);
   if (!rows) return null;
   if (!xFollowersEnabled()) return new Map(rows.map((row) => [row.coin_type, null]));
-  const subjects = [...new Set(rows.map((row) => row.x_subject))];
+  const subjects = [...new Set(rows.flatMap((row) => row.x_subject ?? []))];
   const handles = xHandlesOf(subjects);
   const followers = xFollowersOf(subjects);
   return new Map(rows.map((row) => {
-    const handle = handles.get(row.x_subject);
-    return [row.coin_type, handle && X_HANDLE.test(handle)
+    const handle = row.x_subject && handles.get(row.x_subject);
+    return [row.coin_type, row.x_subject && handle && X_HANDLE.test(handle)
       ? { x_handle: handle, x_followers: followers.get(row.x_subject) ?? null, launches: row.launches, graduated: row.graduated }
       : null];
   }));

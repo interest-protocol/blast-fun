@@ -247,7 +247,10 @@ export class HomeLanes {
 
   join(name: AppHomeColumn, send: Send): void {
     const lane = this.#lanes[name];
-    if (!lane.listeners.size) this.#clean(lane);
+    if (!lane.listeners.size) {
+      this.#rankChanges();
+      this.#clean(lane);
+    }
     lane.listeners.add(send);
     if (lane.loaded) for (const frame of this.#snapshot(name, lane)) send(frame);
     // A refused send can stop the tab (and leave) while the snapshot goes out.
