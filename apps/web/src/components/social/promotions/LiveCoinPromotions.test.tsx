@@ -224,10 +224,13 @@ test("an old payment is asked about once more before anyone pays again", async (
 for (const from of ["window", "card"] as const) {
   test(`an old payment that turns out paid, for a boost that has ended, still gets its answer when its buyer asks from the ${from}`, async (t) => {
     let settle = expired;
-    const { toasts, form, press } = await sentCard(t, 30 * 60, { read: { ends_at_ms: null, offer: from === "window" ? offer : null }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
+    const { toasts, form, button, press } = await sentCard(t, 30 * 60, { read: { ends_at_ms: null, offer: from === "window" ? offer : null }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
     if (from === "window") {
       await press("Boost 25 SUI");
       await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+    } else {
+      // The card asks by itself when it opens, and nobody waits for that answer.
+      await button("Check payment");
     }
     settle = () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now() - 25 * HOUR, ends_at_ms: Date.now() - HOUR });
     await press(from === "window" ? "Pay 25 SUI" : "Check payment");
