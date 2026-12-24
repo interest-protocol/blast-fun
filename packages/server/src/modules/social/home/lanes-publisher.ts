@@ -44,7 +44,8 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 /**
  * The app Home's lanes for every hints process: one API process at a time (a Redis lease) reads the
  * board Launches shows (the route's own cached read) and stores its lanes under
- * `homeLanesSnapshotKey`. Hints processes poll it (`HomeLaneFeed`).
+ * `homeLanesSnapshotKey`. Hints processes poll it (`HomeLaneFeed`). The other API processes only read
+ * the board, to have it ready for their own visitors.
  */
 export function createHomeLanesPublisher(options: Readonly<{
   redis: RedisCommands;
@@ -65,12 +66,17 @@ export function createHomeLanesPublisher(options: Readonly<{
   async function run() {
     if (!visible() || shutdown.signal.aborted) return "disabled";
     const previous = await claim(redis, [lease, state], [holder, String(LEASE_MS)]);
-    if (previous === null) return "standby";
+    const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
+    signal.throwIfAborted(); // stopped while claiming: no read may start, nobody would handle its failure
+    if (previous === null) {
+      // Each process answers Home from its own copy, so each keeps one: without this read, the first visitor
+      // after a quiet spell waits for a whole build. The fleet's shared read lets the processes use one build.
+      await untilAborted(read(), signal);
+      return "standby";
+    }
     if (typeof previous !== "string" || !/^(0|[1-9][0-9]*)$/.test(previous)) throw new Error("Invalid lanes revision.");
     const revision = Number(previous) + 1;
     if (!Number.isSafeInteger(revision)) throw new RangeError("Lanes revision exhausted.");
-    const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
-    signal.throwIfAborted(); // stopped while claiming: no read may start, nobody would handle its failure
     // A hung read gives up at the budget (or at stop), so `tick` and `stop` never wait on it. The read is
     // the route's cached one, shared in flight with visitors, so it takes no signal (aborting it would fail
     // their requests); each of its queries ends at the replica pool's statement timeout
