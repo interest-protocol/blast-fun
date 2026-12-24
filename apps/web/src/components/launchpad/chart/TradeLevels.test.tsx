@@ -241,7 +241,7 @@ test("opt in once, read the routed history and clear the study with the same swi
     assert.match(toggle.getAttribute("aria-description") ?? "", /Avg buy .*\(1 trade\).*Avg sell .*\(2 trades\).*Last 6 trades/);
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} />)));
     assert.match(toggle.getAttribute("aria-description") ?? "", /Averages unavailable/);
-    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /No qualifying|Last 0/);
+    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /None of the last|No trades|Last 0/);
     await act(async () => toggle.click());
     assert.equal(host.querySelector("output")?.textContent, "");
     assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");
@@ -307,8 +307,13 @@ test("a group with no labelled trade in the sample says so", async () => {
     await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
     // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
-    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} From the latest 100 swaps. · No qualifying trades yet · Last 4 trades`);
-    assert.equal(description("Whale"), `${describeTag("whale").detail} From the latest 100 swaps.`);
+    const row = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.closest("[data-ui-row]")?.textContent;
+    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} · None of the last 4 trades`);
+    assert.equal(row("Smart Money"), "Smart MoneyNo recent Smart Money", "the row says it without a count");
+    assert.equal(description("Whale"), `${describeTag("whale").detail} · From the last 100 trades`);
+    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} />));
+    assert.equal(description("Whale"), `${describeTag("whale").detail} · None of the last 4 trades`);
+    assert.equal(row("Whale"), "WhaleNo recent whale trades");
   } finally {
     await act(async () => root.unmount());
     host.remove();
