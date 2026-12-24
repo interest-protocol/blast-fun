@@ -64,7 +64,7 @@ import { useTrendingFilters } from "./use-trending-filters";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
-import { HomePosts } from "./posts/index.ts";
+import { HomePosts } from "./posts/HomePosts.tsx";
 import { WalletHost } from "./wallet/index.ts";
 import { usePhoneTicker } from "./use-phone-ticker.tsx";
 import { PhoneFrame, QuickBuySheet } from "./PhoneFrame";

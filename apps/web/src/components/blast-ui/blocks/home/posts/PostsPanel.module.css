@@ -33,8 +33,7 @@
 
 .panel .grid:global(.hp-grid) {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   margin-inline: 0;
 }
 
@@ -43,4 +42,5 @@
 
 .avatar { width: 2.5rem; height: 2.5rem; }
 .well { width: 100%; height: 4rem; }
-.buy { width: 5rem; height: 2rem; }
+.actions { width: 4.5rem; height: 1.125rem; margin-inline-start: .75rem; }
+.buy { width: 6rem; height: 2.25rem; margin-block: .25rem; }

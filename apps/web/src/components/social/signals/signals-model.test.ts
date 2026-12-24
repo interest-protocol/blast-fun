@@ -28,6 +28,8 @@ test("a trade without a price leaves its figures empty and makes a week's total 
   const shown = signalRow(unknown[0]!, { ...FACTS, priceOf: () => "0.002" });
   assert.deepEqual([shown.value, shown.note], ["", ""]);
   assert.equal(personWeek(unknown, "mira", NOW).bought, "$5+");
+  const large = signalItems({ ...EMPTY, trades: [trade("buy", COINS.FERRO, [{ who: "mira", usd: null, price: null }]), trade("buy", COINS.PUFF, [{ who: "mira", usd: "100600" }])] });
+  assert.equal(personWeek(large, "mira", NOW).bought, "$100K+", "a floor never rounds up past what is known");
 });
 
 test("the move since is the live price against the average they paid; no price, no figure", () => {
