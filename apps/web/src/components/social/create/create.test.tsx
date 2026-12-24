@@ -945,7 +945,7 @@ test("final presale review preserves inspectable raise, token and fee destinatio
   const draft = filledSample();
   const extra = addr("f1");
   const state = ready({ draft: { ...draft, fee_recipients: [...draft.fee_recipients, { self: false, label: "Operations", address: extra, bps: 1000 }] }, selfAddress: WALLET });
-  const shown = presaleReviewGroups({ ...state, allowlistWallets: null }, []).flatMap(({ wallets }) => wallets.map(({ address }) => address));
+  const shown = presaleReviewGroups({ ...state, allowlistWallets: null }, []).flatMap(({ payees }) => payees.map(({ address }) => address));
   assert.deepEqual(shown, [...draft.token_recipients, ...draft.raise_recipients].map((row) => row.address).concat(WALLET, extra));
 });
 
