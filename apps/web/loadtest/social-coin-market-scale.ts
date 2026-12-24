@@ -21,6 +21,8 @@
 //
 // The database must be a disposable loopback Postgres (seed resets it). bench writes
 // loadtest/results/social-coin-market-scale-timings.json and -plans.txt.
+import "../test/register-listed-coins.mjs";
+
 import fs from "node:fs";
 
 import pg from "pg";
@@ -32,7 +34,7 @@ import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/dat
 import { PRESALE_BACKER_SAMPLE_COMMITS } from "@blast/core/modules/social/contracts/presales.ts";
 import type { PresaleTerms } from "@blast/core/modules/presale/terms/index.ts";
 import { COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { BIG_TRADES_SQL, COIN_CREATOR_SQL, WALLET_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
+import { BIG_TRADES_SQL, coinCreatorSql, WALLET_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { CURVE_HOLDER_LEDGER_SQL, HOLDER_LEDGER_SQL, HOLDER_WHYS_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { CALL_WHYS_SQL, readCalls } from "@blast/server/modules/social/profiles/calls.ts";
 import { readStatusCounts } from "@blast/server/modules/social/presales/summary.ts";
@@ -355,7 +357,7 @@ async function bench() {
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 24 h", BIG_TRADES_SQL, [hotCoin, clock - DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 30 days", BIG_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", WALLET_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));
-  timings.push(await explained(replicaPool, "creator lookup statement, the hot coin", COIN_CREATOR_SQL, [hotCoin], plans));
+  timings.push(await explained(replicaPool, "creator lookup statement, the hot coin", coinCreatorSql(), [hotCoin], plans));
   timings.push(await explained(replicaPool, "creator trades statement, the hot coin, 30 days", WALLET_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets.slice(0, 1), 201], plans));
   timings.push(await explained(replicaPool, "facepile statement, a 20-sale list page", BACKER_SAMPLE_SQL, [OPEN_PAGE, PRESALE_BACKER_SAMPLE_COMMITS], plans));
   timings.push(await explained(replicaPool, "parity: holders' whys statement, the hot coin's 100 largest", HOLDER_WHYS_SQL, [holderAccounts, hotPresale, hotCoin, []], plans));

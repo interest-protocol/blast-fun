@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { launchCoinType } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinTypeName } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SITE_NAME, SITE_ORIGIN } from "#web/lib/site.ts";
 import type { readCoinRoute } from "./read.ts";
 import { coinTabTitle } from "./tab-title.ts";

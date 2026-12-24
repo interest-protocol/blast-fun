@@ -1,11 +1,12 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import { assertChainReadThroughViews, throughViews } from "@blast/core/modules/database/modules.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { traderProfileKey, type TraderProfile, type TradeTraderWithReturn, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 import { readSellReturns } from "./sell-returns.ts";
-import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
 /** Public identities only, named at each trade's time; one bounded indexed lookup. */
 export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> {
@@ -51,9 +52,9 @@ const TRADE_ACTOR_SQL = `SELECT a.kind, a.actor, a.presale_id, a.coin_type, a.ti
  * filters afterwards: measured at ~19 ms against ~0.26 ms on a set of this shape, once per fill.
  * `holders.ts` filters the same way, for the same reason.
  */
-const SHOWN_COIN_SQL = `SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = $1::text LIMIT 1`;
+const shownCoinSql = fromCatalog(() => throughViews(`SELECT 1 FROM ${homeListCoinSources()} c WHERE c.source_id = $1::text LIMIT 1`));
 
-for (const text of [TRADE_ACTOR_SQL, SHOWN_COIN_SQL]) assertChainReadThroughViews(text);
+assertChainReadThroughViews(TRADE_ACTOR_SQL);
 
 type TradeRow = Readonly<{ kind: string; actor: string; presale_id: string | null; coin_type: string | null; timestamp_ms: string }>;
 
@@ -84,7 +85,7 @@ export type TradeTraderResult = TraderProfile | TradeTraderWithReturn | null;
  * when it does, and it would invite the caller to keep asking for something that will never change.
  * Account privacy is a separate control and still applies on top of this one.
  *
- * `HOME_LIST_COIN_SOURCES` is the boundary: the set for a read by coin id, which is what this is. It
+ * `homeListCoinSources` is the boundary: the set for a read by coin id, which is what this is. It
  * has to be the set the *surface* shows, not a narrower one. An earlier version used the trade-feed
  * set, reasoning that under-naming is the safe direction -- but the board lists tracked-pool and
  * live-curve coins, their fills reach the tape, and a public trader on one of those would have kept a
@@ -106,7 +107,7 @@ export async function readTradeTrader(db: ReadableDatabase, activityId: string, 
   if (!TAPE_TRADE_KINDS.has(row.kind)) return empty;
   const coinKey = row.presale_id ?? row.coin_type;
   if (coinKey === null) return empty;
-  const shown = (await db.read(SHOWN_COIN_SQL, [coinKey])).rows[0];
+  const shown = (await db.read(shownCoinSql(), [coinKey])).rows[0];
   if (!shown) return empty;
   const trader: TraderProfileRequest = { address: row.actor, timestampMs: Number(row.timestamp_ms) };
   const [profiles, returns] = await Promise.all([

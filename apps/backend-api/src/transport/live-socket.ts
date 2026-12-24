@@ -23,7 +23,7 @@ import {
   APP_HOME_COLUMNS,
   type AppHomeColumn,
 } from "@blast/core/modules/social/contracts/app-home.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
@@ -63,7 +63,7 @@ export const LIVE_SOCKET = Object.freeze({
     opensPerMinute: 20,
     /** Two app Home tabs' shown rows (24 each); Home's rows are the same for everyone, so tabs share most. */
     pools: 48,
-    /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
+    /** Distinct price coins; Create's quote coins (`createQuoteTypes`) do not count. */
     priceCoins: 40,
     /**
      * New upstream topics per address on this instance. Siblings share live topics. A reconnect

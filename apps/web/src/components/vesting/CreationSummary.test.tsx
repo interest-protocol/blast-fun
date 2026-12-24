@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PUBLIC_PREFERRED_COINS } from "#web/components/social/coins/coin-model.ts";
+import { publicPreferredCoins } from "#web/components/social/coins/coin-model.ts";
 import { LiveSummary } from "#web/components/blast-ui/blocks/vesting/CreationSummary.tsx";
 import type { CreationInput } from "./creation-model";
 
-const coin = PUBLIC_PREFERRED_COINS.find((item) => item.symbol === "SUI")!;
+const coin = publicPreferredCoins().find((item) => item.symbol === "SUI")!;
 const draft: CreationInput = {
   coinType: coin.coinType,
   decimals: coin.decimals,

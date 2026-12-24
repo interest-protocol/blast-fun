@@ -1,4 +1,4 @@
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { accepts, QSUI, qsuiFeed } from "./qsui.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";

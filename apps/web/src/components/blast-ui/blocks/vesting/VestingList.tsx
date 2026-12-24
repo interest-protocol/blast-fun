@@ -1,5 +1,5 @@
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { formatVestingAmount, vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, lockState, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { CREATE_QUOTES, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -12,11 +13,11 @@ const { priceQuery } = await import("../prices/price-client.ts");
 const { LaunchMarketCaps } = await import("./LaunchMarketCaps.tsx");
 const { initialLaunchState } = await import("./launch-store.ts");
 
-const WAL = CREATE_QUOTES.find((quote) => quote.symbol === "WAL")!.quote_type;
+const BROOK = listedType("BROOK");
 const rules = {
   meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
   creation_fee: "0", protocol_fee_share_bps: 6_500, pool_fee_meme_bps: 5_000, pool_fee_quote_bps: 1_500,
-  quotes: [CREATE_SUI_QUOTE_TYPE, WAL], cetus_tiers: {}, bluefin_options: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 },
+  quotes: [CREATE_SUI_QUOTE_TYPE, BROOK], cetus_tiers: {}, bluefin_options: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 },
 };
 
 /** The market caps on screen while the rate is read, and once it is there or the read has failed. */
@@ -70,7 +71,7 @@ test("market caps hold their place while the dollar rate is read, and are never 
 
 test("with no dollar rate to be had, each market cap names its coin", async (t) => {
   assert.deepEqual((await capsAround(t, null)).done, ["327 SUI", "4.8K SUI", "3.8K SUI"]);
-  for (const cap of (await capsAround(t, null, WAL)).done) assert.match(cap, /^[\d.]+K? WAL$/);
+  for (const cap of (await capsAround(t, null, BROOK)).done) assert.match(cap, /^[\d.]+K? BROOK$/);
 });
 
 test("a price read that never answers ends, and the market caps stand in the coin", async (t) => {

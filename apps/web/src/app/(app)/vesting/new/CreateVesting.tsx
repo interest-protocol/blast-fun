@@ -27,7 +27,7 @@ import {
 } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
-import { ECOSYSTEM_COIN_VIEWS } from "#web/components/social/coins/swap-model.ts";
+import { ecosystemCoinViews } from "#web/components/social/coins/swap-model.ts";
 import { WalletCoinPicker } from "../../_tools/WalletCoinPicker.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
@@ -117,7 +117,7 @@ function creationIssue(
 /** A linked coin outside the catalog takes precision and metadata from the chain, through the
  * same resolver the picker uses. The URL only names the type. */
 function useLinkedCoin(initialCoin?: string) {
-  const catalog = ECOSYSTEM_COIN_VIEWS.find(item => item.coinType === initialCoin) ?? null;
+  const catalog = ecosystemCoinViews().find(item => item.coinType === initialCoin) ?? null;
   const linked = useQuery({
     queryKey: ["blast", "vesting-coin", initialCoin],
     enabled: !catalog && !!initialCoin?.includes("::"),

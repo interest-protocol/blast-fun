@@ -209,8 +209,8 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
   if (deps.api.signal?.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
-    const answer = await signed.send();
-    // A lost reply may follow a send. Keep that digest and settle these exact bytes.
+    const answer = await signed.send().catch((): Sent => ({ status: "executed", executed: "unknown" }));
+    // A lost or unreadable reply may follow a send. Keep that digest and settle these exact bytes.
     if (answer.status !== "refused") deps.onDigest?.(signed.digest);
     return answer;
   });

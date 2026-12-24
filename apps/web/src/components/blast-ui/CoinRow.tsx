@@ -1,6 +1,6 @@
 "use client";
 
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinCopy } from "./blocks/profile/coin-copy.ts";
 import { CoinMark } from "./CoinMark.tsx";
 import { DataRow, type DataRowProps } from "./DataList.tsx";

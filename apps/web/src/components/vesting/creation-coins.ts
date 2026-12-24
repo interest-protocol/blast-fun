@@ -3,7 +3,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
 import {
-  PUBLIC_PREFERRED_COINS,
+  publicPreferredCoins,
   type WalletCoinView,
 } from "#web/components/social/coins/coin-model.ts";
 import { fetchListedTradeCoins } from "#web/components/social/coins/swap-client.ts";
@@ -26,7 +26,7 @@ export async function resolveVestingCoin(
     signal,
   });
   signal?.throwIfAborted();
-  const preferred = PUBLIC_PREFERRED_COINS.find(
+  const preferred = publicPreferredCoins().find(
     (coin) => coin.coinType === coinType,
   );
   return {

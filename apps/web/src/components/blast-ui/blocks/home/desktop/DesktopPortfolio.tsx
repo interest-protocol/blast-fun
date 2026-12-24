@@ -14,7 +14,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Keyb
 
 import { CloseIcon, PanelRightIcon, PieIcon, SwapIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -256,7 +256,7 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
           {header.today?.text ?? "—%"}
         </span>
         <span className={styles.tokens} aria-hidden="true">
-          {(["SUI", "USDC"] as const).map((coin) => (
+          {PAY_COINS.map((coin) => (
             <span className={styles.token} key={coin}>
               {/* eslint-disable-next-line @next/next/no-img-element -- Local pay coin mark. */}
               <img alt="" height={16} width={16} src={PAY_COIN_ICON[coin]} />{tokens[coin]}

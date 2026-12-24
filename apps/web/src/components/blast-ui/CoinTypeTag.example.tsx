@@ -1,9 +1,6 @@
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { CoinTypeTag } from "./CoinTypeTag.tsx";
 import type { KitExample } from "./kit/catalog/example.ts";
-
-const coinType = CORE_COINS.find(coin => coin.symbol === "ONE")?.coinType;
-if (!coinType) throw new Error("Missing ONE address example coin");
 
 const examples: KitExample[] = [
   {
@@ -11,7 +8,11 @@ const examples: KitExample[] = [
     title: "Copy a coin address",
     frame: "both",
     height: 140,
-    render: () => <div><p><CoinTypeTag inline coinType={coinType} /></p><CoinTypeTag coinType={coinType} /></div>,
+    render: () => {
+      // A coin whose name on chain is another one: its ticker stands beside the address.
+      const coinType = listedCoins().find(coin => coin.onChainName)?.coinType;
+      return <div><p><CoinTypeTag inline coinType={coinType} /></p><CoinTypeTag coinType={coinType} /></div>;
+    },
   },
 ];
 

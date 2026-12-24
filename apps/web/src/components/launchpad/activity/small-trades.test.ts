@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { parQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 import { exactAtoms } from "@blast/core/web/exact-amount.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
 import { dustQuoteUsd, isHomeTradeUnderDollar, isTradeUnderDollar } from "./small-trades.ts";
 
-const [USDC, ...OTHER_STABLES] = PRESALE_PAR_QUOTE_TYPES;
+const [USDC, ...OTHER_STABLES] = parQuoteTypes();
 const quote = (quote_type: string, usd: string | null) => ({
   quote_type, quote_symbol: "USD", quote_decimals: 6, atoms: "1100000", usd: usd ?? "0.00", usd_complete: usd !== null,
 }) as Parameters<typeof isHomeTradeUnderDollar>[0];
@@ -22,7 +22,7 @@ test("USDC is dust by its amount; another stable by its recorded dollars, and by
 });
 
 test("a stable with no recorded dollars is dust by the dollars its row shows, whatever its rate today", () => {
-  for (const stable of PRESALE_PAR_QUOTE_TYPES) {
+  for (const stable of parQuoteTypes()) {
     const quoteUsd = dustQuoteUsd(stable, { quoteType: stable, rate: "0.8" }, "0.9");
     const paid = { quote: 1_100_000n, decimals: 6 };
     assert.equal(executionUsd(undefined, stable, exactAtoms(paid.quote, paid.decimals)), "1.1");

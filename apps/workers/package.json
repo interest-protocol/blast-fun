@@ -6,7 +6,7 @@
     "worker": "./start.sh",
     "worker:release-gate": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types scripts/worker-release-gate.ts",
     "vault:auto-lp": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --experimental-strip-types scripts/auto-lp.ts",
-    "test": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --test --test-concurrency=1 --experimental-strip-types 'src/**/!(*.integration).test.ts' 'test/**/!(*.integration).test.ts'",
+    "test": "node --no-warnings --import ../../scripts/register-runtime-types.mjs --import ../../scripts/register-listed-coins.mjs --test --test-concurrency=1 --experimental-strip-types 'src/**/!(*.integration).test.ts' 'test/**/!(*.integration).test.ts'",
     "pretest:integration": "node ../web/analytics/scripts/prepare.mjs --contract-only",
     "test:integration": "node ../../scripts/test-integration.mjs",
     "pretypecheck": "node ../web/analytics/scripts/prepare.mjs --contract-only",

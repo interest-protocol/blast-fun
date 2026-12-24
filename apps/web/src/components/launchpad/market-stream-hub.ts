@@ -12,8 +12,8 @@ import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modu
 import { parsePoolTradesPage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { CREATE_QUOTE_TYPES } from "@blast/core/web/contracts/create.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { createQuoteTypes } from "@blast/core/web/contracts/create.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { parseChartFrame, type ChartFrame } from "./chart/chart-live-model.ts";
@@ -778,7 +778,7 @@ export class MarketStreamHub {
       target.push(...request.priceCoins ?? []);
     }
     // Create's quote coins first: a page's dollar rate rides one, so a long price list never pushes it out.
-    const quotes = coins.filter((coin) => CREATE_QUOTE_TYPES.has(coin));
+    const quotes = coins.filter((coin) => createQuoteTypes().has(coin));
     for (const coin of [...quotes, ...coins]) if (priceCoins.size < priceLimit) priceCoins.add(coin);
     const discovery = this.subscribers.some(({ request }) => request.discovery && fitsExpected(request, expected));
     const homeRank = this.subscribers.some(({ request }) => request.homeRank && fitsExpected(request, expected));

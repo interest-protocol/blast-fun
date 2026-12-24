@@ -2,8 +2,8 @@ import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type Dehydr
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
+import { cleanTrending } from "#web/lib/clean-coins.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
 import { discoverQuery } from "../coin-home/home-client";
 import { marketReadCoolingDown } from "../coin-home/market-refresh";
@@ -244,7 +244,7 @@ export type HomeSeeds = Readonly<{
  * `useHomeSeeds`. That tab then paints its rows in the first frame instead of "Loading"
  * (`fillSeeds`), and a return to Home brings older cached Trending rows up to the newer read
  * (`followSeeds`). Trending gets each tree's first page: the phone's ten rows and the desktop's
- * twelve, each with test coins dropped from its own rows as its browser read drops them; the phone
+ * twelve, each with the coins its browser read leaves out dropped from its own rows (`cleanTrending`); the phone
  * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */
 export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedState | null {
@@ -260,7 +260,7 @@ export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedSt
         pages: Math.max(1, Math.ceil(page.total / limit)),
         next_cursor: null,
       };
-      client.setQueryData(discoverKey({ ...query, limit }), withoutTestCoins(first), { updatedAt });
+      client.setQueryData(discoverKey({ ...query, limit }), cleanTrending(first), { updatedAt });
     }
   }
   if (seeds.posts) client.setQueryData(queryKeys.feed.list(HOME_FEED_ENDPOINT), feedFirstPage(seeds.posts), { updatedAt });

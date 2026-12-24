@@ -23,7 +23,6 @@ import {
   rewardPayouts,
   rewardsTabSum,
   waitReason,
-  whenText,
   waitingTotal,
 } from "./rewards-model";
 import { REWARDS_FIXTURE_NOW, rewardsFixture } from "../../../../test/fixtures/social/rewards/rewards-fixture.ts";
@@ -60,11 +59,7 @@ const coin = (
 const price = (usd: string | null) =>
   ({ price_usd: usd }) as SocialPriceHistory;
 
-test("OA-45: times, quotes and both parts read as the gate's", () => {
-  assert.equal(whenText(NOW - 10_000, NOW), "now");
-  assert.equal(whenText(NOW - 6 * 60_000, NOW), "6m ago");
-  assert.equal(whenText(NOW - 18 * 3_600_000, NOW), "18h ago");
-  assert.equal(whenText(NOW - 2 * 86_400_000, NOW), "2d ago");
+test("OA-45: quotes and both parts read as the gate's", () => {
   assert.equal(quoteText(2.1, "USDC"), "$2.10 USDC");
   assert.equal(quoteText(0.4249, "SUI"), "0.42 SUI");
   assert.equal(

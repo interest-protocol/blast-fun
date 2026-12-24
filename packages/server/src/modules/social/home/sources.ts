@@ -1,6 +1,5 @@
 import pg from "pg";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { fromCatalog, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_BONDING_MIN_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -8,18 +7,27 @@ import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contra
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
 
-const TRACKED_POOL_VALUES = INDEXED_POOL_COINS.map((coin) => {
+/**
+ * Text of the coin list inside a statement. The checks on a statement read its text and take a `;` or a word like `FROM`
+ * in a coin's name for SQL, so anything but a plain word is written as the codes of its characters.
+ */
+function listText(text: string): string {
+  if (/^[\w:./-]*$/.test(text)) return `'${text}'`;
+  return `U&'${Array.from(text, (character) => `\\+${character.codePointAt(0)!.toString(16).padStart(6, "0")}`).join("")}'`;
+}
+
+function trackedPoolValue(coin: ListedPoolCoin): string {
   const separator = coin.poolKey.indexOf(":");
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
-  const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId];
-  return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals})`;
-}).join(",\n");
+  const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId, coin.quote.coinType, coin.quote.symbol];
+  return `(${fields.map(listText).join(",")},${coin.decimals},${coin.quote.decimals})`;
+}
 
-const TRACKED_POOL_SOURCE = `UNION ALL
+const trackedPoolSource = fromCatalog(({ tracked }) => !tracked.length ? "" : `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
-      ${pg.escapeLiteral(SUI_COIN_TYPE)},'SUI',9,TRUE,NULL,NULL,NULL,NULL
-    FROM (VALUES ${TRACKED_POOL_VALUES}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,sale_decimals)`;
+      t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL
+    FROM (VALUES ${tracked.map(trackedPoolValue).join(",\n")}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`);
 
 /**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra
@@ -76,7 +84,7 @@ export const HOME_MARKET_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves(
  * partial market coverage. Live curves stay out: there are about a thousand,
  * mostly dust, and the facts and window reads cost per coin (#71 timed out).
  */
-export const HOME_DISCOVER_COIN_SOURCES = homeCoinSources(TRACKED_POOL_SOURCE);
+export const homeDiscoverCoinSources = fromCatalog(() => homeCoinSources(trackedPoolSource()));
 /**
  * Home's Trending list (`sort=trending`, or the legacy `relevant`, with `presales=1`): Discover's whole
  * list plus the live curves someone traded in the window. `tradedIn` is that
@@ -85,9 +93,9 @@ export const HOME_DISCOVER_COIN_SOURCES = homeCoinSources(TRACKED_POOL_SOURCE);
  * curves, never the idle thousand.
  */
 export const homeTrendingCoinSources = (tradedIn: string) =>
-  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${TRACKED_POOL_SOURCE}`);
+  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${trackedPoolSource()}`);
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
-export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}\n    ${TRACKED_POOL_SOURCE}`);
+export const homeListCoinSources = fromCatalog(() => homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource()}`));
 
 /** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;

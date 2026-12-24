@@ -11,7 +11,7 @@ import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, type KitPopoverTriggerProps } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
@@ -47,7 +47,6 @@ export type DesktopPresetProps = Readonly<{
   onOpenChange?: (open: boolean) => void;
 }>;
 
-const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 const INVALID_AMOUNT_CODE = "invalid_preset_amount";
 const INVALID_AMOUNT = diagnosticMessage(publicErrorCopy(INVALID_AMOUNT_CODE), { code: INVALID_AMOUNT_CODE });
 

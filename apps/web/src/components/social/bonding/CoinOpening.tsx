@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";

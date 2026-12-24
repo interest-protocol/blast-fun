@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -135,12 +135,17 @@ export const PUBLIC_BASE_COINS: readonly WalletCoinView[] = [
 ];
 
 /** Preferred choices exist before holdings load; callers still distinguish unknown balances. */
-export const PUBLIC_PREFERRED_COINS: readonly WalletCoinView[] = PREFERRED_COINS.map(coin => ({
-  key: walletCoinKey(coin.coinType),
-  coinType: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
-  atoms: 0n, amount: 0, price: coin.symbol === "USDC" ? 1 : null, value: null,
-  iconUrl: coin.logoUrl, round: true, presale: null,
-}));
+export const publicPreferredCoins = fromCatalog((): readonly WalletCoinView[] => preferredCoins().map(emptyCoinView));
+
+/** A listed coin before the wallet is read. */
+export function emptyCoinView(coin: ListedCoin): WalletCoinView {
+  return {
+    key: walletCoinKey(coin.coinType),
+    coinType: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
+    atoms: 0n, amount: 0, price: coin.coinType === USDC_COIN_TYPE ? 1 : null, value: null,
+    iconUrl: coin.logoUrl, round: true, presale: null,
+  };
+}
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */
 export function coinTypeName(coinType: string): string {
@@ -148,7 +153,7 @@ export function coinTypeName(coinType: string): string {
 }
 
 export function withPreferredCoins(coins: readonly WalletCoinView[]): WalletCoinView[] {
-  return [...new Map([...PUBLIC_PREFERRED_COINS.map(coin => ({ ...coin, value: 0 })), ...coins].map(coin => [coin.coinType, coin])).values()];
+  return [...new Map([...publicPreferredCoins().map(coin => ({ ...coin, value: 0 })), ...coins].map(coin => [coin.coinType, coin])).values()];
 }
 
 /** A holding's dollars. Under half a cent it is served as `0.00`; with a price behind it, it is still worth something. */

@@ -151,16 +151,16 @@ export const EXAMPLE_NOW = 1_791_700_000_000;
 
 const TRADERS = [person("Nova Fox", "@nova_fox_8035", "neutral"), person("Lucky Koala", "@lucky_koala", "warn"), person("Cosmic Ray", "@cosmic_ray", "cyan"), person("Neon Panda", "@neon_panda", "violet")];
 
-/** Trades of one coin by the first `people` traders, three minutes apart. */
+/** Trades of one coin by the first `people` traders, nine hours apart. */
 function trades(count: number, people: number): readonly PostTrade[] {
   return Array.from({ length: count }, (_, n) => ({
     id: n ? `f1-${n}` : "f1", side: n % 3 === 2 ? "sell" : "buy", who: TRADERS[n % people]!, href: "#trader", amount: `$${170 - 11 * n}`, usd: 170 - 11 * n,
-    at: EXAMPLE_NOW - (4 + 3 * n) * 60_000, digest: null,
+    at: EXAMPLE_NOW - 4 * 60_000 - n * 9 * 3_600_000, digest: null,
   }));
 }
 
 export const FEED_POSTS: readonly PostView[] = [
-  { id: "f1", author: { ...TRADERS[0]!, name: "Nova Fox +3", handle: null }, ago: "4m", head: "Bought $170", headKind: "up", multiple: null, text: null,
+  { id: "f1", author: { kind: "team", name: "$NOGAS trades", handle: null, verified: false, logo: null, symbol: "NOGAS", toneKey: "NOGAS" }, ago: "Oct 6 – 11", head: "Bought $170", headKind: "up", multiple: null, text: null,
     coin: FEED_COINS.NOGAS, replies: null, rockets: { count: 0, pressed: false }, shared: false, quickBuy: buy("Nogas"),
     run: { trades: trades(14, 4), people: TRADERS, bought: "Bought $985", sold: "Sold $394" }, open: false, label: "Nova Fox bought $170 of $NOGAS" },
   { id: "f2", author: person("kai", "@kai", "warn"), ago: "18m", head: "Called at $46K", headKind: "call", multiple: "3.2×",
