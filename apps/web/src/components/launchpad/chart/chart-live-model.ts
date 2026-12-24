@@ -74,9 +74,9 @@ export function sameChartMigration(left: MigrationMarker, right: MigrationMarker
   return right !== null && left.cursor === right.cursor && left.timestampMs === right.timestampMs && left.curvePoolKey === right.curvePoolKey && left.venuePoolKey === right.venuePoolKey;
 }
 
+/** A candle has dollars only when all its trades have them: a part of the sum would draw its price too low. */
 function sumUsd(left: string | null, right: string | null): string | null {
-  if (left === null) return right;
-  if (right === null) return left;
+  if (left === null || right === null) return null;
   const atoms = (value: string) => {
     const [whole, fraction = ""] = value.split(".");
     return BigInt(whole + fraction.padEnd(18, "0"));
@@ -103,7 +103,7 @@ function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: 
     low: comparePrices(trade.price, base.low) < 0 ? trade.price : base.low,
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
-    volumeUsd: sumUsd(base.volumeUsd, trade.volumeUsd),
+    volumeUsd: active ? sumUsd(active.volumeUsd, trade.volumeUsd) : trade.volumeUsd,
     buys: base.buys + (trade.side === "buy" ? 1 : 0),
     sells: base.sells + (trade.side === "sell" ? 1 : 0),
     trades: base.trades + 1,
