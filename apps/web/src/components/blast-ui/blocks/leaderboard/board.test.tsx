@@ -11,7 +11,7 @@ import type {
   HomeTrader,
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeTraderResults, TraderCoinSales } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeTraderResults, TraderCoinSales, TraderSoldCoin } from "@blast/core/modules/social/contracts/trader-results.ts";
 import {
   account,
   accountResults,
@@ -548,6 +548,39 @@ test("a coin's line opens its own sales and leaves the other lines as they are",
   answers.LUNA = { total: 0, sales: [] };
   await click(again);
   await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "a history too long to list");
+});
+
+test("an open list behind its line is read once more, and says so when it cannot be read", async (t) => {
+  const wait = globalThis.setTimeout;
+  const later: (() => void)[] = [];
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => (ms === 10_000 ? later.push(run) : wait(run, ms)));
+  let answer: TraderCoinSales | null = { total: 2, sales: [traderSale(1, "1.00"), traderSale(0, "1.00")] };
+  const asked = mockSales(t, () => answer);
+  const [orbit, line] = miraResults.wins.coins;
+  const withLine = (more: Partial<TraderSoldCoin>) => ({ ...miraResults, wins: { ...miraResults.wins, coins: [orbit!, { ...line!, sales: 2, ...more }] } });
+  let results = withLine({});
+  const host = await mount(t, async () => ({ ...board, clock_ms: board.clock_ms + skew }), async () => results);
+  const history = await openTrades(host, "Mira", "mira");
+  await click(history.querySelector('[aria-label="Sales of SUI"]')!);
+  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.closest("section"), "sales");
+  const icon_url = "https://cdn.blast.fun/other.png";
+  results = withLine({ icon_url });
+  await refreshNow();
+  assert.deepEqual([asked.length, later.length], [1, 0], "another picture of the coin is no new sale");
+
+  // The line counts a third sale. The server still gives the answer it kept.
+  results = withLine({ icon_url, amount: line!.amount + "0", sales: 3 });
+  await refreshNow();
+  await waitFor(() => asked.length === 2, "the new sale's read");
+  answer = null;
+  await act(async () => later[0]!());
+  const again = await waitFor(() => buttonNamed(sales, "Try again"), "the failed read");
+  assert.equal(rows(sales).length, 2, "the last list stays");
+  answer = { total: 3, sales: [2, 1, 0].map((n) => traderSale(n, "1.00")) };
+  await click(again);
+  await waitFor(() => rows(sales).length === 3, "the whole list");
+  assert.equal(buttonNamed(sales, "Try again"), undefined);
+  assert.deepEqual([asked.length, later.length], [4, 1]);
 });
 
 test("the lists follow each refresh of the board until the row closes, and a refresh without lists keeps them", async (t) => {

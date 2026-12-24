@@ -33,7 +33,7 @@ import { SegTabs } from "#web/components/blast-ui/kit/Seg";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { amountWithReceived, NEVER_BOUGHT, NO_FIGURE, RECEIVED } from "../coin/holder-line.ts";
-import { circulation, coinSales, fillCap, publicX, type CardSale } from "./feed";
+import { cardSale, circulation, coinSales, fillCap, publicX, type CardSale } from "./feed";
 import {
   money,
   compactPnl,
@@ -46,7 +46,7 @@ import {
 import { Face } from "./Face";
 import { TradeCardButton } from "./TradeCardButton.tsx";
 import { tone } from "./tone.ts";
-import type { TraderSoldCoin } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { TraderCoinSales, TraderSoldCoin } from "@blast/core/modules/social/contracts/trader-results.ts";
 
 const LISTS = ["wins", "losses", "holding"] as const;
 type List = (typeof LISTS)[number];
@@ -57,6 +57,8 @@ const SOLD_COLUMNS = ["Coin", "Sold on", "Avg. entry MC", "Exit MC", "Realized P
 const HELD_COLUMNS = ["Coin", "Held since", "Avg. entry MC", "MC now", "Unrealized PnL"];
 /** Lines before "Show all": an open trader must not push the next ones far away. */
 const SHOWN = 5;
+/** The server keeps an answer this long, so one from before a coin's newest sale has gone by then. */
+const SALES_KEPT_MS = 10_000;
 const ESTIMATED = "Estimated market cap using current circulating supply";
 
 const plural = (n: number, one: string, many: string) =>
@@ -426,40 +428,49 @@ export function CantLoad({ again }: { again: () => void }) {
 
 /** The single sales behind one coin's line, the newest first, each with its card. The last answer stays while a new sale is read. */
 function CoinSales({ id, p, coin }: { id: string; p: AccountPlayer; coin: TraderSoldCoin }) {
-  const [found, set] = useState<Awaited<ReturnType<typeof coinSales>>>();
+  const [found, set] = useState<TraderCoinSales>();
   const [failed, fail] = useState(false);
   const [attempt, again] = useState(0);
   const section = useRef<HTMLElement>(null);
-  const { coin_type, symbol, decimals, icon_url, amount } = coin;
+  const { coin_type, symbol, amount } = coin;
   useEffect(() => {
     const ctrl = new AbortController();
-    coinSales(p.callsign, { coin_type, symbol, decimals, icon_url }, ctrl.signal)
+    coinSales(p.callsign, coin_type, ctrl.signal)
       .then((next) => {
-        if (!ctrl.signal.aborted) set(next);
+        if (ctrl.signal.aborted) return;
+        set(next);
+        fail(false);
       })
       .catch(() => {
         if (!ctrl.signal.aborted) fail(true);
       });
     return () => ctrl.abort();
     // Another amount sold means a new sale.
-  }, [p.callsign, coin_type, symbol, decimals, icon_url, amount, attempt]);
+  }, [p.callsign, coin_type, amount, attempt]);
+  const behind = found !== undefined && found.total !== coin.sales;
+  // Once for each new sale: a history too long to list stays shorter than its line.
+  useEffect(() => {
+    if (!behind) return;
+    const timer = setTimeout(() => again((n) => n + 1), SALES_KEPT_MS);
+    return () => clearTimeout(timer);
+  }, [behind, amount]);
   function retry() {
     fail(false);
-    again(attempt + 1);
+    again((n) => n + 1);
   }
-  const waiting = failed ? <CantLoad again={retry} /> : <Placeholders count={Math.min(coin.sales, SHOWN)} />;
   return (
     <section ref={section} id={id} className={styles.sales} aria-label={"Sales of $" + symbol}>
-      {!found && waiting}
+      {!found && !failed && <Placeholders count={Math.min(coin.sales, SHOWN)} />}
       {found && found.sales.length > 0 && (
         <Lines
-          lines={found.sales.map((t) => <SaleRow key={t.position} p={p} t={t} />)}
+          lines={found.sales.map((one) => <SaleRow key={one.position} p={p} t={cardSale(p.callsign, coin, one)} />)}
           total={found.total}
           unit="sales"
           onLess={() => section.current?.scrollIntoView({ block: "nearest" })}
         />
       )}
       {found?.sales.length === 0 && <p className={styles.endNote}>The sales of this coin are not listed one by one.</p>}
+      {failed && <CantLoad again={retry} />}
     </section>
   );
 }

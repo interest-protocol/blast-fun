@@ -14,6 +14,7 @@ import {
   traderSalesPath,
   type HomeTraderResults,
   type TraderCoinSales,
+  type TraderSale,
   type TraderSoldCoin,
 } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { returnOn } from "./scores.ts";
@@ -87,16 +88,15 @@ export function accountResults(callsign: string, signal: AbortSignal): Promise<R
 /** One sale as its row and its card show it. Smart Money's own sales fit it too. */
 export type CardSale = Omit<SmartMoneyFill, "side" | "venue" | "quote" | "quoteAmount" | "smart">;
 /** The newest sales behind one coin's line, from the same record as the line. `total` counts them all. */
-export async function coinSales(callsign: string, coin: Pick<TraderSoldCoin, "coin_type" | "symbol" | "decimals" | "icon_url">, signal: AbortSignal): Promise<{ total: number; sales: CardSale[] }> {
-  const { coin_type, symbol, decimals, icon_url } = coin;
-  const { total, sales } = await read<TraderCoinSales>(traderSalesPath(callsign, coin_type), signal);
+export function coinSales(callsign: string, coinType: string, signal: AbortSignal): Promise<TraderCoinSales> {
+  return read(traderSalesPath(callsign, coinType), signal);
+}
+export function cardSale(callsign: string, coin: TraderSoldCoin, sale: TraderSale): CardSale {
+  const { position, digest, timestamp_ms, amount, cost_usd, sold_usd, pnl_usd } = sale;
   return {
-    total,
-    sales: sales.map(({ position, digest, timestamp_ms, amount, cost_usd, sold_usd, pnl_usd }) => ({
-      position, digest, amount, symbol, decimals, callsign,
-      wallet: null, avatarUrl: null, timestampMs: timestamp_ms, coin: coin_type, icon: icon_url,
-      costUsd: cost_usd, usd: sold_usd, profitUsd: pnl_usd, returnPct: returnOn(pnl_usd, cost_usd),
-    })),
+    position, digest, amount, symbol: coin.symbol, decimals: coin.decimals, callsign,
+    wallet: null, avatarUrl: null, timestampMs: timestamp_ms, coin: coin.coin_type, icon: coin.icon_url,
+    costUsd: cost_usd, usd: sold_usd, profitUsd: pnl_usd, returnPct: returnOn(pnl_usd, cost_usd),
   };
 }
 export async function publicX(
