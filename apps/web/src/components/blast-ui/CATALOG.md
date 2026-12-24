@@ -2184,7 +2184,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `buy-mode-cards` | Blast mode on cards | desktop |
 | `buy-mode-table` | Blast mode on the Trending table | desktop |
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
-| `buy-mode-parts` | Blast mode, a trade on a coin's picture and under its name | desktop |
+| `buy-mode-parts` | Blast mode, a trade under a coin's name | desktop |
 
 ### DesktopCoinCard
 
