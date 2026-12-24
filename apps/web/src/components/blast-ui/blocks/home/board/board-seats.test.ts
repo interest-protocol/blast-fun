@@ -55,7 +55,14 @@ test("squares do not flicker: a coin passes another one only when it is clearly 
   assert.deepEqual(keys(coins(.85), "graduating", { before: ["a", "b"] }), ["b", "a"]);
 });
 
-test("a coin with a trade on its way keeps its square", () => {
-  const rest = Array.from({ length: 9 }, (_, at) => coin(`c${at}`, { hour: { usd: 400, buyers: 9 } }));
-  assert.equal(keys([...rest, coin("traded")], "all", { keep: new Set(["traded"]) })[0], "traded");
+test("a coin with a trade on its way keeps its turn, also when the last of it is sold", () => {
+  const keep = new Set(["traded"]);
+  const rest = Array.from({ length: 9 }, (_, at) => coin(`c${at}`, { hour: { usd: 400 + 900 * at, buyers: 9 * at } }));
+  const before = ["c0", "c1", "c2", "traded", "c3"];
+  const order = keys([...rest, coin("traded")], "all", { before, keep });
+  assert.deepEqual([order[0], order.indexOf("traded")], ["c8", 3], "the others move around it");
+  const mine = [coin("most", { mine: 90 }), coin("traded"), coin("less", { mine: 4 })];
+  assert.deepEqual(keys(mine, "mine", { before: ["most", "traded", "less"], keep }), ["most", "traded", "less"]);
+  assert.deepEqual(keys(mine, "mine", { before: ["most", "traded", "less"] }), ["most", "less"]);
+  assert.deepEqual(keys(mine, "mine", { keep }), ["most", "less"], "it had no square to keep");
 });

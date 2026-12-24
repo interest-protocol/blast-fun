@@ -22,7 +22,7 @@ export type BoardSquaresProps = Readonly<{
   /** Every coin the filter picks from, in Home's own order. Null until they are known. */
   coins: readonly BoardRankCoin[] | null;
   nowMs: number;
-  /** Coins that keep their square whatever happens, such as one with a trade on its way. */
+  /** Coins that keep their turn and their size, such as one with a trade on its way. */
   keep?: ReadonlySet<string>;
   /** What the list is called, for a screen reader. */
   label: string;

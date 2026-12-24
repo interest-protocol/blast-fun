@@ -29,7 +29,7 @@ async function board(t: TestContext) {
   let press!: Press;
   const keep = (next: Press) => { press = next; };
   const side = (word: string): BuyModeSide => ({ steps: [`${word} 1`, `${word} 2`], covered: 2, send: (step) => { sent.push(`${word} ${step + 1}`); } });
-  const trades = { key: "cat", coinType: "cat", symbol: "CAT", held: true, href: "/coin/cat", wallet: "0xme", terms: "", setting: "", buy: side("Buy"), sell: side("Sell") };
+  const trades = { key: "cat", coinType: "cat", symbol: "CAT", held: true, readAt: 0, href: "/coin/cat", wallet: "0xme", terms: "", setting: "", buy: side("Buy"), sell: side("Sell") };
   function Board({ on }: Readonly<{ on: boolean }>) {
     const popup = useRef<HTMLDivElement>(null);
     const next = useBoardPress(popup, on, { hand: "finger", side: "buy", onHand: () => {}, leave: () => { left += 1; } });

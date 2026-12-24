@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { useOwnTrades, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import type { BoardRankCoin } from "#web/components/blast-ui/blocks/home/board/board-seats.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
@@ -16,7 +17,7 @@ import { useHomeBoard, useHomeTradeHistory } from "../use-home-board.ts";
 import { useQuickBuyState } from "../use-home-controller.ts";
 import { usePayBalances } from "../use-home-rows.ts";
 import { usePersonalLanes } from "../use-personal-lanes.tsx";
-import { boardRankCoin } from "./board-coin.ts";
+import { boardRankCoin, soldOut } from "./board-coin.ts";
 import type { BoardRow } from "./LiveSquare.tsx";
 
 /** The first squares wait this long for live figures and your coins, so they do not move a moment later. */
@@ -70,13 +71,14 @@ function boardRows({ lists, figuresOf, statOf, trails, holdings, nowMs }: Live):
   return rows;
 }
 
-/** Coins with a trade on its way keep their square until it is done. */
-function busyCoins(rows: ReadonlyMap<string, BoardRow>, buying: ReadonlySet<string>, quickSell: Portfolio["quickSell"]): ReadonlySet<string> {
-  const selling = [...rows].filter(([, { row, held }]) => {
+/** Coins you are trading: they keep their square until the trade is done and has said so. */
+function tradedCoins(rows: ReadonlyMap<string, BoardRow>, buying: ReadonlySet<string>, trades: readonly OwnTrade[], quickSell: Portfolio["quickSell"]): ReadonlySet<string> {
+  const shown = new Set(trades.map(({ coin }) => coin));
+  const traded = [...rows].filter(([key, { row, held }]) => {
     const sell = held && quickSell(row);
-    return sell?.busy || sell?.pending;
+    return buying.has(key) || shown.has(statKey(row.coin_type)) || sell?.busy || sell?.pending;
   });
-  return new Set([...buying, ...selling.map(([key]) => key)]);
+  return new Set(traded.map(([key]) => key));
 }
 
 /**
@@ -96,12 +98,14 @@ export function useBoardCoins({ initial, initialAt, openedMs, quick, quickBuys, 
   const own = usePersonalLanes({ ...positions, filter: (lanes) => lanes }, { lanes: board ?? NO_LISTS, filters: NO_FILTERS },
     { figuresOf, observe: home.observe, pops: home.trades.pops }, { nowMs, tradeHistory });
   const { waiting } = own.personal;
+  const { quickSell } = portfolio;
+  const held = portfolio.coins?.filter((coin) => !soldOut(coin, quickSell(coin.coin_type)));
 
   const rows = boardRows({
     lists: waiting ? board : own.lanes, figuresOf: own.figuresOf, statOf: (id) => stats.get(id) ?? own.stats.get(id), trails: live.trails,
-    holdings: new Map(portfolio.coins?.map((coin) => [statKey(coin.coin_type), coin] as const)), nowMs,
+    holdings: new Map(held?.map((coin) => [statKey(coin.coin_type), coin] as const)), nowMs,
   });
-  const keep = busyCoins(rows, useQuickBuyState(quickBuys).busy, portfolio.quickSell);
+  const keep = tradedCoins(rows, useQuickBuyState(quickBuys).busy, useOwnTrades(portfolio.address ?? ""), quickSell);
 
   const shown = useFirstBoard(board !== null, (!("laneReady" in live) || live.laneReady) && (guest || !waiting));
   const failed = board === null && home.read.isError;

@@ -31,7 +31,7 @@ function square({ key, symbol, address, logo, href, kind, progress, marketCap, c
       symbol, address, logo, stage, progress, cap: marketCap, change, ...(spark && { line: spark }),
       own: held ? { value: `$${held[0].toFixed(2)}`, gain: { text: held[1], dir: held[2] } } : null,
     },
-    trades: { key, coinType: key, symbol, logo, href, held: held !== undefined, wallet: EXAMPLE_WALLET, terms: "", setting: "", buy: SIDE, sell: SIDE },
+    trades: { key, coinType: key, symbol, logo, href, held: held !== undefined, readAt: 0, wallet: EXAMPLE_WALLET, terms: "", setting: "", buy: SIDE, sell: SIDE },
   };
 }
 

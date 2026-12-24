@@ -4,7 +4,7 @@ import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 
-import { useOwnTrades } from "#web/components/blast-feel/trade-show.ts";
+import { latestNews, useOwnTrades } from "#web/components/blast-feel/trade-show.ts";
 import { AlertCircleIcon, ChevronDownIcon, CloseIcon, GridIcon, PieIcon } from "../../../Icons.tsx";
 import { KitDefs, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -95,7 +95,7 @@ export function BoardView({ open, popup, onShown, onGone, hand, side, onSide, am
   );
 }
 
-/** The top line: what a press does, and over it the trade being held, your newest one on its way, or why nothing was sent. */
+/** The top line: what a press does, and over it the trade being held, the latest news of your own trades, or why nothing was sent. */
 export function BoardNews({ news, wallet, children }: Readonly<{
   news: StoreApi<BuyModeNews>;
   /** The wallet whose trades it shows, "" while it is not known. */
@@ -103,7 +103,7 @@ export function BoardNews({ news, wallet, children }: Readonly<{
   children: ReactNode;
 }>) {
   const pressed = useStore(news);
-  const trade = useOwnTrades(wallet).at(-1);
+  const trade = latestNews(useOwnTrades(wallet));
   const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
   return <>
     <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>

@@ -55,4 +55,6 @@ test("a small move leaves every square where it is, a big one does not", () => {
   const big = arrangeBoard(before, step({ coins: coins(50, (at) => at === 3 ? { cap: 9_000 / 4 * 6 } : {}) }));
   assert.notEqual(big.groups[0], before.groups[0]);
   assert.equal(big.groups[1], before.groups[1], "the other boards stay as they are");
+  const traded = arrangeBoard(before, step({ coins: coins(50, (at) => at === 3 ? { cap: 9_000 / 4 * 6 } : {}), keep: new Set(["coin03"]) }));
+  assert.equal(traded.groups[0], before.groups[0], "the coin you are trading keeps its size");
 });

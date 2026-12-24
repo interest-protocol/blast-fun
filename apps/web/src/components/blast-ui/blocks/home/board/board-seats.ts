@@ -83,7 +83,7 @@ export type BoardRank = Readonly<{
   nowMs: number;
   /** The order of last time. */
   before: readonly string[];
-  /** Coins that must keep their square, such as one with a trade on its way. */
+  /** Coins that keep their turn, such as one with a trade on its way. */
   keep?: ReadonlySet<string>;
 }>;
 
@@ -95,22 +95,25 @@ function ownCoins(coins: readonly BoardRankCoin[], seats: number): ReadonlySet<s
 /** Every coin the filter lets in, the best first. `coins` comes in Home's own order, which decides between equals. */
 export function rankBoard<Coin extends BoardRankCoin>(coins: readonly Coin[], { filter, seats, nowMs, before, keep }: BoardRank): readonly Coin[] {
   const { allows, score } = RULES[filter];
-  const allowed = coins.filter((coin) => allows(coin, nowMs));
+  const places = new Map(before.map((key, place) => [key, place] as const));
+  const stays = ({ key }: Coin) => places.has(key) && (keep?.has(key) ?? false);
+  const allowed = coins.filter((coin) => allows(coin, nowMs) || stays(coin));
   const own = filter === "all" ? ownCoins(allowed, seats) : new Set<string>();
   const value = (coin: Coin) => {
-    if (keep?.has(coin.key)) return 1e9;
     if (own.has(coin.key)) return 1e8 + (coin.mine ?? 0);
     return (age(coin, nowMs) < LAUNCH_FIRST_MS ? 1e6 : 0) + score(coin, nowMs);
   };
-  const ranked = allowed.map((coin) => ({ coin, value: value(coin), place: before.indexOf(coin.key) }));
-  const seated = ranked.filter(({ place }) => place >= 0).toSorted((a, b) => a.place - b.place);
-  const added = ranked.filter(({ place }) => place < 0).toSorted((a, b) => b.value - a.value);
+  // In the order of last time, then the coins that were not there.
+  const ranked = allowed.map((coin) => ({ coin, value: value(coin), place: places.get(coin.key) ?? before.length }))
+    .toSorted((a, b) => a.place - b.place || b.value - a.value);
   const order: typeof ranked = [];
-  for (const next of [...seated, ...added]) {
-    const passes = ({ value: other, place }: (typeof ranked)[number]) => next.value > other * (place >= 0 ? EDGE : 1);
+  for (const next of ranked.filter(({ coin }) => !stays(coin))) {
+    const passes = ({ value: other, place }: (typeof ranked)[number]) => next.value > other * (place < before.length ? EDGE : 1);
     let at = order.length;
     while (at > 0 && passes(order[at - 1]!)) at--;
     order.splice(at, 0, next);
   }
+  // The same turn is also the same board of a phone.
+  for (const kept of ranked.filter(({ coin }) => stays(coin))) order.splice(kept.place, 0, kept);
   return order.map(({ coin }) => coin);
 }

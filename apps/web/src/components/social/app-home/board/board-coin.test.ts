@@ -6,7 +6,7 @@ import { LAUNCH_CURVE_SHAPE, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_DEFAULT_START_MARK
 
 import type { LiveStat } from "../app-home-live.ts";
 import { liveFigures } from "../app-home-model.ts";
-import { boardRankCoin, CURVE_SHARE, CURVE_VIRTUAL, realCapUsd } from "./board-coin.ts";
+import { boardRankCoin, CURVE_SHARE, CURVE_VIRTUAL, realCapUsd, soldOut } from "./board-coin.ts";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -66,6 +66,13 @@ test("until somebody says how much money is in the curve, the cap is unknown and
 test("a graduated coin keeps the cap the site shows, a raising sale gets no square", () => {
   assert.equal(rank(row({ venue: "bluefin", lifecycle: "migrated", curve: null, market_cap_usd: "91000.00" }), "graduated")?.cap, 91_000);
   assert.equal(rank(row({ curve: null, presale_id: "0x5" }), "new"), null);
+});
+
+test("a coin sold to the last one is no longer yours before the wallet is read again", () => {
+  assert.equal(soldOut({ balance: "500" }, { held: false, readAt: 0 }), true);
+  assert.equal(soldOut({ balance: "500" }, { held: true, readAt: 0 }), false);
+  assert.equal(soldOut({ balance: "500" }, { held: false }), false, "nobody read the wallet to the end yet");
+  assert.equal(soldOut({ balance: "0" }, { held: false, readAt: 0 }), false, "there is some to claim");
 });
 
 test("busy counts the last hour from the feed, and an hour later no more", () => {

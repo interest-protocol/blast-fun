@@ -41,13 +41,14 @@ function groupsOf(count: number, seats: number, { filter, room }: BoardStep): nu
 }
 
 /** A square's size: real market cap, pressed together so that small coins can still be read. In Positions it is what you hold. */
-function weightsOf(coins: readonly BoardRankCoin[], filter: BoardFilter, before: BoardArrangement | null): ReadonlyMap<string, number> {
+function weightsOf(coins: readonly BoardRankCoin[], { filter, keep }: BoardStep, before: BoardArrangement | null): ReadonlyMap<string, number> {
   const own = filter === "mine";
   const held = coins.reduce((sum, { mine }) => sum + (mine ?? 0), 0);
   return new Map(coins.map(({ key, cap, mine }) => {
     const weight = own ? Math.max(mine ?? 0, held * .03, .01) ** .92 : Math.max(60, cap ?? 0) ** .4;
     const old = (before?.filter === "mine") === own ? before?.weights.get(key) : undefined;
-    return [key, old !== undefined && Math.abs(weight / old - 1) <= RESIZE ? old : weight];
+    const stays = old !== undefined && (keep?.has(key) || Math.abs(weight / old - 1) <= RESIZE);
+    return [key, stays ? old : weight];
   }));
 }
 
@@ -70,7 +71,7 @@ export function arrangeBoard(before: BoardArrangement | null, step: BoardStep): 
   const weights = new Map<string, number>();
   for (let at = 0; at < count; at++) {
     const group = shown.slice(at * seats, (at + 1) * seats);
-    const sizes = weightsOf(group, filter, before);
+    const sizes = weightsOf(group, step, before);
     const places = before?.groups[at];
     groups.push(groupPlaces(group.map(({ key }) => key), sizes, room, { places, same: (key) => sameRoom && places!.has(key) && before!.weights.get(key) === sizes.get(key) }));
     for (const [key, weight] of sizes) weights.set(key, weight);

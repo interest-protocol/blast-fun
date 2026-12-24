@@ -3,7 +3,9 @@
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
+import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { BoardFlow, BoardRankCoin } from "#web/components/blast-ui/blocks/home/board/board-seats.ts";
+import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model.ts";
 import type { LiveStat } from "../app-home-live.ts";
@@ -59,6 +61,11 @@ export function realCapOf(row: AppHomeCoin, figures: LiveFigures): number | null
   return realCapUsd({
     shown, money: curveMoneyUsd(row, figures), full: (figures.progressBps ?? row.progress_bps ?? 0) / BPS, launchedMs: row.launched_ms ?? null,
   });
+}
+
+/** You sold the last of it since your wallet was read. What can only be claimed is still yours. */
+export function soldOut({ balance }: Pick<PortfolioCoin, "balance">, { held, readAt }: Pick<QuickSellControl, "held" | "readAt">): boolean {
+  return balance !== "0" && readAt !== undefined && !held;
 }
 
 const DAY_HOURS = 24;
