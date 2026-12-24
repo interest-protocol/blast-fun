@@ -521,6 +521,22 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   assert.ok(overview().includes("24h volume\u2014No figure"), overview());
 });
 
+// This fails if a graduated page whose pool read failed calls the holders unknown before Home has answered.
+test("without its pool's read, a graduated page's holders wait for Home and end as a dash", () => {
+  const page = coinScreenFixture("migrated");
+  assert.ok(page.curve.state === "available" && page.coin.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const coin = page.coin.data;
+  const outage = { ...page, venue: null, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, holders: null } } } };
+  const client = createTestQueryClient();
+  const holders = () => [...new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(outage)))).window.document
+    .querySelectorAll("[data-header-facts] dt")].find((label) => label.textContent === "Holders")?.parentElement?.textContent;
+  assert.equal(holders(), "Holders00.0K");
+  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
+    { coins: [], missing: [coinType], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} });
+  assert.equal(holders(), "Holders\u2014No figure");
+});
+
 // This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
 // Home sends a filling curve no `dex_volume`, so the figure is its tracked trades (`activity`).
 test("a bonding page's 24h volume is Home's figure for the coin on first load, and an unpriced sum shows no figure", () => {

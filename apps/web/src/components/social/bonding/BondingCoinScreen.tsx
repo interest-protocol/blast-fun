@@ -397,7 +397,7 @@ function CoinHeaderFacts({ view, streamed, graduated, price, tradeId }: Readonly
 }>) {
   const coinType = view.identity.coinType;
   const market = useHomeCoinMarket(graduated && !view.pool ? null : coinType, streamed);
-  const holders = usePageHolders(view, streamed);
+  const holders = useHoldersCell(view, streamed);
   const facts = marketFacts(market, holders, poolFacts(view), null);
   return <CoinHeaderFactRow facts={facts} coinType={coinType} price={price} high={market.recordedHigh} tradeId={tradeId} />;
 }
@@ -406,6 +406,13 @@ function CoinHeaderFacts({ view, streamed, graduated, price, tradeId }: Readonly
 function usePageHolders(view: View, streamed: LiveCoinStats | null): number | null {
   const { coin } = useHomeCoin(view.identity.coinType, streamed);
   return newestHolders(streamed?.holderRead, coin && holderReadOf(coin), view.holders);
+}
+
+/** That count for its cell: undefined while Home's first read is out. It asks the read itself, which a page without its pool still makes. */
+function useHoldersCell(view: View, streamed: LiveCoinStats | null): number | null | undefined {
+  const holders = usePageHolders(view, streamed);
+  const { firstLoading } = useHomeCoin(view.identity.coinType, streamed);
+  return holders ?? (firstLoading ? undefined : null);
 }
 
 // The chart close prices both supplies. Before the chart answers, keep the
@@ -421,7 +428,7 @@ function useDisplayedFdv(view: View, close: ChartPriceUpdate | null) {
 /** `streamed` is every live frame: the holders and 24h volume take the newest one over the reads. */
 function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
   const { venue, lifecycle } = view;
-  const holders = usePageHolders(view, streamed);
+  const holders = useHoldersCell(view, streamed);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
   // The same five the graduated page reads, so one coin does not describe itself two ways as it
   // crosses.
@@ -1263,8 +1270,8 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
  */
 function marketFacts(
   market: ReturnType<typeof useHomeCoinMarket>,
-  /** Null when no read has counted them; while Home's is on its way the cell waits with the others. */
-  holders: number | null,
+  /** Undefined while Home's read is on its way, so the cell waits; null when nobody counts them. */
+  holders: number | null | undefined,
   pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
   fdvUsd: string | null,
   holdersFirst = false,
@@ -1284,9 +1291,8 @@ function marketFacts(
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
-  const counted = holders ?? (market.launchPending ? undefined : null);
-  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders: counted, top: market.topShareBps,
-    topExcludesServices: market.topExcludesServices, fdv, waiting, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
+  return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
+    topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
 }
 
 /** What the page's own read can say about the coin's pool, for the cells Home has not answered yet. */
@@ -1309,7 +1315,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Until the chart answers, prefer live statistics, then trades and the pool read.
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
-  const holders = usePageHolders(view, streamed);
+  const holders = useHoldersCell(view, streamed);
   // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
   const phone = usePhoneLayout();
   return <MarketOverview facts={withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), fdv, phone), inHeader)}
@@ -1525,7 +1531,7 @@ type ListedMarket = Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof
 
 /** A listed coin's figures, for its desktop header and the row under its chart. */
 function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phone: boolean): readonly MarketFact[] {
-  return marketFacts(homeMarket, homeMarket.holders, { exists: true, dayVolumeUsd: null, untracked },
+  return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending && !untracked ? undefined : null), { exists: true, dayVolumeUsd: null, untracked },
     major ? null : homeMarket.fdvUsd ?? null, phone)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
     // Keep the venue in its column if the pool read finishes without one of the primary figures.

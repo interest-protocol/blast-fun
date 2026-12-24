@@ -1918,7 +1918,8 @@
 }
 @media (max-width: 760px) {
   /* A coin page's picture, name and gaps on a phone, `.terminalHeader` above. */
-  .presaleHead .identity { column-gap: .625rem; min-block-size: 3rem; padding-inline-start: .125rem; }
+  .presaleHead .identity { column-gap: .5rem; min-block-size: 3rem; }
+  .presaleHead .identity .heroMark { padding-inline: .125rem; }
   .presaleHead .identity .heroMark > span { inline-size: 3rem; block-size: 3rem; }
   .presaleHead .identity h1 { font-size: 1.0625rem; }
   .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }

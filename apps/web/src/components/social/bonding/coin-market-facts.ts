@@ -42,13 +42,13 @@ export function windowPressure(activity: HomeCoin["activity"] | null) {
  * Keep the same columns across launch types. The first three are visible on phones. `topExcludesServices`
  * (the read's `top10_excludes_services`) makes Top 10's label state that service wallets are left out.
  */
-export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topExcludesServices = false, fdv, waiting, timing, fdvTiming, holdersFirst }: Readonly<{
+export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topExcludesServices = false, fdv, waiting, holdersWaiting = waiting, timing, fdvTiming, holdersFirst }: Readonly<{
   liquidity: ReactNode; volume: ReactNode; buyers?: number | null; holders?: number | null;
-  top?: number | null; topExcludesServices?: boolean; fdv: ReactNode; waiting?: ReactNode; holdersFirst: boolean;
+  top?: number | null; topExcludesServices?: boolean; fdv: ReactNode; waiting?: ReactNode; holdersWaiting?: ReactNode; holdersFirst: boolean;
   timing?: MarketFact["timing"]; fdvTiming?: MarketFact["timing"];
 }>): readonly MarketFact[] {
   const buyerCount = { label: "Buyers", value: buyers?.toLocaleString("en-US") ?? waiting };
-  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") ?? waiting };
+  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") ?? holdersWaiting };
   return [
     { label: "Liquidity", value: liquidity },
     { label: "24h volume", value: volume, timing },
