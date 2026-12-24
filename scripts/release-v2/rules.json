@@ -121,9 +121,13 @@
       "main": "938761c3e8bb759f15629417b930822392bae905",
       "dev": "3075a3b82e8f24193512ee61f52a97ea2a41dfbd"
     },
+    "apps/web/e2e/home/wallet.spec.ts": {
+      "main": null,
+      "dev": "3b37d15dc9d888f2db700837ae43b26f9a86ecad"
+    },
     "apps/web/e2e/stub/server.ts": {
       "main": null,
-      "dev": "22ff96120dea400a48fea6033f80660aff6d42a1"
+      "dev": "f7be31197c6d046c11dd7f21a96bd54e26ff90ee"
     },
     "apps/web/next.config.ts": {
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
@@ -235,7 +239,7 @@
     },
     "apps/web/src/components/launchpad/coin/CoinSlots.tsx": {
       "main": "8df7c35a48582c45490b64c83268fa066279667f",
-      "dev": "40a5b50da5ea54839706429b77fcd658529a3259"
+      "dev": "2742abd81ce8a18ccf916c6b8e5393bfd62ecd9e"
     },
     "apps/web/src/components/launchpad/coin/coin-view.ts": {
       "main": "300b6b75bbc3d240ca3b9f06864e1cff41ccf7e0",
@@ -355,7 +359,7 @@
     },
     "apps/web/src/components/social/blast-mode/workspace/panels/coin-market-reads.ts": {
       "main": "56a8c0270c42c50805dcc473e84dd0d7e16119b5",
-      "dev": "99af14633c33eea219597a75283479fd024a3aef"
+      "dev": "2460c4bda5272803e56cc0909b55d51ac62c2876"
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.live.test.tsx": {
       "main": "970032bdae1aa6230f88409433de9b077b024270",
@@ -367,7 +371,7 @@
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
       "main": "051d832f620ac489d194033ab621874478bdc0c8",
-      "dev": "06c63866c2f8a79c439bddd39370c8547ba977c8"
+      "dev": "a0915ad5542c17e2b9e5b28e35b5d8170363da80"
     },
     "apps/web/src/components/social/bonding/coin-header-facts.tsx": {
       "main": null,
