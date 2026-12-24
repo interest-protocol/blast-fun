@@ -18,7 +18,7 @@ export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
 export type QuickSwapOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
@@ -111,7 +111,7 @@ async function quickSwap(
       ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
       : { kind: "ok", sent: false, digest: result.digest };
   } catch {
-    return { kind: "failed", message: `Couldn’t check the ${selling ? "sale" : "buy"}. See your activity before trying again.` };
+    return { kind: "failed", message: `Couldn’t check the ${selling ? "sale" : "buy"}. See your activity before trying again.`, unsure: true };
   }
 }
 

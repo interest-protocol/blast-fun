@@ -82,6 +82,7 @@ export function SettingsScreen() {
       callsign={account?.callsign ?? null}
       celebrate={device.celebrate}
       buyAlerts={device.buyAlerts}
+      cursorGlow={device.cursorGlow}
       explorer={explorer}
       loggingOut={loggingOut}
       mode={mode}
@@ -90,6 +91,9 @@ export function SettingsScreen() {
       }}
       onBuyAlerts={(on) => {
         setDevicePref("buyAlerts", on);
+      }}
+      onCursorGlow={(on) => {
+        setDevicePref("cursorGlow", on);
       }}
       onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
       onExplorer={(next) => {

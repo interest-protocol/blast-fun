@@ -18,7 +18,7 @@ import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
 import { encodeTradeAction } from "../coins/swap-model";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { heldTargetOfItem, useHeldBlast } from "../commit/use-held-blast";
-import { PeopleIcon } from "../feed-ui/FeedIcons";
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { useSocialViewer } from "../SignInGate";

@@ -4,7 +4,7 @@ import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Suspense, use, useState, useTransition } from "react";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { ShareIcon } from "./identity-actions.tsx";
+import { ShareIcon } from "../../Icons.tsx";
 import type { PnlCard } from "./pnl-card.ts";
 import { PnlCardDialog } from "./pnl-card-dialog.ts";
 

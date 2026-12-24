@@ -6,6 +6,7 @@ import { useStore, type StoreApi } from "zustand";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { useIsMac } from "../../../platform.ts";
 import { usePaidCoin } from "../PaidMark.tsx";
 import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeNews, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
@@ -88,11 +89,13 @@ function coinLine(symbol: string, into?: string): string {
 
 /** What a coin says, in one line: "Sell 50% · CAT for SUI". */
 function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
-  return "note" in view ? `${view.note} · ${symbol}` : `${view.text} · ${coinLine(symbol, view.into)}`;
+  if (!("note" in view)) return `${view.text} · ${coinLine(symbol, view.into)}`;
+  return view.note.endsWith(symbol) ? view.note : `${view.note} · ${symbol}`;
 }
 
 /** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock, which also repeats the trade being held. */
 export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: boolean; news: StoreApi<BuyModeNews>; amount: string; coin: string; onExit: () => void }>) {
+  const mac = useIsMac();
   // On the page itself, for the toasts: Firefox 111 to 120 has no `:has()`.
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute("data-buy-mode", on);
@@ -102,14 +105,16 @@ export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: bo
   return <>
     <div aria-hidden="true" className={styles.glow} />
     <div aria-hidden="true" className={styles.frame} />
-    <div aria-label="Blast mode" className={styles.bar} role="group">
-      <strong className={styles.name}><BoltIcon />Blast mode</strong>
-      <BarText news={news}>
-        <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>
-        <span><b>Right click</b> sells 25%</span>
-        <span className={styles.more}><b>Hold</b> for more</span>
-      </BarText>
-      <KitButton aria-keyshortcuts="Escape" hotkey="Esc" onClick={onExit} size="sm" variant="primary">Exit</KitButton>
+    <div className={styles.place}>
+      <div aria-label="Blast mode" className={styles.bar} role="group">
+        <strong className={styles.name}><BoltIcon />Blast mode</strong>
+        <BarText news={news}>
+          <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>
+          <span>{mac ? <><b>Two fingers</b> or <b>Control + click</b></> : <b>Right click</b>} sells 25%</span>
+          <span className={styles.more}><b>Hold</b> for more</span>
+        </BarText>
+        <KitButton aria-keyshortcuts="Escape" hotkey="Esc" onClick={onExit} size="sm" variant="primary">Exit</KitButton>
+      </div>
     </div>
   </>;
 }

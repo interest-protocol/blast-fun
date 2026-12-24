@@ -4,7 +4,7 @@ import clsx from "clsx";
 
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
 
-import { HelmetMark } from "../feed-ui/FeedIcons";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { AccountAvatar } from "../AccountAvatar";
 import styles from "./PostCard.module.css";
 

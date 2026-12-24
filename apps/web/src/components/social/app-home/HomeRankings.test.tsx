@@ -131,7 +131,7 @@ test("in Blast mode the Boosted mark on a card keeps its own job", async (t) => 
   const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 3_600_000 })]);
   await draw(trades().ctx);
   const paid = card(2).querySelector("button")!;
-  assert.equal(paid.getAttribute("aria-label"), "Boosted");
+  assert.equal(paid.getAttribute("aria-label"), "Boosted, PAID");
   assert.equal(faceIn(faces, paid), null);
   assert.ok(faceIn(faces, card(2)), "beside the mark the card is the coin");
 });

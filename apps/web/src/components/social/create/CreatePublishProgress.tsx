@@ -5,7 +5,7 @@ import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { useCallback, useEffect, useState } from "react";
 
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { CheckIcon } from "./create-icons";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
@@ -56,7 +56,7 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
             const complete = published || stage > index;
             const active = !published && stage === index;
             return <li aria-current={active ? "step" : undefined} data-complete={complete} data-active={active} key={step}>
-              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
+              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon strokeWidth={2.6} /> : index + 1}</span>
               <span><SignLabelText label={presaleSignLabel(step, state.draft.symbol)} /></span>
               <small>{complete ? (index === 3 ? "Saved" : "Confirmed") : active ? (paused ? "Paused" : "In progress") : "Up next"}</small>
             </li>;

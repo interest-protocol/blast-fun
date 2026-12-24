@@ -4,7 +4,10 @@ import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import type { PromotedCoin } from "#web/components/social/promotions/promoted-coin.ts";
+import { useBoughtName } from "#web/components/social/coin-names/use-coin-name.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
@@ -57,6 +60,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
+import { launchLink } from "#web/lib/coin-link.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
 import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -132,7 +136,7 @@ import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, PressureBar, type MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure, CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { ChartCoin, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, OwnTradeHistory, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -897,11 +901,12 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
-  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate);
+  const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
-  return <LiveCurveView value={view}>
+  return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
@@ -924,7 +929,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
   <CoinSounds coinType={view.identity.coinType} poolKey={poolKey} quoteDecimals={view.quoteDecimals} />
   {children}
-  </LiveCurveView>;
+  </CoinLink></LiveCurveView>;
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
@@ -954,14 +959,14 @@ function useSharePrice(launchId: string, view: View, checkpoint: number | null, 
 }
 
 /** The share card's facts, from the figures the page already shows. */
-function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined) {
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined, boughtName: string | null) {
   const { identity, curve } = view;
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
     lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
     terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
-    ...price, rate,
+    ...price, rate, boughtName,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });
 }
@@ -1630,7 +1635,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
-                  <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
+                  <OwnTradeHistory value={false}><ChartCoin value={coinType}>{chart}</ChartCoin></OwnTradeHistory>
                 </SectionBoundary>}
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
                 activity={<>
