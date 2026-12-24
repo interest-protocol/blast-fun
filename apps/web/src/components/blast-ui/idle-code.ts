@@ -1,3 +1,4 @@
+// What a press will need, fetched before it: a module's code, or Trending's first page.
 // Board rows share a few module loaders. Schedule once per loader, even across
 // lanes. Unmounting the last eligible consumer cancels any outstanding work.
 const scheduled = new WeakMap<() => void, { users: number; cancel: () => void }>();
