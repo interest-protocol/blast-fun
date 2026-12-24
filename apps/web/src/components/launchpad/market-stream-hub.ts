@@ -314,28 +314,36 @@ function upstreamTopics({ pools, priceCoins, tradeCues, swapCoin }: Topics): Set
   return topics;
 }
 
+/** What `wanted` costs the relay: the topics it does not stream yet, once it let go of what `wanted` leaves out. */
+function newTopics(wanted: Topics, held: Topics): string[] {
+  const coins = new Set(held.priceCoins);
+  const kept = upstreamTopics({
+    ...held,
+    tradeCues: held.tradeCues && wanted.tradeCues,
+    pools: held.pools.filter((pool) => wanted.pools.includes(pool)),
+    priceCoins: wanted.priceCoins.filter((coin) => coins.has(coin)),
+    swapCoin: held.swapCoin === wanted.swapCoin ? held.swapCoin : undefined,
+  });
+  return [...upstreamTopics(wanted)].filter((topic) => !kept.has(topic));
+}
+
 /**
  * The part of `wanted` that costs the relay no new pool. Lanes, ranking, prices and everything the page
  * left are free, and so is what the relay streams already. Trade cues stop when a coin with its own
  * pools joins them, because its price matters more.
  */
 function withoutJoins(wanted: Topics, held: Topics): Topics {
-  const coins = new Set(held.priceCoins);
-  const part = (tradeCues: boolean) => {
-    const streamed = upstreamTopics({
-      ...held, tradeCues,
-      pools: held.pools.filter((pool) => wanted.pools.includes(pool)),
-      priceCoins: wanted.priceCoins.filter((coin) => coins.has(coin)),
-    });
-    const next = {
-      ...wanted, tradeCues,
-      pools: wanted.pools.filter((pool) => streamed.has(pool)),
-      swapCoin: wanted.swapCoin && streamed.has(swapTape(wanted.swapCoin)) ? wanted.swapCoin : undefined,
+  const part = (tradeCues: boolean): Topics => {
+    const asked = { ...wanted, tradeCues };
+    const costly = new Set(newTopics(asked, held));
+    return {
+      ...asked,
+      pools: wanted.pools.filter((pool) => !costly.has(pool)),
+      swapCoin: wanted.swapCoin && costly.has(swapTape(wanted.swapCoin)) ? undefined : wanted.swapCoin,
     };
-    return { next, free: [...upstreamTopics(next)].every((topic) => streamed.has(topic)) };
   };
   const withCues = part(!!wanted.tradeCues && !!held.tradeCues);
-  return withCues.free ? withCues.next : part(false).next;
+  return newTopics(withCues, held).length ? part(false) : withCues;
 }
 
 /** The `held` of a `set` answer, or null when it is not one. */
@@ -1068,8 +1076,8 @@ export class MarketStreamHub {
   /** Trade cues are optional: they wait for the lanes, and for new pools, which would be refused with them. */
   private deferCues(connection: Connection, wanted: Topics): boolean {
     if (!wanted.tradeCues || connection.held.tradeCues) return false;
-    const held = new Set(connection.held.pools);
-    if (this.cancelCueRetry || wanted.pools.some((pool) => !held.has(pool))) return true;
+    const joins = newTopics({ ...wanted, tradeCues: false }, connection.held).length;
+    if (this.cancelCueRetry || (joins && newTopics(wanted, connection.held).length > joins)) return true;
     return !!wanted.homeLanes?.length && homeLanesState(connection, wanted.homeLanes) !== "live";
   }
 

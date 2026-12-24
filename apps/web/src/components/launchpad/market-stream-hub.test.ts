@@ -2529,6 +2529,48 @@ test("while the relay takes no new pools, the pool of a coin whose trade cues ju
   assert.deepEqual(source.sets().slice(2).map(({ pools, price_coins }) => [pools, price_coins]), [[[], [SUI]]]);
 });
 
+// This fails if a pool or tape the page just left counts as streamed: the relay refuses that `set`, and the lane waits with it.
+test("while the relay takes no new pools, what the page just left is not free for the trade cues", async () => {
+  for (const left of ["tape", "pools"] as const) {
+    const s = setup();
+    const brook = listedType("BROOK");
+    const pools = [...indexedPoolCoin(brook)!.poolKeys];
+    const cues = (coin: string) => s.hub.subscribe({ pools: [], priceCoins: [coin], expected: null, listener: { state() {}, prices() {}, tradeCue() {} } });
+    const rows = s.hub.subscribe({ pools, expected: null, listener: { state() {} } });
+    const source = s.source();
+    homeHello(source);
+    const tape = s.hub.subscribe({ pools: [], swapCoin: brook, expected: null, listener: { state() {}, coinTape() {} } });
+    cues(SUI);
+    await settle();
+    const { swap_coin } = source.sets()[0] as SetFrame & { swap_coin: string };
+    const held = { pools, price_coins: [SUI], presale: null, home_rank: false, home_lanes: [], trade_cues: false, swap_coin };
+    source.emit("set", { seq: 1, ok: true, held });
+    source.emit("set", { seq: 2, ok: true, held: { ...held, trade_cues: true } });
+    s.hub.subscribe({ pools: [VENUE], expected: null, listener: watcher([VENUE]).listener });
+    await settle();
+    source.emit("set", { seq: 3, ok: false, reason: "churn", retry_ms: 49_000, held: { ...held, trade_cues: true } });
+    ({ tape, pools: rows })[left].stop();
+    cues(brook);
+    s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state() {} } });
+    await settle();
+    const last = source.sets().at(-1) as SetFrame & { trade_cues: boolean; home_lanes: string[] };
+    assert.deepEqual([last.seq, last.home_lanes, last.trade_cues], [4, ["new"], false], left);
+  }
+});
+
+// This fails if trade cues that cost no pool go out on their own: that spends two of the minute's ten changes.
+test("a new pool and trade cues without a pool of their own go out in one set", async () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [CURVE], expected: null, listener: watcher().listener });
+  const source = s.source();
+  homeHello(source);
+  const free = `0x${"a".repeat(64)}::coin::FREE`;
+  s.hub.subscribe({ pools: [VENUE], priceCoins: [free], expected: null, listener: { state() {}, prices() {}, tradeCue() {} } });
+  await settle();
+  const sets = source.sets() as (SetFrame & { trade_cues: boolean })[];
+  assert.deepEqual(sets.map(({ pools, trade_cues }) => [pools.length, trade_cues]), [[2, true]]);
+});
+
 // This fails if a refusal of a `set` that added no pool sends the same one again at once, even when it is answered
 // after the wait ended, or if `rate` lets lanes through.
 test("a refusal for the number of sets, or of a set that added no pool, stops everything until its wait ends", async () => {
