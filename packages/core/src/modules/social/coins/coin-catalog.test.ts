@@ -14,6 +14,7 @@ import {
   coinPriority,
   communityMarks,
   coreCoin,
+  countsHolders,
   curatedIdentity,
   ecosystemListCoins,
   fromCatalog,
@@ -97,6 +98,12 @@ test("the list decides coin by coin who wears a check, and a coin launched with 
   assert.deepEqual(coinMarks(launchedSui, true), { verified: true }, "the admin website can still verify a launched coin");
   assert.deepEqual(coinMarks(listedType("BELL")), { verified: false, verifiedCommunity: true });
   assert.deepEqual(coinMarks(listedType("MEOW")), { verified: false, verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
+});
+
+test("holders are counted for a coin with a pool of its own, unless the list says they are not", () => {
+  assert.deepEqual(["BELL", "OLDIE", "BROOK", "HARBOR"].map((symbol) => countsHolders(listedType(symbol))), [true, true, false, false]);
+  assert.equal(countsHolders(SUI_COIN_TYPE), false);
+  assert.equal(countsHolders(`0x${"5a".repeat(32)}::bell::BELL`), false);
 });
 
 test("the list says what a whale is, and a number we cannot read never costs the list", () => {

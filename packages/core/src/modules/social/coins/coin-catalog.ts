@@ -432,6 +432,12 @@ export function indexedPoolCoin(coinType: string): ListedPoolCoin | undefined {
   return byWrittenType(coinCatalog().poolCoins, coinType);
 }
 
+/** Whether blast-infra counts this listed coin's holders. It answers none until it has read them all once. */
+export function countsHolders(coinType: string): boolean {
+  const coin = coreCoin(coinType);
+  return coin?.poolKey !== undefined && coin.holderCoverage === undefined;
+}
+
 function byWrittenType<Coin>(coins: ReadonlyMap<string, Coin>, type: string): Coin | undefined {
   const exact = coins.get(type);
   if (exact) return exact;

@@ -75,9 +75,10 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed, counting }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
+  if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>Counting holders. This can take a few minutes.</p></>;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
@@ -103,6 +104,8 @@ type HolderResultsProps = Readonly<{
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;
   suiNames?: ReadonlyMap<string, string>;
   isPending: boolean;
+  /** The coin has holders, and their first count is still running. */
+  counting?: boolean;
   isError: boolean;
   observe?: (node: HTMLElement | null) => void;
   refreshing?: boolean;
