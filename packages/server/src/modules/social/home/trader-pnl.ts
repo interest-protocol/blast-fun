@@ -3,7 +3,6 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
@@ -174,10 +173,11 @@ function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
   const portfolio = account.pnl === livePnl ? account.portfolio : {
     ...traderPortfolioOf(wallet, livePnl, now), holdings: traderHoldingsOf(wallet, livePnl, now),
   };
+  const results = portfolio.holdings ? traderResults(account, portfolio.holdings, now) : null;
   // Rank on a small record. Only the returned page reads the potentially large icons.
   return [JSON.stringify({ pnl_usd: livePnl.totals.total_usd, computed_ms: now, value_usd: portfolio.value_usd,
     holdings_total: portfolio.holdings?.length ?? 0 }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? []),
-    portfolio.holdings ? JSON.stringify(traderResults(account, portfolio.holdings, now)) : null];
+    results && JSON.stringify(results)];
 }
 
 const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
@@ -524,18 +524,18 @@ function storedPage(live: boolean): PageStatements {
   return { ranked, counts };
 }
 
-/** `$1` a callsign: the lists of an account the live board shows right now. */
+/** `$1` a callsign: the lists of an account the live board shows right now, written with the figure it shows. Older lists would add up to an older figure. */
 const RESULTS_SQL = `SELECT t.live_results AS results
   FROM social_account_identities i
   JOIN social_accounts a ON a.account_id = i.account_id
   JOIN social_trader_pnl t ON t.account_id = i.account_id
-  WHERE i.callsign = $1 AND a.portfolio_public AND t.live_markets->>'pnl_usd' IS NOT NULL AND ${LISTABLE_ACCOUNT_SQL}`;
+  WHERE i.callsign = $1 AND a.portfolio_public AND t.live_markets->>'pnl_usd' IS NOT NULL
+    AND t.live_results->>'as_of_ms' = t.live_markets->>'computed_ms' AND ${LISTABLE_ACCOUNT_SQL}`;
 
-/** What one listed account's figure is the sum of. The primary says who is listed; the coins' names come from the replica. */
-export async function readTraderResults(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<HomeTraderResults> {
+/** What one listed account's figure is the sum of, or null. The primary says who is listed; the coins' names come from the replica. */
+export async function readTraderResults(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<HomeTraderResults | null> {
   const results = (await primary.read<{ results: StoredTraderResults | null }>(RESULTS_SQL, [callsign])).rows[0]?.results;
-  if (!results) throw new SocialRouteError("not_found");
-  return namedResults(results, await readPnlAssets(replica, resultCoins(results)));
+  return results ? namedResults(results, await readPnlAssets(replica, resultCoins(results))) : null;
 }
 
 const ORIGINAL_PAGE = storedPage(false);

@@ -1872,6 +1872,9 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.equal(sum([wins.usd, losses.usd, holding.usd]), pnl_usd);
     assert.deepEqual(holding.coins.map(({ symbol }) => symbol), before.traders[0]!.holdings!.map(({ symbol }) => symbol));
     assert.equal((await traders("?results=nobody")).status, 404);
+    // Lists of an earlier pass would add up to an earlier figure.
+    await admin.query("UPDATE social_trader_pnl SET live_results = jsonb_set(live_results, '{as_of_ms}', '1')");
+    assert.equal((await traders("?results=maya")).status, 404);
     assert.equal((await traders("?results=maya&page=2")).status, 400);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE callsign='maya'");
     assert.equal((await read("&markets=live")).total, 0);

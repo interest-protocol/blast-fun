@@ -34,7 +34,9 @@ test("a trader's wins, losses and holdings add up to the figure, each coin once 
     holdings: [hold("HALO", "10", "1"), hold("ORBIT", "15", "4"), hold("GIFT", "5", "1")] };
   const pnl = historyPnl(history, holdings, metadata, NOW);
   const held = traderHoldingsOf(holdings, pnl, NOW)!;
-  const stored = traderResults({ wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) }, held, NOW);
+  const account = { wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) };
+  assert.equal(traderResults(account, held.slice(1), NOW), null, "lists that miss a part of the figure are no answer");
+  const stored = traderResults(account, held, NOW)!;
   const { wins, losses, holding, pnl_usd } = namedResults(stored, metadata);
 
   assert.deepEqual([pnl_usd, wins.usd, losses.usd, holding.usd], ["60.01", "70.01", "-30.00", "20.00"]);
@@ -48,4 +50,21 @@ test("a trader's wins, losses and holdings add up to the figure, each coin once 
     ["HALO", "10.00", "10", "20.00", "-10.00", "2026-12-04"],
     ["GIFT", "5.00", "0", "0.00", "0.00", null],
   ]);
+});
+
+test("fifty coins in each list with images as icons still answer in under 100 KB, the biggest with theirs", () => {
+  const id = (n: number) => `0x${String(n).padStart(64, "0")}`;
+  const coins = Array.from({ length: 50 }, (_, n) => ({ id: id(n), pnl_usd: "123456.78", cost_usd: "123456.78", sold_usd: "246913.56",
+    amount: "123456789012345678", sales: 12, sold_on: "2026-12-03" }));
+  const held = coins.map((coin) => ({ id: coin.id, pnl_usd: coin.pnl_usd, balance: coin.amount, value_usd: coin.sold_usd, bought: coin.amount,
+    cost_usd: coin.cost_usd, held_since: coin.sold_on }));
+  const list = <Coin>(rows: Coin[]) => ({ usd: "0.00", total: rows.length, coins: rows });
+  const image = `data:image/png;base64,${"A".repeat(12_000)}`;
+  const named = namedResults({ pnl_usd: "0.00", as_of_ms: NOW, wins: list(coins), losses: list(coins), holding: list(held) },
+    coins.map((coin, n) => ({ presale_id: coin.id, coin_type: `${coin.id}::coin::LONGSYMBOL`, symbol: "LONGSYMBOL",
+      icon_url: n < 20 ? image : `https://${"a".repeat(60)}/${n}.png`, decimals: 9 })));
+  assert.equal(named.wins.coins[0]!.icon_url, image);
+  assert.equal(named.holding.coins[0]!.icon_url, null);
+  assert.match(named.holding.coins[49]!.icon_url!, /^https:/);
+  assert.ok(JSON.stringify(named).length < 100_000);
 });

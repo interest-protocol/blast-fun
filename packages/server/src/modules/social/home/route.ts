@@ -2,6 +2,7 @@ import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { readTraderResults } from "./trader-pnl.ts";
 import { parseTraderResults } from "./trader-results.ts";
@@ -145,6 +146,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
     saleReplay?: ReadCache<SmartMoneySale>;
+    /** One listed account's lists. A miss is kept too. */
+    traderResults?: ReadCache<HomeTraderResults | null>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -394,8 +397,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
-      const results = parseTraderResults(params);
-      if (results !== null) return ctx.json(await readTraderResults(database(), ledgerDatabase(), results));
+      const callsign = parseTraderResults(params);
+      if (callsign !== null) {
+        return cachedResponse(ctx, dependencies.caches?.traderResults, callsign,
+          () => readTraderResults(database(), ledgerDatabase(), callsign), { fresh: true, project: listedResults });
+      }
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
@@ -549,6 +555,11 @@ export async function cachedResponse<T>(
     response.headers.set("cache-control", remaining > 0 ? `public, s-maxage=${remaining}${stale}` : "no-store");
   }
   return response;
+}
+
+function listedResults(results: HomeTraderResults | null): HomeTraderResults {
+  if (!results) throw new SocialRouteError("not_found");
+  return results;
 }
 
 /** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and the splits only with `dex_sides=1` too. */

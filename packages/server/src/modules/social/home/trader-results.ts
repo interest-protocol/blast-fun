@@ -15,14 +15,21 @@ export type StoredTraderResults = Omit<HomeTraderResults, "wins" | "losses" | "h
   holding: TraderResultList<Stored<TraderHeldCoin>>;
 }>;
 
+/** Ours: an icon longer than an address is a whole image (up to 65 KB seen). They fill at most this much of one answer, so it stays under 100 KB. */
+const ICON_ADDRESS_CHARS = 512;
+const ICON_IMAGE_CHARS = 40_000;
+
 const utcDay = (ms: number | null | undefined) => ms == null ? null : new Date(ms).toISOString().slice(0, 10);
 
 function listOf<Coin extends { pnl_usd: string }>(coins: readonly Coin[]): TraderResultList<Coin> {
   return { usd: sum(coins.map((coin) => coin.pnl_usd))!, total: coins.length, coins: coins.slice(0, TRADER_RESULT_COINS) };
 }
 
-/** The lists behind a complete live figure. `held` are the live coins the account holds, the largest first. */
-export function traderResults({ livePnl, history }: PricedTraderAccount, held: readonly HomeTraderHolding[], nowMs: number): StoredTraderResults {
+/**
+ * The lists behind a complete live figure, or null when they do not add up to it. `held` are the live coins the account
+ * holds, the largest first.
+ */
+export function traderResults({ livePnl, history }: PricedTraderAccount, held: readonly HomeTraderHolding[], nowMs: number): StoredTraderResults | null {
   const assets = new Map(livePnl.assets.map((asset) => [asset.launch_id ?? asset.presale_id!, asset]));
   const sold = [...assets].flatMap(([id, { realized_usd }]) => {
     const sales = history.sold.get(id);
@@ -38,13 +45,14 @@ export function traderResults({ livePnl, history }: PricedTraderAccount, held: r
     return asset ? [{ id, pnl_usd: asset.unrealized_usd!, balance, value_usd, bought: asset.tracked_balance, cost_usd: asset.basis_usd!,
       held_since: utcDay(history.boughtMs.get(id)) }] : [];
   });
-  return {
+  const results = {
     pnl_usd: livePnl.totals.total_usd!,
     as_of_ms: nowMs,
     wins: listOf(sold.filter(({ pnl_usd }) => Number(pnl_usd) > 0)),
     losses: listOf(sold.filter(({ pnl_usd }) => Number(pnl_usd) < 0).reverse()),
     holding: listOf(holding),
   };
+  return sum([results.wins.usd, results.losses.usd, results.holding.usd]) === results.pnl_usd ? results : null;
 }
 
 /** The launches the stored lists name. */
@@ -52,14 +60,21 @@ export function resultCoins({ wins, losses, holding }: StoredTraderResults): str
   return [...new Set([wins, losses, holding].flatMap(({ coins }) => coins.map(({ id }) => id)))];
 }
 
-/** The stored lists with each coin's name and icon. */
+/** The stored lists with each coin's name and icon. A coin whose image finds no room shows its letter. */
 export function namedResults({ wins, losses, holding, ...figure }: StoredTraderResults, assets: readonly PnlAssetMetadata[]): HomeTraderResults {
   const byId = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id!, asset]));
+  let room = ICON_IMAGE_CHARS;
+  const iconOf = (icon: string | null) => {
+    if (!icon || icon.length <= ICON_ADDRESS_CHARS) return icon || null;
+    if (icon.length > room) return null;
+    room -= icon.length;
+    return icon;
+  };
   const named = <Row extends { id: string }>(list: TraderResultList<Row>) => ({
     ...list,
     coins: list.coins.flatMap(({ id, ...row }) => {
       const asset = byId.get(id);
-      return asset ? [{ ...row, coin_type: asset.coin_type, symbol: asset.symbol, icon_url: asset.icon_url || null, decimals: asset.decimals }] : [];
+      return asset ? [{ ...row, coin_type: asset.coin_type, symbol: asset.symbol, icon_url: iconOf(asset.icon_url), decimals: asset.decimals }] : [];
     }),
   });
   return { ...figure, wins: named(wins), losses: named(losses), holding: named(holding) };
