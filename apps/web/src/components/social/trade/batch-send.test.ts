@@ -8,7 +8,7 @@ import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade
 import { batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
-import { adoptSentTrades } from "./sent-trades.ts";
+import { sentTrades } from "./sent-trades.ts";
 
 const WALLET = normalizeSuiAddress("0xe1");
 const OTHER = normalizeSuiAddress("0xe2");
@@ -161,7 +161,7 @@ test("a round that landed comes back as Sui ran it, once, and is forgotten", asy
   const end = await sendBatch(world.deps, batch, wallet, COINS);
   assert.ok(end.status === "landed" && end.transaction.digest === batch.digest);
   assert.deepEqual([world.sent, world.moved], [[batch.digest], 1]);
-  assert.deepEqual(adoptSentTrades(wallet), []);
+  assert.deepEqual(sentTrades(wallet), []);
 });
 
 test("a round Sui refused names the trade it stopped in", async () => {
