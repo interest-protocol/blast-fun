@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { clearWithdrawReceipt, duringWithdrawalBroadcast, reloadAfterWithdrawal, saveWithdrawReceipt } from "./withdraw-attempt.ts";
+
+test("account replacement waits for the send and its memory-only receipt", async () => {
+  const submitted = Promise.withResolvers<void>();
+  let reloads = 0;
+  const reload = () => { reloads += 1; };
+  const send = duringWithdrawalBroadcast(async () => {
+    await submitted.promise;
+    // Storage is unavailable in this test. The digest stays in this tab.
+    saveWithdrawReceipt("old-wallet", { requestId: "request", digest: "digest" });
+  });
+  reloadAfterWithdrawal(reload);
+  reloadAfterWithdrawal(reload);
+  assert.equal(reloads, 0);
+  submitted.resolve();
+  await send;
+  assert.equal(reloads, 0);
+  clearWithdrawReceipt("old-wallet");
+  assert.equal(reloads, 1);
+});
+
+test("a completed broadcast releases the pending reload immediately when no receipt is at risk", async () => {
+  const submitted = Promise.withResolvers<void>();
+  let reloaded = false;
+  const send = duringWithdrawalBroadcast(() => submitted.promise);
+  reloadAfterWithdrawal(() => { reloaded = true; });
+  assert.equal(reloaded, false);
+  submitted.resolve();
+  await send;
+  assert.equal(reloaded, true);
+});
+
+test("a memory-only receipt remains recoverable on another route after switching back to its wallet", async (t) => {
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("", { url: "https://blast.test/launch#review" });
+  const returned = new JSDOM("", { url: "https://blast.test/portfolio", cookieJar: dom.cookieJar });
+  for (const page of [dom, returned]) {
+    Object.defineProperty(page.window, "sessionStorage", { get() { throw new Error("Storage is disabled"); } });
+  }
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document });
+  t.after(() => {
+    dom.window.close();
+    returned.window.close();
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "document");
+  });
+  const key = "source-account|withdrawal";
+  const receipt = { requestId: "request", digest: "11111111111111111111111111111111" };
+  saveWithdrawReceipt(key, receipt);
+  let reloaded = false;
+  reloadAfterWithdrawal(() => { reloaded = true; });
+  assert.ok(reloaded);
+  Object.assign(globalThis, { window: returned.window, document: returned.window.document });
+  const path = "./withdraw-attempt.ts?fresh-document";
+  const fresh: typeof import("./withdraw-attempt.ts") = await import(path);
+  assert.deepEqual(fresh.readWithdrawReceipt(key), receipt);
+  assert.equal(fresh.readWithdrawReceipt("replacement-account|withdrawal"), null);
+  fresh.clearWithdrawReceipt(key);
+  assert.equal(fresh.readWithdrawReceipt(key), null);
+  assert.equal(document.cookie, "");
+  clearWithdrawReceipt(key);
+});
