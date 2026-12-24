@@ -51,17 +51,19 @@ function FailureLine({ turn, onAgain }: Readonly<{ turn: Turn & Required<Pick<Tu
   </div>;
 }
 
-function TurnView({ turn, latest, here, controls, context, onTrade }: Readonly<{ turn: Turn; latest: boolean; here: string | null }> & Omit<ChatViewProps, "draft" | "onDraft" | "field">) {
+function TurnView({ turn, latest, here, onSay, onAgain, onTrade }: Readonly<{
+  turn: Turn; latest: boolean; here: string | null; onSay: (text: string) => void; onAgain: (turn: Turn) => void; onTrade: () => void;
+}>) {
   const { parts, writing } = useWritten(turn.parts);
   const working = turn.state === "answering" || writing;
   return <li className={styles.turn} data-working={working || undefined}>
     <p className={styles.said}><span className="sr">You: </span>{turn.request.text}</p>
     <div aria-busy={working} aria-live="polite" className={styles.answer}>
-      <Answer parts={parts} here={here} latest={latest && !working} onSay={(text) => controls.ask(text, context)} onTrade={onTrade} />
+      <Answer parts={parts} here={here} latest={latest && !working} onSay={onSay} onTrade={onTrade} />
     </div>
     {working ? <DoingLine doing={turn.state === "answering" ? turn.doing : { what: "writing" }} since={turn.askedAt} /> : null}
     {turn.state === "stopped" && !writing ? <p className={styles.stopped}>Stopped</p> : null}
-    {turn.failure ? <FailureLine turn={{ ...turn, failure: turn.failure }} onAgain={() => controls.askAgain(turn)} /> : null}
+    {turn.failure ? <FailureLine turn={{ ...turn, failure: turn.failure }} onAgain={() => onAgain(turn)} /> : null}
   </li>;
 }
 
@@ -86,8 +88,6 @@ function Composer({ draft, onDraft, field, busy, onSend, onStop }: Readonly<{
   function send() {
     if (busy) return;
     if (text) onSend(text);
-    // A phone's keyboard makes room for the answer.
-    if (text && window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
     else field.current?.focus();
   }
   return <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); send(); }}>
@@ -113,8 +113,7 @@ type ChatViewProps = Readonly<{
 }>;
 
 /** The questions with their answers, and the field to ask the next one. */
-export function ChatView({ draft, onDraft, field, ...props }: ChatViewProps) {
-  const { controls, context } = props;
+export function ChatView({ controls, context, draft, onDraft, field, onTrade }: ChatViewProps) {
   const { turns } = controls.chat;
   const scroller = useRef<HTMLDivElement>(null);
   const last = turns.at(-1)?.request.turn;
@@ -128,13 +127,27 @@ export function ChatView({ draft, onDraft, field, ...props }: ChatViewProps) {
     shown.current = true;
   }, [last]);
 
+  /** The button that asked is often gone now, so the field takes the focus. A phone's keyboard makes room for the answer. */
+  function asked() {
+    if (window.matchMedia("(pointer: coarse)").matches) field.current?.blur();
+    else field.current?.focus();
+  }
+  function ask(text: string) {
+    controls.ask(text, context);
+    asked();
+  }
+  function askAgain(turn: Turn) {
+    controls.askAgain(turn);
+    asked();
+  }
+
   return <>
     <div className={styles.scroller} ref={scroller}>
       {turns.length ? <ol className={styles.turns}>
-        {turns.map((turn) => <TurnView {...props} here={context.coin ? suiCoinType(context.coin) : null} key={turn.request.turn} latest={turn.request.turn === last} turn={turn} />)}
-      </ol> : <Welcome context={context} onAsk={(text) => controls.ask(text, context)} />}
+        {turns.map((turn) => <TurnView onAgain={askAgain} onSay={ask} onTrade={onTrade} here={context.coin ? suiCoinType(context.coin) : null} key={turn.request.turn} latest={turn.request.turn === last} turn={turn} />)}
+      </ol> : <Welcome context={context} onAsk={ask} />}
     </div>
     <Composer busy={answering(controls.chat) !== null} draft={draft} field={field} onDraft={onDraft}
-      onSend={(text) => { onDraft(""); controls.ask(text, context); }} onStop={controls.stop} />
+      onSend={(text) => { onDraft(""); ask(text); }} onStop={controls.stop} />
   </>;
 }

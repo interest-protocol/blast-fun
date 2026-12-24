@@ -12,17 +12,19 @@ export function suiCoinType({ network, id }: AssistantCoin): string | null {
   return key?.kind === "coin-type" ? key.coinType : null;
 }
 
-/** The coins a buy can start in with an amount. The names are ours, so the button never repeats a made-up one. */
-const PAY: Readonly<Record<string, string>> = { sui: "SUI", usdc: "USDC" };
-
-/** What the trade form takes for an amount. */
-const AMOUNT = /^\d{1,12}(\.\d{1,9})?$/;
+/** The coins a buy can start in, with the amounts the form takes in each. The names are ours, so the button never repeats a made-up one. */
+const PAY: Readonly<Record<string, Readonly<{ symbol: string; amount: RegExp }>>> = {
+  sui: { symbol: "SUI", amount: /^\d{1,12}(\.\d{1,9})?$/ },
+  usdc: { symbol: "USDC", amount: /^\d{1,12}(\.\d{1,6})?$/ },
+};
 
 /** The part of the wish the trade form can open with. It holds no amount for a sale, nor a share of a balance. */
-export function wishedPayment({ side, amount }: TradePart): Pick<TradeAction, "amount" | "payKey"> {
+export function wishedPayment({ side, coin, amount }: TradePart): Pick<TradeAction, "amount" | "payKey"> {
   if (side === "sell" || amount.kind !== "exact") return {};
   const payKey = walletCoinKey(suiCoinType(amount.coin) ?? "");
-  if (!PAY[payKey] || !AMOUNT.test(amount.value) || Number(amount.value) === 0) return {};
+  // A coin is not bought with itself.
+  if (payKey === walletCoinKey(suiCoinType(coin) ?? "")) return {};
+  if (!PAY[payKey]?.amount.test(amount.value) || Number(amount.value) === 0) return {};
   return { amount: amount.value, payKey };
 }
 
@@ -30,5 +32,5 @@ export function wishedPayment({ side, amount }: TradePart): Pick<TradeAction, "a
 export function wishLabel(part: TradePart): string {
   const { amount, payKey } = wishedPayment(part);
   const act = `${part.side === "buy" ? "Buy" : "Sell"} ${part.symbol}`;
-  return amount && payKey ? `${act} for ${amount} ${PAY[payKey]}` : act;
+  return amount && payKey ? `${act} for ${amount} ${PAY[payKey]?.symbol}` : act;
 }

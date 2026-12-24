@@ -17,17 +17,21 @@ import { TradeWish } from "./TradeWish.tsx";
 type Facts = Extract<AnswerPart, { kind: "facts" }>;
 type Block = Exclude<AnswerPart, Facts> | Readonly<{ kind: "rows"; rows: readonly Facts[] }>;
 
-/** Facts that follow each other are one list. */
-function blocksOf(parts: readonly AnswerPart[]): readonly Block[] {
-  const blocks: Block[] = [];
+/** Facts that follow each other are one list. Parts only ever join at the end or change in place, so its place names a block. */
+function blocksOf(parts: readonly AnswerPart[]): ReadonlyMap<string, Block> {
+  const blocks = new Map<string, Block>();
+  let rows: Facts[] | null = null;
   for (const part of parts) {
-    const last = blocks.at(-1);
-    if (part.kind !== "facts") blocks.push(part);
-    else if (last?.kind === "rows") blocks[blocks.length - 1] = { kind: "rows", rows: [...last.rows, part] };
-    else blocks.push({ kind: "rows", rows: [part] });
+    if (part.kind !== "facts") {
+      rows = null;
+      blocks.set(`${blocks.size}-${part.kind}`, part);
+    } else if (rows) rows.push(part);
+    else blocks.set(`${blocks.size}-rows`, { kind: "rows", rows: rows = [part] });
   }
   return blocks;
 }
+
+const rowKey = ({ n, name, coin, wallet }: Facts) => `${n}:${coin?.id ?? wallet ?? name}`;
 
 function pageOf(coinType: string | null, wallet: string | undefined, here: string | null): string | undefined {
   if (coinType) return coinType === here ? undefined : coinPagePath(coinType);
@@ -54,8 +58,7 @@ function FactsRow({ facts: { n, name, coin, icon, wallet, facts }, alone, here }
 }
 
 function FactsRows({ rows, alone = false, here }: Readonly<{ rows: readonly Facts[]; alone?: boolean; here: string | null }>) {
-  return <DataList inset label={rows[0]?.over ?? rows[0]?.name ?? "Coins"} items={rows}
-    itemKey={({ n, name, coin, wallet }) => `${n}:${coin?.id ?? wallet ?? name}`}
+  return <DataList inset label={rows[0]?.over ?? rows[0]?.name ?? "Coins"} items={rows} itemKey={rowKey}
     row={(facts) => <FactsRow facts={facts} alone={alone} here={here} />} />;
 }
 
@@ -72,7 +75,7 @@ function FactsCard({ facts, here }: Readonly<{ facts: Facts; here: string | null
 /** A row holds three figures, so more of them make each coin a card. */
 function FactsList({ rows, here }: Readonly<{ rows: readonly Facts[]; here: string | null }>) {
   if (rows.length > 1 && rows.every(({ facts }) => facts.length <= 3)) return <FactsRows rows={rows} here={here} />;
-  return rows.map((facts, index) => <FactsCard key={`${index}-${facts.name}`} facts={facts} here={here} />);
+  return rows.map((facts) => <FactsCard key={rowKey(facts)} facts={facts} here={here} />);
 }
 
 const NOTE_ICONS: Readonly<Record<Extract<AnswerPart, { kind: "note" }>["about"], ReactNode>> = {
@@ -108,6 +111,5 @@ type AnswerProps = Readonly<{
 }>;
 
 export function Answer({ parts, ...props }: AnswerProps) {
-  // Parts only ever join at the end or change in place, so their order names them.
-  return blocksOf(parts).map((block, index) => <BlockView key={`${index}-${block.kind}`} block={block} {...props} />);
+  return [...blocksOf(parts)].map(([key, block]) => <BlockView key={key} block={block} {...props} />);
 }

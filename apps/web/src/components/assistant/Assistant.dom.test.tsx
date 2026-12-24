@@ -18,7 +18,8 @@ const { Assistant } = await import("./Assistant.tsx");
 type Line = Readonly<{ request: ChatRequest; send: (event: ChatEvent) => void; cut: () => void; signal: AbortSignal }>;
 const lines: Line[] = [];
 const opened: string[] = [];
-const router = { push: () => {}, replace: () => {}, prefetch: () => {}, refresh: () => {}, back: () => {}, forward: () => {} };
+const pages: string[] = [];
+const router = { push: (page: string) => { pages.push(page); }, replace: () => {}, prefetch: () => {}, refresh: () => {}, back: () => {}, forward: () => {} };
 const coin = { coin_type: JOEY.id, symbol: "JOEY", name: "Joey", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -57,6 +58,7 @@ test("a question goes out with the coin on screen, and its answer replaces the t
   assert.equal(lines.length, 0, "an open chat asks nothing by itself");
   await press("Is this coin safe?");
   const line = await waitFor(() => lines[0], "the question");
+  assert.equal(dom.document.activeElement?.tagName, "TEXTAREA", "the pressed question is gone, so the field has the focus");
   assert.deepEqual(line.request.context, { page: "coin", coin: JOEY });
   assert.match(host.textContent!, /Thinking…/);
   await act(async () => line.send({ kind: "doing", doing: ANSWERS.coin.doing }));
@@ -68,6 +70,19 @@ test("a question goes out with the coin on screen, and its answer replaces the t
   await press("Buy JOEY for 5 SUI");
   await waitFor(() => opened.length, "the trade form");
   assert.deepEqual(JSON.parse(opened[0]!), { side: "buy", coin, amount: "5", payKey: "sui" });
+});
+
+test("a button that names another coin than it holds opens that coin's page, not the form", async () => {
+  const { button, press } = await open();
+  const forms = opened.length;
+  await press("Is this coin safe?");
+  const line = await waitFor(() => lines[0], "the question");
+  await act(async () => { line.send({ kind: "answer", parts: [{ ...ANSWERS.trade.parts[2], symbol: "SUI" }] }); line.send({ kind: "done", at: 1, usedUsd: null, spoken: false }); });
+  await waitFor(() => button("Buy SUI for 5 SUI"), "the button");
+  await press("Buy SUI for 5 SUI");
+  await waitFor(() => pages.length, "the coin's page");
+  assert.equal(opened.length, forms);
+  assert.match(pages[0]!, /joey/i);
 });
 
 test("a broken line shows no half answer and asks for the same turn again", async () => {

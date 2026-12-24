@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
 import { decodeTradeAction, encodeTradeAction, tradeOpening } from "#web/components/social/coins/swap-model.ts";
 
 import { wishedPayment, wishLabel, type TradePart } from "./trade-wish.ts";
@@ -25,6 +27,8 @@ test("the button names no amount that the form would not hold", () => {
     exact("1000", joey, "JOEY"), exact("0"), exact("-5"), exact("0.00000000001"),
     { kind: "percent", percent: 50 } as const, { kind: "open" } as const,
   ]) assert.equal(wishLabel(wish("buy", amount)), "Buy JOEY");
+  assert.equal(wishLabel(wish("buy", exact("0.0000001", { network, id: USDC_COIN_TYPE }, "USDC"))), "Buy JOEY");
+  assert.equal(wishLabel({ ...wish("buy", exact("5")), coin: sui, symbol: "SUI" }), "Buy SUI");
   assert.equal(wishLabel(wish("sell", exact("5"))), "Sell JOEY");
   assert.equal(wishLabel(wish("sell", { kind: "percent", percent: 50 })), "Sell JOEY");
 });

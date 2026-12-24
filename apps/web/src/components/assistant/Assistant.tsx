@@ -25,7 +25,12 @@ function SidePanel({ open, onClose, newChat, children }: Readonly<{ open: boolea
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
   return <aside aria-label={NAME} className={clsx("k-glass-thick", styles.panel)} data-open={open || undefined} inert={!open}
-    onKeyDown={(event) => { if (event.key === "Escape" && !isComposing(event)) onClose(); }}>
+    onKeyDown={(event) => {
+      if (event.key !== "Escape" || isComposing(event)) return;
+      // One Escape closes one thing.
+      event.stopPropagation();
+      onClose();
+    }}>
     <header className={styles.head}>
       <h2 className="k-title">{NAME}</h2>
       {newChat}
@@ -57,7 +62,7 @@ export function Assistant({ getAccessToken }: Readonly<{ getAccessToken?: Access
   }
 
   const newChat = controls.chat.turns.length
-    ? <KitButton aria-label="New chat" icon={<PlusIcon size={16} />} onClick={controls.clear} size="sm">New</KitButton>
+    ? <KitButton aria-label="New chat" icon={<PlusIcon size={16} />} onClick={() => { controls.clear(); if (!phone) field.current?.focus(); }} size="sm">New</KitButton>
     : undefined;
   const chat = <ChatView controls={controls} context={pageContext(pathname)} draft={draft} field={field} onDraft={setDraft}
     onTrade={() => { if (phone) setOpen(false); }} />;
