@@ -36,7 +36,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `limit` rows per page; the answer carries `page`, `pages` and `total`;
  *   `cursor=` still names a keyset page for older readers). JSON Schema
  *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
- *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
+ *   `dex_sides=1`, `dex_hour=1`, `recent_volume=1` (`HOME_RECENT_VOLUME_PARAM`:
+ *   `volume_5m`), `trader_stats=1` and, with it, `top25=1`
  *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`) and `launcher=1`
  *   (`HOME_LAUNCHER_PARAM`: `trader_stats.launcher`), `past_line=1`
  *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), and on 5m and 6h
@@ -117,6 +118,11 @@ export const HOME_DEX_SIDES_PARAM = "dex_sides";
  */
 export const HOME_DEX_HOUR_PARAM = "dex_hour";
 export const HOME_LIVE_METRICS_PARAM = "live_metrics";
+/**
+ * Opts a Discover or by-ids read into `HomeCoin.volume_5m`, the last five minutes' volume. A tab loaded before the
+ * field shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_RECENT_VOLUME_PARAM = "recent_volume";
 /**
  * Opts a Discover read into `HomeCoin.trader_stats`. A tab loaded before the field shipped rejects
  * a field it does not know, so only a client that sends this receives it.

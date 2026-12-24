@@ -38,6 +38,7 @@ import {
   HOME_WINDOW_OPEN_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
+  HOME_RECENT_VOLUME_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
   HOME_ROLLING_CHANGE_PARAM,
   HOME_TOP_HOLDERS,
@@ -122,7 +123,7 @@ export type SocialHomeRouteDependencies = Readonly<{
   terms: PresaleTermsReader | null;
   trackedPoolMarket?: HomeReadContext["trackedPoolMarket"];
   trackedPoolLaunches?: HomeReadContext["trackedPoolLaunches"];
-  /** The replica in a short transaction with a statement timeout, for Discover's optional hour count; without it the count is skipped. */
+  /** The replica in a short transaction with a statement timeout, for Discover's optional hour count and five-minute volume; without it both are skipped. */
   boundedRead?: HomeReadContext["boundedRead"];
   now?: () => number;
   /** The fleet-wide tier for Discover pages (`publicReadCache("social")`); without it each process reads its own. */
@@ -214,6 +215,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
     // Only a day read counts the hour, so only a day read keys on it.
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
+    const includeRecentVolume = params.get(HOME_RECENT_VOLUME_PARAM) === "1";
     const includeMinuteChange = window === "1m" && market.includeMobileMarket && params.get("minute_change") === "1";
     // Every read carries the hour's and the day's open, so only the windows between and beyond ask for theirs.
     const includeShortOpen = (window === "5m" || window === "6h") && market.includeLiveInputs && params.get(HOME_WINDOW_OPEN_PARAM) === "1";
@@ -225,16 +227,16 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeCurveLiquidity = wantsPoolLiquidity(params) && params.get(HOME_CURVE_LIQUIDITY_PARAM) === "1";
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeRecentVolume, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
         includeWindowOpen: includeMinuteChange || includeShortOpen,
-        boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
+        boundedRead: includeDexHour || includeRecentVolume || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
         netFromSides: dependencies.netFromSides ?? true,
         poolNets: includeTraderStats ? dependencies.caches?.poolNets : undefined,
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: ([
-        [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour],
+        [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour], [HOME_RECENT_VOLUME_PARAM, includeRecentVolume],
         [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_TOP25_PARAM, includeTop25], [HOME_LAUNCHER_PARAM, includeLauncher], ["minute_change", includeMinuteChange],
         [HOME_WINDOW_OPEN_PARAM, includeShortOpen], [HOME_PAST_LINE_PARAM, includePastLine], [HOME_CURVE_LIQUIDITY_PARAM, includeCurveLiquidity],
       ] as const).flatMap(([flag, on]) => (on ? [flag] : [])),
