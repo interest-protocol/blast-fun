@@ -177,7 +177,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
       id,
       titleContent: words.titleContent,
       ...(sub === null ? {} : { sub }),
-      transaction: { digest, status: fill ? "confirmed" : "pending", side },
+      transaction: { digest, status: fill ? "confirmed" : "pending", side, coin },
     });
   } catch { /* The submitted transaction remains successful or pending. */ }
   return title;
@@ -186,10 +186,10 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
 /** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
 function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
   const { side } = input.quote;
-  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side } } as const;
+  const coin = tradedCoin(input);
+  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side, coin } } as const;
   try {
     if (now === "confirmed") {
-      const coin = tradedCoin(input);
       const { title, titleContent } = tradeWords(side, "confirmed", coin);
       deps.own?.(shown.id, coin.coinType, side);
       deps.toast(title, { ...shown, titleContent });
