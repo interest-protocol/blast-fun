@@ -36,7 +36,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "./withdraw-attempt";
+import { clearWithdrawReceipt, rememberWithdrawDigest, withdrawAttempt, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -316,10 +316,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
     const current = withdrawAttempt(key, attempt.current);
     attempt.current = current;
-    const rememberDigest = (digest: string) => {
-      current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
-    };
+    const rememberDigest = (digest: string | null, sponsoredAtMs?: number) => rememberWithdrawDigest(current, digest, sponsoredAtMs);
     const releaseAttempt = () => {
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
@@ -332,6 +329,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         client: client.current,
         signer,
         knownDigest: current.digest,
+        sponsoredAtMs: current.sponsoredAtMs,
         onDigest: rememberDigest,
       },
       { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
@@ -344,7 +342,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     }
     if (result.status === "failed") {
       withdrawToast(toast, ask, result);
-      if (result.digest) {
+      if (result.digest || result.neverSent) {
         // It reached Sui: whatever happened, the balances may have changed.
         balances.changed();
         releaseAttempt();

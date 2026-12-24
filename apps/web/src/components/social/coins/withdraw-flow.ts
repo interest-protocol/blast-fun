@@ -15,6 +15,7 @@ import {
   type SponsoredSigner,
   type Unsigned,
 } from "#web/components/social/sponsored-transaction.ts";
+import { findTransaction } from "#web/components/social/publish-transaction.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { putTransfer } from "./coins-client";
 import { USDC_MIN_WITHDRAW_ATOMS } from "./coin-model";
@@ -56,16 +57,21 @@ export type WithdrawDependencies = Readonly<{
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
-  /** Called as soon as a digest exists, so a retry settles it instead of sending again. */
-  onDigest?: (digest: string) => void;
+  /** When Blast's gas began sending that digest, by this browser's clock. */
+  sponsoredAtMs?: number;
+  /** Called before a send, so a retry settles that digest instead of sending again, also after a reload. `null`: refused, nothing was sent. */
+  onDigest?: (digest: string | null, sponsoredAtMs?: number) => void;
 }>;
 
 export type WithdrawResult =
   | Readonly<{ status: "sent"; digest: string; transfer: SocialTransfer | null }>
   /** Submitted or possibly sent; retain its digest so a retry only checks settlement. */
   | Readonly<{ status: "pending"; digest: string; transfer: SocialTransfer | null }>
-  /** `cancelled`: the trader said no in the wallet or closed the sheet; nothing was sent, and it is no failure. */
-  | Readonly<{ status: "failed"; message: string; digest: string | null; balanceChanged?: true; cancelled?: true }>;
+  /**
+   * `cancelled`: the trader said no in the wallet or closed the sheet; nothing was sent, and it is no failure.
+   * `neverSent`: an earlier attempt's digest can no longer run, so its receipt goes and the next press is a new withdrawal.
+   */
+  | Readonly<{ status: "failed"; message: string; digest: string | null; balanceChanged?: true; cancelled?: true; neverSent?: true }>;
 
 /** The user-facing reason for a refused call (OA-13: the design has no failure copy). */
 export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
@@ -123,7 +129,23 @@ export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | 
   return tx;
 }
 
+/** Blast's gas sends a signed withdrawal within about two minutes or never: past this, a digest Sui does not know can no longer run. */
+export const SPONSORED_SEND_OVER_MS = 5 * 60_000;
+
+/** A send that never left the browser (the page closed first) would otherwise look pending for ever. */
+async function neverSent({ client, knownDigest, sponsoredAtMs }: WithdrawDependencies): Promise<boolean> {
+  if (!knownDigest || sponsoredAtMs === undefined || Date.now() - sponsoredAtMs < SPONSORED_SEND_OVER_MS) return false;
+  // Only Sui's own "not found" counts. An unreadable node keeps the withdrawal pending.
+  return findTransaction(client, knownDigest).then((transaction) => transaction === null, () => false);
+}
+
 export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
+  const result = await withdraw(deps, request);
+  if (result.status !== "pending" || deps.api.signal?.aborted || !await neverSent(deps)) return result;
+  return { status: "failed", message: NEVER_SENT, digest: null, neverSent: true };
+}
+
+async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const { signer } = deps;
   if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
   const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
@@ -210,9 +232,10 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
   if (deps.api.signal?.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
+    deps.onDigest?.(signed.digest, Date.now());
+    // A lost or unreadable reply may follow a send. Only a refusal says nothing was sent.
     const answer = await signed.send().catch((): Sent => ({ status: "executed", executed: "unknown" }));
-    // A lost or unreadable reply may follow a send. Keep that digest and settle these exact bytes.
-    if (answer.status !== "refused") deps.onDigest?.(signed.digest);
+    if (answer.status === "refused") deps.onDigest?.(null);
     return answer;
   });
   if (sent.status === "refused") {
@@ -280,5 +303,6 @@ function preparationFailed(error: unknown): WithdrawResult {
 }
 
 const BALANCE_CHANGED = diagnosticMessage("Your balance changed. Check the amount. Nothing was sent.", { code: "insufficient_balance" });
+const NEVER_SENT = "This withdrawal was not sent. Your coins did not move. Press again to send it.";
 const CANCELLED = "Withdrawal cancelled. Nothing was sent.";
 const FAILED_ON_SUI = diagnosticMessage("The withdrawal failed on Sui. Your coins did not move.", { code: "execution_failed" });
