@@ -202,6 +202,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_trader_pnl: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   // 0217: a thesis's text and stamp are written once; the web role may change only its moderation columns (column grants, below).
   social_coin_theses: ["blast_replica:SELECT", "blast_web:INSERT,SELECT"],
+  // 0237: a report is written once.
+  social_coin_thesis_reports: ["blast_web:INSERT,SELECT"],
   // 0216: blast-infra's account ranking reads who owns which wallet; nobody else does.
   social_account_wallet_links: ["blast_indexer:SELECT"],
   social_account_wallet_links_revision: ["blast_indexer:SELECT"],
