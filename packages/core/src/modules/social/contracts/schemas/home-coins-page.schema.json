@@ -1062,7 +1062,7 @@
           ]
         },
         "graduated_ms": {
-          "description": "When the coin graduated on Blast: its first DEX pool's creation. A migrated curve and a migrated sale both carry it (a sale falls back to its migration event while no pool is indexed). Null when the time is not known: a curve still filling, a sale still raising, and a coin that graduated before Blast indexed it, such as a Blast V1 coin. Present only with `curve=1`.",
+          "description": "When a curve coin graduated: its first DEX pool's creation. Null for a curve still filling and for any other coin. Present only with `curve=1`.",
           "oneOf": [
             {
               "type": "null"
@@ -1073,7 +1073,7 @@
           ]
         },
         "dex_swaps": {
-          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction.",
+          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
           "type": "object",
           "properties": {
             "scope": {
@@ -1436,6 +1436,80 @@
           },
           "required": [
             "usd"
+          ],
+          "additionalProperties": false
+        },
+        "pool_key": {
+          "description": "The current market's subscription key. Discover returns it with live_metrics=1.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holder_observation": {
+          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
           ],
           "additionalProperties": false
         }
