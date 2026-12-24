@@ -56,6 +56,10 @@ Fixed here so that `main`'s code rules hold without an exception:
 The branch may be built from a commit on top of `dev`. After switching, write the new blob hashes in `rules.json`.
 POP stays listed (Jose, 24 December).
 
+`lint:ui` runs without `node scripts/lint-ui-kit.mjs` in this release, with Jose's yes. That check counts styling that is not on the
+base branch, so against `main` it finds 399 old leftovers of `dev`; against `dev` it finds none. It returns with the first pull
+request after `dev` restarts from `main`. All the other parts of `lint:ui` stay.
+
 Three contract addresses are on the coin rule's list, `identityDeclarations` in `scripts/eslint/asset-identity-legacy.json`:
 `LIMIT_ORDER_PACKAGE`, `DCA_ORDER_PACKAGE` and `RETARDIO_VAULT_PACKAGE`. None is a coin. The list has 54 entries, its limit stays 55.
 
