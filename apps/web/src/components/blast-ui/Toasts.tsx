@@ -161,6 +161,16 @@ function clearTradeButton(list: HTMLElement): void {
   }
 }
 
+/** A message's words. On every render of them: a message that grows, or a second one, can reach the trade button too. */
+function ToastWords(props: ComponentPropsWithRef<"span">) {
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const list = words.current?.closest<HTMLElement>("[data-sonner-toaster]");
+    if (list) clearTradeButton(list);
+  });
+  return <span {...props} className={styles.text} ref={words} />;
+}
+
 /** Shared feedback with an error icon and recovery action when requested. */
 export function ToastBody({
   id,
@@ -168,12 +178,6 @@ export function ToastBody({
   options,
   returnFocus,
 }: Readonly<{ id: number | string; title: string; options: ToastOptions; returnFocus?: HTMLElement | null }>) {
-  const words = useRef<HTMLSpanElement>(null);
-  // Every render: a message that grows, or a second one, can reach the button too.
-  useLayoutEffect(() => {
-    const list = words.current?.closest<HTMLElement>("[data-sonner-toaster]");
-    if (list) clearTradeButton(list);
-  });
   const dismiss = () => {
     sonner.dismiss(id);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -183,18 +187,18 @@ export function ToastBody({
     return <>
       {report}
       <LoadingIndicator label={title} />
-      <span aria-hidden="true" className={styles.text} ref={words}><b>{title}</b></span>
+      <ToastWords aria-hidden="true"><b>{title}</b></ToastWords>
     </>;
   }
   return (
     <>
       {report}
       <ToastGlyph {...options} />
-      <span className={styles.text} ref={words}>
+      <ToastWords>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
         {options.href ? <ToastFoot {...options} dismiss={dismiss} href={options.href} /> : null}
-      </span>
+      </ToastWords>
       {options.action ? (
         <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">
           {options.action.label}
