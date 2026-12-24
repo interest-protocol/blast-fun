@@ -6,7 +6,12 @@ import {
   marketCoinTapeFrameSchema,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
-import { suiPoolQuote, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import {
+  installCoinCatalog,
+  suiPoolQuote,
+  trackedPoolCoins,
+} from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import {
   homeRankSnapshotKey,
@@ -185,6 +190,7 @@ type Answer = {
     discovery?: true;
     home_rank?: true;
     trade_cues?: true;
+    swap_coin?: string;
   };
 };
 
@@ -1999,6 +2005,28 @@ test("a set during admission closes 1008 and leaves no tables; while draining it
   }
 });
 
+test("a set naming a coin this server does not list yet streams the rest, and takes the coin once it is listed", async () => {
+  const { live, server, open, subs } = harness();
+  const added = LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!;
+  try {
+    const client = open("activity=true");
+    await admitted(client);
+    installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row !== added));
+    const refused = await set(client, 1, [pool(1)], [], { swap_coin: added.coin_type });
+    assert.deepEqual([refused.ok, refused.reason, refused.retry_ms], [false, "coin", 60_000]);
+    assert.deepEqual([refused.held.pools, refused.held.swap_coin], [[pool(1)], undefined]);
+    await until(() => subs[0]!.sets.length === 1);
+    assert.deepEqual([subs[0]!.sets[0]!.pools, subs[0]!.sets[0]!.swapCoin], [[pool(1)], undefined]);
+    installCoinCatalog(LISTED_COIN_ROWS);
+    const taken = await set(client, 2, [pool(1)], [], { swap_coin: added.coin_type });
+    assert.deepEqual([taken.ok, taken.held.swap_coin], [true, added.coin_type]);
+    await closeAndWait(live, client);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+    server.stop(true);
+  }
+});
+
 test("bad set frames close 1008", async () => {
   const { server, open } = harness();
   try {
@@ -2024,8 +2052,7 @@ test("bad set frames close 1008", async () => {
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["new", "new"] },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["hot"] },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: "new" },
-      // A swap tape needs an indexed pool; any other coin is a bad frame, not a refusal.
-      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, swap_coin: coin(1) },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, swap_coin: "not-a-coin" },
     ];
     for (const frame of frames) {
       const client = open(`pool=${pool(1)}`);

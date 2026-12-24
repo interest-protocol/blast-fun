@@ -135,7 +135,7 @@ const REMOVAL = { retryMs: 2_000, idsPerKey: 32, keys: 4_096, batchKeys: 64 } as
 const SOCKET_ENTRY_MS = LIVE_SOCKET.lifetimeMs.max + 5 * 60_000;
 const MINUTE_MS = 60_000;
 /** How long a refused `set` asks the browser to wait, by reason; `rate` and `churn` wait for their window. */
-const SET_RETRY_MS = { per_ip: 60_000, busy: 5_000 } as const;
+const SET_RETRY_MS = { per_ip: 60_000, busy: 5_000, coin: 60_000 } as const;
 
 /** What the socket needs from the market relay. */
 export type LiveRelay = Readonly<{
@@ -221,7 +221,8 @@ type Query = Readonly<{
   homeRank?: boolean;
   resume: ReadonlyMap<string, string>;
 }>;
-type SetRefusal = "rate" | "per_ip" | "churn" | "busy";
+/** `coin`: only the swap tape is refused, as this server does not list its coin. The rest of the set streams. */
+type SetRefusal = "rate" | "per_ip" | "churn" | "busy" | "coin";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const decoder = new TextDecoder();
@@ -310,7 +311,7 @@ const clientFrame = z.discriminatedUnion("op", [
       .refine((lanes) => new Set(lanes).size === lanes.length)
       .optional(),
     trade_cues: z.boolean().optional(),
-    swap_coin: displayPriceCoinSchema.refine((coin) => !!indexedPoolCoin(coin)).nullish(),
+    swap_coin: displayPriceCoinSchema.nullish(),
   }),
 ]);
 
@@ -325,7 +326,8 @@ function subscription(frame: SetFrame, rankAllowed: boolean, lanesAllowed: boole
     ...(rankAllowed && frame.home_rank && { homeRank: true }),
     ...(lanesAllowed && frame.home_lanes?.length && { homeLanes: frame.home_lanes }),
     ...(frame.trade_cues && { tradeCues: true }),
-    ...(frame.swap_coin && { swapCoin: frame.swap_coin }),
+    // A page can know a newly listed coin a minute before this server does.
+    ...(frame.swap_coin && indexedPoolCoin(frame.swap_coin) && { swapCoin: frame.swap_coin }),
   };
 }
 
@@ -789,7 +791,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
    * per-IP added-pool churn, then the relay's shared tables. The answer goes out before the relay
    * joins added pools, so it precedes their catch-up. No Redis: a `set` opens nothing.
    */
-  function changeSet(ws: Socket, seq: number, next: MarketSet, now: number) {
+  function changeSet(
+    ws: Socket,
+    { seq, swap_coin: wantedTape }: SetFrame,
+    next: MarketSet,
+    now: number,
+  ) {
     const data = ws.data;
     const relay = data.relay;
     if (!relay || data.closing) {
@@ -856,7 +863,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     take(data, next);
     charge(data, poolJoins, now);
-    answer();
+    if (wantedTape && !next.swapCoin) {
+      answer("coin", SET_RETRY_MS.coin);
+    } else {
+      answer();
+    }
     relay.set(next);
   }
 
@@ -884,7 +895,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       }
       if (frame.op === "set") {
         const next = subscription(frame, !!siteRank(ws.data.site), !!options.homeLanes);
-        return changeSet(ws, frame.seq, next, now);
+        return changeSet(ws, frame, next, now);
       }
       const { t } = frame;
       if (
