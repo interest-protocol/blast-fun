@@ -4,7 +4,7 @@
  * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
-import { communityMarks, coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -18,7 +18,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
-import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, type WalletCoinView } from "../../coins/coin-model.ts";
+import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
 /** An eligible Home board market and its lane and displayed figures. */
@@ -128,14 +128,16 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
   return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
 }
 
-export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
+export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
   const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
-  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: communityMarks(coin.coinType)?.verifiedCommunity };
+  const { community, verified, twin } = rowMarks({ ...coin, verifiedTeam: checked || coin.verifiedTeam });
+  return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified, verifiedCommunity: community, twinOf: twin };
 }
 
-/** What a picker row or card says for the check it draws. */
-function checkWords({ verified, verifiedCommunity }: Pick<SwapCoin, "verified" | "verifiedCommunity">): string {
+/** What a picker row or card says for the mark it draws. */
+function checkWords({ verified, verifiedCommunity, twinOf }: Pick<SwapCoin, "verified" | "verifiedCommunity" | "twinOf">): string {
   if (verifiedCommunity) return ", Verified community";
+  if (twinOf) return ", unverified";
   return verified ? ", verified" : "";
 }
 
@@ -150,7 +152,7 @@ export function portfolioCoinViews(portfolio: SocialPortfolio | null): readonly 
   const coins = (portfolio.coins ?? []).flatMap((coin): WalletCoinView[] => {
     if (typeof coin.decimals !== "number") return [];
     const atoms = BigInt(coin.balance);
-    const view = tradableCoinView({ coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null });
+    const view = tradableCoinView({ coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null, ...(coin.verified_team && { verified_team: true }) });
     const value = coin.value_usd === null ? null : Number(coin.value_usd);
     return [{ ...view, atoms, amount: atomsValue(atoms, coin.decimals) ?? 0, value, price: value !== null && atoms > 0n ? value / (atomsValue(atoms, coin.decimals) || 1) : null }];
   });
@@ -197,12 +199,12 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   if (own) {
     const figures = pickerFigures(own, input.hidden);
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
-    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.name}, ${own.symbol}, you hold ${figures.value ?? sub}${check}`, current };
+    return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);
-  const label = [coin.name, coin.symbol, top && `${what} ${top}`, sub].filter(Boolean).join(", ") + check;
+  const label = [coin.symbol, coin.name, top && `${what} ${top}`, sub].filter(Boolean).join(", ") + check;
   return { coin: swapCoin, top, sub, dir: market?.change?.dir ?? "flat", label, current };
 }
 
@@ -213,17 +215,17 @@ const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
  * It carries what a picker row carries — the verified check and the coin already on this side —
  * so the two ways of showing the same coin say the same things about it.
  */
-export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
+export function hotPickCard(market: SwapMarket, checked: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
-  const verifiedCommunity = communityMarks(coin.coinType)?.verifiedCommunity;
+  const { verified, verifiedCommunity } = swapCoinOf(coin, checked);
   return {
     key: coin.coinType,
     name: coin.name,
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
-    verified: verified || verifiedCommunity,
+    verified,
     current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,

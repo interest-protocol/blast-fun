@@ -52,6 +52,7 @@ import {
   type WalletCoinView,
 } from "./coin-model";
 import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
+import { PresaleBadge } from "#web/components/blast-ui/CoinLine.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
@@ -703,7 +704,7 @@ function CoinHead({
       ) : null}
       <div className={styles.headText}>
         <h2 className="k-title" id={id}>{title}</h2>
-        {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><em className={styles.presaleBadge}>Presale</em></DisclosureButton> : null}
+        {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><PresaleBadge /></DisclosureButton> : null}
         {lead ? <p className={styles.lead}>{lead}</p> : null}
       </div>
     </div>
