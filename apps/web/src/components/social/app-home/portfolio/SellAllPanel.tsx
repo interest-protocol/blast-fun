@@ -91,13 +91,16 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   const { estimates, payoutUsd } = useSellAllPrices({ source, payout, curves, live: live && running === null, refresh: true });
   const [order, setOrder] = useState<SellAllGroups | null>(null);
   const late = useOrderIsLate();
+  const inSale = running && new Set(running.coins);
+  const sold = new Set(order?.sold);
+  const kept = new Set(order?.kept);
   const placedIn = (coinType: string) => {
-    if (order?.sold.includes(coinType)) return true;
-    return order?.kept.includes(coinType) ? false : undefined;
+    if (sold.has(coinType)) return true;
+    return kept.has(coinType) ? false : undefined;
   };
   const rows = source.coins.map((coin) => sellAllRow(coin, {
     estimate: estimates.get(coin.coinType),
-    pick: running ? running.coins.includes(coin.coinType) : choices.picks.get(coin.coinType),
+    pick: inSale ? inSale.has(coin.coinType) : choices.picks.get(coin.coinType),
     refused: choices.refused.get(coin.coinType),
     sold: placedIn(coin.coinType),
   }));

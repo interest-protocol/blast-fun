@@ -385,10 +385,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin) throw new Error("The wallet no longer lists this coin.");
     return (fresh ? undefined : planNow(coin)) ?? planOf(coin);
   };
-  const sellAll: SellAllSource | null = coins && owner && address && trading ? {
-    coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
-    owner, address, readAt, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps), hidden, plan: planByType,
-  } : null;
+  const sellAll = sellAllSource({ coins, owner, address, trading, spent, readAt, quick, hidden, plan: planByType });
   const offer = sellAllOffer(sellAll, client);
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
@@ -409,8 +406,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const money = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders) : null;
-  const phone = money && { ...money, sellAll: offer };
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders, offer) : null;
 
   return {
     activeWallet,
@@ -434,6 +430,22 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     open,
     setOpen,
     toggle: () => setOpen(!open),
+  };
+}
+
+type SellAllWallet = Pick<SellAllSource, "readAt" | "hidden" | "plan"> & Pick<PortfolioInput, "quick" | "trading"> & Readonly<{
+  coins: readonly PortfolioCoin[] | null;
+  owner: string | null;
+  address: string | undefined;
+  spent: ReturnType<typeof usePortfolioSales>["spent"];
+}>;
+
+/** What Sell all sells: every coin's balance less the sales on their way. */
+function sellAllSource({ coins, owner, address, trading, spent, quick, ...rest }: SellAllWallet): SellAllSource | null {
+  if (!coins || !owner || !address || !trading) return null;
+  return {
+    ...rest, owner, address, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps),
+    coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
   };
 }
 
@@ -493,17 +505,18 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean, orders: PortfolioWalletProps["orders"]): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean, orders: PortfolioWalletProps["orders"], sellAll: PortfolioWalletProps["sellAll"]): Portfolio["phone"] {
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
-  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [] };
+  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [], sellAll };
   return {
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? null,
     hasUnpricedAssets: figures?.hasUnpricedAssets,
     activeWallet,
     orders,
+    sellAll,
     today: move && figures?.total ? { text: `${sign}${move.amount}`, dir: move.dir } : null,
     presaleFunds: presaleFundsNote(state, hidden),
     holdingsPending,

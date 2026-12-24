@@ -17,7 +17,8 @@ import { answerInTime } from "#web/lib/answer-in-time.ts";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import type { SellAllSource } from "../portfolio/sell-all-model.ts";
-import { SellAllPage, warmSellAll } from "../portfolio/SellAllPage.tsx";
+import { warmSellAll } from "../portfolio/sell-all-code.ts";
+import { SellAllPage } from "../portfolio/SellAllPage.tsx";
 import { loadWallet, warmWallet } from "./wallet-code.ts";
 import type { OpenWallet } from "./OpenWallet.tsx";
 import { WalletFrame } from "./WalletFrame.tsx";

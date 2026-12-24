@@ -25,7 +25,8 @@ import { quickPercentPresets } from "./app-home/phone-home-model";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
 import type { SellAllSource } from "./app-home/portfolio/sell-all-model.ts";
-import { SellAllPage, warmSellAll } from "./app-home/portfolio/SellAllPage.tsx";
+import { warmSellAll } from "./app-home/portfolio/sell-all-code.ts";
+import { SellAllPage } from "./app-home/portfolio/SellAllPage.tsx";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
 
 const slippageText = (bps: number) => String(bps / 100);

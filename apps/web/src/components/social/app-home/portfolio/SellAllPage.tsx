@@ -8,18 +8,17 @@ import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import type { QuickPay } from "../app-home-model";
+import { loadSellAllPanel } from "./sell-all-code.ts";
 import type { SellAllSource } from "./sell-all-model.ts";
 import type { SellAllPanelProps } from "./SellAllPanel.tsx";
 import { usePortfolioSales } from "./use-portfolio-sales.tsx";
 
-// The prices bring the chain client, so they are no part of a page's first load.
-const loadPanel = () => import("./SellAllPanel.tsx");
-const SellAllPanel = lazy<ComponentType<SellAllPanelProps>>(() => loadPanel().then(
+const SellAllPanel = lazy<ComponentType<SellAllPanelProps>>(() => loadSellAllPanel().then(
   ({ SellAllPanel }) => ({ default: SellAllPanel }),
   () => ({ default: SellAllUnavailable }),
 ));
 
-const SellAllFigure = lazy<ComponentType<Pick<SellAllPanelProps, "source">>>(() => loadPanel().then(
+const SellAllFigure = lazy<ComponentType<Pick<SellAllPanelProps, "source">>>(() => loadSellAllPanel().then(
   ({ SellAllFigure }) => ({ default: SellAllFigure }),
   // Without its code the button says "Sell all" alone.
   () => ({ default: () => null }),
@@ -28,11 +27,6 @@ const SellAllFigure = lazy<ComponentType<Pick<SellAllPanelProps, "source">>>(() 
 /** What the button says you get; nothing while it is read. */
 export function SellAllWorth({ source }: Readonly<{ source: SellAllSource }>) {
   return <Suspense fallback={null}><SellAllFigure source={source} /></Suspense>;
-}
-
-/** Its code is here before the press: once the coins it sells are on screen. */
-export function warmSellAll(): void {
-  loadPanel().catch(() => undefined);
 }
 
 /** Only a failed download reaches this. */
