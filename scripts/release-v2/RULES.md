@@ -38,6 +38,10 @@ Edit a file in `hand/` freely while neither side moved. After a side moved, also
   `discovery-model.ts`, `provenance.ts`, `search-model.ts`, `opening-round-facts-model.ts`, `VestingDetail.tsx`,
   `BuyerVestingCard.tsx`, `BondingCoinScreen.tsx`, `share.ts`. Its error codes in those sentences are not carried.
 - A visitor who comes back still gets the ready copy of Home (#271, visitor cookie): `page-cache.ts`.
+- Closing the sign-in sheet stops the open attempt, and a refused one keeps the wallet app remembered before (#346):
+  `components/sign-in/`, `WalletSession.tsx`.
+- A reload waits for a withdrawal that is being sent and keeps its receipt, also when another tab changes the session
+  (#346): `withdraw-attempt.ts`, `withdraw-flow.ts`, `browser-session.ts`, `SocialSession.tsx`.
 - Money screens may not pick a signer from the list of linked wallets (#341): `scripts/eslint/non-web.mjs`. Two
   signer adapters and four files that only check or list addresses are named there as exceptions.
 
@@ -120,3 +124,26 @@ Two checks, for this release only, with Jose's yes (24 December). Both go with t
 - The list check (`ledger-growth.test.mjs`) still compares all six lists with `main`, and names the 15 entries this release brings: 3 contracts, 12 drawings.
 
 Delete this folder after the release is merged.
+
+## Settled with the first review
+
+Added to the servers, because the new website needs it. No page on `main` sends these requests:
+
+- `launch/route.ts`, `store.ts`, `routed-payment.ts`: a saved launch step remembers which coins pay it. A request that
+  pays another way never gets those bytes to sign. Without this, a launch resumed on another device could spend another
+  coin than the one on screen.
+- `launch/route.ts`: `launch_progress=1` answers the saved steps' digests, so another device can finish a paid launch.
+
+Moved out of the servers:
+
+- "This allowlist cannot reach the target" is asked in the website before the first signature (`allowlistReachIssue`),
+  never by the server: a coin already published must always be able to finish.
+- The 3 second limit on the indexer's status read is the browser's only (`statusTimeoutMs`).
+
+Accepted as they are:
+
+- A refused launch or presale can name its issues in the website's words and number. It is refused in the same cases.
+- A share picture says "50%" where it said "50.00%".
+- `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED` stays off: the live servers rank by relevance, the website asks for
+  volume. With it on, Trending still loads over HTTP.
+- `trade_presets` and the other settings an account kept for the old layout are not copied to a new device.

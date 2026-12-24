@@ -183,7 +183,7 @@ for (const file of [...new Set([...M.keys(), ...D.keys()])].sort()) {
 
 // Dev's tests of a shared file run beside main's, so the joined file answers to both.
 for (const [file, entry] of D) {
-  if (!file.startsWith("packages/") || !isTest(file) || !M.has(file) || same(entry, M.get(file)) || matches(file, [...rules.drop, ...rules.main, ...rules.dev])) continue;
+  if (!file.startsWith("packages/") || !isTest(file) || rules.hand[file] || !M.has(file) || same(entry, M.get(file)) || matches(file, [...rules.drop, ...rules.main, ...rules.dev])) continue;
   if (matches(file, rules.both) || rules.hand[subjectOf(file, (f) => M.has(f) || D.has(f))]) added(file.replace(/\.test\.(tsx?)$/, ".website.test.$1"), "dev's tests of a shared file", entry);
 }
 // A split file: the website reads dev's version at the old path, the servers main's at a path of its own.
