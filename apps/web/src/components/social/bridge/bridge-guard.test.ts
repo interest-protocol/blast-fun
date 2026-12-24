@@ -164,7 +164,9 @@ test("an auction order must sign the chosen coin's own id", () => {
   const [fast, mctp] = live("base-usdc-sui");
   for (const [quote, signed] of [[fast, "currencyId"], [mctp, "verifiedAddress"]] as const) {
     assert.equal(quote.hasAuction, true);
-    for (const id of [other, undefined]) {
+    const own = String(quote.toToken[signed]);
+    // The SDK signs the id as Mayan wrote it, so one without its 0x is not the same id.
+    for (const id of [other, undefined, "", "0x", own.slice(2), own.toUpperCase()]) {
       assert.equal(reason({ ...quote, toToken: { ...quote.toToken, [signed]: id } } as Quote, BASE_USDC, LIVE_NOW), "wrong destination coin", `${quote.type} ${id}`);
     }
   }

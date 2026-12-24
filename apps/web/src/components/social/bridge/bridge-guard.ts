@@ -75,12 +75,13 @@ const DEADLINE_HEADROOM_MS = 60_000;
  * Our check that an auction order signs the chosen coin. `toToken.contract`
  * is not what the SDK signs for Sui: MCTP signs the coin's metadata id and
  * Fast MCTP its currency id. An id we do not know refuses the order: a check
- * we cannot make is never a check that passed.
+ * we cannot make is never a check that passed. The id must be written exactly
+ * as ours, because the SDK signs it as Mayan wrote it.
  */
 function signedCoinRefusal(quote: Quote, to: DestinationToken): string | null {
   const [signed, expected] = quote.type === "MCTP" ? [quote.toToken.verifiedAddress, to.metadataId] : [quote.toToken.currencyId, to.currencyId];
   if (!expected) return "unknown destination coin id";
-  return typeof signed === "string" && signed !== "" && normalizeSuiAddress(signed) === expected ? null : "wrong destination coin";
+  return signed === expected ? null : "wrong destination coin";
 }
 
 /** An amount from the quote as the SDK encodes it, cut to `decimals` places (at most eight), or null. */
