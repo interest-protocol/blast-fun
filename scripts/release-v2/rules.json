@@ -397,6 +397,10 @@
       "main": "1465103869dbf08f516c1b5de2275525416d8d40",
       "dev": "27339c23def8d3b4a1ef6e19535e57c794344d97"
     },
+    "apps/web/src/modules/social/create/create.integration.test.ts": {
+      "main": "67f2b274c81536fedabb1ef1a39d11119dc7c017",
+      "dev": "fb52929ea4096b3cc055a670d15d7549b22cb9d8"
+    },
     "apps/web/src/modules/social/portfolio/portfolio.integration.test.ts": {
       "main": "76969e420d2872546c2152c01efd1ef15fa521af",
       "dev": "4d2b55a612fdc7fbbe752f80aeaf285dae10e5c3"
@@ -576,6 +580,10 @@
     "packages/server/src/modules/social/home/coin-market.test.ts": {
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
       "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
+    },
+    "scripts/asset-identity.test.mjs": {
+      "main": "8a2b0d0dc50874b32376f78460bbb0a90a40888f",
+      "dev": null
     },
     "scripts/check-page-cache.mjs": {
       "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",
