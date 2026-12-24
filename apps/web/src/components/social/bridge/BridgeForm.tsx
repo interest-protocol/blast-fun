@@ -33,7 +33,7 @@ import { typedPreset } from "../trade/trade-ticket.ts";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
-import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
+import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, refundsOnSui, type BridgeRequest } from "./bridge-guard.ts";
 import {
   parseBridgeAmount,
   BALANCE_FAILED_TEXT,
@@ -583,7 +583,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
       signedHash = hash;
       setTransfer({ terms, hash });
       rememberSubmission(ask.blastAddress, hash);
-      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: fresh.type !== "BLINK", at: new Date(now()).toISOString() }));
+      setSent((rows) => withRow(rows, { hash, chain, fromAmount, fromSymbol: token.symbol, toAmount: null, toSymbol: to.symbol, state: "pending", refundOnSui: refundsOnSui(fresh), at: new Date(now()).toISOString() }));
     };
     try {
       const hash = await sdk.send(fresh, ask, source, recordHash, whileWanted(() => abandoned(ask, press)), walletStep);
