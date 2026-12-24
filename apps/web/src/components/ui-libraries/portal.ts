@@ -5,7 +5,7 @@ import { blastUiRoot } from "#web/components/ui-libraries/browser-prefs.ts";
 
 import { useHydrated } from "./use-hydrated";
 
-/** A native modal owns its nested menus in the browser top layer. */
+/** A modal over the whole window owns its nested menus: a native one in the browser top layer, and `KitScreenPopup`. */
 export const PortalHost = createContext<HTMLElement | null>(null);
 
 /**

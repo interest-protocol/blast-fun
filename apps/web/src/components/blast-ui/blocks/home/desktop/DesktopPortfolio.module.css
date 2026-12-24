@@ -105,8 +105,11 @@
 /* The board: one line under the total. Where it has no room, first the percent goes, then the move. */
 .hero[data-stacked] { display: block; container-type: inline-size; --amount-max-size: 2rem; }
 .hero[data-stacked] .big { display: block; line-height: 1.75rem; }
+.hero[data-stacked] .big small { line-height: 1; }
 .hero[data-stacked] .under { display: inline-flex; flex-flow: row-reverse wrap; justify-content: flex-end; column-gap: 0.5rem; block-size: 1.25rem; max-inline-size: 100%; overflow: hidden; vertical-align: top; white-space: nowrap; }
 @container (width < 11rem) { .hero[data-stacked] .percent { display: none; } }
+/* A phone's row is as high as its buttons. */
+@media (width <= 760px) { .hero[data-stacked] { --amount-max-size: 1.75rem; } .hero[data-stacked] .big { line-height: 1.5rem; } }
 .note { margin: 0; padding: 0 1rem; }
 
 .pageHead { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }

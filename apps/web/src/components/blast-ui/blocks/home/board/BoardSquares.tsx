@@ -13,7 +13,7 @@ import styles from "./BoardSquares.module.css";
 import { useBoardArrangement } from "./use-board-arrangement.ts";
 
 /** A hand that moved or let go keeps every square where it is this long. */
-const REST_MS = 1_000;
+const REST_MS = 2_000;
 /** A press is held no longer than this. */
 const HOLD_MS = 12_000;
 

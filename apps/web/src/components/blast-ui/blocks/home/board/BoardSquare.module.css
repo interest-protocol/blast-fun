@@ -93,6 +93,22 @@
 [data-blast-ui] .trade.trade { position: absolute; z-index: 3; inset: auto .25rem .25rem; overflow: hidden; padding-inline: .25rem; opacity: 0; pointer-events: none; }
 [data-blast-ui] .trade.trade:focus-visible { opacity: 1; }
 
+/* Words on a faded square are there to be read. */
+.square:has(> [data-buy-mode-face] > *) { opacity: 1; }
+/* The coin's name stands over the steps, and they share what width there is. */
+.square > [data-buy-mode-face] > * > :last-child { flex-wrap: wrap; align-self: stretch; justify-content: center; row-gap: .5rem; }
+.square > [data-buy-mode-face] b { flex: 0 1 100%; margin-inline-end: 0; }
+.square > [data-buy-mode-face] i { flex: 1 1 0; max-inline-size: 1.25rem; }
+/* On a small square the words get all of the width, and an amount wraps before it gets too small to read. On a low one a
+   note stands without the coin's name. The line above the board says all of it in full. */
+@container (width < 8rem) or (height < 6rem) {
+  .square > [data-buy-mode-face] > * > * { padding-inline: .25rem; }
+  .square > [data-buy-mode-face] > [data-side] > :first-child { font-size: clamp(.75rem, 150cqi / var(--letters, 9), 1.125rem); white-space: normal; }
+  .square > [data-buy-mode-face] > :not([data-side]) > :first-child { font-size: .75rem; line-height: 1rem; }
+}
+@container (height < 6rem) {
+  .square > [data-buy-mode-face] > :not([data-side]) > :last-child { display: none; }
+}
 /* What covers the square has its corners, and buys are green here. A finger leaves no ring behind where it tapped. */
 .square > [data-buy-mode-face], .square > [data-buy-mode-face] > * { border-radius: var(--rd-l); }
 .square[data-lined] > [data-buy-mode-face], .square[data-lined] > [data-buy-mode-face] > * { border-radius: var(--rd-f); }

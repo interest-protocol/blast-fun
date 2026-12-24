@@ -6,7 +6,7 @@ import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
 import { createContext, use, useEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 
-import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
+import { PortalHost, usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { instantFeedback } from "../feedback-motion.ts";
 import { springHome } from "../sheet-gesture-model.ts";
@@ -109,6 +109,8 @@ export function KitSheetPopup({ variant, layout, wide, className, children, cont
   const desktop = layout === "dialog";
   const root = usePortalContainer();
   const container = own ?? root;
+  // Base UI gives a dialog within a dialog no scrim. Over one that takes the whole window (`KitScreenPopup`), nothing is dim yet.
+  const overScreen = use(PortalHost) !== null;
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [scrim, setScrim] = useState<HTMLElement | null>(null);
   const actions = use(SheetActions);
@@ -127,6 +129,7 @@ export function KitSheetPopup({ variant, layout, wide, className, children, cont
       <Dialog.Backdrop
         className={clsx("k-scrim fixed", scrimStyles.scrim)}
         data-kit=""
+        forceRender={overScreen}
         ref={setScrim}
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />
