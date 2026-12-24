@@ -26,35 +26,38 @@ const FEED_FRESH_MS = 60_000;
 
 const signedOut = async () => null;
 const scopeOf = (viewer: ReturnType<typeof useSocialViewer>) => viewer.sessionIdentity ?? viewer.callsign ?? "";
-const cardsOf = (data: InfiniteData<ThesisFeed, string | null>) => data.pages.flatMap((page) => page.theses);
+const listOf = (data: InfiniteData<ThesisFeed, string | null>) => ({ theses: data.pages.flatMap((page) => page.theses), record: data.pages[0]?.record });
 
-/** The theses over every coin, or on one, a page at a time; Following is the signed-in viewer's own. */
-export function useThesisFeed(order: ThesisOrder, coinType?: string) {
+/** What a list is about, where it is not every coin by everybody. */
+type About = Readonly<{ coin: string } | { author: string }>;
+const isAbout = (about: About | undefined, card: ThesisCard) =>
+  !about || ("coin" in about ? card.coin.coin_type === about.coin : card.author.callsign === about.author);
+
+/** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own. */
+export function useThesisFeed(order: ThesisOrder, about?: About) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
   const mine = order === "following";
   const read = useInfiniteQuery({
-    queryKey: mine ? queryKeys.me.thesesFollowing(scope) : queryKeys.home.theses(order, coinType),
+    queryKey: mine ? queryKeys.me.thesesFollowing(scope) : queryKeys.home.theses(order, about),
     queryFn: ({ pageParam, signal }) => mine
       ? fetchThesesFollowing(viewer.getAccessToken ?? signedOut, pageParam ?? undefined, signal)
-      : fetchThesisFeed(order, { coin: coinType, before: pageParam ?? undefined }, signal),
-    select: cardsOf,
+      : fetchThesisFeed(order, { ...about, before: pageParam ?? undefined }, signal),
+    select: listOf,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     enabled: !mine || viewer.signedIn,
     // Another order on Home: the list stays until the new one is here, so the page under it does not jump twice.
-    placeholderData: coinType === undefined ? keepPreviousData : undefined,
+    placeholderData: about ? undefined : keepPreviousData,
     staleTime: FEED_FRESH_MS,
     refetchOnWindowFocus: true,
     retryOnMount: (query) => healsByItself(query.state.error),
   }, client);
   const posted = usePostedThesis(scope);
-  const theses = useMemo(() => {
-    if (!read.data || order !== "new" || (coinType && posted?.coin.coin_type !== coinType)) return read.data;
-    return withPosted(read.data, posted);
-  }, [read.data, order, coinType, posted]);
-  return { read, theses };
+  const mayStand = order === "new" && posted !== undefined && isAbout(about, posted);
+  const theses = useMemo(() => read.data && (mayStand ? withPosted(read.data.theses, posted) : read.data.theses), [read.data, mayStand, posted]);
+  return { read, theses, record: read.data?.record };
 }
 
 export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];

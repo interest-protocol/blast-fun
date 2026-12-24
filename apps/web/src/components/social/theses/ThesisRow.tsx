@@ -6,6 +6,7 @@ import { thesisEntryId, type ThesisCard } from "@blast/core/web/contracts/coin-t
 import { PostedThesis } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
 import { ThesisActions } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import type { ThesisOpen } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
+import { WellMark, type PostFrame } from "#web/components/blast-ui/blocks/home/posts/PostParts.tsx";
 
 import { RocketButton } from "../post/RocketButton.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
@@ -19,8 +20,8 @@ export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
   /** The coin's live price and market cap; without them the card shows the ones it was read with. */
   figures: CoinFigures | undefined;
   nowMs: number;
-  /** The coin's art, where the list is not about one coin. */
-  coin?: Readonly<{ mark: ReactNode; href: string }>;
+  /** Names the coin, where the list is not about one: its art as `frame` draws it, and its page. */
+  coin?: Readonly<{ frame: PostFrame; href?: string }>;
   press?: ThesisOpen;
   buy?: ReactNode;
 }>) {
@@ -28,10 +29,11 @@ export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
   const gate = useSignInGate();
   const { share, remove, report } = useThesisActions();
   const { thesis_id: id, author, likes } = card;
+  const { icon_url: logo, symbol, coin_type: toneKey } = card.coin;
   const mine = viewer.callsign === author.callsign;
   const others = gate.signedIn ? { onReport: () => report(id) } : { signInHref: gate.signInHref, onSignIn: gate.openSignIn };
   return (
-    <PostedThesis thesis={postedThesisView(card, figures, nowMs)} {...thesisAuthor(author)} coin={coin} press={press} buy={buy}
+    <PostedThesis thesis={postedThesisView(card, figures, nowMs)} {...thesisAuthor(author)} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
       actions={<>
         <RocketButton count={likes} entryId={thesisEntryId(id)} />
         <ThesisActions onCopyLink={() => share(card.coin, thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />

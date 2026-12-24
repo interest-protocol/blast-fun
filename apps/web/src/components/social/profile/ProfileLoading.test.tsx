@@ -31,7 +31,7 @@ test("the owner route skeleton reserves the counts and the portfolio without inv
   assert.match(waiting, /aria-busy="true"/);
   assert.doesNotMatch(html, /Reading positions/);
   assert.match(html, /href="#theses"/);
-  assert.equal(html.match(/role="tab"/g)?.length, 5);
+  assert.equal(html.match(/role="tab"/g)?.length, 6);
   assert.match(html, />Orders</);
   assert.doesNotMatch(html, /Presale calls|Created|Backed/);
 });

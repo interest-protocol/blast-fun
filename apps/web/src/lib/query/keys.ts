@@ -114,8 +114,8 @@ export const queryKeys = {
     holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
     /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
     launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
-    /** `GET /api/social/home/theses?feed=`: the theses over every coin, or on one. */
-    theses: (order: "top" | "new", coinType?: string) => [ROOT, "public", "home", "theses", order, ...(coinType === undefined ? [] : [coinType])] as const,
+    /** `GET /api/social/home/theses?feed=`: the theses over every coin, on one, or by one author. */
+    theses: (order: "top" | "new", about?: Readonly<{ coin: string } | { author: string }>) => [ROOT, "public", "home", "theses", order, ...(about ? [about] : [])] as const,
     discoveries: [ROOT, "public", "home", "discover"] as const,
     listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,

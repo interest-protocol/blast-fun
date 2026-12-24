@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { ThesisFeed } from "@blast/core/web/contracts/coin-theses.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { THESES, thesisFeed } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import AuthorTheses from "./AuthorTheses.tsx";
+
+function words(feed: ThesisFeed) {
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.home.theses("new", { author: "mika" }), { pages: [feed], pageParams: [null] });
+  return renderToStaticMarkup(withQueryClient(client, <AuthorTheses callsign="mika" />)).replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
+}
+
+test("an author's list says how all their theses did, the deleted ones too, and names each coin", () => {
+  assert.match(words({ ...thesisFeed(THESES.slice(0, 1)), record: { theses: 12, up: 7, best: "8.04" } }), /^12 theses · 7 up · best 8\.0×.*Mika.*\$MANIFEST/);
+  assert.match(words({ ...thesisFeed([]), record: { theses: 1, up: 0, best: "0.4" } }), /^1 thesis · 0 up · best −60%No theses yet/);
+  assert.match(words({ ...thesisFeed([]), record: { theses: 0, up: 0, best: null } }), /^No theses yet/);
+});

@@ -33,7 +33,7 @@ export function PostsFrame({ frame, grid, bare, standalone, theses, pill, more, 
   /** The trades; left out while the theses over them are on their way. */
   children?: ReactNode;
 }>) {
-  const heading = theses && children ? <h3 className={styles.part}>Latest trades</h3> : null;
+  const heading = theses && children ? <LatestTrades level={3} /> : null;
   if (frame === "phone") {
     return (
       <>
@@ -67,6 +67,12 @@ export function PostsFrame({ frame, grid, bare, standalone, theses, pill, more, 
       </div>
     </div>
   );
+}
+
+/** What tells trades apart from the theses over them. */
+export function LatestTrades({ level }: Readonly<{ level: 2 | 3 }>) {
+  const Heading = `h${level}` as const;
+  return <Heading className={styles.part}>Latest trades</Heading>;
 }
 
 /** What a list of posts stands on: a desktop list its matte card; a grid's cards and a phone's rows have their own. */

@@ -49,9 +49,12 @@ export function thesisRoutes(): Route[] {
       method: "GET", path: "/api/social/home/theses", handle({ url, live }) {
         const coin = url.searchParams.get("coin");
         if (coin !== null && !coinOf(coin)) return missing();
-        const theses = cards(live.board).filter((thesis) => coin === null || thesis.coin.coin_type === coin);
+        const author = url.searchParams.get("author");
+        const theses = cards(live.board).filter((thesis) => (coin === null || thesis.coin.coin_type === coin) && (author === null || thesis.author.callsign === author));
         if (url.searchParams.get("feed") === "new") theses.sort((a, b) => b.created_at_ms - a.created_at_ms);
-        return json(checked(thesisFeedSchema, { theses, next_cursor: null }));
+        const results = theses.map(({ coin: { price_usd }, posted }) => Number(price_usd) / Number(posted.price_usd));
+        const record = { theses: results.length, up: results.filter((times) => times > 1).length, best: results.length ? text(Math.max(...results)) : null };
+        return json(checked(thesisFeedSchema, { theses, next_cursor: null, ...(author === null ? {} : { record }) }));
       },
     },
     { method: "GET", path: "/api/social/me/home/theses", handle: signedIn(({ live }) => json(checked(thesisFeedSchema, { theses: cards(live.board).filter(({ author }) => author.callsign === "rho"), next_cursor: null }))) },

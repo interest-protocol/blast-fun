@@ -8,6 +8,7 @@ import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
+import { ProfileTheses } from "./ProfileTheses.tsx";
 import { AMOUNTS_HIDDEN, ProfileTrades } from "./ProfileTrades.tsx";
 import type { OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
@@ -39,7 +40,7 @@ function Orders({ active, hidden, loading, selected }: Readonly<{ active?: strin
   return loading ? <OrdersFrame /> : <Suspense fallback={<OrdersFrame />}><ProfileOrders /></Suspense>;
 }
 
-/** What they hold, traded, launched and called, for the wallets the page shows. */
+/** What they hold, traded, wrote, launched and called, for the wallets the page shows. */
 export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, read, portfolio }: Readonly<{
   callsign: string;
   own: boolean;
@@ -59,6 +60,7 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
   return <ActivityTabs section={section} select={select} orders={own}>
     {section === "positions" ? <ProfilePositions callsign={callsign} hidden={hidden} read={read} trade={trade} wallet={!!selected} /> : null}
     {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "theses" ? <ProfileTheses callsign={loading ? null : callsign} /> : null}
     {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} withheld={read.withheld} /> : null}
     {section === "calls" ? <ProfileCalls callsign={callsign} loading={loading} nowMs={nowMs} /> : null}
     {section === "orders" ? <Orders active={portfolio?.address} hidden={hidden} loading={loading} selected={selected} /> : null}

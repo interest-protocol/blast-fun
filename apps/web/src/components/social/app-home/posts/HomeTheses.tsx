@@ -6,7 +6,7 @@ import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { PostBuy } from "#web/components/blast-ui/blocks/home/posts/PostBuy.tsx";
-import { WellMark, type PostFrame } from "#web/components/blast-ui/blocks/home/posts/PostParts.tsx";
+import type { PostFrame } from "#web/components/blast-ui/blocks/home/posts/PostParts.tsx";
 import { PostRows, PostSurface, ThesesLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -74,16 +74,14 @@ export function HomeTheses({ theses, coinOf, ...place }: Place & Market & Readon
 function HomeThesis({ card, coin, frame, grid, nowMs, market, buyCoin }: Place & Market & Readonly<{ card: ThesisCard; coin: BoardCoin | undefined }>) {
   const [open, setOpen] = useState(false);
   const now = coin && market(coin);
-  const { symbol, icon_url: logo, coin_type: toneKey, name } = card.coin;
   const href = now?.view.href ?? thesisCoinHref(card.coin);
   const sell = now?.live.sell;
   return (
-    <ThesisRow card={card} figures={now?.usd} nowMs={nowMs}
-      coin={{ href, mark: <WellMark coin={{ logo, symbol, toneKey }} frame={frame} /> }}
+    <ThesisRow card={card} coin={{ frame, href }} figures={now?.usd} nowMs={nowMs}
       press={grid ? { open, onOpen: () => setOpen(!open), frame } : undefined}
       buy={now && coin ? (
         <PostBuy frame={frame} handlers={{ onBuy: (_id, dialog = false) => buyCoin(coin, href, dialog) }}
-          post={{ id: card.thesis_id, coin: { name }, quickBuy: now.live.buy, ...(sell?.held ? { quickSell: sell } : {}) }} />
+          post={{ id: card.thesis_id, coin: card.coin, quickBuy: now.live.buy, ...(sell?.held ? { quickSell: sell } : {}) }} />
       ) : null} />
   );
 }
