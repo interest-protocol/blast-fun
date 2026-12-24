@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { AllocationDonut, AllocationDot, type AllocationPortion } from "./AllocationDonut.tsx";
+
+const WHOLE = 10_000;
+const portions = (buyers: number, pool: number, team = 0, treasury = 0): readonly AllocationPortion[] => [
+  { key: "buyers", name: "Buyers", label: "Presale buyers", tone: "public", bps: buyers },
+  { key: "pool", name: "Pool", tone: "pool", bps: pool },
+  { key: "team", name: "Team", tone: "other", bps: team },
+  { key: "treasury", name: "Treasury", tone: "other", bps: treasury },
+];
+const draw = (parts: readonly AllocationPortion[]) => JSDOM.fragment(renderToStaticMarkup(<AllocationDonut label="Token split" portions={parts} />));
+const arcs = (dom: DocumentFragment) => [...dom.querySelectorAll("circle[data-shade]")].map((arc) => ({
+  shade: arc.getAttribute("data-shade"),
+  start: -Number(arc.getAttribute("stroke-dashoffset")),
+  length: Number(arc.getAttribute("stroke-dasharray")!.split(" ")[0]),
+}));
+const middle = (dom: DocumentFragment) => [...dom.querySelector("svg + span")!.children].map((part) => part.textContent);
+
+test("the largest share is in the middle, with its name, and every part keeps its line", () => {
+  const dom = draw(portions(4500, 3000, 2500));
+  assert.deepEqual(middle(dom), ["45%", "Buyers"]);
+  assert.deepEqual([...dom.querySelectorAll("dl > div")].map((row) => row.textContent), ["Presale buyers45%", "Pool30%", "Team25%", "Treasury0%"]);
+  assert.deepEqual(arcs(dom).map(({ shade, start }) => [shade, start]), [["public", 0], ["pool", 4500], ["purple", 7500]]);
+});
+
+test("while it is typed the ring never runs past its circle, and a colour never changes hands", () => {
+  assert.deepEqual(arcs(draw(portions(4500, 3000, 0, 2500))).map(({ shade }) => shade), ["public", "pool", "orange"], "Team at zero keeps violet for itself");
+  for (const parts of [portions(9000, 6000, 3000), portions(10_000, 0), portions(1, 1), portions(Number.NaN, -200, 40)]) {
+    const drawn = arcs(draw(parts));
+    for (const { start, length } of drawn) assert.ok(start >= 0 && length > 0 && start + length <= WHOLE + 40, JSON.stringify(drawn));
+  }
+  assert.deepEqual(middle(draw(portions(0, 0))), ["0%"]);
+});
+
+test("in a form the shares' own fields stand for the legend, each with its colour", () => {
+  const dom = JSDOM.fragment(renderToStaticMarkup(
+    <AllocationDonut label="Token split" note="90% of 100%" portions={portions(6000, 3000)}><AllocationDot other={1} tone="other" /><input aria-label="Presale buyers share" /></AllocationDonut>,
+  ));
+  assert.equal(dom.querySelector("dl"), null);
+  assert.equal(dom.querySelector("input + dl, span[data-shade]")?.getAttribute("data-shade"), "orange");
+  assert.match(dom.textContent ?? "", /60%Buyers90% of 100%/);
+  assert.equal(dom.querySelectorAll("[style]").length, 0, "nothing the page's content policy would block");
+});

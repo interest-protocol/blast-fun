@@ -1,6 +1,6 @@
 import { ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
-import { launchCreatorFeeRecipient, launchFigures, launchSplit, launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchDraft, type LaunchRecipient, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchFigures, launchSplit, launchVenueTiers, pct, type LaunchDraft, type LaunchRecipient, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
@@ -8,9 +8,8 @@ import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/Launc
 import { linkRows } from "../create/link-rows.tsx";
 import type { ReviewGroup, ReviewWallet } from "../create/ReviewParts.tsx";
 import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
+import { launchRaisePortions, poolFeePortions, supplyPortions } from "./launch-splits.ts";
 import type { LaunchState } from "./launch-store";
-
-const share = (label: string, bps: number): readonly FormFact[] => (bps > 0 ? [{ label, value: pct(bps) }] : []);
 
 const named = (rows: readonly LaunchRecipient[], unnamed: string): readonly ReviewWallet[] =>
   rows.map(({ address, bps, label }, index) => ({ label: `${index + 1}. ${pct(bps)} · ${label.trim() || unnamed}`, address }));
@@ -38,10 +37,9 @@ function supplyGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const split = launchSplit(draft, rules);
   return {
     title: "Supply", value: `Curve ${pct(split.curve_bps)} · pool ${pct(split.pool_bps)}`, payees: named(draft.recipients, "Team wallet"),
+    split: { portions: supplyPortions(draft, rules) },
     rows: [
       { label: "Total supply", value: "1,000,000,000" },
-      ...share("Curve", split.curve_bps), ...share("Pool", split.pool_bps), ...share("Blast", split.protocol_bps),
-      ...share("Team wallets", split.allocated_bps), ...share("Locked forever", split.unallocated_bps),
       { label: "Unsold coins", value: `${pct(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
       { label: "Sell burn", value: draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off" },
       { label: "Decimals", value: draft.decimals },
@@ -53,12 +51,10 @@ function curveGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   const unit = <Unit symbol={quoteLabel(draft.quote_type)} />;
   const amount = (value: string) => <>{value} {unit}</>;
   return {
-    title: "Curve", payees: [], value: <>Raise {amount(compact(draft.graduation_target))}</>,
+    title: "Curve", payees: [], value: <>Raise {amount(compact(draft.graduation_target))}</>, split: { portions: launchRaisePortions(rules), note: "Of the raise" },
     rows: [
       { label: "Starting liquidity", value: amount(launchAmount(draft.virtual_quote)) },
       { label: "Raise target", value: amount(launchAmount(draft.graduation_target)) },
-      { label: "Raise to pool", value: pct(poolQuoteBps(rules)) },
-      { label: "Raise to Blast", value: pct(rules.protocol_quote_bps) },
     ],
   };
 }
@@ -88,6 +84,7 @@ function feesGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
   return {
     title: "Fees", value: `${creatorDestination(draft)} · ${pct(draft.creator_fee_bps)}`,
     payees: [...(creator.kind === "address" ? [{ label: "Creator fees to", address: creator.address }] : []), ...named(draft.fee_recipients, "Fee wallet")],
+    split: { portions: poolFeePortions(draft), note: "Of pool fees" },
     rows: [
       ...(creator.kind === "address" ? [] : [{ label: "Creator fees to", value: creatorDestination(draft) }]),
       ...(creator.kind === "publishing_wallet" ? [] : [EDITING_RIGHTS]),
@@ -95,9 +92,6 @@ function feesGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
       { label: "Creator, curve", value: pct(10_000 - rules.protocol_fee_share_bps) },
       { label: "Blast, curve", value: pct(rules.protocol_fee_share_bps) },
       { label: "Blast, pool", value: `${pct(rules.pool_fee_quote_bps)} ${symbol} + ${pct(rules.pool_fee_meme_bps)} ${token}` },
-      { label: "Creator, pool", value: pct(draft.creator_fee_bps) },
-      ...share("Holders", draft.holders_fee_bps), ...share("Auto LP", draft.auto_lp_fee_bps), ...share("Buyback & burn", draft.burn_fee_bps),
-      ...share("Fee wallets", sumBps(draft.fee_recipients)),
     ],
   };
 }

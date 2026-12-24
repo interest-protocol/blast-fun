@@ -54,8 +54,9 @@ export function useCreatePublish(options: PublishOptions): () => void {
     publishing.current = true;
     createStore.set({ publishProgress: "Save draft", publishError: null, publishedPresaleId: null, publishLocked: true, reviewOpen: true });
 
-    void runPublishing(options, presaleFee, controller, toast, captureConfirmation(), (presaleId) => {
-      createStore.set({ publishedPresaleId: presaleId });
+    void runPublishing(options, presaleFee, controller, toast, captureConfirmation(), (publishedDraftId, presaleId) => {
+      // A refreshed sign-in ends the session it began in, never the presale it made. Another account or draft is not its page.
+      if (createStore.get().draftId === publishedDraftId) createStore.published(presaleId);
       void invalidateAfter(client, { kind: "publish" });
     }).finally(() => {
       publishing.current = false;
@@ -69,7 +70,7 @@ async function runPublishing(
   controller: AbortController,
   toast: ReturnType<typeof useToast>,
   onConfirmed: PublishConfirmation,
-  onPublished: (presaleId: string) => void,
+  onPublished: (draftId: string, presaleId: string) => void,
 ): Promise<void> {
   try {
     if (!navigator.locks) {
@@ -121,9 +122,7 @@ async function runPublishing(
       },
     );
 
-    if (!controller.signal.aborted) {
-      onPublished(presaleId);
-    }
+    onPublished(draft.draftId, presaleId);
   } catch (error) {
     if (!controller.signal.aborted) pausePublishing(error, toast);
   } finally {

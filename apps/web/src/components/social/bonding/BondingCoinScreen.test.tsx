@@ -388,7 +388,7 @@ test("live fees separate the curve share from the projected pool share and its r
   assert.equal(chart.hasAttribute("data-coin-surface"), false);
   const supply = doc.querySelector('[data-kind="supply"]')!;
   assert.equal(supply.querySelectorAll("circle[pathLength]").length, 3 + page.curve.data.plan.recipients.length);
-  assert.match(supply.textContent!, /Initial allocation100%/);
+  assert.match(supply.textContent!, /Initial allocation[\d.]+%CurveBonding curve/, "the largest share, by its name, is in the ring");
 });
 
 test("venue facts remain visible when curve history cannot be read", () => {

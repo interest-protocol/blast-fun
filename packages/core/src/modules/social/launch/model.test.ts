@@ -235,7 +235,7 @@ test("venues follow the quote coin", () => {
   const rules = { ...RULES, quotes: [...RULES.quotes, usdc] };
   const issues = launchIssues(finished({ quote_type: usdc, venue: "cetus" }), { rules, logoUrl: LOGO });
   assert.deepEqual(issues.map((issue) => issue.path), ["venue"]);
-  assert.match(issues[0]!.message, /Cetus does not support USDC/);
+  assert.match(issues[0]!.message, /Cetus doesn't take USDC/);
   assert.deepEqual(launchIssues(finished({ quote_type: usdc, venue: "bluefin" }), { rules, logoUrl: LOGO }), []);
 });
 

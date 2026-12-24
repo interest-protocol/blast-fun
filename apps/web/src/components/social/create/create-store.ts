@@ -245,10 +245,14 @@ export const createStore = Object.freeze({
       nowMs: Date.now(),
     });
   },
+  /** This page's draft is a presale now: the page opens it (`CreateScreen`), and keeps the form as it was until it has. */
+  published(presaleId: string): void {
+    createStore.set({ phase: "ready", publishedPresaleId: presaleId, publishLocked: true, publishProgress: null, publishError: null, reviewOpen: true });
+  },
   /** Takes a server answer as the saved state; edits typed since it went out stay. */
   adopt(response: CreateDraftResponse, keepEdits: boolean): void {
     if (state.draftId !== null && response.draft_id !== state.draftId) return;
-    if (response.published_presale_id) return createStore.startNewDraft();
+    if (response.published_presale_id) return createStore.published(response.published_presale_id);
     state = {
       ...state,
       phase: "ready",

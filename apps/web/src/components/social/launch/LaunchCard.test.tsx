@@ -416,7 +416,7 @@ test("a fee error does not invent a first-buy error", () => {
   const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000, first_buy: 1 }, reviewed: true });
   const messages = issuesOf(broken).map((issue) => issue.message);
   assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
-  assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
+  assert.ok(!messages.some((message) => /first buy can't go through/.test(message)), "and the first buy is not");
   assert.match(text(card(broken)), /Fix the fees to launch/);
 });
 

@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 
+import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { FactRows, FormSection, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
@@ -15,6 +16,8 @@ export type ReviewWallet = Readonly<{ label: string; address: string }>;
 export type ReviewGroup = Readonly<{
   title: string;
   value: ReactNode;
+  /** The shares it sets, drawn as their ring above the rows. */
+  split?: Readonly<{ portions: readonly AllocationPortion[]; note?: string }>;
   rows: readonly FormFact[];
   payees: readonly ReviewWallet[];
   /** The creator's own words, shown whole above the rows. */
@@ -53,9 +56,10 @@ export function ReviewHead({ draft, logo, banner, sub, sheet, titleId, titleRef,
 export function ReviewGroups({ groups }: Readonly<{ groups: readonly ReviewGroup[] }>) {
   const id = useId();
   const [open, setOpen] = useState<string | null>(null);
-  return <>{groups.map(({ title, value, rows, payees, said = [], warning }, index) => (
+  return <>{groups.map(({ title, value, split, rows, payees, said = [], warning }, index) => (
     <FormSection id={`${id}-${index}`} key={title} label={title} onToggle={() => setOpen(open === title ? null : title)} open={open === title} value={value} warning={warning}>
       <Said words={said} />
+      {split ? <AllocationDonut label={title} note={split.note} portions={split.portions.filter(({ bps }) => bps > 0)} /> : null}
       <FactRows rows={[...rows, ...payees.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
     </FormSection>
   ))}</>;

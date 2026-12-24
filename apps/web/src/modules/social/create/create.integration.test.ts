@@ -601,8 +601,8 @@ test("R3-25-AC-2: each wrong link is an issue in the links section, in the gate'
       ["site", "Website isn't a web address"],
       ["docs_url", "Docs isn't a web address"],
       ["audit_url", "Audit report isn't a web address"],
-      ["x_handle", "X handles are up to 15 letters, digits or _"],
-      ["telegram", "Telegram names are 5 to 32 letters, digits or _"],
+      ["x_handle", "X: up to 15 letters, digits or _"],
+      ["telegram", "Telegram: 5 to 32 letters, digits or _"],
     ]);
     assert.deepEqual((await admin.query("SELECT site, x_handle, telegram, docs_url, audit_url FROM social_presale_drafts WHERE draft_id = $1", [id])).rows[0], {
       site: null, x_handle: null, telegram: null, docs_url: null, audit_url: null,
@@ -779,10 +779,10 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     publication = { digest, kindProof, timestampMs: Date.now() };
     await ok(await plan(id, createSale), 200, "create-publish-plan");
     price.as_of_ms -= 120_001;
-    await belowFloor(id, publishCoin, "Wait for a price or choose another raise coin.");
+    await belowFloor(id, publishCoin, "No price yet. Wait, or pick another coin");
     await ok(await plan(id, createSale), 200, "create-publish-plan");
     await ok(await save(id, 1, { ...draft, target: 292.39 }), 200, "create-draft-response");
-    await belowFloor(id, createSale, "Wait for a price or choose another raise coin.", 2);
+    await belowFloor(id, createSale, "No price yet. Wait, or pick another coin", 2);
     price = { usd_price: "3.43", as_of_ms: Date.now() };
     const updated = await ok<CreatePublishPlan>(await plan(id, publishCoin, 2), 200, "create-publish-plan");
     const updatedTerms = updated.steps[0]!.transaction!;
@@ -791,7 +791,7 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     price.as_of_ms -= 120_001;
 
     await ok(await save(legacyId, 0, draft), 201, "create-draft-response");
-    await belowFloor(legacyId, createSale, "Wait for a price or choose another raise coin.");
+    await belowFloor(legacyId, createSale, "No price yet. Wait, or pick another coin");
     // Old server issues a publication for a draft created after migration.
     publication = { digest: PUBLISHED_OBJECT_DIGEST, kindProof, timestampMs: Date.now() };
     await ok(await plan(legacyId, createSale), 200, "create-publish-plan");
@@ -799,7 +799,7 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     await admin.query("DELETE FROM social_presale_publish_approvals WHERE digest = $1", [PUBLISHED_OBJECT_DIGEST]);
     await ok(await plan(legacyId, createSale), 200, "create-publish-plan");
     publication = { ...publication, digest: "started-after-cutoff", timestampMs: Date.now() + 60_000 };
-    await belowFloor(legacyId, createSale, "Wait for a price or choose another raise coin.");
+    await belowFloor(legacyId, createSale, "No price yet. Wait, or pick another coin");
 
     const sponsoredDigest = "8sDLT2eKfTQTPUqt3knVFLNvMdBG7fRFE7dPx2djsQMZ";
     await admin.query(`INSERT INTO presale_sponsor_reservations
@@ -894,7 +894,7 @@ test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figu
     assert.deepEqual(column, { quote_type: CREATE_SUI_QUOTE_TYPE });
     // Its checks read in SUI.
     const resaved = await ok<CreateDraftResponse>(await priced.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...suiDraft(), max_wallets: 10 } } }), testClient()), 200, "create-draft-response");
-    assert.ok(resaved.issues.some((issue) => issue.path === "reach" && issue.message === "At the minimum, 10 wallets raise only 30 SUI"), JSON.stringify(resaved.issues));
+    assert.ok(resaved.issues.some((issue) => issue.path === "reach" && issue.message === "These wallets can only raise 30 SUI"), JSON.stringify(resaved.issues));
   }));
 
 for (const { quoteType, symbol, decimals } of [

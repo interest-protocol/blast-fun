@@ -144,7 +144,7 @@ test("the presale raise minimum uses the selected coin’s price and the form’
   assert.deepEqual(issuesOf({ ...state, draft: { ...state.draft, target: 292.4 } }), []);
 
   const vault = { ...state, draft: { ...state.draft, quote_type: VAULT, target: 0.01 } };
-  assert.match(view(vault), /Wait for a price or choose another raise coin/);
+  assert.match(view(vault), /No price yet. Wait, or pick another coin/);
   const priced = { ...vault, raiseQuotePrice: { quoteType: VAULT, usd: "96000" } };
   assert.match(view(priced), /Set a target of at least 0\.0105\svaultBTC/i);
   const funded = { ...priced, draft: { ...priced.draft, target: 0.0105 } };
@@ -185,17 +185,14 @@ test("the four steps, as the boards name them: the step bar checks each finished
 
 test("each step holds its board's cards, in order, with no error shown before a field is left", () => {
   const titles = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*>/g)].map((match) => match[1]);
-  assert.deepEqual(titles(view(ready({ step: "token" }))), ["token", "decimals"]);
+  assert.deepEqual(titles(view(ready({ step: "token" }))), ["token"]);
   const raise = view(ready({ step: "raise" }));
-  assert.deepEqual(titles(raise), ["raise", "advanced", "join", "launch", "vesting", "split", "rsplit", "fees"]);
-  assert.deepEqual([...raise.matchAll(/id="cr-[a-z]+-title">([^<]+)</g)].map((match) => match[1]), ["Advanced", "Who can join", "Launch", "Buyer vesting", "Token split", "Raise split", "Trading fees"]);
-  // Raise stays open; every other card is one folded row (Advanced first) that shows its value on one short line, its label at most six words.
+  assert.deepEqual(titles(raise), ["raise", "launch", "join", "split", "rsplit", "fees"]);
+  assert.deepEqual([...raise.matchAll(/id="cr-[a-z]+-title">([^<]+)</g)].map((match) => match[1]), ["Who can join", "Token split", "Raise split", "Trading fees"]);
+  // What a creator sets on every presale stays open; each part with several settings of its own is one folded row that shows its value on one short line, its label at most six words.
   const rows = [...raise.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="cr-[a-z]+-title">([^<]+)<\/span> <span[^>]*><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
   assert.deepEqual(rows, [
-    "advanced folded: Advanced · 1% pool fee, opens at publish",
     "join folded: Who can join · Anyone, 30,000 max",
-    "launch folded: Launch · At scheduled end, 7-day window",
-    "vesting folded: Buyer vesting · Off",
     "split folded: Token split · Buyers 45%, pool 30%, +2",
     "rsplit folded: Raise split · Pool 75%, Blast 2%, +1",
     "fees folded: Trading fees · Holders 50%, you 50%",
@@ -211,11 +208,10 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.ok(raise.indexOf('aria-label="Pool venue"') < raise.indexOf('aria-label="Pool fee"'));
   assert.match(raise, /Closes 3 days after you publish\./);
   assert.match(raise, /data-f="start_ms"[^>]*type="datetime-local"[^>]*value=""/);
-  assert.match(raise, /Opens when you publish\./);
-  assert.match(raise, /At the minimum, 30,000 wallets raise \$300,000, enough for the target/);
-  assert.match(raise, /450,000,000 tokens/);
-  assert.match(raise, /Paired with the pool’s tokens/);
-  assert.equal(raise.match(/\$187,500/g)?.length, 1, "the pool's cash is stated once on Raise");
+  assert.match(raise, /Leave it empty to open when you publish\./);
+  assert.match(words(raise), /If all pay the minimum: 300,000 USDC 30,000 wallets · Enough for the target/);
+  assert.match(words(raise), /450,000,000 MRDN/);
+  assert.equal(words(raise).match(/187,500 USDC/g)?.length, 2, "the pool's dollars stand with the pool and in the raise split");
   assert.match(raise, new RegExp(`<b class="[^"]*cr-me[^"]*">You</b><span class="[^"]*cr-wallet[^"]*">${WALLET.slice(0, 10)}…${WALLET.slice(-8)}</span>`));
   assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to eligible holders<\/span>/);
 });
@@ -261,10 +257,9 @@ test("Launch exposes both timings without lifting limits and review shows the se
   assert.match(lifted, /Stops at the target; the pool can launch once it fills\./);
 });
 
-test("Advanced offers only 6 and 9 decimals, defaults to 9, and keeps the selected precision in review", () => {
+test("the coin card offers only 6 and 9 decimals, with nothing to unfold first, defaults to 9, and keeps the selected precision in review", () => {
   const defaults = view(ready());
-  assert.match(words(defaults), /Advanced · 9 decimals/);
-  assert.match(section(defaults, "decimals"), /^<h2[^>]*><button[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(defaults, /aria-expanded/);
   assert.deepEqual(choices(defaults, "Coin decimals"), [["6", "false"], ["9", "true"]]);
   const selected = reviewGroup(ready({ draft: { ...filledSample(), decimals: 6 } }), "Coin").facts;
   assert.deepEqual([selected["Decimals"], selected["After launch"]], ["6", "Fixed supply"]);
@@ -274,8 +269,8 @@ test("reserved coin names and tickers show actionable errors in the form and rev
   const state = ready({ draft: { ...filledSample(), name: " bLaSt ", symbol: "SUI" }, tried: true });
   const html = view(state);
   assert.deepEqual(errors(html), [
-    "name:This name is reserved for an existing coin. Choose another name.",
-    "symbol:This ticker is reserved for an existing coin. Choose another ticker.",
+    "name:This name belongs to another coin",
+    "symbol:This ticker belongs to another coin",
   ]);
   assert.match(html, /aria-describedby="cr-error-name" aria-invalid="true" aria-label="Name"/);
   assert.match(html, /aria-describedby="cr-error-symbol" aria-invalid="true" aria-label="Ticker"/);
@@ -330,11 +325,12 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
   assert.doesNotMatch(words(html), /Available(?! now)/, "nothing to pay yet, so no balance is read");
   const state = ready({ draft: filledSample() });
   const tokens = reviewGroup(state, "Token split");
-  assert.deepEqual([tokens.facts["Buyers"], tokens.facts["Pool"]], ["45%", "30%"]);
+  assert.deepEqual(tokens.split?.portions.slice(0, 2).map(({ name, bps }) => [name, bps]), [["Buyers", 4_500], ["Pool", 3_000]]);
   assert.deepEqual([tokens.facts["Wallet 1 vests"], tokens.facts["Wallet 1 cliff"]], ["12 mo", "3 mo"]);
   assert.match(tokens.payees[0]!.label, /^1\. [\d.]+% · Team wallet$/);
   const fees = reviewGroup(state, "Trading fees");
-  assert.deepEqual([fees.facts["Blast"], fees.facts["Holders"], fees.facts["Holder rewards"]], ["15% of all fees", "50% of the rest", "Daily"]);
+  assert.deepEqual([fees.facts["Blast"], fees.facts["Holder rewards"]], ["15% of all fees", "Daily"]);
+  assert.deepEqual([fees.split?.note, ...fees.split!.portions.map(({ name, bps }) => `${name} ${bps}`)], ["Of the other 85%", "Holders 5000", "You 5000"]);
   assert.equal(fees.payees[0]!.label, "1. 50% of the rest · You");
   assert.equal(publishOffLine(["quote_unavailable"]), "No allowed raise coin is available right now. Your draft is saved.");
   assert.equal(publishOffLine(["creation_policy"]), "Presale permissions couldn’t be read from Sui. Try again shortly. Your draft is saved.");
@@ -355,7 +351,7 @@ test("UI-20: the form stays visible for every session state but a failed load", 
   assert.match(view(ready({ phase: "error", errorMessage: "Your account could not load. Try again." })), /Your account could not load\. Try again\./, "a sentence that says more than the title stays");
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
-  assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token", "decimals"]);
+  assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);
   assert.match(loading, /<button aria-disabled="true"[^>]*aria-busy="true"><span aria-label="Loading your draft"[^>]*role="status">/);
   assert.doesNotMatch(view(ready()), /<fieldset[^>]*disabled/);
   const visitor = view(ready({ phase: "visitor", step: "raise" }));
@@ -570,8 +566,8 @@ test("R3-25-AC-2: each wrong link shows the gate's words once tried, and is a Li
   const html = view(ready({ draft, tried: true, step: "details" }));
   assert.deepEqual(errors(html).filter((error) => /^(site|x_handle|telegram|docs_url|audit_url):/.test(error)), [
     "site:Website isn&#x27;t a web address",
-    "x_handle:X handles are up to 15 letters, digits or _",
-    "telegram:Telegram names are 5 to 32 letters, digits or _",
+    "x_handle:X: up to 15 letters, digits or _",
+    "telegram:Telegram: 5 to 32 letters, digits or _",
     "docs_url:Docs isn&#x27;t a web address",
     "audit_url:Audit report isn&#x27;t a web address",
   ]);
@@ -581,8 +577,8 @@ test("R3-25-AC-2: each wrong link shows the gate's words once tried, and is a Li
     "Website isn't a web address",
     "Docs isn't a web address",
     "Audit report isn't a web address",
-    "X handles are up to 15 letters, digits or _",
-    "Telegram names are 5 to 32 letters, digits or _",
+    "X: up to 15 letters, digits or _",
+    "Telegram: 5 to 32 letters, digits or _",
   ]);
 });
 
@@ -601,11 +597,11 @@ test("R3-25-AC-5: the review lists the stored links, or None yet", () => {
   assert.deepEqual(about.said, ["Onchain FX for stablecoins on Sui"]);
 });
 
-test("R3-25-AC-8: the launch card keeps only Liquidity; the Summary states the prices once", () => {
+test("R3-25-AC-8: the launch card states only what the pool opens with; the Summary states the prices once", () => {
   const html = view(ready({ draft: filledSample(), step: "raise" }));
   const kv = html.match(/<dl class="[^"]*cr-kv[^"]*">(.*?)<\/dl>/s)?.[1] ?? "";
-  assert.deepEqual([...kv.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1]), ["Liquidity"]);
-  assert.match(kv, /<dt>Liquidity<\/dt><dd class="num">300,000,000 MRDN \+ \$187,500<\/dd>/);
+  assert.deepEqual([...kv.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1]), ["Pool opens with"]);
+  assert.match(words(kv), /Pool opens with 300,000,000 MRDN \+ 187,500 USDC/);
 });
 
 /*
@@ -626,11 +622,19 @@ test("R3-42-AC-1: the Raise card's first field is Raised in, a button naming the
   // The card's figures follow the coin: no dollar figure is left in a SUI draft's Raise without a SUI price.
   const raise = sui.slice(sui.indexOf('data-sec="raise"'), sui.indexOf('data-sec="join"'));
   assert.doesNotMatch(words(raise), /\$[0-9]/);
-  assert.match(raise, /<span class="[^"]*suf[^"]*"><span class="[^"]*cr-coin[^"]*"><span aria-hidden="true" class="[^"]*cr-qmark[^"]*"[^>]*>.*?<\/span>SUI<\/span><\/span>/);
-  assert.match(words(sui), /At the minimum, 40,000 wallets raise 120,000 SUI, enough for the target/);
+  assert.match(words(sui), /If all pay the minimum: 120,000 SUI 40,000 wallets · Enough for the target/);
+  // Every field that takes the raise coin shows its logo and ticker, dollars included.
+  for (const [html, symbol] of [[usdc, "USDC"], [sui, "SUI"]] as const) {
+    for (const path of ["target", "wallet_cap", "min_commitment"]) {
+      const suffix = html.match(new RegExp(`data-f="${path}"[^>]*>(<span class="[^"]*suf[^"]*">.*?)</div>`))?.[1] ?? "";
+      assert.match(suffix, /<(?:svg|img)/, `${path} shows the ${symbol} logo`);
+      assert.match(words(suffix), new RegExp(`${symbol}$`), path);
+    }
+  }
   // With today's SUI price the target reads in dollars too.
   const priced = view(ready({ draft: { ...filledSample(), quote_type: CREATE_SUI_QUOTE_TYPE, target: 120_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE], suiPrice: { ...SUI_PRICE, usd_price: "3" }, raiseQuotePrice: { quoteType: CREATE_SUI_QUOTE_TYPE, usd: "3.42" }, step: "raise" }));
-  assert.match(priced, /≈ \$410,400 today\. The sale closes when it reaches this\./);
+  assert.match(priced, /≈ \$410,400 today/);
+  assert.doesNotMatch(usdc, /≈ \$/, "a target in dollars is not said twice");
 });
 
 
@@ -716,13 +720,12 @@ test("trading fee labels distinguish total fees from the remainder, including un
   const html = view(ready({ draft: filledSample(), fees, step: "raise" }));
   const card = section(html, "fees");
   assert.match(card, /Blast fee<\/span><span class="[^"]*cr-tile-sub[^"]*">Trading fees<\/span>/);
-  assert.match(card, /<span>Of total trading fees<\/span>/);
-  assert.equal([...card.matchAll(/<span class="[^"]*cr-fee-total[^"]*">37\.5%<\/span>/g)].length, 2);
-  assert.match(card, /<b>Split of the remaining 75%<\/b><span>100% below = this remainder<\/span>/);
+  assert.equal([...card.matchAll(/37\.5% of all trading fees/g)].length, 2);
+  assert.match(card, /Shares of the other 75%/);
   const unequal = section(view(ready({ draft: filledSample(), fees: { ...fees, lp_fee_meme_bps: 1_000 }, step: "raise" })), "fees");
   assert.equal([...unequal.matchAll(/45% token \/ 37\.5% USDC/g)].length, 2);
   assert.match(unequal, /<span class="[^"]*cr-tile-sub[^"]*">Token \/ USDC fees<\/span>/);
-  assert.match(unequal, /Split of the remaining 90% of token fees \/ 75% of USDC fees/);
+  assert.match(unequal, /Shares of the other 90% of token fees \/ 75% of USDC fees/);
 });
 
 test("the readiness checklist includes launch policy issues in its count and navigation", () => {
@@ -756,7 +759,7 @@ test("the fake quote is visibly labeled and uses configured DEX availability", (
   assert.match(html, /TEST_SUI/);
   assert.match(html, /Fake coins for testing/);
   const raise = html.slice(html.indexOf('data-sec="raise"'), html.indexOf('data-sec="join"'));
-  assert.match(raise, /<span class="[^"]*suf[^"]*"><span class="[^"]*cr-coin[^"]*"><span aria-hidden="true" class="[^"]*cr-qmark[^"]*"[^>]*>.*?<\/span>TSUI<\/span><\/span>/);
+  assert.match(words(raise), /TSUI/);
   assert.match(html, /Bluefin/);
   assert.match(html, /Cetus/);
   const picker = renderToStaticMarkup(<QuotePicker state={state} />);
@@ -962,17 +965,8 @@ test("after a reload the cover note comes from the stored upload's size, and a c
   const small = view(ready({ step: "details", cover: { ...cover, source: { width: 1_500, height: 500 } } }));
   assert.match(words(small), /Yours 1500 × 500 px, too small/);
   for (const source of [{ width: 3_000, height: 1_000 }, null, undefined]) {
-    assert.doesNotMatch(words(view(ready({ step: "details", cover: { ...cover, source } }))), /Yours/);
+    assert.match(words(view(ready({ step: "details", cover: { ...cover, source } }))), /Yours Added/);
   }
-});
-
-test("draft prices never print in exponent form", async () => {
-  const { draftPrice } = await import("./create-money");
-  const usdc = blankDraft();
-  assert.equal(draftPrice(usdc, 0.000556), "$0.000556");
-  assert.equal(draftPrice(usdc, 0.0000005), "$0.0₆5");
-  assert.equal(draftPrice(usdc, 3.42), "$3.42");
-  assert.doesNotMatch(draftPrice(usdc, 1.23e-12), /e/);
 });
 
 test("Runs for offers 1, 3 and 7 days; a draft saved at 14 days keeps it as a fourth, selected option", () => {

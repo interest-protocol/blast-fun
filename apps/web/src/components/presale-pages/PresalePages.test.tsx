@@ -83,7 +83,7 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
 
 test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /Commit USDC You pay .*Estimated tokens if closed now — Allocation — Tokens unlock At launch, no lockup Add a thesis Optional Blast .*Loading presale terms/);
+  assert.match(text(html), /You pay .*You get .*If it closed now.*Thesis Optional.*Filled now.*Locked.*Tokens unlock.*If target missed.*Network fee.*Buy allocation.*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
@@ -95,7 +95,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms", () =>
   assert.match(words, /Meridian \$MRDN \$MRDN Verified Live Audited Coin \S+ Dev Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
-  assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
+  assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus/);
   // Each fact once: the target, the venue and the closing date are the main card's.
   for (const fact of [/250,000 USDC/g, /Cetus/g, /4 Oct ’26/g]) assert.equal(words.match(fact)?.length, 1, String(fact));
   assert.match(words, /People you follow Luca Romano .* 15,000 USDC/);
@@ -105,12 +105,13 @@ test("UI-10: the sale page shows the design's figures, backers and terms", () =>
   // The paired terms: the split of both sides, the rules, then the launch price and the team's vesting.
   assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN/);
   assert.match(words, /Where the money goes At target Liquidity pool 75% 187,500 USDC/);
-  assert.match(words, /Rules Per wallet 10 USDC to 25,000 USDC Above target Split by share, excess refunded Under target Full refund Withdrawals Not allowed Commit fee None/);
-  assert.match(words, /Terms Opened 2 Oct ’26 Backers’ entry MCap 556K USDC Launch MCap 625K USDC Team vesting Vests 12 mo, 3-mo cliff/);
+  assert.match(words, /Rules Who can join Anyone Per wallet 10 USDC to 25,000 USDC Above target Shared out, rest refunded If target missed Full refund Locked Until close Commit fee None/);
+  assert.match(words, /Terms Opened 2 Oct ’26 Entry MCap 556K USDC Launch MCap 625K USDC Pool liquidity Locked forever Team vesting 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
-  const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={FIXTURE_NOW} />));
-  assert.match(text(member), /You've committed 100 USDC/);
+  // While the sale is open the form itself holds the viewer's commitment; once it closes the box does.
+  const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={mrdn.presale.end_ms + 1} />));
+  assert.match(text(member), /You committed 100 USDC You get ≈ .* If target missed/);
 });
 
 test("a delayed funding cap preserves the allocation and refund terms above target", () => {
@@ -133,11 +134,11 @@ test("a delayed funding cap preserves the allocation and refund terms above targ
     },
   };
   const words = text(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(words, /Funding cap 250,000 USDC from .*? Above target Split by share, excess refunded/);
+  assert.match(words, /Funding cap 250,000 USDC from .*? Above target Shared out, rest refunded/);
   const cancelled = { ...detail, presale: { ...detail.presale, phase: "cancelled" as const } };
   const refund = text(renderToStaticMarkup(<SaleView detail={cancelled} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(refund, /Sale cancelled\. Everyone can claim a full refund\./);
-  assert.match(refund, /Above target Full refund\. No tokens are allocated\./);
+  assert.match(refund, /Above target Full refund, no tokens/);
   assert.doesNotMatch(refund, /The target was missed/);
 });
 
@@ -213,7 +214,7 @@ test("UI-10: each phase's side box says the design's words", () => {
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
   assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens.");
-  assert.match(box("cblt"), /Allocation Everyone gets 80\.2% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
+  assert.match(box("cblt"), /Allocation Filled 80\.2%, rest refunded You committed 500 USDC You get 401,413 CBLT You get back 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
   assert.match(box("hlcn"), /Your refund 250 USDC Claim refund/);
@@ -256,11 +257,11 @@ test("a cancelled sale's refund is the claiming wallet's own, never the linked w
 test("a sale just over its target never promises the whole amount beside a refund", () => {
   const cobalt = fixtureDetail("cblt");
   const share = (raised: string, target: string) => text(renderToStaticMarkup(<SideBox detail={{ ...cobalt, presale: { ...cobalt.presale, raised_atoms: raised, target_atoms: target } }} entry={null} now={FIXTURE_NOW} />));
-  assert.match(share("125000", "100000"), /Everyone gets 80% of their amount in tokens and the rest back/);
-  assert.match(share("100400", "100000"), /Everyone gets 99\.6% of/);
-  assert.match(share("100001", "100000"), /Everyone gets 99\.9% of/, "the served fill rounds this one to exactly full");
-  assert.match(share("200000000", "100000"), /Everyone gets <0\.1% of|Everyone gets &lt;0\.1% of/, "never none of it");
-  assert.match(share("100000", "100000"), /Everyone gets tokens for their full amount\./);
+  assert.match(share("125000", "100000"), /Filled 80%, rest refunded/);
+  assert.match(share("100400", "100000"), /Filled 99\.6%, rest refunded/);
+  assert.match(share("100001", "100000"), /Filled 99\.9%, rest refunded/, "the served fill rounds this one to exactly full");
+  assert.match(share("200000000", "100000"), /Filled (<|&lt;)0\.1%, rest refunded/, "never none of it");
+  assert.match(share("100000", "100000"), /Filled 100%/);
 });
 
 test("the raise never reads as its target just below it, nor as short of it just above", () => {
@@ -344,14 +345,14 @@ test("UI-10: the Terms card states the team's chain schedule, or says when it wi
   const mrdn = fixtureDetail("mrdn");
   const withSchedule = text(renderToStaticMarkup(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   // The row names the exact cliff and duration in the schedule's units.
-  assert.match(withSchedule, /Team vesting Vests 12 mo, 3-mo cliff/);
+  assert.match(withSchedule, /Team vesting 12 mo, 3-mo cliff/);
   const noCliff = text(renderToStaticMarkup(<SaleView detail={{ ...mrdn, team_vesting: { ...mrdn.team_vesting!, cliff_end_ms: mrdn.team_vesting!.start_ms } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(noCliff, /Team vesting Vests 12 mo (?!,)/);
+  assert.match(noCliff, /Team vesting 12 mo (?!,)/);
   const before = text(renderToStaticMarkup(<SaleView detail={{ ...mrdn, team_vesting: null, terms: { ...mrdn.terms!, supply: { ...mrdn.terms!.supply, recipients: mrdn.terms!.supply.recipients.map((recipient) => ({ ...recipient, vesting: null })) } } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(before, /Team vesting Team schedule not confirmed yet/);
+  assert.match(before, /Team vesting Not confirmed yet/);
   const trading = text(renderToStaticMarkup(<SaleView detail={{ ...fixtureDetail("kstl"), team_vesting: null }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(trading, /Vesting window.*Earliest unlock/);
-  assert.doesNotMatch(trading, /Team vesting No confirmed team schedule available/);
+  assert.doesNotMatch(trading, /Team vesting Unavailable/);
 });
 
 test("buyer vesting distinguishes the initial escrow claim from releases to the active wallet", () => {

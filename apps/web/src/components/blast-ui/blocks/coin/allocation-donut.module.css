@@ -1,0 +1,56 @@
+/* One split: the ring with its largest share inside, and beside it what each colour is or the fields that set it. */
+.split { min-inline-size: 0; container-type: inline-size; }
+.body { display: grid; grid-template-columns: clamp(6rem, 30%, 8rem) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+.picture { display: grid; gap: .5rem; justify-items: center; color: var(--muted); font-size: .75rem; line-height: 1rem; text-align: center; }
+.ring { display: grid; inline-size: 100%; max-inline-size: 8rem; place-items: center; }
+.ring > * { grid-area: 1 / 1; }
+.ring svg { display: block; inline-size: 100%; stroke: var(--track); }
+.ring .share { stroke: var(--share); }
+.largest { display: grid; justify-items: center; max-inline-size: 70%; }
+.largest > * { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.largest strong { color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
+
+/* Whoever takes part, the pool and Blast keep one colour each; the other recipients take the chart colours. */
+.share[data-shade="public"] { --share: var(--up); }
+.share[data-shade="pool"] { --share: var(--ink); }
+.share[data-shade="blast"] { --share: var(--pink-text); }
+.share[data-shade="teal"] { --share: var(--allocation-color-1); }
+.share[data-shade="purple"] { --share: var(--allocation-color-2); }
+.share[data-shade="blue"] { --share: var(--allocation-color-3); }
+.share[data-shade="lime"] { --share: var(--allocation-color-4); }
+.share[data-shade="orange"] { --share: var(--allocation-color-5); }
+.share[data-shade="slate"] { --share: var(--allocation-color-6); }
+.dot { flex: none; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--share); }
+
+.fields { display: grid; gap: .75rem; min-inline-size: 0; }
+.legend { display: grid; min-inline-size: 0; margin: 0; }
+/*
+ * A recipient's copy button keeps its touch height, so every legend row takes that height and the
+ * pitch stays even within a ring and between rings on one page. Its words start on the other labels'
+ * line and the glyph trails them.
+ */
+.legend > div { display: flex; gap: .5rem; align-items: center; justify-content: space-between; min-block-size: 2rem; font-size: .9375rem; }
+.legend dt { --address-outset: calc(-1 * var(--row-inset)) 0; display: flex; flex: 1 1 0; gap: .5rem; align-items: center; min-inline-size: 0; color: var(--ink-2); }
+.legend dt button > span[aria-hidden="true"] { order: 1; }
+.legend dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (pointer: coarse), (max-width: 760px) {
+  .legend > div { min-block-size: 2.75rem; }
+}
+.legend:not(:has(button)) > div { min-block-size: 1.75rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .ring .share { transition: stroke-dasharray 240ms var(--ease-std), stroke-dashoffset 240ms var(--ease-std); }
+}
+/* Fields need the width: the ring stands over them. */
+@container (max-width: 40rem) {
+  .body[data-fields] { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+}
+@container (max-width: 22rem) {
+  .body { gap: .75rem; }
+  .legend > div { gap: .25rem; font-size: .875rem; }
+  .largest strong { font-size: 1rem; }
+  .body[data-fields] .largest strong { font-size: 1.25rem; }
+}
+@container (max-width: 17rem) {
+  .body { grid-template-columns: minmax(0, 1fr); }
+}

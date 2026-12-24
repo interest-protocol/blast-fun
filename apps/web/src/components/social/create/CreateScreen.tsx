@@ -11,7 +11,9 @@ import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { newPresaleHref } from "#web/components/presale-pages/new-presale.ts";
 import { CREATE_LOGO_MAX_BYTES, CREATE_QUOTE_TYPE, type CreateFeePolicy, type CreatePublishAvailability, type CreateQuotePrice } from "@blast/core/web/contracts/create.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
@@ -65,6 +67,16 @@ function useRaiseQuotePrice({ draft, phase, publish, publishLocked, quotes, rais
   }, [quoteType, usd, raiseQuotePrice]);
 }
 
+/** A published presale opens on its own page, with what the form knows of its coin while our server lists it. */
+function useOpenPublishedPresale({ publishedPresaleId }: CreateState): void {
+  const push = useRoutePush();
+  useEffect(() => {
+    const { draft: { name, symbol }, logoUrl, publishedPresaleId: now } = createStore.get();
+    if (publishedPresaleId === null || now !== publishedPresaleId) return;
+    push(newPresaleHref(publishedPresaleId), { name, symbol, logo: logoUrl, presaleId: publishedPresaleId, kind: "bonding" });
+  }, [publishedPresaleId, push]);
+}
+
 /**
  * The Create page with its data (the live design's Create, UI-20): the
  * account's most recent draft, or a blank one; every edit saved after a
@@ -83,6 +95,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
   const unknownAccount = isAccountIdentityUnknown(viewer, status, accountId);
   const recoveryOwnerId = unknownAccount ? createStore.guestRecovery().choice.ownerId : accountId;
   const viewState = accountViewState(state, status, unknownAccount);
+  useOpenPublishedPresale(state);
   const toast = useToast();
   const privyMounted = usePrivySessionMounted();
   const privySigner = useRef<PrivyCoinSigner | null>(null);
@@ -208,7 +221,8 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
         const loaded = await fetchDraft(api(controller.signal), draftId);
         if (controller.signal.aborted) return;
         if (loaded.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(loaded.code, DRAFT_NOT_LOADED), loaded), draftId });
-        if (loaded.body.published_presale_id) return createStore.startNewDraft();
+        // The account's last draft is a presale: this visit starts a new one. The draft this page was on opens as its presale.
+        if (loaded.body.published_presale_id && guest.draftId === null) return createStore.startNewDraft();
         createStore.adopt(loaded.body, guest.phase !== "error" && createStore.get().dirty);
       })();
     }

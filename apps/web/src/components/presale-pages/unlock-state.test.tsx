@@ -69,7 +69,7 @@ test("a prelaunch allocation without indexed vesting does not promise a future s
     terms: { ...base.terms!, supply: { ...base.terms!.supply, recipients: base.terms!.supply.recipients.map((recipient) => ({ ...recipient, vesting: null })) } },
   };
   const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
-  assert.equal(document.querySelector('.sale-card .kv [role="status"]')?.textContent, "Team schedule not confirmed yet");
+  assert.equal(document.querySelector('.sale-card .kv [role="status"]')?.textContent, "Not confirmed yet");
   assert.doesNotMatch(document.body.textContent ?? "", /Schedule set at trading launch|Set at launch/);
   assert.equal(document.querySelector('.vest-viz'), null);
 });
@@ -85,7 +85,7 @@ test("unlock loading and failure come from the shared request; neither renders a
       : { status: "success", fetchStatus: "fetching" });
     const document = new JSDOM(renderToStaticMarkup(withQueryClient(queries, <dl><TeamVestingRow detail={detail} /></dl>))).window.document;
     const status = document.querySelector('[role="alert"], [role="status"]')!;
-    if (failed) assert.equal(status.textContent, "Couldn't load the team schedule.");
+    if (failed) assert.equal(status.textContent, "Couldn’t load");
     else {
       assert.ok(status.querySelector('[aria-hidden="true"].text'), "pending schedule uses the shared skeleton");
       assert.doesNotMatch(status.textContent!, /Loading/);
