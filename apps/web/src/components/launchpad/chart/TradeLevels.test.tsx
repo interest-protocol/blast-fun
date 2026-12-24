@@ -10,7 +10,7 @@ installTestDom();
 const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, namesFrom, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { describeTag } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -100,6 +100,8 @@ test("a key level's name chip is blocked space at the plot's right edge, so an a
   const names = [{ value: 100, label: "ATH", text: "$21K" }, { value: 50, label: "Your entry", text: "$8.6K" }];
   const pixel = (value: number) => 300 - value * 2;
   const boxes = keyNameBoxes(names, pixel, 300, 400, text => text.length * 6);
+  assert.equal(namesFrom(boxes, 24, 52), null, "no name in the last trade's rows");
+  assert.equal(namesFrom(boxes, 80, 100), boxes[0]!.left, "it ends before the name in them");
   // ATH's line at y 100: its chip rides the line, against the price axis.
   assert.deepEqual(boxes[0], { top: 92, bottom: 108, left: 370, right: 398 });
   const close = keyNameBoxes([...names, { value: 99, label: "Graduation", text: "$21K" }], pixel, 300, 400, text => text.length * 6);
@@ -241,7 +243,7 @@ test("opt in once, read the routed history and clear the study with the same swi
     assert.match(toggle.getAttribute("aria-description") ?? "", /Avg buy .*\(1 trade\).*Avg sell .*\(2 trades\).*Last 6 trades/);
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} />)));
     assert.match(toggle.getAttribute("aria-description") ?? "", /Averages unavailable/);
-    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /No qualifying|Last 0/);
+    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /None of the last|No trades|Last 0/);
     await act(async () => toggle.click());
     assert.equal(host.querySelector("output")?.textContent, "");
     assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");
@@ -307,8 +309,17 @@ test("a group with no labelled trade in the sample says so", async () => {
     await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
     // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
-    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} From the latest 100 swaps. · No qualifying trades yet · Last 4 trades`);
-    assert.equal(description("Whale"), `${describeTag("whale").detail} From the latest 100 swaps.`);
+    const row = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.closest("[data-ui-row]")?.textContent;
+    assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} · None of the last 4 trades`);
+    assert.equal(row("Smart Money"), "Smart MoneyNone recent", "the row says it in two words, so its name keeps one line");
+    assert.equal(description("Whale"), `${describeTag("whale").detail} · From the last 100 trades`);
+    await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} />));
+    assert.equal(description("Whale"), `${describeTag("whale").detail} · None of the last 4 trades`);
+    assert.equal(row("Whale"), "WhaleNone recent");
+    for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
+      await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} />));
+      assert.equal(description("Whale"), `${describeTag("whale").detail} · ${words}`);
+    }
   } finally {
     await act(async () => root.unmount());
     host.remove();

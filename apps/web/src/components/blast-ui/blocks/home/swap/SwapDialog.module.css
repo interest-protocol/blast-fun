@@ -46,17 +46,7 @@
   }
 }
 
-/* The button stays in view while the form scrolls behind it on a short window. */
 .form { flex: none; }
-.dock {
-  position: sticky;
-  z-index: 2;
-  /* Down through the window's own bottom padding, or the form shows under it. */
-  inset-block-end: calc(-1 * var(--sheet-px));
-  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
-  padding: 0.5rem var(--sheet-px) var(--sheet-px);
-  background: var(--card);
-}
 
 [data-blast-ui] .dialog.picking {
   /* The window's own ceiling still holds with the keyboard open. */
@@ -122,6 +112,11 @@
   padding: 0.25rem 0.25rem 0.5rem;
   scroll-padding-block: 0.25rem 0.5rem;
 }
+
+[data-blast-ui] .dialog .pickRow[data-current] { background-color: var(--board-fill-high); }
+/* The name gives way to a long figure first, down to its least width, and then the figure ends in dots. */
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) { flex-shrink: 1; min-width: 0; font-size: 0.875rem; white-space: nowrap; }
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .pickList:focus-visible {
   outline: 2px solid var(--focus-color);
@@ -240,19 +235,6 @@
     text-align: start;
   }
 
-  [data-blast-ui] .dialog :global(.sw-row .sw-ci) {
-    flex: none;
-    inline-size: 2rem;
-    block-size: 2rem;
-    border-radius: 50%;
-    object-fit: contain;
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row .k-tile) {
-    --k-s: 2rem;
-    --k-r: 50%;
-  }
-
   [data-blast-ui] .dialog :global(.sw-rv) {
     display: flex;
     flex-direction: column;
@@ -272,9 +254,5 @@
     margin: 1rem 0;
     text-align: center;
     color: var(--muted);
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row[aria-current="true"]) {
-    background-color: var(--board-fill-high);
   }
 }
