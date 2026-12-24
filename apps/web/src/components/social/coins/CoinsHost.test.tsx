@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test";
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
@@ -378,4 +379,28 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   await waitFor(() => harness.walletReads() > 0, "the wallet read after the cancel");
   assert.doesNotMatch(panel(), /could not load/);
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
+});
+
+test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
+  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2) });
+  const dialogButton = '[role="dialog"] button';
+  const type = async (selector: string, text: string) => {
+    const input = document.querySelector<HTMLInputElement>(`[role="dialog"] ${selector}`)!;
+    await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+  };
+  await click("Header Fund");
+  await click("Withdraw", dialogButton);
+  await waitFor(() => [...document.querySelectorAll(dialogButton)].some((button) => button.textContent.startsWith("SUI")), "SUI in the withdrawal picker", 3_000);
+  await click("SUI", dialogButton);
+  await type('input[inputmode="decimal"]', "1");
+  await type('input[id$="-to"]', `0x${"b".repeat(64)}`);
+  const press = async (count: number) => {
+    await waitFor(() => !isOff([...document.querySelectorAll<HTMLButtonElement>(dialogButton)].findLast((button) => button.textContent.startsWith("Withdraw")) ?? null), "the Withdraw button");
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>(dialogButton)].findLast((button) => button.textContent.startsWith("Withdraw"))!.click());
+    await waitFor(() => presses.length === count, `press ${count}`);
+  };
+  await press(1);
+  await press(2);
+  assert.equal(presses[1]!.knownDigest, null);
+  assert.notEqual(presses[1]!.requestId, presses[0]!.requestId);
 });

@@ -17,7 +17,7 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
     if (!pools.includes(poolKey) || trade.kind !== "swap") return;
     const amount = solidNativeAmount(trade.quoteAmount, quote.decimals, quote.symbol);
     if (amount) retain({
-      cursor: trade.cursor, kind: trade.side, amount, venue: poolKey.split(":")[0],
+      cursor: trade.cursor, kind: trade.side, amount, trader: trade.trader, venue: poolKey.split(":")[0],
       large: solidLarge(trade.volumeUsd), fresh: !historical && !document.hidden && solidFresh(trade.timestampMs, Date.now()),
     });
   });
@@ -41,7 +41,7 @@ export function indexedHistoryCue(row: ActivityRow | null, quote: PoolQuote): So
   if (!row || (row.kind !== "venue_buy" && row.kind !== "venue_sell") || row.amounts.quote === null) return null;
   const amount = solidNativeAmount(row.amounts.quote, quote.decimals, quote.symbol);
   return amount ? {
-    cursor: row.position, kind: row.kind === "venue_buy" ? "buy" : "sell", amount,
+    cursor: row.position, kind: row.kind === "venue_buy" ? "buy" : "sell", amount, trader: row.actor,
     fresh: false, venue: row.source?.split(":")[0], large: solidLarge(row.volumeUsd),
   } : null;
 }

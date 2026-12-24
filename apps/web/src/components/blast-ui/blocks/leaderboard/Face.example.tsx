@@ -7,8 +7,9 @@ const examples: KitExample[] = [
     frame: "both",
     render: () => (
       <>
-        <Face callsign="mira" avatarUrl={null} />
-        <Face callsign={null} avatarUrl={null} />
+        <Face name="Nova Tiger" callsign="mira" avatarUrl={null} />
+        <Face name="@mira" callsign="mira" avatarUrl={null} />
+        <Face name="0x123…abc" callsign={null} avatarUrl={null} />
       </>
     ),
   },

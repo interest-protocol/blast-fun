@@ -67,7 +67,7 @@ test("a title the next page set is left alone", async () => {
   assert.equal(document.title, "Home · Blast");
 });
 
-test("hidden amounts keep the cap out of the tab", async (t) => {
+test("the cap, a public figure, stays in the tab while the viewer hides their balances", async (t) => {
   const { document, root } = await mount("QSUI | Blast");
   // The shell preferences live on the shell's root.
   document.body.setAttribute("data-blast-ui", "");
@@ -75,5 +75,5 @@ test("hidden amounts keep the cap out of the tab", async (t) => {
   await act(async () => root.render(<Tab symbol="QSUI" cap="1200000" />));
   assert.equal(document.title, "QSUI $1.2M | Blast");
   await act(async () => setShellPref("amountsHidden", true));
-  assert.equal(document.title, "QSUI | Blast");
+  assert.equal(document.title, "QSUI $1.2M | Blast");
 });
