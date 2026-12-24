@@ -93,7 +93,7 @@ function useCoverChange(onFile: (file: File) => void) {
     event.currentTarget.value = "";
     if (!file) return;
     if (coverTooLarge(file)) {
-      toast("Use an image under 4 MB");
+      toast("Use an image under 4 MB", { id: "cover-too-large", tone: "error", life: 7000 });
       return;
     }
     onFile(file);

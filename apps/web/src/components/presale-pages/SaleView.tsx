@@ -150,9 +150,9 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
   async function copy(value: string, message: string) {
     try {
       await navigator.clipboard.writeText(value);
-      toast(message);
+      toast(message, { id: COPY_TOAST });
     } catch {
-      toast("Copying isn't allowed here", { tone: "error" });
+      toast("Copying isn't allowed here", { id: COPY_TOAST, tone: "error", life: 7000 });
     }
   }
   return (

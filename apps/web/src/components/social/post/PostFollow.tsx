@@ -37,7 +37,7 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
     const next = !on;
     // Shown at once; a refusal puts the button back.
     const result = await store.setFollowing({ kind: "account", callsign }, next).catch(() => ({ status: "error" as const }));
-    if (result.status !== "ok") toast(followErrorMessage(result, next));
+    if (result.status !== "ok") toast(followErrorMessage(result, next), { id: `follow:${callsign}`, tone: "error", life: 7000 });
   }
 
   const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;

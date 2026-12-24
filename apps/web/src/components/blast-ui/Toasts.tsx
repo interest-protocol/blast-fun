@@ -44,6 +44,9 @@ export type ToastOptions = Readonly<{
   onShown?: () => void;
 }>;
 
+/** The id of every message about a copy: a second try replaces the first, also when the first one failed. */
+export const COPY_TOAST = "copy-value";
+
 export type ShowToast = (title: string, options?: ToastOptions) => void;
 
 const noop: ShowToast = () => undefined;

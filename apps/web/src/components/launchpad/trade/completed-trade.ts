@@ -84,12 +84,11 @@ export async function readCompletedTrade(client: ClientWithCoreApi, deployment: 
   }
 }
 
-/** Written as every other trade's are (`trade-result.ts`); the transaction's own page has every decimal. */
+/** Written as every other trade's are (`trade-result.ts`), what the trader received rounded down; the transaction's own page has every decimal. */
 export function completedTradeAmounts(trade: CompletedTrade, decimals: number, quoteDecimals: number) {
-  return {
-    meme: amtExact({ n: trade.kind === "Bought" ? trade.memeOutNet : trade.memeIn, scale: decimals }),
-    quote: amtExact({ n: trade.kind === "Bought" ? trade.quoteIn : trade.quoteOutNet, scale: quoteDecimals }),
-  };
+  return trade.kind === "Bought"
+    ? { meme: amtExact({ n: trade.memeOutNet, scale: decimals }, "floor"), quote: amtExact({ n: trade.quoteIn, scale: quoteDecimals }) }
+    : { meme: amtExact({ n: trade.memeIn, scale: decimals }), quote: amtExact({ n: trade.quoteOutNet, scale: quoteDecimals }, "floor") };
 }
 
 /** What a completed trade did, in words, from its event. */

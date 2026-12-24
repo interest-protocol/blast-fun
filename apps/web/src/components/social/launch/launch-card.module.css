@@ -22,7 +22,10 @@
   margin-block: -1.3125rem -.75rem;
   padding-block: 1.3125rem .75rem;
   background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem);
+  /* A tap on the fade is for the field under it. */
+  pointer-events: none;
 }
+.dock > * { pointer-events: auto; }
 .identity {
   display: grid;
   --logo-size: 6rem;

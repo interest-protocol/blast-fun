@@ -53,7 +53,7 @@ export function SettingsScreen() {
     stored,
     getAccessToken: viewer.getAccessToken,
     onStored: setStored,
-    onFailed: (message) => toast(message, { id: "settings-save", tone: "error" }),
+    onFailed: (message) => toast(message, { id: "settings-save", tone: "error", life: 7000 }),
   });
   const settings = saver.shown;
 
@@ -68,7 +68,7 @@ export function SettingsScreen() {
       },
       (error) => {
         setLoggingOut(false);
-        toast(publicErrorMessage(error, TOASTS.logOutFailed), { id: "sign-out", tone: "error" });
+        toast(publicErrorMessage(error, TOASTS.logOutFailed), { id: "sign-out", tone: "error", life: 7000 });
       },
     );
   };
