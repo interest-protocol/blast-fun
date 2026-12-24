@@ -164,7 +164,7 @@ function writeTree(files) {
   const levels = Map.groupBy(folders.keys(), depth);
   for (let level = Math.max(...levels.keys()); level > 0; level -= 1) {
     const names = levels.get(level);
-    const written = feed(names.map((name) => folders.get(name).join("\0") + "\0").join("\n"), "mktree", "-z", "--batch").split("\n");
+    const written = feed(names.map((name) => folders.get(name).join("\0") + "\0").join("\0"), "mktree", "-z", "--batch").split("\n");
     names.forEach((name, index) => folders.get(parentOf(name)).push(`040000 tree ${written[index]}\t${path.posix.basename(name)}`));
   }
   return feed(folders.get("").join("\0") + "\0", "mktree", "-z");
