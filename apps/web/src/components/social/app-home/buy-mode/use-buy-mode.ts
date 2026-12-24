@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle, BuyModeNews } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { blastModeSwitch, claimBlastMode, turnOffBlastMode, turnOnBlastMode } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
@@ -16,8 +18,8 @@ function taken(target: EventTarget | null): boolean {
   return shortcutBlocked(target) || (target instanceof Element && target.closest("[data-sonner-toaster]") !== null);
 }
 
-/** Hears the mouse until the returned function runs. `off` turns the mode off. */
-function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>, off: () => void): () => void {
+/** Hears the mouse until the returned function runs. */
+function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>): () => void {
   const scope = new FeelScope(window);
   const press = new BuyModePress({
     scope, events: window, clicks: document,
@@ -25,14 +27,12 @@ function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: Stor
     focused: () => document.hasFocus() && !document.hidden,
     now: () => performance.now(),
     tell: (now) => news.setState(now, true),
-    leave: off,
+    leave: turnOffBlastMode,
   });
-  scope.on(document, "visibilitychange", () => { if (document.hidden) off(); });
+  scope.on(document, "visibilitychange", () => press.rest());
   return () => {
     press.dispose();
     scope.stop();
-    // A page kept for Back comes back with the mode off.
-    off();
   };
 }
 
@@ -48,37 +48,40 @@ type BuyModeInput = Readonly<{
 }>;
 
 /**
- * Buy mode for the desktop Home. Off at each visit and never kept: leaving Home, hiding the tab, signing out
- * or losing the wallet or the live board turns it off.
+ * Buy mode for the desktop Home. It stays on in this tab until the trader turns it off (`blastModeSwitch`). While the
+ * wallet or the live board is not here, it stays on and a coin says "Getting ready".
  */
 export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInput) {
-  const available = place && ready && Boolean(wallet);
-  const [wanted, setWanted] = useState(false);
-  if (wanted && !available) setWanted(false);
-  const on = wanted && available;
+  const mode = useStore(blastModeSwitch, (state) => state);
+  const signer = ready && wallet ? wallet : "";
+  const mine = !signer || !mode.wallet || signer === mode.wallet;
+  const on = mode.on && mine && place && !guest;
   const faces = useRef(new Map<Element, BuyModeFaceHandle>());
   const [news] = useState(() => createStore<BuyModeNews>()(() => null));
   const register = useCallback<BuyModeRegister>((element, face) => {
     faces.current.set(element, face);
     return () => { faces.current.delete(element); };
   }, []);
-  const leave = () => setWanted(false);
 
-  useEffect(() => on ? startBuyMode(faces.current, news, () => setWanted(false)) : undefined, [news, on]);
+  useLayoutEffect(() => {
+    if (signer) claimBlastMode(signer);
+  }, [signer, mode]);
+
+  useEffect(() => on ? startBuyMode(faces.current, news) : undefined, [news, on]);
 
   /** The key and the menu entry. Says what it did, or null when Buy mode has no place here. */
   const toggle = (): string | null => {
-    if (on) {
-      leave();
+    if (mode.on) {
+      turnOffBlastMode();
       return "Blast mode off";
     }
     if (guest) {
       onSignIn();
       return "Sign in";
     }
-    if (!available) return null;
-    setWanted(true);
+    if (!place) return null;
+    turnOnBlastMode();
     return "Blast mode on";
   };
-  return { on, news, wallet: on && wallet ? wallet : null, leave, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
+  return { on, news, wallet: on ? signer : null, leave: turnOffBlastMode, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
 }

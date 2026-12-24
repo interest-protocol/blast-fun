@@ -14,6 +14,7 @@ import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneL
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { APP_HOME_DEFAULT_PREFS, liveFigures, type AppHomePrefs } from "../app-home-model.ts";
+import { paidCoins } from "../paid-places.ts";
 import { hasCurrentHomeLane, useHomeTradeHistory } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
@@ -21,9 +22,15 @@ import { LaunchesPanel } from "./DesktopHomeLists.tsx";
 const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;
 const emptyBoard = { new: [], graduating: [], graduated: [] };
 const noop = () => {};
+const CAT = {
+  presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat", decimals: 9, icon_url: null, lifecycle: "live", tradable: true,
+  quote: { symbol: "SUI", type: "0x2::sui::SUI" }, curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000,
+  price_usd: "0.00002", spark: [], links: {}, live_inputs: {}, activity: { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 7 },
+} as unknown as AppHome["columns"]["new"][number];
 
-function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT_PREFS, coins = [], buyMode = null, view = "grid" }: Readonly<{
+function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT_PREFS, coins = [], paid = [], paidUntil = 0, nowMs = 0, buyMode = null, view = "grid" }: Readonly<{
   pending?: boolean; failed?: boolean; prefs?: AppHomePrefs; coins?: AppHome["columns"]["new"]; buyMode?: string | null; view?: "grid" | "list";
+  paid?: AppHome["columns"]["new"]; paidUntil?: number; nowMs?: number;
 }>) {
   const board = { ...emptyBoard, new: coins };
   const home = useHomeController(prefs, noop);
@@ -51,8 +58,9 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
       stats: new Map(),
       trails: new Map(),
     }}
-    nowMs={0}
+    nowMs={nowMs}
     onMore={noop}
+    paid={{ coins: paidCoins(paid, new Map(), nowMs), until: new Map(paid.map((coin) => [coin.coin_type, paidUntil])), clockMs: nowMs }}
     pops={new Map()}
     presses={0}
     quickSell={() => ({ held: true, onSell: noop })}
@@ -139,15 +147,10 @@ test("in Buy mode a held coin that left the lane keeps the mode's face and trade
   t.after(() => act(async () => root.unmount()));
   const faces = new Map<Element, BuyModeFaceHandle>();
   const register = (element: Element, face: BuyModeFaceHandle) => { faces.set(element, face); return () => { faces.delete(element); }; };
-  const cat = {
-    presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat", decimals: 9, icon_url: null, lifecycle: "live", tradable: true,
-    quote: { symbol: "SUI", type: "0x2::sui::SUI" }, curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000,
-    price_usd: "0.00002", spark: [], links: {}, live_inputs: {}, activity: { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 7 },
-  } as unknown as AppHome["columns"]["new"][number];
   const draw = (view: "grid" | "list", coins: AppHome["columns"]["new"]) => act(async () => root.render(
     <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><BuyModeFaces value={register}><DesktopGrid buyMode="0xme" coins={coins} view={view} /></BuyModeFaces></PresetPrefsProvider>));
   for (const view of ["grid", "list"] as const) {
-    await draw(view, [cat]);
+    await draw(view, [CAT]);
     const [[element, face]] = [...faces] as [[Element, BuyModeFaceHandle]];
     assert.notEqual(face.coin().buy.blocked, "Can’t trade this coin here", view);
     const over = new window.Event("pointerover", { bubbles: true });
@@ -158,5 +161,25 @@ test("in Buy mode a held coin that left the lane keeps the mode's face and trade
     assert.equal(faces.get(element), face, `${view}: with the same face`);
     for (const side of ["buy", "sell"] as const) assert.equal(face.coin()[side].blocked, "Can’t trade this coin here", `${view} ${side}`);
     assert.equal(element.querySelector("[aria-label*='Quick buy']"), null, `${view}: and no control of its own back`);
+  }
+});
+
+test("a boosted coin holds second place with its mark in the list and the grid, and goes back the moment its time ends", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000 });
+  const coins = ["CAT", "DOG", "OWL"].map((symbol, at) => ({ ...CAT, symbol, coin_type: `0x${at + 1}::c::C`, launch_id: `0x${at + 1}`, progress_bps: 4_000 - at }));
+  const order = () => [...new Set(page.innerHTML.match(/\b(?:CAT|DOG|OWL|Boosted)\b/g))];
+  for (const [view, now] of [["list", 1_000], ["grid", 2_000]] as const) {
+    await act(async () => root.render(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+      <DesktopGrid coins={coins} key={view} nowMs={now} paid={[coins[2]!]} paidUntil={now + 1_000} view={view} /></PresetPrefsProvider>));
+    assert.deepEqual(order(), ["CAT", "OWL", "Boosted", "DOG"], view);
+    await act(async () => t.mock.timers.tick(1_000));
+    assert.deepEqual(order(), ["CAT", "DOG", "OWL"], `${view}: its time is over`);
   }
 });

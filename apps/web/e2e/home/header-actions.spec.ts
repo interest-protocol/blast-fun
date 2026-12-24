@@ -454,6 +454,12 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   const rail = page.locator("[data-shell-rail]:visible");
   const railBox = await rail.boundingBox();
   assert.equal(railBox?.width, 64);
+  const offCentre = await rail.locator(":is(a, button):has(> svg:only-child)").evaluateAll((controls) => controls.map((control) => {
+    const box = control.getBoundingClientRect();
+    const icon = control.querySelector("svg")!.getBoundingClientRect();
+    return Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2);
+  }));
+  assert.ok(offCentre.length >= 4 && Math.max(...offCentre) < 0.5, `rail icons sit ${offCentre.join(", ")} px off the middle of their buttons`);
   const launch = page.locator("[data-header-launch]:visible");
   const home = rail.getByRole("link", { name: "Home", exact: true });
   await home.hover();

@@ -13,16 +13,17 @@ paid spot at once.
 
 A boosted coin is the same card every other coin gets, with a gold megaphone on
 its picture (Jose, 2026-12-24: an icon, not the word). The mouse over it, or a tap,
-says "Boosted. Someone paid for this place. First place is always earned." A screen
-reader gets the same words, and Home's guide explains the icon too. There is no
-separate card. The rows a paid coin passes each move down one, in their own order.
+says "Boosted. Someone paid for this place. A boost counts on Trending, Top 10 and
+Launches. First place is always earned." A screen reader gets the same words, and
+Home's guide explains the icon too. There is no separate card. The rows a paid
+coin passes each move down one, in their own order.
 
 The megaphone means a paid place and nothing else. The rocket is the like on a
 thesis and the Graduated mark, and the bolt means buy.
 
 It stands on the picture on every surface: the lower right corner in the Top 10
-strip, the phone rows and the table, and the left edge under HOT on the picture
-cards, where the price line has that corner. So nothing moves when a boost begins or
+strip, the phone rows, the table and the Launches columns, and the left edge under
+HOT on the picture cards, where the price line has that corner. So nothing moves when a boost begins or
 ends, no figure gives up its room, and the middle of the picture still opens the
 coin. `apps/web/test/boosted-mark.test.tsx` checks every place.
 
@@ -30,6 +31,12 @@ A paid coin goes straight to the best free spot: 2, then 3, 4 and 5, earliest
 payer first. Paying never costs a coin its place: one that earned third keeps
 third even when two people paid before it, and one that earned first keeps
 first. No coin is shown twice.
+
+The same day also counts in the coin's own Launches column on Home: New, Bonding
+or Graduated (Jose, 2026-12-24). The rule is the same one, `promotedOrder`: spots
+2 to 5 of the column, first place always earned, a coin that stands higher on its
+own never moved down. When the coin moves on, say from Bonding to Graduated, its
+place moves with it.
 
 The coin page has a **Promote** card with both things money buys: the Trending
 boost and the coin's own link ([coin names](coin-names.md)). It tells everyone
@@ -40,9 +47,15 @@ one that shows the megaphone may send it. A client that does not send it, like t
 site, gets Trending with no paid coin in it, so a paid row never shows up
 unmarked.
 
-Paid spots apply to the list Home opens on and nothing else. Sort by anything,
-filter by anything, open Graduating or New, and the order is the one the trader
-asked for. A paid spot never overrides a trader's own choice.
+Paid spots apply to Trending and the Launches columns as Home shows them, and to
+nothing else. Sort by anything, filter by anything, and the order is the one the
+trader asked for. A paid spot never overrides a trader's own choice.
+
+The Launches board (`GET /api/app/home`) never seats a paid coin itself. Its
+columns stay the order coins earned, and one extra list, `promoted`, brings the
+paid coins with the end of each day. The site seats them, because only the site
+knows whether the trader sorted or filtered that column. So a client that ignores
+`promoted` shows no paid coin, and none ever shows unmarked.
 
 `takesPaidSpots` holds that rule: Trending over every stage, in any window, with
 no filter. The request also has to list presales and live curves
@@ -113,7 +126,10 @@ Trending lists only the live curves somebody traded inside the window, and a
 quiet coin is exactly the kind whose owner buys a spot. So the paid coins the
 list leaves out are read by id and added to its candidates on every read
 (`readUnlistedPaidFacts`), and the rule that hides coins without a trade in the
-window skips them.
+window skips them. The Launches board reads the 40 fullest curves of a column,
+so it takes a paid coin that is not among them from the same list
+(`paidLaneCoins`). The live lanes carry a paid coin's numbers in its column
+without a place in the order.
 
 One limit stays on purpose: a coin under the $1,000 dust line loses its spot for
 as long as it is under it. That includes a graduated coin, which Trending itself
@@ -234,7 +250,9 @@ setting of its own.
 Placement costs one read of the live spots every ten seconds for the whole fleet
 (`SHARED_READ_TTL_MS`), not one per tab, and it returns at most a handful of rows.
 A paid coin that Trending does not already list adds two reads by id to a cache
-fill, and none to a cache hit. Buying reads one coin's facts and dry-runs one
+fill, and none to a cache hit. The Launches board takes its paid coins from
+Trending's own cached list: no read of its own, and at most four more rows in a
+build the fleet shares. Buying reads one coin's facts and dry-runs one
 payment, which is why those checks live on the buying route and never on the
 list. Four promotions a day cannot add a measurable request rate.
 
@@ -316,5 +334,8 @@ to settle when a spot frees or to refund. It is visible rather than impossible.
 - Buying, settling and a buyer's own list: `packages/server/src/modules/social/promotions/`.
 - Placement on Trending: `promotedOrder` in the contract, applied when a Trending
   traversal starts (`trending-pages.ts`), so its later pages keep the same seats.
+- The paid coins of the Launches columns: `paidLaneCoins` in
+  `packages/server/src/modules/social/home/app-home-filtered.ts` on main, and their
+  seats in `apps/web/src/components/social/app-home/paid-places.ts`.
 - The payment that reaches the gas pool: the `promote` intent in
   `packages/core/src/modules/sponsor/intents.ts`.

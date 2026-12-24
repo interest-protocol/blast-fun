@@ -8,7 +8,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { kitSlots } from "./board-slots.ts";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "./Field.tsx";
 import { PAY_COIN_ICON } from "./icons-coin.tsx";
-import { CoinCaretIcon, PlusIcon } from "./icons.tsx";
+import { CoinCaretIcon, PlusIcon } from "../Icons.tsx";
 import { FlipButton } from "./IconButton.tsx";
 import { KitButton } from "./KitButton.tsx";
 import type { ActionBlock } from "./MainAction.tsx";
@@ -103,7 +103,7 @@ const STORIES = {
   },
   boost: {
     "aria-label": "Boost X69", action: { verb: "Pay 25 SUI", onPress: act },
-    inputs: <AmountOutput fit={false} label="On Trending at" trailing={<Coin picks={false} symbol="X69" />} value="#2 to #5" />,
+    inputs: <AmountOutput fit={false} label="On Trending, Top 10 and Launches" trailing={<Coin picks={false} symbol="X69" />} value="#2 to #5" />,
     facts: [{ label: "Starts", value: "Now" }, { label: "Lasts", value: "24 hours" }, { label: "Shown with", value: "A gold megaphone" }, BLAST_PAYS],
     details: [{ label: "First place", value: "Earned, never sold" }, { label: "Market cap under $1K", value: "Hidden, still runs" }, { label: "Blast can take it down", value: "Yes" }],
   },
@@ -124,7 +124,7 @@ export function FormSectionsExample() {
   const [open, setOpen] = useState<string | null>("Fees");
   const section = (label: string) => ({ id: `form-section-${label.split(" ")[0]}`, label, open: open === label, onToggle: () => setOpen(open === label ? null : label) });
   return <div className={styles.card}>
-    <FormSection {...section("Description & links")} icon={<PlusIcon />} value="Optional"><FactRows rows={[{ label: "Website", value: "None" }]} /></FormSection>
+    <FormSection {...section("Description & links")} icon={<PlusIcon strokeWidth={2.2} />} value="Optional"><FactRows rows={[{ label: "Website", value: "None" }]} /></FormSection>
     <FormSection {...section("Fees")} value="You get 50%"><FactRows rows={[{ label: "Curve trades", value: "You get 35%" }, { label: "Pool trades", value: "You get 50%" }]} /></FormSection>
     <FormSection {...section("Supply")} value="105%" warning="Reduce supply by 5%"><FactRows rows={[{ label: "Total supply", value: "105%", tone: "down" }]} /></FormSection>
   </div>;

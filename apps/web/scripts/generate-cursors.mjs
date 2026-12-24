@@ -9,8 +9,8 @@ const PINK = "#ff4c98", DARK = "#0b0b10", LIT = "#fff", SHADE = "#ff7db5", END =
 const HAND = "M19 26V13c0-4 6-4 6 0v8c1-3 5-3 5 1 2-3 6-1 6 2 3-1 5 1 5 4v5c0 7-5 10-12 10-5 0-8-2-11-6l-6-8c-2-4 3-7 5-4l2 2Z";
 const OPEN = "M15 27 12 20c-1-4 4-5 5-2l2 6-1-12c0-4 5-4 6-1l1 12 1-13c0-4 5-4 5 0l-1 14 4-10c1-4 6-2 5 1l-3 12 3-3c3-3 7 1 4 4l-7 10c-2 4-6 5-11 4-5 0-8-2-9-6Z";
 const FIST = "M15 27v-7c0-4 5-4 5-1v-3c0-4 5-4 5 0 1-4 6-3 6 1 2-3 7-1 7 3v5l2-2c3-2 6 2 3 5l-7 10c-2 3-5 4-10 4-6 0-10-3-11-8l-3-5c-2-4 1-6 3-2Z";
-/** The buy mark: `BOLT_PATH` in kit/icons-coin.tsx. */
-const BOLT = "M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z";
+/** The buy mark is the site's one lightning, `BoltIcon`. */
+const BOLT = /function BoltIcon[^]*? d="([^"]+)"/.exec(readFileSync(new URL("../src/components/blast-ui/Icons.tsx", import.meta.url), "utf8"))[1];
 
 const DEFS = {
   glow: `<radialGradient id="glow"><stop stop-color="${PINK}" stop-opacity=".34"/><stop offset=".55" stop-color="${PINK}" stop-opacity=".119"/><stop offset="1" stop-color="${PINK}" stop-opacity="0"/></radialGradient>`,
@@ -40,7 +40,7 @@ const CURSORS = {
     + line("M14.4 1.6V3.4M7.6 4.2 9 5.6M21.2 4.2 19.8 5.6", { dark: 3.6, colour: PINK }), 14, 7, "pointer"],
   // Over a buy: the same hand with the buy mark.
   buy: [glow(16, 16) + hand + `<circle cx="25" cy="24.6" r="6.6" fill="${DARK}"/><circle cx="25" cy="24.6" r="5.5" fill="${PINK}"/>`
-    + `<path transform="translate(20.2 19.6) scale(.415)" d="${BOLT}" fill="${LIT}"/>`, 14, 5, "pointer"],
+    + `<path transform="translate(20.02 19.62) scale(.415)" d="${BOLT}" fill="${LIT}"/>`, 14, 5, "pointer"],
   text: [glow(16, 16, 11) + line("M12.6 6.6H19.4M12.6 25.4H19.4", { colour: PINK }) + line("M16 6.6V25.4"), 16, 16, "text"],
   grab: [glow(16, 16) + glove(OPEN, "translate(-2.4 -1.4) scale(.7)", "M20 43.4H33"), 16, 16, "grab"],
   grabbing: [glow(16, 16) + glove(FIST, "translate(-2.4 -3.4) scale(.7)", "M20 43.4H33"), 16, 16, "grabbing"],

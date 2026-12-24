@@ -11,8 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
-import { AlertCircleIcon } from "../../../Icons.tsx";
-import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
+import { AlertCircleIcon, BridgeIcon, CheckIcon, ClockIcon, CoinCaretIcon, ExternalIcon, RefundIcon, SearchIcon } from "../../../Icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -22,7 +21,6 @@ import { BackButton } from "../../../PageBack.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
-import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
 import { BRIDGE_UNIT_LOGO } from "./bridge-brands.ts";
 import { BRIDGE_FIELD, focusBridgeField } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
@@ -483,9 +481,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
     <>
       <div className="ws-st" data-s={view.state}>
         <div className="ws-sth">
-          {view.state === "done" ? <ArrivedCheck /> : null}
+          {view.state === "done" ? <CheckIcon className="k-ok lg" strokeWidth={2} /> : null}
           {view.state === "move" ? <span aria-hidden="true" className="ws-ring"><Spinner weight="thin" /></span> : null}
-          {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundArrow /></span> : null}
+          {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundIcon size={20} /></span> : null}
           {view.state === "unknown" ? <span aria-hidden="true" className="ws-ring ref"><AlertCircleIcon /></span> : null}
           <div>
             <p className="ws-stt">{view.waiting ? <SkeletonText>{view.title}</SkeletonText> : view.title}</p>
@@ -511,7 +509,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           {/* The time lands with the arrival: its line is there before, so the button under it stays. */}
           {receipt?.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : <div aria-hidden="true"><dt>{"\u00a0"}</dt><dd /></div>}
         </dl>
-        <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<OutArrow /></a>
+        <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<ExternalIcon size={14} /></a>
       </div>
       <div className="ws-go">
         <KitButton onClick={on.onStatusButton} size="xl" variant="primary"><span>{view.button}</span></KitButton>
@@ -565,8 +563,8 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         <div aria-live="polite" className={clsx("ws-rt", styles.route)}>
           {route ? (
             <>
-              <span className="ws-rtn"><RouteBolt />{route.name}</span>
-              {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
+              <span className="ws-rtn"><BridgeIcon size={16} />{route.name}</span>
+              {route.eta ? <span className="num ws-rte"><ClockIcon size={14} strokeWidth={2} />{route.eta}</span> : null}
             </>
           ) : null}
         </div>

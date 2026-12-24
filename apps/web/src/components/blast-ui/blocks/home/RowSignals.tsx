@@ -1,5 +1,6 @@
 import clsx from "clsx";
 
+import { ClockIcon } from "../../Icons.tsx";
 import { Sparkline } from "../../kit/Sparkline.tsx";
 import { hasSpark } from "../../kit/sparkline-data.ts";
 import type { PhoneCoin } from "./phone/coin.ts";
@@ -13,7 +14,7 @@ export function RowSignals({ coin, phone = false }: { coin: Pick<PhoneCoin, "act
       {sides.buys !== "0" && <span>{sides.buys}</span>}
       {sides.sells !== "0" && <span className={styles.sells}>{sides.sells}</span>}
     </span> : null}
-    {!chart && !phone && <span className={styles.empty} role="img" aria-label="Awaiting price history"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4v4l3 2" /></svg></span>}
+    {!chart && !phone && <span className={styles.empty} role="img" aria-label="Awaiting price history"><ClockIcon size={12} strokeWidth={2.25} /></span>}
     {chart && <Sparkline form={phone ? "phone-row" : "row"} trend={coin.sparkTrend} values={coin.spark} />}
   </span>;
 }

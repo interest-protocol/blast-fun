@@ -13,9 +13,12 @@ import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import { MARKET_CAP_RANGE } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
-import { ListGlyph, RowChevron } from "./phone-icons.tsx";
+import { NextIcon, PlusIcon, ReplyIcon, TrendIcon } from "../../../Icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
 import { PHONE_TAB_NAME, type PhoneHomeTab } from "./PhoneTabs.tsx";
+
+/** The Home lists, as the Tabs row shows their order. */
+const LIST_ICON = { launches: PlusIcon, trending: TrendIcon, posts: ReplyIcon } as const satisfies Record<PhoneHomeTab, unknown>;
 
 /** A row of chips with its chosen value. */
 export type PhoneFilterRow = LaneFilterGroup & Readonly<{ value: string }>;
@@ -91,10 +94,10 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
             <BoardAction surface="openTab" aria-haspopup="dialog" onClick={onTabs}>
               <span className="flt-t">Tabs</span>
               <span aria-hidden="true" className="tb-ord">
-                {tabs.map((tab) => <ListGlyph key={tab} list={tab} />)}
+                {tabs.map((tab) => { const Glyph = LIST_ICON[tab]; return <Glyph key={tab} />; })}
               </span>
               <span className="vh"><span>{`Order: ${tabs.map((tab) => PHONE_TAB_NAME[tab]).join(", ")}`}</span></span>
-              <RowChevron />
+              <NextIcon className="tb-chv" />
             </BoardAction>
           ) : null}
           {sort ? (

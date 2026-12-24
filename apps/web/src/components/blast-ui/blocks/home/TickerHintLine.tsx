@@ -1,3 +1,4 @@
+import { FlagIcon, PlusIcon, TrendIcon } from "../../Icons.tsx";
 import clsx from "clsx";
 
 import { kitSlots } from "../../kit/board-slots.ts";
@@ -17,37 +18,22 @@ function Ring({ bps }: Readonly<{ bps: number }>) {
   );
 }
 
-const LINE = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2 } as const;
+const GLYPH = { className: styles.glyph, strokeWidth: 2.2 } as const;
 
-/** Each event's own glyph: a ring for bonding, a sealed ring for bonded, a rocket, a flag, a bolt for a rush of buys, the HOT flame. */
+/** Each event's own glyph: a ring for bonding, a sealed ring for bonded, a plus for a launch, a flag for a market cap, a rising line for a rush of buys, the HOT flame. */
 function Glyph({ kind, tier }: Readonly<{ kind: TickerHintKind; tier: number }>) {
   switch (kind) {
     case "bonding": return <Ring bps={tier} />;
     case "volume": return <span className={styles.flame}><Flame /></span>;
     case "bonded": return (
-      <svg aria-hidden="true" className={styles.glyph} viewBox="0 0 24 24" {...LINE}>
+      <svg aria-hidden="true" className={styles.glyph} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="8.5" />
         <path d="m8.4 12.3 2.4 2.4 4.8-5.2" />
       </svg>
     );
-    case "launch": return (
-      <svg aria-hidden="true" className={styles.glyph} viewBox="0 0 24 24" {...LINE}>
-        <path d="M12 2.8c3.1 2.2 4.6 5.4 4.2 9.6L14.4 16H9.6l-1.8-3.6C7.4 8.2 8.9 5 12 2.8Z" />
-        <circle cx="12" cy="9" r="1.6" />
-        <path d="M10.2 19.4 12 21.2l1.8-1.8M7.8 12.4 5 15.6l2.6.4M16.2 12.4l2.8 3.2-2.6.4" />
-      </svg>
-    );
-    case "cap": return (
-      <svg aria-hidden="true" className={styles.glyph} viewBox="0 0 24 24" {...LINE}>
-        <path d="M6 21V3.8" />
-        <path d="M6 4.2h11.5l-2.4 4.1 2.4 4.1H6" />
-      </svg>
-    );
-    case "rush": return (
-      <svg aria-hidden="true" className={styles.glyph} viewBox="0 0 24 24" {...LINE}>
-        <path d="M13.2 2.8 5.6 13.4h5.6l-.8 7.8 7.6-10.6h-5.6l.8-7.8Z" />
-      </svg>
-    );
+    case "launch": return <PlusIcon {...GLYPH} />;
+    case "cap": return <FlagIcon {...GLYPH} />;
+    case "rush": return <TrendIcon {...GLYPH} />;
   }
 }
 

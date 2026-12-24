@@ -7,7 +7,7 @@
  * the live channels Home's lists share (`useRowFigures`). Rockets go through the viewer-state
  * store; the new-posts pill reads `/api/social/feed/new` on Home's freshness signal.
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -33,9 +33,7 @@ import { ROCKET } from "../../post/RocketButton";
 import { useSocialViewer } from "../../SignInGate";
 import { reactionErrorMessage } from "../../viewer-state-client";
 import { useViewerStateStore } from "../../ViewerState";
-import { appHomeQuery } from "../app-home-client";
-import { statKey } from "../app-home-live";
-import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
+import type { QuickPay } from "../app-home-model";
 import { homeCoinView, listStandouts } from "../home-coin-view";
 import { rowBuy, rowSell } from "../phone-home-model";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
@@ -43,7 +41,8 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type FeedTail, type HomePost, type LiveCoin } from "./posts-model";
+import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, saleFill, shownItems, type BoardCoin, type FeedTail, type HomePost, type LiveCoin } from "./posts-model";
+import { useBoardCoins, usePostCoins } from "./use-post-coins.ts";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -59,7 +58,6 @@ export type HomePostsInput = Readonly<{
 }>;
 
 const SHARED_MS = 1_400;
-const NO_ROWS: ReadonlyMap<string, BoardCoin> = new Map();
 const subscribeNothing = () => () => undefined;
 
 /** `/api/social/feed/new?since=`: how many For You items are newer (public, CDN-cached per `since`). */
@@ -68,27 +66,6 @@ async function fetchNewPosts(since: number, signal: AbortSignal): Promise<Social
   if (!response.ok) return null;
   const parsed = socialFeedNewResponseSchema.safeParse(await response.json().catch(() => null));
   return parsed.success ? parsed.data : null;
-}
-
-/**
- * A sale's coin on Home's board: by its sale, else by its coin type (a launch's coin has no sale).
- * Coin types meet in their normalized form, as the live stream's do: the feed and the board can
- * spell one address differently, and a miss leaves the post with no market cap.
- */
-function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresale | null | undefined): BoardCoin | undefined {
-  if (!sale) return undefined;
-  return coins.get(sale.presale_id) ?? (sale.coin_type ? coins.get(statKey(sale.coin_type)) : undefined);
-}
-
-/**
- * Home's board coins by sale and by coin type. Posts reads the same public, CDN-cached board as
- * Launches (one shared cache entry, so no extra request when Launches already has it): opened
- * first, Posts had no board, and every post fell back to a bare price.
- */
-function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
-  const client = useAppQueryClient();
-  const board = useQuery(appHomeQuery(LAUNCHES_WINDOW), client).data;
-  return useMemo(() => board ? boardCoins(board.columns) : NO_ROWS, [board]);
 }
 
 /** The "N new posts" pill: counts newer For You posts on Home's freshness signal, while the tab shows. */
@@ -204,7 +181,6 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const store = useViewerStateStore();
   useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.version() ?? 0, () => 0);
 
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [shared, setShared] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -217,9 +193,10 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
     if (store && entryIds.length) store.want({ entryIds });
   }, [store, entryIds]);
 
-  const coins = useBoardCoins();
+  const board = useBoardCoins();
   // The rail's most traded coins on Launches: the board's own counts, no extra read.
-  const tradedRows = useMemo(() => mostTraded(coins), [coins]);
+  const tradedRows = useMemo(() => mostTraded(board), [board]);
+  const coins = usePostCoins(board, items);
   const onScreen = useMemo(() => {
     const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
     for (const item of items) {
@@ -241,7 +218,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       price: null,
       change: view.change,
       spark: view.spark ?? null,
-      curve: view.progress,
+      curve: view.progress ?? (coin.raise ? saleFill(coin.raise, nowMs) : null),
       ...(view.tick === undefined ? {} : { tick: view.tick }),
       standout: standouts.get(homeCoinKey(coin.row)),
       sell: rowSell(buy) ? quickSell(coin.row) : undefined,
@@ -288,7 +265,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
   const { tail, failed: failedEnd } = useFeedTail(feed.data, feed.hasNextPage, feed.isFetchNextPageError, generation);
-  const shown = groupTrades(posts, expanded, tail);
+  const shown = groupTrades(posts, tail);
   const recent = feed.data?.recent;
   const stalled = failedEnd || feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
   const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
@@ -311,11 +288,6 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   };
 
   const handlers: PostHandlers = {
-    onToggleTrades: (id) => setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    }),
     onToggle: (id) => setOpen((now) => (now === id ? null : id)),
     onRocket: (id) => {
       if (!store) {
@@ -348,6 +320,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   return {
     posts: shown,
     handlers,
+    now: nowMs,
     newPosts: waiting ? newPostsWords(waiting.count, waiting.more) : null,
     onShowNew: () => {
       if (waiting) showNew();

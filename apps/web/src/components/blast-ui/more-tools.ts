@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-import { AirdropIcon, LockIcon } from "./kit/icons.tsx";
+import { AirdropIcon, LockIcon } from "./Icons.tsx";
 import { AIRDROP_PATH, VESTING_PATH, type ShellNavKey } from "./nav.ts";
 
 export type MoreTool = Readonly<{ item: ShellNavKey; href: string; label: string; Icon: ComponentType<{ className?: string }> }>;

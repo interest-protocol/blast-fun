@@ -10,7 +10,7 @@ import { useRef } from "react";
 
 import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -18,7 +18,7 @@ import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
+import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
@@ -286,7 +286,7 @@ function WithdrawDone({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
   return (
     <>
       <div className="ws-dn">
-        <SentCheck />
+        <CheckIcon className="k-ok lg" strokeWidth={2} />
         <p className="ws-stt">Sent</p>
         <p className="ws-sts num">{view.sub}</p>
       </div>

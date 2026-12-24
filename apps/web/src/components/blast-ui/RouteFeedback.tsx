@@ -5,7 +5,7 @@ import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathn
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { idleCode } from "./idle-code.ts";
-import { ABANDONED_NAVIGATION_MS } from "./nav.ts";
+import { ABANDONED_NAVIGATION_MS, dropCoinOnItsWay } from "./nav.ts";
 import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 
 const NavigationPending = createContext(false);
@@ -70,9 +70,13 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   }, []);
 
   useEffect(() => {
-    window.addEventListener("popstate", clear);
+    const moved = () => {
+      dropCoinOnItsWay();
+      clear();
+    };
+    window.addEventListener("popstate", moved);
     return () => {
-      window.removeEventListener("popstate", clear);
+      window.removeEventListener("popstate", moved);
       window.clearTimeout(timer.current);
     };
   }, [clear]);

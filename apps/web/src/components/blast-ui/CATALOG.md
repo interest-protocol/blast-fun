@@ -248,6 +248,17 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `thesis-action-icons` | Thesis actions | both |
 | `zoom-control-icons` | Zoom controls | both |
 | `replay-control-icons` | Video controls | both |
+| `schedule-symbols` | Schedule states and amounts | both |
+| `vesting-lock-icon` | Closed padlock and checked shield | both |
+| `leaderboard-icon` | Crowned podium | both |
+| `history-icon` | Browsing history | both |
+| `airdrop-icon` | Parachute with a crate | both |
+| `account-icons` | Account and settings | both |
+| `list-icons` | Lists and filters | both |
+| `post-icons` | A post, a trade and a file | both |
+| `chart-window-icons` | The chart's size, and reading again | both |
+| `follow-icons` | Follow, and following | both |
+| `money-icons` | Money | both |
 | `profile-site-icons` | Profile links | both |
 
 ### LinkWalletMenuItem
@@ -1077,20 +1088,6 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | --- | --- | --- |
 | `smooth-height` | A line comes and goes | both |
 
-### icons
-
-[kit/icons.tsx](kit/icons.tsx) · examples [kit/icons.example.tsx](kit/icons.example.tsx) · `/dev/ui#kit/icons`
-
-The design board's line icons, path for path, so a kit piece draws what the board draws.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `schedule-symbols` | Schedule states and amounts | both |
-| `vesting-lock-icon` | Closed padlock | both |
-| `leaderboard-icon` | Crowned podium | both |
-| `history-icon` | Browsing history | both |
-| `airdrop-icon` | Parachute with a crate | both |
-
 ## Layer 3: blocks
 
 ### AgentSignView
@@ -1210,7 +1207,7 @@ The coin after an amount as its 16px logo: the coin's own icon, a known quote's 
 
 [blocks/coin/BoostForm.tsx](blocks/coin/BoostForm.tsx) · examples [blocks/coin/BoostForm.example.tsx](blocks/coin/BoostForm.example.tsx) · `/dev/ui#blocks/coin/BoostForm`
 
-Paying for a coin's boost on Trending (`contracts/promotions.ts`).
+Paying for a coin's boost on Home (`contracts/promotions.ts`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2072,6 +2069,7 @@ The gold mark on a boosted coin, a sibling of the stretched link: the mouse over
 | --- | --- | --- |
 | `paid-mark` | Tap the megaphone to explain the placement | both |
 | `paid-trending-desktop` | Trending with a paid second place and an expired third place | desktop |
+| `paid-launches-desktop` | A Launches column with a paid second place | desktop |
 | `paid-trending-phone` | Trending with a paid second place and an expired third place | phone |
 
 ### PresaleTag
@@ -2556,7 +2554,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 
 [blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
 
-One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies), the coin well with its live figures and curve, what the trades say, then reply, rocket and share beside the one-tap buy.
+One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies, or lists a run's trades), the coin well with its live figures and curve, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2573,7 +2571,7 @@ One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and wh
 
 [blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
 
-One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies), the coin well, what the trades say, then reply, rocket and share beside the one-tap buy.
+One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies, or lists a run's trades), the coin well, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2582,6 +2580,17 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 | `phone-post-draft` | Open with a draft | phone |
 | `phone-post-pressed` | Rocketed, link copied, buying | phone |
 | `phone-post-edges` | Edges: no coin, price only, no replies, no buy, long text | phone |
+
+### PostBuy
+
+[blocks/home/posts/PostBuy.tsx](blocks/home/posts/PostBuy.tsx) · examples [blocks/home/posts/PostBuy.example.tsx](blocks/home/posts/PostBuy.example.tsx) · `/dev/ui#blocks/home/posts/PostBuy`
+
+The one-tap buy of the coin a thesis is about, after its Sell for a holder.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `post-buy-desktop` | A thesis's buy (desktop) | desktop |
+| `post-buy-phone` | A thesis's buy (phone) | phone |
 
 ### PostParts
 
@@ -2592,19 +2601,33 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 | `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
 | `post-coin-wells-phone` | Coin wells (phone) | phone |
 | `post-curve` | Curve: filling, nearly full | both |
-| `post-parts-desktop` | Headline and words, well, buys against sells, actions (desktop) | desktop |
-| `post-parts-phone` | Headline and words, well, buys against sells, actions (phone) | phone |
+| `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
+| `post-parts-phone` | Headline and words, well, actions (phone) | phone |
+
+### PostsFrame
+
+[blocks/home/posts/PostsFrame.tsx](blocks/home/posts/PostsFrame.tsx) · examples [blocks/home/posts/PostsFrame.example.tsx](blocks/home/posts/PostsFrame.example.tsx) · `/dev/ui#blocks/home/posts/PostsFrame`
+
+Where the Theses tab puts its parts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
+| `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
+| `posts-frame-phone` | The Theses tab before its code (phone) | phone |
+| `posts-frame-more` | Loading more alone in the tab's frame | desktop |
 
 ### PostsPanel
 
 [blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
 
-The Theses tab's panel, newest first.
+The Theses tab's panel, newest first: the new-theses pill, the theses, and loading more.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `posts-panel-desktop` | Theses tab (board) | desktop |
 | `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
+| `posts-panel-desktop-grid` | Theses as cards of one height | desktop |
 | `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
 | `posts-panel-desktop-new` | Two new theses waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
@@ -2629,19 +2652,16 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 | `posts-rail` | Most traded | desktop |
 | `posts-rail-talk` | Most traded, quiet board (one coin) | desktop |
 
-### TradeDisclosure
+### TradeRun
 
-[blocks/home/posts/TradeDisclosure.tsx](blocks/home/posts/TradeDisclosure.tsx) · examples [blocks/home/posts/TradeDisclosure.example.tsx](blocks/home/posts/TradeDisclosure.example.tsx) · `/dev/ui#blocks/home/posts/TradeDisclosure`
-
-A run of trades on one coin: buys against sells, and the tap that lists the rest.
+[blocks/home/posts/TradeRun.tsx](blocks/home/posts/TradeRun.tsx) · examples [blocks/home/posts/TradeRun.example.tsx](blocks/home/posts/TradeRun.example.tsx) · `/dev/ui#blocks/home/posts/TradeRun`
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `trade-run-desktop` | A run of 14 trades (desktop) | desktop |
-| `trade-run-phone` | A run of 14 trades (phone) | phone |
-| `trade-run-one` | One more trade | phone |
-| `trade-run-waiting` | A run the next page may lengthen | phone |
-| `trade-run-floor` | A run that goes on past the next page | phone |
+| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least | desktop |
+| `trade-run-phone` | Runs of trades (phone) | phone |
+| `trade-run-deed` | A run's line alone | both |
+| `trade-run-window` | A run's trades in their window | both |
 
 ### SearchPanel
 
@@ -3156,17 +3176,6 @@ Every trade, newest first.
 | `trade-list-routed` | Routed swaps | both |
 | `trade-list-empty` | No trades yet | both |
 | `trade-list-loading` | Loading | both |
-
-### identity-actions
-
-[blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `profile-icon-edit` | Edit action | both |
-| `profile-icon-share` | Share action | both |
-| `profile-icon-settings` | Settings action | both |
-| `profile-icon-invites` | Invites action | both |
 
 ### tool-frames
 

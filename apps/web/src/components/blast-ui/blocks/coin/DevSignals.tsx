@@ -4,8 +4,7 @@ import Link from "next/link";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { HomeChartTradesPage } from "@blast/core/web/contracts/coin-market.ts";
 import { useDevicePrefs } from "../../device-prefs.ts";
-import { ChevronIcon } from "../../Icons.tsx";
-import { LockIcon } from "../../kit/icons.tsx";
+import { ChevronIcon, LockIcon } from "../../Icons.tsx";
 import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import styles from "./DevSignals.module.css";
 

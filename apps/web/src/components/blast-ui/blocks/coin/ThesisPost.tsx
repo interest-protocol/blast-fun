@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
 
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { VerifiedMark } from "../../kit/Tag.tsx";
-import { RocketIcon } from "../home/posts/post-icons.tsx";
+import { RocketIcon } from "../../Icons.tsx";
 import { PositionWell, type ThesisPosition } from "./PositionWell.tsx";
 import fadeCard from "../../FadeCard.module.css";
 import styles from "./ThesisPost.module.css";
@@ -22,9 +22,12 @@ export type ThesisAction = Readonly<{
   badgeTone?: "up" | "down";
 }>;
 
-/** Opens the thesis in place (Home): the action and words become the row's press target. */
+/** Opens the thesis in place, or a window about it (Home): the action and words become the row's press target. */
 export type ThesisOpen = Readonly<{
-  open: boolean;
+  /** Whether it is open in place. */
+  open?: boolean;
+  /** It opens a window instead. */
+  window?: boolean;
   onOpen: () => void;
   /** Home's two frames press with their own board surfaces. */
   frame: "desktop" | "phone";
@@ -156,7 +159,8 @@ function ThesisWords({ action, body, press }: Readonly<{ action?: ThesisAction |
   );
   if (!press) return <div className={styles.words}>{words}</div>;
   return (
-    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.open} onClick={press.onOpen}>
+    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.window ? undefined : press.open}
+      aria-haspopup={press.window ? "dialog" : undefined} onClick={press.onOpen}>
       {words}
     </BoardAction>
   );
