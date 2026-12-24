@@ -208,6 +208,8 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 
 /* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24). */
 @media (min-width: 761px) {
+  /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
+  @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
   :global(html):has(:global([data-shell-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
   /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
   :global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }

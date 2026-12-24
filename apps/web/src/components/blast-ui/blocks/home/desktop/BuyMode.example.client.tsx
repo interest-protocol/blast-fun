@@ -23,7 +23,7 @@ import styles from "./example-home.module.css";
 const none = () => undefined;
 const WALLET = "0xexample";
 const SIDE: BuyModeSide = { steps: [], covered: 0, send: none };
-const mode = ({ key, symbol, href, logo }: Pick<DesktopCoin, "key" | "symbol" | "href" | "logo">, held: boolean | null = true): BuyModeCoin => ({ key, coinType: key, symbol, logo, href, held, wallet: WALLET, terms: "", setting: "", buy: SIDE, sell: SIDE });
+const mode = ({ key, symbol, href, logo }: Pick<DesktopCoin, "key" | "symbol" | "href" | "logo">, held: boolean | null = true): BuyModeCoin => ({ key, coinType: key, symbol, logo, href, held, readAt: 1, wallet: WALLET, terms: "", setting: "", buy: SIDE, sell: SIDE });
 
 const HELD = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 

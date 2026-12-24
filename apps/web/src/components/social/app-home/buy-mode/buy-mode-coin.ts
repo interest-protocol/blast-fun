@@ -1,6 +1,6 @@
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
-import type { BuyModeCoin, BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { READING, type BuyModeCoin, type BuyModeSide } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 
@@ -23,7 +23,7 @@ function times(amount: string, by: string): string {
 
 function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], busy: boolean, read: boolean): string | undefined {
   if (busy) return ON_ITS_WAY;
-  if (!read) return "Reading your balance";
+  if (!read) return READING;
   if (!amount) return "Type an amount first";
   // The ⚡ may pay a short buy from another coin. Here the coin says "Buy 2 SUI", so a wallet known to be short is told.
   return enough ? undefined : `Not enough ${coin}`;
@@ -60,8 +60,9 @@ export function buyModeCoin({ key, coinType, symbol, logo, href, wallet, row, qu
   const buyOf = (by: string) => row && rowBuy(row, by === "1" ? quick : { ...quick, amount: times(quick.amount, by) }, nowMs, trading, balances);
   const first = buyOf("1");
   // A coin is not held only once a finished read says so: `held` is also false while the wallet is still being read.
-  const held = sell?.known ? Boolean(sell.held) : null;
-  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: [quick.amount, quick.pay, sell?.out].join() };
+  const readAt = sell?.readAt;
+  const held = readAt === undefined ? null : Boolean(sell?.held);
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, readAt: readAt ?? 0, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: [quick.amount, quick.pay, sell?.out].join() };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
   if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
   const busy = buying || Boolean(sell?.busy);

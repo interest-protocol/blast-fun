@@ -49,7 +49,7 @@ export type TradeSettlement = "confirmed" | "failed" | "pending";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
-  | Readonly<{ status: "traded"; title: string; digest: string | null }>
+  | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
   | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */

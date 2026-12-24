@@ -14,6 +14,7 @@ const { DesktopCoinRow } = await import("#web/components/blast-ui/blocks/home/de
 const { DesktopTrending } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx");
 const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blocks/home/desktop/example-coins.ts");
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
+const { SEEN_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
 const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 
@@ -26,7 +27,7 @@ const none = () => undefined;
 const router = { push: none, replace: none, prefetch: none } as unknown as Router;
 const href = "/coin/0xa::cat::CAT";
 const side = { steps: [], covered: 0, send: none };
-const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", held: false, href, wallet: "0xb", terms: "", setting: "", buy: side, sell: side };
+const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", held: false, readAt: 1, href, wallet: "0xb", terms: "", setting: "", buy: side, sell: side };
 const quickSell = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 const coin = { ...NEW_LANE[4]!, href, verified: true, links: { x: "https://x.com/cat", web: "https://cat.fun" } };
 const shared = { buyMode, coin, onQuickBuy: none, quickBuy: QUICK_BUY_2_SUI, quickSell };
@@ -94,9 +95,35 @@ test("every real coin is gray only while the wallet does not hold it, and tells 
     assert.equal(told(), "Bought2", name);
     assert.equal(root.getAttribute("data-held"), null, `${name}: bought, and the wallet not read again yet`);
     await act(async () => { showTrade({ side: "sell", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "100%", into: "SUI" })("confirmed"); });
-    assert.equal(told(), "Sold 100% for", name);
+    assert.equal(told(), "Sold 100%", name);
     assert.equal(root.getAttribute("data-held"), "no", `${name}: sold to the last one`);
+    await act(async () => { showTrade({ side: "sell", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "25%", into: "USDC" })("confirmed", undefined, "1.2 USDC"); });
+    assert.equal(told(), "Sold for1.2", `${name}: with the payout coin's mark between them`);
   }
+});
+
+test("a coin just bought keeps its colour until a read of the wallet that has seen the buy, and from there the read decides", async (t) => {
+  const start = Date.now();
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  let face!: Handle;
+  const register: Register = (_, handle) => { face = handle; return none; };
+  const read = async (held: boolean, readAt: number) => {
+    await act(async () => root.render(<AppRouterContext value={router}><BuyModeFaces value={register}>
+      <DesktopCoinRow {...shared} buyMode={{ ...buyMode, wallet: "0xc", held, readAt, sell: { ...side, blocked: held ? undefined : "You hold no CAT" } }} lane="new" />
+    </BuyModeFaces></AppRouterContext>));
+    return [face.coin().held, face.coin().sell.blocked];
+  };
+  const trade = (side: "buy" | "sell", amount: string) => act(async () => { showTrade({ side, coin: buyMode.coinType, symbol: "CAT", wallet: "0xc", amount })("confirmed"); });
+  assert.deepEqual(await read(false, start), [false, "You hold no CAT"]);
+  await trade("buy", "2 SUI");
+  assert.deepEqual(await read(false, start + 1), [true, "Reading your balance"], "however long that read stays the last one");
+  assert.deepEqual(await read(true, start + 2), [true, undefined]);
+  assert.deepEqual(await read(false, Date.now() + SEEN_MS + 1), [false, "You hold no CAT"], "sold or sent away somewhere else");
+  await trade("sell", "100%");
+  assert.deepEqual(await read(false, start + 2), [false, "You hold no CAT"]);
 });
 
 test("a coin nobody traded has no First buy button of its own in the mode: the whole coin is the button", async (t) => {

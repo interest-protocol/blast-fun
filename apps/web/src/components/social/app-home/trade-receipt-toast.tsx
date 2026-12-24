@@ -1,5 +1,6 @@
 "use client";
 
+import { TRADE_VERBS } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
@@ -11,11 +12,9 @@ type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
-const VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
-
 /** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
 export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
-  const verb = VERBS[side][status];
+  const verb = TRADE_VERBS[side][status];
   const what = amount
     ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;

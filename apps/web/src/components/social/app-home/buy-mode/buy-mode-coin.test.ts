@@ -74,13 +74,13 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
 
 test("a coin counts as not held only once a finished read of the wallet says so", () => {
   const held = (sell: Input["sell"]) => coin({ sell }).held;
-  assert.equal(held({ ...HELD, known: true }), true);
-  assert.equal(held({ held: false, known: true, onSell: () => {} }), false);
+  assert.equal(held({ ...HELD, readAt: 1 }), true);
+  assert.equal(held({ held: false, readAt: 1, onSell: () => {} }), false);
   // The wallet is still being read, or the read failed.
   assert.equal(held({ held: false, onSell: () => {} }), null);
-  assert.equal(held({ held: false, known: false, onSell: () => {} }), null);
+  assert.equal(held({ held: false, readAt: undefined, onSell: () => {} }), null);
   assert.equal(held(undefined), null);
-  assert.equal(coin({ sell: { held: false, known: true, onSell: () => {} } }).buy.blocked, undefined, "a gray coin can be bought");
+  assert.equal(coin({ sell: { held: false, readAt: 1, onSell: () => {} } }).buy.blocked, undefined, "a gray coin can be bought");
 });
 
 test("a presale joins through its own sheet, with nothing to climb or sell", () => {
@@ -88,4 +88,6 @@ test("a presale joins through its own sheet, with nothing to climb or sell", () 
   const { buy, sell } = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }) });
   assert.deepEqual(buy.steps, ["Join presale"]);
   assert.equal(sell.blocked, "Nothing to sell yet");
+  const unheld = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }), sell: { held: false, readAt: 1, onSell: () => {} } });
+  assert.deepEqual([unheld.held, unheld.sell.blocked, unheld.buy.blocked], [false, "Nothing to sell yet", undefined], "gray like every coin not held");
 });

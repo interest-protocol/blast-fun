@@ -205,6 +205,14 @@ export function sellAtoms(balance: string, pct: PortfolioSellPct, coinType: stri
   return pct === 100 ? atoms : atoms * BigInt(pct) / 100n;
 }
 
+/**
+ * The moment the wallet stood as its last finished read lists it. That read counts while the next one runs, as for Sell
+ * itself. Undefined before the first one and once a read failed: then nobody can say that a coin is not held.
+ */
+export function walletReadAt(finished: SocialPortfolio | null, failed: boolean): number | undefined {
+  return finished?.coins && !failed ? finished.wallet_sync?.as_of_ms ?? 0 : undefined;
+}
+
 /** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
 export type Spent = Readonly<{ from: string; atoms: bigint }>;
 
