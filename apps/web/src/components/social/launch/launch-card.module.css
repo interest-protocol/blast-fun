@@ -172,23 +172,6 @@
 /* A wallet that shares something: its name, its address and its share on one line; a phone gives the address a line of its own. */
 .wallets, .walletGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .wallet { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) 5rem 2.5rem; gap: .5rem; align-items: center; }
-/* The review: the coin first, then what it sends, on the shared form. */
-.review { --ticket-inset: 0rem; display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--blast-space-4); min-inline-size: 0; }
-.review > :last-child { flex: 1 0 auto; }
-.reviewHead { display: grid; gap: var(--blast-space-3); min-inline-size: 0; padding-inline-end: 2.75rem; }
-.reviewHead:has(> img) { padding-inline-end: 0; }
-.reviewHead > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
-/* The coin stands on its banner's fading foot, as on its page. */
-.reviewHead > img + .reviewCoin { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
-.reviewCoin { display: flex; align-items: center; gap: var(--blast-space-3); min-inline-size: 0; }
-.reviewCoin > div { min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
-.reviewCoin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }
-/* The same figures as on the page: the sheet's own width sizes them, and its gap stands for the space the page leaves under them. */
-.reviewCaps { container-type: inline-size; margin-block-end: calc(-1 * var(--blast-space-4)); }
-/* A link of the widest letters may still be too long for its line: it breaks, and is never cut. */
-.link { white-space: normal; overflow-wrap: anywhere; }
-.said { display: grid; gap: var(--blast-space-2); margin-block-end: var(--blast-space-2); color: var(--ink); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; white-space: pre-line; }
-.address { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); }
 .poolFields > :first-child { grid-column: 1 / -1; }
 .allocationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 @media (hover: hover) and (pointer: fine) {
@@ -226,7 +209,5 @@
     background: none;
     outline: none;
   }
-  /* A phone sheet closes from its left corner: a coin with no banner over it stands beside that. */
-  .reviewCoin:first-child { padding-inline-start: 3rem; }
   .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }
 }
