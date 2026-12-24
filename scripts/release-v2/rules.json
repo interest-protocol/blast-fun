@@ -30,7 +30,8 @@
     "apps/web/scripts/presale-bridge-activation.ts",
     "apps/web/src/modules/partner-api/v1/contract-baseline.json",
     "apps/web/test/partner-api/",
-    "packages/core/src/modules/live/live.test.ts"
+    "packages/core/src/modules/live/live.test.ts",
+    "packages/server/package.json"
   ],
   "dev": [
     "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
@@ -103,9 +104,41 @@
       "main": "77c9d9abc7ece9be78d03da51a67b0fa7caffef7",
       "dev": "500bfb59b1fa3b50caa4082a608ef357590de2a9"
     },
+    "apps/web/package.json": {
+      "main": "c45b8a807c5f4757fc31a92ab5024940fd855b6c",
+      "dev": "01c88b949ca7e58f74b062251a726d322cfaca3f"
+    },
     "apps/web/src/app/(app)/vesting/new/CreateVesting.tsx": {
       "main": null,
       "dev": "b6a3f2fc14ba071d95f2a9114f1b6244a5f997ef"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": {
+      "main": null,
+      "dev": "1b16482342dcf0958747789ac918b1821c756d0b"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
+      "main": null,
+      "dev": "9d8099550655f9ebc806343ac91aff411df53cba"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
+      "main": null,
+      "dev": "f243a62efe43a7995f6acb3a0e987ddc2a1f6aa8"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx": {
+      "main": null,
+      "dev": "36ce49de5e7fd1ff4ce17bdd7b14dfd1a4c109d7"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx": {
+      "main": null,
+      "dev": "d3fa73df4c3ab0a5a4f4ab6abc5c00bfd5186548"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/wallet/WalletDialog.tsx": {
+      "main": null,
+      "dev": "fd426f345352effb392fa8435caa5628ec9180a8"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/wallet/wallet-tab.ts": {
+      "main": null,
+      "dev": "d0229dd7bbf4366a0ca0106dd449af64326ca8e7"
     },
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
@@ -207,6 +240,14 @@
       "main": "47bb6b9f9f2d831276866ac0d8b2be094e25a8f6",
       "dev": "112d16514b5c84b29f2d1ad60d11acaf89756b61"
     },
+    "apps/web/src/components/social/app-home/bridge/BridgeLive.tsx": {
+      "main": null,
+      "dev": "e7da259bb91d2fee5868cd8ebe2b433785df0aa0"
+    },
+    "apps/web/src/components/social/app-home/wallet/WalletHost.dom.test.tsx": {
+      "main": null,
+      "dev": "c05491164d10ddf244cc4a99a6e36e1cc5b35670"
+    },
     "apps/web/src/components/social/blast-mode/workspace/panels/coin-market-reads.ts": {
       "main": "56a8c0270c42c50805dcc473e84dd0d7e16119b5",
       "dev": "99af14633c33eea219597a75283479fd024a3aef"
@@ -226,6 +267,14 @@
     "apps/web/src/components/social/bonding/coin-header-facts.tsx": {
       "main": null,
       "dev": "7d89d831af75fea29e432ed700523d1d26cad613"
+    },
+    "apps/web/src/components/social/bridge/BridgeOutForm.tsx": {
+      "main": null,
+      "dev": "caba75399df42651348f6ec3258ddc39c7974e80"
+    },
+    "apps/web/src/components/social/bridge/bridge-context.tsx": {
+      "main": null,
+      "dev": "c14d738767ef42a557d21031705aa5bfa26c655b"
     },
     "apps/web/src/components/social/bridge/bridge-model.ts": {
       "main": null,
@@ -395,13 +444,13 @@
       "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",
       "dev": "209de322fa0c5cd6ee955d7ca2b3c4ecf61755e7"
     },
+    "packages/core/src/modules/social/trades/cetus-route.ts": {
+      "main": "e796027a5a79d845190b65bbe45c0593147c0607",
+      "dev": "97921c0c7fcfc60109d0a347ad7d811c07c71256"
+    },
     "packages/core/src/modules/vesting/preparation-error.ts": {
       "main": "3bd923a6ed1e3bc00626a2ec034410b04d65bd29",
       "dev": "a252f1cfbf82ab8d2353fc9d042975f5dd5faddc"
-    },
-    "packages/server/package.json": {
-      "main": "a35643fc6cdc929dbc3f7e9c73587e9422e46d6a",
-      "dev": "d77c27a6275564bdc64bcc9734aea1af00770696"
     },
     "packages/server/src/modules/social/home/coin-market.test.ts": {
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",

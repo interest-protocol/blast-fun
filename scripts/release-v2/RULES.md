@@ -18,7 +18,7 @@ it again. `--plan <file>` writes the decision for every file that differs; `--co
 | `packages/`, one name with two meanings | Split (`split` in `rules.json`): the website keeps the old path, the servers' copy gets its own path and their imports follow. |
 | Tests | Follow the file they test. For a file made by hand, and those under `both` in `rules.json`, both sides' tests run (`*.website.test.ts` holds `dev`'s). |
 | Docs and guides | Both sides' changes; on the same lines `main` wins, except for the design system. |
-| Library versions | `dev`'s, because that is what the new website was tested with. |
+| Library versions | The servers' own package files are `main`'s. The website's are `dev`'s. The two that both load are named below. |
 
 Hand versions carry the ending `.hand`, so no check runs or lints them where they lie. A stored hand version records the two files it was made from. When a side moves, the script applies that side's
 change to it and lists it under "Look at these"; when the change does not apply, it stops under "Not settled".
@@ -54,6 +54,16 @@ Fixed here so that `main`'s code rules hold without an exception:
 The branch may be built from a commit on top of `dev`: `release.sh claude/pop-off-the-site` leaves POP out,
 `release.sh origin/dev` keeps it. After switching, write the new blob hashes in `rules.json`.
 
+Library versions the servers share with the website:
+
+- `@mysten/sui` is 3.2.0 for all (live: 3.0.1). The website's wallet kit (`@mysten/dapp-kit-core` and
+  `slush-wallet` 2.0.6) asks for 3.2.0 or newer, and `packages/core` hands transactions to both sides, so the tree can
+  hold only one. The servers get it with their next deploy, not with the website.
+- `ws` is 8.23.1 (live: 8.21.x), a security fix `dev` already took; `ethers` is 6.18.0 (live: 6.17.0), which only the
+  Bridge loads. Both fit the ranges in `main`'s package files.
+- Cetus stays at `main`'s 1.7.3 everywhere, the website's estimate included, so the estimate and the server's quote ask
+  the same way. Mayan is 16.1.0 on the servers and 16.2.0 on the website, each with its own copy; the Bridge is off.
+
 Already right on `dev`, so not carried: #600 (the menu never offers "Add Blast account"), #325 (the launch page was
 rebuilt), #783 (main wallet), #1098 (its search is not used by a trader search), #1534 (the switch is gone),
 #354, #611 and #333 (launch recovery and reset), #498 (unlink), #511 (fee split), #512 (post-quantum), #603 (Cetus
@@ -63,6 +73,7 @@ stops the old account's work). #475 does not apply: the new site keeps trade amo
 Added for the release, in neither side:
 
 - `next.config.ts` sends the old addresses `/bonding` and `/portfolio/*` to Home or Claims.
+- Where the Bridge is off, the wallet shows no Bridge button, tab or link (`WalletTabs` in `wallet-tab.ts`).
 - The site offers two explorers, Suiscan and SuiVision: the live database refuses the other two of `dev`.
 - `socialHomeHoldersPath` takes named options everywhere, as on `main`.
 
