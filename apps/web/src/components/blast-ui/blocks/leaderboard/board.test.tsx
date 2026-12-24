@@ -516,7 +516,7 @@ test("a coin's line opens its own sales and leaves the other lines as they are",
   const toggle = (symbol: string) => history.querySelector('[aria-label="Sales of ' + symbol + '"]')!;
 
   await click(toggle("SUI"));
-  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.parentElement, "sales");
+  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.closest("section"), "sales");
   assert.equal(toggle("SUI").getAttribute("aria-controls"), sales.id);
   assert.deepEqual(rows(sales), ["$SUI sale", "$SUI sale"]);
   assert.match(sales.querySelector("article")!.textContent!, /Cost \$400.*Sold \$1\.1K.*171\.13%Card$/);
