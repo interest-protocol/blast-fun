@@ -223,11 +223,14 @@ async function checkPhonePortfolio(page) {
       const first = links[0].getBoundingClientRect();
       return strip.top >= header.bottom && strip.width === header.width
         && links.length === 10 && first.left >= strip.left && first.right <= strip.right
+        // One of the ten has no 24h change, and shows none.
+        && row.querySelectorAll('a [data-dir]').length === 9
         && links.every(link => {
           const coin = link.getBoundingClientRect();
-          const change = link.querySelector('[data-dir]').getBoundingClientRect();
-          return coin.height === 44 && coin.width >= 44 && change.width > 0
-            && change.left >= coin.left && change.right <= coin.right;
+          return coin.height === 44 && coin.width >= 44 && [...link.children].every(part => {
+            const box = part.getBoundingClientRect();
+            return box.width > 0 && box.left >= coin.left && box.right <= coin.right;
+          });
         })
         && document.documentElement.scrollWidth <= window.innerWidth;
     });
