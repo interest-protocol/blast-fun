@@ -71,13 +71,11 @@ function useEligibility(coinType: string, bought = false) {
  * words: they can be written at once, and Post asks it again.
  */
 export function BoughtThesisWriter({ coinType, symbol, fieldRef, onPosted }: Props & Readonly<{ fieldRef: Ref<HTMLTextAreaElement>; onPosted: () => void }>) {
-  const [text, setText] = useThesisDraft(coinType);
   const stamp = useEligibility(coinType, true).data?.stamp;
-  return <Composer coinType={coinType} fieldRef={fieldRef} onPosted={onPosted} onText={setText} post={postBoughtThesis} shows={stamp ? showsOf(stamp) : ""} symbol={symbol} tall text={text} />;
+  return <Composer coinType={coinType} fieldRef={fieldRef} onPosted={onPosted} request={postBoughtThesis} shows={stamp ? showsOf(stamp) : ""} symbol={symbol} tall />;
 }
 
 function SignedInBox({ coinType, symbol }: Props) {
-  const [text, setText] = useThesisDraft(coinType);
   const turn = useThesisTurn();
   const eligibility = useEligibility(coinType);
   // Once its retries ran out the box waits empty, through each recheck, rather than shimmer on.
@@ -88,7 +86,7 @@ function SignedInBox({ coinType, symbol }: Props) {
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
   if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   if (turn && !turn.open) return <ClosedBox symbol={symbol}><p className={styles.note} role="status">{`Your next thesis opens at ${localTime(turn.nextAtMs)}`}</p></ClosedBox>;
-  return <Composer coinType={coinType} shows={showsOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText} />;
+  return <Composer coinType={coinType} shows={showsOf(eligibility.data.stamp)} symbol={symbol} />;
 }
 
 /** What stops the viewer, or null when they may post or it could not be read. An account still to be set up has no callsign. */
@@ -119,32 +117,31 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
  * The thesis as it will be posted: who writes it and what it shows of them, over the words. What stops the words is on
  * Post; what stopped the post is on the line kept under them.
  */
-function Composer({ coinType, shows, symbol, text, onText, tall = false, fieldRef, post, onPosted }: Props & Readonly<{
+function Composer({ coinType, shows, symbol, tall = false, fieldRef, request, onPosted }: Props & Readonly<{
   shows: string;
-  text: string;
-  onText: (text: string) => void;
   /** In a window of its own. */
   tall?: boolean;
   fieldRef?: Ref<HTMLTextAreaElement>;
-  post?: typeof postBoughtThesis;
+  request?: typeof postBoughtThesis;
   /** The box closes after a post: until it is gone it keeps the words. */
   onPosted?: () => void;
 }>) {
   const form = useRef<HTMLFormElement>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const toast = useToast();
-  const write = useThesisPost(coinType, post);
+  const { text, setText, clear } = useThesisDraft(coinType);
+  const { post, posting, sent } = useThesisPost(coinType, request);
   const position = useId();
   const checked = checkThesis(text);
-  const posted = onPosted !== undefined && write.data?.status === "ok" ? write.variables : undefined;
-  const settled = write.isPending || posted !== undefined;
+  const posted = onPosted && sent;
+  const settled = posting || posted !== undefined;
 
   async function submit() {
     if (!checked.text || settled) return;
     setFailure(null);
-    const result = await write.mutateAsync(checked.text);
+    const result = await post(checked.text);
     if (result.status === "ok") {
-      onText("");
+      clear(text);
       onPosted?.();
     } else if (result.status !== "error" || result.code !== VIEWER_LEFT) {
       const message = postFailureMessage(result);
@@ -157,9 +154,9 @@ function Composer({ coinType, shows, symbol, text, onText, tall = false, fieldRe
   return (
     <form className={tall ? undefined : styles.box} aria-label="Post a thesis" ref={form} {...mainActionForm}>
       <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
-        <ThesisField fieldRef={fieldRef} tall={tall} text={posted ?? text} onText={(next) => { onText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
+        <ThesisField fieldRef={fieldRef} tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
           describedBy={position} disabled={settled} failure={failure} onSubmit={() => void submit()}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

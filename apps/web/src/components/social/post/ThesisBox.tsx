@@ -78,7 +78,7 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
       <label className={styles.words}>
         <TextArea aria-describedby={describedBy ? `${describedBy} ${said}` : said} aria-invalid={problem || failure ? true : undefined} aria-label={label}
           // Four times the limit, so a long paste is counted and refused, never clipped.
-          className={styles.field} disabled={disabled} id={fieldId} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={placeholder} ref={fieldRef} resize="none" rows={1} value={text}
+          className={styles.field} disabled={disabled} enterKeyHint={onSubmit && "send"} id={fieldId} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={placeholder} ref={fieldRef} resize="none" rows={1} value={text}
           onChange={(event) => onText(event.target.value)} onKeyDown={onKeyDown} />
         <span className={styles.line}>
           <span className={line ? styles.failure : "sr-only"} aria-live="polite" id={said}>{line ? <DiagnosticText message={line} /> : stopped}</span>

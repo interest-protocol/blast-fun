@@ -11,7 +11,7 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { instantFeedback } from "../feedback-motion.ts";
 import { springHome } from "../sheet-gesture-model.ts";
 import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
-import { openSheetLayer, removeSheetLayer } from "../sheet-layers.ts";
+import { isTopSheet, openSheetLayer, privyDialogOwnsKey, removeSheetLayer } from "../sheet-layers.ts";
 import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackButton } from "../PageBack.tsx";
@@ -28,11 +28,13 @@ function isPhone() {
   return window.matchMedia(PHONE).matches;
 }
 
+type SheetActionsRef = RefObject<Readonly<{ close: () => void }> | null> | null;
+
 /** Pull a phone sheet down to close it. */
 function useSheetPull({ sheet, scrim, actions, disabled = false }: Readonly<{
   sheet: HTMLElement | null;
   scrim: HTMLElement | null;
-  actions: RefObject<Readonly<{ close: () => void }> | null> | null;
+  actions: SheetActionsRef;
   disabled?: boolean;
 }>) {
   useEffect(() => {
@@ -62,17 +64,33 @@ function useSheetPull({ sheet, scrim, actions, disabled = false }: Readonly<{
 }
 
 /** The window joins the stack of the page's sheets while it is open: drawn on top, with Escape and Tab its own. */
-function OnTop({ open, sheet, backdrop }: Readonly<{ open: boolean; sheet: HTMLElement | null; backdrop: HTMLElement | null }>) {
+function OnTop({ open, sheet, backdrop, actions }: Readonly<{
+  open: boolean;
+  sheet: HTMLElement | null;
+  backdrop: HTMLElement | null;
+  actions: SheetActionsRef;
+}>) {
   useLayoutEffect(() => {
     if (!open || !sheet?.parentElement || !backdrop) return;
     openSheetLayer({ scrim: sheet.parentElement, backdrop, sheet, returns: [] });
-    return () => { removeSheetLayer(sheet); };
-  }, [open, sheet, backdrop]);
+    // With the focus on a message, or gone with a field that went busy, every open window would hear the key.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || sheet.contains(event.target as Node) || !isTopSheet(sheet) || privyDialogOwnsKey(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      actions?.current?.close();
+    };
+    document.addEventListener("keydown", onEscape, true);
+    return () => {
+      document.removeEventListener("keydown", onEscape, true);
+      removeSheetLayer(sheet);
+    };
+  }, [open, sheet, backdrop, actions]);
   return null;
 }
 
 /** The root's actions, so the pull-down closes through Base UI and `onOpenChange` hears it like any dismissal. */
-const SheetActions = createContext<RefObject<Readonly<{ close: () => void }> | null> | null>(null);
+const SheetActions = createContext<SheetActionsRef>(null);
 
 /** A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pull down. Takes Base UI `Dialog.Root` props. */
 export function KitSheet({ actionsRef, ...props }: ComponentProps<typeof Dialog.Root>) {
@@ -153,7 +171,7 @@ export function KitSheetPopup({ variant, layout, wide, onTop = false, className,
           ref={setSheet}
           render={({ children: content, ...attrs }, state) => <div {...attrs} aria-hidden={hiddenWhile(state)}>
             {content}
-            {onTop ? <OnTop backdrop={scrim} open={state.open} sheet={sheet} /> : null}
+            {onTop ? <OnTop actions={actions} backdrop={scrim} open={state.open} sheet={sheet} /> : null}
           </div>}
         >
           {!desktop && <span aria-hidden="true" className="k-grab" />}

@@ -27,7 +27,7 @@ export function ThesisWindow() {
 
   function posted() {
     // Another coin's window may stand here by now.
-    if (thesisWindow.getState().coin === coin) closeThesisWindow();
+    if (thesisWindow.getState().coin?.coinType === coin?.coinType) closeThesisWindow();
     toast("Your thesis is posted");
   }
 

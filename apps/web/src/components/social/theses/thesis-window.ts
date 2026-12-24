@@ -29,8 +29,12 @@ export function closeThesisWindow(): void {
 const drafts = createStore<Readonly<Record<string, string>>>()(() => ({}));
 
 /** The words begun on a coin: the same in its window and on its page, and still there after either was closed. */
-export function useThesisDraft(coinType: string): readonly [string, (text: string) => void] {
+export function useThesisDraft(coinType: string) {
   const key = `${useViewerScope()} ${coinKey(coinType) ?? coinType}`;
-  const text = useStore(drafts, (all) => all[key] ?? "");
-  return [text, (next) => drafts.setState({ [key]: next })];
+  return {
+    text: useStore(drafts, (all) => all[key] ?? ""),
+    setText: (text: string) => drafts.setState({ [key]: text }),
+    /** The words went out. Others begun since stay. */
+    clear: (sent: string) => drafts.setState((all) => all[key] === sent ? { [key]: "" } : all),
+  };
 }

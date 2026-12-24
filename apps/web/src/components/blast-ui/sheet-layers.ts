@@ -43,9 +43,9 @@ function restack(): void {
 
 let locked = false;
 
-/** A kit window locks the page by itself: here it only keeps the lock of a sheet that was open before it. */
+/** For the sheets only: a kit window locks the page by itself, also from the moment a sheet under it closes first. */
 function lockScroll(): void {
-  const lock = stack.some((entry) => entry.open && (locked || !entry.backdrop));
+  const lock = stack.some((entry) => entry.open && !entry.backdrop);
   if (!lock && !locked) return;
   locked = lock;
   document.body.style.overflow = lock ? "hidden" : "";
@@ -94,4 +94,10 @@ export function removeSheetLayer(sheet: HTMLElement): HTMLElement | null {
 /** Whether this sheet is the newest open one: Escape and Tab are its. */
 export function isTopSheet(sheet: HTMLElement): boolean {
   return stack.findLast((entry) => entry.open)?.sheet === sheet;
+}
+
+/** Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys. */
+export function privyDialogOwnsKey(event: Event): boolean {
+  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
+    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
 }

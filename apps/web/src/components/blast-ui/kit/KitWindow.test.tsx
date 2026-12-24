@@ -82,6 +82,7 @@ for (const on of ["phone", "desktop"] as const) {
 
 /** A window over whatever the page has open already, in a tree of its own, as a message opens one. */
 async function openOver(t: test.TestContext, under: (close: () => void) => ReactNode, onTop = true) {
+  let lower = under;
   phone = true;
   const mount = document.body.appendChild(document.createElement("div"));
   mount.dataset.blastUi = "";
@@ -89,7 +90,7 @@ async function openOver(t: test.TestContext, under: (close: () => void) => React
   t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
   const closed: string[] = [];
   const show = (open: boolean) => act(async () => root.render(<>
-    {under(() => { closed.push("under"); })}
+    {lower(() => { closed.push("under"); })}
     <KitWindow open={open} onOpenChange={(next) => { if (!next) { closed.push("over"); void show(false); } }}><KitWindowPopup onTop={onTop} title="Your thesis"><input /></KitWindowPopup></KitWindow>
   </>));
   await show(false);
@@ -97,15 +98,21 @@ async function openOver(t: test.TestContext, under: (close: () => void) => React
   await show(true);
   const over = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
   return {
-    below, over, closed, viewport: over.parentElement!, backdrop: [...document.querySelectorAll<HTMLElement>(".k-scrim.fixed")].at(-1)!,
-    escape: () => act(async () => { document.activeElement!.dispatchEvent(testEvent("keydown", { key: "Escape" })); }),
+    below, over, closed, lower: (next: typeof under) => { lower = next; return show(true); }, leave: () => act(async () => root.unmount()), viewport: over.parentElement!, backdrop: [...document.querySelectorAll<HTMLElement>(".k-scrim.fixed")].at(-1)!,
+    escape: (from: Element = document.activeElement!) => act(async () => { from.dispatchEvent(testEvent("keydown", { key: "Escape" })); }),
     height: (element: HTMLElement) => Number(getComputedStyle(element).zIndex),
     gone: () => waitFor(() => !over.isConnected, "the window to close"),
   };
 }
 
+function trade(open: boolean) {
+  return function tradeSheet(close: () => void) {
+    return <Sheet labelledBy="trade" onRequestClose={close} open={open}><h2 id="trade">Trade</h2></Sheet>;
+  };
+}
+
 test("over an open trade sheet a window stands on top and closes alone", async (t) => {
-  const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <Sheet labelledBy="trade" onRequestClose={close} open><h2 id="trade">Trade</h2></Sheet>);
+  const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, trade(true));
   assert.ok(height(viewport) > height(below!.parentElement!));
   assert.equal(height(backdrop), height(viewport));
   assert.ok(below!.hasAttribute("inert"));
@@ -116,12 +123,27 @@ test("over an open trade sheet a window stands on top and closes alone", async (
   assert.equal(document.body.style.overflow, "hidden", "with the page behind it still held");
 });
 
-test("over an open Swap a window dims it and closes alone", async (t) => {
+test("the page is held until the window over a trade sheet is gone too, and then free", async (t) => {
+  const { below, lower, escape, gone } = await openOver(t, trade(true));
+  await lower(trade(false));
+  await waitFor(() => !below!.isConnected, "the sheet under it to close first");
+  assert.equal(document.body.style.overflow, "hidden");
+  await escape();
+  await gone();
+  assert.equal(document.body.style.overflow, "");
+
+  const other = await openOver(t, trade(true));
+  await other.leave();
+  assert.equal(document.body.style.overflow, "", "also when the page changes with both open");
+});
+
+test("over an open Swap a window dims it and closes alone, wherever the focus is", async (t) => {
   const { below, viewport, backdrop, closed, height, escape, gone } = await openOver(t, (close) => <KitWindow open onOpenChange={close}><KitWindowPopup title="Swap"><input /></KitWindowPopup></KitWindow>);
   const swap = below!.parentElement!.style.zIndex;
   assert.equal(swap, "", "Swap keeps the kit's own place");
   assert.ok(height(viewport) >= 80 && height(backdrop) >= 80);
-  await escape();
+  // On a newer message, or gone with a field that went busy.
+  await escape(document.body);
   await gone();
   assert.deepEqual(closed, ["over"], "Swap stays open");
   assert.ok(below!.isConnected);
