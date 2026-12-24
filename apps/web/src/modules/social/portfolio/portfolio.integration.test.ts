@@ -1078,7 +1078,9 @@ test("selecting a linked wallet isolates its closed trade from the account total
     }
     assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&trade=open")).status, 400);
     assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.kai)).status, 200);
-    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.nova)).status, 404);
+    // Somebody else's wallet and one that does not exist get one answer, so it never says who holds a wallet.
+    const [taken, unknown] = [W.nova, hex("dead")].map(wallet => getPnl({ authorization: KAI }, "?replay=1w&wallet=" + wallet));
+    assert.deepEqual(await refused(await taken!, 404, "not_found"), await refused(await unknown!, 404, "not_found"));
   });
 });
 
