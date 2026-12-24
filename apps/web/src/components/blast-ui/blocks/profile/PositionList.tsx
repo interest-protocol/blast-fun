@@ -11,7 +11,6 @@ import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { amountWithReceived } from "../coin/holder-line.ts";
-import { useBefore } from "../home/use-before.ts";
 import { rowFigure } from "./pnl-model.ts";
 import { assetPath, assetReturn, byResult } from "./trade-result.ts";
 
@@ -55,10 +54,8 @@ function sold(asset: Asset) {
 function Gain({ coin }: Readonly<{ coin: Position }>) {
   const { gain } = coin;
   const usd = gain ? SIGN[gain.dir] + gain.amount : null;
-  const before = useBefore({ tick: gain?.tick, change: gain?.pct ? { text: gain.pct } : null, marketCap: usd });
   if (gain && usd) {
-    const live = { dir: gain.dir, tick: gain.tick ?? 0, digits: true, flash: true };
-    return <RowGain usd={<Delta {...live} before={before.marketCap} text={usd} />} pct={gain.pct ? <Delta {...live} before={before.change} text={gain.pct} /> : null} />;
+    return <RowGain usd={<Delta digits dir={gain.dir} text={usd} />} pct={gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : null} />;
   }
   return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
 }
