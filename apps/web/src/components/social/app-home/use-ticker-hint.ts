@@ -69,7 +69,7 @@ function pump() {
 
 /** Hands the lane feed's new events to the pill. Only coins the ticker may name (`homeTickerCoin`) are kept. */
 export function offerTickerHints(hints: readonly TickerHint[]): void {
-  const kept = hints.filter((hint) => homeTickerCoin(hint.coin.coinType));
+  const kept = hints.filter((hint) => homeTickerCoin(hint.coin));
   if (!kept.length) return;
   queue = offerHints(queue, kept, Date.now());
   pump();

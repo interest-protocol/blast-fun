@@ -5,7 +5,7 @@ import test from "node:test";
 import type { Page } from "playwright-core";
 import type { ReactNode } from "react";
 
-import { installTestDom } from "./fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "./fixtures/social/test-dom.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
 
 const { document, window } = installTestDom();
@@ -119,6 +119,23 @@ test("every phone sheet has its handle, title and buttons in one place, and With
       assert.ok(button < keyboard, `Withdraw stays above the keyboard at ${width} px: ${button} of ${keyboard}`);
     }
   }
+});
+
+test("Deposit opens at its title while the address is still being read", async () => {
+  const { PhoneWalletFlowSheet } = await import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx");
+  const { WalletDeposit } = await import("../src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx");
+  const mount = document.body.appendChild(document.createElement("div"));
+  mount.dataset.blastUi = "";
+  const root = createRoot(mount);
+  await act(async () => root.render(
+    <PhoneWalletFlowSheet activeWallet={null} done onOpenChange={noop} open tab="deposit">
+      <WalletDeposit address={null} onBridge={noop} qr={null} />
+    </PhoneWalletFlowSheet>,
+  ));
+  const focused = await waitFor(() => document.activeElement?.closest("button"), "a button in the sheet takes focus", 5_000);
+  assert.equal(focused.getAttribute("aria-label"), "Back to wallet");
+  await act(async () => root.unmount());
+  mount.remove();
 });
 
 /** With the address scrolled into view: where it ends, where Withdraw's part starts, and where its button ends. */

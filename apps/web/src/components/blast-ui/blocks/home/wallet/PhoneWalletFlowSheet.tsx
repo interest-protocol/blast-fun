@@ -11,8 +11,10 @@ import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
 import { ActiveWalletLine } from "./WalletDialog.tsx";
 import styles from "./PhoneWalletFlowSheet.module.css";
 
-// As on the board, a flow sheet opens with focus on its first control that works yet.
-const focusFirst = () => document.querySelector<HTMLElement>("#ws-sheet .ws-pn :is(button, input):enabled, #ws-sheet .k-actions button");
+// As on the board, a flow sheet opens with focus on its first control that works yet. While none does, that is Back:
+// focus on Done, at the foot, scrolled a small phone past the title.
+const focusFirst = () => document.querySelector<HTMLElement>("#ws-sheet .ws-pn :is(button, input):enabled")
+  ?? document.querySelector<HTMLElement>("#ws-sheet .k-head button");
 
 export type PhoneWalletFlowSheetProps = Readonly<{
   open: boolean;
