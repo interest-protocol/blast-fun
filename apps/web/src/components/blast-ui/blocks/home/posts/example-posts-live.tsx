@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
+import { EXAMPLE_NOW } from "./example-posts.ts";
 import type { PostHandlers, PostReply, PostView } from "./post.ts";
 import { newPostsWords } from "./post.ts";
 import { DesktopPost } from "./DesktopPost.tsx";
@@ -22,7 +23,6 @@ type Local = Readonly<{
   buying: string | null;
   drafts: ReadonlyMap<string, string>;
   sent: ReadonlyMap<string, readonly PostReply[]>;
-  trades: ReadonlySet<string>;
 }>;
 
 /** The boards' replies under an open post. */
@@ -42,7 +42,6 @@ function applied(posts: readonly PostView[], local: Local, withReplies: boolean)
       open: local.open === post.id,
       rockets: { count: post.rockets.count + (rocketed ? 1 : 0), pressed: rocketed },
       shared: local.shared === post.id,
-      moreTrades: post.moreTrades && { ...post.moreTrades, open: local.trades.has(post.id) },
       quickBuy: post.quickBuy ? { ...post.quickBuy, busy: local.buying === post.id } : null,
       replies: post.replies && withReplies
         ? { ...post.replies, count: post.replies.count + sent.length, shown: [...sent, ...SAMPLE_REPLIES].slice(0, 3), draft: local.drafts.get(post.id) ?? "" }
@@ -62,9 +61,9 @@ type Start = Readonly<{
 }>;
 
 /** The presses on sample posts, held locally, and the handlers that make them. */
-function usePresses(posts: readonly PostView[], { open = null, rocketed = [], shared = null, buying = null, draft, replies = true }: Start) {
+export function usePresses(posts: readonly PostView[], { open = null, rocketed = [], shared = null, buying = null, draft, replies = true }: Start) {
   const [local, setLocal] = useState<Local>(() => ({
-    open, rocketed: new Set(rocketed), shared, buying, drafts: new Map(open && draft ? [[open, draft]] : []), sent: new Map(), trades: new Set(),
+    open, rocketed: new Set(rocketed), shared, buying, drafts: new Map(open && draft ? [[open, draft]] : []), sent: new Map(),
   }));
   const set = (change: (now: Local) => Partial<Local>) => setLocal((now) => ({ ...now, ...change(now) }));
   const handlers: PostHandlers = {
@@ -82,11 +81,6 @@ function usePresses(posts: readonly PostView[], { open = null, rocketed = [], sh
       set(() => ({ buying: id }));
       setTimeout(() => set(() => ({ buying: null })), 1200);
     },
-    onToggleTrades: (id) => set((now) => {
-      const next = new Set(now.trades);
-      if (!next.delete(id)) next.add(id);
-      return { trades: next };
-    }),
     onDraft: (id, text) => set((now) => ({ drafts: new Map(now.drafts).set(id, text) })),
     onSend: (id) => set((now) => {
       const text = (now.drafts.get(id) ?? "").trim();
@@ -106,14 +100,15 @@ export function PostCardsExample({ frame, posts, ...start }: Start & Readonly<{ 
     <>
       <KitDefs />
       <div className="hp-grid">
-        {pressed.posts.map((post) => <Post handlers={pressed.handlers} key={post.id} post={post} />)}
+        {pressed.posts.map((post) => <Post handlers={pressed.handlers} key={post.id} onTrades={() => undefined} post={post} />)}
       </div>
     </>
   );
 }
 
-export function PostsExample({ frame, posts, newPosts = null, more = true, loading, empty, traded, defs = true, ...start }: Start & Readonly<{
+export function PostsExample({ frame, view, posts, newPosts = null, more = true, loading, empty, traded, defs = true, ...start }: Start & Readonly<{
   frame: "desktop" | "phone";
+  view?: PostsPanelProps["view"];
   posts: readonly PostView[];
   newPosts?: readonly PostView[] | null;
   more?: boolean;
@@ -129,7 +124,7 @@ export function PostsExample({ frame, posts, newPosts = null, more = true, loadi
   return (
     <>
       {defs ? <KitDefs /> : null}
-      <PostsPanel empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more}
+      <PostsPanel empty={empty} frame={frame} handlers={pressed.handlers} loading={loading} more={more} now={EXAMPLE_NOW} view={view}
         newPosts={waiting?.length ? newPostsWords(waiting.length) : null} posts={pressed.posts} traded={traded}
         onShowNew={() => {
           setShown((now) => [...(waiting ?? []).map((post) => ({ ...post, fresh: true })), ...now]);
@@ -173,10 +168,4 @@ export function RailExample({ traded }: Readonly<{ traded: PostsPanelProps["trad
       <PostsRail traded={traded ?? []} />
     </>
   );
-}
-
-/** A post's last line alone: what the trades say, then the actions and the buy. */
-export function TradesExample({ frame, post }: Readonly<{ frame: "desktop" | "phone"; post: PostView }>) {
-  const pressed = usePresses([post], {});
-  return <PostCardsExample frame={frame} posts={pressed.posts} />;
 }
