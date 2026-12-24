@@ -8,6 +8,8 @@ import type { HomeLanes } from "./use-home-board.ts";
 /** A coin with a paid place, and the column its newest progress puts it in. Null: no column takes it now. */
 export type PaidCoin = Readonly<{ coin: AppHomeCoin; column: AppHomeColumn | null }>;
 
+export type Seated = ReadonlyMap<string, AppHomeColumn>;
+
 type Lanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>;
 
 /** The read's paid coins, earliest payer first. */
@@ -37,27 +39,28 @@ export function withPaidCoins(board: Board, paid: readonly PaidCoin[]): Board {
 }
 
 /**
- * The lanes with their paid places taken, and the keys of their paid coins. Trending's rule, `promotedOrder`, seats
+ * The lanes with their paid places taken, and each paid coin's key with its column. Trending's rule, `promotedOrder`, seats
  * them, and only in a column the trader has not filtered (`open`).
  */
-export function seatPaidCoins(lanes: HomeLanes, paid: readonly PaidCoin[], open: (column: AppHomeColumn) => boolean): Readonly<{ lanes: HomeLanes; seated: readonly string[] }> {
-  if (paid.length === 0) return { lanes, seated: [] };
+export function seatPaidCoins(lanes: HomeLanes, paid: readonly PaidCoin[], open: (column: AppHomeColumn) => boolean): Readonly<{ lanes: HomeLanes; seated: Seated }> {
+  if (paid.length === 0) return { lanes, seated: new Map() };
   const rows = paidRows(lanes, paid);
-  const seated: string[] = [];
+  const seated = new Map<string, AppHomeColumn>();
   const seat = (column: AppHomeColumn) => {
     const own = lanes[column];
     const here = rows.filter((row) => row.column === column);
     if (!own?.length || here.length === 0 || !open(column)) return own;
     const keys = here.map(({ coin }) => homeCoinKey(coin));
-    seated.push(...keys);
+    for (const key of keys) seated.set(key, column);
     return promotedOrder([...own, ...here.filter(({ joins }) => joins).map(({ coin }) => coin)], keys, homeCoinKey);
   };
   return { lanes: { new: seat("new"), graduating: seat("graduating"), graduated: seat("graduated") }, seated };
 }
 
-/** The seated coins to mark, by the rows on screen (a row under the mouse holds its place): never a column's first coin, which earned it. */
-export function markedCoins(seated: readonly string[], shown: HomeLanes): readonly string[] {
-  if (seated.length === 0) return seated;
-  const firsts = APP_HOME_COLUMNS.flatMap((column) => (shown[column] ?? []).slice(0, 1).map(homeCoinKey));
-  return seated.filter((key) => !firsts.includes(key));
+/** The seated coins to mark, by the rows on screen (a row under the mouse holds its place): never its column's first coin, which earned it. */
+export function markedCoins(seated: Seated, shown: HomeLanes): readonly string[] {
+  return [...seated].filter(([key, column]) => {
+    const first = shown[column]?.[0];
+    return !first || homeCoinKey(first) !== key;
+  }).map(([key]) => key);
 }

@@ -7,7 +7,7 @@ import { usePaidKeys } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import type { LaunchSelection } from "./LaunchFilters";
-import { markedCoins, seatPaidCoins } from "./paid-places";
+import { markedCoins, seatPaidCoins, type Seated } from "./paid-places";
 import type { useFilteredLaunches } from "./use-filtered-launches";
 import type { HomeLanes, useHomeBoard } from "./use-home-board";
 
@@ -23,7 +23,7 @@ export function usePaidLanes(lanes: HomeLanes, { coins, until, clockMs }: Return
 }
 
 /** The coins to mark. The lanes are new on every frame; this set changes only with its coins, and the rows read it from context. */
-export function usePaidMarks(seated: readonly string[], shown: HomeLanes): ReadonlySet<string> {
+export function usePaidMarks(seated: Seated, shown: HomeLanes): ReadonlySet<string> {
   const marked = JSON.stringify(markedCoins(seated, shown));
   return useMemo(() => new Set(JSON.parse(marked) as string[]), [marked]);
 }

@@ -37,7 +37,8 @@ test("first place is always earned: its coin keeps it unmarked, and an empty or 
   assert.deepEqual(seat([curve(1, 3_999), curve(3, 3_997)]), [[1, 3, 2, 4, 5, 6], [7, 8], [9], [3]]);
   assert.deepEqual(seat([curve(20, 100), curve(21, 9_900)], { lanes: { new: [], graduating: null, graduated: [] } }), [[], undefined, [], []]);
   const held = { ...LANES, new: [curve(5, 3_995), curve(1, 3_999)] };
-  assert.deepEqual(markedCoins([type(5), type(8)], held).map(idOf), [8], "a row the mouse holds first is not marked either");
+  assert.deepEqual(markedCoins(new Map([[type(5), "new"], [type(8), "graduating"]]), held).map(idOf), [8], "a row the mouse holds first is not marked either");
+  assert.deepEqual(markedCoins(new Map([[type(5), "graduating"]]), held).map(idOf), [5], "its new column marks it while the old one still holds its row");
 });
 
 test("a paid coin moves with its newest progress, and stays with the column that already shows it", () => {

@@ -44,6 +44,11 @@ test("Home streams prices for the first 20 migrated coins by row order, not by s
   assert.equal(refilled.includes(rows[3].coin_type), false, "the coin that left is dropped");
   assert.equal(refilled.includes(rows[20].coin_type), true, "its slot goes to the next row");
   assert.equal(refilled.includes(rows[21].coin_type), false);
+  // A boost begins while the page is open: its coin takes a slot at once, and the next frame changes nothing.
+  const paid = homePriceCoins(rows, picked, 20, [rows[24].coin_type]);
+  assert.equal(paid.length, 20);
+  assert.equal(paid.includes(rows[24].coin_type), true, "the paid coin streams");
+  assert.deepEqual(homePriceCoins(rows, paid, 20, [rows[24].coin_type]), paid, "and the subscription stays");
 });
 
 test("a USD price move on the only watched coin carries no trade identity", async () => {
