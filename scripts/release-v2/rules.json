@@ -95,7 +95,8 @@
     "packages/core/src/modules/social/create/coin-text-policy.ts",
     "packages/core/src/modules/social/create/coin-text-policy.test.ts",
     "packages/core/src/modules/social/create/minimum-raise.ts",
-    "apps/web/.env.example"
+    "apps/web/.env.example",
+    "packages/core/src/modules/social/contracts/feed-contracts.test.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
