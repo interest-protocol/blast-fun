@@ -58,14 +58,18 @@ const pixels = ({ pad, gap, picture, symbol, cap, own }: SquareFit) => ({
   "--pad": `${pad}px`, "--between": `${gap}px`, "--picture": `${picture}px`, "--symbol": `${symbol}px`, "--cap": `${cap}px`, "--own": `${own}px`,
 }) as CSSProperties;
 
+const fitOf = (w: number, h: number, { symbol, stage, cap, change, own }: BoardCoin) => squareFit(w, h, {
+  symbol, cap, change: change?.text ?? null, own: own?.value ?? null, gain: own?.gain?.text ?? null, graduated: stage === "graduated",
+});
+
 /**
  * One coin on the board: dark and gray while you do not hold it, in its own colours as soon as you do. The whole
  * square takes presses (`BuyModeFace`); the two buttons in it do the same for the keyboard and a screen reader.
  */
 export function BoardSquare({ w, h, coin, trades, busy = false, pop, stat, ref }: BoardSquareProps) {
   const hydrated = useHydrated();
-  const { symbol, address, logo, stage, progress, cap, change, line, own } = coin;
-  const fit = squareFit(w, h, { symbol, cap, change: change?.text ?? null, own: own?.value ?? null, gain: own?.gain?.text ?? null, graduated: stage === "graduated" });
+  const { symbol, address, logo, stage, progress, line, own } = coin;
+  const fit = fitOf(w, h, coin);
   return (
     <div aria-busy={busy || undefined} className={clsx(styles.square, own && "k-on-art")} data-flat={fit.flat || undefined} data-lined={fit.lined || undefined} data-own={own ? "" : undefined} data-stage={stage} data-stat={stat} ref={ref} style={hydrated ? pixels(fit) : undefined}>
       {own && <Colours address={address} logo={logo} />}
@@ -75,11 +79,7 @@ export function BoardSquare({ w, h, coin, trades, busy = false, pop, stat, ref }
           <Tile className={styles.tile} decorative face src={logo} symbol={symbol} toneKey={address} />
           {busy && <span className={styles.spinner}><Spinner /></span>}
         </span>}
-        <span className={styles.words}>
-          <b className={styles.symbol}>{fit.marked && <StageIcon className={styles.mark} stage="graduated" />}<span dir="auto">{symbol}</span></b>
-          {cap !== null && fit.showsCap && <span className={styles.cap}><LiveRollText text={cap} /><Change fit={fit.change} move={change} /></span>}
-          {own && <span className={styles.own}><LiveRollText text={own.value} /><Change fit={fit.gain} move={own.gain} /></span>}
-        </span>
+        <Words coin={coin} fit={fit} />
       </span>
       <Rim progress={progress} />
       <TradeFlash pop={pop} />
@@ -116,6 +116,17 @@ function Colours({ address, logo }: Readonly<{ address: string; logo: string | n
   return (
     <span aria-hidden="true" className={clsx(styles.colours, art.className)} data-face={art["data-face"]}>
       {url && <canvas className={styles.colour} height={1} key={url} ref={(canvas) => colourOf(canvas, url)} width={1} />}
+    </span>
+  );
+}
+
+/** Its name, what it is worth, and what is yours of it. */
+function Words({ coin: { symbol, cap, change, own }, fit }: Readonly<{ coin: BoardCoin; fit: SquareFit }>) {
+  return (
+    <span className={styles.words}>
+      <b className={styles.symbol}>{fit.marked && <StageIcon className={styles.mark} stage="graduated" />}<span dir="auto">{symbol}</span></b>
+      {cap !== null && fit.showsCap && <span className={styles.cap}><LiveRollText text={cap} /><Change fit={fit.change} move={change} /></span>}
+      {own && <span className={styles.own}><LiveRollText text={own.value} /><Change fit={fit.gain} move={own.gain} /></span>}
     </span>
   );
 }

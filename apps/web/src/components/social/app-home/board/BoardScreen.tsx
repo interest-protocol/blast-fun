@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { track } from "@vercel/analytics";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
@@ -20,11 +20,12 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useHasMouse } from "#web/components/ui-libraries/browser-prefs.ts";
 
-import { PAY_COIN, PAY_DECIMALS, PresetChip, PresetPopover, type PayBalances } from "../../PresetPopover.tsx";
+import { PresetChip, PresetPopover, type PayBalances } from "../../PresetPopover.tsx";
 import { useOpenSignIn } from "../../SignInGate.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state.ts";
 import { LANE_EMPTY_WORD, type QuickBuy } from "../app-home-model.ts";
 import { HomeRetry } from "../HomeRetry.tsx";
+import { PAY_COIN, PAY_DECIMALS } from "../phone-home-model.ts";
 import { QuickBuySheet } from "../PhoneFrame.tsx";
 import type { Portfolio } from "../portfolio/index.ts";
 import { useHomeWalletIdentity } from "../use-trading-portfolio.ts";
@@ -46,12 +47,25 @@ function useTrader() {
   return { guest, wallet: address ?? null, reading: !guest && (account === "loading" || switching || (!address && walletPending)) };
 }
 
+/** The hand that trades: the last one on the board, and until then the one this device has. */
+function useHand() {
+  const hasMouse = useHasMouse();
+  const [used, setUsed] = useState<BoardHand | null>(null);
+  return [used ?? (hasMouse ? "mouse" : "finger"), setUsed] as const;
+}
+
 const waits = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => undefined });
 
 function insteadOf({ guest, reading }: ReturnType<typeof useTrader>, prices: PriceStatus | undefined, signIn: () => void): BuyModeSide | null {
   if (guest) return { steps: ["Sign in"], covered: 1, send: signIn };
   if (reading) return waits("Reading your balance");
   return STOPPED.has(prices) ? waits("Prices are not live") : null;
+}
+
+/** The top line: the trade being held, else what is wrong with the prices, else what a press does. */
+function BoardSays({ news, prices, ...hints }: Pick<ComponentProps<typeof BoardNews>, "news"> & ComponentProps<typeof BoardHints> & Readonly<{ prices: PriceStatus | undefined }>) {
+  const warning = priceWarning(prices);
+  return <BoardNews news={news}>{warning ? <BoardWarning>{warning}</BoardWarning> : <BoardHints {...hints} />}</BoardNews>;
 }
 
 /** Your total and what is left to buy with. */
@@ -111,32 +125,30 @@ export function BoardScreen({ onCover, onGone, ...input }: BoardScreenProps) {
     nowMs, rows, coins, keep, portfolio, balances, pops, observe, priceStatus, announcement, waiting, unread, failed, fetching, refetch,
   } = useBoardCoins(input, trader.guest, signIn);
 
-  const hasMouse = useHasMouse();
-  const [used, setUsed] = useState<BoardHand | null>(null);
-  const hand = used ?? (hasMouse ? "mouse" : "finger");
+  const [hand, onHand] = useHand();
   const [side, setSide] = useState<BoardSide>("buy");
   const [filter, setFilter] = useState<BoardFilter>("all");
   const popup = useRef<HTMLDivElement>(null);
-  const { news, register } = useBoardPress(popup, way.open, { hand, side, onHand: setUsed, leave: way.leave });
+  const { news, register } = useBoardPress(popup, way.open, { hand, side, onHand, leave: way.leave });
   const run = useShellActions();
   const count = useEffectEvent(() => track("board_open", { hand }));
   useEffect(() => count(), []);
 
   const amounts = { buy: quick.amount ? `${quick.amount} ${PAY_COIN[quick.pay]}` : "your preset", sell: FIRST_SALE };
-  const warning = priceWarning(priceStatus);
   const trading: BoardTrading = {
     quick, quickBuys, tap, balances, nowMs, quickSell: portfolio.quickSell, wallet: trader.wallet, instead: insteadOf(trader, priceStatus, signIn),
   };
   const signInButton = trader.guest && <KitButton onClick={signIn} size="sm">Sign in</KitButton>;
-  const finger = hand === "finger";
+  // A finger sets what a buy spends in a sheet, a mouse in the chip beside the filters. A guest has nothing to spend.
+  const spends = trader.guest ? null : hand;
   return (
     <BoardView
       amounts={amounts} filter={filter} hand={hand} onExit={way.leave} onFilter={setFilter} onGone={way.gone} onShown={way.shown} onSide={setSide}
       money={signInButton || <BoardMoney balances={balances} pay={quick.pay} portfolio={portfolio} />}
-      onPreset={finger && !trader.guest ? () => { run("openQuickBuy"); } : undefined}
+      onPreset={spends === "finger" ? () => { run("openQuickBuy"); } : undefined}
       open={way.open} popup={popup}
-      preset={finger || trader.guest ? undefined : <BoardPreset balances={balances} />}
-      says={<BoardNews news={news}>{warning ? <BoardWarning>{warning}</BoardWarning> : <BoardHints amounts={amounts} hand={hand} side={side} />}</BoardNews>}
+      preset={spends === "mouse" ? <BoardPreset balances={balances} /> : undefined}
+      says={<BoardSays amounts={amounts} hand={hand} news={news} prices={priceStatus} side={side} />}
       side={side}
     >
       <BuyModeFaces value={register}>
@@ -155,7 +167,7 @@ export function BoardScreen({ onCover, onGone, ...input }: BoardScreenProps) {
         />
       </BuyModeFaces>
       <span className="vh" ref={announcement} role="status" />
-      {finger && !trader.guest && <QuickBuySheet />}
+      {spends === "finger" && <QuickBuySheet />}
     </BoardView>
   );
 }

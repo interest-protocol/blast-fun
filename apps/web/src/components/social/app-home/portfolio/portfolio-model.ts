@@ -13,7 +13,6 @@ import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { amountWithReceived, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
@@ -27,7 +26,7 @@ import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
-import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
+import { buySigns, PAY_COIN, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
 export type LivePrices = ReadonlyMap<string, number | null>;
@@ -260,8 +259,6 @@ export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTrade
   const base = { coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name ?? coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null, usd_price: null, presale_id: coin.presale_id ?? null };
   return plan?.route === "curve" ? { ...base, launch_id: plan.launchId } : base;
 }
-
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
 
 /** The holding uses the same amount, currency and balance as every other Home quick buy. */
 export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {

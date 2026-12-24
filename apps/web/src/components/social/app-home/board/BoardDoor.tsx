@@ -13,6 +13,9 @@ const HOLD_MS = 750;
 /** A finger that moves this far scrolls the page instead. */
 const STILL_PX = 10;
 
+/** The board's own file. This is the only place that asks for it. */
+const loadBoard = async () => (await import("./BoardScreen.tsx")).BoardScreen;
+
 /**
  * The hidden way to the board: the `*` key, or a finger or mouse held on the pink helmet of the header. This is all that
  * Home carries of it. The board itself is loaded by the one who opens it, and by nobody else.
@@ -23,8 +26,8 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
   const enter = useEffectEvent(() => {
     if (open || loading.current) return;
     loading.current = true;
-    void import("./BoardScreen.tsx").then(
-      ({ BoardScreen: Screen }) => setOpen({ Screen, openedMs: Date.now() }),
+    void loadBoard().then(
+      (Screen) => setOpen({ Screen, openedMs: Date.now() }),
       () => showToast("The board did not load. Try again.", { tone: "error", id: "board" }),
     ).finally(() => { loading.current = false; });
   });

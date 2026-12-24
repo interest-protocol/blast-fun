@@ -15,12 +15,10 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
-import { quickPercentPresets } from "./app-home/phone-home-model";
+import { PAY_COIN, PAY_DECIMALS, quickPercentPresets } from "./app-home/phone-home-model.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { useHeaderAccountState } from "./use-header-account-state";
 
-export const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
-export const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
 const slippageText = (bps: number) => String(bps / 100);
 
 export type PayBalances = Readonly<Record<QuickPay, string>> | null;

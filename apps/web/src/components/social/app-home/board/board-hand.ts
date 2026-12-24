@@ -41,7 +41,7 @@ const wayOf = ({ down }: Finger, { clientX, clientY }: PointerEvent) => Math.hyp
 
 export class BoardHandEvents implements FeelEventTarget {
   readonly #host: BoardHandHost;
-  #heard: readonly Heard[] = [];
+  readonly #heard = new Set<Heard>();
   #finger: Finger | null = null;
   /** The press heard the finger that is down. */
   #given = false;
@@ -62,14 +62,14 @@ export class BoardHandEvents implements FeelEventTarget {
 
   addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions): void {
     const pass: EventListener = (event) => { if (this.#passes(event)) listener(this.#seen(event)); };
-    this.#heard = [...this.#heard, { type, listener, pass }];
+    this.#heard.add({ type, listener, pass });
     this.#host.events.addEventListener(type, pass, options);
   }
 
   removeEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions): void {
-    const gone = this.#heard.find((one) => one.type === type && one.listener === listener);
+    const gone = [...this.#heard].find((one) => one.type === type && one.listener === listener);
     if (!gone) return;
-    this.#heard = this.#heard.filter((one) => one !== gone);
+    this.#heard.delete(gone);
     this.#host.events.removeEventListener(type, gone.pass, options);
   }
 
@@ -151,9 +151,9 @@ export class BoardHandEvents implements FeelEventTarget {
     const { button, buttons } = BUTTON[side];
     const event = new PointerEvent(type, { pointerId: down.pointerId, pointerType: "mouse", clientX, clientY, button, buttons: type === "pointerdown" ? buttons : 0, cancelable: true });
     Object.defineProperties(event, { target: { value: target }, timeStamp: { value: timeStamp } });
-    for (const one of this.#heard) {
+    for (const one of [...this.#heard]) {
       // One that an earlier one took away hears nothing, as in any page.
-      if (one.type === type && this.#heard.includes(one)) one.listener(event);
+      if (one.type === type && this.#heard.has(one)) one.listener(event);
     }
   }
 }

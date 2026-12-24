@@ -16,6 +16,7 @@ import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useServedBalance, useServedPress } from "./use-served-balance";
 import { PresetPopover, type PayBalances } from "./PresetPopover.tsx";
+import { PAY_DECIMALS } from "./app-home/phone-home-model.ts";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
@@ -37,8 +38,8 @@ function useDrawerPages(open: boolean) {
 }
 
 const payTokens = (balances: PayBalances): Readonly<Record<PayCoin, string>> => ({
-  SUI: headerToken(balances?.sui, 9),
-  USDC: headerToken(balances?.usdc, 6),
+  SUI: headerToken(balances?.sui, PAY_DECIMALS.sui),
+  USDC: headerToken(balances?.usdc, PAY_DECIMALS.usdc),
 });
 
 /** The balance that came with the page, until the wallet's own is in. A press on it opens the drawer once that can open. */

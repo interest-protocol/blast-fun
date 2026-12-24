@@ -120,8 +120,8 @@ export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVE
   }));
 }
 
-const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
-const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
+export const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
+export const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
 
 /** `amount` (a decimal string) in atoms of `pay`; null when it does not parse. */
 export function payAtoms(amount: string, pay: QuickPay): bigint | null {
