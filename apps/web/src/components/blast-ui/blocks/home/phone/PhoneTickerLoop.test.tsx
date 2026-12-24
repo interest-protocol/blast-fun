@@ -13,12 +13,13 @@ const { PhoneTicker } = await import("./PhoneTicker.tsx");
 
 /** The strip's own room, and the space after each coin. */
 const [ROOM, GAP] = [300, 12];
+let room = ROOM;
 const FRAME_MS = 1_000 / 60;
 
 // This DOM lays nothing out: a coin is as wide as its text, one after the other.
 const style = document.head.appendChild(document.createElement("style"));
 style.textContent = `li { margin-right: ${GAP}px; }`;
-const widthOf = (node: Element) => node.tagName === "LI" ? 30 + 8 * (node.textContent ?? "").length : ROOM;
+const widthOf = (node: Element) => node.tagName === "LI" ? 30 + 8 * (node.textContent ?? "").length : room;
 const leftOf = (node: Element): number => {
   const before = node.tagName === "LI" ? node.previousElementSibling : null;
   return before ? leftOf(before) + widthOf(before) + GAP : 0;
@@ -47,6 +48,7 @@ const coin = (rank: number, change = "+1.0%"): PhoneTickerLeader => ({
   key: `coin-${rank}`, rank, symbol: `COIN${"X".repeat(rank % 4)}`, name: `Coin ${rank}`, href: `/coin/${rank}`, logo: null, change: { text: change, dir: "up" },
 });
 const coins = (count: number) => Array.from({ length: count }, (_, at) => coin(at + 1));
+const longer = coins(10).map((leader) => ({ ...leader, change: { text: "+1,234.5%", dir: "up" as const } }));
 const PAID = new Set(["coin-2"]);
 const TRADE: PhoneTickerBuy = {
   id: "1", who: { name: "maya", avatar: null }, verb: "bought", amount: 12, pay: "SUI", big: false,
@@ -54,7 +56,8 @@ const TRADE: PhoneTickerBuy = {
 };
 
 async function strip(t: TestContext, leaders: readonly PhoneTickerLeader[]) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // The date too: Embla takes a focus for the Tab key's only within 10 ms of it, and this DOM can be slower.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
   let queue: FrameRequestCallback[] = [];
   let now = 0;
   t.mock.method(window, "requestAnimationFrame", (step: FrameRequestCallback) => queue.push(step));
@@ -95,11 +98,31 @@ async function strip(t: TestContext, leaders: readonly PhoneTickerLeader[]) {
   const seen = () => placed().filter(({ left, width }) => left + width > 0 && left < ROOM);
   /** Where the first coin on the strip stands. */
   const first = () => { const { rank, left } = seen()[0]!; return { rank, left }; };
+  /** The coin the strip counts as its first: the one nearest to its left edge. */
+  const nearest = () => seen().reduce((a, b) => Math.abs(b.left) < Math.abs(a.left) ? b : a);
+  /** On until #1 comes in behind #10, where two laps meet. */
+  const toSeam = async () => {
+    await frames(400);
+    for (let at = 0; at < 300 && nearest().rank !== 1; at += 1) await frames(10);
+    assert.equal(nearest().rank, 1);
+    assert.ok(nearest().left > 5);
+  };
+  /** The browser tells the strip that its coins have a new size. */
+  const resized = () => act(async () => {
+    for (const { nodes, tell } of [...watches.size]) tell(nodes.map((target) => ({ target })));
+  });
+  /** The Tab key brings the reader to this coin. */
+  const tab = (rank: number) => act(async () => {
+    const link = list().querySelectorAll("a")[rank - 1]!;
+    t.mock.method(link, "matches", (selector: string) => selector === ":focus-visible");
+    document.dispatchEvent(testEvent("keydown", { code: "Tab" }));
+    link.focus();
+  });
   const finger = (type: string, x: number) => {
     const event = testEvent(type, { touches: type === "touchend" ? [] : [{ clientX: x, clientY: 0, target: list().querySelector("a") }] });
     return act(async () => { list().querySelector("a")!.dispatchEvent(event); return event; });
   };
-  return { first, finger, frames, holds, host, list, seen, show, step, wait };
+  return { first, finger, frames, holds, host, list, nearest, resized, seen, show, step, tab, toSeam, wait };
 }
 
 /** The coins on the strip follow each other round, one gap apart, from its left edge to its right one. */
@@ -190,21 +213,121 @@ test("a trade takes the slot, and after it the strip goes on from where it was",
 });
 
 test("a figure that gets longer does not make the strip jump", async (t) => {
-  const { frames, seen, show } = await strip(t, coins(10));
+  const { frames, nearest, resized, seen, show } = await strip(t, coins(10));
   await frames(400);
-  /** The coin the strip counts as its first: the one nearest to its left edge. */
-  const nearest = () => seen().reduce((a, b) => Math.abs(b.left) < Math.abs(a.left) ? b : a);
   const at = nearest();
   assert.ok(Math.abs(at.left) > 5, "between two coins");
-  await show(coins(10).map((leader) => ({ ...leader, change: { text: "+1,234.5%", dir: "up" as const } })));
-  await act(async () => {
-    for (const { nodes, tell } of [...watches.size]) tell(nodes.map((target) => ({ target })));
-  });
+  await show(longer);
+  await resized();
   const now = nearest();
   assert.ok(now.width > at.width);
   assert.equal(now.rank, at.rank);
   assert.ok(Math.abs(now.left - at.left) < 2, `${at.left} before, ${now.left} after`);
   assertRound(seen(), 10);
+});
+
+test("a figure that gets longer while #10 leaves does not move #1", async (t) => {
+  const { nearest, resized, seen, show, toSeam } = await strip(t, coins(10));
+  await toSeam();
+  const at = nearest();
+  await show(longer);
+  await resized();
+  assert.equal(nearest().rank, 1);
+  assert.ok(Math.abs(nearest().left - at.left) < 2, `${at.left} before, ${nearest().left} after`);
+  assertRound(seen(), 10);
+});
+
+test("a figure that gets longer under a finger does not end the swipe", async (t) => {
+  const { finger, frames, nearest, resized, seen, show, toSeam, wait } = await strip(t, coins(10));
+  await frames(30);
+  await finger("touchstart", 200);
+  await finger("touchmove", 190);
+  await show(longer);
+  await resized();
+  await frames(30);
+  const { rank, left } = nearest();
+  await finger("touchmove", 170);
+  await frames(30);
+  const pulled = seen().find((leader) => leader.rank === rank)!;
+  assert.ok(Math.abs(left - pulled.left - 20) < 2, `${left} before the finger moved 20, ${pulled.left} after it`);
+  await finger("touchend", 170);
+  await frames(200);
+  await wait(250);
+  await toSeam();
+  assertRound(seen(), 10);
+});
+
+test("a figure that gets longer after a touch that moved nothing leaves no hole, also with Reduce Motion", async (t) => {
+  Object.assign(window, { reducedMotion: true });
+  t.after(() => Object.assign(window, { reducedMotion: false }));
+  const { finger, frames, nearest, resized, seen, show } = await strip(t, coins(10));
+  // By hand back past #1, so #10 comes in before it.
+  await finger("touchstart", 100);
+  await finger("touchmove", 150);
+  await frames(30);
+  await finger("touchend", 150);
+  await frames(200);
+  assert.equal(seen()[0]!.rank, 10);
+  const at = nearest();
+  assert.equal(at.rank, 1);
+  await finger("touchstart", 100);
+  await finger("touchend", 100);
+  await frames(5);
+  await show(longer);
+  await resized();
+  assertRound(seen(), 10);
+  assert.ok(Math.abs(nearest().left - at.left) < 2);
+});
+
+test("a tap opens its coin, and the end of a swipe opens none", async (t) => {
+  const { finger, frames, list } = await strip(t, coins(10));
+  const link = list().querySelector("a")!;
+  let opened = 0;
+  link.addEventListener("click", (event) => { event.preventDefault(); opened += 1; });
+  const click = () => act(async () => { link.dispatchEvent(testEvent("click")); });
+  await finger("touchstart", 200);
+  await finger("touchend", 200);
+  await click();
+  assert.equal(opened, 1);
+  await finger("touchstart", 200);
+  await finger("touchmove", 150);
+  await finger("touchend", 150);
+  await click();
+  assert.equal(opened, 1);
+  await frames(200);
+});
+
+test("the strip goes on after the Tab key went from coin to coin and left", async (t) => {
+  const { first, frames, holds, tab, wait } = await strip(t, coins(10));
+  await tab(2);
+  await tab(3);
+  assert.deepEqual(first(), { rank: 3, left: 0 });
+  assert.deepEqual(holds, [true]);
+  await act(async () => (document.activeElement as HTMLElement).blur());
+  await wait(250);
+  await frames(30);
+  assert.deepEqual(holds, [true, false]);
+  assert.ok(first().left < 0 || first().rank !== 3);
+});
+
+test("a mouse that lets go beside the strip ends its hold", async (t) => {
+  const { holds, list, wait } = await strip(t, coins(10));
+  await act(async () => { list().querySelector("a")!.dispatchEvent(testEvent("pointerdown", { pointerType: "mouse" })); });
+  assert.deepEqual(holds, [true]);
+  await act(async () => { document.body.dispatchEvent(testEvent("pointerup", { pointerType: "mouse" })); });
+  await wait(250);
+  assert.deepEqual(holds, [true, false]);
+});
+
+test("#10 has room for its two digits in the second lap too", async (t) => {
+  room = 1_300;
+  t.after(() => { room = ROOM; });
+  const { list } = await strip(t, coins(10));
+  const items = [...list().children];
+  assert.equal(items.length, 20);
+  assert.ok(items[9]!.className);
+  assert.equal(items[19]!.className, items[9]!.className);
+  assert.equal(items.filter(({ className }) => className).length, 2);
 });
 
 test("the strip rests off screen, in a hidden tab and under a sheet, and goes on after each", async (t) => {

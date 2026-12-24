@@ -131,7 +131,7 @@
 
 /* One width for one digit, so the pictures keep their distance while the order changes; the tenth has two. */
 .rank { flex: none; inline-size: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-li:nth-child(10):not([aria-hidden]) .rank { inline-size: 1.75rem; }
+.tenth .rank { inline-size: 1.75rem; }
 [data-blast-ui] .leader > .picture.picture { --k-s: 1.75rem; }
 /* The link still names the full symbol when a long one is cut. */
 [data-blast-ui] .leaderSymbol {
@@ -145,7 +145,7 @@ li:nth-child(10):not([aria-hidden]) .rank { inline-size: 1.75rem; }
 
 /* On the lower right corner of the picture, which starts after the rank. */
 [data-blast-ui] .leaders .paid { inset-block-end: .125rem; inset-inline-start: 2rem; }
-[data-blast-ui] .leaders > li:nth-child(10):not([aria-hidden]) > .paid { inset-inline-start: 2.5rem; }
+[data-blast-ui] .leaders > .tenth > .paid { inset-inline-start: 2.5rem; }
 
 [data-blast-ui] .start {
   display: inline-flex;

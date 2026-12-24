@@ -26,14 +26,19 @@ export function useRankLoop(paused: boolean, trades: boolean, onHand?: () => voi
     AutoScroll({ speed: 0.8, startDelay: 0, playOnInit: false }),
     WheelGesturesPlugin(),
   ]);
-  const [strip, api] = useEmblaCarousel({
-    align: "start", loop: true, dragFree: true, dragThreshold: 5, watchDrag: dragsStrip,
-  }, plugins);
-  const [again, setAgain] = useState(false);
-
   // The same hold that freezes live rank changes pauses autoplay. Let a
   // manual fling settle before handing the track back to Auto Scroll.
   const motion = useRef(STILL);
+  const [strip, api] = useEmblaCarousel({
+    align: "start", loop: true, dragFree: true, dragThreshold: 5, watchDrag: dragsStrip,
+    // A new measure takes the strip out of the hand, so a figure that grows meanwhile waits for the strip to rest.
+    watchResize: () => {
+      if (motion.current.hand) motion.current = { ...motion.current, resized: true };
+      return !motion.current.hand;
+    },
+  }, plugins);
+  const [again, setAgain] = useState(false);
+
   const byHand = useEffectEvent(() => onHand?.());
   const stopped = paused || trades;
   useEffect(() => bindPlayback(api, stopped, motion, () => byHand()), [api, stopped]);
@@ -41,8 +46,8 @@ export function useRankLoop(paused: boolean, trades: boolean, onHand?: () => voi
   return { strip, again };
 }
 
-/** `moving`: Embla draws steps. `hand`: a hand gave them, not the strip itself. */
-const STILL = { moving: false, hand: false };
+/** `moving`: Embla draws steps. `hand`: a hand gave them, not the strip itself. `resized`: a coin changed its width meanwhile. */
+const STILL = { moving: false, hand: false, resized: false };
 
 function bindPlayback(api: Strip | undefined, paused: boolean, motion: RefObject<typeof STILL>, byHand: () => void) {
   if (!api) {
@@ -56,17 +61,23 @@ function bindPlayback(api: Strip | undefined, paused: boolean, motion: RefObject
     // single stop alone, and breaks when it is played there.
     const round = api.internalEngine().options.loop && api.scrollSnapList().length > 1;
     if (paused || !round || !seen || document.hidden || behindModal(api.rootNode())) auto.stop();
-    else if (!motion.current.moving) {
-      motion.current = STILL;
-      auto.play();
-    }
+    else if (motion.current.moving) return;
+    else if (motion.current.hand) settle();
+    else auto.play();
   };
   const press = () => { motion.current = { ...motion.current, hand: true }; };
   const scroll = () => {
     motion.current = { ...motion.current, moving: true };
     if (motion.current.hand) byHand();
   };
-  const settle = () => { motion.current = STILL; sync(); };
+  const settle = () => {
+    const { resized } = motion.current;
+    motion.current = STILL;
+    if (resized) api.reInit();
+    else sync();
+  };
+  // A press that moved nothing draws no step, and only a step can tell that the strip rests.
+  const lift = () => api.internalEngine().animation.start();
   const screen = new IntersectionObserver((entries) => {
     seen = entries.at(-1)!.isIntersecting;
     sync();
@@ -75,16 +86,21 @@ function bindPlayback(api: Strip | undefined, paused: boolean, motion: RefObject
   screen.observe(api.rootNode());
   api.on("reInit", settle);
   api.on("pointerDown", press);
+  api.on("pointerUp", lift);
   api.on("scroll", scroll);
   api.on("settle", settle);
+  // The Tab key brings a coin into view in one step, and Embla does not say that the strip rests after it.
+  api.on("slideFocus", settle);
   document.addEventListener("visibilitychange", sync);
   document.addEventListener(modalFocusChange, sync);
   return () => {
     screen.disconnect();
     api.off("reInit", settle);
     api.off("pointerDown", press);
+    api.off("pointerUp", lift);
     api.off("scroll", scroll);
     api.off("settle", settle);
+    api.off("slideFocus", settle);
     document.removeEventListener("visibilitychange", sync);
     document.removeEventListener(modalFocusChange, sync);
   };
@@ -110,7 +126,9 @@ function keepPlace(was: Measured, now: Measured) {
   const at = was.index.get();
   const [from, to] = [was.slideRects[at], now.slideRects[at]];
   if (!from || !to || !now.options.loop) return;
-  const place = now.limit.removeOffset(was.location.get() + from.left - to.left);
+  // Near the end of a lap the coin is seen one lap further on, and that lap may have a new length too.
+  const laps = was.options.loop ? Math.round(-(was.location.get() + from.left) / was.limit.length) : 0;
+  const place = now.limit.removeOffset(was.location.get() + from.left - to.left + laps * (was.limit.length - now.limit.length));
   for (const point of [now.location, now.previousLocation, now.offsetLocation, now.target]) point.set(place);
   now.index.set(at);
   now.translate.to(place);

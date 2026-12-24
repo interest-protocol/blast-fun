@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { IntentLink, RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type TouchEvent } from "react";
+import { useEffect, useEffectEvent, useReducer, useRef, useState, type FocusEvent, type TouchEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
@@ -224,8 +224,11 @@ function useRowHold(onHold: (held: boolean) => void) {
     onBlur: (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); },
     onFocus: (event: FocusEvent<HTMLElement>) => { if (event.target.matches(":focus-visible")) report(true); },
     onPointerCancel: settle,
-    onPointerDown: () => report(true),
-    onPointerUp: settle,
+    onPointerDown: () => {
+      report(true);
+      // A mouse can leave the row and let go anywhere.
+      window.addEventListener("pointerup", settle, { once: true });
+    },
     onTouchCancel: lift,
     onTouchEnd: lift,
     onTouchStart: () => {
@@ -250,16 +253,16 @@ function Quiet({ leaders, pending, startHref, onRetry, retrying, covered, held, 
   // hold would never end and the slot would stay empty through every later trade.
   const { handlers, glide } = useRowHold(onHold);
   // An open Boosted note stands at its coin, so the strip waits for it.
-  const [noting, setNoting] = useState(false);
-  const { strip, again } = useRankLoop(useReducedMotion() || held || covered || noting, false, glide);
+  const [notes, note] = useReducer((open: number, by: 1 | -1) => open + by, 0);
+  const { strip, again } = useRankLoop(useReducedMotion() || held || covered || notes > 0, false, glide);
   if (leaders && leaders.length > 0) {
     return (
       <div className={clsx("tk-hit", styles.quiet, covered && styles.covered)} inert={covered} {...handlers}>
         <span className={styles.quietLabel}>Top 10</span>
         <div className={styles.window} ref={strip}>
           <ul aria-label="Top 10 trending coins" className={styles.leaders} role="list">
-            {leaders.map((leader) => <Leader coin={leader} covered={covered} key={leader.rank} onNote={setNoting} />)}
-            {again && leaders.map((leader) => <Leader again coin={leader} covered={covered} key={`again:${leader.rank}`} onNote={setNoting} />)}
+            {leaders.map((leader) => <Leader coin={leader} covered={covered} key={leader.rank} onNote={note} />)}
+            {again && leaders.map((leader) => <Leader again coin={leader} covered={covered} key={`again:${leader.rank}`} onNote={note} />)}
           </ul>
         </div>
       </div>
@@ -290,12 +293,12 @@ function Quiet({ leaders, pending, startHref, onRetry, retrying, covered, held, 
  * time in a strip too short to go round, for the eye and the finger only. `covered`: a trade has the slot, so the
  * mark goes and takes its note with it.
  */
-function Leader({ coin, again = false, covered, onNote }: Readonly<{ coin: PhoneTickerLeader; again?: boolean; covered: boolean; onNote: (open: boolean) => void }>) {
+function Leader({ coin, again = false, covered, onNote }: Readonly<{ coin: PhoneTickerLeader; again?: boolean; covered: boolean; onNote: (by: 1 | -1) => void }>) {
   const { key, rank, symbol, name, href, logo, tone, toneKey, change, opening } = coin;
   const paid = usePaidCoin(key);
   const move = change && [change.text, change.period].filter(Boolean).join(" ");
   return (
-    <li aria-hidden={again || undefined}>
+    <li aria-hidden={again || undefined} className={rank === 10 ? styles.tenth : undefined}>
       <IntentLink key={key} tabIndex={again ? -1 : undefined} aria-label={`#${rank} ${[symbol, move].filter(Boolean).join(", ")}. Open ${symbol}`} className={clsx(kitSlots.press, styles.leader)} destinationCoin={opening} href={href}>
         <span className={styles.rank}>#{rank}</span>
         <Tile className={styles.picture} size="xs" src={logo} symbol={symbol} tone={tone} toneKey={toneKey} />
@@ -308,12 +311,12 @@ function Leader({ coin, again = false, covered, onNote }: Readonly<{ coin: Phone
 }
 
 /** Its open note ends with it: by a press beside it, by a trade, or with the coin's paid time. */
-function LeaderMark({ coin, again, onNote }: Readonly<{ coin: string; again: boolean; onNote: (open: boolean) => void }>) {
+function LeaderMark({ coin, again, onNote }: Readonly<{ coin: string; again: boolean; onNote: (by: 1 | -1) => void }>) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
-    onNote(true);
-    return () => onNote(false);
+    onNote(1);
+    return () => onNote(-1);
   }, [open, onNote]);
   return <PaidMark className={styles.paid} coin={coin} onOpenChange={setOpen} tabIndex={again ? -1 : undefined} />;
 }
