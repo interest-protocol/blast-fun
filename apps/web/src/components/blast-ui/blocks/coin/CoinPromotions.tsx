@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { COIN_ADDRESS } from "#web/lib/coin-link.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { BoostedIcon, LinkIcon } from "../../Icons.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
@@ -78,7 +79,7 @@ function boostDetail({ until, terms, opens }: Pick<BoostStatus, "until" | "terms
 function NameRow({ name: { live, example, length, sale } }: Readonly<{ name: CoinNameStatus }>) {
   return <Row icon={<LinkIcon />}
     title={live ? <CopyAddress inline title fullValueTip value={live.url} name={live.name} copyLabel="Copy coin link" /> : "Coin name"}
-    detail={live ? `Coin name until ${live.until}` : `blast.fun/coin/${example} for ${length}`}
+    detail={live ? `Coin name until ${live.until}` : `${COIN_ADDRESS}${example} for ${length}`}
     action={sale && <SaleSheet sale={sale} label={live ? "Get another" : "Get a name"} title="Get a name" />} />;
 }
 

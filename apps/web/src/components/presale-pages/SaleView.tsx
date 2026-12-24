@@ -4,7 +4,7 @@ import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CheckIcon, PencilIcon, PeopleIcon, RocketIcon, ShareIcon, ShieldIcon } from "#web/components/blast-ui/Icons.tsx";
-import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
+import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
@@ -70,7 +70,7 @@ import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
-import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
+import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
 import type { PresaleMomentumWindow, SocialPresaleBacker, SocialPresaleDetail, SocialPresaleRecipient, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
@@ -109,6 +109,8 @@ import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
 import { EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
 import { shareSale } from "./share-sale.ts";
+import { promotedSale, useSaleLink } from "./use-sale-link.ts";
+import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 
 /** The live page's cards share Home's surface; inside a graduated coin's tabs the same cards draw flat. */
 const SALE_CARD = clsx(cx("card sale-card"), fade.surface);
@@ -142,14 +144,9 @@ function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creat
   );
 }
 
-/** What the Promote card sells for a presale: keyed by its presale id, the key its page reads, from the first day of the raise. */
-function promotedSale(sale: SocialPresaleDetail["presale"]): PromotedCoin {
-  return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
-}
-
 function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
   const toast = useToast();
-  const url = presalePreviewUrl({ ...sale, metadata });
+  const url = useSaleLink(sale, metadata);
   async function copy(value: string, message: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -167,7 +164,7 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
     >
       <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
       <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
+      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata }, url)} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
     </BlastMenu>
   );
 }
@@ -1031,7 +1028,7 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       <h2 id={`about-${sale.presale_id.slice(-6)}`}>About</h2>
       {tagline && <p className={cx("sale-tag")}>{tagline}</p>}
       {metadata?.cover && <PresaleCover className={cx("sale-about-cover")} cover={metadata.cover} presaleId={sale.presale_id} />}
-      {hasLinks && <span className={cx("links")}><SaleLinks about metadata={metadata} sale={sale} /></span>}
+      {hasLinks && <span className={cx("links")}><SaleLinks metadata={metadata} /></span>}
     </section>
   );
 }
@@ -1329,7 +1326,8 @@ function TradingSale(props: TradingProps) {
   const besideChart = supported && !narrow;
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
-  return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
+  const link = useSaleLink(sale, details.metadata);
+  return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
@@ -1358,7 +1356,7 @@ function TradingSale(props: TradingProps) {
       </div>
     </div>
     </CoinPositionProvider>
-  </div>;
+  </div></CoinLink>;
 }
 
 function useLinkedSaleTab(trading: boolean): TabKey {
