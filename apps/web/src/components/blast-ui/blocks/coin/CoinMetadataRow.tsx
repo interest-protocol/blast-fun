@@ -77,7 +77,7 @@ export function CoinProjectLinks({ links, share, sharePending = false, risk, fol
         {projectLinkIcon(label)}
       </IconButtonLink>
     </HoverTip>)}
-    {/* The coin's short link (blast.fun/c/…), beside its socials so it is found where links are. */}
+    {/* The coin's one link (`coinLink`), beside its socials so it is found where links are. */}
     {share && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
       failureMessage="Copying is blocked here. Copy the link from the address bar instead."
       onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}
