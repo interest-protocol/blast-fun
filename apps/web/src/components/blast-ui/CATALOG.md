@@ -1757,6 +1757,8 @@ The price grid and axes, with no line that could read as a trade.
 
 [blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
 
+`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-pool-traders` | Volume by trader | both |
@@ -1954,7 +1956,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers-pending` | New to Blast on its way | both |

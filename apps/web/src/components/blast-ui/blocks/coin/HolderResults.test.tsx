@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { HolderResults } from "./HolderResults.tsx";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
+import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { ownKeys } from "./holders-tape.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { HolderResults } = await import("./HolderResults.tsx");
+const { PoolTraders } = await import("./PoolTraders.tsx");
 
 const dev = { address: "0x" + "d".repeat(64), symbol: "AUG" };
 const line = (holding?: Parameters<typeof HolderResults>[0]["dev"]) =>
@@ -35,4 +46,58 @@ test("the dev's line keeps its place whether the balance is unknown, held or sol
   assert.match(sold, /Dev holding.*>0<.*AUG/);
   assert.doesNotMatch(sold, /%/, "nothing held has no share to show");
   assert.doesNotMatch(line(), /Dev holding/, "a coin without a known dev has no line");
+});
+
+// Jose, 2026-12-23: with balances hidden, a coin page keeps the coin's public figures.
+// Fails if the eye covers another wallet's row or holding, or leaves the viewer's own one in sight.
+test("while the viewer hides their balances, their own rows and holding hide, and every row until the account is known", async (t) => {
+  const page = document.body.appendChild(document.createElement("div"));
+  page.setAttribute("data-blast-ui", "");
+  page.setAttribute("data-amounts", "hidden");
+  const root = createRoot(page);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    page.remove();
+  });
+  const wallet = (digit: string) => {
+    const address = `0x${digit.repeat(64)}`;
+    return { type: "address", address, short: shortAddress(address) } as const;
+  };
+  const account = { type: "account", callsign: "kai", path: "/@kai", display_name: null, x_handle: null, avatar_url: null, verified: false } as const;
+  const own = ownKeys({ status: "ready", account: { callsign: "kai", wallets: [{ address: wallet("a").address }] } });
+  const unknown = [ownKeys({ status: "loading", account: null }), ownKeys({ status: "error", account: null })];
+  const covered = () => [...page.querySelectorAll("[data-ui-row]")].map((row) => row.textContent.includes(HIDDEN_AMOUNT));
+  const actors = [account, wallet("a"), wallet("b")];
+
+  const holding = { balance: "100", share_bps: 100, value_usd: "900.00", basis_usd: "300.00", basis_complete: true, average_entry_usd: "3.00", average_buy_usd: "3.00", bought_usd: "300.00", first_buy_ms: 1, pnl_usd: "600.00", pnl_multiple: "3.00", why: null };
+  const holders = actors.map((actor) => ({ ...holding, actor })) as unknown as HomeHolderPosition[];
+  const named = (digit: string) => ({ address: wallet(digit).address, symbol: "AUG", balance: 1_000n, decimals: 0, share: 500 });
+  const showHolders = (viewer: ReturnType<typeof ownKeys>) => act(async () => root.render(<HolderResults own={viewer} data={{ holders, decimals: 0 } as unknown as Parameters<typeof HolderResults>[0]["data"]}
+    dev={named("a")} launcher={named("b")} isError={false} isPending={false} retry={undefined} />));
+  await showHolders(own);
+  assert.deepEqual(covered(), [true, true, false]);
+  // The market cap is on the page, so a share is as good as the balance.
+  const shares = () => [...page.querySelectorAll("[data-ui-row]")].map((row) => /\d%/.test(row.textContent));
+  assert.deepEqual(shares(), [false, false, true]);
+  const line = (name: string) => [...page.querySelectorAll("strong")].find((node) => node.textContent === `${name} holding`)?.parentElement?.parentElement?.textContent ?? "";
+  assert.ok(line("Dev").includes(HIDDEN_AMOUNT), "the viewer is the Dev");
+  assert.doesNotMatch(line("Dev"), /%/);
+  assert.match(line("Launcher"), /1K.*5%/);
+  for (const viewer of unknown) {
+    await showHolders(viewer);
+    assert.deepEqual(covered(), [true, true, true]);
+    assert.ok(line("Launcher").includes(HIDDEN_AMOUNT));
+  }
+  await showHolders(ownKeys({ status: "signed_out", account: null }));
+  assert.deepEqual(covered(), [false, false, false], "a visitor owns none of them");
+
+  const usd = (value: string) => exactDecimal(value)!;
+  const traders = actors.map((actor) => ({ key: actor.type === "account" ? `c:${actor.callsign}` : `w:${actor.address}`, actor, count: 2, bought: usd("9"), sold: usd("5"), total: usd("14") }));
+  for (const viewer of unknown) {
+    await act(async () => root.render(<PoolTraders rows={traders} own={viewer} />));
+    assert.deepEqual(covered(), [true, true, true]);
+  }
+  await act(async () => root.render(<PoolTraders rows={traders} own={own} />));
+  assert.deepEqual(covered(), [true, true, false]);
+  assert.match([...page.querySelectorAll("[data-ui-row]")].at(-1)!.textContent, /\$14/);
 });

@@ -1,7 +1,8 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState } from "react";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { compactUsdText } from "#web/components/social/coin-home/home-model.ts";
 import { ChartCoin } from "./chart-coin.ts";
 import { addTrade, FLOATS, liveFloats, NO_FLOATS, type FloatState } from "./trade-floats.ts";
@@ -16,6 +17,9 @@ import styles from "./TradeFloats.module.css";
 export function TradeFloats({ hidden }: Readonly<{ hidden: boolean }>) {
   const coinType = useContext(ChartCoin);
   const [state, setState] = useState<FloatState>(NO_FLOATS);
+  const hidesOwn = useHidesOwn();
+  // A float is only an amount: one the viewer hides has nothing left to show.
+  const shows = useEffectEvent((trader: string | null) => !hidesOwn(trader));
   useEffect(() => {
     const hub = coinType ? tabMarketStream() : null;
     if (!hub || !coinType) return;
@@ -23,7 +27,7 @@ export function TradeFloats({ hidden }: Readonly<{ hidden: boolean }>) {
       live: () => {},
       trade: ({ trade }) => {
         const usd = trade.volumeUsd === null ? Number.NaN : Number(trade.volumeUsd);
-        if (document.hidden || !Number.isFinite(usd)) return;
+        if (document.hidden || !Number.isFinite(usd) || !shows(trade.trader)) return;
         setState((current) => addTrade(current, { id: trade.cursor, side: trade.side, usd, at: trade.timestampMs }, Date.now()));
       },
     });

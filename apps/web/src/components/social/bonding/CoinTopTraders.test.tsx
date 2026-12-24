@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { BuyerMetric, BuyerShare, TraderResults } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
@@ -15,7 +16,7 @@ const trader = {
   bought_usd: "12.00", sold_usd: "10.00", holding_usd: "0.00", pnl_usd: "-2.00",
 } as const;
 
-function paint(changes: Partial<Insights> = {}, hidden = false) {
+function paint(changes: Partial<Insights> = {}, hidden?: ReadonlySet<string> | null) {
   const data = { through_ms, buyers_today: buyers, public_traders: [trader], ...changes };
   return new JSDOM(renderToStaticMarkup(<TraderResults data={data} hidden={hidden} />)).window.document;
 }
@@ -29,7 +30,7 @@ test("a complete exit retains its profile, signed profit and return multiple", (
 });
 
 test("Top Traders ends at the last trader without an eligibility footer", () => {
-  for (const hidden of [false, true]) {
+  for (const hidden of [undefined, new Set([callsign])]) {
     const doc = paint({}, hidden);
     assert.equal(doc.querySelector("ol")!.nextElementSibling, null);
     assert.doesNotMatch(doc.body.textContent, /public traders|fully tracked|\$1\+ bought/i);
@@ -37,11 +38,22 @@ test("Top Traders ends at the last trader without an eligibility footer", () => 
   assert.doesNotMatch(paint({ public_traders: [] }).body.textContent, /public traders|fully tracked|\$1 bought/i);
 });
 
-test("hidden amounts suppress values, direction and sign on every line", () => {
-  const doc = paint({}, true);
-  assert.equal(doc.querySelector("[data-dir]"), null);
-  assert.equal(doc.querySelector("li strong")?.textContent, `Profit ${HIDDEN_AMOUNT}`);
-  assert.doesNotMatch(doc.querySelector("li")!.textContent, /\$|×/);
+// Fails if hidden balances cover another trader's public result, or leave the viewer's own one in sight.
+test("hidden balances cover the viewer's own rows, by account and by wallet, and nobody else's", () => {
+  const actor = (digit: string) => ({ type: "address", address: `0x${digit.repeat(64)}`, short: `0x${digit.repeat(4)}` }) as const;
+  const traders = [trader, { ...trader, actor: actor("a") }, { ...trader, actor: actor("b") }];
+  const own = ownKeys({ status: "ready", account: { callsign, wallets: [{ address: actor("a").address }] } });
+  const rows = [...paint({ public_traders: traders }, own).querySelectorAll("li")];
+  for (const row of rows.slice(0, 2)) {
+    assert.equal(row.querySelector("strong")?.textContent, `Profit ${HIDDEN_AMOUNT}`);
+    assert.equal(row.querySelector("[data-dir]"), null);
+    assert.doesNotMatch(row.textContent, /\$|×/);
+  }
+  assert.match(rows[2]!.textContent, /Profit −\$2/);
+  assert.match(rows[2]!.textContent, /0.83×/);
+  // Until the account is read, any of them may be the viewer's.
+  const unread = paint({ public_traders: traders }, ownKeys({ status: "loading", account: null })).querySelectorAll("li");
+  for (const row of unread) assert.equal(row.querySelector("strong")?.textContent, `Profit ${HIDDEN_AMOUNT}`);
 });
 
 test("Checks reports the buyer share independently of the ranking", () => {
@@ -75,7 +87,7 @@ test("the viewer's own unnamed wallet reads as the viewer and still opens its wa
   const address = `0x${"b".repeat(64)}`;
   const wallet = { ...trader, actor: { type: "address", address, short: "0xbbbb…bbbb" } } as const;
   const data = { through_ms, buyers_today: buyers, public_traders: [wallet] };
-  const doc = new JSDOM(renderToStaticMarkup(<TraderResults data={data} hidden={false} names={new Map([[address, "@kai"]])} />)).window.document;
+  const doc = new JSDOM(renderToStaticMarkup(<TraderResults data={data} names={new Map([[address, "@kai"]])} />)).window.document;
   assert.match(doc.querySelector("li a")!.textContent, /@kai/);
   assert.equal(doc.querySelector("li a")?.getAttribute("href"), `/wallet/${address}`);
 });

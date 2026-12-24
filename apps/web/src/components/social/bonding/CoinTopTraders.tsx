@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { BuyerMetric, TraderPanel } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
-import { withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { ownKeys, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { coinPanel } from "./coin-panel.tsx";
 
@@ -47,9 +47,9 @@ function traderMessage(read: ReturnType<typeof useCoinInsights>) {
 export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
   const read = useCoinInsights(coinType);
   // The viewer's own unnamed wallets read as the viewer, from the page's shared account only.
-  const names = withOwnNames(new Map(), useContext(SocialAccountContext)?.account);
+  const viewer = useContext(SocialAccountContext);
   return {
-    names,
+    names: withOwnNames(new Map(), viewer?.account), own: ownKeys(viewer),
     data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
     message: traderMessage(read),
     retry: () => void read.refetch(),
