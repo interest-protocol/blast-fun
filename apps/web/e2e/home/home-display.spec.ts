@@ -333,7 +333,7 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
   await page.getByRole("button", { name: "Top 10", exact: true }).click();
   const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
-  const paid = rankings.getByRole("button", { name: "Boosted", exact: true });
+  const paid = rankings.getByRole("button", { name: /^Boosted, / });
   const before = (await paid.boundingBox())!;
   await rankings.hover();
   await page.mouse.wheel(48, 0);
@@ -358,11 +358,11 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
 
     await stub.boost("HALO");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await row("HALO").getByRole("button", { name: "Boosted", exact: true }).waitFor();
+    await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
     await stub.tick({ symbol: "HALO", capPct: 5 });
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
-    assert.equal(await page.getByRole("button", { name: "Boosted", exact: true }).filter({ visible: true }).count(), 1);
+    assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
   });
 }

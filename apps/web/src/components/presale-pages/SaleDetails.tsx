@@ -15,10 +15,9 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type SocialSaleMetadataResponse } from "@blast/core/web/contracts/sales.ts";
-import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
-import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
+import { saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 
-import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { UploadIcon } from "./PresaleIcons";
 import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
@@ -111,51 +110,19 @@ function Outbound({ href, children }: Readonly<{ href: string; children: ReactNo
 }
 
 /**
- * The sale's stored links plus its always-available X share action. In the
- * About card (`about`) they are the Sale board's chips: Website, X,
- * Telegram, Docs and Audit report, without the share action, which the
- * page's meta line carries. An audit link is only a link: the `Audited`
- * pill is Blast's to set (R3-23).
+ * The sale's stored links, as the About card's chips: Website, X, Telegram, Docs and Audit report. An audit link is only a
+ * link: the `Audited` pill is Blast's to set (R3-23).
  */
-export function SaleLinks({ sale, metadata, about = false }: Readonly<{ sale: SocialPresaleSummary; metadata: SocialSaleMetadata | null; about?: boolean }>) {
-  const icon = (glyph: ReactNode) => (about ? null : glyph);
+export function SaleLinks({ metadata }: Readonly<{ metadata: SocialSaleMetadata | null }>) {
+  if (!metadata) return null;
+  const { site, x_handle, telegram, docs_url, audit_url } = metadata;
   return (
     <>
-      {metadata?.site ? (
-        <Outbound href={metadata.site}>
-          {icon(<LinkIcon />)}
-          <span>{about ? "Website" : saleLinkLabel(metadata.site)}</span>
-        </Outbound>
-      ) : null}
-      {metadata?.x_handle ? (
-        <Outbound href={`https://x.com/${metadata.x_handle}`}>
-          {about ? <span role="img" aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XMark />@{metadata.x_handle}</>}
-        </Outbound>
-      ) : null}
-      {about ? null : (
-        <a href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">
-          <XMark />
-          Share on X
-        </a>
-      )}
-      {metadata?.telegram ? (
-        <Outbound href={`https://t.me/${metadata.telegram}`}>
-          {icon(<TelegramIcon />)}
-          Telegram
-        </Outbound>
-      ) : null}
-      {metadata?.docs_url ? (
-        <Outbound href={metadata.docs_url}>
-          {icon(<DocIcon />)}
-          Docs
-        </Outbound>
-      ) : null}
-      {metadata?.audit_url ? (
-        <Outbound href={metadata.audit_url}>
-          {icon(<ShieldIcon />)}
-          Audit report
-        </Outbound>
-      ) : null}
+      {site ? <Outbound href={site}><span>Website</span></Outbound> : null}
+      {x_handle ? <Outbound href={`https://x.com/${x_handle}`}><span role="img" aria-label={`X, @${x_handle}`}>X</span></Outbound> : null}
+      {telegram ? <Outbound href={`https://t.me/${telegram}`}>Telegram</Outbound> : null}
+      {docs_url ? <Outbound href={docs_url}>Docs</Outbound> : null}
+      {audit_url ? <Outbound href={audit_url}>Audit report</Outbound> : null}
     </>
   );
 }

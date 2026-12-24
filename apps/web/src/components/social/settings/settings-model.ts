@@ -30,6 +30,7 @@ for (const row of NOTIFICATION_ROWS) {
 export const COPY = {
   celebrations: { title: "Celebrations" },
   buyAlerts: { title: "Show trader names" },
+  cursorGlow: { title: "Cursor glow" },
   // The Settings board's lines: sentence fragments, no closing period.
   explorer: { title: "Explorer", sub: "For transactions and wallets" },
   transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },

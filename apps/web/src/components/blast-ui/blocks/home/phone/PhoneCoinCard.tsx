@@ -79,7 +79,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
       {explained ? <div className={clsx(styles.explained, entryAnimation(enter, explainedAtEntry))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
-      {paid && <PaidMark className={styles.paid} />}
+      {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
       {expanded && <CardActivity coin={coin} />}
       <CardActions expanded={expanded} busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />

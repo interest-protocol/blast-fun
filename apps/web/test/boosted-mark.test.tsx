@@ -153,7 +153,7 @@ function readPlaces(marked: [number, number][] | null) {
   const plate = (mark: Element) => mark.querySelector("svg")!.getBoundingClientRect();
   // A name that runs on may break onto a hidden second line: its first line is where it stands.
   const words = (node: Node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects()[0] ?? range.getBoundingClientRect(); };
-  const inMark = (node: Element | null) => node?.closest('[aria-label="Boosted"]') ?? null;
+  const inMark = (node: Element | null) => node?.closest('[aria-label^="Boosted"]') ?? null;
   const parts: { what: string; art: boolean; seen: ReturnType<typeof clip>; cut: boolean; start: { x: number; y: number } }[] = [];
   const walk = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -169,7 +169,7 @@ function readPlaces(marked: [number, number][] | null) {
     const cut = figure !== null && /^[−+$]?[\d.,]+[KMB%]?$/.test(figure.textContent!.trim()) && (!seen || seen.right - seen.left < box.width - 1) && clip(figure, figure.getBoundingClientRect()) !== null;
     parts.push({ art: element?.matches("svg, img") || holder.closest(".k-tile, .gc-img > span, .lg-img > .lg-l") !== null, what: element ? element.getAttribute("aria-label") ?? element.tagName : text, seen, cut, start: { x: box.left, y: box.top + box.height / 2 } });
   }
-  const marks = [...document.querySelectorAll('[aria-label="Boosted"]')].map((mark) => {
+  const marks = [...document.querySelectorAll('[aria-label^="Boosted"]')].map((mark) => {
     const { left, right, top, bottom, width } = plate(mark);
     // Three pixels in from each corner of its square is still on the round plate.
     const corners = [[left + 3, top + 3], [right - 3, top + 3], [left + 3, bottom - 3], [right - 3, bottom - 3]] as const;
@@ -189,7 +189,7 @@ function readPlaces(marked: [number, number][] | null) {
   // Every button and small link beside the coin's own link, and the places where a press now reaches the mark.
   const controls = [...document.querySelectorAll("main :is(button, a)")].filter((control) => !inMark(control));
   const shown = controls.map((control) => clip(control, control.getBoundingClientRect()) !== null);
-  const pressed = marked ?? [...document.querySelectorAll('[aria-label="Boosted"]')].flatMap((mark) => {
+  const pressed = marked ?? [...document.querySelectorAll('[aria-label^="Boosted"]')].flatMap((mark) => {
     const { left, right, top, bottom } = mark.getBoundingClientRect();
     const spots: [number, number][] = [];
     for (let y = top - 18; y < bottom + 18; y += 5) for (let x = left - 18; x < right + 18; x += 5) {

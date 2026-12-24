@@ -1171,7 +1171,7 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
     <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
   </>));
   await render(end - 60_000);
-  const selector = 'button[aria-label="Boosted"]';
+  const selector = 'button[aria-label^="Boosted"]';
   const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
   assert.equal(marks.length, 5);
   assert.ok(marks.every((mark) => mark.textContent === "" && mark.querySelector("svg")));
@@ -1218,7 +1218,7 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   await render(first, second, true);
   assert.deepEqual(ranks(), ["2"], "the first filtered row retains its unfiltered rank");
   assert.match(container.querySelector(".m-qbw")!.textContent!, /#2/);
-  assert.ok(container.querySelector('.m-qbw button[aria-label="Boosted"]'));
+  assert.ok(container.querySelector('.m-qbw button[aria-label^="Boosted"]'));
   await render(first, second, false);
   const held = container.querySelector("[data-list-row]")!;
   await act(() => held.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
