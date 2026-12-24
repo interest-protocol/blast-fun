@@ -1,4 +1,3 @@
-import { accountPage, firstTrades, visibleTrades } from "./trade-cache";
 import {
   SMART_MONEY_PATH,
   type SmartMoneyFill,
@@ -10,7 +9,10 @@ import {
   socialHomeTradersPath,
   type HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { isAccount, type Owner } from "./scores";
+import {
+  traderResultsPath,
+  type HomeTraderResults,
+} from "@blast/core/modules/social/contracts/trader-results.ts";
 
 export const interval = 15 * 60_000;
 /** The account board's refresh while it is visible. */
@@ -21,7 +23,7 @@ export type BoardQuery = Readonly<{ search: string; page: number }>;
 export const FIRST_BOARD: BoardQuery = { search: "", page: 1 };
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal });
-  if (!res.ok) throw Error("Read failed");
+  if (!res.ok) throw Error("Read failed", { cause: res.status });
   return res.json();
 }
 /** The all-time account ranking. The window only scopes each row's coin details. */
@@ -36,37 +38,34 @@ export async function traders(query: BoardQuery, signal: AbortSignal) {
   );
 }
 
-// One account's scores and first page of wins, shared by the warm-up on press
-// and the open drill-down. A consumer that aborts only stops waiting for it.
-// Ten seconds, as a wallet's first page, so a withdrawn portfolio drops soon.
-const ACCOUNT_REUSE_MS = 10_000;
-const accounts = new Map<
-  string,
-  { until: number; value: Promise<SmartMoneyPage> }
->();
-export function accountScores(
-  callsign: string,
-  signal: AbortSignal,
-): Promise<SmartMoneyPage> {
-  const cached = accounts.get(callsign);
+// One account's results, shared by the warm-up on press, the opened row and its
+// refresh. A consumer that aborts only stops waiting for them.
+const RESULTS_REUSE_MS = 10_000;
+type Results = HomeTraderResults | null;
+const kept = new Map<string, { until: number; value: Promise<Results> }>();
+async function readResults(callsign: string): Promise<Results> {
+  const results = await read<Results>(traderResultsPath(callsign), AbortSignal.timeout(10_000)).catch((error: Error) => {
+    if (error.cause === 404) return null;
+    throw error;
+  });
+  // An API without this read answers the board itself.
+  if (results && !results.wins) throw Error("Read failed");
+  return results;
+}
+/** What an account's figure is the sum of: its wins, its losses and the coins it still holds. Null while no lists are kept for it. */
+export function accountResults(callsign: string, signal: AbortSignal): Promise<Results> {
+  const cached = kept.get(callsign);
   let value = cached && cached.until > Date.now() ? cached.value : undefined;
   if (!value) {
-    if (!cached && accounts.size >= 50)
-      accounts.delete(accounts.keys().next().value!);
-    const pending = read<SmartMoneyPage>(
-      SMART_MONEY_PATH + "?" + new URLSearchParams({ callsign }),
-      AbortSignal.timeout(10_000),
-    )
-      .then((page) => accountPage(callsign, page))
-      .catch((error: unknown) => {
-        if (accounts.get(callsign)?.value === pending)
-          accounts.delete(callsign);
-        throw error;
-      });
+    if (!cached && kept.size >= 50) kept.delete(kept.keys().next().value!);
+    const pending = readResults(callsign).catch((error: unknown) => {
+      if (kept.get(callsign)?.value === pending) kept.delete(callsign);
+      throw error;
+    });
     value = pending;
     // Re-set at the end, so eviction takes the oldest entry, not this fresh one.
-    accounts.delete(callsign);
-    accounts.set(callsign, { until: Date.now() + ACCOUNT_REUSE_MS, value });
+    kept.delete(callsign);
+    kept.set(callsign, { until: Date.now() + RESULTS_REUSE_MS, value });
   }
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
@@ -77,24 +76,20 @@ export function accountScores(
       .finally(() => signal.removeEventListener("abort", abort));
   });
 }
-export async function details(
-  p: Owner,
-  filter: "wins" | "losses",
-  signal: AbortSignal,
-  before?: string,
-) {
-  const outcome = filter === "wins" ? "win" : "loss";
-  const args = new URLSearchParams(
-    isAccount(p)
-      ? { callsign: p.callsign, outcome }
-      : { wallet: p.wallet, outcome },
-  );
+
+/** A page of an account's sales, or an empty one when it names a wallet or carries another account's row. */
+export function accountPage(callsign: string, page: SmartMoneyPage): SmartMoneyPage {
+  const own = (row: { wallet: string | null; callsign: string | null }) =>
+    row.wallet === null && row.callsign === callsign;
+  return page.wallets.every(own) && page.trades.every(own)
+    ? page
+    : { ...page, wallets: [], trades: [], next: null };
+}
+/** One page of an account's sales of one coin, the newest first. */
+export async function coinSales(callsign: string, coin: string, signal: AbortSignal, before?: string) {
+  const args = new URLSearchParams({ callsign, coin, outcome: "all" });
   if (before) args.set("before", before);
-  const load = (request: AbortSignal) =>
-    read<SmartMoneyPage>(SMART_MONEY_PATH + "?" + args, request);
-  return before
-    ? visibleTrades(p, await load(signal))
-    : firstTrades(p, filter, load);
+  return accountPage(callsign, await read<SmartMoneyPage>(SMART_MONEY_PATH + "?" + args, signal));
 }
 export async function publicX(
   p: { callsign: string | null },

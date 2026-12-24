@@ -2970,8 +2970,9 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades-loading` | Loading trade history | both |
-| `leaderboard-trades` | Wallet with no realized sales | both |
-| `leaderboard-trades-account` | Account’s closed trades | both |
+| `leaderboard-trades-holding` | Nothing sold yet | both |
+| `leaderboard-trades-account` | Wins, losses and coins still held | both |
+| `leaderboard-trades-long` | More wins than an open row shows at first | both |
 
 ### ClaimsLoadError
 
