@@ -18,6 +18,7 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
+const { tradeRounds } = await import("../trade/trade-rounds.ts");
 const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
 
@@ -119,6 +120,6 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   await page(false, "other");
   await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
   answer(new Error("offline"));
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");
   assert.doesNotMatch(words(), /NOVA/, "and neither does its end");
 });
