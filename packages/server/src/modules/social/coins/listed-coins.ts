@@ -30,8 +30,8 @@ export type ListedCoinsDependencies = Readonly<{
  */
 export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
   async function readDatabase(source: () => ReadableDatabase): Promise<void> {
-    const { rows } = await source().read(LISTED_COINS_SQL);
-    const list = (rows as readonly { coin: unknown }[]).map((row) => row.coin);
+    const { rows } = await source().read<{ coin: unknown }>(LISTED_COINS_SQL);
+    const list = rows.map((row) => row.coin);
     installCoinCatalog(list);
     if (!copy) return;
     await copy.redis.execute(["SET", listedCoinsCopyKey(copy.namespace), JSON.stringify(list)])
