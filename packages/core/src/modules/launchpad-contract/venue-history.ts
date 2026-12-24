@@ -17,6 +17,7 @@ import {
 } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { CursorError, EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { readV1, type V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
@@ -477,13 +478,24 @@ export function parsePoolTradesPage(poolKey: string, body: unknown): PoolTradesP
   return { poolKey, trades: parseTradeRows(answer.trades, (row, field) => parseTrade(row, poolKey, venue, field)) };
 }
 
-/** The time a read with a smallest size looked back to; null at the first trade, undefined from an engine that ignores the size. */
+/** The time a read with a smallest size looked back to; null when it looked through every trade the engine serves, undefined from an engine that ignores the size. */
 function parseSearchedTo(value: unknown): number | null | undefined {
   if (value === undefined || value === null) return value;
   const place = record(value, "searched_to");
   exactKeys(place, ["cursor", "timestamp_ms"], "searched_to");
   if (!matchesSchema(cursorSchema, place.cursor)) throw new ContractViolation("searched_to.cursor", "must be a cursor");
   return parseCount(place.timestamp_ms, "searched_to.timestamp_ms");
+}
+
+/** Since when `trades` is complete; null when it goes back to the source's first trade. */
+function tradesReach(answer: Record<string, unknown>, trades: readonly PoolTrade[], limit: number): number | null {
+  const searchedTo = parseSearchedTo(answer.searched_to);
+  const oldest = trades.at(-1)?.timestampMs;
+  // The read passed the archive's cut: trades before it are missing, also from a search that looked through all the rest.
+  if (answer.archived_before !== undefined) return oldest ?? parseInfraProvenance(answer.provenance).observedAt;
+  if (searchedTo !== undefined) return searchedTo;
+  // Without a search there is no gap between the rows: a page with more behind it is complete down to its oldest one.
+  return trades.length === limit ? oldest ?? null : null;
 }
 
 /** A validated page of `source`'s trades of at least the requested size, each with its pool. */
@@ -495,11 +507,7 @@ export function parseSizedTradesPage(source: TradeSource, request: TradeRequest,
     const poolKey = "poolKey" in source ? source.poolKey : named;
     return { ...parseTrade(row, poolKey, splitKey(poolKey)[0], field), poolKey };
   });
-  const searchedTo = parseSearchedTo(answer.searched_to);
-  if (searchedTo !== undefined) return { trades, reachMs: searchedTo };
-  // Without a search there is no gap between the rows: a page with more behind it is complete down to its oldest one.
-  const more = trades.length === boundedLimit(request.limit, TRADE_PAGE) || answer.archived_before !== undefined;
-  return { trades, reachMs: more ? trades.at(-1)?.timestampMs ?? null : null };
+  return { trades, reachMs: tradesReach(answer, trades, boundedLimit(request.limit, TRADE_PAGE)) };
 }
 
 /** Reads one page of a pool's candles from blast-infra, validated, with its provenance. */

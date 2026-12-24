@@ -8,7 +8,7 @@ import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { coinCandlesPath, coinTradesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest, type TradeRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { TRADE_MIN_USD, type TradeMinUsd } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
+import { SIZED_TRADES, TRADE_MIN_USD, type TradeMinUsd } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { UNAVAILABLE_RETRY_AFTER_SECONDS } from "@blast/core/modules/database/availability.ts";
 import { PRIVATE_NO_STORE } from "@blast/server/modules/read-routing/cache-policy.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
@@ -467,13 +467,22 @@ function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => 
   };
 }
 
-/** A trades list. `min_usd` is one of the chart menu's sizes in its one spelling, so an answer has one CDN key per size. */
+/**
+ * A trades list. `min_usd` makes the indexer look through many trades, so it has one CDN key per size: one of the chart
+ * menu's sizes in its one spelling, always the same `limit` and never another page.
+ */
 function tradesRoute(params: URLSearchParams, path: (request: TradeRequest) => string): Matched {
   return {
     route: "trades",
     path: () => {
       const q = query(params, ["before", "limit", "min_usd"]);
-      return path({ before: q.get("before"), limit: number(q.get("limit"), LIMIT, "limit"), minUsd: tradeMinUsd(q.get("min_usd")) });
+      const before = q.get("before");
+      const limit = number(q.get("limit"), LIMIT, "limit");
+      const minUsd = tradeMinUsd(q.get("min_usd"));
+      if (minUsd !== undefined && (before !== undefined || limit !== SIZED_TRADES)) {
+        throw new InvalidParameter(`min_usd takes limit=${SIZED_TRADES} and no before`);
+      }
+      return path({ before, limit, minUsd });
     },
     cache: shortCache,
   };

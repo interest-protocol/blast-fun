@@ -199,10 +199,25 @@ test("a sized page says how far back it is complete, whether the engine searched
   assert.equal(reach({ searched_to: null }, rows.length), null, "back to the first trade, even on a full page");
   assert.equal(reach({}), null, "an engine without the search answered every trade it has");
   assert.equal(reach({}, rows.length), rows.at(-1)!.timestamp_ms, "a full page may have more behind it");
-  assert.equal(reach({ archived_before: "1:0:0:0" }), rows.at(-1)!.timestamp_ms);
   assert.throws(() => reach({ searched_to: { cursor: "1:0", timestamp_ms: 7 } }), ContractViolation);
-  assert.ok(parseSizedTradesPage(coin, {}, body).trades.every((trade, i) => trade.poolKey === rows[i]!.pool_key));
-  assert.throws(() => parseSizedTradesPage({ poolKey: BLUEFIN_KEY }, {}, body), ContractViolation, "one pool's list holds no other pool's trade");
+  // Archived trades are in no answer, so a search that looked through every other one still did not reach the first.
+  const archived = { archived_before: "1:0:0:0" };
+  assert.equal(reach(archived), rows.at(-1)!.timestamp_ms);
+  assert.equal(reach({ ...archived, searched_to: null }), rows.at(-1)!.timestamp_ms);
+  assert.equal(reach({ ...archived, searched_to: { cursor: "0:0:0:0", timestamp_ms: 7 } }), rows.at(-1)!.timestamp_ms, "it stopped behind the archive's cut");
+  assert.equal(reach({ ...archived, searched_to: null, trades: [] }), (body.provenance as { observed_ms: number }).observed_ms, "none found, as of the answer");
+  assert.equal(reach({ ...archived, trades: [] }), (body.provenance as { observed_ms: number }).observed_ms);
+});
+
+test("a coin's sized page keeps each trade's own pool, and one pool's list holds no other pool's trade", () => {
+  const coin = { coinType: `0x${"3".repeat(64)}::froggy::FROGGY` };
+  const [cetus, bluefin] = ["v1-pool-trades-cetus.json", "v1-pool-trades-bluefin.json"].map(captured);
+  const both = { ...cetus, trades: [...bluefin!.trades as unknown[], ...cetus!.trades as unknown[]] };
+  const { trades } = parseSizedTradesPage(coin, {}, both);
+  assert.deepEqual([...new Set(trades.map((trade) => trade.poolKey))], [BLUEFIN_KEY, CETUS_KEY]);
+  // Only Cetus swaps have a referral amount, so each row was read by its own venue's rules.
+  assert.ok(trades.every((trade) => (trade.venueSwap?.refAmount != null) === (trade.poolKey === CETUS_KEY)));
+  assert.throws(() => parseSizedTradesPage({ poolKey: BLUEFIN_KEY }, {}, both), ContractViolation);
 });
 
 test("venue activity is the pool's own completed swaps, newest first, with its recorded whale fact", () => {
