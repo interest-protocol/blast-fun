@@ -15,11 +15,13 @@ const POINTED = ".tr-r :has(> .k-qbuy) { opacity: 1 !important; pointer-events: 
 
 /** Every place a boosted coin is shown, on Home's own parts. */
 async function loadPlaces() {
-  const [paid, rows, laneRows, column, phoneCoins, card, cardCoins, table, tableRows, strip, trending, query, home, density] = await Promise.all([
+  const [paid, rows, laneRows, column, phoneCard, phoneList, phoneCoins, card, cardCoins, table, tableRows, strip, trending, query, home, density] = await Promise.all([
     import("../src/components/blast-ui/blocks/home/PaidMark.tsx"),
     import("../src/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx"),
     import("../src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx"),
     import("../src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx"),
+    import("../src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx"),
+    import("../src/components/blast-ui/blocks/home/phone/PhoneListCard.tsx"),
     import("../src/components/blast-ui/blocks/home/phone/example-phone-coins.ts"),
     import("../src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx"),
     import("../src/components/blast-ui/blocks/home/desktop/example-coins.ts"),
@@ -31,7 +33,7 @@ async function loadPlaces() {
     import("@blast/core/modules/social/contracts/home.ts"),
     import("../src/components/social/app-home/AppHomeScreen.module.css"),
   ]);
-  return { ...paid, ...rows, ...laneRows, ...column, ...phoneCoins, ...card, ...cardCoins, ...table, ...tableRows, ...strip, ...trending, ...query, ...home, density: density.default };
+  return { ...paid, ...rows, ...laneRows, ...column, ...phoneCard, ...phoneList, ...phoneCoins, ...card, ...cardCoins, ...table, ...tableRows, ...strip, ...trending, ...query, ...home, density: density.default };
 }
 type Places = Awaited<ReturnType<typeof loadPlaces>>;
 
@@ -59,6 +61,15 @@ function phoneRows(places: Places, on: boolean, focus: boolean) {
         onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} trending={{ rank: at + 2, blast: true }} />)}
     </div></div>
   </Boosts>;
+}
+
+function phoneCards(places: Places, on: boolean) {
+  const { BOARD_NEW, BOARD_GRADUATED, BOARD_TRENDING, BUSY_ACTIVITY, PhoneCoinCard, PhoneListCard } = places;
+  const { spark } = BOARD_TRENDING[0]!.coin;
+  const coins = [BOARD_NEW[0]!, BOARD_NEW[4]!, BOARD_GRADUATED[0]!, BOARD_GRADUATED[1]!]
+    .map((coin, at) => ({ ...coin, key: `card-${at}`, address: `0x${at + 1}`, activity: BUSY_ACTIVITY, holders: 310, hot: at % 2 === 0, verified: true, spark }));
+  return <Boosts keys={coins.map(({ key }) => key)} on={on} places={places}><div data-phone-home=""><PhoneListCard heading="Launches" view="grid" pages={[{ key: "new", label: "New",
+    rows: coins.map((coin, at) => <PhoneCoinCard coin={coin} expanded key={coin.key} onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} />) }]} /></div></Boosts>;
 }
 
 function cards(places: Places, on: boolean) {
@@ -156,7 +167,7 @@ function readPlaces(marked: [number, number][] | null) {
     // A figure is read whole or not at all, so one with a digit out of sight is cut too.
     const figure = element ? null : holder.closest(".num, [data-holder-count]") ?? holder;
     const cut = figure !== null && /^[−+$]?[\d.,]+[KMB%]?$/.test(figure.textContent!.trim()) && (!seen || seen.right - seen.left < box.width - 1) && clip(figure, figure.getBoundingClientRect()) !== null;
-    parts.push({ art: element?.matches("svg, img") || holder.closest(".k-tile, .gc-img > span") !== null, what: element ? element.getAttribute("aria-label") ?? element.tagName : text, seen, cut, start: { x: box.left, y: box.top + box.height / 2 } });
+    parts.push({ art: element?.matches("svg, img") || holder.closest(".k-tile, .gc-img > span, .lg-img > .lg-l") !== null, what: element ? element.getAttribute("aria-label") ?? element.tagName : text, seen, cut, start: { x: box.left, y: box.top + box.height / 2 } });
   }
   const marks = [...document.querySelectorAll('[aria-label="Boosted"]')].map((mark) => {
     const { left, right, top, bottom, width } = plate(mark);
@@ -172,7 +183,7 @@ function readPlaces(marked: [number, number][] | null) {
       pressed: corners.every(([x, y]) => inMark(document.elementFromPoint(x, y)) === mark),
     };
   });
-  const pictures = [...document.querySelectorAll("main :is(.k-tile, .gc-img)")].map((picture) => picture.getBoundingClientRect())
+  const pictures = [...document.querySelectorAll("main :is(.k-tile, .gc-img, .lg-img)")].map((picture) => picture.getBoundingClientRect())
     .filter(({ left, right, top, bottom }) => left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight)
     .map(({ left, right, top, bottom }) => inMark(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) === null);
   // Every button and small link beside the coin's own link, and the places where a press now reaches the mark.
@@ -244,6 +255,7 @@ test("the Boosted mark stands on the picture: no words under it, the picture sti
   const cases: readonly (readonly [string, Page, readonly number[], (places: Places, on: boolean) => ReactNode, finger?: number])[] = [
     ["phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, false), 44],
     ["Focus phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, true), 36],
+    ["phone cards", phone, [320, 390], phoneCards],
     ["phone strip", phone, [320, 390], strip],
     ["strip", desktop, [768, 1440], strip],
     ["cards", desktop, [768, 1440], cards],

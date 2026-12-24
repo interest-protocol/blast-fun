@@ -21,6 +21,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
+import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
 import { changeTrend } from "../card-figures.ts";
@@ -57,6 +58,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
   const wrap = useRef<HTMLDivElement>(null);
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
+  const paid = usePaidCoin(coin.key);
   useConfirmedBuy(wrap, bought);
   const explained = !coin.presale && (!leadFigure(coin) || !coin.change);
   // The outside lines enter with the card only if they were there from the start; lines that move
@@ -77,6 +79,7 @@ export function PhoneCoinCard({ expanded, coin, quickBuy, onQuickBuy, quickSell,
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
       {explained ? <div className={clsx(styles.explained, entryAnimation(enter, explainedAtEntry))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
+      {paid && <PaidMark className={styles.paid} />}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
       {expanded && <CardActivity coin={coin} />}
       <CardActions expanded={expanded} busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />

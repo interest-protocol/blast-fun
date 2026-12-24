@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
@@ -1164,13 +1166,14 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
       <DesktopCoinCard coin={paid.coin} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" trending={{ rank: 2, blast: true }} {...shared} />
       <PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, key: paid.coin.key }} lane="graduated" trending={{ rank: 2, blast: false }} {...shared} />
+      <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} {...shared} />
     </PaidTrending>
     <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, key: paid.coin.key }} lane="new" {...shared} />
   </>));
   await render(end - 60_000);
   const selector = 'button[aria-label="Boosted"]';
   const marks = [...container.querySelectorAll<HTMLButtonElement>(selector)];
-  assert.equal(marks.length, 4);
+  assert.equal(marks.length, 5);
   assert.ok(marks.every((mark) => mark.textContent === "" && mark.querySelector("svg")));
   assert.equal(container.querySelector("[data-tr]")!.querySelector(selector), null);
   assert.equal(container.querySelectorAll(".m-qbw")[2]!.querySelector(selector), null);
@@ -1180,6 +1183,15 @@ test("Paid opens its own explanation on Trending rows and cards, then expires wi
   assert.match(popup.textContent!, /First place is always earned/);
   await render(end);
   assert.equal(container.querySelector(selector), null);
+});
+
+test("a boosted coin that earned first place carries no mark on its cards", async () => {
+  const { PaidTrending } = await import("./PaidMark.tsx");
+  const [{ coin }, props] = [BOARD_TRENDING[0]!, { onQuickBuy: () => {}, quickBuy: null }];
+  assert.doesNotMatch(renderToStaticMarkup(<PaidTrending nowMs={0} until={new Map([[coin.key, 1]])} sourceRanks={new Map([[coin.key, 1]])}>
+    <DesktopCoinCard coin={coin} {...props} />
+    <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: coin.key }} {...props} />
+  </PaidTrending>), /Boosted/);
 });
 
 test("filtering out the leader or holding a slot keeps the paid coin's source rank", async (t) => {

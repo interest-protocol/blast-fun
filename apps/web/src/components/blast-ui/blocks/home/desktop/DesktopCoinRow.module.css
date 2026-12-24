@@ -177,7 +177,7 @@
 [data-desktop-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 [data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
 /* The Boosted mark faces the check from the picture's other corner, and leaves the picture's middle to the coin. */
-[data-desktop-home] .tile > .paid { inset:auto -.125rem -.625rem auto; place-items:start end; }
+[data-desktop-home] .tile > .paid { inset:auto -.125rem -.75rem auto; place-items:start end; }
 @media (pointer:coarse) {
   [data-desktop-home] .tile > .paid::after { content:""; position:absolute; inset:0 0 -.5rem -.25rem; }
 }

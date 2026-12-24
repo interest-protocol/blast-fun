@@ -350,19 +350,19 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     const { page, row, live } = await openHome(t, { frame, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ view })) } });
     /** New's first coins, as they are read: row by row, left to right. */
     const order = async () => {
-      const places = await Promise.all(["MOON", "PICO", "HALO"].map(async (symbol) => ({ symbol, box: (await row(symbol).boundingBox())! })));
+      const places = await Promise.all(["RAD", "QUILL", "HALO"].map(async (symbol) => ({ symbol, box: (await row(symbol).boundingBox())! })));
       return places.sort((a, b) => Math.round(a.box.y - b.box.y) || a.box.x - b.box.x).map(({ symbol }) => symbol);
     };
     await row("HALO").waitFor();
-    assert.deepEqual(await order(), ["MOON", "PICO", "HALO"]);
+    assert.deepEqual(await order(), ["RAD", "QUILL", "HALO"]);
 
     await stub.boost("HALO");
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await row("HALO").getByRole("button", { name: "Boosted", exact: true }).waitFor();
-    assert.deepEqual(await order(), ["MOON", "HALO", "PICO"]);
+    assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
     await stub.tick({ symbol: "HALO", capPct: 5 });
-    assert.deepEqual(await order(), ["MOON", "HALO", "PICO"]);
+    assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     assert.equal(await page.getByRole("button", { name: "Boosted", exact: true }).filter({ visible: true }).count(), 1);
   });
 }

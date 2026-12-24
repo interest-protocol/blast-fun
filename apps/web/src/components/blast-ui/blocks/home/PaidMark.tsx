@@ -35,8 +35,10 @@ export function PaidTrending({ until, nowMs, ...places }: Readonly<{
   return <PaidPlaces keys={usePaidKeys(until, nowMs)} {...places} />;
 }
 
+/** Whether the coin stands on a paid place. Whoever holds first place earned it. */
 export function usePaidCoin(key: string) {
-  return use(PaidCoins).has(key);
+  const first = use(SourceRanks)?.get(key) === 1;
+  return use(PaidCoins).has(key) && !first;
 }
 
 export function useTrendingPosition(key: string, fallback: number | undefined) {
