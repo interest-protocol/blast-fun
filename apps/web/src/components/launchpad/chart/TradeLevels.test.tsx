@@ -309,11 +309,11 @@ test("a group with no labelled trade in the sample says so", async () => {
     // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
     const row = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.closest("[data-ui-row]")?.textContent;
     assert.equal(description("Smart Money"), `${describeTag("smart-money").detail} · None of the last 4 trades`);
-    assert.equal(row("Smart Money"), "Smart MoneyNo recent Smart Money", "the row says it without a count");
+    assert.equal(row("Smart Money"), "Smart MoneyNone recent", "the row says it in two words, so its name keeps one line");
     assert.equal(description("Whale"), `${describeTag("whale").detail} · From the last 100 trades`);
     await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample: 4, levels: [] }} />));
     assert.equal(description("Whale"), `${describeTag("whale").detail} · None of the last 4 trades`);
-    assert.equal(row("Whale"), "WhaleNo recent whale trades");
+    assert.equal(row("Whale"), "WhaleNone recent");
     for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
       await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} pending={false} result={{ sample, levels: [] }} />));
       assert.equal(description("Whale"), `${describeTag("whale").detail} · ${words}`);
