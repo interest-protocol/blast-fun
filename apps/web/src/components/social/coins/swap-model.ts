@@ -58,6 +58,7 @@ export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
     price: coin.usd_price === null ? null : Number(coin.usd_price),
     value: 0,
     iconUrl: listed?.logoUrl ?? coin.icon_url,
+    ...(coin.verified_team && { verifiedTeam: true as const }),
     round: false,
     presale: coin.presale_id === null ? null : { presaleId: coin.presale_id, venue: "", trading: coin.in_presale !== true,
       ...(coin.in_presale ? { inPresale: true, quoteSymbol: coin.quote_symbol, quoteType: coin.quote_type } : {}), multiple: null },
@@ -501,8 +502,13 @@ export function pickerGroups(input: Readonly<{
   query: string;
 }>): readonly PickerGroup[] {
   const query = pickerQuery(input.query);
-  const offered = new Map(input.more.filter((coin) => coin.presale?.inPresale).map((coin) => [coin.coinType, coin]));
-  const heldAll = input.wallet.filter((coin) => coin.atoms > 0n).map((coin) => offered.has(coin.coinType) ? { ...coin, presale: offered.get(coin.coinType)!.presale } : coin);
+  // The wallet's read does not say whether a coin is in presale or verified; the coin list does.
+  const offered = new Map(input.more.filter((coin) => coin.presale?.inPresale || coin.verifiedTeam).map((coin) => [coin.coinType, coin]));
+  const heldAll = input.wallet.filter((coin) => coin.atoms > 0n).map((coin) => {
+    const offer = offered.get(coin.coinType);
+    if (!offer) return coin;
+    return { ...coin, ...(offer.verifiedTeam && { verifiedTeam: true as const }), presale: offer.presale?.inPresale ? offer.presale : coin.presale };
+  });
   const byValue = [...heldAll].sort(compareHoldings);
   const held = byValue.filter((coin) => pickerMatch(coin, query));
   const listed = new Set(heldAll.map((coin) => coin.coinType));

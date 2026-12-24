@@ -514,6 +514,12 @@ test("quote figures stay authoritative when wallet prices disagree and amounts e
   assert.equal(tokenAmountAtoms(typedAmount("9007199254740993", 0), { atoms: 0n, decimals: 0 }), 9007199254740993n);
 });
 
+test("a held coin the coin list calls verified is verified in your coins too", () => {
+  const held = { ...KSTL, presale: null };
+  const more = [tradableCoinView({ coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: null, presale_id: null, verified_team: true })];
+  assert.deepEqual(pickerGroups({ wallet: [held], more, pins: [], query: "" }), [{ label: "Your coins", coins: [{ ...held, verifiedTeam: true }] }]);
+});
+
 test("the swap picker lists held WAL and DEEP even though neither came from Blast", () => {
   const wallet = [
     { ...USDC, key: "wal", coinType: `0x${"8".repeat(64)}::wal::WAL`, symbol: "WAL", name: "Walrus", presale: null },
