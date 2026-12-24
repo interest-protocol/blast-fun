@@ -20,10 +20,8 @@ export const queryKeys = {
     swap: () => [ROOT, "public", "competitions", "swap"] as const,
     board: (slug: string | null, page: number, period: string) => [ROOT, "public", "competitions", slug, page, period] as const,
   },
-  bonding: {
-    featured: () => [ROOT, "public", "bonding-featured"] as const,
-    launch: (launchId: string) => [ROOT, "public", "launch-details", launchId] as const,
-  },
+  /** The account ranking, by search and page. */
+  leaderboard: (search: string, page: number) => [ROOT, "public", "leaderboard", search, page] as const,
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,
@@ -44,7 +42,6 @@ export const queryKeys = {
     curveLaunch: (network: string, coinType: string) => [ROOT, "public", "workspace-curve-launch", network, coinType] as const,
     curvePool: (launchId: string) => [ROOT, "public", "workspace-curve-pool", launchId] as const,
   },
-  projectLinks: (network: string, coinType: string, presaleId: string | null) => [ROOT, "public", "project-links", network, coinType, presaleId] as const,
 
   /** `GET /api/social/happening`: the live tape, Today on Blast, the right column. */
   happening: () => [ROOT, "public", "happening"] as const,
@@ -72,9 +69,15 @@ export const queryKeys = {
 
   /** Public profiles: the page, its tabs, the opted-in public portfolio. */
   profiles: {
+    saleStory: (position: string) => [ROOT, "public", "sale-story", position] as const,
     all: [ROOT, "public", "profiles"] as const,
     detail: (callsign: string) => [ROOT, "public", "profiles", callsign] as const,
     read: (callsign: string, path: string) => [ROOT, "public", "profiles", callsign, "read", path] as const,
+  },
+
+  /** Wallet pages (`/wallet/{address}`): the page's read and its sales, by address. */
+  wallets: {
+    read: (address: string, path: "page" | "sales" | "trades" | "routed-trades" | "launches" | "1w" | "1m") => [ROOT, "public", "wallets", address, path] as const,
   },
 
   /** `GET /api/social/search?q=`: by the normalised term. */
@@ -88,7 +91,12 @@ export const queryKeys = {
    */
   prices: {
     all: [ROOT, "public", "prices"] as const,
-    history: (subject: string, window: string) => [ROOT, "public", "prices", "history", subject, window] as const,
+    history: (subject: string, window: string, points?: number) =>
+      (points === undefined
+        ? [ROOT, "public", "prices", "history", subject, window]
+        : [ROOT, "public", "prices", "history", subject, window, points]) as readonly (string | number)[],
+    /** One coin's opening prices, for the period tiles under its chart. */
+    opens: (coin: string) => [ROOT, "public", "prices", "opens", coin] as const,
     batches: [ROOT, "public", "prices", "batch"] as const,
     batch: (window: string, ids: string) => [ROOT, "public", "prices", "batch", window, ids] as const,
   },
@@ -98,13 +106,19 @@ export const queryKeys = {
    * pages by their query string, the Watchlist's items by sorted sale ids and
    * window, one coin's thread by sale and window, one coin's discussion.
    */
+  /** The app Home's three columns for one window (`/api/app/home`). */
+  appHomeLists: [ROOT, "public", "app-home"] as const,
+  appHome: (window: string) => [ROOT, "public", "app-home", window] as const,
   home: {
     all: [ROOT, "public", "home"] as const,
+    holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
+    /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
+    launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
+    /** `GET /api/social/home/theses?feed=`: the theses over every coin, on one, or by one author. */
+    theses: (order: "top" | "new", about?: Readonly<{ coin: string } | { author: string }>) => [ROOT, "public", "home", "theses", order, ...(about ? [about] : [])] as const,
     discoveries: [ROOT, "public", "home", "discover"] as const,
     listedRefresh: (saleId: string) => [ROOT, "public", "home", "listed-refresh", saleId] as const,
     coinLists: [ROOT, "public", "home", "coins"] as const,
-    /** The list's confirmed live rank snapshot, kept only while the list ranks live (`useHomeRank`); never fetched. */
-    rank: [ROOT, "public", "home", "rank"] as const,
     discover: (query: string) => [ROOT, "public", "home", "discover", query] as const,
     coins: (window: string, ids: readonly string[], holderLimit?: number) => [ROOT, "public", "home", "coins", window, sortedIds(ids), ...(holderLimit === undefined ? [] : [holderLimit])] as const,
     threads: [ROOT, "public", "home", "thread"] as const,
@@ -136,6 +150,9 @@ export const queryKeys = {
 
   /* ---- The viewer's own reads (private, no-store) ---- */
   me: {
+    history: (owner: string) => [ROOT, "me", "history", owner] as const,
+    promotions: (viewer: string | null, session?: string) => [ROOT, "me", "promotions", viewer, session] as const,
+    promotion: (id: string | undefined) => [ROOT, "me", "promotion", id] as const,
     competitionRank: (slug: string, viewer: string | null) => [ROOT, "me", "competitions", "rank", slug, viewer] as const,
     invitees: (callsign: string) => [ROOT, "me", "invitees", callsign] as const,
     referralLink: (callsign: string) => [ROOT, "me", "referrals", callsign, "link"] as const,
@@ -149,6 +166,8 @@ export const queryKeys = {
       list: (callsign: string, scope: string, tab: string, q: string) => [ROOT, "me", "connections", scope, callsign, tab, q] as const,
     },
     /** `GET /api/social/me`: the account, per signed-in identity (a Privy user id, or "wallet"). */
+    linkedSession: (owner: string | undefined, user: string | undefined, selection: string | null) =>
+      [ROOT, "me", "linked-session", owner, user, selection] as const,
     account: (identity?: string) => (identity === undefined ? ([ROOT, "me", "account"] as const) : ([ROOT, "me", "account", identity] as const)),
     /**
      * `POST /api/social/viewer-state`: the viewer-state store's per-id answers
@@ -170,6 +189,8 @@ export const queryKeys = {
     home: {
       all: [ROOT, "me", "home"] as const,
       following: (scope: string, window: string, page: number, limit: number) => [ROOT, "me", "home", scope, "following", window, page, limit] as const,
+      /** The same source read page after page into one list (the app Home's Following filter on Trending). */
+      followingPages: (scope: string, window: string, limit: number) => [ROOT, "me", "home", scope, "following-pages", window, limit] as const,
       preview: (scope: string, window: string, ids: readonly string[]) => [ROOT, "me", "home", scope, "preview", window, sortedIds(ids)] as const,
       thread: (scope: string, presaleId: string, window: string) => [ROOT, "me", "home", scope, "thread", presaleId, window] as const,
       tape: (scope: string, window: string) => [ROOT, "me", "home", scope, "tape", window] as const,
@@ -182,13 +203,44 @@ export const queryKeys = {
     walletBalances: [ROOT, "me", "wallet", "balance"] as const,
     /** One coin's balance in one wallet on one network; under `wallet()`, so every balance invalidation reaches it. */
     walletBalance: (network: string, address: string, coinType?: string) => [ROOT, "me", "wallet", "balance", network, address, ...(coinType === undefined ? [] : [coinType])] as const,
+    creatorNoticeRoot: () => [ROOT, "me", "claims", "creator-notices"] as const,
+    creatorNotices: (accountId: string | null, wallet: string | null | undefined, source: "wallet" | "account" | "inbox" | "peek") =>
+      [ROOT, "me", "claims", "creator-notices", accountId, wallet, source] as const,
+    creatorCaps: (viewer: string, launchId: string) => [ROOT, "me", "creator-caps", viewer, launchId] as const,
+    creatorLinks: (viewer: string, launchId: string) => [ROOT, "me", "creator-links", viewer, launchId] as const,
+    walletPreview: (user: string, session: string, address: string) => [ROOT, "me", "wallet-preview", user, session, address] as const,
     walletIdentity: (viewer: string) => [ROOT, "me", "wallet", "identity", viewer] as const,
     /** `GET /api/social/me/portfolio`: the gold card, positions, P&L. */
     portfolio: () => [ROOT, "me", "portfolio"] as const,
     /** PnL since launch shares the portfolio prefix so completed transactions invalidate it. */
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,
+    accountHistory: (scope: string) => [ROOT, "me", "portfolio", "activity", scope] as const,
     portfolioHistory: (range: string) => [ROOT, "me", "portfolio", "history", range] as const,
-    pnl: () => [ROOT, "me", "portfolio", "pnl"] as const,
+    periodPnl: (scope: string, period: string) => [ROOT, "me", "portfolio", "pnl", "range", scope, period] as const,
+    portfolioPnl: (scope: string) => [ROOT, "me", "portfolio", "pnl", "account-card", scope] as const,
+    pnl: (wallet?: string) => wallet === undefined
+      ? [ROOT, "me", "portfolio", "pnl"] as const
+      : [ROOT, "me", "portfolio", "pnl", wallet] as const,
+    /**
+     * `GET /api/social/me/home/trades?coin=`: the account's own trades of one coin before this visit, for the chart's
+     * marks. Not under `portfolio()`: the chart keeps the trades made while the page is open (`keptChartTrades`), so a
+     * trade or a refresh need not read these again. Linking or unlinking a wallet changes the answer, so `wallets` is in both.
+     */
+    ownChartTrades: (scope: string, wallets: string, coinType: string) => [ROOT, "me", "chart-trades", scope, wallets, coinType] as const,
+    keptChartTrades: (scope: string, wallets: string, coinType: string) => [ROOT, "me", "kept-chart-trades", scope, wallets, coinType] as const,
+    /**
+     * `GET /api/social/me/portfolio/position?coin=`: the coin page's position, under the portfolio prefix a completed trade
+     * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
+     */
+    portfolioPosition: (wallet: string, coinType: string) => [ROOT, "me", "portfolio", "position", wallet, coinType] as const,
+    /** `GET /api/social/me/home/theses/eligibility?coin=`: the position a thesis would carry, so a completed trade reads it again. */
+    thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
+    /** `GET /api/social/me/home/theses`: the theses of the people the account follows. */
+    thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string) => [ROOT, "me", "theses-following", scope] as const },
+    /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
+    thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
+    /** What the account posted and deleted on this visit, written here and never fetched: laid over the lists, which can be older. */
+    ownTheses: (scope: string) => [ROOT, "me", "own-theses", scope] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
     creatorEarnings: () => [ROOT, "me", "creator-earnings"] as const,
     /** `GET /api/social/me/creator-commitment` (LP-16): the account's creator commitment; it never changes. */
@@ -200,7 +252,7 @@ export const queryKeys = {
       coin: (presaleId: string) => [ROOT, "me", "rewards", "coin", presaleId] as const,
     },
     /** `GET /api/social/me/presales`: the sales the viewer is in. */
-    presales: (positionsOnly = false) => positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
+    presales: (positionsOnly = false, wallet?: string) => wallet ? ([ROOT, "me", "presales", "positions", "wallet", wallet] as const) : positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
     createdPresales: () => [ROOT, "me", "presales", "created"] as const,
     /** `GET /api/social/me/transactions?limit=`. */
     transactions: {
@@ -212,7 +264,7 @@ export const queryKeys = {
       all: [ROOT, "me", "notifications"] as const,
       unread: () => [ROOT, "me", "notifications", "unread"] as const,
       arrivals: () => [ROOT, "me", "notifications", "arrivals"] as const,
-      page: (cursor: string | null) => [ROOT, "me", "notifications", "page", cursor] as const,
+      signals: (accountId: string) => [ROOT, "me", "notifications", "signals", accountId] as const,
     },
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {

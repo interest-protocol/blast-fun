@@ -1,0 +1,93 @@
+/* The board's inline styles on the quick buy's content, as classes so the server renders no style attribute. */
+.in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.glyph {
+  flex: 0 0 auto;
+}
+
+.words {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+/* As wide as the longest words ("Buy 99.9M", 5.2em), the mark and the desktop's bolt, so no preset changes the button's size or line. */
+.in:where(:has(> .words)),
+.card .words { min-inline-size: calc(5.2em + 1.125rem); }
+.in:where([data-form="desktop"]:has(> .words)) { min-inline-size: calc(5.2em + 2.25rem); }
+
+.mark {
+  flex: 0 0 auto;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+:global([data-blast-ui]) .button.button[data-unavailable="true"] {
+  color: var(--muted);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--board-tint-8);
+  filter: none;
+}
+
+:global([data-blast-ui]) .button.button[data-unavailable="true"]:not([aria-busy="true"]):active {
+  transform: none;
+  opacity: 1;
+}
+
+/* A busy Buy that also cannot pay keeps the grey face on press: outranks the kit's busy press gradient. */
+:global([data-blast-ui]) .button.button.button[data-unavailable="true"]:active {
+  background: var(--chip);
+}
+
+:global([data-blast-ui]) .button[data-unavailable="true"] .glyph {
+  color: inherit;
+}
+
+:global([data-blast-ui]) .card[data-unavailable="true"] > span .words {
+  color: var(--on-art-muted);
+}
+
+:global([data-blast-ui]) .card[data-unavailable="true"]:active > span {
+  transform: none;
+  opacity: 1;
+}
+
+:global([data-blast-ui]) .card.card {
+  position: static;
+  width: auto;
+  min-width: 2rem;
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+}
+
+:global([data-blast-ui]) .card.card > span {
+  width: auto;
+  min-width: 2rem;
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: .25rem;
+  /* The chip sits on artwork, not the page surface. Keep light ink on dark glass in both themes. */
+  background: var(--art-glass);
+  color: var(--on-art);
+}
+
+.card .words {
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: none) {
+  :global([data-blast-ui]) .card.card { min-width: 2.75rem; min-height: 2.75rem; }
+  :global([data-blast-ui]) .card.card > span { min-height: 2.25rem; }
+}

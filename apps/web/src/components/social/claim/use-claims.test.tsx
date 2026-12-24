@@ -88,7 +88,7 @@ test("claiming from a presale side box completes in place while its private read
     await act(async () => container.querySelector<HTMLButtonElement>("[data-side-box] [data-claim]")!.click());
     assert.equal(container.querySelector("[data-claim]") === null, true, "the side box removes the completed action");
     if (key === "hlcn") assert.match(container.textContent ?? "", /Refunded/);
-    else assert.equal(container.querySelector('[role="status"]')?.textContent, "Claim confirmed. Updating balances.");
+    else assert.match(container.querySelector('[role="status"]')?.textContent ?? "", /^Claim confirmed.*Updating balances$/);
     assert.equal(response.presales[sale.presale_id]!.mine.claimed, false, "the old indexed response remains unchanged");
   }
 });

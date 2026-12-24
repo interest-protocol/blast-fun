@@ -58,6 +58,7 @@ test("published links preserve the exact PNG and expose the matching large-image
   const otherShare = await createPnlCardShareRoute(kit(true, otherOwner), store)(request(png), testClient());
   assert.deepEqual(await otherShare.json(), { path: `${link.pathname}?ref=another_pilot` }, "identical PNGs credit the publishing account");
   const metadata = pnlCardShareMetadata(id, account.callsign);
+  assert.deepEqual(metadata.title, { absolute: "My Blast PnL" });
   assert.ok(metadata.twitter && "card" in metadata.twitter);
   assert.equal(metadata.twitter.card, "summary_large_image");
   assert.deepEqual(metadata.twitter.images, [`${ORIGIN}${link.pathname}/image`]);

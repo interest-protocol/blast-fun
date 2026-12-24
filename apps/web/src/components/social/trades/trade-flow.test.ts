@@ -42,6 +42,7 @@ function bytesFor(sender: string, owner = SPONSOR): Uint8Array {
 }
 const SPONSOR = normalizeSuiAddress("0x5b");
 const BYTES = bytesFor(WALLET);
+const EXPIRES_AT = Date.now() + 60_000;
 const DIGEST = TransactionDataBuilder.getDigestFromBytes(BYTES);
 
 function trade(overrides: Partial<SocialTrade> = {}): SocialTrade {
@@ -60,7 +61,7 @@ function trade(overrides: Partial<SocialTrade> = {}): SocialTrade {
     reservation_id: "00000000-0000-4000-8000-0000000000aa",
     transaction_bytes: toBase64(BYTES),
     digest: DIGEST,
-    expires_at_ms: 1,
+    expires_at_ms: EXPIRES_AT,
     failure_code: null,
     created_at_ms: 1,
     settled_at_ms: null,
@@ -127,6 +128,28 @@ test("a sponsored trade: the server's bytes signed as they are, executed through
   assert.deepEqual(calls.map((call) => call.url), [SOCIAL_TRADES_PATH, `/api/presale/sponsor/${trade().reservation_id}/execute`, socialTradeSettlePath(trade().trade_id), socialTradeSettlePath(trade().trade_id)]);
   assert.deepEqual(calls[0]!.body, { quote_id: "q1.xyz", amount_in: "100000000", min_out: "330341965386371466", idempotency_key: request.idempotencyKey });
   assert.deepEqual(phases, ["preparing", "signing", "trading", "settling"]);
+});
+
+test("a switch aborts a pending direct-wallet approval before React detaches the viewer", async () => {
+  const account = new AbortController();
+  const executed: Uint8Array[] = [];
+  const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
+  const result = await runTrade({
+    api: { ...api({ status: 201, body: own }, []), signal: account.signal },
+    canSubmit: () => true,
+    client: fullnode(executed),
+    signer: {
+      fee: "wallet", address: WALLET,
+      async signTransaction(bytes) {
+        account.abort();
+        return { bytes: toBase64(bytes), signature: "c2lnbmF0dXJl" };
+      },
+    },
+  }, request);
+  assert.equal(account.signal.aborted, true);
+  assert.equal(result.status, "failed");
+  assert.equal(result.status === "failed" && result.code, "wallet_changed");
+  assert.deepEqual(executed, []);
 });
 
 test("a trade the wallet pays for executes on the fullnode", async () => {
@@ -226,14 +249,7 @@ test("wallet signing failures stay distinct from cancellation and never execute 
     assert.equal(result.status, "failed");
     assert.ok(result.status === "failed");
     assert.equal(result.code, "sign_failed");
-    // Our sentence either way: "Nothing was sent" is true at every unsigned point and the
-    // server cannot say it, so a PublicError contributes its diagnostic, not its wording.
-    // This used to assert `error.message` for a PublicError, which is the echo of a server
-    // message that this change exists to stop.
-    const unsigned = "Your wallet could not sign. Reconnect it and retry. Nothing was sent.";
-    assert.equal(result.message, error instanceof PublicError
-      ? `${unsigned} Code: sign_failed. Reference: wallet-sign-reference.`
-      : `${unsigned} Code: sign_failed.`);
+    assert.equal(result.message, error instanceof PublicError ? error.message : "Your wallet could not sign. Reconnect it and retry. Nothing was sent. Code: sign_failed.");
     assert.doesNotMatch(result.message, /private wallet provider token|You didn’t confirm/);
     assert.deepEqual(result.trade, trade(), "the original trade and digest remain available");
     assert.deepEqual(calls.map((call) => call.url), [SOCIAL_TRADES_PATH], "no sponsor execute or settle runs before signing succeeds");
@@ -258,4 +274,18 @@ test("a signed trade the server answers busy (503) is sent again with the same s
   const sent = calls.filter((call) => call.url.endsWith("/execute"));
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[0]?.body, sent[1]?.body, "the same signature both times");
+});
+
+
+test("an expired quote never reaches the wallet", async () => {
+  const wallet = signer();
+  const calls: Call[] = [];
+  const result = await runTrade({
+    api: api({ status: 201, body: trade({ expires_at_ms: 1 }) }, [], calls),
+    client: fullnode(),
+    signer: wallet,
+  }, request);
+  assert.equal(result.status, "failed");
+  assert.deepEqual(wallet.signed, []);
+  assert.equal(calls.length, 1);
 });

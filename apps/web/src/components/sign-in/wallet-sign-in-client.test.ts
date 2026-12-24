@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   endWalletSession,
   hasWalletSessionHint,
-  isWalletRejection,
   signInWithWallet,
   type WalletSigner,
 } from "./wallet-sign-in-client.ts";
@@ -111,15 +110,11 @@ test("UI-08: sign-out deletes the session; an outage reports false, never a thro
   assert.equal(await endWalletSession(stubFetch({ "DELETE /api/social/sign-in/session": new TypeError("offline") }).fetchImpl), false);
 });
 
-test("UI-08: the hint cookie is read exactly; wallet refusals are recognised by their words", () => {
+test("UI-08: the hint cookie is read exactly", () => {
   assert.equal(hasWalletSessionHint("a=1; __Host-blast_wallet_hint=1; b=2"), true);
   assert.equal(hasWalletSessionHint("__Host-blast_wallet_hint=0"), false);
   assert.equal(hasWalletSessionHint("x__Host-blast_wallet_hint=1"), false);
   assert.equal(hasWalletSessionHint(""), false);
-  for (const message of ["User rejected the request", "Request denied", "Popup closed", "cancelled", "declined"]) {
-    assert.equal(isWalletRejection(new Error(message)), true, message);
-  }
-  assert.equal(isWalletRejection(new Error("Network error")), false);
 });
 
 test("closing the address change during signature approval preserves the existing session", async () => {
@@ -132,6 +127,21 @@ test("closing the address change during signature approval preserves the existin
   assert.notEqual(await signInWithWallet(wallet, fetchImpl, controller.signal, true), "signed-in");
   assert.equal(calls.length, 1);
   assert.deepEqual(events, ["connect"]);
+});
+
+test("closing the sheet while the gate refreshes never sends the proof again", async () => {
+  const { createGateAwareFetch } = await import("../../lib/api-gate-client.ts");
+  const controller = new AbortController();
+  const calls: string[] = [];
+  const network = (async (url: string) => {
+    calls.push(url);
+    if (url === "/api/social/sign-in/challenge") return Response.json(CHALLENGE);
+    if (url !== "/api/gate") return Response.json({ error: "gate_required" }, { status: 401, headers: { "x-blast-gate": "required" } });
+    controller.abort();
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof globalThis.fetch;
+  assert.equal(await signInWithWallet(signer().wallet, createGateAwareFetch(network), controller.signal, true), "failed");
+  assert.deepEqual(calls, ["/api/social/sign-in/challenge", "/api/social/sign-in/session", "/api/gate"]);
 });
 
 test("a withdrawal starting during wallet selection blocks replacing the session", async () => {

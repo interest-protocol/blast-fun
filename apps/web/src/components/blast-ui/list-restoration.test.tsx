@@ -7,7 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, savedList, saveListContent, useListContent, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -76,6 +76,54 @@ test("history entries restore multiple expansions, loaded pages, focus and a nes
   assert.deepEqual(savedList<typeof first>("catalog:reader")?.value, second);
 });
 
+test("a refresh and reload keep Trades, while Back to a fresh visit opens Holders", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, "", "/");
+  });
+  const identity = "coin-activity:example";
+  function Coin({ market }: { market: string }) {
+    const visit = useListVisit<string>();
+    return <Activity key={market} visit={visit} />;
+  }
+  function Activity({ visit }: { visit: ReturnType<typeof useListVisit<string>> }) {
+    const [tab, setTab] = useState("holders");
+    useListContent(identity, tab, setTab, { visit });
+    return <span>{tab}</span>;
+  }
+
+  window.history.replaceState({}, "", "/coin/example");
+  window.history.pushState({}, "");
+  saveListContent(identity, "trades");
+  await act(async () => root.render(<Coin market="curve" />));
+  assert.equal(container.textContent, "trades");
+  window.history.replaceState({ __NA: true }, "");
+  await act(async () => root.render(<Coin market="pool" />));
+  assert.deepEqual(window.history.state, { __NA: true, blastListContent: { [identity]: "trades" } });
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
+  assert.equal(container.textContent, "trades");
+
+  await act(async () => {
+    window.history.back();
+    await new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  });
+  assert.equal(container.textContent, "holders");
+  assert.equal(window.history.state.blastListContent, undefined);
+
+  saveListContent(identity, "trades");
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
+  assert.equal(container.textContent, "trades");
+  const before = window.history.length;
+  window.history.pushState({}, "", "/coin/example?interval=15m");
+  assert.equal(window.history.length, before);
+  await act(async () => root.render(<Coin market="pool" key="reload" />));
+  assert.equal(container.textContent, "holders");
+});
+
 test("a router refresh keeps the list origin without giving it to another entry for the same coin", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -90,7 +138,7 @@ test("a router refresh keeps the list origin without giving it to another entry 
     return <span data-version={version}>{useListOrigin("coin") ?? "Browse"}</span>;
   }
 
-  const from = new URL("/bonding", window.location.href).href;
+  const from = new URL("/", window.location.href).href;
   window.history.replaceState({}, "", "/coin/example");
   window.history.pushState({ blastOrigin: from, blastOriginEntry: "source-entry" }, "");
   await act(async () => root.render(<Coin version={1} />));
@@ -133,7 +181,7 @@ test("a list can restore the browser's back entry after the router replaces its 
         position: { top: 0, left: 0, row: null, offset: 0, focus: null },
       },
     },
-  }, "", "/bonding");
+  }, "", "/");
   window.history.pushState({ blastOrigin: window.location.href }, "", "/coin/example");
   await act(async () => root.render(<Coin />));
   await act(async () => {
@@ -277,4 +325,74 @@ test("Home ignores an old snapshot on reload and restores its latest state on re
   });
   await frame();
   assert.equal(coin()?.getAttribute("aria-expanded"), "true");
+});
+
+test("a return starts at the saved list size only for the matching history entry", async (t) => {
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
+  });
+  const isHome = (pathname: string) => pathname === "/";
+  function Shell() {
+    useListTraversal(isHome);
+    return null;
+  }
+  await act(async () => root.render(<Shell />));
+  const state = { blastListContent: { launches: 4 } };
+  window.history.replaceState(state, "", "/?board=1");
+  assert.equal(initialListContent("launches", 0), 0);
+  window.dispatchEvent(new window.PopStateEvent("popstate", { state }));
+  window.history.replaceState({ __NA: true }, "");
+  assert.equal(initialListContent("launches", 0), 4);
+  assert.equal(initialListContent("following", 0), 0);
+  window.history.replaceState(null, "", "/?board=2");
+  assert.equal(initialListContent("launches", 0), 0);
+});
+
+test("selecting Profile keeps the reader where they are, or where it starts, while browser Back restores the saved position", async t => {
+  const { showProfileSection } = await import("./nav.ts");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const page = document.scrollingElement ?? document.documentElement;
+  t.mock.method(window, "scrollTo", (options: ScrollToOptions) => { page.scrollTop = options.top ?? 0; });
+  t.mock.method(window, "scrollBy", (options: ScrollToOptions) => { page.scrollTop += options.top ?? 0; });
+  t.mock.getter(window, "scrollY", () => page.scrollTop);
+  function Profile() {
+    const ref = useListRestoration("page:/@kai", null, () => undefined);
+    return <div ref={ref}>Profile</div>;
+  }
+  window.history.replaceState({}, "", "/@kai");
+  try {
+    await act(async () => root.render(<Profile />));
+    for (const explicit of [true, false]) {
+      page.scrollTop = 224;
+      captureLists();
+      showProfileSection("#presales", "profile-link-presales");
+      showProfileSection("#history");
+      page.scrollTop = 10;
+      const back = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+      if (explicit) showProfileSection("");
+      else window.history.back();
+      await back;
+      await frame();
+      assert.equal(page.scrollTop, explicit ? 10 : 224);
+    }
+    // Deep in a section: up to where Profile starts, 100 above the screen's edge here, and no further.
+    const start = host.appendChild(document.createElement("div"));
+    start.dataset.profileStart = "";
+    start.getClientRects = () => [{}] as unknown as DOMRectList;
+    for (const [top, expected] of [[-100, 400], [40, 500]] as const) {
+      page.scrollTop = 500;
+      start.getBoundingClientRect = () => ({ top }) as DOMRect;
+      window.history.replaceState({}, "", "/@kai#presales");
+      showProfileSection("");
+      await frame();
+      assert.equal(page.scrollTop, expected);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.history.replaceState({}, "", "/");
+  }
 });

@@ -1,0 +1,103 @@
+.tradeLevels {
+  grid-column: 1 / -1;
+  display: grid;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+/* Words and switches stand on the panel's own edge, under its title; only the hover fill reaches past them. */
+.choice { min-block-size: 2.75rem; margin-inline: calc(-1 * var(--row-inset)); padding-inline: var(--row-inset); border-radius: var(--rd-m); }
+.choice label {
+  flex: 1; display: flex; align-items: center; justify-content: space-between;
+  min-block-size: 2.75rem; gap: .25rem; cursor: pointer;
+}
+.signs, .key {
+  display: grid; grid-template-columns: repeat(2, 2rem); justify-items: center;
+  align-items: center; flex: none;
+}
+/* Over the two marks: the blank after them is the kit's small switch, 44px at any text size, and the row's gap. */
+.key { grid-template-columns: repeat(2, 2rem) auto; font-size: .75rem; }
+.key::after { content: ""; inline-size: 44px; margin-inline-start: .5rem; }
+.sign {
+  display: grid; place-items: center; inline-size: 2rem; block-size: 2.75rem;
+  color: var(--coin-chart-up);
+}
+.sign[data-side="sell"] { color: var(--coin-chart-down); }
+/* Takes the two marks' place, so the row keeps its height. */
+.none { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.arrow {
+  inline-size: 1rem; block-size: 1rem; stroke: currentColor;
+  fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.line { inline-size: 1.25rem; border-block-start: .125rem dashed currentColor; }
+.wallet {
+  inline-size: 1rem; block-size: 1rem; border: .125rem solid currentColor;
+  background: var(--raised); border-radius: 50%;
+}
+.wallet[data-own] { box-shadow: 0 0 0 .125rem var(--ink); }
+.choice strong, .definition strong { font-size: .875rem; font-weight: 600; }
+.definition { white-space: pre-line; display: grid; gap: .125rem; padding-block: .5rem; }
+.info { justify-self: end; }
+.info svg { width: 1.125rem; height: 1.125rem; }
+.tradeLevels > span, .summary span { color: var(--ink-2); }
+.summary { flex-wrap: wrap; padding-block-end: .5rem; min-block-size: 2rem; }
+.summary strong { color: var(--ink); }
+.levelLoading { block-size: 1rem; inline-size: 100%; }
+
+.controls {
+  margin: -.25rem calc(-1 * var(--row-inset));
+  padding: .25rem var(--row-inset);
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.controls[inert] { opacity: .5; }
+.controls ~ * { flex-shrink: 0; }
+.controls .definition span { color: var(--ink-2); }
+
+.controls h3 { display: flex; justify-content: space-between; margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.controls h3:not(:first-child) { margin-block-start: 1rem; }
+.controls .definition { gap: .25rem; line-height: 1.25rem; }
+.controls .summary { gap: .5rem; font-size: .8125rem; }
+.controls { max-block-size: min(60dvh, 30rem); }
+/* The desktop panel already stops at the window's edge: every row shows, and only a window shorter than the list scrolls. */
+.panel .controls { max-block-size: none; }
+.info { min-inline-size: 2.75rem; }
+/* On the right, where the guide's own button stood, and no taller than the head. */
+.back.back { justify-self: end; margin-block: -.25rem; }
+/* A list that has to scroll fades at its end, so a row half in view reads as more below. */
+@supports (animation-timeline: scroll()) {
+  .controls {
+    --fade-end: 0rem;
+    mask-image: linear-gradient(to top, transparent, var(--mask-opaque) var(--fade-end));
+    animation: more-below linear both;
+    animation-timeline: scroll(self);
+  }
+  /* A focus ring at the edge stays whole. */
+  .controls:has(:focus-visible) { mask-image: none; }
+}
+@keyframes more-below { from, 95% { --fade-end: 2rem; } to { --fade-end: 0rem; } }
+@media (hover: hover) and (pointer: fine) {
+  .info.info[data-touch-guide] { display: none; }
+}
+
+/* A line has no side, so its one mark stands between the two columns. */
+.sign[data-side="line"] { grid-column: 1 / -1; color: var(--muted); }
+/* The buttons' words, not their padding, meet the panel's edge. */
+.footer { display: flex; justify-content: space-between; gap: .5rem; margin-inline: -.75rem; padding-block-start: .5rem; }
+
+@media (hover: hover) and (pointer: fine) {
+  /* Wide enough for "Average entry & exit" on one line beside a scrollbar that takes its own room. */
+  .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); }
+  .panel.panel :global(.k-pop-title) { font-size: .9375rem; line-height: 1.25rem; }
+  .controls h3 { font-size: .75rem; line-height: 1rem; }
+  .controls h3:not(:first-child) { margin-block-start: .75rem; }
+  .controls strong { font-size: .8125rem; }
+  .controls :is(.choice, .choice label, .sign) { min-block-size: 2rem; block-size: 2rem; }
+  .controls .signs { grid-template-columns: repeat(2, 1.75rem); }
+  .controls .key { grid-template-columns: repeat(2, 1.75rem) auto; }
+  /* A press between two rows belongs to the row under it. */
+  .controls.controls .choice :global(.k-sw)::after { inset-block: -.1875rem; }
+}

@@ -63,6 +63,20 @@ export const PORTFOLIO_RECEIVED_PARAM = "received";
 /** Summary clients opt into the rolling move to preserve older clients’ strict response shape. */
 export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
 
+/** The owner's read as this build asks for it, from the browser and from the page's own server render alike. */
+export function socialPortfolioReadPath({ summary, wallet }: Readonly<{ summary?: boolean; wallet?: string }>): string {
+  const params = new URLSearchParams();
+  if (summary) {
+    params.set("view", "summary");
+    params.set(PORTFOLIO_ROLLING_MOVE_PARAM, "1");
+  }
+  if (wallet) params.set("wallet", wallet);
+  params.set(PORTFOLIO_BASIS_REASON_PARAM, "1");
+  params.set(PORTFOLIO_BASIS_EXACT_PARAM, "1");
+  params.set(PORTFOLIO_RECEIVED_PARAM, "1");
+  return `${SOCIAL_PORTFOLIO_PATH}?${params}`;
+}
+
 /** The parts a portfolio answer may be missing, in the order `unavailable` lists them. */
 export const PORTFOLIO_PARTS = [
   "balances",
@@ -474,14 +488,14 @@ export const socialPortfolioSchema = z
             z.null(),
             z
               .string()
-              .regex(/^(\/portfolio\/vestings|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
+              .regex(/^(\/claims|\/portfolio\/vestings|https:\/\/[^\s\/?#@:]+(\/[^\s#]*)?)$/)
               .max(512),
           ]),
         }),
       ])
       .register(portfolioSchemaMetadata, {
         description:
-          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /portfolio/vestings; public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
+          "The vesting entry includes presale allocations across linked wallets and utility schedules receiving or created by the authenticated active wallet. Owner href is /claims (older APIs send /portfolio/vestings). Public portfolios retain the paying sale website or null. Null (and listed) when the schedules cannot be read.",
       }),
     totals: z.xor([
       z.null(),

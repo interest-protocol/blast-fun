@@ -1,5 +1,6 @@
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
+import { MINUS } from "@blast/core/web/format.ts";
 import { exactDecimal, exactText, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type { HomeHolder } from "@blast/core/web/contracts/home.ts";
 import { readablePrice } from "#web/lib/market-format.ts";
@@ -7,19 +8,14 @@ import { readablePrice } from "#web/lib/market-format.ts";
 /** The day's move from the coin's market read (`windows["24h"]`): the signed USD change and its basis points, from one opening price. */
 export type PriceMove = Readonly<{ usd: string; bps: number }>;
 
-export function priceDirection(change: number) {
-  return change > 0 ? "up" : change < 0 ? "down" : undefined;
-}
-
-export function formatChange(change: number) {
-  return `${change > 0 ? "+" : ""}${(change / 100).toFixed(2)}%`;
-}
+import { formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
+export { priceDirection, formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 
 /** The board's "+$0.0137 (3.42%)": the signed dollar move, then the percentage; the percentage alone when the dollar move is unreadable. */
 export function formatMove(move: PriceMove) {
   const magnitude = readablePrice(move.usd.replace(/^[-+]/, ""));
   if (magnitude === "—") return formatChange(move.bps);
-  const sign = magnitude === "0" ? "" : move.usd.startsWith("-") ? "-" : "+";
+  const sign = magnitude === "0" ? "" : move.usd.startsWith("-") ? MINUS : "+";
   return `${sign}$${magnitude} (${(Math.abs(move.bps) / 100).toFixed(2)}%)`;
 }
 

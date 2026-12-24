@@ -17,7 +17,7 @@ import {
 import { bluefinDraftIssue, bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusDraftIssue, cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
-import { blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { createIssues } from "@blast/core/modules/social/create/presale-args.ts";
 
 import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-policy.ts";
@@ -28,10 +28,8 @@ import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, offeredCetus
 export { restoreGuestDraft } from "./guest-draft-storage.ts";
 
 /**
- * The Create page's state, shared by the form (the page column) and its live
- * preview (the right column's card, a separate route slot), so both read one
- * draft: an external store, one per browser tab. The page loads and saves
- * it; the preview only reads it.
+ * The Create page's state: an external store, one per browser tab. The page
+ * loads and saves the draft; its steps, sheets and fixes all read this one.
  */
 export type CreatePhase = "loading" | "ready" | "error" | "visitor";
 export type GuestDisposition = "review" | "adopted" | "keep_current" | "separate";
@@ -76,6 +74,10 @@ export type CreateState = Readonly<{
   allowlistUploading: boolean;
   fees: CreateFeePolicy;
   publish: CreatePublishAvailability;
+  /** What creating a presale costs today, as last heard from the server; null while unknown. */
+  presaleFeeMist: bigint | null;
+  /** The fee a started publish began with and still pays; null when none has begun. */
+  agreedFeeMist: bigint | null;
   /** The creator's own wallet, shown on the "You" fee row. */
   selfAddress: string | null;
   /** Fields left once (their errors show), and whether Review was pressed with issues (every error shows). */
@@ -87,6 +89,8 @@ export type CreateState = Readonly<{
   publishLocked: boolean;
   publishProgress: string | null;
   publishError: string | null;
+  /** The pause in `publishError` is a no in the wallet (a calm status, not an alert). */
+  publishCancelled: boolean;
   publishedPresaleId: string | null;
   /** The moment the page shows closing times from (set when the page loads). */
   nowMs: number;
@@ -101,8 +105,6 @@ export type CreateState = Readonly<{
   quoteOpen: boolean;
   /** The step on screen (Token, Raise, Details, Review); the page keeps it in the URL hash. */
   step: CreateStep;
-  /** Who pays the publishing network fees: Blast for the account's Blast wallet, else the wallet itself; null before the account loads. */
-  networkFees: "blast" | "wallet" | null;
 }>;
 
 export const INITIAL_CREATE_STATE: CreateState = {
@@ -122,6 +124,8 @@ export const INITIAL_CREATE_STATE: CreateState = {
   allowlistUploading: false,
   fees: CREATE_DEFAULT_FEE_POLICY,
   publish: { available: false, reasons: ["presale_not_deployed"] },
+  presaleFeeMist: null,
+  agreedFeeMist: null,
   selfAddress: null,
   touched: new Set(),
   tried: false,
@@ -130,6 +134,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   publishLocked: false,
   publishProgress: null,
   publishError: null,
+  publishCancelled: false,
   publishedPresaleId: null,
   nowMs: 0,
   quotes: [CREATE_QUOTE_TYPE],
@@ -139,7 +144,6 @@ export const INITIAL_CREATE_STATE: CreateState = {
   raiseQuotePrice: null,
   quoteOpen: false,
   step: "token",
-  networkFees: null,
 };
 
 let state: CreateState = INITIAL_CREATE_STATE;
@@ -233,9 +237,9 @@ export const createStore = Object.freeze({
   },
   /** A completed launch stays on the profile; its form starts a separate draft, from its first step. */
   startNewDraft(): void {
-    const { ownerId, selfAddress, networkFees, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
+    const { ownerId, selfAddress, fees, publish, presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions } = state;
     createStore.reset({
-      ownerId, selfAddress, networkFees, fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions,
+      ownerId, selfAddress, fees, publish, presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions,
       phase: ownerId === null ? "visitor" : "ready",
       draftId: ownerId === null ? null : crypto.randomUUID(),
       nowMs: Date.now(),
@@ -293,31 +297,6 @@ function withAvailableVenue(current: CreateState, fresh = false): CreateDraft {
 
 const getServer = () => INITIAL_CREATE_STATE;
 
-/**
- * Publishing, as the page (`CreateScreen`) wires it: the right column is a
- * separate route slot, so its Publish button reaches the page's action
- * through this registry. Null while no page can publish.
- */
-type PublishAction = (() => void) | null;
-let publishAction: PublishAction = null;
-const publishListeners = new Set<() => void>();
-export const createPublishAction = Object.freeze({
-  get: (): PublishAction => publishAction,
-  set(action: PublishAction): void {
-    if (publishAction === action) return;
-    publishAction = action;
-    for (const listener of publishListeners) listener();
-  },
-  subscribe(listener: () => void): () => void {
-    publishListeners.add(listener);
-    return () => publishListeners.delete(listener);
-  },
-});
-
-export function usePublishAction(): PublishAction {
-  return useSyncExternalStore(createPublishAction.subscribe, createPublishAction.get, () => null);
-}
-
 export function useCreateState(): CreateState {
   return useSyncExternalStore(createStore.subscribe, createStore.get, getServer);
 }
@@ -332,6 +311,11 @@ export function allowlistForChecks(current: CreateState): CreateAllowlistSummary
     };
   }
   return null;
+}
+
+/** The one presale fee every part of the page shows, and the one Publish and Resume agree to. */
+export function shownPresaleFee(current: Pick<CreateState, "agreedFeeMist" | "presaleFeeMist">): bigint | null {
+  return current.agreedFeeMist ?? current.presaleFeeMist;
 }
 
 /** Once signing has begun, price changes don't block resuming a publish. */
@@ -357,6 +341,8 @@ export function issuesOf(current: CreateState): CreateIssue[] {
   // The check time, so a scheduled start already past (or too far ahead) shows here as it does on the server.
   const issues = createIssues(current.draft, { fees: current.fees, allowlist: allowlistForChecks(current), creator: current.selfAddress, nowMs: Date.now() });
   if (!current.publishLocked) {
+    const reach = allowlistReachIssue(current.draft, allowlistForChecks(current));
+    if (reach) issues.push(reach);
     for (const issue of coinTextIssues(current.draft)) {
       issues.push({ ...issue, section: issue.path === "tagline" ? "links" : "token" });
     }

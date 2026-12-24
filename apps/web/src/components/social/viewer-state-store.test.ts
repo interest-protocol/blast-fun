@@ -8,6 +8,7 @@ import type { SocialViewerStateRequest } from "@blast/core/modules/social/contra
 
 import { followErrorMessage, viewerStateBatches } from "./viewer-state-client";
 import { ViewerStateStore } from "./viewer-state-store";
+import { rocketCount } from "./post/post-model.ts";
 import { hex } from "../../../../../packages/core/test/kit.ts";
 
 /** Social-feed T-009: the viewer-state store and client against a scripted fetch. */
@@ -243,6 +244,19 @@ test("T-010 (AC-075): a rocket shows at once, writes PUT/DELETE with the bearer 
   // What the public count included stays the first read.
   assert.deepEqual(store.reactionsAtRead("a:9:0:0:0"), ["rocket"]);
   assert.ok(notified >= 2);
+});
+
+test("a rocket is counted once, also when the public count is read again after it", async () => {
+  const { fetch } = reactionFetch([204, 204]);
+  const { store, run } = storeWith(fetch);
+  const id = "a:1:0:0:0";
+  store.want({ entryIds: [id] });
+  await run();
+  const shown = (count: number) => rocketCount(count, store.reactionsAtRead(id, count)!.includes("rocket"), store.reactions(id)!.includes("rocket"));
+  await store.setReaction(id, "rocket", true, 5);
+  assert.deepEqual([shown(5), shown(6)], [6, 6], "before the list is read again, and after");
+  await store.setReaction(id, "rocket", false, 6);
+  assert.deepEqual([shown(6), shown(5)], [5, 5]);
 });
 
 test("T-010: a refused rocket rolls back and says why; a late answer of an older tap never undoes a newer one", async () => {

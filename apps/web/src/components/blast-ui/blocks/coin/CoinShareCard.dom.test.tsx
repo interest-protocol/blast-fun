@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { CoinRiskModel } from "./coin-risk-card.ts";
+import type { CoinShareModel } from "./coin-share-card.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { CoinShare } = await import("./CoinShareCard.tsx");
+
+const COIN: CoinShareModel = {
+  coinType: "0xa1::frog::FROG", iconUrl: null, symbol: "FROG", name: "Frog", quote: null, stage: "bonding", cap: "$11.3K", ownTrade: 1,
+  start: null, end: null, progress: 40, sellBurnBps: null, note: "A frog.", url: "https://blast.fun/c/frog",
+};
+const RISK: CoinRiskModel = {
+  coinType: COIN.coinType, iconUrl: null, symbol: "FROG", name: "Frog", quote: null, url: COIN.url,
+  curveIncluded: false, state: "ok", top10: null, checks: [], facts: [],
+};
+
+/** The page's share button, whose sheet is open, and the page's figures as they change under it. */
+async function openSheet(t: TestContext) {
+  const container = document.body.appendChild(document.createElement("div"));
+  container.dataset.blastUi = "";
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const page = (model: Partial<CoinShareModel>, risk: CoinRiskModel | null = RISK) => act(async () => root.render(<CoinShare model={{ ...COIN, ...model }} risk={risk} />));
+  await page({});
+  await act(async () => container.querySelector("button")!.click());
+  const sheet = () => document.querySelector('[role="dialog"]')!;
+  return {
+    page,
+    chooseRisk: () => act(async () => [...sheet().querySelectorAll("button")].find((button) => button.textContent === "Risk check")!.click()),
+    card: () => sheet().querySelector('svg[role="img"]')!.getAttribute("aria-label")!,
+    chooser: () => sheet().querySelector('[aria-label="Card"]'),
+  };
+}
+
+test("a trade that lands as the last wait ends gets a wait of its own", async (t) => {
+  const later = globalThis.setTimeout;
+  const waits: (() => void)[] = [];
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== 5_000) return later(run, ms);
+    waits.push(run);
+    return later(() => {}, 0);
+  });
+  const sheet = await openSheet(t);
+  await sheet.page({ ownTrade: 2, capPending: true, cap: null });
+  assert.equal(waits.length, 1);
+  await act(async () => {
+    waits[0]!();
+    await sheet.page({ ownTrade: 3, capPending: true, cap: null });
+  });
+  assert.equal(waits.length, 2);
+});
+
+test("the risk card stays chosen while the page's checks are away", async (t) => {
+  const sheet = await openSheet(t);
+  await sheet.chooseRisk();
+  const risk = sheet.card();
+  await sheet.page({}, null);
+  await sheet.page({ ownTrade: 2 }, null);
+  assert.notEqual(sheet.card(), risk, "no checks, no risk card");
+  await sheet.page({ ownTrade: 2 });
+  assert.equal(sheet.card(), risk);
+  assert.ok(sheet.chooser());
+});

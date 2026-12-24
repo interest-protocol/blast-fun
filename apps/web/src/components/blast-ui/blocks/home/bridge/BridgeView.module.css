@@ -1,0 +1,97 @@
+/*
+ * The Bridge panel's own layout, over the board's `.ws-*` and `.sw-*` classes (kit.css). The doubled classes
+ * outrank the kit's `[data-blast-ui]` rules and stay under the phone sheet's `#ws-sheet` ones.
+ */
+
+/* One step of the panel: the form, a picker, the wallets or a bridge's status. */
+.step { display: flex; flex-direction: column; gap: 0.75rem; min-inline-size: 0; }
+
+/* The phone sheet's head has a small gap of its own: the title starts after the arrow's touch area, not inside it. */
+@media (max-width: 760px) { .back.back { margin-inline-end: 0; } }
+
+/*
+ * From and To: one height, always. The balance, the wallet and the dollar value each keep their line while
+ * empty, so picking a coin you hold, flipping or a quote landing never moves what is under them.
+ */
+.step.step :global(.k-amt-top) { min-block-size: 1.5rem; }
+/* The copied address's own height (CopyAddress `inline`), so a card is as tall before its wallet is read. */
+.step.step :global(.k-amt-sub) { min-block-size: 2rem; }
+@media (pointer: coarse), (max-width: 760px) {
+  .step.step :global(.k-amt-sub) { min-block-size: 2.75rem; }
+}
+/* What you can spend reads as a figure, its label as a label. */
+.held { display: inline-flex; gap: 0.25rem; align-items: baseline; }
+/* Max is a press of its own, clear of the figure. */
+.step.step :global(.ws-bl) { gap: 0.5rem; }
+.step.step :global(.ws-bl > .ws-lk) { margin-inline-end: -0.25rem; }
+.held > b { font-weight: 600; color: var(--ink); }
+
+/* The arrow's own row is the space between the two amounts, so the step's gap does not add to it. */
+.step.step :global(.sw-flipw) { margin-block: -0.75rem; }
+
+/* The reason line keeps its place above the button, so the button never moves under a finger. */
+.step.step :global(.ws-line) { margin-block: -0.25rem; }
+
+/*
+ * The room for the route and the terms. An empty form does not hold it: the button sat about 130 px
+ * below the To card with nothing between (Jose, 2026-12-11). The first amount slides it open, and from
+ * then on it is held through quoting, repricing, a flip and every message. Both live regions stay
+ * mounted while it is closed. The side padding keeps a focus ring inside the clip.
+ */
+.facts { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t3) var(--ease-drawer); }
+.facts[data-open="true"] { grid-template-rows: 1fr; }
+.facts > div { display: flex; flex-direction: column; gap: 0.75rem; min-inline-size: 0; min-block-size: 0; margin-inline: -0.25rem; padding-inline: 0.25rem; overflow: clip; }
+@media (prefers-reduced-motion: reduce) { .facts { transition: none; } }
+
+/*
+ * A coin with its chain's badge. The coin is cut away around the badge instead of the badge carrying a
+ * disc, so whatever is behind (a row, a hovered row, glass) shows through.
+ */
+/* The hole is 3 px wider than the 16 px badge, so a dark ring separates the two marks instead of the
+   badge sitting flush on the coin (Jose, 2026-12-11). */
+.mark { mask: radial-gradient(circle at calc(100% - 0.25rem) calc(100% - 0.25rem), transparent 0.6875rem, var(--mask-opaque) calc(0.6875rem + 0.5px)); }
+
+/* A coin's row: pressed, hovered or picked, its balance lights up with its name. */
+.step.step :global(.ws-cr) .amount { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; color: var(--ink-2); transition: color var(--t1) var(--ease-std); }
+.step.step :global(.ws-cr:is(:hover, :active, [aria-current="true"])) .amount { color: var(--ink); }
+.step.step :global(.ws-cr[aria-current="true"]) { background: var(--board-tint-8); }
+.step.step :global(.ws-cr[aria-current="true"]) .amount { font-weight: 600; }
+
+/*
+ * Once open, nothing under the fields moves. The route, the sentence and the rate each hold their
+ * place, so a rate landing, a new amount and a flip never walk the button up or down under the
+ * trader's finger. Heights are the kit's own: a route row and one line are 20px, a sentence runs to
+ * two, the rate row is 44px.
+ */
+.route.route { min-block-size: 1.25rem; }
+/* Two facts rows (20px each, 8px apart) or a message of up to two lines: one height, either way. */
+.line.line { display: flex; flex-direction: column; gap: 0.5rem; min-block-size: 4.75rem; }
+/* Keep the unit on the text baseline in quotes, button labels and receipts. */
+.rowCoin.rowCoin { display: inline-block; inline-size: 1rem; block-size: 1rem; vertical-align: middle; object-fit: contain; }
+.rate.rate { min-block-size: 2.75rem; }
+.step.step :global(.ws-rcs[data-s="unknown"]) { color: var(--muted); }
+
+/* Begin at zero before the first status is painted. The bar is keyed to the transfer. */
+.step.step :global(.ws-bar) > span { transform: scaleX(0); }
+.network.network { inline-size: 1.25rem; block-size: 1.25rem; flex: none; object-fit: contain; }
+.transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  color: var(--ink-2);
+}
+.transfer > div { display: grid; grid-template-rows: auto 1fr; align-self: stretch; place-items: center; gap: 0.5rem; text-align: center; min-inline-size: 0; }
+.transfer > div > span { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
+.transfer > span { font-size: 1.25rem; }
+.transfer strong { color: var(--ink); font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; overflow-wrap: anywhere; max-inline-size: 100%; }
+.transfer strong[data-arrived="true"] { color: var(--c-up); }
+
+/* Give the two address suffixes their full width on compact phones. */
+@media (max-width: 22.5rem) {
+  .transfer { column-gap: 0.25rem; }
+  .transfer > div { --address-start-display: none; font-size: 0.75rem; }
+  .transfer strong { font-size: 1rem; }
+}
+.step.step :global(.ws-q dd) { min-inline-size: 0; overflow-wrap: anywhere; }

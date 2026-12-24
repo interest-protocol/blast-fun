@@ -8,9 +8,9 @@ import { encodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { creatorClaimsCursor, walletHolderRewardsCursor, walletLaunchesCursor } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import {
   createMarketRoutes,
+  LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
   MARKET_ROUTE_BUCKETS,
-  PAST_LINKS_CACHE_CONTROL,
   SETTLED_CANDLES_CACHE_CONTROL,
   type MarketRouteName,
 } from "@blast/server/modules/launchpad-market/routes.ts";
@@ -120,6 +120,18 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
   for (const bucket of LAUNCHPAD_MARKET_RATE_BUCKETS) assert.equal(DEFAULT_RATE_POLICIES[bucket].subjectScope, "ip", bucket);
 });
 
+test("distribution reads have their own budget and share the linked holders cache lifetime", async () => {
+  const blast = infra();
+  const counts = limiter();
+  const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port });
+  const path = `/coins/${COIN}/distributions`;
+  const response = await routes.handle(get(path), testClient());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), LINKS_CACHE_CONTROL);
+  assert.deepEqual(counts.counted, [{ bucket: "launchpad_market_distributions", ip: "203.0.113.7" }]);
+  assert.deepEqual(blast.seen, [{ path: `/v1${path}`, key: TEST_BLAST_INFRA_KEY }]);
+});
+
 test("complete reader selection preserves classified activity admission exactly once and refuses before transport when exhausted", async () => {
   for (const allowed of [true, false]) {
     const blast = infra(undefined, "https://reader.blast.test");
@@ -158,6 +170,7 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/launches/${LAUNCH}/activity?view=classified&cursor=not-a-token`,
     `/launches/${LAUNCH}/activity?view=raw`,
     `/launches/${LAUNCH}/activity?view=classified&wallet_labels=unknown`,
+    `/launches/${LAUNCH}/activity?view=classified&trade_fees=unknown`,
     `/launches/${LAUNCH}/activity?view=classified&label_reasons=true`,
     `/launches/${LAUNCH}/activity?view=classified&wallet_labels=true&label_reasons=1`,
     `/launches/${LAUNCH}/activity?view=classified&volume_usd=1`,
@@ -288,32 +301,6 @@ test("a candle page that ends at or before blast-infra's committed checkpoint is
     (await noCheckpoint.handle(get(`/pools/blast_curve/${LAUNCH}/candles?interval=1h&to=1`), testClient())).headers.get("Cache-Control"),
     MARKET_CACHE_CONTROL,
   );
-});
-
-test("linked holders of a past day are read at that day's last millisecond, and an answer that is not from then is refused", async () => {
-  const lastMs = Date.UTC(2026, 10, 11) - 1;
-  // The engine had read a little past that day, which was quiet at its end.
-  const answer = { mapped: lastMs - 250 as number | undefined, past: lastMs - 5_000 as number | null | undefined, kept: "full", read: lastMs };
-  for (const [wrong, status] of [
-    [{}, 200], [{ mapped: lastMs }, 200],
-    // From before past maps: no past named, though a little behind it may still be on that day.
-    [{ past: undefined }, 503], [{ past: null }, 503], [{ past: lastMs + 1 }, 503], [{ kept: "none" }, 503],
-    [{ mapped: lastMs + 1 }, 503], [{ mapped: undefined }, 503], [{ mapped: -1 }, 503], [{ read: lastMs - 1 }, 503],
-  ] as const) {
-    const { mapped, past, kept, read } = { ...answer, ...wrong };
-    const blast = infra(() => ({ status: 200, body: JSON.stringify({ timestamp_ms: mapped, coverage: { balance_history: kept, past_from_ms: past }, provenance: { timestamp_ms: read } }) }));
-    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=2026-11-10`), testClient());
-    assert.equal(response.status, status, JSON.stringify(wrong));
-    assert.equal(response.headers.get("Cache-Control"), status === 200 ? PAST_LINKS_CACHE_CONTROL : PRIVATE);
-    if (status !== 200) assert.equal((await response.text()).includes("timestamp_ms"), false, "the live map is not relayed");
-    assert.deepEqual(blast.seen.map((seen) => seen.path), [`/v1/coins/${COIN}/links?at_ms=${lastMs}`]);
-  }
-  for (const day of [new Date().toISOString().slice(0, 10), "1969-12-31"]) {
-    const blast = infra();
-    const refused = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/coins/${COIN}/links?day=${day}`), testClient());
-    assert.equal(refused.status, 400, `${day} is not a past day`);
-    assert.deepEqual(blast.seen, []);
-  }
 });
 
 test("a hinted read (at) relays the route's own read without at; its 200 is public only when the body reaches at", async () => {

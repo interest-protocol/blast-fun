@@ -1,7 +1,7 @@
 "use client";
 
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
@@ -22,6 +22,7 @@ import {
   useIsDark,
   useShellPrefs,
 } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { readChartColor } from "./chart-colors.ts";
 import { chartNumber } from "./chart-price";
 import {
   atLiveEdge,
@@ -614,7 +615,7 @@ function ChartSurface({ host, className, compact, label, preview, coinViewport, 
       />
       {preview && <div className={styles.preview} aria-hidden="true">{preview}</div>}
       {showFooter ? <div className={styles.footer}>
-        {showLiveButton && <Button variant="secondary" size="sm" className={styles.backToLive} onClick={onReturnLive}>Back to live</Button>}
+        {showLiveButton && <KitButton size="xs" onClick={onReturnLive}>Back to live</KitButton>}
         {credit}
       </div> : credit}
       {interactive ? (
@@ -720,13 +721,6 @@ function moveColors(spec: ChartSeries, color: string) {
         bottomColor: spec.options?.bottomColor ?? withAlpha(color, 0),
       }
     : { color };
-}
-
-const chartColorTokens = new Set(["--up", "--down", "--pink", "--pink-ink", "--muted", "--faint", "--hair"]);
-
-function readChartColor(css: CSSStyleDeclaration, token: string): string {
-  const property = chartColorTokens.has(token) ? token.replace("--", "--chart-") : token;
-  return css.getPropertyValue(property).trim() || css.color;
 }
 
 function configureSeries(

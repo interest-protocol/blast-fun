@@ -1,0 +1,55 @@
+[data-blast-ui] .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.5rem;
+}
+
+[data-blast-ui] .row > :global(.tr-bar) {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+[data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+[data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) > button {
+  min-width: 2.25rem;
+  padding-inline: 0.25rem;
+}
+
+[data-blast-ui] .row > :global(.k-chip) {
+  flex: none;
+  width: 44px;
+  margin-inline-start: auto;
+  padding-inline: 0;
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) > button {
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 359px) and (pointer: coarse) {
+  [data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) {
+    --gap: 0px;
+  }
+}
+
+.personal {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+[data-blast-ui] .row:has(.personal) > :global(.tr-bar),
+[data-blast-ui] .row .personal { flex: 1 0 100%; }
+[data-blast-ui] .row:has(.personal) :global(.tr-tf),
+[data-blast-ui] .row:has(.personal) :global(.tr-tf) > button,
+[data-blast-ui] .row .personal > button { flex: 1 1 0; justify-content: center; }

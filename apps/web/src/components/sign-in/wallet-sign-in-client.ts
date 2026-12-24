@@ -1,5 +1,6 @@
 import { withdrawalSwitchBlock } from "../social/coins/withdraw-attempt.ts";
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { gatedFetch, type GatedInit } from "#web/lib/api-gate-client.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import {
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH,
   SOCIAL_WALLET_HINT_COOKIE,
@@ -22,7 +23,7 @@ export type WalletSigner = Readonly<{
   connect(): Promise<string>;
   /** Signs the challenge text as a Sui personal message; answers the serialized signature. */
   signPersonalMessage(message: string): Promise<string>;
-  /** Persists the provider for future signatures after the address is authenticated. */
+  /** Records the wallet app that holds the address, once the proof has succeeded. */
   remember?(): void;
   /** Forgets the connection: sign-in did not finish. */
   disconnect(): Promise<void>;
@@ -35,8 +36,24 @@ type Fetch = typeof globalThis.fetch;
 /** Browser storage for the social sign-in kit and the wallet names it has connected. */
 export const WALLET_SIGN_IN_STORAGE_KEY = "blast:social:sign-in:v1";
 export const SLUSH_WEB_WALLET_ID = "com.mystenlabs.suiwallet.web";
+/** The Slush web wallet's button name, which a linked wallet's app may be saved as. */
+export const SLUSH_WEB_NAME = "Slush web";
 
 const SLUSH_IDS = new Set(["com.mystenlabs.suiwallet", SLUSH_WEB_WALLET_ID, "Slush"]);
+
+/** Slush's extension and its web wallet: one app, either of which signs for a Slush address. */
+export function isSlushWalletId(id: string): boolean {
+  return SLUSH_IDS.has(id);
+}
+
+/**
+ * A wallet's name on its button. Slush's extension and its web wallet both call
+ * themselves "Slush", so the web one says so: two identical buttons would not
+ * tell the trader which opens a popup.
+ */
+export function suiWalletDisplayName(id: string, name: string): string {
+  return id === SLUSH_WEB_WALLET_ID ? SLUSH_WEB_NAME : name;
+}
 
 export function rememberedWalletName(address: string): string | null {
   try {
@@ -53,25 +70,17 @@ export function hasWalletSessionHint(cookie: string): boolean {
   return cookie.split(";").some((part) => part.trim() === `${SOCIAL_WALLET_HINT_COOKIE}=1`);
 }
 
-/**
- * A wallet's refusal (closing Slush, rejecting the connection or the
- * signature) is a cancel; anything else is a failure. Wallet Standard
- * wallets reject with varied messages, so the words are matched.
- */
-export function isWalletRejection(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return /reject|denied|cancel|closed|declin/i.test(text);
-}
-
-async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<Response> {
-  return fetchImpl(path, {
+async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal, retrySignal?: AbortSignal): Promise<Response> {
+  const init: GatedInit = {
+    retrySignal,
     method,
     cache: "no-store",
     signal,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  };
+  return fetchImpl(path, init);
 }
 
 /**
@@ -116,7 +125,7 @@ async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fet
       address,
       message: challenge.data.message,
       signature,
-    });
+    }, "POST", undefined, signal);
     if (proved.status === 429) return "rate-limited";
     return proved.status === 201 ? "signed-in" : "failed";
   } catch {

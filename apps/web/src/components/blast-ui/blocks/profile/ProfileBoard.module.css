@@ -1,0 +1,217 @@
+/* Keep the account menu beside the record only when the shell leaves both enough room. */
+.kit { width: 100%; container: profile / inline-size; }
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 1rem; padding-block-start: 1rem; }
+.content { min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+.content > * { min-width: 0; }
+.content > section[tabindex="-1"]:focus { outline: none; }
+.identity { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-self: start; }
+.identity > * { grid-column: 1 / -1; }
+.portrait { grid-area: 1 / 1; place-self: start; }
+.acts { display: flex; align-items: center; gap: .5rem; margin-block-start: .75rem; }
+.acts > * { flex: 1 1 auto; min-width: 0; }
+.identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
+.identity .doors a {
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  font-size: .8125rem;
+  gap: .25rem;
+  padding: .5rem 0;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  height: auto;
+  color: var(--ink-2);
+}
+.identity .doors a[aria-current] { color: var(--ink); background: var(--track); font-weight: 700; }
+.doors a[aria-current] svg { color: var(--pink-accent); }
+@media (forced-colors: active) {
+  .doors a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+}
+.phoneMenu { display: none; }
+@container profile (width < 46rem) {
+  .phoneMenu { display: grid; gap: .5rem; }
+  .phoneMenu nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; }
+  .phoneMenu nav:first-child { padding: .25rem; border-radius: var(--rd-l); background: var(--card); }
+  .wrap .phoneMenu nav a { min-height: 2.75rem; padding-inline: .25rem; color: var(--muted); font-size: .875rem; }
+  .wrap .phoneMenu nav a[aria-current] { color: var(--pink-text); font-weight: 700; }
+  .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--pink-soft); }
+  @media (forced-colors: active) {
+    .wrap .phoneMenu nav a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+  }
+  /* Only the phone layout replaces the cover and identity with the active tool. */
+  .identity .doors, .wrap:has(.phoneMenu):has([aria-label="Profile tools"]) > :is(.identity, img) { display: none; }
+  .identity { grid-template-columns: auto minmax(0,1fr); column-gap: .75rem; align-items: center; }
+  .portrait { align-self: center; }
+  .identity .who { grid-area: 1 / 2; margin: 0; }
+  .meta { margin-block-start: .25rem; }
+  .wrap .content > section[aria-label="Profile tools"] { scroll-margin-block-start: 9rem; }
+}
+/* Home's lane selector sits one gap above the shell bar. Keep the contextual
+   links at the top of each section and reserve the last row for scrolling. */
+@media (max-width: 760px) {
+  @container profile (width < 46rem) {
+    .wrap:has(> .phoneMenu) { padding-block-end: 4rem; }
+    .phoneMenu { display: contents; }
+    .wrap .phoneMenu nav:first-child {
+      position: fixed;
+      z-index: 35;
+      inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+      bottom: calc(var(--shell-phone-nav-height, 0px) + .5rem);
+      border-radius: var(--rd-toolbar);
+      background: var(--home-control);
+      box-shadow: var(--home-glass-edge);
+    }
+    .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-s); }
+    .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--home-control-on); }
+    .wrap:has(> .phoneMenu) :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
+      scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4.5rem);
+    }
+  }
+}
+@container profile (min-width: 46rem) {
+  .wrap { grid-template-columns: clamp(15.5rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
+  .identity { display: flex; flex-direction: column; padding-inline-start: .5rem; }
+  .portrait { margin-block-end: 1rem; }
+  .identity .doors { display: grid; margin-block-start: 1.5rem; }
+  .identity .doors a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding-inline: .75rem; font-size: .875rem; }
+}
+/* Where a section opens: under the header, one gap clear of it. */
+.wrap [data-profile-start] { scroll-margin-block-start: calc(env(safe-area-inset-top, 0px) + 4.5rem); }
+.wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem calc(5rem + env(safe-area-inset-bottom, 0px)); }
+
+@media (max-width: 47.5rem) {
+  /* Next accounts for the sticky header when opening Profile from a scrolled page. */
+  :global(html):has(.kit) { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
+  .content > section[tabindex="-1"] { scroll-margin-block-start: 0; }
+  .wrap { gap: 0.75rem; }
+}
+
+/* ---------- identity ---------- */
+[data-blast-ui] .kit .portrait :global(.k-av) { --k-s: 5.5rem; font-size: 2rem; }
+
+.who { min-width: 0; margin-block-start: .5rem; }
+.name { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; line-height: 1.75rem; min-width: 0; }
+.name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.name svg { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; color: var(--pink-accent); }
+.handle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-block-size: 1.5rem; font-size: 0.875rem; color: var(--muted); min-width: 0; }
+.handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Their bio reads as a statement, in ink, right under the name. */
+.bio { min-width: 0; margin-block-start: .75rem; max-width: 62ch; font-size: 1rem; line-height: 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
+/* Where else to find them, and who follows them: one line where it fits. */
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; min-width: 0; margin-block-start: .5rem; }
+.links, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
+.links a, .stats a, .stats > span { display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; min-width: 0; text-decoration: none; }
+.links a { gap: .25rem; color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
+.links a:hover, .stats a:hover { text-decoration: underline; }
+.links svg { flex: none; width: .875rem; height: .875rem; }
+.stats a, .stats > span { color: var(--muted); white-space: nowrap; }
+/* A finger gets 44px in the space around a line, and two lines keep theirs apart. */
+@media (pointer: coarse) {
+  .meta, .links, .stats { row-gap: .75rem; }
+  .meta a { position: relative; }
+  .meta a::after { content: ""; position: absolute; inset: -.375rem 0; }
+}
+.mutuals { margin-block: .75rem 0; font-size: .875rem; line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
+.mutuals:empty { display: none; }
+.stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 47.5rem) {
+  .name { font-size: 1.25rem; }
+}
+
+/* ---------- the record ---------- */
+.record { min-width: 0; container: record / inline-size; }
+.record .recTop {
+  position: relative; isolation: isolate; box-sizing: border-box; min-block-size: 11.75rem;
+  padding: 1rem 1.5rem; border-radius: var(--rd-l);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: .25rem 1.5rem;
+}
+.recordArt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rd-l); z-index: -1; }
+.lab { grid-area: 1 / 1; align-self: center; display: flex; align-items: center; min-block-size: 2.5rem; font-size: .9375rem; line-height: 1.25rem; font-weight: 600; color: var(--on-art); }
+.recControls { grid-area: 1 / 2; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; min-block-size: 2.5rem; }
+.recText { grid-area: 2 / 1; align-self: center; min-width: 0; }
+.recText:last-child { grid-column: 1 / -1; }
+.big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; font-family: var(--display); font-size: 3rem; font-weight: 700; line-height: 3.25rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; color: var(--on-art); }
+/* The return reads with the headline, one step down: same colour, never split from its sign. */
+.change { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: 0; white-space: nowrap; }
+.record [data-tone="up"] { color: var(--on-art-up); }
+.record [data-tone="down"] { color: var(--on-art-down); }
+/* The row may wrap between two figures, never inside one: a split amount is unreadable. Its second line is kept, so a tag that arrives late moves nothing. */
+.second { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: .25rem 1rem; min-block-size: 3.25rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
+/* A note ("Syncing wallet history…") stands in the kept line, so the card is as tall with it as without it. */
+.second:has(+ .recNote) { min-block-size: 1.75rem; }
+.second > span { white-space: nowrap; }
+/* Several skipped coins are named where the names fit, and counted on a narrow card. */
+.second .counted { display: none; }
+.second b { color: var(--on-art); font-weight: 600; }
+/* A range with no figure says why in the headline's place, at reading size. */
+.recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
+.recNote { margin: .25rem 0 0; font-size: .8125rem; line-height: 1.25rem; color: var(--on-art-muted); }
+
+/* What made the figure: three coins, or the days of a range. */
+.aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }
+/* One coin or three, the first stands where it loaded. */
+.aside:has(> .bestTitle) { align-self: start; }
+.bestTitle { font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--on-art-muted); }
+.best { display: flex; align-items: center; gap: .5rem; min-width: 0; min-block-size: 1.75rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
+.best > [data-coin-mark] { flex: none; }
+.best > b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--on-art); }
+.chart { display: block; inline-size: 100%; block-size: 5rem; overflow: visible; color: var(--on-art-muted); }
+.chartZero { stroke: var(--on-art-muted); opacity: .5; }
+.chartDay { fill: transparent; }
+
+/* Only shown when something is owed. */
+.claim { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-block-size: 2.25rem; font-size: .875rem; line-height: 1.25rem; color: var(--on-art-muted); }
+.claim b { display: block; color: var(--on-art); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* A narrow card stacks the same parts: the figure, its line, then a band of what made it. */
+@container record (width < 38rem) {
+  .record .recTop { min-block-size: 14rem; padding: 1rem; grid-template-rows: auto 1fr auto; row-gap: .5rem; }
+  .recText { grid-column: 1 / -1; }
+  .big { font-size: 2.5rem; line-height: 2.75rem; }
+  .big[data-long] { font-size: 2rem; }
+  .second { row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
+  /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
+     inside the line's 20: the card keeps its loading height. */
+  [data-blast-ui] .second > button { flex: 1 1 2.5rem; min-inline-size: 0; max-inline-size: max-content; margin-block: -.0625rem; }
+  .second .counted { display: block; }
+  .second .counted + span { display: none; }
+  .second > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aside { grid-area: 3 / 1 / auto / -1; min-inline-size: 0; min-block-size: 2.75rem; display: flex; align-items: center; gap: .5rem; }
+  .aside:has(.best) > .bestTitle { display: none; }
+  .best { flex: 1 1 0; flex-wrap: wrap; gap: 0 .25rem; font-size: .875rem; }
+  [data-blast-ui] .best > [data-coin-mark] { display: none; }
+  .best > b { flex: 1 0 100%; font-weight: 500; color: var(--on-art-muted); }
+  .chart { block-size: 2.75rem; }
+  .aside:has(.claim) > .best { display: none; }
+  .claim { flex: 1; }
+}
+@container record (width < 19rem) {
+  .big { font-size: 2rem; line-height: 2.5rem; }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .lab, .recControls { min-block-size: 44px; }
+}
+
+/* The list's own end: "Show more", and the small balances the board folds away. */
+
+/* ---------- the phone ---------- */
+/*
+ * At 390 the board steps the cards down to the kit's `m` padding and the marks down a size, and the
+ * row keeps its place. The kit's own rules are
+ * `[data-blast-ui] .k-card` (0,2,0), and Next may order this sheet either side of them, so these
+ * carry a third selector rather than relying on the cascade's order (#381).
+ */
+@media (max-width: 47.5rem) {
+  [data-blast-ui] .kit :global(.k-card:not([data-slot="data-list"])) { padding: 1rem; }
+  [data-blast-ui] .kit .portrait :global(.k-av) { --k-s: 3.5rem; font-size: 1.25rem; }
+}
+
+/* Keep the first row above the phone bars. */
+@container profile (width < 46rem) {
+  .wrap:has([role="tabpanel"]) { row-gap: .75rem; padding-block-start: .5rem; }
+  .content:has([role="tabpanel"]) { gap: .75rem; }
+  .identity :is(.bio, .meta, .acts) { grid-column: 1 / -1; }
+  .bio { margin-block-start: .5rem; }
+}

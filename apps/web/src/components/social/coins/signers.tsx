@@ -2,27 +2,48 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { startPrivy, usePrivySession } from "#web/components/auth/privy-session.ts";
+import { refreshPrivyUser, startPrivy, usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 
-import { findEmbeddedSuiWallet, hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { findEmbeddedSuiWallet, hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 
 import { accountSwitchSignal } from "../account-selection";
 import { useSocialViewer } from "../SignInGate";
 import { useWalletSession } from "../WalletSession";
 import type { WithdrawSigner } from "./withdraw-flow";
-
-/** The key-format code (Privy's Sui signer), loaded at the first signature, not with the page. */
-const loadPrivyKey = () => import("#web/components/mission-control/privy-sui-wallet.ts");
+import { viewerSession } from "../viewer-session";
+import { loadPrivyKey } from "./load-privy-key";
 
 /** What the coins sheet needs from Privy: the embedded Sui wallet, creating it on demand, and signing with it. */
 export type PrivyCoinSigner = Readonly<{
-  /** The signed-in user's embedded Sui address, or null without one. */
-  address(): string | null;
-  /** Creates the embedded Sui wallet (Sui is an extended chain: Privy never creates it at login). */
+  /** Creates the embedded Sui wallet if the account has none (Sui is an extended chain: Privy never creates it at login). */
   createWallet(): Promise<void>;
   /** The sponsored-withdraw signer for the embedded wallet. */
-  signer(verifiedAddress?: string | null): WithdrawSigner | null;
+  signer(verifiedAddress: string | null): WithdrawSigner | null;
 }>;
+
+/**
+ * Wallets being made now, by account. A sheet closed and opened again, or a retry, waits for the one
+ * under way: asking Privy again beside it would make the account a second wallet.
+ */
+const creations = new Map<string, Promise<void>>();
+
+function createSuiWallet(runtime: PrivyRuntime): Promise<void> {
+  const account = runtime.user?.id ?? "";
+  const underWay = creations.get(account);
+  if (underWay) return underWay;
+  const creation = createMissingSuiWallet(runtime).finally(() => creations.delete(account));
+  creations.set(account, creation);
+  return creation;
+}
+
+/** Asks Privy itself first: an earlier try may have made the wallet and lost the answer, which this page's copy would not show. */
+async function createMissingSuiWallet({ user, refreshUser, createWallet }: PrivyRuntime): Promise<void> {
+  const signal = accountSwitchSignal;
+  const latest = refreshUser ? await refreshPrivyUser(refreshUser) : user;
+  // Switching to another wallet leaves Privy signed in as the same user, so the switch itself is checked too.
+  if (signal.aborted || latest?.id !== user?.id) throw new Error("The active account changed.");
+  if (!hasEmbeddedSuiWallet(latest)) await createWallet({ chainType: "sui" });
+}
 
 /**
  * Registers the Privy signer while it is mounted, under a Privy session
@@ -35,7 +56,7 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
   const { load } = session;
   const { selection } = useWalletSession();
   const { sessionIdentity } = useSocialViewer();
-  const active = selection !== "wallet" && sessionIdentity !== "wallet";
+  const active = selection !== "wallet" && viewerSession({ sessionIdentity }) !== "wallet";
   const runtime = active ? session.runtime : null;
   const latest = useRef(runtime);
   useLayoutEffect(() => {
@@ -46,22 +67,21 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
       return;
     }
     let registered = true;
-    const isActive = () => registered && !accountSwitchSignal.aborted;
-    const embedded = (verifiedAddress?: string | null) =>
-      isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user, verifiedAddress) : null;
+    const signal = accountSwitchSignal;
+    const isActive = () => registered && !signal.aborted;
+    const embedded = (address: string | null) =>
+      address && isActive() && latest.current?.authenticated ? findEmbeddedSuiWallet(latest.current.user, address) : null;
     function signingRuntime(address: string) {
       const current = latest.current;
       if (!current || embedded(address)?.address !== address) throw new Error("The active account changed.");
       return current;
     }
     onChange({
-      address: () => embedded()?.address ?? null,
       async createWallet() {
         if (!isActive()) throw new Error("The active account changed.");
         const current = latest.current ?? await startPrivy(load);
         if (!isActive()) throw new Error("The active account changed.");
-        if (hasPinnedPrimary(current.user)) throw new Error("Refresh your session to load your primary wallet.");
-        await current.createWallet({ chainType: "sui" });
+        await createSuiWallet(current);
       },
       signer(verifiedAddress) {
         const wallet = embedded(verifiedAddress);
@@ -69,9 +89,10 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
         return {
           fee: "sponsored",
           address: wallet.address,
-          async signTransaction(bytes) {
+          async signTransaction(bytes, press) {
             const { privySuiSigner } = await loadPrivyKey();
             const key = privySuiSigner(wallet, (input) => signingRuntime(wallet.address).signRawHash(input));
+            press?.throwIfAborted();
             const { signature } = await key.signTransaction(bytes);
             signingRuntime(wallet.address);
             return signature;

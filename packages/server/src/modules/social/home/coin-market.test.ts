@@ -67,7 +67,7 @@ test("gap 7: a chart page is one span of at most 30 days, at least $1,000 for bi
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&from_ms=5000&to_ms=5000`)), invalid("from_ms"));
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&from_ms=0&to_ms=${31 * 86_400_000}`)), invalid("from_ms"));
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&to_ms=5000`)), invalid("from_ms"));
-  assert.equal(socialHomeChartTradesPath(COIN, 1, 2, true), `/api/social/me/home/trades?coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2`);
+  assert.equal(socialHomeChartTradesPath(COIN, 1, 2, "mine"), `/api/social/me/home/trades?coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2`);
   // The viewer's own trades keep every trade: a `min_usd` there is refused, never silently ignored.
   assert.equal(parseChartTradesQuery(params(""), true).minUsd, HOME_BIG_TRADE_USD);
   assert.throws(() => parseChartTradesQuery(params("&min_usd=5000"), true), invalid("min_usd"));

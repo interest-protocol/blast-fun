@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { atCheckpoint, BEHIND_RETRY_MS, BROWSER_V1_ORIGIN, browserMarketDependencies, MARKET_ROUTE_PREFIX, marketRoute, POLL_MS } from "./blast-infra-browser";
+import { atCheckpoint, BEHIND_RETRY_MS, BROWSER_V1_ORIGIN, browserMarketDependencies, MARKET_ROUTE_PREFIX, marketRoute, POLL_MS, SLOW_READ_MS } from "./blast-infra-browser";
 
 test("a /v1 read becomes this app's same-origin market route, with its query; nothing else is fetched", () => {
   assert.equal(MARKET_ROUTE_PREFIX, "/api/launchpad/market");
   assert.equal(marketRoute(`${BROWSER_V1_ORIGIN}/v1/status`), "/api/launchpad/market/status");
+  assert.equal(marketRoute(`${BROWSER_V1_ORIGIN}/v1/coins/coin/distributions`), "/api/launchpad/market/coins/coin/distributions");
   assert.equal(
     marketRoute(new URL(`${BROWSER_V1_ORIGIN}/v1/coins/0x${"a".repeat(64)}::coin::COIN/holders?view=snapshot&limit=25`)),
     `/api/launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/holders?view=snapshot&limit=25`,
@@ -97,4 +98,16 @@ test("the same hinted read asked twice while in flight is fetched once, and each
   release!();
   await third;
   assert.equal(asked.length, 2, "a settled read is not kept: a later one fetches again (the CDN answers it)");
+});
+
+// Fails if a read lost in a dead network also holds the one asked once the network is back.
+test("the same hinted read asked again a second later does not wait for the first", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  let asked = 0;
+  const fetcher = (async () => ++asked === 1 ? new Promise(() => {}) : Response.json({ provenance: { checkpoint: 41 } })) as unknown as typeof fetch;
+  const base = browserMarketDependencies(null, fetcher);
+  const path = `${BROWSER_V1_ORIGIN}/v1/pools/blast_curve/0x3`;
+  void atCheckpoint(base, 41).fetch(path);
+  t.mock.timers.tick(SLOW_READ_MS + 1);
+  assert.equal((await atCheckpoint(base, 41).fetch(path)).status, 200);
 });

@@ -40,9 +40,10 @@ const symbolOf = (coinType: string) => coinType.split("::").at(-1) ?? "";
 /** Kai's sample Blast wallet. `fee: "sponsored"` is an embedded wallet; `"wallet"` a Slush session. */
 export function fixtureWallet(
   fee: "sponsored" | "wallet" = "sponsored",
-  atoms: Readonly<{ usdc?: bigint; kstl?: bigint; lumn?: bigint }> = {},
+  atoms: Readonly<{ usdc?: bigint; sui?: bigint; kstl?: bigint; lumn?: bigint }> = {},
 ): SocialWallet {
   const usdc = atoms.usdc ?? 860_000_000n;
+  const sui = atoms.sui ?? 412_380_000_000n;
   const kstl = atoms.kstl ?? 600_000_000_000_000n;
   const lumn = atoms.lumn ?? 100_000_000_000_000n;
   const coin = (symbol: string, held: bigint, price: string, value: string, presaleId: string) => ({
@@ -63,7 +64,7 @@ export function fixtureWallet(
     fee,
     coins: [
       { coin_type: FIXTURE_USDC, symbol: "USDC", name: "USD Coin", decimals: 6, atoms: usdc.toString(), usd_price: "1", value_usd: dollars(usdc), icon_url: null, presale: null },
-      { coin_type: FIXTURE_SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: "412380000000", usd_price: "3.42", value_usd: "1410.34", icon_url: null, presale: null },
+      { coin_type: FIXTURE_SUI, symbol: "SUI", name: "Sui", decimals: 9, atoms: sui.toString(), usd_price: "3.42", value_usd: sui === 412_380_000_000n ? "1410.34" : dollars(sui * 342n / 100_000n), icon_url: null, presale: null },
       ...(kstl > 0n ? [coin("KSTL", kstl, "0.0021", dollars((kstl * 21n) / 10_000_000n), `0x${"a".repeat(64)}`)] : []),
       ...(lumn > 0n ? [coin("LUMN", lumn, "0.0013", dollars((lumn * 13n) / 10_000_000n), `0x${"b".repeat(64)}`)] : []),
     ],
@@ -100,10 +101,13 @@ export type FixtureQuoteOptions = Readonly<{
   wallet?: SocialWallet | null;
 }>;
 
+/** The server answers with the slippage it was asked for. */
+const slippageOf = (request: SocialTradeQuoteRequest) => request.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
+
 /**
  * A sample answer of `POST /api/social/trades/quote` for `request`: the coin
- * at its sample price less the ladder's impact, `min_out` at the default 0.5%
- * slippage, one Cetus leg. Offered (with a `quote_id` good for 20 s) only for a
+ * at its sample price less the ladder's impact, `min_out` at the slippage
+ * asked for, one Cetus leg. Offered (with a `quote_id` good for 20 s) only for a
  * signed-in wallet that holds the input; otherwise shown, with no impact (no
  * dry run, as the route answers it).
  */
@@ -119,7 +123,7 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
   const impact = fixtureImpactBps(microUsd);
   const keep = BigInt(10_000 - impact);
   const amountOut = buy ? (amountIn * 1_000n * priceD * keep) / (priceN * 10_000n) : (microUsd * keep) / 10_000n;
-  const minOut = (amountOut * BigInt(10_000 - SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageOf(request))) / 10_000n;
   const usd = (micro: bigint) => `${micro / 1_000_000n}.${(micro % 1_000_000n).toString().padStart(6, "0").slice(0, 2)}`;
   const offer: Pick<SocialTradeQuote, "quote_id" | "expires_at_ms" | "price_impact_bps" | "price_impact_unavailable" | "dry_run" | "offer_refused"> = offeredHere
     ? { quote_id: `q1.fixture_quote_${request.side}_${amountIn}`, expires_at_ms: options.nowMs + 20_000, price_impact_bps: impact, price_impact_unavailable: null, dry_run: "passed", offer_refused: null }
@@ -133,7 +137,7 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
     amount_in: amountIn.toString(),
     amount_out: amountOut.toString(),
     min_out: minOut.toString(),
-    slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
+    slippage_bps: slippageOf(request),
     // OA-29: the impact is a second dry run's, so a quote that was not dry-run has none, and says why.
     fee_bps: 100,
     fee_amount: ((amountIn * 100n) / 10_000n).toString(),
@@ -146,6 +150,33 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
     amount_out_usd: usd(buy ? (microUsd * keep) / 10_000n : amountOut),
     network_fee: fixtureNetworkFee(options, offeredHere),
     unavailable_reason: null,
+  };
+}
+
+/**
+ * A routed payment's quote at a flat rate (`out = in × num ÷ den` in atoms),
+ * as the server answers either ask: exact-in as asked; exact-out as the input
+ * that buys `amount_out`, quoted exact-in. `min_out` is `amount_out` less the
+ * default slippage; `shortBps` makes the re-routed output land that much less
+ * than asked (the near miss an exact-out ask can meet). Offered for 20 s.
+ */
+export function fixtureRoutedQuote(request: SocialTradeQuoteRequest, rate: Readonly<{ num: bigint; den: bigint }>, options: Readonly<{ nowMs: number; impactBps?: number | null; shortBps?: number }>): SocialTradeQuote {
+  const asked = request.amount_out === undefined ? null : BigInt(request.amount_out);
+  const amountIn = asked === null ? BigInt(request.amount_in ?? "0") : (asked * rate.den + rate.num - 1n) / rate.num;
+  const exact = (amountIn * rate.num) / rate.den;
+  const amountOut = asked === null ? exact : (exact * BigInt(10_000 - (options.shortBps ?? 0))) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageOf(request))) / 10_000n;
+  return {
+    ...fixtureTradeQuote({ ...request, amount_in: amountIn.toString(), amount_out: undefined }, { signedIn: false, nowMs: options.nowMs }),
+    quote_id: `q1.fixture_route_${amountIn}`,
+    expires_at_ms: options.nowMs + 20_000,
+    offer_refused: null,
+    dry_run: "passed",
+    price_impact_bps: options.impactBps === undefined ? 10 : options.impactBps,
+    price_impact_unavailable: null,
+    amount_in: amountIn.toString(),
+    amount_out: amountOut.toString(),
+    min_out: minOut.toString(),
   };
 }
 

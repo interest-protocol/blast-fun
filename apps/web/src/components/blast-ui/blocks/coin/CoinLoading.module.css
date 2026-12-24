@@ -1,0 +1,46 @@
+.logo { grid-area: mark; inline-size: 2.5rem; block-size: 2.5rem; }
+.history { display: none; }
+.name { grid-area: name; inline-size: min(75%, 12rem); block-size: 1.5rem; }
+.metadata { grid-area: metadata; inline-size: min(100%, 19rem); block-size: 1rem; }
+.price { grid-area: price; inline-size: 100%; block-size: 3.25rem; margin-block-start: .75rem; }
+@media (max-width: 1024px) {
+  .metadata { display: none; }
+  .price { inline-size: 6rem; margin: 0; block-size: 2.5rem; }
+}
+@media (max-width: 760px) {
+  .history { grid-area: history; display: grid; block-size: 44px; }
+  .logo { grid-area: identity; }
+  .name { grid-area: identity; margin-inline-start: 3rem; inline-size: min(50%, 8rem); }
+  .price { grid-area: price; block-size: 3rem; margin: 0; }
+}
+.chart, .activity { inline-size: 100%; }
+@media (width > 1024px) {
+  .history { grid-area: history; display: grid; inline-size: 10rem; block-size: 2.25rem; padding-block: .125rem; }
+  .chart { margin-block-start: 2.5rem; }
+}
+.chart { block-size: var(--coin-plot-estimate, clamp(18rem, 45dvh, 32rem)); }
+@media (max-width: 760px) {
+  .chart { block-size: max(13.75rem, 100svh - var(--coin-plot-estimate) - var(--phone-status-height, 2rem)); }
+}
+.activity { block-size: 10rem; }
+.ticket {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 3rem 2.75rem 7.75rem 6rem 7.75rem 48px;
+  gap: .75rem 0;
+}
+.direction { margin-block: .25rem; }
+.direction:first-child { margin-inline-start: .25rem; }
+.direction:nth-child(2) { margin-inline-end: .25rem; }
+.orderType { grid-column: 1 / -1; inline-size: 65%; }
+.pay, .receive, .submit { grid-column: 1 / -1; }
+.submit { composes: action from "./coin-trade-card.module.css"; grid-row: -2; }
+.button { block-size: 48px; border-radius: var(--rd-m); }
+.action { block-size: 2.75rem; }
+@media (width >= 80rem) {
+  .phoneDock { display: none; }
+}
+.checks { inline-size: 100%; block-size: 14.75rem; }
+@media (max-width: 760px) {
+  .checks { block-size: 100%; }
+}

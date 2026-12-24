@@ -1,0 +1,39 @@
+/* The board's inline values on Home's list. */
+[data-blast-ui] .list.list {
+  margin-top: 16px;
+}
+
+[data-blast-ui] .flush.flush {
+  margin-top: 0;
+}
+
+/* The coin's picture and the Buy end on the same edges as the controls above. A row keeps its own
+   inset, so its pressed fill still clears what is inside it and runs into the page's gutter. */
+.rows { margin-inline: -.5rem -.25rem; }
+
+/* The pager's own area is what a finger can swipe, so it takes the height its column has left. What stands
+   under the last row is inside the lane, where it stays under that row. */
+.fill { display: flex; flex-direction: column; flex: 1 0 auto; }
+.pager { flex: 1 0 auto; }
+.under { grid-column: 1 / -1; }
+.under:empty { display: none; }
+
+/* Keep neighboring lanes swipeable without letting their rows set the pager height. */
+[data-blast-ui] .pager > [inert] {
+  contain: size;
+  align-self: stretch;
+  overflow: clip;
+}
+
+/*
+ * Before the pager is placed (the server's paint, until hydration), the chosen lane is shown by
+ * shifting every page left, so a remembered lane is the first frame; placing it drops the shift.
+ * A stylesheet rule per page, not an inline style: the CSP drops style attributes in server HTML.
+ */
+[data-blast-ui] .pager[data-start="1"] > * {
+  transform: translateX(-100%);
+}
+
+[data-blast-ui] .pager[data-start="2"] > * {
+  transform: translateX(-200%);
+}

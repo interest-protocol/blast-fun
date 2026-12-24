@@ -1,9 +1,7 @@
 import {
   CursorError,
   readCreatorClaims,
-  readWalletHolderRewards,
   readWalletLaunchRewards,
-  type HolderPayout,
   type PendingCreatorClaim,
   type RoutedRead,
   type V1Answer,
@@ -36,11 +34,6 @@ async function page<T, Row>(
  */
 export function readLaunchFeesPage(address: string, cursor: string | null, dependencies: MarketDataDependencies): Promise<RewardsPage<WalletLaunchReward>> {
   return page(() => readWalletLaunchRewards(address, { cursor }, dependencies), (value) => ({ rows: value.launches, next: value.nextCursor }));
-}
-
-/** The holder-reward payouts `address` received, a page after `cursor`, the same way. */
-export function readHolderPayoutsPage(address: string, cursor: string | null, dependencies: MarketDataDependencies): Promise<RewardsPage<HolderPayout>> {
-  return page(() => readWalletHolderRewards(address, { cursor }, dependencies), (value) => ({ rows: value.payouts, next: value.nextCursor }));
 }
 
 /**

@@ -6,7 +6,7 @@ import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { isCommitSaleRead } from "./commit-client";
-import { HOLD_COIN_NO_PRICE, quickInput } from "./commit-input";
+import { heldDirectInput, heldPayPlan, heldQuoteCoin } from "./commit-input";
 import { fundedPaymentInput } from "./commit-payment";
 import {
   COMMIT_COIN_DECIMALS,
@@ -20,7 +20,6 @@ import {
   quoteCoinOf,
   saleDialogLine,
   saleFacts,
-  saleFooterLinkStyle,
   sourceThroughName,
   viaEntryOf,
   walletCoin,
@@ -67,7 +66,7 @@ function sale(overrides: Partial<CommitSaleRead["presale"]> = {}, rest: Partial<
       wallet_cap_atoms: "25000000000",
       ...overrides,
     },
-    terms: { presale_price_usd: "0.000556", presale_price_quote: "0.000556", supply: { total: "1000000000000000000" } },
+    terms: { presale_price_usd: "0.000556", presale_price_quote: "0.000556", launch_price_usd: "0.000625", launch_price_quote: "0.000625", supply: { total: "1000000000000000000" } },
     vesting: { start_ms: START, cliff_end_ms: START + 3 * MONTH, end_ms: START + 12 * MONTH },
     ...rest,
   };
@@ -117,7 +116,7 @@ test("§4: a USDC sale is quoted in dollars, and the reads' USD becomes the sale
 const suiRead = (rest: Partial<Omit<CommitSaleRead, "presale">> = {}) => sale({
   quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, min_commitment_atoms: "25000000000", wallet_cap_atoms: "5000000000000",
   raised_atoms: "99970000000000", target_atoms: "100000000000000", min_commitment_usd: "85.50", wallet_cap_usd: "17100.00",
-}, { terms: { presale_price_usd: "0.000760", presale_price_quote: "0.000222222222", supply: { total: "1000000000000000000" } }, ...rest });
+}, { terms: { presale_price_usd: "0.000760", presale_price_quote: "0.000222222222", launch_price_usd: "0.000855", launch_price_quote: "0.00025", supply: { total: "1000000000000000000" } }, ...rest });
 
 test("R3-41: a SUI-quoted sale's minimum, cap, raise and price are the chain's own figures in SUI, from its atoms, with or without a price", () => {
   const read = commitSaleOf(suiRead(), { suiUsd: 3.42 });
@@ -159,14 +158,16 @@ test("a purchase hold cannot spend at an indexed price that expires before relea
   const read = commitSaleOf(detail, { suiUsd: null }, START);
   const viewer = commitViewerOf({ wallet: held, sale: read, entry: null, allowlist: null });
   const cached = { detail, sale: read, wallet: held, viewer, blockers: [], proof: null };
-  const fresh = quickInput(commitFactsAt(cached, START), 100, START, null);
-  assert.equal(fresh && "input" in fresh && fresh.input.typed, "400");
-  assert.deepEqual(quickInput(commitFactsAt(cached, START + 2_000), 100, START + 2_000, null), {
-    refusal: HOLD_COIN_NO_PRICE,
-  });
+  const typedAt = (facts: typeof cached, nowMs: number) => {
+    const at = commitFactsAt(facts, nowMs);
+    const quote = heldQuoteCoin(at)!;
+    const plan = heldPayPlan(at, 100, quote, []);
+    return plan.pay === "direct" ? heldDirectInput(at, quote, plan.atoms, nowMs).typed : plan.pay;
+  };
+  assert.equal(typedAt(cached, START), "400");
+  assert.equal(typedAt(cached, START + 2_000), "unvalued", "an expired rate sizes nothing");
   const independentlyPriced = { ...cached, wallet: wallet([coin(quoteType, "COIN", 6, "900000000", "0.50")]) };
-  const repriced = quickInput(commitFactsAt(independentlyPriced, START + 2_000), 100, START + 2_000, null);
-  assert.equal(repriced && "input" in repriced && repriced.input.typed, "200");
+  assert.equal(typedAt(independentlyPriced, START + 2_000), "200");
 });
 
 test("§4: an allowlisted sale publishes no minimum and no wallet cap", () => {
@@ -217,8 +218,8 @@ test("§4: the viewer's balances and own commitment come from the reads, in the 
 
 test("§11: the three fact tiles are the reference's, and an unread projection shows em dashes", () => {
   assert.deepEqual(saleFacts(sale()), [
-    { label: "Presale price", value: "$0.000556", note: "per MRDN" },
-    { label: "FDV at presale", value: "$556K", note: "1B supply" },
+    { label: "Backers’ entry MCap", value: "$556K", note: "1B supply" },
+    { label: "Launch MCap", value: "$625K", note: "at the pool’s opening price" },
     { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" },
   ]);
   // No vesting at all, and vesting with no cliff.
@@ -226,13 +227,13 @@ test("§11: the three fact tiles are the reference's, and an unread projection s
   assert.equal(saleFacts(sale({}, { terms: { ...sale().terms!, buyer_vesting: { cliff_ms: "0", duration_ms: String(6 * MONTH) } } }))[2]!.note, "From your claim");
   // The terms come from the presale projection, which may be unreadable.
   const blind = saleFacts(sale({}, { terms: null }));
-  assert.deepEqual([blind[0]!.value, blind[1]!.value, blind[1]!.note], ["—", "—", null]);
+  assert.deepEqual([blind[0]!.value, blind[0]!.note, blind[1]!.value], ["—", null, "—"]);
 });
 
-test("R3-40: a SUI-quoted sale's dialog reads in SUI — price, FDV and the target a pending sale needs — with no price needed", () => {
+test("R3-40: a SUI-quoted sale's dialog reads in SUI — market caps and the target a pending sale needs — with no price needed", () => {
   assert.deepEqual(saleFacts(suiRead()).slice(0, 2), [
-    { label: "Presale price", value: "0.000222 SUI", note: "per MRDN" },
-    { label: "FDV at presale", value: "222K SUI", note: "1B supply" },
+    { label: "Backers’ entry MCap", value: "222K SUI", note: "1B supply" },
+    { label: "Launch MCap", value: "250K SUI", note: "at the pool’s opening price" },
   ]);
   assert.match(saleDialogLine(sale({ phase: "pending", quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, target_atoms: "100000000000000" }), START), /Needs 100,000 SUI to succeed\./);
 });
@@ -250,17 +251,6 @@ test("§11: each lifecycle's line is the reference's words", () => {
   assert.equal(saleDialogLine(sale({ phase: "cancelled" }), now), "The target was missed, so everyone can claim a full refund.");
   // `closed` is this app's phase, which the reference has no state for.
   assert.equal(saleDialogLine(sale({ phase: "closed" }), now), "It closed. Blast is settling it on Sui; claims open once it has.");
-});
-
-test("§11: the footer link is quiet beside a primary action and a full-width button alone — the gate's rule", () => {
-  // Driven in the acceptance gate: a pending sale renders `a.sheet-link` next
-  // to "Notify me", every other state `a.btn.btn-line.btn-lg.btn-block`.
-  // `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both state the reverse; the
-  // gate wins (OA-23) and the conflict is in the ticket's record.
-  assert.equal(saleFooterLinkStyle("pending"), "quiet");
-  for (const phase of ["open", "closed", "funded", "trading", "cancelled"] as const) {
-    assert.equal(saleFooterLinkStyle(phase), "button", phase);
-  }
 });
 
 test("§11: the dialog's accessible name is the gate's string, and the via line names the right person", () => {

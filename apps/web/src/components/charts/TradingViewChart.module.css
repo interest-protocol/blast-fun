@@ -106,6 +106,5 @@
   margin-inline-start: auto;
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .footer,
-  .footer .backToLive { min-block-size: 2.75rem; }
+  .footer { min-block-size: 2.75rem; }
 }

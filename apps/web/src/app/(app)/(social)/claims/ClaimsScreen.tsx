@@ -1,0 +1,101 @@
+"use client";
+
+import { publicErrorMessage } from "#web/lib/errors.ts";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
+import { useCreatorInbox } from "#web/components/social/claim/use-creator-inbox.ts";
+import { walletQuery } from "#web/components/social/queries.ts";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCreatorEarnings } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
+import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
+import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
+import type { CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
+import { RewardRoundsProvider } from "#web/components/social/rewards/RewardsPage.tsx";
+import { ClaimsView, type ClaimsMode } from "./ClaimsView";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
+
+const noToken = async () => null;
+
+export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: number; embedded?: boolean }>) {
+  const currentTime = useNow(nowMs, 30_000);
+  const viewer = useSocialViewer();
+  const hydrated = useHydrated();
+  const { status, refresh, message, account: liveAccount } = useSocialAccount();
+  const account = viewer.signedIn ? liveAccount : null;
+  const client = useAppQueryClient();
+  const getAccessToken = viewer.getAccessToken ?? noToken;
+  const active = hydrated && !viewer.sessionPending && account !== null;
+  const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
+  const creatorAccount = useCreatorInbox(account?.account_id ?? null, active, true);
+  const presales = useClaimHoldings(active, blastWallet);
+  const hidden = useAmountsHidden();
+  const rewards = useRewards();
+  const creatorEarnings = useCreatorEarnings(active);
+  usePayoutToasts(rewards.view?.latest ?? null, hidden);
+  const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
+  if (mode === "error") {
+    return <ClaimsLoadError message={message} retry={refresh} title="Your account could not load" />;
+  }
+
+
+  return (
+    <>
+      {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}
+      <PageHeader title="Claims" />
+      <RewardRoundsProvider meta={rewards.meta}><ClaimsView
+        data={{
+          mode,
+          ...presales,
+          hidden,
+          creatorEarnings,
+          launchWallets: account?.wallets.map((wallet) => wallet.address),
+          creatorWallet: walletRead(blastWallet),
+          creatorAccount,
+          rewards: rewardSectionData(rewards),
+        }}
+        nowMs={currentTime}
+      /></RewardRoundsProvider>
+    </>
+  );
+}
+
+function useClaimHoldings(active: boolean, wallet: Readonly<{
+  data?: { address: string | null }; isError: boolean; error: unknown; isPending: boolean; refetch: () => Promise<unknown>;
+}>) {
+  const address = wallet.isError ? null : wallet.data?.address;
+  const me = useMePresales(active && Boolean(address), true, address ?? undefined);
+  if (!address) return {
+    claimWallet: null, holdings: null, holdingsFailed: active && !wallet.isPending,
+    holdingsErrorMessage: publicErrorMessage(wallet.error, "Connect a wallet to see your claims."),
+    retryHoldings: () => void wallet.refetch(),
+  };
+  return {
+    claimWallet: address, holdings: me.status === "ready" && me.value.wallet === address ? me.value : null,
+    holdingsFailed: me.status === "error", holdingsErrorMessage: me.status === "error" ? me.message : undefined,
+    retryHoldings: me.retry,
+  };
+}
+
+function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount["status"], account: UseSocialAccount["account"]): ClaimsMode | "error" {
+  if (!ready || status === "loading") return "loading";
+  if (!signedIn || status === "signed_out") return "visitor";
+  if (account) return "ready";
+  return status === "error" ? "error" : "no-account";
+}
+
+type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: () => Promise<unknown> }>;
+
+/** The Blast wallet read the same way: a pending or failed read is never "no creator rights". */
+function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWalletRead {
+  if (!read.isError && read.data !== undefined) return { status: "ready", address: read.data.address };
+  return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
+}
+
+function rewardSectionData(rewards: ReturnType<typeof useRewards>) {
+  return { errorMessage: rewards.errorMessage, status: rewards.status, coins: rewards.view?.coins ?? [], waitingComplete: rewards.view?.waitingComplete, latest: rewards.view?.latest ?? [], retry: rewards.retry };
+}

@@ -1,6 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, installCoinCatalog, listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -21,7 +20,8 @@ import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { NO_COST_BASIS, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
@@ -32,10 +32,9 @@ import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfolio/route.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
-import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
+import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { PORTFOLIO_TREND_STATEMENTS, readPortfolioSnapshots } from "@blast/server/modules/social/portfolio/trend.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
 
 /**
  * Social-feed T-019: `GET /api/social/me/portfolio` over a disposable
@@ -822,19 +821,19 @@ test("older infra views leave claimable dollars unknown while the rest of the po
   }),
 );
 
-test("USDsui commitments and refunds count at par even when the indexed price expires", { skip }, () =>
+test("a second dollar coin's commitments and refunds count at par even when the indexed price expires", { skip }, () =>
   withFixture(async ({ admin, get }) => {
-    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1,quote_symbol='USDSUI' WHERE presale_id = ANY($2::text[])", [raiseType("USDsui"), [P.open, P.cancelled]]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1,quote_symbol='BUCK' WHERE presale_id = ANY($2::text[])", [listedType("BUCK"), [P.open, P.cancelled]]);
     await admin.query("UPDATE blast_infra_fixture.presale_positions SET claimable_tokens=0,claimable_quote_refund=5000000 WHERE presale_id=$1", [P.migratedRecently]);
     await admin.query("UPDATE blast_infra_fixture.presale_positions SET claimable_tokens=0,claimable_quote_refund=commitment WHERE presale_id=$1", [P.cancelled]);
     await seedChainRead(admin, {
-      prices: [{ coin_type: raiseType("USDsui"), usd_price: "0.98", as_of_ms: NOW - 1_000, source: "pyth" }],
-      coin_balances: [{ coin_type: raiseType("USDsui"), owner: W.kai, balance: "400000000", updated_checkpoint: 20_000 }],
+      prices: [{ coin_type: listedType("BUCK"), usd_price: "0.98", as_of_ms: NOW - 1_000, source: "pyth" }],
+      coin_balances: [{ coin_type: listedType("BUCK"), owner: W.kai, balance: "400000000", updated_checkpoint: 20_000 }],
     });
 
     const full = await ok(await get({ authorization: KAI }));
     assert.equal(full.positions?.find((row) => row.presale_id === P.open)?.commitment, "50000000");
-    assert.equal(full.coins?.find((coin) => coin.coin_type === raiseType("USDsui"))?.value_usd, "392.00");
+    assert.equal(full.coins?.find((coin) => coin.coin_type === listedType("BUCK"))?.value_usd, "392.00");
     assert.deepEqual(full.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
     assert.equal(portfolioFigures(full).total?.toFixed(2), "501.75");
 
@@ -842,7 +841,7 @@ test("USDsui commitments and refunds count at par even when the indexed price ex
     assert.deepEqual(summary.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
     assert.equal(portfolioFigures(summary).total?.toFixed(2), "501.75");
 
-    await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms=$1 WHERE coin_type=$2", [NOW - 121_000, raiseType("USDsui")]);
+    await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms=$1 WHERE coin_type=$2", [NOW - 121_000, listedType("BUCK")]);
     const stale = await ok(await get({ authorization: KAI }));
     assert.deepEqual(stale.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
   }),
@@ -858,7 +857,7 @@ test("mixed priced positions and claim refunds retain known subtotals in full an
       assert.equal(isSocialPortfolio(body), true);
       assert.deepEqual(body.commitments, { committed_usd: null, claimable_usd: null, known_committed_usd: "18.00", known_claimable_usd: "14.00" });
       assert.equal(portfolioFigures(body).total, null);
-      assert.deepEqual(portfolioCoverage(body), { knownUsd: 59.75 });
+      assert.deepEqual(pricedFigures(body)?.total, 59.75);
     }
   });
 });
@@ -983,26 +982,33 @@ test("coin pages rank linked wallets, limit transfer, and search beyond the firs
 });
 
 
-test("canonical positive balances bypass cutoff before paging, but zero and copycat tickers do not", { skip }, async () => {
+test("canonical positive balances bypass cutoff before paging, but zero and copycat tickers do not", { skip }, async (t) => {
+  // More coins than one page of 20 holds.
+  const plain = LISTED_COIN_ROWS.find((row) => row.symbol === "HARBOR")!;
+  const more = Array.from({ length: 10 }, (_, index) => ({
+    ...plain, coin_type: `${hex(`ab${index}`)}::more::MORE`, symbol: `MORE${index}`, position: LISTED_COIN_ROWS.length + index,
+  }));
+  installCoinCatalog([...LISTED_COIN_ROWS, ...more]);
+  t.after(() => { installCoinCatalog(LISTED_COIN_ROWS); });
   await withFixture(async ({ admin, getCoins }) => {
-    const core = CORE_COINS.filter(coin => coin.symbol !== "USDC" && coin.symbol !== "SUI");
+    const core = listedCoins().filter(coin => coin.symbol !== "USDC" && coin.symbol !== "SUI");
     for (const coin of core) {
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coin.coinType, coin.symbol]);
       await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,1,80001)", [coin.coinType, W.kai]);
     }
-    const fake = `${hex("dead") }::coin::WAL`;
-    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'Walrus','WAL',9)", [fake]);
+    const fake = `${hex("dead") }::coin::BROOK`;
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'Brook','BROOK',9)", [fake]);
     await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,1,80001)", [fake, W.kai]);
     const headers = { authorization: KAI };
     assert.equal((await (await getCoins(headers, `?hide_small=true&q=${fake}`)).json()).total, 0);
     const first = await (await getCoins(headers, "?hide_small=true")).json();
-    const later = await Promise.all(Array.from({ length: Math.ceil(CORE_COINS.length / 20) - 1 }, async (_, index) => (await getCoins(headers, `?hide_small=true&page=${index + 2}`)).json()));
+    const later = await Promise.all(Array.from({ length: Math.ceil(listedCoins().length / 20) - 1 }, async (_, index) => (await getCoins(headers, `?hide_small=true&page=${index + 2}`)).json()));
     assert.equal(first.coins.length, 20);
-    assert.equal(first.total, CORE_COINS.length);
+    assert.equal(first.total, listedCoins().length);
     assert.deepEqual(first.coins.slice(0, 2).map((coin: { symbol: string }) => coin.symbol), ["USDC", "SUI"]);
     const types = new Set([first, ...later].flatMap((page: { coins: { coin_type: string }[] }) => page.coins).map(coin => coin.coin_type));
-    for (const coin of CORE_COINS) assert.ok(types.has(coin.coinType));
-    const found = await (await getCoins(headers, "?hide_small=true&q=vsui")).json();
+    for (const coin of listedCoins()) assert.ok(types.has(coin.coinType));
+    const found = await (await getCoins(headers, "?hide_small=true&q=vaultbtc")).json();
     assert.equal(found.total, 1);
     assert.equal(found.coins[0].balance, "1");
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance=0 WHERE coin_type=$1", [core[1]!.coinType]);
@@ -1312,15 +1318,15 @@ test("embedded Privy wallets include indexed activity since creation without Bla
 test("unpriced core coins precede other unpriced holdings and zero balances are not listed", { skip }, async () => {
   await withFixture(async ({ admin, getCoins }) => {
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE owner = ANY($1::text[])", [[W.kai, KAI_SECOND_WALLET]]);
-    const wal = CORE_COINS.find(coin => coin.symbol === "WAL")!;
+    const brook = coreCoin(listedType("BROOK"))!;
     const other = `${hex("1")}::coin::TIE`;
-    for (const [type, symbol] of [[wal.coinType, "WAL"], [other, "TIE"]]) {
+    for (const [type, symbol] of [[brook.coinType, "BROOK"], [other, "TIE"]]) {
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [type, symbol]);
       await admin.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$2,1000000000,80001)", [type, W.kai]);
     }
     for (const query of ["", "?hide_small=true"]) {
       const page = await (await getCoins({ authorization: KAI }, query)).json();
-      assert.deepEqual(page.coins.map((coin: { symbol: string }) => coin.symbol), ["WAL", "TIE"]);
+      assert.deepEqual(page.coins.map((coin: { symbol: string }) => coin.symbol), ["BROOK", "TIE"]);
       assert.ok(page.coins.every((coin: { value_usd: string | null; value_usd_exact: string | null }) => coin.value_usd === null && coin.value_usd_exact === null));
     }
   });

@@ -1,0 +1,66 @@
+/*
+ * A thesis's frozen position, on the right edge of its header: the size in two columns of one
+ * width, then what became of it. Both lines keep their height when empty, so every row of a list
+ * puts its share, its value and its words in the same place.
+ */
+.stamp {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: 1.25rem 1.25rem;
+  justify-items: end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: end;
+}
+
+button.stamp { cursor: pointer; }
+
+/* Two 20px lines are a 40px button: the tap area grows past 44px without moving the row. */
+button.stamp::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem -0.5rem;
+  border-radius: var(--rd-s);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.stamp:hover::after { background: var(--board-tint-6); }
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: 6ch 7ch;
+  justify-items: end;
+  column-gap: 0.5rem;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/* The kit's `.mono` steps its size down; the stamp is the row's first read. */
+[data-blast-ui] .figures { font-size: 1rem; }
+
+[data-blast-ui] .figures:is([data-muted], .words) { color: var(--muted); }
+.words { display: block; font-weight: 600; }
+
+.live {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.live[data-k="up"] { color: var(--up); }
+.live[data-k="down"] { color: var(--down); }
+
+.facts { display: grid; gap: 0.5rem; margin: 0; }
+.facts > div { display: flex; justify-content: space-between; gap: 1rem; }
+.facts dt { color: var(--muted); }
+.facts dd { min-width: 0; margin: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }

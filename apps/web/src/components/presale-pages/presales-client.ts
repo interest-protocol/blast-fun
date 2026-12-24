@@ -120,12 +120,22 @@ export function useSaleDetail(detail: SocialPresaleDetail, nowMs: number): Socia
 const isSaleDetail = (body: unknown, presaleId: string): body is SocialPresaleDetail =>
   isRecord(body) && isRecord(body.presale) && body.presale.presale_id === presaleId && isRecord(body.raise) && isRecord(body.backers);
 
-/** Now, ticking every `everyMs` after mount; the first render uses `serverNowMs` so the markup matches the server's. */
+/** A stamp this old did not come with the page just now. */
+const REPLAYED_MS = 5_000;
+
+/**
+ * Now, ticking every `everyMs` after mount; the first render uses `serverNowMs` so the markup matches the server's.
+ * A page shown again from the browser's memory starts from an old stamp, so its clock is set right as it mounts.
+ */
 export function useNow(serverNowMs: number, everyMs = 1_000): number {
   const [now, setNow] = useState(serverNowMs);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), everyMs);
-    return () => window.clearInterval(timer);
+    const replayed = window.setTimeout(() => setNow((shown) => Date.now() - shown < REPLAYED_MS ? shown : Date.now()), 0);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(replayed);
+    };
   }, [everyMs]);
   return now;
 }

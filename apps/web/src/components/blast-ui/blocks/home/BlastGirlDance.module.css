@@ -1,0 +1,12 @@
+.art {
+  display: block;
+  width: 7rem;
+  max-width: 100%;
+}
+
+.art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}

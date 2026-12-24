@@ -6,13 +6,15 @@ import { explorerAccountUrl } from "@blast/core/lib/explorer.ts";
 import { countWords, shortAddress } from "@blast/core/lib/format.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { EASE_OUT, T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { WalletLabelIcon } from "#web/components/launchpad/activity/WalletLabelIcon.tsx";
+import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import type { walletMarkerBadges, WalletRipple } from "./wallet-markers";
@@ -65,25 +67,24 @@ export function WalletChartMarkers({ badges }: Readonly<{ badges: readonly Badge
       const single = badge.wallets.size === 1 ? badge.wallets.entries().next().value : undefined;
       const action = single ? `Open ${side} wallet ${shortAddress(single[0])}` : `Choose from ${badge.wallets.size} ${side} wallets`;
       const openingSingle = Boolean(single && pending?.badge === key);
-      const target = <Button
-        variant="ghost"
-        size="glyph"
+      const glyphs = <span aria-hidden="true" className={styles.walletGlyphs}>
+        <b>{badge.side === "buy" ? "↑" : "↓"}</b>
+        {badge.labels.map(label => <WalletConceptIcon key={label} concept={label} />)}
+        {badge.count > 1 && <small>×{badge.count > 99 ? "99+" : badge.count}</small>}
+      </span>;
+      const target = <BoardAction
+        surface="plain"
         className={styles.walletMark}
         {...dyn({ left: badge.left, top: badge.top, width: badge.badgeWidth, height: badge.badgeHeight })}
         title={`${countWords(badge.count, badge.side, `${badge.side}s`)} · ${badge.labels.map(label => WALLET_LABELS[label].name).join(", ")}`}
         aria-label={openingSingle ? loadingLabel : action}
         disabled={Boolean(single && pending)}
         focusableDisabled
-        loading={openingSingle}
-        loadingLabel={loadingLabel}
+        aria-busy={openingSingle || undefined}
         onClick={single ? () => void openWallet(key, { address: single[0], timestampMs: single[1] }) : undefined}
       >
-        <span aria-hidden="true" className={styles.walletGlyphs}>
-          <b>{badge.side === "buy" ? "↑" : "↓"}</b>
-          {badge.labels.map(label => <WalletLabelIcon key={label} label={label} />)}
-          {badge.count > 1 && <small>×{badge.count > 99 ? "99+" : badge.count}</small>}
-        </span>
-      </Button>;
+        {openingSingle ? <LoadingIndicator label={loadingLabel}>{glyphs}</LoadingIndicator> : glyphs}
+      </BoardAction>;
       return <div key={key} data-side={badge.side}>
         <svg className={styles.walletDots} aria-hidden="true">
           {badge.points.map(point => <circle key={point.key} cx={point.x} cy={point.y} r={3.7} />)}
@@ -98,17 +99,16 @@ export function WalletChartMarkers({ badges }: Readonly<{ badges: readonly Badge
             {[...badge.wallets].map(([address, timestampMs]) => {
               const opening = pending?.badge === key && pending.address === address;
               const name = shortAddress(address);
-              return <Button
+              return <KitButton
                 key={address}
-                variant="ghost"
+                variant="text"
                 className={styles.walletChoice}
                 aria-label={opening ? loadingLabel : name}
-                disabled={Boolean(pending)}
-                focusableDisabled
+                aria-disabled={Boolean(pending)}
                 loading={opening}
                 loadingLabel={loadingLabel}
                 onClick={() => void openWallet(key, { address, timestampMs })}
-              >{name}</Button>;
+              >{name}</KitButton>;
             })}
           </PopoverSurface>
         </Popover.Root>}

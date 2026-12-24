@@ -1,0 +1,6 @@
+.progress {
+  color: var(--pink-text);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.progress[data-gold] { color: var(--warn); }

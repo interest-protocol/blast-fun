@@ -1,4 +1,5 @@
-/** Runs once as the server starts, before it answers. Route handlers have no layout that brings the coins. */
+/** Runs once as a server instance starts, before it answers. No route here runs on the edge, so there is one runtime. */
 export async function register(): Promise<void> {
-  await import("./lib/listed-coins-from-code.ts");
+  const { startListedCoins } = await import("./lib/listed-coins.server.ts");
+  await startListedCoins();
 }

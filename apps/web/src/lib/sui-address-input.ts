@@ -10,7 +10,7 @@ import { diagnosticMessage } from "./errors.ts";
 import { isEnterSubmit } from "./ime-enter.ts";
 
 export const SUI_ADDRESS_PLACEHOLDER = "0x… or name.sui";
-export const SUI_NAME_LOOKUP_LABEL = "Looking up SuiNS name…";
+export const SUI_NAME_LOOKUP_LABEL = "Looking up SuiNS name";
 
 export const SUI_NAME_LOOKUP_ERROR_CODE = "service_unavailable";
 

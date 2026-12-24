@@ -6,8 +6,8 @@ import type { FeedItem, FeedItemBacker } from "@blast/core/modules/social/contra
 import { feedItem, fixturePresale, FIXTURE_ADDRESS, FIXTURE_NOW } from "../../../../test/fixtures/social/feed-fixtures.ts";
 import { TRADE_STORY_MOVES, TRADE_STORY_SALES, tradeStoryItems } from "../../../../test/fixtures/social/home/trade-story.ts";
 import { coinMovesOf, whyNowLine } from "./coin-moves-model.ts";
-import { ago, count, durationWords, explorerAccountUrl, explorerTxUrl, fullDate, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
-import { canAddWhy, facepile, phoneThroughLine, postMenuItems, postView, whyPrompt } from "./post-model.ts";
+import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
+import { canAddWhy, facepile, postMenuItems, postView, whyPrompt } from "./post-model.ts";
 
 /** UI-03 (FEATURE-MAP §0.2, §3): the design's formats and every post variant's words, without a DOM. */
 
@@ -49,13 +49,11 @@ test("§0.2 relative time: now under 45 s, then minutes, hours and days, rounded
   assert.equal(durationWords(30_000), "1 minute");
 });
 
-test("§20: the explorer is Suiscan (mainnet); wallets get the prototype's gradient hue", () => {
+test("§20: a post keeps only a real digest for its explorer link; wallets get the prototype's gradient hue", () => {
   const digest = "8Fq".padEnd(44, "1");
-  assert.equal(explorerTxUrl(digest), `https://suiscan.xyz/mainnet/tx/${digest}`);
-  assert.equal(explorerTxUrl("not a digest"), null);
-  assert.equal(explorerTxUrl(null), null);
-  assert.equal(explorerAccountUrl(FIXTURE_ADDRESS), `https://suiscan.xyz/mainnet/account/${FIXTURE_ADDRESS}`);
-  assert.equal(explorerAccountUrl("0xabc"), null);
+  assert.equal(transactionDigest(digest), digest);
+  assert.equal(transactionDigest("not a digest"), null);
+  assert.equal(transactionDigest(null), null);
   // The prototype: sum of the short address's char codes mod 360.
   assert.equal(walletHue("0x1a2b…9f0e"), [..."0x1a2b…9f0e"].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360);
 });
@@ -74,13 +72,20 @@ test("§3.8 commit (named): name, verified, @handle, BLAST $2,000 [MRDN], the wh
   assert.equal(post.context, null);
   assert.equal(post.followCallsign, "mirachen");
   assert.equal(post.postId, "a-5000-1-0-0");
-  assert.equal(post.txUrl, `https://suiscan.xyz/mainnet/tx/${"8Fq".padEnd(44, "1")}`);
+  assert.equal(post.txDigest, "8Fq".padEnd(44, "1"));
   // Whole dollars on posts (the payload's two-place USD is rounded for display).
   assert.equal((view({ amounts: { ...feedItem().amounts!, usd: "2000.49" } })?.body as { amount: string }).amount, "$2,000");
   // Without USD, USDC reads at $1 (owner, 2026-11-14) and another quote in its coin; nobody through the post: no "blasted too".
   assert.equal((view({ amounts: { ...feedItem().amounts!, usd: null } })?.body as { amount: string }).amount, "$2,000");
   assert.equal((view({ amounts: { ...feedItem().amounts!, usd: null, quote_symbol: "WAL" } })?.body as { amount: string }).amount, "2,000 WAL");
   assert.equal(view({ through: { people: 0, volume_usd: "0.00" } })?.through, null);
+});
+
+test("a real buy without a dollar price never reads as nothing, whatever coin paid", () => {
+  const bought = (quote_symbol: string, quote_decimals: number, quote: string) =>
+    (view({ kind: "trade_buy", amounts: { ...feedItem().amounts!, usd: null, quote, quote_symbol, quote_decimals } })?.body as { amount: string }).amount;
+  assert.deepEqual([bought("USDSUI", 6, "420000"), bought("SUI", 9, "1250000000"), bought("WAL", 9, "3000000"), bought("USDC", 6, "420000")],
+    ["0.42 USDSUI", "1.25 SUI", "<0.01 WAL", "$0.42"]);
 });
 
 test("§3.8 own commit: the You tag, no Follow and no call to action", () => {
@@ -194,7 +199,7 @@ test("§3.5 facepile: followed backers first, six faces at most, and the others'
   assert.deepEqual(news("milestone_participants", { milestone_value: "10", backers: list })?.backers, { presaleId: feedItem().presale!.presale_id, list, participants: 1012 });
 });
 
-test("T-021: Add why shows on the viewer's own named item inside 24 h with no why, and nowhere else", () => {
+test("T-021: Add thesis shows on the viewer's own named item inside 24 h with no why, and nowhere else", () => {
   const own = feedItem({ why: null });
   assert.equal(canAddWhy(own, "mirachen", FIXTURE_NOW), true);
   assert.equal(canAddWhy(own, "kaimoreno", FIXTURE_NOW), false, "someone else's item");
@@ -204,8 +209,9 @@ test("T-021: Add why shows on the viewer's own named item inside 24 h with no wh
   assert.equal(canAddWhy(own, "mirachen", own.occurred_at_ms + 24 * HOUR + 1), false, "after 24 h");
   assert.equal(canAddWhy({ ...own, kind: "presale_funded", actor: null }, "mirachen", FIXTURE_NOW), false, "a presale's own post");
   assert.equal(canAddWhy({ ...own, kind: "presale_claim" }, "mirachen", FIXTURE_NOW), true, "a claim");
+  assert.equal(canAddWhy({ ...own, kind: "trade_buy" }, "mirachen", FIXTURE_NOW), false, "a trade: its words are a thesis on the coin");
   assert.equal(whyPrompt("presale_commit"), "Why are you in?");
-  assert.equal(whyPrompt("presale_claim"), "Your why");
+  assert.equal(whyPrompt("presale_claim"), "Your thesis");
 });
 
 test("§3.7 and T-022: the More menu lists the link, the transaction, and one destructive item on a post with a why", () => {
@@ -226,18 +232,10 @@ test("§3.7 and T-022: the More menu lists the link, the transaction, and one de
   assert.equal(postView(feedItem({ why: null }), "mirachen")?.whyId, null);
 });
 
-test("OA-24: the phone's social-proof line, \"through this post\" or \"through you\"", () => {
-  assert.equal(phoneThroughLine(view()!), "6 blasted too through this post · $3.2K");
-  assert.equal(phoneThroughLine(view({}, "mirachen")!), "6 blasted too through you · $3.2K");
-  assert.equal(phoneThroughLine(view({ through: { people: 1200, volume_usd: "48200.00" } })!), "1,200 blasted too through this post · $48.2K");
-  assert.equal(phoneThroughLine(view({ through: { people: 0, volume_usd: "0.00" } })!), null);
-});
-
-// Fails if the through line prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
+// Fails if the through total prints `$0` for a total the read rounded to nothing, or drops the cents of a small one.
 test("a through total under a dollar reads in cents, and one that served as nothing is left out", () => {
-  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.40" } })!), "2 blasted too through this post · $0.40");
+  assert.deepEqual(view({ through: { people: 2, volume_usd: "0.40" } })?.through, { people: 2, volume: "$0.40" });
   assert.deepEqual(view({ through: { people: 2, volume_usd: "0.00" } })?.through, { people: 2, volume: null });
-  assert.equal(phoneThroughLine(view({ through: { people: 2, volume_usd: "0.00" } })!), "2 blasted too through this post");
 });
 
 // Fails if a claim worth under a dollar reads "worth $0 now".
@@ -272,6 +270,12 @@ test("R3-40-AC-1: a SUI-quoted post reads in SUI: `BLAST 125 SUI`, `Raising 100K
   // A refund-only claim of a SUI sale gives the refund in SUI.
   const refund = postView(feedItem({ kind: "presale_claim", presale: { ...suiPresale, lifecycle: "cancelled" }, amounts: { ...suiAmounts, quote: "0", usd: null, quote_refund: "125500000000" } }), null);
   assert.deepEqual([(refund?.body as { amount: string }).amount, (refund?.body as { tail: string }).tail], ["125.5 SUI", "refund"]);
+  // A headline has one line: from 100,000 it says the amount in the short form, so no card cuts its digits.
+  const amount = (extra: Partial<FeedItem>) => (postView(feedItem({ presale: suiPresale, ...extra }), null)?.body as { amount: string }).amount;
+  assert.equal(amount({ amounts: { ...suiAmounts, quote: "99999250000000" } }), "99,999.25 SUI");
+  assert.equal(amount({ amounts: { ...suiAmounts, quote: "1234567250000000" } }), "1.23M SUI");
+  assert.equal(amount({ kind: "presale_claim", presale: { ...suiPresale, lifecycle: "cancelled" }, amounts: { ...suiAmounts, quote: "0", usd: null, quote_refund: "1234567250000000" } }), "1.23M SUI");
+  assert.equal(amount({ kind: "trade_buy", amounts: { ...suiAmounts, usd: "112845400" } }), "$112.85M");
   // The USDC sale beside it is unchanged.
   assert.equal(news("presale_opened", { presale: fixturePresale() }).sub, "Raising $250K in USDC.");
 });
@@ -384,11 +388,10 @@ test("R3-83: your own trade has no call to action; a trade of a sale that does n
   assert.deepEqual(postView(pending, null)?.cta, { kind: "view", label: "View presale", presaleId: LUCA_BUY!.presale!.presale_id });
 });
 
-test("R3-83: people who bought through a trade post read `bought too`, on phones too; commits keep `blasted too`", () => {
+test("R3-83: people who bought through a trade thesis read `bought too`; commits keep `blasted too`", () => {
   const through = postView({ ...ANA_BUY!, through: { people: 2, volume_usd: "640.00" } }, null);
   assert.deepEqual(through?.through, { people: 2, volume: "$640" });
   assert.equal(through?.throughWord, "bought too");
-  assert.equal(phoneThroughLine(through!), "2 bought too through this post · $640");
   assert.equal(postView(feedItem(), null)?.throughWord, "blasted too");
 });
 

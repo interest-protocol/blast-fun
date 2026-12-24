@@ -13,6 +13,8 @@ export type MissionControlRouteDecision =
 
 /** The social feed's home page (`src/app/(app)/(social)/feed`): `/` shows it while the social feed is on. */
 export const SOCIAL_ENTRY = SOCIAL_PAGE_PATHS.feed;
+/** The page every unknown address is rewritten to: the one Blast 404 inside the app shell. */
+export const MISSING_PAGE = "/off-the-board";
 // Vercel Cron calls these with CRON_SECRET; they keep running while hidden.
 const MAINTENANCE_API_PREFIX = "/api/mission-control/maintenance/";
 const CARD_PAGE = /^\/card\/[0-9a-f-]{36}$/i;
@@ -29,13 +31,14 @@ const RETIRED_MISSION_CONTROL_API_PATHS = new Set([
   "/api/mission-control/owner/share",
 ]);
 const PUBLIC_PAGE_NAMESPACES = [
-  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.bonding,
-  SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting",
+  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting", "/airdrop",
 ];
 const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account", "/api/vesting"];
 
-const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/crew", "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.portfolio, SOCIAL_PAGE_PATHS.invites, "/competitions"];
+const SOCIAL_PAGE_NAMESPACES = [SOCIAL_ENTRY, "/history", "/crew", SOCIAL_PAGE_PATHS.wallet, "/p", SOCIAL_PAGE_PATHS.notifications, SOCIAL_PAGE_PATHS.create, SOCIAL_PAGE_PATHS.claims, SOCIAL_PAGE_PATHS.invites, SOCIAL_PAGE_PATHS.leaderboard, "/competitions", "/agent"];
 const SOCIAL_API_NAMESPACE = "/api/social";
+/** The new app's reads (`/api/app/home`), served with the social surface whose Home reads them. */
+const APP_API_NAMESPACE = "/api/app";
 
 /** The canonical profile URL (OA-4): `/@<one segment>`, the `@` possibly percent-encoded. */
 const PROFILE_ALIAS = /^\/(?:@|%40)([^/]+)(\/(?:followers|following))?$/i;
@@ -64,7 +67,7 @@ function isWithin(pathname: string, prefix: string): boolean {
 }
 /** A `"not-found"` decision for `pathname` answers the published `not_found` JSON body. */
 export function notFoundAnswersJson(pathname: string): boolean {
-  return isWithin(pathname, SOCIAL_API_NAMESPACE);
+  return isWithin(pathname, SOCIAL_API_NAMESPACE) || isWithin(pathname, APP_API_NAMESPACE);
 }
 
 export function decideMissionControlRoute(
@@ -91,12 +94,12 @@ export function decideMissionControlRoute(
 
 function isPublicPage(pathname: string): boolean {
   // The fixed 404 target must reach the App Router even when the rewrite re-enters the proxy.
-  return pathname === "/404" || pathname === "/privacy" || pathname === "/terms" ||
+  return pathname === MISSING_PAGE || pathname === "/404" || pathname === "/privacy" || pathname === "/terms" ||
     PUBLIC_PAGE_NAMESPACES.some((prefix) => isWithin(pathname, prefix));
 }
 
 function decideApiRoute(pathname: string, experienceEnabled: boolean, socialEnabled: boolean): MissionControlRouteDecision {
-  if (isWithin(pathname, SOCIAL_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
+  if (isWithin(pathname, SOCIAL_API_NAMESPACE) || isWithin(pathname, APP_API_NAMESPACE)) return socialEnabled ? "allow" : "not-found";
   if (
     experienceEnabled ||
     pathname === "/api/gate" ||
@@ -110,6 +113,7 @@ function decideSocialPage(pathname: string): MissionControlRouteDecision | null 
   // Profiles live at `/@<callsign>`; the page's own path redirects there.
   if (PROFILE_ALIAS.test(pathname)) return "rewrite-profile";
   if (PROFILE_PAGE.test(pathname)) return "redirect-profile";
+  if (pathname === "/telegram") return "allow";
   if (SOCIAL_PAGE_NAMESPACES.some((prefix) => isWithin(pathname, prefix))) return "allow";
   return null;
 }

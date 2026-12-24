@@ -70,7 +70,7 @@ for (const outcome of ["success", "error"] as const) {
     const client = createTestQueryClient();
     const previousFetch = globalThis.fetch;
     const sale = fixtureDetail("kstl").presale;
-    const key = queryKeys.prices.history(`presale:${sale.presale_id}`, "24h");
+    const key = queryKeys.prices.history(`presale:${sale.presale_id}`, "launch");
     const history = {
       presale_id: sale.presale_id, coin_type: sale.sale_token, tier: "5m", from_ms: FIXTURE_NOW - 86_400_000,
       price_usd: "0.0021", price_24h_usd: "0.002", change_24h_bps: 500, day_open_ms: null, day_open_usd: null,

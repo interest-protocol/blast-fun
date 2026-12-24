@@ -1,0 +1,3 @@
+.unit { display: inline-flex; gap: .25rem; align-items: center; vertical-align: middle; font-size: .8125rem; }
+/* Centre Home’s 1rem drop on the numerals. Its wider base sits below the visual centre. */
+.sui { display: inline-flex; vertical-align: calc(.4em - .5rem); }

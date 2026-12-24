@@ -1,43 +1,43 @@
+import { soundChangeMark } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import {
+  presaleDetailBodySchema,
   socialPresaleListPageSchema,
-  socialPresaleRowsSchema,
   socialPresaleViewerResponseSchema,
 } from "@blast/core/web/contracts/presale-schemas.ts";
 import type { ErrorDiagnostic } from "#web/lib/errors.ts";
-import { z } from "zod";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
+import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, keptThroughOutage, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
+import { readPastOwnChange } from "#web/lib/query/invalidate.ts";
 import { queryKeys, sortedIds } from "#web/lib/query/keys.ts";
 import {
   PRESALE_COMMIT_FIELDS_HEADER,
   PRESALE_LIST_SORTS,
   SOCIAL_PRESALE_VIEWER_PATH,
-  featuredPresalesAsOf,
   socialPresaleListPath,
   socialPresalePath,
-  type FeaturedPresalesRead,
   type PresaleListStatus,
   type SocialPresaleListPage,
   type SocialPresaleViewerRequest,
 } from "@blast/core/web/contracts/presales.ts";
 import { socialRewardsPath } from "@blast/core/web/contracts/rewards.ts";
+import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import { fetchCreatorCommitment } from "./claim/creator-caps-client";
 import { fetchAllowlistLeaf } from "./commit/commit-client";
 import { fetchWallet, fetchWalletIdentity } from "./coins/coins-client";
 import { fetchUnreadCount } from "./notifications/notifications-client";
-import { fetchPortfolio, fetchPortfolioCoins } from "./portfolio-client";
+import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioPosition } from "./portfolio-client";
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
-import { fetchPnl, fetchPublicPnl } from "./profile/pnl-client";
+import { fetchPnl, fetchPortfolioPnl, fetchPublicPnl, fetchWalletPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
-import { publicJson, publicJsonResponse } from "./public-json.ts";
+import { publicJson } from "./public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "./social-api.ts";
 import { fetchSettings } from "./settings/settings-client";
 import type { AccessTokenSource } from "./social-fetch";
 import { fetchWatchlistKeys, fetchWatchlistPage } from "./watchlist/watchlist-client";
-import { readVisiblePage, withoutTestPresalePage, withoutTestPresales } from "#web/lib/test-launches.ts";
+import { readVisiblePage, withoutTestPresalePage } from "#web/lib/test-launches.ts";
 
 /**
  * Every social server read as a TanStack Query option set (OA-38): the key
@@ -75,29 +75,12 @@ export function presaleListQuery(query: Readonly<{ status: PresaleListStatus; so
   });
 }
 
-/** Home's admin pins; polling also catches changes without chain activity. */
-export function featuredPresalesQuery() {
-  return queryOptions({
-    queryKey: queryKeys.presales.list("/api/social/presales/featured"),
-    queryFn: async (): Promise<FeaturedPresalesRead> => {
-      const { data, headers } = await publicJsonResponse("/api/social/presales/featured", "Featured presales", socialPresaleRowsSchema, {
-        networkError: () => new QueryTransientError("Featured presales did not answer."),
-      });
-      return { presales: withoutTestPresales(data.presales), asOfMs: featuredPresalesAsOf(headers) };
-    },
-    staleTime: PUBLIC_STALE_MS,
-    refetchInterval: (query) => pollInterval(30_000, query),
-  });
-}
-
 /**
  * `GET /api/social/presales/{id}`, the sale's public read, as the body came
  * (a record). Blast mode's panel, the timeline's team unlock and the
  * celebration each read their own part of it, so one request serves all
  * three; each validates what it draws.
  */
-const presaleDetailBodySchema = z.record(z.string(), z.unknown());
-
 export function fetchPresaleDetailBody(presaleId: string): Promise<Record<string, unknown>> {
   return readPresaleJson(socialPresalePath(presaleId), "The sale", presaleDetailBodySchema);
 }
@@ -134,10 +117,42 @@ export function publicPortfolioQuery(callsign: string) {
   });
 }
 
+/** Stable across link ordering, distinct after any wallet is added or removed. */
+export function linkedWalletScope(wallets: readonly { readonly address: string }[] | undefined) {
+  return wallets?.map(wallet => wallet.address).sort().join(",") ?? "";
+}
+
+export function portfolioPnlQuery(getAccessToken: Token, scope: string) {
+  return queryOptions({
+    queryKey: queryKeys.me.portfolioPnl(scope),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchPortfolioPnl({ getAccessToken, signal })),
+    staleTime: VIEWER_STALE_MS,
+    refetchInterval: (query) => pollInterval(60_000, query),
+  });
+}
+
+export function walletPnlQuery(getAccessToken: Token, address: string) {
+  return queryOptions({
+    queryKey: queryKeys.me.pnl(address),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPnl({ getAccessToken, signal }, address)),
+    staleTime: VIEWER_STALE_MS,
+    refetchInterval: (query) => pollInterval(60_000, query),
+  });
+}
+
+/** The coin page's position: the profile's basis for one coin across the account's wallets, cached under the active `wallet`. */
+export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string) {
+  return queryOptions({
+    queryKey: queryKeys.me.portfolioPosition(wallet, coinType),
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, () => readPastOwnChange(client, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal })))),
+    staleTime: VIEWER_STALE_MS,
+  });
+}
+
 export function profilePnlQuery(getAccessToken: Token, callsign: string, own: boolean) {
   return queryOptions({
     queryKey: own ? queryKeys.me.pnl() : queryKeys.profiles.read(callsign, "pnl"),
-    queryFn: async () => unwrapApiResult(await (own ? fetchPnl({ getAccessToken }) : fetchPublicPnl(callsign))),
+    queryFn: async ({ signal }) => unwrapApiResult(await (own ? fetchPnl({ getAccessToken, signal }) : fetchPublicPnl(callsign, signal))),
     staleTime: own ? VIEWER_STALE_MS : PUBLIC_STALE_MS,
     refetchInterval: (query) => pollInterval(60_000, query),
   });
@@ -201,9 +216,9 @@ export function walletIdentityScope(viewer: Readonly<{ sessionIdentity?: string;
 export function walletIdentityQuery(viewer: string, getAccessToken: Token) {
   return queryOptions({
     queryKey: queryKeys.me.walletIdentity(viewer),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal })),
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, async () => unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }))),
     staleTime: 5_000,
-    retry: false,
+    retry: retryOnce,
   });
 }
 
@@ -222,8 +237,8 @@ export function portfolioQuery(getAccessToken: Token, workspaceScope?: string, s
 }
 
 /** `GET /api/social/me/presales`: the viewer's positions, holdings and vesting. */
-export function mePresalesQuery(getAccessToken: Token, positionsOnly = false) {
-  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly));
+export function mePresalesQuery(getAccessToken: Token, positionsOnly = false, wallet?: string) {
+  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly, wallet), wallet);
 }
 
 /** Keep workspace identity isolation separate from the legacy key's typed callers. */
@@ -231,10 +246,10 @@ export function workspaceMePresalesQuery(getAccessToken: Token, positionsOnly: b
   return mePresalesOptions(getAccessToken, positionsOnly, [...queryKeys.me.presales(positionsOnly), "workspace", workspaceScope] as const);
 }
 
-function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key) {
+function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key, wallet?: string) {
   return queryOptions({
     queryKey,
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly)),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly, wallet)),
     staleTime: VIEWER_STALE_MS,
     refetchInterval: (query) => {
       const now = Date.now();
@@ -255,7 +270,7 @@ function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token
 export function rewardsSummaryQuery(getAccessToken: Token, callsign: string) {
   return queryOptions({
     queryKey: queryKeys.me.rewards.summary(callsign),
-    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5 }))),
+    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5, currentUsd: true }))),
     staleTime: PORTFOLIO_STALE_MS,
   });
 }
@@ -281,7 +296,7 @@ export function watchlistKeysQuery(getAccessToken: Token) {
   });
 }
 
-/** The right column's watchlist card: the first `limit` saved presales. */
+/** The right column's Following card: the first `limit` followed presales. */
 export function watchlistCardQuery(getAccessToken: Token, limit: number) {
   return queryOptions({
     queryKey: queryKeys.me.watchlist.page(`card:${limit}`),
@@ -300,11 +315,27 @@ export function unreadQuery(getAccessToken: Token) {
   });
 }
 
+const settingsSoundReadMarks = new WeakMap<SocialSettingsResponse, number>();
+const settingsFetchMarks = new WeakMap<AbortSignal, number>();
+
+export function settingsSoundReadMark(settings: SocialSettingsResponse): number | undefined {
+  return settingsSoundReadMarks.get(settings);
+}
+
 /** `GET /api/social/me/settings`. */
 export function settingsQuery(getAccessToken: Token, accountId?: string, principal?: string) {
   return queryOptions({
     queryKey: queryKeys.me.settings(accountId, principal),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchSettings({ getAccessToken, signal })),
+    queryFn: async ({ signal }) => {
+      // Retries of one fetch share its signal, so they keep the first attempt's mark.
+      const soundMark = settingsFetchMarks.get(signal) ?? soundChangeMark();
+      settingsFetchMarks.set(signal, soundMark);
+      const settings = unwrapApiResult(await fetchSettings({ getAccessToken, signal }));
+      settingsSoundReadMarks.set(settings, soundMark);
+      return settings;
+    },
+    // The response's identity carries the mark from its own read, including when a later screen reuses it.
+    structuralSharing: false,
     staleTime: VIEWER_STALE_MS,
   });
 }

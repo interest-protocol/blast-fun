@@ -1,0 +1,49 @@
+.wallet,
+.preview,
+.avatar.avatar {
+  box-sizing: border-box;
+  block-size: var(--header-action-height);
+  inline-size: 100%;
+  animation: none;
+}
+
+.preview { display: grid; border-radius: 50%; overflow: hidden; background: var(--chip); }
+
+.wallet {
+  display: grid;
+  place-items: center;
+  border-radius: var(--rd-m);
+  background: var(--chip);
+}
+
+.wallet .address {
+  background: var(--wallet-skeleton-fill, var(--chip));
+  inline-size: 55%;
+  block-size: 0.625rem;
+  animation: none;
+}
+
+.headerWalletFeedback {
+  display: grid;
+  block-size: var(--header-action-height);
+  min-inline-size: 0;
+  align-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  /* Beside Retry the slot can be narrower than the words: they take a second line, and the code its own. */
+  line-height: 1;
+}
+.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.wallet .value {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}

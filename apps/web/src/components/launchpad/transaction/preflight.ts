@@ -285,7 +285,7 @@ export async function runFreshPreflight<Input, Fresh>({
     const fresh = await guarded(
       "objects",
       "fresh-read-unavailable",
-      "Blast could not read the current on-chain state for this action. Nothing was signed. Try again shortly.",
+      "Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly.",
       () => adapter.readFresh(context),
     );
     checkObjects(deployment, fresh.objects);

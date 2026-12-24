@@ -313,3 +313,35 @@ test("unqualified creation dates default to UTC independently of the browser tim
     else process.env.TZ = previous;
   }
 });
+
+test("each refusal has a few words for the button, and only a filled-in value is called wrong", () => {
+  const checkpoints = (releases: CreationInput["releases"]) => ({ kind: "checkpoints" as const, releases });
+  const cancelable = { cancelable: true, refund: draft.beneficiary, capRecipient: draft.beneficiary };
+  for (const [change, action, missing] of [
+    [{ total: "" }, "Enter an amount", true],
+    [{ total: "0.0" }, "Enter an amount", true],
+    [{ total: "0.0000000001" }, "Check the amount", false],
+    [{ beneficiary: " " }, "Add a recipient", true],
+    [{ beneficiary: "alice.sui" }, "Check the wallet name", true],
+    [{ beneficiary: "0x12" }, "Use a 0x address or name.sui", false],
+    [{ ...cancelable, refund: "" }, "Add a refund wallet", true],
+    [{ ...cancelable, capRecipient: "" }, "Add who can cancel", true],
+    [{ start: "" }, "Choose a start date", true],
+    [{ start: "2020-01-01T12:00" }, "Choose a later start date", false],
+    [{ end: "" }, "Choose an end date", true],
+    [{ end: draft.start }, "Choose a later end date", false],
+    [{ cliffDays: "1.5" }, "Check the cliff", false],
+    [{ cliffDays: "9999" }, "Choose a shorter cliff", false],
+    [checkpoints([{ key: "one", date: "", amount: draft.total }]), "Choose a release date", true],
+    [checkpoints([{ key: "one", date: draft.start, amount: "" }]), "Enter a release amount", true],
+    [checkpoints([{ key: "one", date: draft.start, amount: "0.0000000001" }]), "Check the release amount", false],
+    [checkpoints([{ key: "one", date: draft.start, amount: "1" }]), "Match the releases to the amount", false],
+    [checkpoints([{ key: "one", date: draft.end, amount: "1" }, { key: "two", date: draft.start, amount: "1" }]), "Put the release dates in order", false],
+  ] as const) {
+    assert.throws(() => createIntent({ ...draft, ...change }, NOW), (error) => {
+      assert.ok(error instanceof CreationFieldError);
+      assert.deepEqual([error.action, error.missing], [action, missing]);
+      return true;
+    });
+  }
+});

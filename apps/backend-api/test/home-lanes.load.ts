@@ -18,7 +18,7 @@ import {
   type HomeLaneFrame,
   type HomeLaneState,
   type HomeLanesSnapshot,
-} from "@blast/core/modules/social/contracts/home-lanes.ts";
+} from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import type { HomeLaneFeed } from "@blast/server/modules/launchpad-market/home-lanes.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";

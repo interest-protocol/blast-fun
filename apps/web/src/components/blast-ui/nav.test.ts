@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isHomePath, PORTFOLIO_PATH, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
+import { isHomePath, pageLabel, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
 
 test("UI-01: the current rail item, from the browser's path or the server's rewrite target", () => {
   assert.equal(shellNavKeyFor("/", null), "home");
   assert.equal(shellNavKeyFor("/feed", null), "home");
-  assert.equal(shellNavKeyFor("/presale", null), "presales");
-  assert.equal(shellNavKeyFor("/presale/0xabc", null), "presales");
-  // OA-41 (R3-73): Portfolio is an item; Settings is not, and on it Profile is current (the gate's `curKey`).
-  assert.equal(shellNavKeyFor("/portfolio", "kai"), "portfolio");
-  assert.equal(shellNavKeyFor("/portfolio", null), "portfolio");
+  // V2: Launch is its own item; coins and their list belong to Home; presales have no item.
+  assert.equal(shellNavKeyFor("/launch", null), "launch");
+  assert.equal(shellNavKeyFor("/coin/0xabc", null), "home");
+  assert.equal(shellNavKeyFor("/presale", null), null);
+  assert.equal(shellNavKeyFor("/leaderboard", null), "leaderboard");
+  assert.equal(shellNavKeyFor("/leaderboard", "kai"), "leaderboard");
+  assert.equal(pageLabel("/leaderboard"), "Leaderboard");
   assert.equal(shellNavKeyFor("/settings", "kai"), "profile");
   assert.equal(shellNavKeyFor("/invites", "kai"), "profile");
   assert.equal(shellNavKeyFor("/settings/wallets", "kai"), "profile");
@@ -22,7 +24,6 @@ test("UI-01: the current rail item, from the browser's path or the server's rewr
   assert.equal(shellNavKeyFor("/@kai", null), "home");
   // Another page: no current item.
   assert.equal(shellNavKeyFor("/sign-in", "kai"), null);
-  assert.equal(shellNavKeyFor("/portfolios", "kai"), null);
   assert.equal(shellNavKeyFor(null, "kai"), null);
 });
 
@@ -39,23 +40,15 @@ test("UI-01 (OA-4): profile links are /@<callsign>; only a callsign-shaped segme
   assert.equal(isHomePath("/settings"), false);
 });
 
-test("R3-73 (OA-41): Portfolio's path is R3-74's page", () => {
-  assert.equal(PORTFOLIO_PATH, "/portfolio");
-});
 
 test("the removed posts route is not a Home destination", () => {
   assert.equal(shellNavKeyFor("/posts", null), null);
   assert.equal(isHomePath("/posts"), false);
 });
 
-test("Launch and the bonding list belong to the rail's Bonding", () => {
-  assert.equal(shellNavKeyFor("/bonding", null), "bonding");
-  assert.equal(shellNavKeyFor("/launch", null), "bonding");
-});
 
-
-test("a permanent launch URL stays under Bonding across graduation", () => {
-  assert.equal(shellNavKeyFor("/coin/0x123", null), "bonding");
+test("a permanent launch URL stays under Home across graduation", () => {
+  assert.equal(shellNavKeyFor("/coin/0x123", null), "home");
 });
 
 test("every page path resolves to the same rail item and Home check, browser path or rewrite target", () => {
@@ -63,14 +56,10 @@ test("every page path resolves to the same rail item and Home check, browser pat
     ["/", "home", true],
     ["/feed", "home", true],
     ["/feed/", null, false],
-    ["/presale", "presales", false],
-    ["/presale/", "presales", false],
-    ["/presale/0x1", "presales", false],
+    ["/presale", null, false],
+    ["/launch", "launch", false],
     ["/notifications", "alerts", false],
     ["/notifications/x", "alerts", false],
-    ["/portfolio", "portfolio", false],
-    ["/portfolio/claims", "portfolio", false],
-    ["/portfolio/vestings", "portfolio", false],
     ["/settings", "profile", false],
     ["/settings/x", "profile", false],
     ["/invites", "profile", false],
@@ -80,7 +69,7 @@ test("every page path resolves to the same rail item and Home check, browser pat
     ["/crew/kai/", "profile", false],
     ["/crew/kai/followers", null, false],
     ["/@nova", "home", false],
-    ["/coin/x", "bonding", false],
+    ["/coin/x", "home", false],
     ["/x", null, false],
     [null, null, false],
   ];
@@ -88,4 +77,13 @@ test("every page path resolves to the same rail item and Home check, browser pat
     assert.equal(shellNavKeyFor(path, "kai"), key, String(path));
     assert.equal(isHomePath(path), home, String(path));
   }
+});
+
+test("the tools behind More are their own items: Vesting with its schedules, Airdrop, History", () => {
+  assert.equal(shellNavKeyFor("/vesting", null), "vesting");
+  assert.equal(shellNavKeyFor("/vesting/new", null), "vesting");
+  assert.equal(shellNavKeyFor("/airdrop", null), "airdrop");
+  assert.equal(shellNavKeyFor("/history", null), "profile");
+  assert.equal(pageLabel("/history"), "History");
+  assert.equal(pageLabel("/airdrop"), "Airdrop");
 });

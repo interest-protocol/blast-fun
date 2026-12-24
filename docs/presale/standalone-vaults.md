@@ -6,7 +6,7 @@ The daily collector reads the position’s sealed venue from the vault’s dynam
 
 Holder rewards use the existing daily eligibility, price, gas reserve and complete holder-history checks. For a Blast presale coin, including an Aftermath migration, the existing indexed holder history and canonical pool remain the sources of truth. The native balance-history pipeline records all coin types, so a coin does not need a presale to qualify. Its creation baseline and full holding window must still be covered; an incomplete historical baseline blocks allocation rather than distributing against partial balances. Quote fees fund holder rounds; coin fees follow the existing treasury policy.
 
-Each standalone vault has its own reward source ID. Several vaults for one coin therefore keep separate received amounts, waiting allocations and payout pages under `/portfolio/rewards`. Existing presale rewards retain their presale identity. The original `presale_reward_payouts` view and waiting function remain available for old consumers.
+Each standalone vault has its own reward source ID. Several vaults for one coin therefore keep separate received amounts, waiting allocations and payout pages under `/claims`. Existing presale rewards retain their presale identity. The original `presale_reward_payouts` view and waiting function remain available for old consumers.
 
 ## Rollout
 

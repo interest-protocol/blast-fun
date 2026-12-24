@@ -5,7 +5,8 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { ProfilePreview } from "./EditProfileSheet";
 
 const { document, window } = installTestDom();
 Object.defineProperty(document, "oninput", { value: null, configurable: true });
@@ -22,17 +23,33 @@ const PREVIEW = "data:image/webp;base64,Zml4dHVyZQ==";
 const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload", avatar_url: OLD_PHOTO, source_avatar_url: null, upload_available: true };
 const PROFILE = "/api/social/me/profile";
 const PICTURE = `${PROFILE}/picture`;
+const COVER = PROFILE + "/cover";
+const NEW_COVER = "https://media.blast.fun/social-covers/new.webp";
 type Failure = "none" | "refused" | "network" | "committed_lost" | "committed_unusable";
 
+function applyWrite(path: string, current: SocialProfileEdit, body: RequestInit["body"]) {
+  if (path === COVER) return { ...current, cover_url: NEW_COVER };
+  if (path === PICTURE) return { ...current, avatar_url: NEW_PHOTO };
+  const { cover, ...update } = JSON.parse(String(body));
+  return { ...current, ...update, ...(cover === "none" ? { cover_url: null } : {}) };
+}
+
 /** Real editor/query/client orchestration; only HTTP and browser image primitives are simulated. */
-async function mount(t: TestContext, { initialOpen = true, autoClose = false, profile = EDIT } = {}) {
+async function mount(t: TestContext, { initialOpen = true, autoClose = false, instant = false, profile = EDIT } = {}) {
   const fixture = {
     current: profile,
     readFailure: false,
+    /** Holds a read's answer, taken when it was asked, until the test lets it go. */
+    reading: null as Promise<void> | null,
+    /** The same for a write's answer. */
+    writing: null as Promise<void> | null,
     nameFailure: "none" as Failure,
+    coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
     writes: [] as string[],
+    owners: [] as (string | null)[],
     published: [] as SocialProfileEdit[],
+    previews: [] as ProfilePreview[],
     closes: 0,
   };
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -41,15 +58,17 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
       if (path.startsWith("/api/social/callsigns/")) return Response.json({ available: true, reason: null });
       assert.equal(path, PROFILE);
       if (fixture.readFailure) throw new TypeError("fixture read unavailable");
-      return Response.json(fixture.current);
+      const answer = Response.json(fixture.current);
+      await fixture.reading;
+      return answer;
     }
     fixture.writes.push(path);
-    const failure = path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
+    fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
+    await fixture.writing;
+    const failure = path === COVER ? fixture.coverFailure : path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
     if (failure === "network") throw new TypeError("fixture connection lost");
-    if (failure === "refused") return Response.json({ error: { code: path === PICTURE ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
-    fixture.current = path === PICTURE
-      ? { ...fixture.current, avatar_url: NEW_PHOTO }
-      : { ...fixture.current, ...JSON.parse(String(init.body)) };
+    if (failure === "refused") return Response.json({ error: { code: path === PICTURE || path === COVER ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
+    fixture.current = applyWrite(path, fixture.current, init.body);
     if (failure === "committed_lost") throw new TypeError("fixture response lost after commit");
     if (failure === "committed_unusable") return Response.json({ incomplete: true });
     return Response.json(fixture.current);
@@ -85,7 +104,10 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
         <EditProfileSheet api={{ getAccessToken: async () => "fixture-owner-token" }} avatarUrl={OLD_PHOTO} callsign="kaimoreno" onClose={() => {
           fixture.closes++;
           if (autoClose) root.render(page(false));
-        }} onSaved={(edit) => fixture.published.push(edit)} open={open} />
+        }} onSaved={(edit) => fixture.published.push(edit)} open={open} xHandle="kai_x" {...(instant ? {
+          onPreview: (preview) => { if (preview) fixture.previews.push(preview); },
+          onReopen: () => root.render(page(true)),
+        } : {})} />
       </ToastProvider></QueryProvider>
   );
   async function render(open: boolean) {
@@ -106,7 +128,7 @@ const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
 const photo = () => sheet().querySelector(".av.s89 img")!.getAttribute("src");
 async function clickSave() {
   const save = [...sheet().querySelectorAll("button")].find((button) => button.textContent.trim() === "Save")!;
-  assert.equal(save.disabled, false, "the draft remains recoverable");
+  assert.equal(isOff(save), false, "the draft remains recoverable");
   await act(async () => save.click());
 }
 async function typeName(value: string) {
@@ -117,6 +139,8 @@ async function typeName(value: string) {
     name.dispatchEvent(testEvent("input", { bubbles: true }));
   });
 }
+const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]')!;
+const flipHideX = () => act(async () => hideX().click());
 async function stagePhoto() {
   await act(async () => {
     const file = sheet().querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -174,6 +198,32 @@ test("a saved name and refused photo publish partial progress, preserve the old 
   assert.equal(fixture.current.avatar_url, NEW_PHOTO);
   assert.equal(fixture.published.at(-1)!.avatar_url, NEW_PHOTO);
   assert.equal(fixture.closes, 1);
+});
+
+test("after a refused photo, the next save shows the page what is saved by now: X stays hidden", async (t) => {
+  const { fixture } = await mount(t, { instant: true });
+  fixture.imageFailure = "refused";
+  await flipHideX();
+  await stagePhoto();
+  await clickSave();
+  assert.equal(fixture.current.hide_x, true);
+  await act(async () => [...sheet().querySelectorAll("button")].find((button) => button.textContent.trim() === "Remove photo")!.click());
+  await clickSave();
+  assert.deepEqual(fixture.previews.map(({ hide_x, avatar_url }) => ({ hide_x, avatar_url })), [{ hide_x: true, avatar_url: null }]);
+});
+
+test("trying Hide my X and turning it back does not overrule a choice made on another device", async (t) => {
+  const { fixture, render } = await mount(t);
+  await render(false);
+  let land = () => {};
+  fixture.reading = new Promise(resolve => { land = resolve; });
+  fixture.current = { ...EDIT, hide_x: true };
+  await render(true);
+  await flipHideX();
+  await flipHideX();
+  assert.equal(hideX().getAttribute("aria-checked"), "false");
+  await act(async () => land());
+  await waitFor(() => hideX().getAttribute("aria-checked") === "true", "the newer choice shows");
 });
 
 test("a failed name request preserves the photo and cancelling discards the unsaved draft", async (t) => {
@@ -338,6 +388,26 @@ test("close completion clears cancelled name, callsign and photo drafts even whe
   assert.deepEqual(fixture.writes, []);
 });
 
+test("a rename refused after the sheet was closed stays dropped", async (t) => {
+  const { fixture, render } = await mount(t, { autoClose: true, profile: { ...EDIT, callsign: "kaimoreno" } });
+  const handle = () => sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  const answer = Promise.withResolvers<void>();
+  fixture.writing = answer.promise;
+  fixture.nameFailure = "refused";
+  handle().type = "text";
+  await act(async () => {
+    setInputValue(handle(), "new_pilot");
+    handle().dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await waitFor(() => [...sheet().querySelectorAll("button")].some((button) => button.textContent.trim() === "Save" && !isOff(button)), "the handle is free");
+  await clickSave();
+  await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => { answer.resolve(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await render(true);
+  assert.equal(handle().value, "kaimoreno");
+});
+
 test("saving a callsign with reduced motion returns focus and reopens with the acknowledged callsign", async (t) => {
   window.reducedMotion = true;
   t.after(() => { window.reducedMotion = false; });
@@ -363,4 +433,101 @@ test("saving a callsign with reduced motion returns focus and reopens with the a
   await act(async () => motion.finishAll());
   assert.equal(sheet().querySelector<HTMLInputElement>("#blast-callsign")!.value, "new_pilot");
   assert.deepEqual(fixture.writes, [PROFILE]);
+});
+
+async function stageCover() {
+  const file = sheet().querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!;
+  await act(async () => {
+    Object.defineProperty(file, "files", { value: [new window.File(["fixture"], "wide.png", { type: "image/png" })], configurable: true });
+    file.dispatchEvent(testEvent("change", { bubbles: true }));
+  });
+  assert.match(sheet().textContent!, /Replace cover/);
+}
+
+test("a cover stays local until Save and removing it keeps the avatar", async (t) => {
+  const { fixture, render } = await mount(t, { profile: { ...EDIT, cover_url: null } });
+  assert.match(sheet().textContent!, /Add cover/);
+  await stageCover();
+  assert.deepEqual(fixture.writes, []);
+  await render(false);
+  await render(true);
+  assert.match(sheet().textContent!, /Add cover/);
+  await stageCover();
+  await clickSave();
+  assert.deepEqual(fixture.writes, [COVER]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+  await render(false);
+  await render(true);
+  await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Remove cover"]')!.click());
+  await clickSave();
+  assert.deepEqual(fixture.writes, [COVER, PROFILE]);
+  assert.equal(fixture.published.at(-1)?.cover_url, null);
+  assert.equal(fixture.current.avatar_url, OLD_PHOTO);
+});
+
+test("retrying a failed replacement only resends the cover after an acknowledged avatar", async (t) => {
+  const { fixture } = await mount(t, { profile: { ...EDIT, cover_url: OLD_PHOTO } });
+  await stageChanges();
+  await stageCover();
+  fixture.coverFailure = "refused";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, PICTURE, COVER]);
+  assert.equal(fixture.published.at(-1)?.avatar_url, NEW_PHOTO);
+  assert.equal(fixture.published.at(-1)?.cover_url, OLD_PHOTO);
+  assert.match(sheet().textContent!, /your cover was not saved/);
+  fixture.coverFailure = "none";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, PICTURE, COVER, COVER]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+});
+
+test("a confirmed rename defers navigation through a failed cover upload and retry targets the new name", async (t) => {
+  const { fixture } = await mount(t, { profile: { ...EDIT, callsign: "kaimoreno", callsign_editable: true, cover_url: null } });
+  const callsign = sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  callsign.type = "text";
+  await act(async () => {
+    setInputValue(callsign, "new_pilot");
+    callsign.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  await stageCover();
+  fixture.coverFailure = "refused";
+  await clickSave();
+  assert.equal(fixture.current.callsign, "new_pilot");
+  assert.equal(fixture.published.length, 0);
+  assert.equal(fixture.closes, 0);
+  fixture.coverFailure = "none";
+  await clickSave();
+  assert.deepEqual(fixture.writes, [PROFILE, COVER, COVER]);
+  assert.deepEqual(fixture.owners, ["kaimoreno", "new_pilot", "new_pilot"]);
+  assert.equal(fixture.published.at(-1)?.cover_url, NEW_COVER);
+});
+
+test("a slow read neither clears what was typed while it ran nor lands on top of a save", async (t) => {
+  const { fixture, queries, render } = await mount(t, { autoClose: true });
+  const settle = (release: () => void) => act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  const shownName = () => sheet().querySelector<HTMLInputElement>("#edit-profile-name")!.value;
+  async function reopen() {
+    await render(false);
+    const slow = Promise.withResolvers<void>();
+    fixture.reading = slow.promise;
+    await render(true);
+    return slow.resolve;
+  }
+  fixture.current = { ...EDIT, bio: "Written on another device." };
+  const first = await reopen();
+  await typeName("Kai New");
+  await settle(first);
+  assert.equal(shownName(), "Kai New");
+  assert.equal(sheet().querySelector<HTMLTextAreaElement>("#edit-profile-bio")!.value, "Written on another device.");
+
+  const second = await reopen();
+  await typeName("Kai Newest");
+  await clickSave();
+  await settle(second);
+  await act(async () => motion.finishAll());
+  assert.equal(queries.getQueryData<SocialProfileEdit>(queryKeys.me.profileEdit())?.display_name, "Kai Newest");
+  fixture.readFailure = true;
+  await render(true);
+  assert.equal(shownName(), "Kai Newest");
 });

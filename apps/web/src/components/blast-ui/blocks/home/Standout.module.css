@@ -1,0 +1,8 @@
+/* Weight carries relative importance. Direction and contrast belong to the theme. */
+[data-blast-ui] .emphasis,
+[data-blast-ui] .emphasis:global(.hp-mc),
+[data-blast-ui] .emphasis:global(.tr-n),
+[data-blast-ui] .emphasis:global(.k-delta)[data-dir] {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--market-emphasis);
+}

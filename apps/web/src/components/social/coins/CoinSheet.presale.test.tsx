@@ -57,7 +57,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "", "the swap draft does not become a presale payment");
   await click($('[aria-label="Pay with USDC"]'));
   await click([...container.querySelectorAll('[aria-label="Quick choices"] button')].find(button => button.textContent === "SUI") ?? null);
-  await click([...container.querySelectorAll("button")].find(button => button.textContent === "25") ?? null);
+  await type($('input[inputmode="decimal"]'), "25");
   await click($("details:last-of-type summary"));
   await type($("textarea"), "Long-term conviction");
   assert.doesNotMatch(container.textContent!, /enter a new amount/);
@@ -75,7 +75,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await click($('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "25");
-  await click($('[data-kind="commit"] [data-ui-variant="primary"]'));
+  await click($('[data-kind="commit"] .k-btn.pri'));
   assert.equal(($('[aria-label="Back"]') as HTMLButtonElement).disabled, true);
   assert.equal(($('[aria-label="Change receiving coin"]') as HTMLButtonElement).disabled, true, "pending purchases cannot be remounted and submitted twice");
   await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...detail, presale: { ...detail.presale, phase: "trading" } }));
@@ -109,7 +109,7 @@ test("a coin selected during presale becomes a swap as soon as fresh wallet meta
   assert.ok(container.querySelector("[data-coin-focus]"), "public migration also updates a coin the wallet does not hold yet");
   await act(async () => root.render(render(true))); await settle();
   assert.ok(container.querySelector('[data-coin-focus]'), "the swap amount field appears without closing or refreshing");
-  assert.match(container.textContent!, /Pay/);
+  assert.match(container.textContent!, /You pay/);
   assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
 });
 
@@ -136,4 +136,29 @@ test("standalone Buy restores its pair and amount after OAuth without a presale 
   assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "12.5");
   assert.ok(container.querySelector('[aria-label="Change receive token (NATIVE)"]'));
   assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
+});
+
+test("a Buy of USDC keeps its pair and amount across sign-in", async t => {
+  const { SIGN_IN_DRAFT_EVENT } = await import("../sign-in-draft");
+  const { salePair } = await import("./swap-model");
+  const { USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
+  const pair = salePair({ side: "buy", coin: { presale_id: null, coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, usd_price: null, icon_url: null } });
+  const client = createTestQueryClient();
+  const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
+  let root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const render = (signedIn: boolean) => withQueryClient(client, <SocialViewerProvider signedIn={signedIn} callsign={signedIn ? "kai" : null}>
+    <CoinSheet open session={1} draftKey="coins:usdc-oauth" first={signedIn ? { kind: "trade", key: "usdc", out: "sui" } : { kind: "trade", key: pair.in, out: pair.out, focus: pair.out }}
+      wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: PUBLIC_BASE_COINS }}
+      trading={{ signedIn, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [], trade: async () => assert.fail("sign-in never sends a trade") }}
+      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} />
+  </SocialViewerProvider>);
+  await act(async () => root.render(render(false))); await settle();
+  await type(container.querySelector("[data-coin-focus]"), "3.5");
+  await act(async () => document.dispatchEvent(testEvent(SIGN_IN_DRAFT_EVENT)));
+  await act(async () => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(render(true))); await settle();
+  assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "3.5");
+  assert.ok(container.querySelector('[aria-label="Change sell token (SUI)"]'), "it still pays with SUI");
+  assert.ok(container.querySelector('[aria-label="Change receive token (USDC)"]'));
 });

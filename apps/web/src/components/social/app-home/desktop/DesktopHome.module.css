@@ -1,0 +1,91 @@
+/* The shell owns the rail and header on every route, including while Home streams. */
+.page { display: flex; min-height: 100vh; min-width: 0; }
+.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
+.kit { display: contents; }
+/* Why 2560. Jose asked for the width the trading sites he compares us with use, and left the
+ * number to a recommendation, which he then told us to apply (2026-12-11); the figure is the
+ * reviewing session's, not his. Measured in his browser at his 1861px window, the lanes screen
+ * closest to this one shows no cap at that width (about 25px of air each side); a wider window
+ * was not measured. So Home is full bleed at every common width: nothing caps at 1920 or 2560. The measure only bites on an ultrawide, where
+ * it stops a lane at about 820px. Two readings went wrong on the way and are worth remembering: a
+ * cap read from one page says nothing about another page of the same site, and a cap cannot be
+ * seen at all from a window narrower than it. Body and header share max-width and auto margins,
+ * so their edges stay together at every width. */
+.gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding-block: 0 6rem; }
+/* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
+.page[data-launches] .gut { container: launches / inline-size; }
+.lists { padding-top: 8px; }
+.body { margin-top: 1rem; min-width: 0; }
+
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
+.lane { display: flex; flex-direction: column; min-width: 0; }
+.lane > :global(.lane-col) { flex: 1; }
+.lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
+.laneList { --lane-header-top: var(--pin-top); }
+.laneList .lane :global(.lane-hd) {
+  position: sticky;
+  top: var(--lane-header-top);
+  z-index: 16;
+}
+.laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
+.launchesEnd { block-size: 1px; visibility: hidden; }
+.laneList .compactSwitch, .compactEnd { display: none; }
+
+/* Preserve three lanes down to the compact laptop layout. */
+@container launches (width < 55rem) {
+  .laneList {
+    --lane-switch-height: 3.25rem;
+    --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));
+  }
+  .lanes { grid-template-columns: minmax(0, 1fr); }
+  .lane:not([data-current="true"]), .wideEnd { display: none; }
+  .compactEnd { display: block; }
+  .laneList .compactSwitch {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--lane-switch-height);
+    padding-block: 0 .5rem;
+    /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
+    background: var(--bg);
+  }
+  .laneList .compactSwitch::after { display: none; }
+}
+
+/* The lane switch pins under the Home toolbar and its key hints (z-index 19). */
+/* A card control scrolled into view by keyboard lands below the pinned toolbar and switch, not under them. */
+.lanePanel :global(.gc) :is(a, button) { scroll-margin-top: calc(var(--pin-top) + 4rem); }
+.laneSwitch {
+  position: sticky;
+  top: var(--pin-top);
+  z-index: 18;
+  padding-block: .25rem;
+  background: var(--bg);
+}
+/* Cards fade in under the switch instead of meeting a hard edge. */
+.laneSwitch::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: .75rem;
+  pointer-events: none;
+  background: linear-gradient(var(--bg), transparent);
+}
+/* Trending (every coin, or the followed ones): one list of rows. */
+/* Reached only with no rows (list view hands rows to `DesktopTrending`), so it carries no width cap:
+   every Home body is the gutter's full measure. */
+.list { display: grid; gap: 0; min-width: 0; }
+.retry { display: flex; justify-content: center; padding: 1rem 0; }
+.retry:empty { display: none; }
+
+/* Let the browser skip distant Launches rows while retaining real list items,
+   keyboard navigation and the measured height of each previously seen row. */
+.laneList :global([data-list-lane][data-list-row]) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--launch-height, 4.5rem);
+  overflow-clip-margin: .5rem;
+}
+
+.page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--home-board-fill, var(--card)); }
+
+.page .body :global(.hp-list) { background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
+.page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }

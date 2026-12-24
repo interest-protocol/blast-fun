@@ -1,0 +1,44 @@
+/* What Limit and DCA add to the one form (`TransactionForm`): the market cap that sets the order off, and its small boxes. */
+/* The typed cap keeps its line at rest: it arrives filled in, and the line says it can be typed over. */
+.target {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-size: var(--amount-font-size, 2.125rem);
+  font-weight: 600;
+  line-height: 2.75rem;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  box-shadow: 0 1px 0 var(--board-tint-40);
+}
+/* No dollars under a market cap, so its picks never leave the line empty beside them. */
+[data-blast-ui] [data-trade-panel]:has(.target) > :last-child > :first-child { flex-basis: 0; }
+.target:hover { box-shadow: 0 1px 0 var(--muted); }
+.target:focus-within { box-shadow: 0 1px 0 var(--ink); }
+/* Locked while the wallet signs, like the amount above it. */
+[data-blast-ui] :disabled .target.target, [data-blast-ui] :disabled .target.target input { color: var(--muted); }
+[data-blast-ui] .target.target input:focus-visible { box-shadow: none !important; }
+
+/* The percent is a box of one width, so the figure beside it never moves. */
+[data-blast-ui] .percent.percent { flex: none; inline-size: 5.75rem; gap: .125rem; padding-inline: .75rem; font-weight: 600; }
+.percent > span { color: var(--muted); }
+[data-blast-ui] .percent.percent.percent.percent input {
+  flex: 1;
+  min-block-size: 0;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  letter-spacing: normal;
+  text-align: end;
+}
+
+/* On a line of its own in a narrow form it keeps to the right, over the choices. */
+[data-blast-ui] .cap + .percent { margin-inline-start: auto; }
+
+/* A setting's own boxes: a count, and a market cap in dollars. */
+[data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
+[data-blast-ui] .cap.cap { flex: 99 1 8.5rem; min-inline-size: 0; font-weight: 600; }
+[data-blast-ui] .count.count input, [data-blast-ui] .cap.cap input { font-size: 1rem; }
+
+/* Catalog example only: the phone sheet's dock, a sticky band on the card. */
+.dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }

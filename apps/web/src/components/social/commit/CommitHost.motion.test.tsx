@@ -1,7 +1,7 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
 
 const dom = installTestDom();
@@ -36,7 +36,7 @@ test("the real commit host retains the sale through dismissal, then releases it 
   await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   assert.ok(dialog.isConnected, "the exit can play before the host clears the sale");
   assert.equal(dialog.getAttribute("aria-modal"), null);
-  assert.equal(dialog.querySelector<HTMLButtonElement>('[data-ui-variant="primary"]')?.disabled, true);
+  assert.ok(isOff(dialog.querySelector('[id^="go-"]')));
   await act(async () => {
     dialog.dispatchEvent(testEvent("touchstart", { touches: [{ clientX: 20, clientY: 10 }] }));
     dialog.dispatchEvent(testEvent("touchmove", { touches: [{ clientX: 20, clientY: 30 }] }));

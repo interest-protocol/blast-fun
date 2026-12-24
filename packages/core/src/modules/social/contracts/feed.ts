@@ -24,7 +24,7 @@ export const SOCIAL_FEED_DEFAULT_TAB: SocialFeedTab = "for_you";
 /** A page of the feed. */
 export type SocialFeedPage = FeedReadonly<z.infer<typeof socialFeedPageSchema>>;
 
-/** Above this `as_of.lag_ms` a client shows "Activity is delayed" over the data it has. */
+/** Above this `as_of.lag_ms` a client says the live data is behind, over the data it has. */
 export const SOCIAL_FEED_DELAYED_LAG_MS = 60_000;
 
 /**
