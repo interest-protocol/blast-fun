@@ -135,6 +135,9 @@ function readMode(draft: RowsDraft, rows: readonly DraftRow[], withAmounts: numb
   return shared === null ? { mode: "listed", amount: draft.amount } : { mode: "same", amount: shared };
 }
 
+/** A row without a wallet, and without an amount that would still ask for one. */
+const isUnused = (row: DraftRow, mode: AirdropMode) => !row.address.trim() && (mode === "same" || !row.amount.trim());
+
 /**
  * Reads the rows. Empty rows are ignored. With the same amount, only addresses count; with
  * amounts per wallet, each row needs its own. A wallet that repeats is sent once (same
@@ -148,7 +151,7 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
   let notWallets = 0;
   const unwritten: number[] = [];
   for (const row of rows) {
-    if (!row.address.trim() && (mode === "same" || !row.amount.trim())) continue;
+    if (isUnused(row, mode)) continue;
     const read = readRow(row, mode, decimals, sameAtoms);
     if ("reason" in read) {
       issues.push({ id: row.id, reason: read.reason });
