@@ -56,7 +56,7 @@ function portfolioReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlRep
   const icons = new Map(card.coins?.map(coin => [coin.coin_type, coin.icon_url]));
   return {
     kind: "portfolio", callsign: card.callsign, avatar: card.avatar, endMs: line.at(-1)!.at,
-    status: card.wallet ? "Wallet" : card.days ? card.days + " days" : "All time",
+    status: (card.wallet ? "Wallet · " : "") + (card.days ? card.days + " days" : "All time"),
     line: settle(line, total, true),
     marks: lastingMarks(read.trades.map(t => ({ at: t.at_ms, side: t.side, icon: icons.get(t.coin_type ?? "") ?? null, symbol: t.symbol ?? undefined })), PORTFOLIO_MARKS),
     total, returnText: card.returnText ?? null,
@@ -101,7 +101,7 @@ function tradePoints(read: ReplayRead, cost: number, hasReturn: boolean): Replay
   });
 }
 
-function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay {
+function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
   const asset = card.asset!;
   const total = card.figures.total_usd!;
   const returnText = card.returnText ?? null;
@@ -111,9 +111,11 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
   const known = tradePoints(read, cost ?? 0, returnText !== null);
   const closed = trade === "closed" || (trade === "all" && asset.tracked_balance === "0");
   const last = known.at(-1);
-  // The head lands on the card's own figure, so the line needs the price that figure stands on. What a closed position
-  // made moves no more, so a line that ends elsewhere, by more than the rounding, is not this card's.
-  const drawn = last !== undefined && known.length > 1 && last.at >= read.end_ms && (!closed || Math.abs(last.pnl - Number(total)) < .02);
+  // Two known prices say nothing of the way between them. The head lands on the card's own figure, so the line needs the
+  // price that figure stands on, and what a closed position made moves no more: only the rounding may differ.
+  const drawn = last !== undefined && known.length > 2 && last.at >= read.end_ms
+    && (closed ? Math.abs(last.pnl - Number(total)) < .02 : endsAt(known, Number(total)));
+  if (!drawn && cost === null) return null;
   const line = drawn ? settle(known, total, false) : [];
   const caps = new Map(line.map(point => [point.at, point.value]));
   const complete = read.trades.length < TRADES_READ;
@@ -135,8 +137,8 @@ function tradeReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay 
 
 /**
  * The replay for a PnL card. The server's replay read supplies the line and the dated trades; the card supplies the
- * exact closing figures. A coin's position always plays: its two amounts are enough when too few of its prices are known.
- * Null when there is no figure, or no line for a portfolio (the caller keeps the still card).
+ * exact closing figures. A coin's position plays its two amounts when too few of its prices are known.
+ * Null when there is no figure, or nothing to play it with (the caller keeps the still card).
  */
 export function cardReplay(card: PnlCard, read: ReplayRead, nowMs: number): PnlReplay | null {
   if (card.figures.total_usd === null) return null;

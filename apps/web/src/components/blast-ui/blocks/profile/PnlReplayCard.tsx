@@ -297,11 +297,11 @@ function Shapes({ label }: Readonly<{ label: string }>) {
   </SkeletonRegion>;
 }
 
-/** The card's own place, at its final size, before there is a card: its shapes while its read is out, or a failure's words. */
-export function PnlReplayFrame({ loading, children }: Readonly<{ loading?: string; children?: ReactNode }>) {
+/** The playing card's place, at its size: its shapes while a read is out, or the still card. `notice` sits where the controls do. */
+export function PnlReplayFrame({ loading, notice, children }: Readonly<{ loading?: string; notice?: ReactNode; children?: ReactNode }>) {
   return <div className={styles.replay}>
-    <div className={styles.frame}>{loading ? <Shapes label={loading} /> : children}</div>
-    <div className={styles.controls} />
+    <div className={styles.frame} data-still={loading ? undefined : ""}>{loading ? <Shapes label={loading} /> : children}</div>
+    <div className={styles.controls}>{notice}</div>
   </div>;
 }
 

@@ -2,9 +2,8 @@
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
@@ -79,21 +78,22 @@ function VisitorActions({ plays, image, video, recording, failed, retry }: Reado
   </SheetCta>;
 }
 
-function CardPreview({ card, failed, image, replay }: Readonly<{ card: PnlCard; failed: boolean; image: CardImage | null; replay: PnlReplay | null | undefined }>) {
-  // The replay plays at once; the PNG it shares renders behind it from the last frame.
-  if (replay) return <div className={styles.pnlReplayFit}><PnlReplayCard replay={replay} /></div>;
-  if (replay === undefined) return <div className={styles.pnlReplayFit}><PnlReplayFrame loading="Loading the trades" /></div>;
-  return <div aria-busy={!image && !failed} className={styles.pnlCardCanvas}>
-    {/* A browser-only object URL. It never goes to the image optimizer. */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    {image ? <img alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} width={SHARE_W} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
-  </div>;
+/** The trades did not load, so the still card stands there. Said where the playing card has its controls. */
+function Unread({ retry }: Readonly<{ retry: () => unknown }>) {
+  return <><p className={styles.pnlUnread} role="alert">The trades could not load.</p><RetryButton line retry={retry} /></>;
 }
 
-function cardLabel(card: PnlCard) {
-  if (card.asset) return `$${card.asset.symbol} · ${card.period ?? "Since launch"}`;
-  if (card.wallet) return "Wallet · Blast launches";
-  return card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch";
+function CardPreview({ card, failed, image, notice, replay }: Readonly<{
+  card: PnlCard; failed: boolean; image: CardImage | null; notice: ReactNode; replay: PnlReplay | null | undefined;
+}>) {
+  // The replay plays at once; the PNG it shares renders behind it from the last frame.
+  if (replay) return <PnlReplayCard replay={replay} />;
+  if (replay === undefined) return <PnlReplayFrame loading="Loading the trades" />;
+  return <PnlReplayFrame loading={image || failed ? undefined : "Creating PnL card"} notice={notice}>
+    {/* A browser-only object URL. It never goes to the image optimizer. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {image && <img alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} width={SHARE_W} />}
+  </PnlReplayFrame>;
 }
 
 type CardProps = Readonly<{ card: PnlCard; onClose: () => void }>;
@@ -118,13 +118,21 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
   }
 
   const { replay, failed: unread, retry: readAgain } = usePnlReplay(card, publicOnly);
-  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, filename + "#" + attempt, filename);
-  const status = failed ? FAILED : image || unread ? note : CREATING;
+  // The still card's picture is not the playing card's, so each has its own key.
+  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, [filename, attempt, unread].join("#"), filename);
+  const status = failed ? FAILED : image ? note : CREATING;
+  const preview = useRef<HTMLDivElement>(null);
+  const wasUnread = useRef(false);
+
+  // The button that asked again goes when the card plays: the focus stays in the sheet.
+  useEffect(() => {
+    if (wasUnread.current && !unread && document.activeElement === document.body) preview.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    wasUnread.current = unread;
+  }, [unread]);
 
   function retry() {
     setStatus("");
-    if (unread) readAgain();
-    else setAttempt(attempt + 1);
+    setAttempt(attempt + 1);
   }
 
   async function share() {
@@ -155,10 +163,10 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
 
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
-    {/* The replay names its own scope (Portfolio · All time, $COIN · Open position), so the lead only heads the still card. */}
-    <SheetHeading id={heading} title={publicOnly ? "@" + card.callsign + " · PnL card" : "Your PnL card"} lead={replay !== null ? undefined : <span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
-    {unread ? <div className={styles.pnlReplayFit}><PnlReplayFrame><ActivityError title="The trades could not load." /></PnlReplayFrame></div>
-      : <CardPreview card={card} failed={failed} image={image} replay={replay} />}
+    <SheetHeading id={heading} title={publicOnly ? "@" + card.callsign + " · PnL card" : "Your PnL card"} />
+    <div className={styles.pnlReplayFit} ref={preview}>
+      <CardPreview card={card} failed={failed} image={image} notice={unread && <Unread retry={readAgain} />} replay={replay} />
+    </div>
     {stage}
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
     <p className={styles.pnlNote}>
@@ -166,7 +174,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
       {publicOnly ? null : "Share on X creates a public card link."}
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
-    {publicOnly ? <VisitorActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed || unread} />
-      : <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed || unread} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />}
+    {publicOnly ? <VisitorActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} />
+      : <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />}
   </Sheet>;
 }

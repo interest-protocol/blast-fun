@@ -20,10 +20,14 @@ const { createRoot } = await import("react-dom/client");
 const { default: PnlCardSheet } = await import("./PnlCardSheet");
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
 
-/** Answers every read of the page, and hands back what was asked. */
+/** Answers every read of the page, and hands back what the server was asked. The still card's fonts are files of the site. */
 function answer(t: TestContext, read: () => Response) {
   const paths: string[] = [];
-  t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => { paths.push(String(path)); return read(); });
+  t.mock.method(globalThis, "fetch", async (path: string | URL | Request) => {
+    if (!String(path).startsWith("/api/")) return new Response("font");
+    paths.push(String(path));
+    return read();
+  });
   return paths;
 }
 /** An account whose trades leave no line to draw keeps the still card. */
@@ -37,12 +41,15 @@ function mount(t: TestContext) {
   return { container, root };
 }
 
-const retry = (container: HTMLElement) => act(async () =>
-  [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Retry card")!.click());
+const buttonNamed = (container: HTMLElement, name: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === name);
+/** A failed check on an element prints the whole page, so ask only whether it is there. */
+const shows = (container: HTMLElement, selector: string) => container.querySelector(selector) !== null;
+const STILL = 'img[src^="blob:"]';
 
-test("a portfolio's failed read says so, and never leaves another picture in its place", async t => {
+test("a portfolio's failed read leaves its still card, says so, and Try again plays it", async t => {
+  recordExports(t);
   let up = false;
-  answer(t, () => up ? Response.json({
+  const paths = answer(t, () => up ? Response.json({
     replay: "portfolio", range: "1w", coin_type: null, start_ms: 0, end_ms: 86_400_000,
     points: [{ at_ms: 0, value_usd: 0 }, { at_ms: 86_400_000, value_usd: -170 }], trades: [],
   }) : new Response(null, { status: 503 }));
@@ -50,33 +57,40 @@ test("a portfolio's failed read says so, and never leaves another picture in its
   // It has the week's daily marks, which must not stand in for the read quietly.
   const week = { ...card, days: 7 as const, values: [0, -50, -170] };
   await act(async () => root.render(<PnlCardSheet card={week} onClose={() => {}} />));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^The trades could not load\.$/);
-  assert.equal(container.querySelector('svg[role="img"], a[download]'), null);
+  const failed = () => {
+    assert.equal(container.querySelector('[role="alert"]')?.textContent, "The trades could not load.");
+    assert.deepEqual([shows(container, STILL), shows(container, "a[download]"), shows(container, 'input[type="range"]')], [true, true, false]);
+  };
+  failed();
+  const again = buttonNamed(container, "Try again")!;
+  again.focus();
+  await act(async () => again.click());
+  failed();
+  assert.equal(document.activeElement === again, true, "a second failure leaves the focus on the button");
+  assert.equal(paths.length, 2, "one read when it opens and one for each press");
   up = true;
-  await retry(container);
-  assert.equal(container.querySelector('[role="alert"]'), null);
-  assert.ok(container.querySelector('svg[role="img"][aria-label^="@nova portfolio PnL"]'));
+  await act(async () => again.click());
+  assert.deepEqual([shows(container, '[role="alert"]'), shows(container, STILL), shows(container, 'svg[role="img"][aria-label^="@nova portfolio PnL"]')], [false, false, true]);
+  assert.equal(document.activeElement?.getAttribute("role"), "dialog", "the button is gone, and the focus stays in the sheet");
+  assert.equal(paths.length, 3);
 });
 
-test("a failed read says so with Retry, and the answer plays the position on the card", async t => {
+test("the answer after a failed read plays the position on the card", async t => {
+  recordExports(t);
   const asset = { ...PROFILE_PNL.assets[0]!, open_trade: { invested_usd: "240.00", realized_usd: "0.00" } };
   let up = false;
   const paths = answer(t, () => up ? Response.json({
     replay: "coin", range: null, coin_type: asset.coin_type, start_ms: 0, end_ms: 86_400_000,
-    points: [{ at_ms: 0, value_usd: 10_000, pnl_usd: 0 }, { at_ms: 86_400_000, value_usd: 13_300, pnl_usd: 80 }],
+    points: [{ at_ms: 0, value_usd: 10_000, pnl_usd: 0 }, { at_ms: 43_200_000, value_usd: 11_000, pnl_usd: 24 }, { at_ms: 86_400_000, value_usd: 13_300, pnl_usd: 80 }],
     trades: [{ at_ms: 0, side: "buy", coin_type: asset.coin_type, symbol: asset.symbol, icon_url: null, usd: 240 }],
   }) : new Response(null, { status: 503 }));
   const { container, root } = mount(t);
   const position = { callsign: "nova", asset, figures: asset, period: "Open trade" as const, returnText: "+33.3%" };
   await act(async () => root.render(<PnlCardSheet card={position} onClose={() => {}} />));
-  assert.match(container.querySelector('[role="alert"]')!.textContent!, /^The trades could not load\.$/);
-  assert.equal(container.querySelector("a[download]"), null, "no other card stands in for the one that failed");
-  assert.doesNotMatch(container.textContent!, /Creating PnL card/);
+  assert.equal(container.querySelector(STILL)?.getAttribute("alt"), "@nova · $KSTL · Open trade · +$80.00 · +33.3%");
   up = true;
-  await retry(container);
-  assert.equal(container.querySelector('[role="alert"]'), null);
-  assert.ok(container.querySelector('svg[role="img"][aria-label^="@nova $KSTL PnL"]'));
-  assert.ok(container.querySelector('input[type="range"]'));
+  await act(async () => buttonNamed(container, "Try again")!.click());
+  assert.deepEqual([shows(container, '[role="alert"]'), shows(container, 'svg[role="img"][aria-label^="@nova $KSTL PnL"]'), shows(container, 'input[type="range"]')], [false, true, true]);
   const [first, second] = paths.map(path => new URL(path, "https://blast.test").searchParams);
   assert.deepEqual([first!.get("replay"), first!.get("coin"), first!.get("trade"), first!.has("wallet")], ["coin", asset.coin_type, "open", false]);
   assert.equal(String(first), String(second));

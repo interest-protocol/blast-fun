@@ -1,7 +1,9 @@
 .replay { display: grid; gap: 0.5rem; width: 100%; max-width: 22.5rem; margin-inline: auto; }
 .art { display: block; width: 100%; height: auto; border-radius: var(--rd-f); font-variant-numeric: tabular-nums; }
-/* The card's place before there is a card, on the page's own surface: a failure's words sit in it too. */
+/* The card's place before there is a card, on the page's own surface. */
 .frame { position: relative; display: grid; place-items: center; aspect-ratio: 360 / 456; border-radius: var(--rd-f); background: var(--track); }
+/* The still card is wider than this one, so it stands in the middle. */
+.frame[data-still] { background: var(--bg); }
 /* A part's place in the card's own 360 by 456 units. */
 .shape {
   position: absolute; left: calc(var(--x) / 360 * 100%); top: calc(var(--y) / 456 * 100%);

@@ -28,7 +28,7 @@ test("a coin card replays its market cap with the trades and lands on the exact 
   const bought = { ...asset, invested_usd: "240.00" };
   const card = { callsign: "nova", figures: asset, asset: bought, period: "Since launch" as const, returnText: "+33.3%" };
   assert.deepEqual(replayScope(card), { coin: asset.coin_type, trade: "all" });
-  const replay = cardReplay(card, coinRead([[-2, 10_000, 0], [-1, null, null], [0, 30_000, 79.6]], [trade(NOW - 2 * DAY, "buy", 240)]), NOW)!;
+  const replay = cardReplay(card, coinRead([[-2, 10_000, 0], [-1.5, null, null], [-1, 20_000, 40], [0, 30_000, 79.6]], [trade(NOW - 2 * DAY, "buy", 240)]), NOW)!;
   assert.equal(replay.kind, "trade");
   assert.equal(replay.status, "Open position");
   assert.deepEqual(replay.facts[0], ["Invested", "$240.00"]);
@@ -61,7 +61,10 @@ test("a range card replays the server line, and its daily marks when that line i
 test("one wallet's card asks for that wallet alone and says so", () => {
   const wallet = "0x" + "a".repeat(64);
   assert.deepEqual(replayScope({ callsign: "nova", figures: PROFILE_PNL.totals, wallet }), { range: "all", wallet });
-  const card = { callsign: "nova", figures: asset, asset, wallet };
+  const whole = { callsign: "nova", figures: PROFILE_PNL.totals, wallet };
+  const status = (days?: 7 | 30) => cardReplay({ ...whole, days }, portfolioRead([[-7, 0], [0, -170]]), NOW)!.status;
+  assert.deepEqual([status(), status(7), status(30)], ["Wallet · All time", "Wallet · 7 days", "Wallet · 30 days"]);
+  const card = { callsign: "nova", figures: asset, asset: { ...asset, invested_usd: "240.00" }, wallet };
   assert.deepEqual(replayScope(card), { coin: asset.coin_type, trade: "all", wallet });
   assert.equal(cardReplay(card, coinRead([], []), NOW)!.status, "Wallet · Open");
 });
@@ -101,7 +104,7 @@ test("the playhead is the end of the artwork, even when seeking back from the PN
 test("coin returns move before rounded cents change, with no future trades or final percentage", () => {
   const small = { ...asset, invested_usd: "0.07" };
   const replay = cardReplay({ callsign: "nova", figures: { ...asset, total_usd: "-0.01" }, asset: small, returnText: "−14.29%" },
-    coinRead([[-1, 100, 0], [0, 86, -0.01]], [trade(NOW - DAY, "buy", .07), trade(NOW, "sell", .06)]), NOW)!;
+    coinRead([[-1, 100, 0], [-.5, 93, -0.005], [0, 86, -0.01]], [trade(NOW - DAY, "buy", .07), trade(NOW, "sell", .06)]), NOW)!;
   assert.equal(replayFrame(replay, .25).pnl, "$0.00");
   assert.equal(replayFrame(replay, .25).tone, "down");
   const part = renderToStaticMarkup(<PnlReplayArt replay={replay} progress={.25} />);
@@ -148,10 +151,13 @@ test("a reopened coin plays the position on the card with that position's own mo
     ["Open position", ["Invested", "$50.00"], "$0.00", "+$5.00", "+10%", "+$15.00", "+30%"]);
   const closed = card("Last closed trade", 20, "+20%");
   assert.deepEqual(replayScope(closed), { coin: asset.coin_type, trade: "closed" });
-  const before = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5, 6_000, 20]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 120)]), NOW)!;
+  const before = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5.5, 5_500, 10], [-5, 6_000, 20]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 120)]), NOW)!;
   assert.deepEqual([before.status, before.facts[0], before.line.at(-1)!.at, replayFrame(before, 1).pnl], ["Closed position", ["Invested", "$100.00"], NOW - 5 * DAY, "+$20.00"]);
-  const other = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5, 6_000, 35]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 135)]), NOW)!;
+  const other = cardReplay(closed, coinRead([[-6, 5_000, 0], [-5.5, 5_500, 10], [-5, 6_000, 35]], [trade(NOW - 6 * DAY, "buy", 100), trade(NOW - 5 * DAY, "sell", 135)]), NOW)!;
   assert.deepEqual([other.line, other.amounts, replayFrame(other, 1).pnl], [[], [100, 120], "+$20.00"], "a line that ends on another result is not drawn");
+  // An open position's price may have moved since the read, but not to another result.
+  const elsewhere = cardReplay(open, coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, 13_000, 9]], [trade(NOW - 2 * DAY, "buy", 50)]), NOW)!;
+  assert.deepEqual([elsewhere.line, elsewhere.amounts], [[], [50, 65]]);
 });
 
 test("a second buy counts from its own day, and one whose older trades are missing keeps the exact start", () => {
@@ -168,6 +174,7 @@ test("a coin without the prices for a line plays its two amounts, and never says
   const unread: [string, ReturnType<typeof coinRead>][] = [
     ["no price at all", coinRead([[-2, null, null], [0, null, null]], buy)],
     ["one price", coinRead([[-2, 10_000, 0], [0, null, null]], buy)],
+    ["nothing known between the first and the last", coinRead([[-2, 10_000, 0], [-1, null, null], [0, 12_000, 80]], buy)],
     ["no price now", coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, null, null]], buy)],
     ["a cost nobody knows at the end", coinRead([[-2, 10_000, 0], [-1, 11_000, 5], [0, 12_000, null]], buy)],
   ];
@@ -184,4 +191,5 @@ test("a coin without the prices for a line plays its two amounts, and never says
   const second = (total_usd: string) => cardReplay({ ...card, figures: { ...asset, total_usd } }, unread[0]![1], NOW)!.facts[1];
   assert.deepEqual(["-40.00", "0.00"].map(second), [["With loss", "$200.00"], ["Even", "$240.00"]]);
   assert.equal(cardReplay({ ...card, figures: { ...asset, total_usd: null } }, unread[0]![1], NOW), null, "no figure, no card to play");
+  assert.equal(cardReplay({ ...card, asset: { ...asset, invested_usd: undefined } }, unread[0]![1], NOW), null, "nor one with neither a line nor amounts");
 });
