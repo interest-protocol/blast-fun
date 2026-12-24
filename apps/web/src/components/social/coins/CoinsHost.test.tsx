@@ -89,7 +89,7 @@ async function mount(t: TestContext, {
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
+  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
   const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {

@@ -54,7 +54,7 @@ type CurveSwapProps = Readonly<{
   children: (controls: SwapControls) => ReactNode;
 }>;
 
-/** Mounts the curve controller for one launch (as `QuickBuyRunner` does) and hands the dialog its controls. */
+/** Mounts the curve controller for one launch and hands the dialog its controls. */
 export function CurveSwap(props: CurveSwapProps) {
   const setup = use(CurveTradeSetupContext);
   const config = setup?.availability.status === "available" ? setup.availability.config : null;

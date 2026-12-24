@@ -20,17 +20,17 @@ const TOO_SLOW = "The price took too long. Nothing was sent. Try again.";
 /** A trade that has to wait, and then that its turn has come. */
 export type TurnNews = "waiting" | "going";
 
-/** The price a trade that waits is held to. One that takes too long is no longer the price of the press, and the trade is not sent. */
-export async function pressPrice<Price>(read: () => Promise<Price>): Promise<Price> {
+/** The price a trade is held to. One that takes longer than `within` is no longer the price of the press, and the trade is not sent. */
+export async function pressPrice<Price>(read: () => Promise<Price>, within = PRESS_MS): Promise<Price> {
   const asked = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<never>((_, refuse) => {
-    timer = setTimeout(() => refuse(new NotSent(TOO_SLOW)), PRESS_MS);
+    timer = setTimeout(() => refuse(new NotSent(TOO_SLOW)), within);
   });
   try {
     const price = await Promise.race([read(), slow]);
     // No timer runs while a phone sleeps.
-    if (Date.now() - asked > PRESS_MS) throw new NotSent(TOO_SLOW);
+    if (Date.now() - asked > within) throw new NotSent(TOO_SLOW);
     return price;
   } finally {
     clearTimeout(timer);

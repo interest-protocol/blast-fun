@@ -9,7 +9,6 @@ import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts"
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import {
-  atomsDecimal,
   boardCoin,
   boardPlan,
   keptPlans,
@@ -190,9 +189,6 @@ test("a preset sells its share in atoms, and Max is the whole balance exactly", 
   assert.equal(sellAtoms("1000000001", 25, coin), 250000000n);
   assert.equal(sellAtoms("1000000001", 100, "0x2::sui::SUI"), 980000001n, "SUI keeps the network fee");
   assert.equal(sellAtoms("1", 100, "0x2::sui::SUI"), 0n);
-  assert.equal(atomsDecimal(250000000n, 6), "250");
-  assert.equal(atomsDecimal(1000000001n, 6), "1000.000001");
-  assert.equal(atomsDecimal(5n, 0), "5");
 });
 
 test("a figure flashes only when it moves a cent, in its direction; first sight is quiet", () => {

@@ -74,74 +74,6 @@ function facts(state: Awaited<ReturnType<typeof review>>) {
   return state.phase === "review" ? Object.fromEntries(state.review.facts.map((fact) => [fact.key, fact.value])) : {};
 }
 
-test("quick trades read both balances while the fresh launch is still in flight", async () => {
-  const fixture = createTradeFixtureChain();
-  const { core } = fixture.client;
-  const getObject = core.getObject.bind(core);
-  const getBalance = core.getBalance.bind(core);
-  const called: string[] = [];
-  let readingLaunch = false;
-  Object.assign(core, {
-    async getObject(input: Parameters<typeof getObject>[0]) {
-      if (input.objectId !== TRADE_LAUNCH_ID) return getObject(input);
-      readingLaunch = true;
-      await new Promise((resolve) => setImmediate(resolve));
-      readingLaunch = false;
-      return getObject(input);
-    },
-    getBalance(input: Parameters<typeof getBalance>[0]) {
-      if (readingLaunch && input.coinType) called.push(input.coinType);
-      return getBalance(input);
-    },
-  });
-  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
-  const h = harness({ balanceTypes }, { fixture });
-  const state = await review(h);
-  assert.equal(state.phase, "review", state.phase === "blocked" ? state.block.message : "");
-  assert.deepEqual(called, [balanceTypes.quoteType, balanceTypes.memeType]);
-  assert.equal(h.counts.signatures, 0);
-});
-
-test("Home Quick Buy reads the spend balance and never invents an output balance", async () => {
-  const fixture = createTradeFixtureChain();
-  const { core } = fixture.client;
-  const getBalance = core.getBalance.bind(core);
-  const called: string[] = [];
-  Object.assign(core, { getBalance(input: Parameters<typeof getBalance>[0]) {
-    if (input.coinType) called.push(input.coinType);
-    return getBalance(input);
-  } });
-  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
-  const state = await review(harness({ balanceTypes, quickBuy: true }, { fixture }));
-  assert.equal(state.phase, "review");
-  assert.ok(called.includes(balanceTypes.quoteType));
-  assert.ok(!called.includes(balanceTypes.memeType));
-  assert.equal(facts(state)["balance-meme"], undefined);
-  const sale = await review(harness({ balanceTypes, direction: "sell", quickBuy: true }, { fixture }));
-  assert.ok(called.includes(balanceTypes.memeType));
-  assert.equal(sale.phase, "blocked");
-});
-
-test("a stale direct-buy quote token stops before simulation or signing", async () => {
-  const fixture = createTradeFixtureChain();
-  const h = harness({ balanceTypes: { quoteType: SOCIAL_TRADE_BASE_COINS.usdc, memeType: TRADE_MEME_TYPE } }, { fixture, kind: "privy" });
-  const state = await review(h);
-  assert.equal(state.phase, "blocked");
-  assert.equal(state.block.code, "fresh-read-unavailable");
-  assert.equal(fixture.calls.simulate, 0);
-  assert.equal(h.counts.signatures, 0);
-});
-
-test("a different coin on the fresh launch blocks a quick trade before signing", async () => {
-  const fixture = createTradeFixtureChain();
-  const h = harness({ balanceTypes: { quoteType: fixture.state.quoteType, memeType: SOCIAL_TRADE_BASE_COINS.usdc } }, { fixture, kind: "privy" });
-  const state = await review(h);
-  assert.equal(state.phase, "blocked");
-  assert.equal(state.block.code, "fresh-read-unavailable");
-  assert.equal(fixture.calls.simulate, 0);
-  assert.equal(h.counts.signatures, 0);
-});
-
 test("a buy review shows the SDK's exact fresh consequences, signs once, and completes on the Bought event", async () => {
   const h = harness({ amount: "10", slippageBps: 100n });
   const state = await review(h);
@@ -370,17 +302,16 @@ for (const direction of ["buy", "sell"] as const) {
   }
 }
 
-test("a curve trade says which coin it takes from the wallet, and an outside wallet's SUI for the fee", () => {
+test("a buy paid with another coin says what it takes from the wallet, and an outside wallet's SUI for the fee", () => {
   const { sui, usdc } = SOCIAL_TRADE_BASE_COINS;
-  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "10", slippageBps: 100n, balanceTypes: { quoteType: usdc, memeType: TRADE_MEME_TYPE } };
-  const payment = { coinType: sui, symbol: "SUI", decimals: 9, quoteId: "q", quoteAmount: "1", expiresAtMs: 1 };
+  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "10", slippageBps: 100n };
+  const payment = { coinType: usdc, symbol: "USDC", decimals: 6, quoteId: "q", quoteAmount: "1", expiresAtMs: 1 };
   const [buy, sell] = [curveTradeAdapter("buy"), curveTradeAdapter("sell")];
   const [blast, outside] = [fixturePrivySigner(), fixtureWalletSigner()];
-  assert.deepEqual(buy.spends?.(input, blast), [usdc]);
-  assert.deepEqual(buy.spends?.({ ...input, payment }, blast), [sui], "a routed buy takes the coin it pays with");
-  assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, blast), [TRADE_MEME_TYPE]);
-  assert.deepEqual(sell.spends?.({ ...input, direction: "sell" }, outside), [TRADE_MEME_TYPE, sui]);
-  assert.equal(buy.spends?.({ ...input, balanceTypes: undefined }, blast), null, "not known before the curve is read");
+  assert.deepEqual(buy.spends?.({ ...input, payment }, blast), [usdc]);
+  assert.deepEqual(buy.spends?.({ ...input, payment }, outside), [usdc, sui]);
+  assert.equal(buy.spends?.(input, blast), null, "the curve's own coin is not known before the curve is read");
+  assert.equal(sell.spends?.({ ...input, direction: "sell" }, blast), null);
 });
 
 const pause = async () => { for (let turn = 0; turn < 60; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -446,63 +377,4 @@ test("a quick buy that waited is not sent when the price of its press could not 
   const done = await go();
   assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again. Code: ineligible.");
   assert.equal(h.counts.signatures, 0);
-});
-
-test("a sale paid out in another coin keeps the payout of its press with the slippage it has left, and asks the sponsor only when it can go", async () => {
-  const fixture = createTradeFixtureChain();
-  fixture.state.meme[fixtureWalletSigner().address] = 5_000_000_000_000_000n;
-  const signer = fixturePrivySigner();
-  const deployment = defineBlastDeployment(NON_PRODUCTION_MANIFEST);
-  let expected = 1_000_000n;
-  const asked: (readonly [slippage: number, sponsor: boolean])[] = [];
-  const adapter = curveTradeAdapter("sell", undefined, undefined, async (_signer, body) => {
-    asked.push([body.slippage_bps, body.sponsor === true]);
-    return {
-      launch_id: body.launch_id, sender: signer.address, meme_type: body.meme_type, payout_type: SOCIAL_TRADE_BASE_COINS.usdc, amount: body.amount, slippage_bps: body.slippage_bps,
-      minimum_payout: minimumOut(expected, BigInt(body.slippage_bps)).toString(), expires_at_ms: Date.now() + 20_000, transaction_kind_bytes: "AA==",
-      ...(body.sponsor ? { sponsored: {} } : {}),
-    } as unknown as Awaited<ReturnType<NonNullable<Parameters<typeof curveTradeAdapter>[3]>>>;
-  });
-  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "sell", amount: "1", slippageBps: 100n, payout: "usdc" };
-  const context = { client: fixture.client, deployment, signer, input } as Parameters<typeof adapter.readFresh>[0];
-  fixture.state.meme[signer.address] = 5_000_000_000_000_000n;
-  const held = await adapter.hold!(context);
-  assert.deepEqual([held.minimumPayout, held.minimumOut, asked.splice(0)], [990_000n, undefined, [[100, false]]]);
-
-  for (const [now, eligible, asks] of [
-    [995_000n, true, [[100, false], [50, true]]],
-    [1_100_000n, true, [[100, false], [100, true]]],
-    [990_150n, false, [[100, false]]],
-    [990_000n, false, [[100, false]]],
-    [900_000n, false, [[100, false]]],
-  ] as const) {
-    expected = now;
-    const { value } = await adapter.readFresh({ ...context, input: held });
-    assert.ok(value);
-    const answer = adapter.eligibility(value, { ...context, input: held });
-    assert.equal(answer.eligible, eligible, `${now}`);
-    if (eligible) assert.ok(BigInt(value.payout!.minimum_payout) >= 990_000n);
-    else assert.equal(!answer.eligible && answer.message, "The price moved. Nothing was sent. Try again.");
-    assert.deepEqual(asked.splice(0), asks);
-  }
-
-  // The tightest slippage a trader can set: Blast still pays the fee when the price held.
-  expected = 1_000_000n;
-  const tight = { ...input, slippageBps: 1n };
-  const waited = await adapter.hold!({ ...context, input: tight });
-  asked.length = 0;
-  const { value } = await adapter.readFresh({ ...context, input: waited });
-  assert.equal(adapter.eligibility(value!, { ...context, input: waited }).eligible, true);
-  assert.deepEqual(asked, [[1, false], [1, true]]);
-});
-
-test("a payment quote that ran out in line is asked again, and the coin's minimum stays the press's", async () => {
-  const payment = { coinType: SOCIAL_TRADE_BASE_COINS.usdc, symbol: "USDC", decimals: 6, quoteId: "press", quoteAmount: "5", expiresAtMs: Date.now() + 500 };
-  const { hold, renew } = curveTradeAdapter("buy");
-  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "1", slippageBps: 100n, minimumOut: 7n, payment, requote: async () => ({ ...payment, quoteId: "later" }) };
-  assert.equal(await hold!({ input } as Parameters<NonNullable<typeof hold>>[0]), input, "it has the price of its press already");
-  const later = await renew!(input);
-  assert.deepEqual([later.payment?.quoteId, later.minimumOut], ["later", 7n]);
-  const good = { ...input, payment: { ...payment, expiresAtMs: Date.now() + 20_000 } };
-  assert.equal(await renew!(good), good);
 });

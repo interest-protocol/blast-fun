@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+
+import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
+import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
+
+import { batchAsk, batchWorld, pass, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import "./batch-send.ts";
+import { dropPress, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
+
+let wallets = 0xd000;
+
+/** A trader who clicks coins, with their own wallet that asks, or the Blast wallet that never does. */
+function trader(t: TestContext, signer: "privy" | "wallet") {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const wallet = normalizeSuiAddress(`0x${(wallets += 1).toString(16)}`);
+  const world = batchWorld(wallet, { signer });
+  const ends: Record<string, PressEnd[]> = {};
+  const turns: Record<string, string[]> = {};
+  return {
+    wallet,
+    world,
+    ends,
+    /** What the coin of each click heard about its turn. */
+    turns,
+    rounds: () => tradeRounds.getState().get(wallet)!,
+    pass: (ms: number) => pass(t.mock.timers, ms),
+    /** One click. Its price is there after `priceMs`; null for one that never comes. */
+    press(symbol: string, { priceMs = 300, side = "buy" }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell" }> = {}) {
+      const ask = world.offer(batchAsk(symbol, side));
+      const said: PressEnd[] = ends[`${side} ${symbol}`] = [];
+      const heard: string[] = turns[`${side} ${symbol}`] = [];
+      pressTrade({
+        shown: { side, coin: fixtureCoinType(symbol), symbol, wallet, amount: "1 SUI" },
+        kit: { batch: async () => world.deps },
+        isCurrentViewer: () => world.here,
+        price: () => new Promise((resolve) => { if (priceMs !== null) setTimeout(() => resolve({ ask }), priceMs); }),
+        turn: (now) => heard.push(now),
+        ended: (end) => { said.push(end); },
+      });
+    },
+  };
+}
+
+const TEN = ["AA", "BB", "CC", "DD", "EE", "FF", "GG", "HH", "II", "JJ"];
+const kinds = (ends: Record<string, PressEnd[]>) => Object.values(ends).map((said) => said.map(({ kind }) => kind));
+const symbols = (requests: readonly string[][]) => requests.map((coins) => coins.map((coin) => coin.split("::").at(-1)));
+const without = (build: TradeBatchBuild, symbol: string) => build.trades.filter((trade) => trade.coin_type !== fixtureCoinType(symbol));
+
+test("ten quick clicks open the trader's wallet twice, never over the next click, and all ten coins are bought", async (t) => {
+  const { world, ends, rounds, turns, press, pass } = trader(t, "wallet");
+  for (const symbol of TEN) {
+    press(symbol);
+    await pass(150);
+  }
+  assert.deepEqual([world.signed.length, rounds().next?.coins.length], [0, 10]);
+  await pass(1_500);
+  assert.deepEqual(symbols(world.requests), [TEN.slice(0, 8), TEN.slice(8)]);
+  assert.equal(world.signed.length, 2);
+  assert.deepEqual(kinds(ends), TEN.map(() => ["ok"]));
+  assert.deepEqual([turns["buy HH"], turns["buy II"]], [[], ["waiting", "going"]], "the ninth coin says it waits");
+  assert.equal(rounds().out?.phase, "done");
+  await pass(1_900);
+  assert.equal(rounds().out?.phase, "done", "it stands three seconds after its last coin");
+  await pass(400);
+  assert.deepEqual(rounds(), { out: null, next: null });
+});
+
+test("one buy alone waits for its price and nothing else", async (t) => {
+  for (const [signer, priceMs] of [["privy", 200], ["wallet", 800]] as const) {
+    t.mock.timers.reset();
+    const { world, press, pass } = trader(t, signer);
+    press("ONE", { priceMs });
+    await pass(priceMs - 50);
+    assert.equal(world.signed.length, 0);
+    await pass(50);
+    assert.equal(world.signed.length, 1, signer);
+  }
+});
+
+test("a slow price holds the others up for 1.5 seconds at most, and goes with the next round", async (t) => {
+  const { world, ends, press, pass } = trader(t, "privy");
+  press("FAST");
+  press("SLOW", { priceMs: 4_000 });
+  await pass(1_450);
+  assert.deepEqual(world.requests, []);
+  await pass(50);
+  assert.deepEqual(symbols(world.requests), [["FAST"]]);
+  await pass(2_500);
+  assert.deepEqual(symbols(world.requests), [["FAST"], ["SLOW"]]);
+  assert.deepEqual(kinds(ends), [["ok"], ["ok"]]);
+});
+
+test("one round is on its way at a time, and a coin bought in it is sold only in the next", async (t) => {
+  const { world, ends, rounds, turns, press, pass } = trader(t, "privy");
+  let landed = false;
+  world.outcome = () => landed ? { success: true, error: null } : null;
+  press("MOON");
+  await pass(300);
+  press("MOON", { side: "sell" });
+  press("NOVA");
+  await pass(1_000);
+  assert.deepEqual(symbols(world.requests), [["MOON"]]);
+  assert.deepEqual([rounds().out?.phase, rounds().next?.coins.map(({ state }) => state)], ["landing", ["waiting", "waiting"]]);
+  assert.deepEqual(turns, { "buy MOON": [], "sell MOON": ["waiting"], "buy NOVA": ["waiting"] }, "only those behind it wait");
+  landed = true;
+  await pass(8_000);
+  assert.deepEqual(symbols(world.requests), [["MOON"], ["MOON", "NOVA"]]);
+  assert.deepEqual(kinds(ends), [["ok"], ["ok"], ["ok"]]);
+  assert.deepEqual(turns["buy NOVA"], ["waiting", "going"]);
+
+  press("SOL");
+  press("SOL", { side: "sell" });
+  await pass(400);
+  assert.deepEqual(symbols(world.requests).slice(2), [["SOL"], ["SOL"]], "one transaction trades a coin once");
+});
+
+test("a coin the server leaves out says why, and never stops the others", async (t) => {
+  const { world, ends, rounds, press, pass } = trader(t, "wallet");
+  world.answer = (build) => ({ ...build, trades: without(build, "MOON"), left_out: [{ coin_type: fixtureCoinType("MOON"), reason: "price_moved" }] });
+  press("MOON");
+  press("NOVA");
+  await pass(1_000);
+  assert.deepEqual(ends["buy MOON"], [{ kind: "failed", message: "The price moved past your slippage." }]);
+  assert.deepEqual(ends["buy NOVA"]?.map(({ kind }) => kind), ["ok"]);
+  assert.deepEqual(rounds().out?.coins.map(({ symbol, state, why }) => [symbol, state, why]), [["MOON", "not_bought", "The price moved past your slippage."], ["NOVA", "bought", undefined]]);
+});
+
+test("a trade the transaction has no room for leaves with the next one", async (t) => {
+  const { world, ends, turns, press, pass } = trader(t, "privy");
+  world.answer = (build) => world.requests.length > 1 ? build : { ...build, trades: without(build, "NOVA"), later: [fixtureCoinType("NOVA")] };
+  press("MOON");
+  press("NOVA");
+  await pass(500);
+  assert.deepEqual(symbols(world.requests), [["MOON", "NOVA"], ["NOVA"]]);
+  assert.deepEqual(kinds(ends), [["ok"], ["ok"]]);
+  assert.deepEqual(turns, { "buy MOON": [], "buy NOVA": ["waiting", "going"] });
+});
+
+test("a no in the wallet ends every coin of the round, sends nothing, and the next click asks again", async (t) => {
+  const { world, ends, press, pass } = trader(t, "wallet");
+  world.sign = async () => { throw new Error("User rejected the request"); };
+  press("MOON");
+  press("NOVA");
+  await pass(1_000);
+  assert.deepEqual(kinds(ends), [["cancelled"], ["cancelled"]]);
+  assert.deepEqual([world.signed.length, world.sent], [1, []]);
+  world.sign = async () => undefined;
+  press("MOON");
+  await pass(1_000);
+  assert.deepEqual([world.signed.length, world.sent.length], [2, 1]);
+  assert.deepEqual(ends["buy MOON"]?.map(({ kind }) => kind), ["ok"]);
+});
+
+test("a round Sui refuses names the coin that stopped it, and asks the trader's wallet for nothing more", async (t) => {
+  const { world, ends, press, pass } = trader(t, "wallet");
+  world.outcome = () => stoppedAt(1);
+  press("MOON");
+  press("NOVA");
+  await pass(2_000);
+  assert.equal(world.signed.length, 1);
+  assert.deepEqual(ends["buy NOVA"], [{ kind: "failed", message: "It failed on Sui. You can try again." }]);
+  assert.deepEqual(ends["buy MOON"], [{ kind: "failed", message: "NOVA failed on Sui and stopped this one too. You can try again." }]);
+});
+
+test("the Blast wallet, which asks nobody, tries a refused round once more and never a third time", async (t) => {
+  const { world, ends, press, pass } = trader(t, "privy");
+  world.outcome = () => world.sent.length === 1 ? stoppedAt(0) : { success: true, error: null };
+  press("MOON");
+  press("NOVA");
+  await pass(500);
+  assert.deepEqual([world.sent.length, kinds(ends)], [2, [["ok"], ["ok"]]]);
+
+  world.outcome = () => stoppedAt(0);
+  press("SOL");
+  await pass(500);
+  assert.equal(world.sent.length, 4);
+  assert.deepEqual(kinds(ends)[2], ["failed"]);
+
+  world.execute = () => Response.json({ error: { code: "reservation_expired", message: "no" } }, { status: 409 });
+  press("KITE");
+  await pass(500);
+  assert.deepEqual([world.signed.length, world.sent.length, kinds(ends)[3]], [6, 4, ["failed"]], "one the sponsor turned away was never sent");
+});
+
+test("a trade nobody can see on Sui is never sent twice: its coin says so, and the next round leaves", async (t) => {
+  const { world, ends, rounds, press, pass } = trader(t, "privy");
+  world.execute = () => Response.json({ error: { code: "execution_unconfirmed", message: "?" } }, { status: 502 });
+  world.outcome = () => null;
+  press("MOON");
+  await pass(40_000);
+  press("NOVA");
+  await pass(9_000);
+  assert.deepEqual(symbols(world.requests), [["MOON"], ["NOVA"]]);
+  const [end] = ends["buy MOON"]!;
+  assert.ok(end?.kind === "ok" && end.sent);
+  assert.equal(await end.recheck(), "pending");
+  world.outcome = () => ({ success: true, error: null });
+  assert.equal(await end.recheck(), "confirmed");
+  assert.equal(ends["buy MOON"]?.length, 1);
+  assert.equal(rounds().out?.coins[0]?.symbol, "NOVA");
+});
+
+test("a coin nobody can speak for says so in its round", async (t) => {
+  const { world, rounds, press, pass } = trader(t, "privy");
+  world.outcome = () => null;
+  press("MOON");
+  await pass(49_000);
+  assert.deepEqual(rounds().out?.coins.map(({ state, why }) => [state, why]), [["unknown", "Not finished yet. We keep looking."]]);
+});
+
+test("a click whose price takes more than five seconds ends in words, and buys nothing later", async (t) => {
+  const { world, ends, rounds, press, pass } = trader(t, "privy");
+  press("MOON", { priceMs: null });
+  await pass(4_900);
+  assert.deepEqual(ends["buy MOON"], []);
+  await pass(100);
+  assert.deepEqual(ends["buy MOON"], [{ kind: "failed", message: "The price took too long. Nothing was sent. Try again." }]);
+  assert.equal(rounds().next, null);
+  press("NOVA", { priceMs: 5_100 });
+  await pass(6_000);
+  assert.deepEqual([ends["buy NOVA"]?.length, world.requests], [1, []]);
+});
+
+test("a round names the wallet that asks, and the Blast wallet has none", async (t) => {
+  const kept = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) } });
+  t.after(() => Reflect.deleteProperty(globalThis, "localStorage"));
+  for (const [signer, name] of [["wallet", "Slush"], ["privy", null]] as const) {
+    t.mock.timers.reset();
+    const { wallet, rounds, press, pass } = trader(t, signer);
+    kept.set(`${WALLET_SIGN_IN_STORAGE_KEY}:wallet:${wallet}`, "Slush");
+    press("MOON");
+    await pass(100);
+    assert.deepEqual([rounds().next?.asks, rounds().next?.walletName], [signer === "wallet", name]);
+    await pass(1_000);
+    assert.equal(rounds().out?.walletName, name);
+  }
+});
+
+test("a wallet window left open holds the next clicks 45 seconds, never forever", async (t) => {
+  const { world, ends, press, pass } = trader(t, "wallet");
+  const answered = Promise.withResolvers<void>();
+  world.sign = () => answered.promise;
+  press("MOON");
+  await pass(1_000);
+  press("NOVA");
+  await pass(45_000);
+  assert.deepEqual(ends["buy NOVA"], [{ kind: "failed", message: "Your wallet was still open on the trades before it." }]);
+  assert.deepEqual(ends["buy MOON"], [], "the window still stands for it");
+  answered.resolve();
+  await pass(200);
+  assert.deepEqual([ends["buy MOON"]?.length, world.signed.length], [1, 1]);
+});
+
+test("a click can be taken out while it waits, not once it is on its way", async (t) => {
+  const { world, ends, rounds, press, pass } = trader(t, "wallet");
+  press("MOON");
+  press("NOVA");
+  await pass(100);
+  dropPress(rounds().next!.coins[0]!.id);
+  assert.deepEqual(ends["buy MOON"], [{ kind: "cancelled", message: "You took it out." }]);
+  world.outcome = () => null;
+  await pass(1_000);
+  dropPress(rounds().out!.coins[0]!.id);
+  assert.deepEqual([symbols(world.requests), ends["buy NOVA"]], [[["NOVA"]], []]);
+});
+
+test("after a change of account a click that waited sends nothing", async (t) => {
+  const { world, ends, press, pass } = trader(t, "privy");
+  press("MOON");
+  await pass(100);
+  world.here = false;
+  await pass(1_000);
+  assert.deepEqual([kinds(ends), world.requests], [[["failed"]], []]);
+});

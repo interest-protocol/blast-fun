@@ -3,7 +3,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 
@@ -30,7 +29,6 @@ import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
-import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
@@ -103,8 +101,6 @@ export function useCurveTrade(): CurveTradeSession {
  * Mount it under a `LaunchpadSignerProvider`.
  */
 export function CurveTradeProvider({
-  canSubmit,
-  expectedWalletAddress,
   chain,
   launchId,
   coinIconUrl,
@@ -113,24 +109,18 @@ export function CurveTradeProvider({
   commitOutcome,
   ledger,
   onInvalidate,
-  onTurn,
   showPendingReceipt = false,
   displayBalances = true,
-  preflightOnly = false,
   initialCurve,
   controllers: provided,
   children,
 }: Readonly<{
-  canSubmit?: () => boolean;
-  expectedWalletAddress?: string;
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
   showPendingReceipt?: boolean;
-  /** Headless quick trades need only the fresh balances checked by the transaction adapter, and a closed dialog none: its last ones stay drawn. */
+  /** A closed dialog reads none: its last ones stay drawn. */
   displayBalances?: boolean;
-  /** A direct, headless buy uses its fresh transaction read for the receipt too. */
-  preflightOnly?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -139,8 +129,6 @@ export function CurveTradeProvider({
   ledger?: TradeLedger;
   /** Called with the read keys a completed trade invalidates (launch, curve, chart, activity, balances). */
   onInvalidate?: (keys: readonly string[]) => void;
-  /** Hears that a trade waits for the wallet's trades before it, and that its turn has come; fixed for the provider's lifetime. */
-  onTurn?: (now: TurnNews) => void;
   /** A curve already read, for rendering without a node. */
   initialCurve?: CurveRead;
   /** Controllers already created (tests); by default the provider creates them. */
@@ -166,16 +154,10 @@ export function CurveTradeProvider({
     launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
   });
   const [controllers] = useState(() => announceTrades(queries, launchId, provided ?? createCurveTradeControllers({
-    canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
-      const address = signers.current()?.address;
-      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
-    },
     chain,
     signers,
     launchId,
     commitOutcome,
-    onTurn,
-    onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0, launch: value.launch }) : undefined,
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
@@ -312,7 +294,6 @@ export function CurveTradeProvider({
 
   // The curve, read fresh from the node.
   useEffect(() => {
-    if (preflightOnly) return;
     let current = true;
     void readCurve(chain.client, deployment, launchId, Date.now()).then((read) => {
       if (current) setCurveRead((last) => ({ curve: read, generation: refreshes, launch: read.status === "ok" ? read.curve.launch : last.launch }));
@@ -320,12 +301,12 @@ export function CurveTradeProvider({
     return () => {
       current = false;
     };
-  }, [chain, deployment, launchId, refreshes, walletIdentity, preflightOnly]);
+  }, [chain, deployment, launchId, refreshes, walletIdentity]);
 
   // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
   const curveAnswered = curve.status !== "reading";
   useEffect(() => {
-    if (preflightOnly || !displayBalances || !curveAnswered) return;
+    if (!displayBalances || !curveAnswered) return;
     let current = true;
     const signer = signers.current();
     // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
@@ -336,7 +317,7 @@ export function CurveTradeProvider({
     return () => {
       current = false;
     };
-  }, [chain, signers, balanceKey, curveAnswered, quoteType, memeType, displayBalances, preflightOnly]);
+  }, [chain, signers, balanceKey, curveAnswered, quoteType, memeType, displayBalances]);
 
   // A completed trade moves the curve too, so this rail reads it again, one made in another panel of this coin included.
   const invalidateRef = useRef(onInvalidate);

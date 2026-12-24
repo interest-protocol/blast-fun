@@ -90,8 +90,6 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   spends?(input: Input, signer: LaunchpadSigner): readonly string[] | null;
   /** Optional: the input held to the price of this moment, for an action that has to wait in line. It throws when it cannot say (`NotSent` with words for the trader). */
   hold?(context: Omit<ActionContext<Input>, "access">): Promise<Input>;
-  /** Optional: the input as it stands when its turn comes, with a quote that ran out asked again. */
-  renew?(input: Input): Promise<Input>;
   /** Reads the required objects, balances, and route from the node. */
   readFresh(context: ActionContext<Input>): Promise<FreshRead<Fresh>>;
   eligibility(fresh: Fresh, context: ActionContext<Input>): Eligibility;

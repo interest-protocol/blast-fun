@@ -2,11 +2,11 @@
 
 import { accountSwitchPending } from "../account-selection.ts";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { showTrade } from "#web/components/blast-feel/trade-show.ts";
+import { showTrade, type ShownTrade } from "#web/components/blast-feel/trade-show.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { quickBuyWaitText, showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
@@ -14,20 +14,16 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
-import { warmTrade } from "../trade/load-trade";
+import { useCurveChain } from "#web/components/launchpad/trade/curve-trade-context.ts";
+import { loadPrices, warmQuickTrade } from "../trade/load-trade";
+import { pressTrade, type PressEnd } from "../trade/trade-rounds";
+import { useWarmThesisTurn } from "../theses/use-theses";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
-import { NOT_SENT } from "./quick-buy-model";
-import { followTurn, LEFT_IN_LINE, showBuyResult, showLeftBuy, type BuyOwner } from "./quick-buy-result";
-import { quickBuySwap } from "./quick-swap";
+import { showBuyResult, type QuickBuyJob } from "./quick-buy-result";
 import { showTapEnd } from "../trade/trade-settlement";
-import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
-import { amountWithSymbol } from "../coins/pay-route";
-import type { TradeKit } from "../trade/trade-kit";
-import { NotSent } from "../trade/trade-turns.ts";
-import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { alreadyTrading, buyReceipt, dismissLeftTrades, notTraded, showTradeStarted } from "./trade-receipt-toast.tsx";
@@ -45,16 +41,10 @@ function signInDeadline(ms: number): number {
 /** One tap cannot finish the buy (a fee to accept, a sale to join): the coin's page can. */
 const NOT_IN_ONE_TAP = "Open the coin to buy it.";
 
-type Runner = typeof QuickBuyRunner;
-const loadRunner = () => import("./QuickBuyRunner");
-function warmCurveBuy() {
-  void loadRunner().catch(() => undefined);
-}
-
 /** Only an affordable, signing row with a known balance can preload its route code. */
 export function quickBuyPill(buy: RowBuy | null) {
   if (!buy || (!buy.pill.enough && !buy.pill.routes) || buy.pill.held == null || !buy.pill.signs) return buy?.pill ?? null;
-  return { ...buy.pill, onIntent: buy.route === "curve" ? warmCurveBuy : warmTrade };
+  return { ...buy.pill, onIntent: warmQuickTrade };
 }
 
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
@@ -86,45 +76,23 @@ function shortPillError(buy: RowBuy) {
 }
 
 /**
- * A ⚡ on a pool coin whose Quick Buy coin was short: read the wallet again, then pay the Quick Buy
- * coin after all, or the other base coin at the router's price for the Quick Buy amount, or open
- * the trade sheet on the one coin that could pay.
- */
-async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): Promise<QuickBuyOutcome> {
-  if (!kit?.signedIn || !job.isCurrentViewer()) return { kind: "fallback" };
-  try {
-    const wallet = await readQuickWallet(kit, buy);
-    if ("failed" in wallet) return { kind: "failed", message: wallet.failed };
-    const plan = await quickBaseRoute(kit, buy, wallet, (coin, atoms) => reviewAction(buy, coin, atoms));
-    if (plan.kind === "failed" || plan.kind === "review") return plan;
-    if (plan.kind === "direct") return await quickBuySwap(kit, job);
-    const { coin, atoms } = plan;
-    const outcome = await quickBuySwap(kit, job, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms });
-    return outcome.kind === "ok" ? { ...outcome, paid: amountWithSymbol(atoms, coin.decimals, coin.symbol) } : outcome;
-  } catch {
-    return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again.", unsure: true };
-  }
-}
-
-/**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * buys nothing and says so; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
  * (the press explains and sends nothing). Otherwise the button goes busy in place, the coin itself or one toast says
- * what is being bought, and the shared trade path buys. The outcome is told in the same place, by a toast where the
- * coin cannot, and only then is the button free: from the press to the outcome there is always a sign.
- * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
- * A pool buy that still waits ends with its page. One from the wallet in the shell goes on: turning a phone, or
- * opening Home, takes that wallet away without the trader leaving anything.
+ * what is being bought, and the press joins the wallet's next round (`trade-rounds.ts`), which goes on
+ * whatever page comes next. The outcome is told in the same place, by a toast where the coin cannot, and
+ * only then is the button free: from the press to the outcome there is always a sign.
  */
-export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
+export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; waitText: string | null }> {
   const run = useShellActions();
   const kit = useTradeKit();
+  const chain = useCurveChain();
+  const warmThesisTurn = useWarmThesisTurn();
   const viewer = useSocialViewer();
   const { address, walletPending, reconnect, reconnected, walletCount } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
-  const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
   /**
    * Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a
    * session. Holds a deadline, so a sign-out that never lands cannot pop sign-in on a later one.
@@ -134,39 +102,12 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
   useLayoutEffect(() => {
     signedIn.current = viewer.signedIn;
   }, [viewer.signedIn]);
-  const [Runner, setRunner] = useState<Runner | null>(null);
-  const loading = useRef(false);
-  /** Taps made before the runner loaded. */
-  const waiting = useRef<QuickBuyJob[]>([]);
-  const next = useRef(0);
-  /** Curve buys on their way: they run in `runner`, so they end with it. */
-  const running = useRef(new Set<QuickBuyJob>());
-  const mounted = useRef(false);
-  /** Ends the pool buys that still wait when this page is left. */
-  const leaving = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const jobs = running.current;
-    const leave = new AbortController();
-    leaving.current = leave;
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (owner === "page") leave.abort(new NotSent(LEFT_IN_LINE.page));
-      for (const job of jobs) {
-        buying.delete(buyLock(job.walletAddress, job.buy));
-        showLeftBuy(job, owner);
-      }
-      jobs.clear();
-      setJobs([]);
-    };
-  }, [owner]);
   const { buy: dispatch } = quickBuys;
 
-  const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
+  const onSettled = useCallback((job: QuickBuyJob, outcome: PressEnd) => {
     const currentViewer = job.isCurrentViewer();
     // The lock against a second buy waits for no toast.
     buying.delete(buyLock(job.walletAddress, job.buy));
-    running.current.delete(job);
     const free = () => {
       dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
       showTapEnd(job.show, outcome, currentViewer, NOT_IN_ONE_TAP);
@@ -200,8 +141,6 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
   useEffect(() => {
     if (!viewer.signedIn) dismissToast("quick-buy-wallet");
   }, [viewer.signedIn]);
-
-  const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
   const openSignIn = () => {
     if (!run("openSignIn")) router.push(gate.signInHref);
@@ -304,44 +243,30 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
     }
     if (!walletAddress) return;
     buying.add(lock);
-    next.current += 1;
     const { pill } = buy;
     const isCurrentViewer = captureViewer();
-    const turn = followTurn(showTrade({ side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url }));
+    const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url };
+    const show = showTrade(shown);
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, ...turn, left: leaving.current?.signal };
+    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
     dispatch({ type: "start", key: coin.key });
-    if (!coin.route) return submit(job);
-    void coin.route.then((routed) => routed && isCurrentViewer() ? submit({ ...job, buy: routed }) : onSettled(job, { kind: "fallback" }));
-  };
-
-  const submit = (job: QuickBuyJob) => {
-    const { buy } = job;
-    if (buy.route === "swap") {
-      void (buy.pill.routes ? routedSwap(kit, buy, job) : quickBuySwap(kit, job)).then((outcome) => onSettled(job, outcome));
-      return;
-    }
-    // The page that would run it is gone: nothing was sent.
-    if (!mounted.current) return onSettled(job, { kind: "failed", message: NOT_SENT });
-    running.current.add(job);
-    setJobs((current) => [...current, job]);
-    if (Runner) return;
-    waiting.current.push(job);
-    if (loading.current) return;
-    loading.current = true;
-    loadRunner().then((module) => setRunner(() => module.QuickBuyRunner), () => {
-      // Nothing was sent: every waiting tap stops.
-      for (const each of waiting.current) if (running.current.has(each)) onSettled(each, { kind: "failed", message: NOT_SENT });
-      setJobs([]);
-    }).finally(() => {
-      loading.current = false;
-      waiting.current = [];
+    if (!kit?.signedIn) return onSettled(job, { kind: "fallback" });
+    warmThesisTurn();
+    let going = job;
+    pressTrade({
+      shown, kit, isCurrentViewer, turn: show,
+      price: async () => {
+        const [prices, routed] = await Promise.all([loadPrices(), coin.route ?? buy]);
+        if (!routed) return { end: { kind: "fallback" } };
+        going = { ...job, buy: routed };
+        return prices.priceBuy(kit, routed, chain);
+      },
+      ended: (end) => onSettled(going, end),
     });
   };
 
   return {
     tap,
     waitText: walletPending ? quickBuyWaitText(viewer.signedIn) : null,
-    runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
   };
 }

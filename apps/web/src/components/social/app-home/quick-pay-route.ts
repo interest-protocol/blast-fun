@@ -20,6 +20,7 @@ import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRe
 import { atomsText } from "@blast/core/web/format.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { SUI_FEE_RESERVE_ATOMS, walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { amountWithSymbol, exactInRetry, exactOutAsk, firstRoute, mostRoutable, nothingCoversText, routeCandidates, routedPaidText, routeImpactRefusal, sameCoinType, spendableAtoms, type PayNeed, type RouteAllowance, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
@@ -29,7 +30,6 @@ import { tradeSide } from "../trade/trade-ticket";
 import { isOffered } from "../trades/trade-quote-view";
 import { payAtoms, type RowBuy } from "./phone-home-model";
 import { homeSlippage, NOT_SENT } from "./quick-buy-model";
-import { quickCurvePayment, type CurvePayment } from "./quick-swap.ts";
 
 export const WALLET_UNREAD = "Couldn’t read your wallet. Nothing was sent.";
 const PRICE_UNKNOWN = "Couldn’t price the Quick Buy amount. Nothing was sent.";
@@ -136,8 +136,8 @@ export async function quickBaseRoute(kit: TradeKit, buy: RowBuy, wallet: Wallet,
   return { kind: "failed", message: nothingCoversText(need, mostRoutable(wallet.coins, need.coinType, homeSlippage(buy.action.slippageBps))) };
 }
 
-/** A routed curve payment, as the curve trade takes it, and what the receipt says was paid. */
-export type QuickCurveRoute = Readonly<{ amount: string; paid: string }> & CurvePayment;
+/** A routed curve payment: what the wallet gives, what the swap lands, and what the receipt says was paid. */
+export type QuickCurveRoute = Readonly<{ atoms: bigint; paid: string; minimumOut: bigint; payment: NonNullable<CurveTradeInput["payment"]> }>;
 
 function quoteMatches(quote: SocialTradeQuote, request: SocialTradeQuoteRequest): boolean {
   return isOffered(quote, Date.now()) && quote.offer_refused === null && quote.unavailable_reason === null
@@ -208,11 +208,10 @@ export async function quickCurveExactOut(kit: TradeKit, buy: RowBuy, wallet: Wal
     const minimum = minimumOut(expected, BigInt(tolerance));
     if (minimum <= 0n || previewBuy(launch, landed).memeOutNet < minimum) return { next: NOT_SENT };
     return { ok: {
-      amount: atomsText(amountIn, coin.decimals),
+      atoms: amountIn,
       paid: routedPaidText({ atoms: amountIn, decimals: coin.decimals, symbol: coin.symbol }, { atoms: landed, decimals: need.decimals, symbol: need.symbol }),
       minimumOut: minimum,
       payment: { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quoteId: quote.quote_id!, quoteAmount: landed.toString(), expiresAtMs: quote.expires_at_ms! },
-      requote: () => quickCurvePayment(kit, buy, launch, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, atoms: amountIn }).then(({ payment }) => payment),
     } };
   };
   const result = await firstRoute(candidates, attempt, { maxQuotes: 2 });

@@ -44,7 +44,7 @@ function TradedTheses({ read, theses }: Readonly<{ read: ThesesRead; theses: rea
   const rows = useThesisRows(theses, coins);
   const [quick] = usePresetPrefs();
   const quickBuys = useQuickBuys();
-  const { tap, runner } = useQuickBuy(quickBuys, "page");
+  const { tap } = useQuickBuy(quickBuys);
   const run = useShellActions();
   const onBuy: HomeBuyPress = (buy, coin, dialog) => { if (dialog) run("openTrade", encodeTradeAction(buy.action)); else tap(buy, coin); };
   const coinMarket = useCoinMarket({ home: { quick, quickBuys }, nowMs, trading: useTradingOn(), balances: usePayBalances(), onBuy }, rows);
@@ -54,7 +54,6 @@ function TradedTheses({ read, theses }: Readonly<{ read: ThesesRead; theses: rea
         {theses.map((card) => <li key={card.thesis_id}><TradedThesis card={card} coin={coins.get(boardCoinKey(card.coin))} frame={frame} nowMs={nowMs} {...coinMarket} /></li>)}
       </ThesisList>
     </ThesisPages>
-    {runner}
   </>;
 }
 
