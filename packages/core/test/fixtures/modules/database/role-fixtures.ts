@@ -513,6 +513,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     decimals SMALLINT NOT NULL,
     icon_url TEXT,
     site_icon_url TEXT,
+    metadata_id TEXT,
     dev TEXT,
     verified_team BOOLEAN NOT NULL,
     verified_community BOOLEAN NOT NULL,
@@ -754,7 +755,7 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.prices AS
   SELECT coin_type, usd_price, as_of_ms, source FROM blast_infra_fixture.prices;
   CREATE VIEW chain_read_v1.listed_coins AS
-  SELECT coin_type, position, kind, category, symbol, name, chain_name, decimals, icon_url, site_icon_url, dev, verified_team, verified_community,
+  SELECT coin_type, position, kind, category, symbol, name, chain_name, decimals, icon_url, site_icon_url, metadata_id, dev, verified_team, verified_community,
     post_quantum, raise_order, wallet_order, usd_stable, price_source, holders_tracked, tracking_started_at_ms, pools
   FROM blast_infra_fixture.listed_coins;
   CREATE VIEW chain_read_v1.vesting_schedules AS
