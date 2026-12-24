@@ -137,7 +137,7 @@ test("a verified coin wears the check, and a coin that only wears its ticker say
   });
   const mine = [...container.querySelectorAll('[role="option"]')].slice(0, 8);
   assert.deepEqual(mine.map((row) => row.querySelector(".unverified")?.getAttribute("title")).slice(4), [
-    "This is not the USDC listed on Blast", undefined, "This ticker has a letter outside A to Z", "This is not the SUI listed on Blast",
+    "This is not the USDC listed on Blast", undefined, "This ticker has a character that is not A to Z or a number", "This is not the SUI listed on Blast",
   ]);
   assert.deepEqual(mine.map((row) => [
     row.querySelector(".text > b")!.textContent,
@@ -154,7 +154,7 @@ test("a verified coin wears the check, and a coin that only wears its ticker say
     ["SUl", undefined, "Unverified · Sui"],
   ]);
 });
-test("a held coin keeps the check the coin list gave it while the next search loads and after it", async (t) => {
+test("a held coin keeps the check the coin list gave it until a later answer takes it back", async (t) => {
   const held: WalletCoinView = { ...UNLISTED, coinType: `0x${"d".repeat(64)}::coin::MOSS`, symbol: "MOSS", name: "Moss", metadataAvailable: true, presale: null };
   const next = Promise.withResolvers<readonly WalletCoinView[]>();
   const container = await mount(t, {
@@ -162,7 +162,7 @@ test("a held coin keeps the check the coin list gave it while the next search lo
     wallet: [held],
     pins: [],
     hidden: false,
-    listCoins: async (query) => query === null ? [{ ...held, atoms: 0n, verifiedTeam: true }] : next.promise,
+    listCoins: async (query) => query === null ? [{ ...held, atoms: 0n, verifiedTeam: true }] : query === "mos" ? [{ ...held, atoms: 0n }] : next.promise,
     onPick: () => {},
   });
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -172,6 +172,8 @@ test("a held coin keeps the check the coin list gave it while the next search lo
   assert.equal(check(), "Verified", "the search is still out");
   await act(async () => next.resolve([]));
   assert.equal(check(), "Verified", "an answer that does not name the coin takes nothing back");
+  await search(container, "mos");
+  assert.equal(check(), undefined, "a later answer that names it without the check takes the check back");
 });
 test("swap keeps its eligibility restrictions for the same coin", async (t) => {
   const container = await mount(t, {

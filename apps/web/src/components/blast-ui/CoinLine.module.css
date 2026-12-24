@@ -1,5 +1,8 @@
-/* One line each, however long the ticker and the name, so every row is one height. */
-.line { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.875rem; line-height: 1.2; }
+/*
+ * One line each, however long the ticker and the name, so every row is one height. It never gets narrower than
+ * "Unverified" needs: whoever sends a fake coin picks its amount, so the figure beside it gives way instead.
+ */
+.line { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 9rem; font-size: 0.875rem; line-height: 1.2; }
 .mark { flex: none; width: 1.75rem; height: 1.75rem; }
 .text { flex: 1; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
 .text > b { display: flex; align-items: center; gap: 0.25rem; font-weight: 600; }

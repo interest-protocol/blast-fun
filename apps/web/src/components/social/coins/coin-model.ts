@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasForeignLetter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -159,7 +159,7 @@ export function rowMarks({ coinType, symbol, verifiedTeam }: Pick<WalletCoinView
 function tickerWarning(coinType: string, symbol: string): string | undefined {
   const twin = listedTwin(coinType, symbol);
   if (twin) return `This is not the ${twin.symbol} listed on Blast`;
-  return !coreCoin(coinType) && hasForeignLetter(symbol) ? "This ticker has a letter outside A to Z" : undefined;
+  return !coreCoin(coinType) && hasOddCharacter(symbol) ? "This ticker has a character that is not A to Z or a number" : undefined;
 }
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */

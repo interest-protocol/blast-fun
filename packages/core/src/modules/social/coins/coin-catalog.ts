@@ -482,17 +482,30 @@ export function coinNameMatches(coinType: string, name: string, lowerQuery: stri
   return name.toLowerCase().includes(lowerQuery) || !!coinDisplayAlias(coinType)?.onChainName.toLowerCase().includes(lowerQuery);
 }
 
-/** `$USDC`, `usdc` and `USDC.` read as one ticker, and so do characters that look alike: l, 1 and | as I, 0 as O. */
+/** What each character reads as at a glance. A `$` reads both ways (`tickerReadings`). */
+const READS_AS: Readonly<Record<string, string>> = { l: "i", 1: "i", "|": "i", 0: "o", 5: "s", 3: "e", 4: "a", "@": "a", 8: "b", 7: "t" };
+
+/** `usdc`, `USDC.` and `U5DC` read as one ticker; a ticker with no letter or digit stays itself. */
 const tickerKey = (symbol: string) =>
-  symbol.normalize("NFKC").toLowerCase().replace(/[l1|]/g, "i").replaceAll("0", "o").replace(/[^\p{L}\p{N}]/gu, "") || symbol;
+  symbol.normalize("NFKD").toLowerCase().replaceAll("vv", "w").replace(/[l1|053478@]/g, (character) => READS_AS[character]!).replace(/[^\p{L}\p{N}]/gu, "") || symbol;
 const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
+
+/** `$` is a sign before a ticker (`$USDC`) or an S inside one (`$UI`, `U$DC`), and both in `$U$DC`. */
+const tickerReadings = (symbol: string) => [symbol, symbol.replaceAll("$", "s"), symbol.replace("$", "").replaceAll("$", "s")];
 
 /** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
 export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
-  coreCoin(coinType) ? undefined : byTicker().get(tickerKey(symbol));
+  coreCoin(coinType) ? undefined : tickerReadings(symbol).map((reading) => byTicker().get(tickerKey(reading))).find(Boolean);
 
-/** A letter outside A to Z, which no launch on Blast can have: a Cyrillic С reads as a C, and no list of such pairs is ever complete. */
-export const hasForeignLetter = (symbol: string): boolean => /(?![A-Za-z])\p{L}/u.test(symbol.normalize("NFC"));
+/** An emoji, but not a boxed letter or a flag's (🆂, 🇸) or a sign made of letters (™): those read as a ticker. */
+const EMOJI = String.raw`(?![\u00a9\u00ae\u2122\u2139\u24c2\u{1f100}-\u{1f1ff}])\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}]?`;
+const PLAIN_TICKER = new RegExp(String.raw`^(?:[A-Za-z0-9$.\- ]|${EMOJI}(?:\u200d${EMOJI})*)*$`, "u");
+
+/**
+ * A character outside A to Z and 0 to 9, which no launch on Blast can have: a Cyrillic С, a boxed letter or a hidden one
+ * that turns the text around. No list of look-alikes is ever complete, so everything but an emoji and `$`, `.`, `-` counts.
+ */
+export const hasOddCharacter = (symbol: string): boolean => !PLAIN_TICKER.test(symbol);
 
 export function blastV1Coin(coinType: string): ListedCoin | undefined {
   const coin = coreCoin(coinType);
