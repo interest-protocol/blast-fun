@@ -463,6 +463,7 @@ defines the response. Choose one query per request.
 | Chart | `?coin=<encoded coin type>&from_ms=<exclusive>&to_ms=<inclusive>` | Buys and sells by currently qualifying wallets. Use the same range as chart trades, up to 30 days. |
 | Wallet | `?wallet=<canonical 0x address>` | One visible address's score and verified profitable sells, including wins by an overall losing wallet. |
 | Profile | `?callsign=maya` | Separate scores for qualifying public portfolio addresses and their profitable sells. The address fields are null. |
+| One coin of a profile | `?callsign=maya&coin=<encoded coin type>&outcome=all` | The same, for the sales of one coin. Names no wallet. |
 
 Wallet and profile queries default to `outcome=win`. Set `outcome=loss` for
 losses or `outcome=all` for all verified sales, including break-even sales.

@@ -68,6 +68,7 @@ export const MarketApi = HttpApiGroup.make("market")
       params: PoolParams,
     }),
     read("coin", "/coins/:coinType", CheckpointQuery, CoinParams),
+    read("coinTrades", "/coins/:coinType/trades", TradesQuery, CoinParams),
     read("holders", "/coins/:coinType/holders", HoldersQuery, CoinParams),
     read("links", "/coins/:coinType/links", LinksQuery, CoinParams),
     read("distributions", "/coins/:coinType/distributions", CheckpointQuery, CoinParams),

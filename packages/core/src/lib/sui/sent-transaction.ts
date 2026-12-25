@@ -7,7 +7,7 @@ import { RpcError } from "@mysten/sui/grpc";
  */
 export const SEND_SETTLES_WITHIN_MS = 10 * 60_000;
 /** Sui nodes drop a transaction after about 14 days, so one that is missing this long after its time proves nothing. */
-const MISSING_PROVES_UNSENT_FOR_MS = 7 * 86_400_000;
+export const MISSING_PROVES_UNSENT_FOR_MS = 7 * 86_400_000;
 
 /** A digest the node does not know, and the time that same node had reached when it said so; null when it did not say. */
 export type MissingTransaction = Readonly<{ missingAtMs: number | null }>;
