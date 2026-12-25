@@ -14,7 +14,7 @@ import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
 import { answers, DIGEST, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
-import { installTestDom, isOff, sayFocusLeaves, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pressAndType, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
 const { act } = await import("react");
@@ -231,18 +231,7 @@ const sent = (): WithdrawResult => ({ status: "sent", digest: DIGEST, transfer: 
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: what is typed right after the coin is changed, and after one is picked, goes into the new step`, async (t) => {
-    sayFocusLeaves(t);
     const { close, row } = await withdrawal(t, frame);
-    /** Presses a control by the keyboard, gives the window the frames in which it takes a lost focus, and types. */
-    const pressAndType = async (control: HTMLElement, text: string) => {
-      await act(async () => {
-        control.focus();
-        control.click();
-        for (let frames = 0; frames < 3; frames += 1) await new Promise(requestAnimationFrame);
-      });
-      const field = document.activeElement;
-      if (field instanceof HTMLInputElement) await act(async () => { setInputValue(field, text); field.dispatchEvent(testEvent("input")); });
-    };
     const value = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)?.value;
     await pressAndType(document.querySelector<HTMLElement>('[aria-label="SUI. Change coin"]')!, "su");
     assert.equal(value("ws-wd-q"), "su");

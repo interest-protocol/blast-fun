@@ -349,14 +349,14 @@ function Inbound({ panel, card, flippedRef, blast, onDone, addressProblem }: Dir
       panel.setQuery("");
     },
     onQuery: panel.setQuery,
-    onPick: (key) => {
+    onPick: (key) => changeStep(() => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.changed(form.setToIndex)(key === "USDC" ? 1 : 0);
       else {
         const next = (tokens.data ?? info.tokens).find((option) => option.mayan === key);
         if (next) form.changed(form.chooseToken)(next);
       }
       panel.go(FORM);
-    },
+    }, focusAmount),
     onAmount: (text) => {
       panel.setTyped(true);
       form.changed(form.setAmount)(text);
@@ -599,7 +599,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProble
       panel.setQuery("");
     },
     onQuery: panel.setQuery,
-    onPick: (key) => {
+    onPick: (key) => changeStep(() => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.edit(() => form.setTo(key === "USDC" ? "USDC" : "native"));
       else
         form.edit(() => {
@@ -607,7 +607,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProble
           form.setAmount("");
         });
       panel.go(FORM);
-    },
+    }, focusAmount),
     onAmount: (text) => {
       panel.setTyped(true);
       form.edit(() => form.setAmount(text));

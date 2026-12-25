@@ -15,11 +15,12 @@ import { bcs } from "@mysten/sui/bcs";
 import { toBase58 } from "@mysten/sui/utils";
 import { getWallets, ReadonlyWalletAccount } from "@mysten/wallet-standard";
 import { FetchRequest, toUtf8Bytes, toUtf8String } from "ethers";
+import type { ReactNode } from "react";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
 import { mockBridgeOutQuote } from "../../../../../test/fixtures/social/bridge/mock-bridge-out.ts";
-import { installTestDom, isOff, pressDuring, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pressAndType, pressDuring, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
 import { MAYAN_EXPLORER, type Eip1193 } from "../../bridge/bridge-sdk.ts";
 
@@ -32,6 +33,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
+const { KitDialog, KitDialogPopup } = await import("#web/components/blast-ui/kit/KitDialog.tsx");
 const { BridgeProvider } = await import("../../bridge/bridge-context.tsx");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { default: BridgeLive } = await import("./BridgeLive.tsx");
@@ -123,7 +125,8 @@ function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[], solana
   };
 }
 
-async function mount({ signedIn, blast = signedIn ? BLAST : null, evm = [], reverse = false }: Readonly<{ signedIn: boolean; blast?: string | null; reverse?: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
+/** `dialog`: in an open window, as the wallet shows it, which takes back a focus that is lost. */
+async function mount({ signedIn, blast = signedIn ? BLAST : null, evm = [], reverse = false, dialog = false }: Readonly<{ signedIn: boolean; blast?: string | null; reverse?: boolean; evm?: ReturnType<typeof evmWallet>[]; dialog?: boolean }>) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -132,12 +135,13 @@ async function mount({ signedIn, blast = signedIn ? BLAST : null, evm = [], reve
   const session: PrivySession = privySessionValue(null, false, () => new Promise<PrivyRuntime>(() => undefined), () => () => undefined);
   const connects: Connects = [];
   const client = createTestQueryClient();
+  const inPlace = (live: ReactNode) => dialog ? <KitDialog open><KitDialogPopup aria-label="Wallet">{live}</KitDialogPopup></KitDialog> : live;
   const render = (blastAddress: string | null) => act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
         <SocialViewerProvider signedIn={signedIn} sessionIdentity="wallet" getAccessToken={async () => "test-token"}>
           <BridgeProvider enabled reverseEnabled={reverse}>
-            <BridgeLive blastAddress={blastAddress} onSignIn={() => undefined} signedIn={signedIn} />
+            {inPlace(<BridgeLive blastAddress={blastAddress} onSignIn={() => undefined} signedIn={signedIn} />)}
           </BridgeProvider>
         </SocialViewerProvider>
       </PrivySourceWalletsContext>
@@ -271,6 +275,22 @@ test("the pickers show all chains, search narrows, and choosing a chain or coin 
   } finally {
     await panel.unmount();
   }
+});
+
+test("what is typed right after a coin is picked is the amount, on both sides and both ways", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, reverse: true, dialog: true });
+  t.after(panel.unmount);
+  const pick = async (side: "From" | "Send" | "Get", list: string, text: string) => {
+    await panel.click(await waitFor(() => panel.coin(side), side));
+    await pressAndType(await waitFor(() => panel.rows(list)[0], list), text);
+    assert.equal(panel.q<HTMLInputElement>("#ws-br-amt")?.value, text);
+  };
+  await pick("From", "Coins on Base", "1");
+  await pick("Get", "Coins on Sui", "2");
+  await panel.click(panel.q(".sw-flip"));
+  await pick("Send", "Coins on Sui", "3");
+  await pick("Get", "Coins on Base", "4");
 });
 
 test("Connect opens Privy's EVM picker on the first click and shows the chosen wallet on From", async (t) => {

@@ -330,14 +330,29 @@ export async function pressDuring(button: HTMLElement, change: () => Promise<voi
   await send("click");
 }
 
-/** jsdom lets the focused element leave the page in silence. A browser says it lost the focus, and an open window then takes it. */
-export function sayFocusLeaves(t: TestContext) {
+/**
+ * A press by the keyboard, then `text` typed wherever the focus is once an open window has taken back one that was lost.
+ * jsdom lets a focused element leave the page in silence. A browser says it lost the focus, and the window hears that.
+ */
+export async function pressAndType(control: HTMLElement, text: string): Promise<void> {
+  const { act } = await import("react");
   const { removeChild } = Node.prototype;
-  t.mock.method(Node.prototype, "removeChild", function leave<T extends Node>(this: Node, child: T): T {
+  Node.prototype.removeChild = function leave<T extends Node>(this: Node, child: T): T {
     const { activeElement } = document;
-    if (activeElement !== document.body && child.contains(activeElement)) activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    if (activeElement !== document.body && child.contains(activeElement)) activeElement?.dispatchEvent(testEvent("focusout"));
     return removeChild.call(this, child) as T;
-  });
+  };
+  try {
+    await act(async () => {
+      control.focus();
+      control.click();
+      for (let frames = 0; frames < 3; frames += 1) await new Promise(requestAnimationFrame);
+    });
+  } finally {
+    Node.prototype.removeChild = removeChild;
+  }
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement) await act(async () => { setInputValue(field, text); field.dispatchEvent(testEvent("input")); });
 }
 
 export function recordClipboardWrites(t: TestContext) {
