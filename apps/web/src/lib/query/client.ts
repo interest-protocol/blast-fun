@@ -44,7 +44,7 @@ export class QueryRefusal extends PublicError {
   readonly retryAfterSeconds: number | null;
   readonly requestId: string | undefined;
   constructor(code: string, options: Readonly<{ httpStatus?: number | null; retryAfterSeconds?: number | null; requestId?: string }> = {}) {
-    super(QUERY_REFUSAL_MESSAGES.get(code) ?? "The server refused the read. Review it and retry.", { ...options, code });
+    super(QUERY_REFUSAL_MESSAGES.get(code) ?? "Something went wrong on our side. Try again.", { ...options, code });
     this.name = "QueryRefusal";
     this.httpStatus = options.httpStatus ?? null;
     this.retryAfterSeconds = options.retryAfterSeconds ?? null;
@@ -56,7 +56,7 @@ export class QueryRefusal extends PublicError {
 export class QueryTransientError extends PublicError {
   readonly httpStatus: number | null;
   readonly requestId: string | undefined;
-  constructor(message = "The read could not load. Check your connection and retry.", httpStatus: number | null = null, requestId?: string, code = "network_unavailable") {
+  constructor(message = "Check your connection and try again.", httpStatus: number | null = null, requestId?: string, code = "network_unavailable") {
     super(message, { httpStatus, requestId, code });
     this.name = "QueryTransientError";
     this.httpStatus = httpStatus;

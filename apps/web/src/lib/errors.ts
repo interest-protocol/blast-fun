@@ -67,7 +67,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   network_unavailable: "Blast could not be reached. Check your connection and try again.",
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
   request_cancelled: "The request was cancelled.",
-  invalid_response: "Blast returned an unreadable response. Try again.",
+  invalid_response: "Something went wrong on our side. Try again.",
   page_unavailable: "This page could not load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
