@@ -63,7 +63,7 @@ import { canPayQuote, curveCandidate, curveRoute, givenLaunchId, keepCurveSelect
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 // The trade paths bring the chain client and its cryptography, and few swaps are for a presale, so none is part of a
-// page's first load. While a module loads, the form is drawn and only a coin can be chosen (`SwapLoading`).
+// page's first load. While a module loads, the form is drawn, and a coin and an amount can be set (`SwapLoading`).
 const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
   ({ CurveSwap }) => ({ default: CurveSwap }),
   () => ({ default: TradingUnavailable }),
@@ -404,7 +404,7 @@ const TRADING_CODE_LATE_MS = 10_000;
 
 /**
  * The trading code is on its way. The dialog mounts again when it is here, and only that code knows
- * the exact balance, so no amount, share or Flip before. The chosen coin is the session's: it can be picked now.
+ * the exact balance, so no share or Flip before. The chosen coin and a typed amount are the session's: they can be set now.
  */
 function SwapLoading({ state }: Readonly<{ state: ViewState }>) {
   const [late, setLate] = useState(false);
@@ -507,6 +507,8 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     get: getSide(pair, controls.panels, market, amountTyped(shownAmount), picks, controls.successful),
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
+    // A presale's own form takes this one's place, with an amount of its own.
+    typing: choosable && presaleOf(pair.get) === null,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
     // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
     empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),

@@ -106,21 +106,26 @@ function SwapButton() {
 }
 
 // First in this file: afterwards the trading code is here.
-test("opened before its code is here, Swap keeps the keyboard in the amount and gives it back to its button once, on closing", async t => {
+test("opened by its key before its code is here, Swap keeps what is typed and the keyboard, and gives the keyboard back once, on closing", async t => {
   const code = Promise.withResolvers<void>();
   tradingCode.arrives = code.promise;
   t.after(() => code.resolve());
-  const { close } = await mount(t, true, false, <><ShellSwap home={false} /><SwapButton /></>);
+  const { byKey, close } = await mount(t, true, false, <><ShellSwap home={false} /><SwapButton /></>);
   const opener = findButton("Swap")!;
   opener.focus();
   let returned = 0;
   opener.addEventListener("focus", () => { returned += 1; });
-  await act(async () => opener.click());
+  await byKey();
   await waitFor(() => document.activeElement === amountField(), "the keyboard in the amount while the trading code is on its way");
-  assert.equal(amountField()!.readOnly, true);
+  const early = amountField()!;
+  assert.equal(early.readOnly, false, "a digit typed at once is not lost");
+  assert.deepEqual([early.selectionStart, early.selectionEnd], [0, early.value.length], "the first digit replaces the amount Swap opens with");
+  await act(async () => { setInputValue(early, "25"); early.dispatchEvent(testEvent("input")); });
   code.resolve();
-  await waitFor(() => amountField()?.readOnly === false, "the trading code");
-  await waitFor(() => document.activeElement === amountField(), "the keyboard in the amount");
+  const amount = await waitFor(() => { const now = amountField(); return now !== early && now; }, "the trading code");
+  await waitFor(() => document.activeElement === amount, "the keyboard in the amount");
+  assert.equal(amount.value, "25");
+  assert.deepEqual([amount.selectionStart, amount.selectionEnd], [2, 2], "the next digit goes after it");
   assert.equal(returned, 0, "the button behind the window never got the keyboard");
   await close();
   await waitFor(() => document.activeElement === opener, "the keyboard back on the button");

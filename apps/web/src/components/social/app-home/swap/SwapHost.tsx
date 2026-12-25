@@ -60,12 +60,15 @@ export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
+  // The dialog mounts again when the trading code is here. An amount typed by then is not selected, or the next digit would replace it.
+  const [typedIn, setTypedIn] = useState<number | null>(null);
   const [recent, setRecent] = useState<readonly WalletCoinView[]>([]);
   useEffect(() => idleCode(warmAggregator), []);
   if (shown === null) return null;
+  const selectAmount = (coin: unknown) => typedIn === shown.id ? false : shown.fromShortcut ? coin === null : undefined;
   return (
     <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
-      {(steps) => <SwapDialog {...steps} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={shown.fromShortcut && steps.view.get.coin === null} />}
+      {(steps) => <SwapDialog {...steps} onAmount={(text) => { setTypedIn(shown.id); steps.onAmount(text); }} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={selectAmount(steps.view.get.coin)} />}
     </SwapSession>
   );
 }

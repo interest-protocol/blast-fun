@@ -122,6 +122,8 @@ export type SwapDialogView = Readonly<{
   }>;
   flip: Readonly<{ off: boolean }>;
   locked: boolean;
+  /** The amount can be typed although the rest is locked: the trading code is on its way. */
+  typing?: boolean;
   /** The pick the amount equals, among the trader's own percents. */
   picked: (percents: QuickPercents) => AmountPick | null;
   /** The wallet holds none of what is paid, so no share of it can be picked. */
@@ -176,6 +178,7 @@ export type SwapSteps = Readonly<{
 }>;
 
 export type SwapDialogProps = SwapSteps & Readonly<{
+  /** The amount takes the keyboard at once: selected (true), or with the caret after what was typed (false). */
   selectAmountOnOpen?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -190,7 +193,8 @@ function focusOwnForm(form: HTMLElement) {
 /** Where the form's focus opens: a mouse or a keyboard goes to the amount; a finger does not, so no keyboard covers the form. */
 function formFocus(type: string, amount: HTMLInputElement | null, ownForm: HTMLElement | null, select: boolean | undefined) {
   if (ownForm) return focusOwnForm(ownForm);
-  if (select) return focusForTyping(amount, true);
+  if (select === false) amount?.setSelectionRange(amount.value.length, amount.value.length);
+  if (select !== undefined) return focusForTyping(amount, select);
   if (type === "touch" || window.matchMedia?.("(pointer: coarse)").matches) return true;
   return amount ?? true;
 }
@@ -282,14 +286,15 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
     flushSync(() => on.onDetailsOpen(true));
     slippageRef.current?.focus();
   };
+  const amountLocked = view.locked && !view.typing;
   const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: toSlippage };
   const inputs = <>
     <AmountField
       id={payId}
       label={view.payLabel}
       aria-invalid={action.block?.tone === "wrong" && action.block.field === "pay"}
-      {...decimalFieldProps(on.onAmount, { locked: view.locked })}
-      readOnly={view.locked}
+      {...decimalFieldProps(on.onAmount, { locked: amountLocked })}
+      readOnly={amountLocked}
       ref={payRef}
       sub={<>
         <Dollars usd={pay.usd} />
