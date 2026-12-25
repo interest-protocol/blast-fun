@@ -76,7 +76,7 @@ export function WalletChartMarkers({ badges }: Readonly<{ badges: readonly Badge
         surface="plain"
         className={styles.walletMark}
         {...dyn({ left: badge.left, top: badge.top, width: badge.badgeWidth, height: badge.badgeHeight })}
-        title={`${countWords(badge.count, badge.side, `${badge.side}s`)} · ${badge.labels.map(label => WALLET_LABELS[label].name).join(", ")}`}
+        title={`${countWords(badge.count, badge.side, `${badge.side}s`)} · ${badge.labels.map(label => WALLET_LABELS[label]).join(", ")}`}
         aria-label={openingSingle ? loadingLabel : action}
         disabled={Boolean(single && pending)}
         focusableDisabled

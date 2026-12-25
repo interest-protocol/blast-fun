@@ -9,8 +9,8 @@ import { Sales, useSaleQueue } from "./app-home/portfolio/use-portfolio-sales.ts
 const ShellPortfolioContext = createContext<ShellPortfolio>(NO_SHELL_PORTFOLIO);
 
 export function ShellPortfolioProvider({ value, children }: Readonly<{ value: ShellPortfolio; children: ReactNode }>) {
-  const { actions, runner } = useSaleQueue(value.refresh);
-  return <ShellPortfolioContext value={value}><Sales value={actions}>{children}{runner}</Sales></ShellPortfolioContext>;
+  const sales = useSaleQueue(value.refresh);
+  return <ShellPortfolioContext value={value}><Sales value={sales}>{children}</Sales></ShellPortfolioContext>;
 }
 
 /** The shell's `refresh` for the viewer's portfolios. */

@@ -38,8 +38,8 @@ hooks.deregister();
 
 /** The header's money as a coin page draws it, beside a field to type in. */
 function CoinPage() {
-  const { money, runners } = useShellMoney(true);
-  return <>{money}{runners}<input aria-label="Amount" /></>;
+  const { money } = useShellMoney(true);
+  return <>{money}<input aria-label="Amount" /></>;
 }
 
 /** On 24 December 2026 P opened the portfolio on Home alone, while S and / worked on every page. */

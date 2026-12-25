@@ -5,7 +5,7 @@ import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { useState } from "react";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 // Next's image component is verified in the browser; DOM tests need only its image.
@@ -117,7 +117,7 @@ test("closing a card finishes the sheet exit and restores the opener, including 
   await act(async () => motion.finishAll());
   assert.equal(document.querySelector('[role="dialog"]') === null, true);
   assert.equal(document.activeElement === opener, true);
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 });
 
 

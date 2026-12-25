@@ -1,7 +1,7 @@
-import type { MockTimers } from "node:test";
+import type { MockTimers, TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
@@ -65,6 +65,8 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     moved: 0,
     /** The account that pressed is still signed in. */
     here: true,
+    /** The wallet it trades with now; null while that drops out. */
+    active: wallet as string | null,
     /** What it answers; a promise for one that takes its time, or never comes. */
     answer: (build: TradeBatchBuild): unknown => build,
     /** The wallet's own gas is looked up. Throws when it cannot pay. */
@@ -131,7 +133,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
         await world.look("transaction", signal);
         const status = digest === world.coin.usedBy ? RAN_WELL : world.outcome(digest);
         if (status) return shown(digest, status);
-        throw new Error("not found");
+        throw new TransactionError("notFound", digest);
       },
       async getObject({ signal }: { signal?: AbortSignal }) {
         await world.look("object", signal);
@@ -162,11 +164,26 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     walletSigner: (address) => ({ fee: "wallet", address, signTransaction: async (bytes) => ({ signature: await sign(bytes), bytes: toBase64(bytes) }) }),
     moved: () => { world.moved += 1; },
     canSubmit: () => world.here,
+    stillActive: (address) => world.active === null || world.active === address,
   };
   return Object.assign(world, { deps });
 }
 
 const quoteOf = ({ trade }: BatchAsk) => trade.kind === "sale" ? trade.coin_type : trade.quote_id ?? "";
+
+/** The browser's storage, as another page left it. */
+export function browserStorage(t: TestContext, left: Record<string, string> = {}) {
+  const kept: Record<string, string> = { ...left };
+  Object.defineProperties(kept, {
+    getItem: { value: (key: string) => kept[key] ?? null },
+    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
+    removeItem: { value: (key: string) => { delete kept[key]; } },
+  });
+  const before = globalThis.window;
+  globalThis.window = { localStorage: kept } as never;
+  t.after(() => { globalThis.window = before; });
+  return kept;
+}
 
 /** Lets `ms` of pretend time go by, and everything that waits for it happen. */
 export async function pass(timers: MockTimers, ms: number): Promise<void> {

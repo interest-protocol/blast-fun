@@ -35,6 +35,7 @@ import type {
   SponsorChain,
   SponsorSimulation,
   SponsorSimulationFailure,
+  SponsorTransactionLookup,
 } from "./chain.ts";
 import {
   evaluateSponsorPolicy,
@@ -67,6 +68,7 @@ import {
   type SponsorClaimResult,
   type SponsorReservationStore,
 } from "./reservations.ts";
+import { requireAnsweredBuys } from "./unanswered-buys.ts";
 
 /** Largest transaction kind accepted, after base64 decoding. */
 export const SPONSOR_KIND_MAX_BYTES = 16 * 1_024;
@@ -179,6 +181,8 @@ export type PresaleSponsorServiceDependencies = Readonly<{
   wallets: Pick<PresaleEmbeddedWallets, "require">;
   chain: SponsorChain;
   reservations: SponsorReservationStore;
+  /** The node's answer for a buy that was sent. Without it, such a buy is taken as one that may still land. */
+  transactions?: SponsorTransactionLookup;
   /** Whether the account (by `sponsorAccountKey`) may execute one more sponsored transaction today (`presale_sponsor_exec`, read without consuming). */
   executions: Readonly<{
     today(accountKey: string): Promise<Readonly<{ allowed: boolean }>>;
@@ -866,6 +870,7 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).
     const checkedAt = clock();
+    await requireAnsweredBuys(dependencies.reservations, dependencies.transactions, request, checkedAt);
     const answered = await requireOpenSlot(dependencies, request, did, checkedAt);
     if (answered) return answered;
 

@@ -4,10 +4,10 @@ import { TRADE_BATCH_MAX, type BatchTrade, type TradeBatchReason } from "@blast/
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 
-import { SALE_FAILED } from "../app-home/portfolio/sell-all-model.ts";
+import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
 import { sentTrades } from "./sent-trades.ts";
-import type { TradeSettlement } from "./trade-kit.ts";
+import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { inTurn, NotSent } from "./trade-turns.ts";
 
 /**
@@ -54,10 +54,10 @@ export type SellAllEnd = Readonly<{
 /** Why a sale ended with coins left to sell. `unsettled`: `coins` were sent, and Sui has not said how it ended. */
 export type SaleStop =
   | Readonly<{ kind: "cancelled" | "failed"; message: string; digest?: string }>
-  | Readonly<{ kind: "unsettled"; coins: readonly string[]; digest: string; check: () => Promise<TradeSettlement> }>;
+  | Readonly<{ kind: "unsettled"; coins: readonly string[]; digest: string; check: () => Promise<TradeLook> }>;
 
-/** A transaction the wallet signed lands well within it, or never does. */
-const SALE_LANDS_WITHIN_MS = 3 * 60_000;
+/** How long a sale Sui does not show holds up the next one. Both would sell the same coins, so at most one of them lands. */
+const HELD_UP_MS = 3 * 60_000;
 const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
 class SaleStopped extends Error {
@@ -76,13 +76,15 @@ function stopOf(error: unknown): SaleStop {
 }
 
 /** Sells the coins; it never throws, and says what sold, what stayed and why it stopped. */
-export async function sellAllCoins(deps: BatchDependencies, input: SellAllInput): Promise<SellAllEnd> {
+export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllInput): Promise<SellAllEnd> {
   const sold: string[] = [];
   const kept = new Map<string, TradeBatchReason>();
   let received = 0n;
   let digest: string | null = null;
   let stopped: SaleStop | null = null;
   try {
+    const deps = await kit.batch().catch(() => ({ refused: "The sale could not start. Check your connection and try again." }));
+    if ("refused" in deps) throw new BatchStopped(deps.refused);
     const { signer, asks } = await batchSigner(deps, input.walletAddress);
     let waiting = input.coins;
     for (let sale = 1; waiting.length > 0; sale += 1) {
@@ -122,7 +124,7 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
-  const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol }) => ({ side: "sell", coin: coinType, symbol, amount: "100%" })));
+  const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })));
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
     // The next press leaves out the coin it failed on, unless the trader ticks it again.
@@ -141,11 +143,11 @@ function askOf({ payout, slippageBps }: SellAllInput, type: string, { atoms, min
   };
 }
 
-/** Whether a transaction with one of these coins may still land: a reload forgets the page, not the sale. */
+/** Whether a sale of one of these coins may still land: a reload forgets the page, not the sale. */
 async function stillGoing(deps: BatchDependencies, wallet: string, asked: ReadonlyMap<string, SaleCoin>): Promise<boolean> {
-  const before = sentTrades(wallet).filter(({ coins }) => coins.some(({ coin }) => asked.has(normalizeStructTag(coin))));
+  const before = sentTrades(wallet).filter(({ coins }) => coins.some(({ side, coin }) => side === "sell" && asked.has(normalizeStructTag(coin))));
   const ends = await Promise.all(before.map(async (sent) => ({ sent, now: await sentTradeCheck(deps.client(), wallet, sent, deps.moved)() })));
-  return ends.some(({ sent, now }) => now === "pending" && Date.now() - sent.sentAt < SALE_LANDS_WITHIN_MS);
+  return ends.some(({ sent, now }) => now === "pending" && Date.now() - sent.sentAt < HELD_UP_MS);
 }
 
 /** What the wallet got of the payout coin, as Sui says. */

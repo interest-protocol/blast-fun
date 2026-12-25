@@ -1,25 +1,42 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
-import { NOT_SENT } from "#web/components/social/app-home/quick-buy-model.ts";
-import { notTraded, showFailedTrade, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showNotTraded, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
-import type { QuickPay } from "../app-home-model";
-import type { SellAllCoin } from "./sell-all-model.ts";
-import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
+import type { TradeLook } from "#web/components/social/trade/trade-kit.ts";
+import type { PressEnd } from "#web/components/social/trade/trade-rounds.ts";
+import { followTrade, NOBODY_KNOWS, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 import type { SellAllStep } from "#web/components/social/trade/sell-all-send.ts";
-import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
+import type { QuickPay } from "../app-home-model.ts";
+import type { SellAllCoin } from "./sell-all-model.ts";
 
-const importSellRunner = () => import("./SellRunner.tsx");
-type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
-const pendingStatus = async (): Promise<TradeSettlement> => "pending";
+/** One preset press: the coin, how it trades, and exactly what it sells. */
+export type SellJob = Readonly<{
+  key: string;
+  owner: string;
+  isCurrentViewer: () => boolean;
+  coin: Readonly<{ coin_type: string; symbol: string; decimals: number; icon_url: string | null }>;
+  /** Its curve, while it trades there. */
+  launchId?: string;
+  atoms: bigint;
+  payout: QuickPay;
+  slippageBps: number;
+  /** The balance read the sale was cut from (`Spent`). */
+  from: string;
+  readAt?: number;
+  show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
+}>;
+
+type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeLook> }>;
 
 /** A Sell all under way: its page can close and open again meanwhile. */
 export type ManySale = Readonly<{ owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
@@ -36,31 +53,18 @@ function releaseSale(current: ReadonlyMap<string, Reservation>, job: SellJob): R
   return next;
 }
 
-type Runner = typeof SellRunner;
-
 /** One tap cannot finish the sale (a fee to accept): the coin's page can. */
 const NOT_IN_ONE_TAP = "Open the coin to sell it.";
-const SALE_FAILED = "It failed on Sui. You can try again.";
 
 /**
- * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
- * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
+ * A sale that sent nothing. A no in the wallet keeps the plan and the selection; a failure re-plans. Earlier sales stay
+ * reserved until a newer balance read includes them.
  */
-function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
+function saleStopped(job: SellJob, end: Exclude<PressEnd, { kind: "ok" }>, replan: (key: string) => void, onShown: () => void) {
   const { symbol } = job.coin;
-  if (outcome.kind === "cancelled") {
-    showToast(notTraded("sell", symbol, outcome.message), { tone: "neutral", id: job.toast, onShown });
-    return true;
-  }
-  if (outcome.kind !== "failed") return false;
-  replan(job.key);
-  // Nobody can say yet whether an unsure one was sold.
-  showToast(outcome.unsure ? `${symbol}: ${outcome.message}` : notTraded("sell", symbol, outcome.message), { tone: "error", id: job.toast, onShown });
-  return true;
-}
-
-function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void, onShown: () => void) {
-  if (!unsentSell(job, outcome, replan, onShown)) showToast(notTraded("sell", job.coin.symbol, NOT_IN_ONE_TAP), { tone: "neutral", id: job.toast, onShown });
+  if (end.kind === "failed") replan(job.key);
+  if (end.kind === "failed" || end.kind === "cancelled") return showNotTraded({ id: job.toast, side: "sell", symbol, end, onShown });
+  showToast(notTraded("sell", symbol, NOT_IN_ONE_TAP), { tone: "neutral", id: job.toast, onShown });
 }
 
 /** `1,180.13`, and every decimal of less than one coin, which would round to nothing. */
@@ -69,7 +73,7 @@ function soldText({ atoms, coin: { decimals } }: SellJob): string {
   return sold < 1 ? atomsGrouped(atoms, decimals) : qty(sold);
 }
 
-function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
+function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string) {
   const { coin } = job;
   return {
     id: job.toast,
@@ -91,11 +95,6 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Reservation>>(() => new Map());
   const pendingSales = useRef(new Map<string, PendingSale>());
-  const [jobs, setJobs] = useState<readonly SellJob[]>([]);
-  const [Runner, setRunner] = useState<Runner | null>(null);
-  const loading = useRef(false);
-  const waiting = useRef<SellJob[]>([]);
-  const next = useRef(0);
   const [manySale, setManySale] = useState<ManySale | null>(null);
 
   /**
@@ -111,35 +110,25 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     });
   }, []);
 
-  const loadRunner = (job: SellJob) => {
-    if (Runner) return;
-    waiting.current.push(job);
-    if (loading.current) return;
-    loading.current = true;
-    importSellRunner().then((module) => setRunner(() => module.SellRunner), () => {
-      for (const queued of waiting.current) onSettled(queued, { kind: "failed", message: NOT_SENT });
-      setJobs([]);
-    }).finally(() => {
-      loading.current = false;
-      waiting.current = [];
-    });
-  };
-  /** A sent sale has settled: the coin can be sold again, and its toast says how it ended. */
-  const settlePending = useCallback((key: string, pending: PendingSale, status: "confirmed" | "failed", free?: () => void) => {
+  /** A sent sale has settled, or nobody can say more: the coin can be sold again, and its toast says how it ended. */
+  const settlePending = useCallback((key: string, pending: PendingSale, status: Exclude<TradeLook, "pending">, free?: () => void) => {
     if (pendingSales.current.get(key) !== pending) return;
     const { job, digest } = pending;
     pendingSales.current.delete(key);
     const onShown = () => {
       free?.();
-      job.show(status, SALE_FAILED);
+      if (status === "gone") job.show("unknown", NOBODY_KNOWS.message);
+      else job.show(status, FAILED_ON_SUI);
     };
-    setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
+    // Only a sale that landed took the coins: after any other end the wallet's balance is what there is to sell.
+    setSpent((current) => status === "confirmed" ? new Map(current) : releaseSale(current, job));
     refresh();
+    if (status === "gone") return showLostTrade({ ...saleReceipt(job, "pending", digest), onShown });
     if (status === "confirmed") showTradeReceipt({ ...saleReceipt(job, "confirmed", digest), onShown });
-    else showFailedTrade(job.toast, digest, diagnosticMessage(notTraded("sell", job.coin.symbol, SALE_FAILED), { code: "execution_failed" }), onShown);
+    else showFailedTrade({ ...saleReceipt(job, "confirmed", digest), message: diagnosticMessage(notTraded("sell", job.coin.symbol, FAILED_ON_SUI), { code: "execution_failed" }), onShown });
   }, [refresh]);
 
-  const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
+  const onSettled = useCallback((job: SellJob, outcome: PressEnd) => {
     const key = saleKey(job.owner, job.key);
     const currentViewer = job.isCurrentViewer();
     const freeButton = endPress(key);
@@ -157,10 +146,10 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
     if (outcome.sent) {
-      const pending = { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus };
+      const pending = { job, digest: outcome.digest, recheck: outcome.recheck };
       pendingSales.current.set(key, pending);
       const waiting = () => job.isCurrentViewer() && pendingSales.current.get(key) === pending;
-      if (outcome.recheck) void followTrade(outcome.recheck, waiting).then((status) => {
+      void followTrade(outcome.recheck, waiting).then((status) => {
         // Settled from the drawer meanwhile: its words have ended.
         if (pendingSales.current.get(key) !== pending) return;
         if (status !== "pending" && job.isCurrentViewer()) settlePending(key, pending, status);
@@ -188,8 +177,6 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     });
     refresh();
   }, [refresh]);
-
-  const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
   const recheckPendingSale = async (scopedKey: string, isCurrentViewer: () => boolean, pending: PendingSale) => {
     const status = await pending.recheck().catch(() => "pending" as const);
@@ -230,23 +217,14 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     return true;
   }
 
-  function enqueue(job: SellJob) {
-    setJobs((current) => [...current, job]);
-    loadRunner(job);
-  }
-
   return {
-    actions: {
-      bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, enqueue, recheckPendingSale, onSettled, manySale, setManySale, onManySold,
-      isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
-      pendingSale: (key: string) => pendingSales.current.get(key),
-      nextId: () => ++next.current,
-    },
-    runner: Runner && jobs.length ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
+    bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, recheckPendingSale, onSettled, manySale, setManySale, onManySold,
+    isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
+    pendingSale: (key: string) => pendingSales.current.get(key),
   };
 }
 
-export const Sales = createContext<ReturnType<typeof useSaleQueue>["actions"] | null>(null);
+export const Sales = createContext<ReturnType<typeof useSaleQueue> | null>(null);
 
 export function usePortfolioSales() {
   const queue = useContext(Sales);

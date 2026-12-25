@@ -8,7 +8,7 @@ import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trad
 import { SellAllFor } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
 import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
-import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
+import { headerAmount, headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -16,11 +16,10 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useCaptureViewerScope } from "../../SignInGate";
-import type { SaleStop } from "../../trade/sell-all-send.ts";
+import { sellAllCoins, type SaleStop } from "../../trade/sell-all-send.ts";
 import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
 import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
-import { receivedText } from "../quick-swap.ts";
 import type { CurveChain } from "./sell-all-estimate.ts";
 import { payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
 import { runSellAll } from "./sell-all-run.ts";
@@ -131,7 +130,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const sell = async () => {
     if (!kit || running) return;
     setChoices((now) => ({ ...now, stopped: null }));
-    const result = await runSellAll({ kit, queue, source, payout, picks, sameViewer: captureViewer() });
+    const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer() });
     if (!result) return;
     const { kept, stopped } = result;
     if (kept.size === 0 && stopped === null) {
@@ -185,7 +184,7 @@ type Figures = Readonly<{
 function figuresOf({ payout, payoutUsd, hidden }: Readonly<{ payout: QuickPay; payoutUsd: number | null; hidden: boolean }>): Figures {
   const coin = quickPayCoin(payout);
   return {
-    coins: (atoms) => hidden ? HIDDEN_AMOUNT : receivedText(atoms.toString(), coin),
+    coins: (atoms) => hidden ? HIDDEN_AMOUNT : headerAmount(atoms, coin),
     usd: (atoms) => hidden ? null : payoutDollars(atoms, payout, payoutUsd),
     payout,
   };

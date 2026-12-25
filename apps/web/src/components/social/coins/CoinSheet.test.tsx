@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoinSheet, type CoinSheetTrading, type CoinSheetWallet } from "./CoinSheet";
 import { sheetWalletFee } from "./swap-model";
-import type { CoinScreen } from "./coin-model";
+import type { CoinScreen, WalletCoinView } from "./coin-model";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 
@@ -101,6 +103,16 @@ test("Deposit shows the full Sui address and the desktop QR code", () => {
   assert.doesNotMatch(deposit, /aria-label="Search your coins"/);
 });
 
+test("your coins and the withdraw list draw the check of our coin list or of the wallet read, and a copy draws none", () => {
+  const [usdc, , kestrel, lumen] = FIXTURE_COINS as readonly [WalletCoinView, WalletCoinView, WalletCoinView, WalletCoinView];
+  const coins = [usdc, { ...kestrel, verifiedTeam: true as const }, { ...lumen, coinType: listedType("BELL") }];
+  for (const screen of [{ kind: "all" }, { kind: "pick", mode: "withdraw" }] as const) {
+    const page = JSDOM.fragment(render([screen], { wallet: { ...READY, coins } as CoinSheetWallet }));
+    const checks = [...page.querySelectorAll(".k-vb")].map((mark) => [mark.parentElement!.textContent!.trim(), mark.getAttribute("aria-label")]);
+    assert.deepEqual(checks.toSorted(), [["Kestrel", "Verified"], ["Lumen", "Verified community"]], screen.kind);
+  }
+});
+
 test("withdraw: the amount box, the To field and its hint, the terms, the button's states; a wallet the server answers wallet-pays pays its own fee", () => {
   const empty = render([{ kind: "pick", mode: "withdraw" }, { kind: "wd", key: "usdc" }]);
   assert.match(text(empty), /Withdraw USDC Amount Max \$ USDC Available 860 USDC To/);
@@ -109,6 +121,12 @@ test("withdraw: the amount box, the To field and its hint, the terms, the button
   assert.match(text(render([{ kind: "wd", key: "usdc" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Free/);
   assert.match(text(render([{ kind: "wd", key: "sui" }])), /Network fee Paid by Blast/);
   assert.match(text(render([{ kind: "wd", key: "sui" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Paid from your SUI/);
+});
+
+// Fable, 2026-12-24: in a sheet lower than its form the button was the last line, so a message pushed it out of sight.
+test("Swap and Withdraw dock their button and its message to the sheet's bottom edge", () => {
+  assert.match(render([{ kind: "trade", key: "sui" }]), /<div class="dock"><div class="end">(?:(?!<\/section>).)*<button[^>]*data-trade=""/);
+  assert.match(render([{ kind: "wd", key: "usdc" }]), /<div class="dock"><div class="withdrawEnd"><button(?:(?!<\/button>).)*Enter an amount/);
 });
 
 test("R3-33 (Swap board): the trade screen is the universal swap — You sell, its presets, the flip, You get, the detail, the button", () => {

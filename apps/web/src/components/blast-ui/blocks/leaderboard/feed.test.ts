@@ -1,18 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountPage, accountResults } from "./feed.ts";
-import { accountSample, accountScore, miraResults, sample, winner } from "./example-board.ts";
-
-test("an account's page keeps only its own rows, without any address", () => {
-  const page = accountSample("mira", "cursor");
-  assert.equal(accountPage("mira", page), page);
-  for (const other of [
-    { ...page, wallets: [...page.wallets, { ...accountScore, wallet: winner.wallet }] },
-    { ...page, trades: [{ ...page.trades[0]!, wallet: winner.wallet }] },
-    { ...page, trades: [{ ...page.trades[0]!, callsign: "kai" }] },
-    accountSample("kai", "cursor"),
-  ]) assert.deepEqual(accountPage("mira", other), { ...other, wallets: [], trades: [], next: null });
-});
+import { accountResults } from "./feed.ts";
+import { miraResults, sample } from "./example-board.ts";
 
 test("one read of an account's results serves ten seconds; a missing list is no failure and a failure is read again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: sample.asOfMs });

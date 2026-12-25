@@ -10,6 +10,7 @@ import {
   type ActionEvent,
   type ActionPhase,
   type ActionState,
+  type FreshReview,
   type PreflightBlockCode,
   type ReconciliationOutcome,
   type SignerKind,
@@ -89,7 +90,6 @@ export function createActionController<Input, Fresh>({
   newReviewId = () => crypto.randomUUID(),
   onSigned,
   captureReceipt,
-  onTurn,
   restart,
 }: Readonly<{
   adapter: LaunchpadActionAdapter<Input, Fresh>;
@@ -99,16 +99,14 @@ export function createActionController<Input, Fresh>({
   input: Input;
   newReviewId?: () => string;
   /**
-   * Optional: told the signed transaction's digest and the input it was
+   * Optional: told the signed transaction's digest, its review and the input it was
    * reviewed for, once per signature, after the wallet returns a valid
    * signature and before the transaction is submitted. It is not awaited and
    * a throw is ignored, so it never delays or changes the submission.
    */
-  onSigned?: (signed: Readonly<{ digest: string; input: Input }>) => void;
+  onSigned?: (signed: Readonly<{ digest: string; input: Input; review: FreshReview }>) => void;
   /** Captures feedback at signing, so a receipt can appear after a view unsubscribes. */
   captureReceipt?: CaptureReceipt;
-  /** Hears that the action waits for the wallet's trades before it, and that its turn has come. */
-  onTurn?: (now: TurnNews) => void;
   /**
    * Optional: the input a new action starts from once an action succeeds, so
    * a finished amount is never left in the box or typed into again. Without it
@@ -180,14 +178,12 @@ export function createActionController<Input, Fresh>({
     const unpriced = new AbortController();
     const hold = async (input: Input) => adapter.hold?.({ client: chain.client, deployment: defineBlastDeployment(chain.manifest), signer: signing, input }) ?? input;
     const tell = (now: TurnNews) => {
-      if (now === "waiting") {
-        held = pressPrice(() => hold(current.input));
-        // Without the price of its press it is never sent, so it does not wait either.
-        held.catch((error: unknown) => unpriced.abort(error));
-      }
-      onTurn?.(now);
+      if (now !== "waiting") return;
+      held = pressPrice(() => hold(current.input));
+      // Without the price of its press it is never sent, so it does not wait either.
+      held.catch((error: unknown) => unpriced.abort(error));
     };
-    // After a wait the page may be gone, or the wallet another one.
+    // After a wait the wallet may be another one.
     const stillHere = () => {
       if (held && (account.aborted || canSubmit?.() === false)) throw new NotSent(LEFT);
     };
@@ -199,8 +195,7 @@ export function createActionController<Input, Fresh>({
         dispatch({ type: "delay-cancelled", attempt: current.attempt });
         return;
       }
-      const priced = await held ?? current.input;
-      const input = await adapter.renew?.(priced) ?? priced;
+      const input = await held ?? current.input;
       // Reading a price takes a moment too, and what follows takes a place at the sponsor.
       stillHere();
       await resolvePreflight({ ...current, input }, signing);
@@ -255,7 +250,7 @@ export function createActionController<Input, Fresh>({
         onSigned &&
         ((digest) => {
           try {
-            onSigned({ digest, input: current.input });
+            onSigned({ digest, input: current.input, review });
           } catch {
             // The hook is optional; the submission goes ahead.
           }

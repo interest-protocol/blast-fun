@@ -50,7 +50,7 @@ function kitWith(held: SocialWallet | null, answer: Answer, asked: SocialTradeQu
       return { status: "ok", quote: { ...base, quote_id: "q1.fixture", expires_at_ms: Date.now() + 20_000, offer_refused: null, unavailable_reason: null, price_impact_bps: 40, slippage_bps: request.slippage_bps ?? 50, ...custom } };
     },
     send: async () => assert.fail("routing decides only; it never sends"),
-    sellAll: async () => assert.fail("routing decides only; it never sends"),
+    batch: async () => assert.fail("routing decides only; it never sends"),
   };
 }
 
@@ -99,7 +99,7 @@ test("an exact-out curve buy pays from USDC, landing the whole Quick Buy amount 
   assert.equal(asked[0]!.out_coin, SUI_COIN_TYPE);
   assert.equal(asked[0]!.amount_out, exactOutAsk(4_000_000_000n, 100).toString());
   assert.equal(asked[0]!.slippage_bps, 100);
-  assert.equal(routed.ok.amount, "10.2");
+  assert.equal(routed.ok.atoms, 10_200_000n);
   assert.equal(routed.ok.payment?.quoteAmount, "4000000001");
   assert.equal(routed.ok.payment?.coinType, USDC_COIN_TYPE);
   assert.equal(routed.ok.paid, routedPaidText({ atoms: 10_200_000n, decimals: 6, symbol: "USDC" }, { atoms: 4_000_000_001n, decimals: 9, symbol: "SUI" }));

@@ -5,10 +5,10 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 
-import { batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
-import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
-import { sentTrades } from "./sent-trades.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk } from "./batch-send.ts";
+import { adoptSentTrades } from "./sent-trades.ts";
 
 const WALLET = normalizeSuiAddress("0xe1");
 const OTHER = normalizeSuiAddress("0xe2");
@@ -140,6 +140,21 @@ test("only the wallet that pressed signs, and nothing goes out once its account 
   assert.deepEqual(world.signed, [], "changed while the server built: no wallet opens");
 });
 
+test("another wallet of the account ends a round only before it is sent, and one that drops out for a moment ends nothing", async () => {
+  const sending = async (world: World) => sendBatch(world.deps, await signed(world), WALLET, COINS);
+  const swapped = worldOf();
+  swapped.sign = async () => { swapped.active = OTHER; };
+  assert.equal(await why(sending(swapped)), "failed");
+  assert.deepEqual(swapped.sent, []);
+  const away = worldOf();
+  away.sign = async () => { away.active = null; };
+  assert.equal((await sending(away)).status, "landed");
+  const late = worldOf();
+  const { execute } = late;
+  late.execute = (digest) => { late.active = OTHER; return execute(digest); };
+  assert.equal((await sending(late)).status, "landed", "it says how it ended");
+});
+
 test("a signature that came after the prices ran out is never sent", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const world = worldOf("wallet");
@@ -161,7 +176,7 @@ test("a round that landed comes back as Sui ran it, once, and is forgotten", asy
   const end = await sendBatch(world.deps, batch, wallet, COINS);
   assert.ok(end.status === "landed" && end.transaction.digest === batch.digest);
   assert.deepEqual([world.sent, world.moved], [[batch.digest], 1]);
-  assert.deepEqual(sentTrades(wallet), []);
+  assert.deepEqual(adoptSentTrades(wallet), []);
 });
 
 test("a round Sui refused names the trade it stopped in", async () => {
@@ -198,6 +213,26 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   world.outcome = () => RAN_WELL;
   assert.deepEqual([await end.check(), await end.check()], ["confirmed", "confirmed"]);
   assert.equal(world.moved, 2, "once when the wait ended, once when it settled");
+});
+
+test("a lost round is let go only when its time is over and Sui says it does not know it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const world = worldOf();
+  world.outcome = () => null;
+  // Paid from the wallet's address balance: it holds no coin object that could prove anything.
+  const sent = { digest: "C".repeat(43), sentAt: Date.now(), sponsored: true, coins: COINS, objects: [] };
+  const checkOf = (trade: Parameters<typeof sentTradeCheck>[2]) => sentTradeCheck(world.deps.client(), WALLET, trade, world.deps.moved);
+  const check = checkOf(sent);
+  t.mock.timers.tick(15 * 60_000);
+  assert.equal(await check(), "pending", "it may still land");
+  t.mock.timers.tick(1);
+  world.look = async () => { throw new Error("offline"); };
+  assert.equal(await check(), "pending", "a look without an answer proves nothing");
+  world.look = async () => undefined;
+  assert.deepEqual([await check(), await check(), world.moved], ["gone", "gone", 1]);
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas may land for longer");
+  world.coin = { version: "8", usedBy: "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA" };
+  assert.equal(await checkOf({ ...sent, objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] })(), "failed", "its coin went elsewhere, which is proof");
 });
 
 test("a sending nobody answers may have reached Sui, so Sui is asked after 30 seconds", async (t) => {

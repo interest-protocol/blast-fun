@@ -58,7 +58,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
 
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="fixture" getAccessToken={async () => null}>
-      <FeedOverlaysProvider value={{ tradeKit: { signedIn: true, signIn: () => {}, quote: async () => ({ status: "error" }), wallet: async () => null, send, sellAll: async () => { throw new Error("never sold"); } } }}>
+      <FeedOverlaysProvider value={{ tradeKit: { signedIn: true, signIn: () => {}, quote: async () => ({ status: "error" }), wallet: async () => null, send, batch: async () => ({ refused: "fixture" }) } }}>
         <LegacyCoinScreen {...coin} chart={null}
           trade={<GraduatedCoinTrade {...coin} iconUrl={coin.logoUrl} />} />
       </FeedOverlaysProvider>

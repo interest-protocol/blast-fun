@@ -21,14 +21,15 @@ import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../querie
 import { claimOwnTrade } from "../app-home/own-trades";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
-import type { SellAllEnd } from "./sell-all-send";
-import type { TradeSendDependencies } from "./trade-send";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
 import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
-import { loadSellAll, loadTrade } from "./load-trade";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
+import { loadResume, loadSigning, loadTrade } from "./load-trade";
+import { anySentTrade } from "./sent-trades";
+import type { TradeSendDependencies } from "./trade-send";
 import { followTrade } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
@@ -59,9 +60,6 @@ const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate
  * a page's first load.
  */
 
-const NOT_STARTED = "could not start. Check your connection and try again.";
-const nothingSold = (message: string): SellAllEnd => ({ sold: [], received: 0n, digest: null, kept: new Map(), stopped: { kind: "failed", message } });
-
 /** How long one wallet read serves every surface (a fresh balance after a trade is asked for explicitly). */
 export const TRADE_WALLET_MAX_AGE_MS = 5_000;
 
@@ -75,6 +73,7 @@ export type TradeHostValue = Readonly<{ tradeKit: TradeKit; node: ReactNode }>;
 export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {}): TradeHostValue {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const run = useShellActions();
   const toast = useToast();
   const feel = useFeelSound();
@@ -131,6 +130,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
     const press = (account: string) => {
       const shell = latest.current;
       const sameViewer = captureViewer();
+      const stillActive = captureWallet();
       const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(account, api.getAccessToken)));
       // Overlap the embedded signer import with the wallet read and transaction build.
       if (privy.current) void loadPrivyKey().catch(() => undefined);
@@ -144,6 +144,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
           const identity = await wallet;
           return account === latest.current.readyViewer ? identity : null;
         },
+        stillActive,
         // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
         embedded: (address: string) => {
           const embedded = privy.current?.signer(address) ?? null;
@@ -175,7 +176,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const { shell, sameViewer, signing } = press(now.account);
-        const outcome = loadTrade().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }, flow]) => sendTrade(
+        const outcome = loadTrade().then(([{ sendTrade }, [{ walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
             ...signing(SuiGrpcClient, walletCommitSigner),
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
@@ -192,7 +193,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         ), (): TradeSendResult => {
           // Nothing was sent: the code did not load, so the same quote may be pressed again.
           shell.feel.play({ kind: "error" });
-          return { status: "refused", code: null, message: `The trade ${NOT_STARTED}` };
+          return { status: "refused", code: null, message: "The trade could not start. Check your connection and try again." };
         });
         if (input.quote.side === "buy") warmThesisTurn();
         if (quoteId !== null) {
@@ -204,17 +205,21 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         }
         return outcome;
       },
-      sellAll(input) {
+      async batch() {
         const now = sender();
-        if (!("account" in now)) return Promise.resolve(nothingSold(now.message));
+        if (!("account" in now)) return { refused: now.message };
         const { sameViewer, signing } = press(now.account);
-        return loadSellAll().then(
-          ([{ sellAllCoins }, { walletCommitSigner }, { SuiGrpcClient }]) => sellAllCoins({ ...signing(SuiGrpcClient, walletCommitSigner), canSubmit: sameViewer }, input),
-          () => nothingSold(`The sale ${NOT_STARTED}`),
-        );
+        const [{ walletCommitSigner }, { SuiGrpcClient }] = await loadSigning();
+        return { ...signing(SuiGrpcClient, walletCommitSigner), canSubmit: sameViewer };
       },
     };
-  }, [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn]);
+  }, [api, captureViewer, captureWallet, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn]);
+
+  // A trade sent before the page was loaded again still says on its coin how it ended.
+  useEffect(() => {
+    if (readyViewer === null || !anySentTrade()) return;
+    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit)).catch(() => undefined);
+  }, [readyViewer, tradeKit]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
   return { tradeKit, node };

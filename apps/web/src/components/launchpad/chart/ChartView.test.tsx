@@ -357,7 +357,7 @@ test("before the first trade the price heading has no dangling unit and the open
   const source = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0 + 17_000, price: "0.002" } };
   const state: ChartState = { key: "1m|all", curve: { state: "empty", provenance: PROVENANCE }, venue: null, migration: null };
   const html = render(state, [], source, CONTROLS, true);
-  assert.match(html, /<h2>Price<\/h2>/);
+  assert.match(html, /<h2[^>]*>Price<\/h2>/);
   assert.match(text(html), /Opening price 0\.000002 SUI/);
   assert.doesNotMatch(text(html), /Candles & volume/, "no chart, so no style to switch");
 });

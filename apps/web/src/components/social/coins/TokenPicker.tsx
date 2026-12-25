@@ -33,6 +33,7 @@ import {
 } from "./coin-model";
 import styles from "./coins.module.css";
 import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { presaleOf } from "./pay-route";
 import {
   canTrade,
   fullName,
@@ -84,7 +85,7 @@ function eligible(
   return (
     purpose === "vesting" ||
     (coin.metadataAvailable !== false &&
-      (canTrade(coin) || (allowPresales && coin.presale?.inPresale === true)))
+      (canTrade(coin) || (allowPresales && presaleOf(coin) !== null)))
   );
 }
 
@@ -97,7 +98,7 @@ function pickerNote(coin: WalletCoinView, allowPresales: boolean): string | null
       ? `Pay with ${coin.presale.quoteSymbol}`
       : "View accepted payment coin";
   }
-  return coin.presale?.trading === false ? "Not trading yet" : null;
+  return coin.presale?.trading === false ? "Not trading" : null;
 }
 
 type TokenPickerProps = Readonly<{

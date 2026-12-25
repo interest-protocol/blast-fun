@@ -1,22 +1,21 @@
 import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 
-import type { SaleStop, SellAllEnd, SellAllStep } from "../../trade/sell-all-send.ts";
-import type { TradeKit } from "../../trade/trade-kit.ts";
+import type { SaleStop, SellAllEnd, SellAllInput, SellAllStep } from "../../trade/sell-all-send.ts";
 import { followTrade } from "../../trade/trade-settlement.ts";
 import type { QuickPay } from "../app-home-model";
 import { claimOwnTrade, dropOwnTrade } from "../own-trades.ts";
-import { receivedText } from "../quick-swap.ts";
-import { showFailedTrade, showManySold } from "../trade-receipt-toast.tsx";
+import { showManyEnded, showManySold, showNoneSold } from "../trade-receipt-toast.tsx";
 import { saleKey } from "./portfolio-model.ts";
-import { REASON_WORDS, SALE_FAILED, type SellAllPick, type SellAllSource } from "./sell-all-model.ts";
+import { REASON_WORDS, type SellAllPick, type SellAllSource } from "./sell-all-model.ts";
 import type { usePortfolioSales } from "./use-portfolio-sales.tsx";
 
 export type SellAllRun = Readonly<{
-  kit: Pick<TradeKit, "sellAll">;
-  queue: Pick<ReturnType<typeof usePortfolioSales>, "endPress" | "isOwner" | "nextId" | "onManySold" | "reserve" | "setManySale">;
+  sellAll: (input: SellAllInput) => Promise<SellAllEnd>;
+  queue: Pick<ReturnType<typeof usePortfolioSales>, "endPress" | "isOwner" | "onManySold" | "reserve" | "setManySale">;
   source: Pick<SellAllSource, "address" | "owner" | "readAt" | "slippageBps">;
   payout: QuickPay;
   picks: readonly SellAllPick[];
@@ -30,7 +29,7 @@ export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReaso
  * One press of Sell all, from its toast to its receipt. It outlives the page it was pressed on: the shell's queue
  * holds the coins, so no other Sell can take them meanwhile. Null when another account has taken over.
  */
-export async function runSellAll({ kit, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
+export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
   const { owner, address, readAt, slippageBps } = source;
   const kept = new Map<string, TradeBatchReason>();
   // A coin already being sold on its own stays out of this sale.
@@ -41,7 +40,7 @@ export async function runSellAll({ kit, queue, source, payout, picks, sameViewer
   });
   if (ours.length === 0) return { kept, stopped: null };
 
-  const id = `sell-all:${queue.nextId()}`;
+  const id = `sell-all:${crypto.randomUUID()}`;
   const claimOf = (coinType: string) => `${id}:${coinType}`;
   const sale = { owner, payout, coins: ours.map(({ coin }) => coin.coinType) };
   const onStep = (step: SellAllStep) => {
@@ -51,7 +50,7 @@ export async function runSellAll({ kit, queue, source, payout, picks, sameViewer
   };
   queue.setManySale({ ...sale, step: null });
   showManySold({ id, coins: ours.length, status: "pending", digest: null });
-  const end = await kit.sellAll({
+  const end = await sellAll({
     payout, slippageBps, walletAddress: address, onStep,
     coins: ours.map(({ coin: { coinType, symbol, atoms }, estimate: { minOut, launchId } }) => ({ coinType, symbol, atoms, minOut, ...(launchId ? { launchId } : {}) })),
   });
@@ -77,10 +76,11 @@ export async function runSellAll({ kit, queue, source, payout, picks, sameViewer
 
 /** The toast of a sale Sui had not shown yet says how it ended, whatever is on screen by then. */
 async function followSale(id: string, soldBefore: number, { coins, digest, check }: Extract<SaleStop, { kind: "unsettled" }>, sameViewer: () => boolean): Promise<void> {
-  const now = await followTrade(check, sameViewer);
-  if (now === "confirmed") showManySold({ id, coins: soldBefore + coins.length, status: now, digest });
-  // Coins sold before it keep their own receipt.
-  else if (now === "failed") showFailedTrade(soldBefore > 0 ? digest : id, digest, SALE_FAILED);
+  const end = await followTrade(check, sameViewer);
+  if (end === "pending") return;
+  // Coins sold before one that did not land keep their own receipt.
+  if (end === "confirmed" || soldBefore === 0) showManyEnded({ id, coins: soldBefore + coins.length, digest, end });
+  else showManyEnded({ id: digest, coins: coins.length, digest, end });
 }
 
 /** "DRIFT kept: price moved", "3 coins kept". */
@@ -98,9 +98,9 @@ function tellEnd({ id, payout, end, stayed, kept, onShown }: Readonly<{ id: stri
   const { stopped } = end;
   const sub = stayedWords(stayed, kept, stopped);
   if (end.sold.length > 0) {
-    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: receivedText(end.received.toString(), quickPayCoin(payout)), sub, onShown });
+    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: headerAmount(end.received, quickPayCoin(payout)), sub, onShown });
   }
   if (stopped?.kind === "unsettled") return showManySold({ id, coins: stopped.coins.length, status: "pending", digest: stopped.digest, onShown });
-  if (stopped?.kind === "failed") return showFailedTrade(id, stopped.digest ?? null, stopped.message, onShown);
+  if (stopped?.kind === "failed") return showNoneSold({ id, digest: stopped.digest ?? null, message: stopped.message, onShown });
   showToast(stopped?.message ?? "Nothing was sold", { tone: "neutral", id, sub: stopped ? undefined : sub, onShown });
 }

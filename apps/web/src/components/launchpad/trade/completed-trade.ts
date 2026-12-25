@@ -4,7 +4,8 @@
 
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { decodeLaunchpadEvent } from "@interest-protocol/blast-sdk/launchpad";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
+import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { routedPaidText } from "#web/components/social/coins/pay-route.ts";
 
@@ -49,6 +50,31 @@ export function routedPaymentText(paid: RoutedPayment, quote: Pick<QuoteAsset, "
 
 export type CompletedTradeRead = Readonly<{ status: "ok"; trade: CompletedTrade }> | Readonly<{ status: "unavailable"; message: string }>;
 
+type TradeTransaction = Readonly<{ digest: string; checkpoint: string | null; events: readonly SuiClientTypes.Event[] | undefined }>;
+
+/** The curve trade a transaction's own events tell of: the first, or that of `memeType` where it trades many coins. */
+export function completedTradeIn(transaction: TradeTransaction, deployment: BlastDeployment, memeType?: string): CompletedTrade | null {
+  for (const [eventIndex, event] of (transaction.events ?? []).entries()) {
+    try {
+      // Only the event itself is read here, so one that has no checkpoint yet still counts.
+      const decoded = decodeLaunchpadEvent({ ...event, checkpoint: transaction.checkpoint ?? "0", transactionDigest: transaction.digest, eventIndex }, deployment.packages.launchpad);
+      if (memeType !== undefined && decoded.memeType !== normalizeStructTag(memeType)) continue;
+      if (decoded.kind === "Bought") {
+        const { payload } = decoded;
+        return { kind: "Bought", quoteIn: payload.quote_in, quoteRefund: payload.quote_refund, memeOutNet: payload.meme_out_net };
+      }
+      if (decoded.kind === "Sold") {
+        const { payload } = decoded;
+        const fees = payload.protocol_quote_fee + payload.creator_quote_fee;
+        return { kind: "Sold", memeIn: payload.meme_in_gross, quoteOutNet: payload.quote_out_gross - fees };
+      }
+    } catch {
+      // Another package's event, or another event: not a trade outcome.
+    }
+  }
+  return null;
+}
+
 export async function readCompletedTrade(client: ClientWithCoreApi, deployment: BlastDeployment, digest: string): Promise<CompletedTradeRead> {
   try {
     const result = await client.core.getTransaction({ digest, include: { events: true, effects: true } });
@@ -56,29 +82,8 @@ export async function readCompletedTrade(client: ClientWithCoreApi, deployment: 
     if (result.$kind !== "Transaction" || !transaction?.status.success) {
       return { status: "unavailable", message: "The transaction did not complete." };
     }
-    for (const [eventIndex, event] of (transaction.events ?? []).entries()) {
-      try {
-        const decoded = decodeLaunchpadEvent(
-          { ...event, checkpoint: transaction.checkpoint, transactionDigest: transaction.digest, eventIndex } as Parameters<typeof decodeLaunchpadEvent>[0],
-          deployment.packages.launchpad,
-        );
-        if (decoded.kind === "Bought") {
-          const { payload } = decoded;
-          return {
-            status: "ok",
-            trade: { kind: "Bought", quoteIn: payload.quote_in, quoteRefund: payload.quote_refund, memeOutNet: payload.meme_out_net },
-          };
-        }
-        if (decoded.kind === "Sold") {
-          const { payload } = decoded;
-          const fees = payload.protocol_quote_fee + payload.creator_quote_fee;
-          return { status: "ok", trade: { kind: "Sold", memeIn: payload.meme_in_gross, quoteOutNet: payload.quote_out_gross - fees } };
-        }
-      } catch {
-        // Another package's event, or another event: not a trade outcome.
-      }
-    }
-    return { status: "unavailable", message: "The transaction has no completed trade event from this deployment." };
+    const trade = completedTradeIn(transaction, deployment);
+    return trade ? { status: "ok", trade } : { status: "unavailable", message: "The transaction has no completed trade event from this deployment." };
   } catch (error) {
     return { status: "unavailable", message: describeError(error) };
   }

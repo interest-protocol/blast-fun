@@ -705,6 +705,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
+
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
@@ -967,6 +977,16 @@ The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colo
 | `spinner-thin` | Ring inside a button (thin) | both |
 | `spinner-row` | Loading more, phone lane card | phone |
 | `spinner-row-feed` | Loading more posts, desktop feed | desktop |
+
+### SteadyForm
+
+[kit/SteadyForm.tsx](kit/SteadyForm.tsx) · examples [kit/SteadyForm.example.tsx](kit/SteadyForm.example.tsx) · `/dev/ui#kit/SteadyForm`
+
+The form of a window that closes once its payment is confirmed: the message in the corner tells the rest.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `steady-form` | A window's form, live and on its way out | both |
 
 ### Switch
 
@@ -1240,13 +1260,15 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 
 [blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
 
-The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+The chart's legend: the dev's vesting and transfers, and which trades the marks leave out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
 | `coin-chart-legend-dev` | Chart legend: dev only | both |
 | `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+| `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
+| `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
 ### ChartPriceStatus
 
@@ -2751,7 +2773,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-Home's Swap dialog.
+Home's Swap dialog: the swap's steps in the one window part.
 
 | Example | Title | Frame |
 | --- | --- | --- |

@@ -42,12 +42,11 @@ function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch"
   const [quick] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const { tap, runner } = useQuickBuy(quickBuys, "shell");
+  const { tap } = useQuickBuy(quickBuys);
   const portfolio = usePortfolio({ quick, quickBuys, tap, balances, board: null, trading });
   return <>
     <PhoneFrame current={current} ticker={strip && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} sellAll={portfolio.sellAll} />
-    {runner}
   </>;
 }

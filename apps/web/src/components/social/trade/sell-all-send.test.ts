@@ -9,7 +9,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 import { batchWorld, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { sellAllCoins, type SellAllInput, type SellAllStep } from "./sell-all-send.ts";
-import { sentTrades } from "./sent-trades.ts";
+import { saveSentTrade, sentTrades } from "./sent-trades.ts";
 import { inTurn } from "./trade-turns.ts";
 
 const NAMES = ["MOON", "NOVA", "KITE"] as const;
@@ -25,7 +25,7 @@ function seller(wallet: string, signer: "privy" | "wallet" = "privy") {
     payout: "sui", slippageBps: 100, walletAddress: address, onStep: (step) => steps.push(step),
     coins: NAMES.map((symbol) => ({ coinType: fixtureCoinType(symbol), symbol, atoms: "7", minOut: 30n })),
   };
-  return { address, world, input, steps, sell: () => sellAllCoins(world.deps, input) };
+  return { address, world, input, steps, sell: () => sellAllCoins({ batch: async () => world.deps }, input) };
 }
 
 /** The server's answer without the coins it puts off or leaves out. */
@@ -93,6 +93,40 @@ test("a sale Sui does not show yet blocks the next one until it settles or can n
   t.mock.timers.tick(3 * 60_000);
   world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE], "it sells once the first can no longer land");
+});
+
+test("a buy of the same coin that Sui does not show yet holds up no sale", async () => {
+  const { address, world, sell } = seller("0xd8");
+  world.outcome = (digest) => digest === world.signed[0] ? RAN_WELL : null;
+  saveSentTrade(address, { digest: "9".repeat(44), sentAt: Date.now(), sponsored: true, coins: [{ side: "buy", coin: MOON, symbol: "MOON", amount: "2 SUI" }], objects: [] });
+  assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
+});
+
+test("a sale of a coin on its curve is kept with its curve, so the coin's own page hears of it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { address, world, input } = seller("0xd9");
+  world.outcome = () => null;
+  const selling = sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.map((coin) => coin.symbol === "MOON" ? { ...coin, launchId: "0x1a" } : coin) });
+  await pass(t.mock.timers, 50_000);
+  await selling;
+  assert.deepEqual(sentTrades(address)[0]?.coins.map(({ launchId }) => launchId), ["0x1a", undefined, undefined]);
+});
+
+test("another wallet of the account ends the sale before its second transaction, and what the first sold is still told", async () => {
+  const { world, input } = seller("0xdb");
+  world.answer = (build) => without(build, { later: [KITE] });
+  const onStep = ({ phase, sale }: SellAllStep) => { if (phase === "preparing" && sale === 2) world.active = normalizeSuiAddress("0xdc"); };
+  const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, onStep });
+  assert.deepEqual([end.sold, end.received, world.sent.length], [[MOON, NOVA], 95n, 1]);
+  assert.match((end.stopped as { message: string }).message, /Your account changed\. Nothing was sent/);
+});
+
+test("a sale that cannot start asks for nothing and says why", async () => {
+  const { world, input } = seller("0xda");
+  const stopped = async (batch: Parameters<typeof sellAllCoins>[0]["batch"]) => (await sellAllCoins({ batch }, input)).stopped;
+  assert.deepEqual(await stopped(async () => ({ refused: "Switching wallets." })), { kind: "failed", message: "Switching wallets." });
+  assert.deepEqual(await stopped(async () => { throw new Error("chunk 41 failed to load"); }), { kind: "failed", message: "The sale could not start. Check your connection and try again." });
+  assert.deepEqual(world.requests, []);
 });
 
 test("a sale waits for the wallet's trade before it, and its prices are asked only then", async () => {

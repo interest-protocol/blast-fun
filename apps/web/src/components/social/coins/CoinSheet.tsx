@@ -3,13 +3,13 @@
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import Link from "next/link";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -18,10 +18,6 @@ import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/c
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { presaleDetailQuery } from "../queries";
-import { presaleCoinView } from "./swap-client";
 
 import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Sheet, SheetClose, useSheet } from "#web/components/blast-ui/Sheet.tsx";
@@ -44,7 +40,9 @@ import {
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
   numIn,
+  PUBLIC_BASE_COINS,
   publicPreferredCoins,
+  rowMarks,
   withPreferredCoins,
   withdrawCheck,
   withdrawSwitchReason,
@@ -61,14 +59,13 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
+import { useLiveTradeCoin } from "./use-live-trade-coin.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
-import { useCommitKit } from "../feed-ui/shell-bridge";
-import { CommitReceipt } from "../commit/CommitReceipt";
-import type { ContributionReceipt } from "../commit/commit-receipt";
-import { InlineCommit } from "../commit/InlineCommit";
-import { CommitFormLoading } from "../commit/CommitFormParts.tsx";
+import { PresaleForm } from "../commit/PresaleForm";
+import { useWhileActive } from "../commit/use-while-active.ts";
+import { presaleOf } from "./pay-route";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import type { CommitDraft } from "../commit/CommitPanel";
-import commitStyles from "../commit/commit.module.css";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { CoinBrowser, type CoinBrowserState, type HoldingsLoader } from "./CoinBrowser";
 import { TokenPicker } from "./TokenPicker";
@@ -81,6 +78,8 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
+import { spendableAtoms } from "./pay-route.ts";
+import { useSettledPayDefault } from "./use-settled-pay-default.ts";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
 import { useAccountWallets } from "../account-wallets";
@@ -92,14 +91,6 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
 export type { CoinSheetTrading, TradeAsk, TradeOutcome } from "./SwapForm";
 
 const ZERO_ATOMS = 0n;
-
-function useLiveTradeCoin(coin: WalletCoinView, enabled: boolean): WalletCoinView {
-  const id = coin.presale?.presaleId ?? null;
-  const query = useQuery({ ...presaleDetailQuery(id ?? ""), enabled: enabled && id !== null, select: (body) => presaleCoinView(body, id ?? "") }, useAppQueryClient());
-  const live = query.data;
-  if (!enabled || !live || (coin.presale?.trading && !live.presale?.trading)) return coin;
-  return { ...coin, presale: live.presale, price: live.price, iconUrl: live.iconUrl };
-}
 
 function useTradeCoins(inCoin: WalletCoinView, outCoin: WalletCoinView, active: boolean) {
   const [heldPurchase, setHeldPurchase] = useState<WalletCoinView | null>(null);
@@ -198,7 +189,28 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
   return screen;
 }
 
-function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
+/** The coin a wallet's Buy starts on once its balances are read: SUI to spend beside no USDC, null for USDC, undefined while unread. */
+function buyStartCoin(usdc: WalletCoinBalance, sui: WalletCoinBalance): WalletCoinView | null | undefined {
+  if (usdc.status !== "ready") return undefined;
+  if (usdc.atoms !== ZERO_ATOMS) return null;
+  if (sui.status !== "ready") return undefined;
+  const coin = { ...PUBLIC_BASE_COINS.find((base) => base.key === "sui")!, atoms: sui.atoms };
+  return spendableAtoms(coin) > ZERO_ATOMS ? coin : null;
+}
+
+/**
+ * A coin page's Buy opens on USDC. A wallet with none, and SUI to spend, starts on SUI, as Limit and DCA do. Decided
+ * once, and never under an amount or a coin the trader chose. A presale's ticket (`purchase`) picks its own coin.
+ */
+function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | "open" | "trading">, opening: SwapPair, chosen: boolean, purchase: boolean): string | null {
+  const asks = Boolean(inline && open && trading.signedIn && !trading.sessionPending && !purchase) && opening.in === "usdc" && opening.out !== "sui";
+  const usdc = useWalletCoinBalance(trading.walletAddress, USDC_COIN_TYPE, asks);
+  const none = usdc.status === "ready" && usdc.atoms === ZERO_ATOMS;
+  const sui = useWalletCoinBalance(trading.walletAddress, SUI_COIN_TYPE, asks && none);
+  return useSettledPayDefault(buyStartCoin(usdc, sui), chosen, trading.walletAddress ?? "").coin?.key ?? null;
+}
+
+function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
   const { swap } = useSheet();
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
@@ -213,6 +225,16 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       ? { ...initial, detail: props.walletDraft.detail === true, field: { typed: props.walletDraft.amount, mode: "typed", unit: "token" } }
       : initial;
   });
+  const [opening] = useState(trade.pair);
+  /** The pair this hook put in the ticket. A new wallet decides it again, unless the trader has chosen a coin or typed an amount by then. */
+  const [placed, setPlaced] = useState(opening);
+  const chosen = trade.pair !== placed || trade.field.typed !== "";
+  const payWith = useBuyStart(props, opening, chosen, firstIsPurchase) ?? opening.in;
+  if (placed.in !== payWith) {
+    const pair = { ...placed, in: payWith };
+    setPlaced(pair);
+    if (!chosen) setTrade({ ...trade, pair });
+  }
   /** Coins picked from the picker's list that the wallet does not hold: the trade names them by key. */
   const [picked, setPicked] = useState<readonly WalletCoinView[]>([]);
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
@@ -249,7 +271,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     setPicked(current => [...current.filter(each => each.key !== coin.key), coin]);
     const next = pickedPair(trade.pair, side, coin.key);
     const nextTrade = { ...trade, pair: next.pair, field: next.clear ? EMPTY_TRADE_AMOUNT : trade.field };
-    if (side === "out" && coin.presale?.inPresale) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
+    if (side === "out" && presaleOf(coin)) go({ kind: "trade", key: next.pair.in, out: coin.key }, { ...nextTrade, field: EMPTY_TRADE_AMOUNT });
     else back(nextTrade);
   };
   // Picker navigation unmounts the swap. Consume a dock press once across that whole trip.
@@ -259,7 +281,10 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (!props.inline || !initial.focus) return;
     const { pair, focus } = initial;
     const reverse = (pair.in === focus) !== (side === "sell");
-    setTrade({ ...initial, pair: reverse ? { in: pair.out, out: pair.in } : pair, field: EMPTY_TRADE_AMOUNT });
+    const asked = reverse ? { in: pair.out, out: pair.in } : pair;
+    const next = asked.in === opening.in ? { ...asked, in: payWith } : asked;
+    if (asked.in === opening.in) setPlaced(next);
+    setTrade({ ...initial, pair: next, field: EMPTY_TRADE_AMOUNT });
     if (canBack) {
       setStack(current => current.slice(0, 1));
       setReturnFocus(null);
@@ -273,10 +298,18 @@ function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: b
   useTradeSideRequest(canBack && !pending ? dock.restore : null, dock.applied);
 }
 
+/**
+ * A presale's form has an amount of its own. One meant for a swap (Home's quick amount) must not wait behind it: when the
+ * coin launches the swap stands in the same place, and a press meant for the presale would buy that much.
+ */
+function emptyWaitingAmount(outCoin: WalletCoinView, trade: TradeState, setTrade: (trade: TradeState) => void): void {
+  if (presaleOf(outCoin) && trade.field.typed !== "") setTrade({ ...trade, field: EMPTY_TRADE_AMOUNT });
+}
+
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
   const out = props.first.kind === "trade" ? props.first.out : null;
   const coins = [...(props.extraCoins ?? []), ...(props.wallet.status === "ready" ? props.wallet.coins : [])];
-  return coins.some(coin => coin.key === out && coin.presale?.inPresale === true);
+  return coins.some(coin => coin.key === out && presaleOf(coin) !== null);
 }
 
 /** The session key owns a single handoff. A hidden ticket drops its wallet read, not its form. */
@@ -294,37 +327,36 @@ function useSessionDraft({ trading, walletDraft, holdingsOwner, inline }: CoinSh
 }
 
 function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
-  const [receipt, setReceipt] = useState<ContributionReceipt | null>(null);
-  const finish = () => {
-    if (props.inline) setReceipt(null);
-    props.onClose();
-  };
-  useTradeSideRequest(() => {
-    if (props.inline) setReceipt(null);
-  });
   const { draft, resumed } = useSessionDraft(props);
-  return receipt
-    ? <CommitReceipt receipt={receipt} onDone={finish} titleId={props.titleId} />
-    : <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} onConfirmed={setReceipt} />;
+  return <CoinSheetForm key={`${props.holdingsOwner ?? "visitor"}:${resumed ? "resumed" : ""}`} {...props} walletDraft={draft} />;
 }
 
 /**
  * The wallet failure as the trader reads it: what happened, with "Try again" beside it (trader-arcade TRUE-6).
- * The diagnostic code stays on the element for a support report, off the trader's screen.
+ * The diagnostic code stays on the element for a support report, off the trader's screen. A read that fails while the
+ * window closes, as after a buy, adds nothing to it.
  */
-function WalletFailure({ wallet, onRetry }: Readonly<{ wallet: Extract<CoinSheetWallet, { status: "error" }>; onRetry: () => void }>) {
+function WalletFailure({ wallet: read, open, onRetry }: Pick<CoinSheetProps, "wallet" | "open" | "onRetry">) {
+  const wallet = useWhileActive(read, open);
+  if (wallet.status !== "error") return null;
   const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" }));
   return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton onClick={onRetry} size="xs">Try again</KitButton></p>;
 }
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
   if (screen.kind === "bridge" && bridgeEnabled) return styles.bridgeScreen;
-  const isSwap = screen.kind === "pickt" || (screen.kind === "trade" && !outCoin.presale?.inPresale);
+  const isSwap = screen.kind === "pickt" || (screen.kind === "trade" && !presaleOf(outCoin));
   return isSwap ? styles.swapDialog : undefined;
 }
 
 function swapPromotionEnabled(open: boolean, screen: CoinScreen): boolean {
   return open && (screen.kind === "trade" || screen.kind === "pickt");
+}
+
+/** The check after the coin's name, with the space before it: our coin list's, or the one the wallet read sent. */
+function WalletCoinCheck({ coin }: Readonly<{ coin: WalletCoinView }>) {
+  const { community, verified } = rowMarks(coin);
+  return verified ? <> <VerifiedMark community={community} /></> : null;
 }
 
 /** A coin to withdraw. Its balance line is a skeleton while the wallet is read, and absent when there is no read to wait for. */
@@ -335,7 +367,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   return <ButtonBase className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
     <CoinMark coin={coin} />
     <span className={styles.t}>
-      <b>{coin.name}</b>
+      <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
       {/* A no-break space holds the line when there is no balance to show, so a recovered read does not grow the row. */}
       <span className="num">{balance ?? "\u00a0"}</span>
     </span>
@@ -345,8 +377,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   </ButtonBase>;
 }
 
-function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onConfirmed: (receipt: ContributionReceipt) => void }>) {
-  const commitKit = useCommitKit();
+function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const storedPins = useCoinPins();
   const [browsers, setBrowsers] = useState<Readonly<Record<string, CoinBrowserState>>>({});
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
@@ -401,6 +432,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   const selected = tradeView(trade, [...coins, ...extraCoins, ...picked], coinOf);
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
   usePickerDock(dock, canBack, purchasePending);
+  emptyWaitingAmount(outCoin, trade, setTrade);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);
@@ -526,12 +558,10 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 
   const tradeScreen = (): ReactNode => {
     // OA-48: named for the action that opened it (`Buy KSTL`, `Sell KSTL`, `Trade`); the flip and the picker re-name it at once.
-    if (outCoin.presale?.inPresale) return <>
+    const sale = presaleOf(outCoin);
+    if (sale) return <>
       <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
-      {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
-        purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
-          draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
-        fallback={<CommitFormLoading payCoin={purchaseDrafts[outCoin.key]?.paymentCoin ?? inCoin} presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
+      <PresaleForm active={props.open} closes={!props.inline} coin={outCoin} draft={purchaseDrafts[outCoin.key]} onClose={props.onClose} onDraftChange={savePurchaseDraft} onPendingChange={onPendingChange} payCoin={inCoin} sale={sale} />
     </>;
     return (
       <>
@@ -600,8 +630,8 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       case "pickt": return tradePickerScreen(shown);
     }
   };
-  const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && outCoin.presale?.inPresale);
-  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <WalletFailure wallet={props.wallet} onRetry={props.onRetry} /> : null}</div>;
+  const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && presaleOf(outCoin) !== null);
+  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}<WalletFailure onRetry={props.onRetry} open={props.open} wallet={props.wallet} /></div>;
 }
 
 /**
@@ -657,7 +687,7 @@ export function AllCoins({
               <ButtonBase className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
-                  <b>{coin.name}</b>
+                  <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
                   <span className="num">{hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)}</span>
                 </span>
                 <span className={styles.v}>
@@ -1015,8 +1045,12 @@ function WithdrawForm({
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
-      <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
-        funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+      <TradeDock docked>
+        <div className={styles.withdrawEnd}>
+          <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
+            funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+        </div>
+      </TradeDock>
     </>
   );
 }

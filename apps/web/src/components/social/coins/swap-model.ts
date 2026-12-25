@@ -1,7 +1,8 @@
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
 import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeBlock, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
+import { canTrade, openPresaleOf } from "./pay-route";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { listedCoins, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, preferredCoins, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -60,7 +61,8 @@ export function tradableCoinView(coin: SocialTradeCoin): WalletCoinView {
     iconUrl: listed?.logoUrl ?? coin.icon_url,
     ...(coin.verified_team && { verifiedTeam: true as const }),
     round: false,
-    presale: coin.presale_id === null ? null : { presaleId: coin.presale_id, venue: "", trading: coin.in_presale !== true,
+    // Unsaid, the sale's coin has its market. Said, it has none: the sale is open (true), or not open yet or over (false).
+    presale: coin.presale_id === null ? null : { presaleId: coin.presale_id, venue: "", trading: coin.in_presale === undefined,
       ...(coin.in_presale ? { inPresale: true, quoteSymbol: coin.quote_symbol, quoteType: coin.quote_type } : {}), multiple: null },
   };
 }
@@ -71,7 +73,7 @@ export const ecosystemCoinViews = fromCatalog((): readonly WalletCoinView[] => l
 ));
 
 /** Known decimals allow a router quote; sale coins retain their trading gate (`pay-route.ts`). */
-export { canTrade } from "./pay-route";
+export { canTrade };
 
 // ---------- exact ratios as text ----------
 
@@ -445,6 +447,8 @@ export function swapCta(input: Readonly<{
 }>): TradeTicketCta {
   const { inCoin, outCoin, atoms, snapshot } = input;
   const title = tradeTitle(inCoin, outCoin, input.focus ?? null);
+  const shut = input.sessionPending || input.busy ? null : noMarketBlock(inCoin, outCoin);
+  if (shut) return { label: title, enabled: false, action: null, busy: false, block: shut };
   return tradeTicketCta({ ...input, amount: atoms, overBalance: atoms !== null && atoms > inCoin.atoms }, {
     label: title,
     quotedLabel: snapshot.quote === null ? title : tradeLabel(snapshot.quote, inCoin, outCoin, input.focus ?? null),
@@ -456,6 +460,13 @@ export function swapCta(input: Readonly<{
       ? { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" }
       : { reason: unavailableText(reason), tone: "wrong" },
   });
+}
+
+/** A coin that takes no quote: no amount would bring one, so the button says so instead of waiting for a price. */
+function noMarketBlock(inCoin: WalletCoinView, outCoin: WalletCoinView): TradeBlock | null {
+  if (!canTrade(inCoin)) return { reason: openPresaleOf(inCoin) ? `Sell ${inCoin.symbol} after its presale` : `${inCoin.symbol} isn’t trading right now`, tone: "wrong" };
+  if (!canTrade(outCoin)) return { reason: openPresaleOf(outCoin) ? `${outCoin.symbol} is still in presale` : `${outCoin.symbol} isn’t trading right now`, tone: "wrong", field: "get" };
+  return null;
 }
 
 /** The button's verb while it runs: `Buy …` buys, `Sell …` sells, else a swap. */
@@ -613,27 +624,18 @@ export function salePair(action: TradeAction): SwapPair {
   return action.side === "sell" ? { in: key, out: cash } : { in: action.payKey ?? action.pay ?? cash, out: key };
 }
 
-/**
- * The plain swap's pair (Blast mode's dock `Swap`): the gate's
- * `bxDrawerCoin('trade')`, whose `coinFlow` sells USDC for SUI (`inK: 'usdc'`,
- * `outK: 'sui'`) until either side is picked.
- */
-export const PLAIN_SWAP_PAIR: SwapPair = Object.freeze({ in: "usdc", out: "sui" });
-
 /** The sale coin's wallet key; SUI's is "sui" and USDC's "usdc", like their balance rows, so each swaps against the other. */
 function saleKey({ coin }: TradeAction): string {
   return coin.presale_id ?? walletCoinKey(coin.coin_type);
 }
 
 /**
- * What the shell's `openTrade` opens: with no argument the plain swap; with a
- * sale page's Buy or Sell (`encodeTradeAction`) that sale's pair, and its coin
- * for the picker (the wallet may not hold it); anything else, nothing.
- * `screen` is the trade screen it opens on: a Buy or Sell keeps the sale's
- * coin in focus, so the screen is named for it (OA-48); the plain swap has none.
+ * What the shell's `openTrade` opens: a Buy or Sell of one coin (`encodeTradeAction`), its pair, and
+ * the coin for the picker (the wallet may not hold it); anything else, nothing. `screen` is the trade
+ * screen it opens on: it keeps the coin in focus, so the screen is named for it (OA-48). A swap with
+ * no coin chosen is the Swap window (`app-home/swap`).
  */
-export function tradeOpening(argument: string | undefined): Readonly<{ pair: SwapPair; action: TradeAction | null; screen: CoinScreen }> | null {
-  if (argument === undefined) return { pair: PLAIN_SWAP_PAIR, action: null, screen: { kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out } };
+export function tradeOpening(argument: string | undefined): Readonly<{ pair: SwapPair; action: TradeAction; screen: CoinScreen }> | null {
   const action = decodeTradeAction(argument);
   if (action === null) return null;
   const pair = salePair(action);

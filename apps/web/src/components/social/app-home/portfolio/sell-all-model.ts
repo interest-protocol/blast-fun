@@ -73,7 +73,6 @@ export const REASON_WORDS: Readonly<Record<TradeBatchReason, string>> = {
   cannot_trade: "Can’t be sold",
   try_again: "Try again",
 };
-export const SALE_FAILED = "The sale failed on Sui. You still have your coins.";
 /** Nothing on this page can change these. */
 const FINAL_REASONS: ReadonlySet<TradeBatchReason> = new Set(["no_market", "cannot_trade"]);
 

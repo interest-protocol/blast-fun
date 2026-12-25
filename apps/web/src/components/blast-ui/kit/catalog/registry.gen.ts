@@ -55,6 +55,7 @@ import kitField from "#web/components/blast-ui/kit/Field.example.tsx";
 import kitFigures from "#web/components/blast-ui/kit/Figures.example.tsx";
 import kitFormFields from "#web/components/blast-ui/kit/FormFields.example.tsx";
 import kitFullscreenPanel from "#web/components/blast-ui/kit/FullscreenPanel.example.tsx";
+import kitGoldGradient from "#web/components/blast-ui/kit/GoldGradient.example.tsx";
 import kitHoverTip from "#web/components/blast-ui/kit/HoverTip.example.tsx";
 import kitIconButton from "#web/components/blast-ui/kit/IconButton.example.tsx";
 import kitKeyChip from "#web/components/blast-ui/kit/KeyChip.example.tsx";
@@ -76,6 +77,7 @@ import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
 import kitSortButton from "#web/components/blast-ui/kit/SortButton.example.tsx";
 import kitSparkline from "#web/components/blast-ui/kit/Sparkline.example.tsx";
 import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
+import kitSteadyForm from "#web/components/blast-ui/kit/SteadyForm.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
@@ -313,6 +315,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitFigures, { component: "Figures", path: "src/components/blast-ui/kit/Figures.tsx", layer: 2 }),
   ...withSource(kitFormFields, { component: "FormFields", path: "src/components/blast-ui/kit/FormFields.tsx", layer: 2 }),
   ...withSource(kitFullscreenPanel, { component: "FullscreenPanel", path: "src/components/blast-ui/kit/FullscreenPanel.tsx", layer: 2 }),
+  ...withSource(kitGoldGradient, { component: "GoldGradient", path: "src/components/blast-ui/kit/GoldGradient.tsx", layer: 2 }),
   ...withSource(kitHoverTip, { component: "HoverTip", path: "src/components/blast-ui/kit/HoverTip.tsx", layer: 2 }),
   ...withSource(kitIconButton, { component: "IconButton", path: "src/components/blast-ui/kit/IconButton.tsx", layer: 2 }),
   ...withSource(kitKeyChip, { component: "KeyChip", path: "src/components/blast-ui/kit/KeyChip.tsx", layer: 2 }),
@@ -334,6 +337,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSortButton, { component: "SortButton", path: "src/components/blast-ui/kit/SortButton.tsx", layer: 2 }),
   ...withSource(kitSparkline, { component: "Sparkline", path: "src/components/blast-ui/kit/Sparkline.tsx", layer: 2 }),
   ...withSource(kitSpinner, { component: "Spinner", path: "src/components/blast-ui/kit/Spinner.tsx", layer: 2 }),
+  ...withSource(kitSteadyForm, { component: "SteadyForm", path: "src/components/blast-ui/kit/SteadyForm.tsx", layer: 2 }),
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),

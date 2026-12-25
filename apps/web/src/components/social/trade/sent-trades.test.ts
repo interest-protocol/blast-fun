@@ -1,53 +1,62 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
-import { clearSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
+import { leaveOpenTrade, leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
+
+import { browserStorage } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { adoptSentTrades, anySentTrade, clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 
 const DAY = 24 * 60 * 60_000;
 const digest = (letter: string) => letter.repeat(43);
 const sent = (letter: string, sentAt = Date.now()): SentTrade => ({
-  digest: digest(letter), sentAt, coins: [{ side: "sell", coin: "0xa::moon::MOON", symbol: "MOON", amount: "100%" }], objects: [{ id: "0xc0", version: "7" }],
+  digest: digest(letter), sentAt, sponsored: true, coins: [{ side: "buy", coin: "0xa::moon::MOON", symbol: "MOON", amount: "1 SUI" }], objects: [{ id: "0xc0", version: "7" }],
 });
 
-/** The browser's storage, as another page left it. */
-function storage(t: TestContext, left: Record<string, string> = {}) {
-  const kept: Record<string, string> = { ...left };
-  Object.defineProperties(kept, {
-    getItem: { value: (key: string) => kept[key] ?? null },
-    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
-    removeItem: { value: (key: string) => { delete kept[key]; } },
-  });
-  const before = globalThis.window;
-  globalThis.window = { localStorage: kept } as never;
-  t.after(() => { globalThis.window = before; });
-  return kept;
-}
+test("a trade sent before a reload is handed out once, and gone once it settled", (t) => {
+  const old = sent("A");
+  const kept = browserStorage(t, { "blast:sent-trades:0x1": JSON.stringify([old]), "blast:theme": "dark" });
+  assert.equal(anySentTrade(), true);
+  assert.deepEqual(adoptSentTrades("0x2"), [], "another wallet's stays its own");
+  assert.deepEqual([adoptSentTrades("0x1"), adoptSentTrades("0x1")], [[old], []]);
+  clearSentTrade("0x1", old);
+  assert.deepEqual([anySentTrade(), Object.keys(kept)], [false, ["blast:theme"]]);
+});
 
-test("the page after a reload finds what the wallet sent, until it settled", (t) => {
-  const kept = storage(t, { "blast:theme": "dark" });
-  const [first, second] = [sent("A"), sent("B")];
-  saveSentTrade("0x1", first);
-  saveSentTrade("0x1", second);
-  assert.deepEqual(JSON.parse(kept["blast:sent-trades:0x1"]!), [first, second]);
-  assert.deepEqual([sentTrades("0x1"), sentTrades("0x2")], [[first, second], []], "another wallet's stays its own");
-  clearSentTrade("0x1", first.digest);
-  clearSentTrade("0x1", second.digest);
-  assert.deepEqual(Object.keys(kept), ["blast:theme"]);
+test("a trade this page sent is its own to follow, and the page after a reload finds it", (t) => {
+  const kept = browserStorage(t);
+  const [first, second] = [sent("B"), sent("C")];
+  saveSentTrade("0x3", first);
+  saveSentTrade("0x3", second);
+  assert.deepEqual(adoptSentTrades("0x3"), []);
+  assert.deepEqual(JSON.parse(kept["blast:sent-trades:0x3"]!), [first, second]);
 });
 
 test("a trade that can no longer run, or is not one, is left out", (t) => {
   const [young, old] = [sent("D", Date.now() - 2 * DAY), sent("E", Date.now() - 4 * DAY)];
-  storage(t, { "blast:sent-trades:0x4": JSON.stringify([old, { digest: "?" }, null, young]), "blast:sent-trades:0x5": "{" });
-  assert.deepEqual([sentTrades("0x4"), sentTrades("0x5")], [[young], []]);
+  browserStorage(t, { "blast:sent-trades:0x4": JSON.stringify([old, { digest: "?" }, null, young]), "blast:sent-trades:0x5": "{" });
+  assert.deepEqual(adoptSentTrades("0x4"), [young]);
+  assert.deepEqual(adoptSentTrades("0x5"), []);
 });
 
-test("in a browser that blocks storage the page still knows what it sent", (t) => {
+test("a browser that blocks storage sends trades all the same", (t) => {
   const before = globalThis.window;
   globalThis.window = { get localStorage(): Storage { throw new Error("blocked"); } } as never;
   t.after(() => { globalThis.window = before; });
-  const trade = sent("F");
-  saveSentTrade("0x6", trade);
-  assert.deepEqual(sentTrades("0x6"), [trade]);
-  clearSentTrade("0x6", trade.digest);
-  assert.deepEqual(sentTrades("0x6"), []);
+  saveSentTrade("0x6", sent("F"));
+  assert.equal(anySentTrade(), false);
+  clearSentTrade("0x6", sent("F"));
+  assert.deepEqual(adoptSentTrades("0x6"), []);
+});
+
+test("the page of each curve coin knows of a lost one-tap trade, and is free again once its end is known", (t) => {
+  const kept = browserStorage(t);
+  const [moon] = sent("G").coins;
+  const trade: SentTrade = { ...sent("G"), coins: [{ ...moon!, launchId: "0x1a" }, { ...moon!, side: "sell", launchId: "0x1b" }, moon!] };
+  const open = () => ["0x1a", "0x1b"].map((launchId) => leftOpen({ launchId, address: "0x7" }).map(({ side, tapped }) => [side, tapped]));
+  saveSentTrade("0x7", trade);
+  assert.deepEqual(open(), [[], []], "the round itself still waits for it");
+  leaveOpenTrade(trade.digest);
+  assert.deepEqual(open(), [[["buy", true]], [["sell", true]]]);
+  clearSentTrade("0x7", trade);
+  assert.deepEqual([open(), Object.keys(kept)], [[[], []], []]);
 });

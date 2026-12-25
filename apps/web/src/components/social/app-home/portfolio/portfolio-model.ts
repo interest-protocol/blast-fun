@@ -39,13 +39,6 @@ export function atomsNumber(atoms: string, decimals: number): number {
   return Number(value / scale) + Number(value % scale) / Number(scale);
 }
 
-/** `atoms` / 10^`decimals` exactly, as a decimal string ("1234.5"): what a trade form takes. */
-export function atomsDecimal(atoms: bigint, decimals: number): string {
-  const scale = 10n ** BigInt(decimals);
-  const fraction = decimals === 0 ? "" : (atoms % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${atoms / scale}.${fraction}` : `${atoms / scale}`;
-}
-
 /** Match walletHoldingValue on the server. Test SUI and empty holdings have a fixed value of zero. */
 function needsQuote(coin: PortfolioCoin): boolean {
   return coin.balance !== "0" && !TEST_SUI_COIN_TYPES.includes(coin.coin_type);

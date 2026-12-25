@@ -9,9 +9,9 @@ import {
   buildCoinCatalog,
   clearCoinCatalog,
   coinCatalog,
+  coinMarks,
   coinNameMatches,
   coinPriority,
-  communityMarks,
   coreCoin,
   countsHolders,
   curatedIdentity,
@@ -20,6 +20,7 @@ import {
   hasOddCharacter,
   indexedPoolCoin,
   installCoinCatalog,
+  labelCutoffs,
   isStandalonePool,
   listedTwin,
   trackedPoolCoins,
@@ -88,10 +89,40 @@ test("a wallet's three coins come first, then other listed coins, then the rest"
   assert.deepEqual([SUI_COIN_TYPE, USDC_COIN_TYPE, listedType("BUCK"), listedType("HARBOR"), "0x99::x::X"].map(coinPriority), [0, 1, 2, 3, 4]);
 });
 
+test("the list decides coin by coin who wears a check, and a coin launched with a listed ticker wears none", () => {
+  const launchedSui = `0x${"5a".repeat(32)}::sui::SUI`;
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: false }, "listed is not yet verified");
+  installCoinCatalog(withRow("SUI", { verified_team: true }));
+  assert.deepEqual(coinMarks(SUI_COIN_TYPE), { verified: true });
+  assert.deepEqual(coinMarks(USDC_COIN_TYPE), { verified: false }, "its neighbour's mark is not its own");
+  assert.deepEqual(coinMarks(launchedSui), { verified: false });
+  assert.deepEqual(coinMarks(launchedSui, true), { verified: true }, "the admin website can still verify a launched coin");
+  assert.deepEqual(coinMarks(listedType("BELL")), { verified: false, verifiedCommunity: true });
+  assert.deepEqual(coinMarks(listedType("MEOW")), { verified: false, verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
+});
+
 test("holders are counted for a coin with a pool of its own, unless the list says they are not", () => {
   assert.deepEqual(["BELL", "OLDIE", "BROOK", "HARBOR"].map((symbol) => countsHolders(listedType(symbol))), [true, true, false, false]);
   assert.equal(countsHolders(SUI_COIN_TYPE), false);
   assert.equal(countsHolders(`0x${"5a".repeat(32)}::bell::BELL`), false);
+});
+
+test("the list says what a whale is, and a number we cannot read never costs the list", () => {
+  const cutoffs = { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" };
+  const rows = (label_cutoffs: unknown) => LISTED_COIN_ROWS.map((row) => ({ ...row, label_cutoffs }));
+  assert.equal(labelCutoffs(), undefined, "a list from before the field");
+  installCoinCatalog(rows(cutoffs));
+  assert.deepEqual(labelCutoffs(), cutoffs);
+  // The row of the indexer's own test (blast-infra, `src/coin_list.rs`): sizes in text, and a rank that no screen reads.
+  installCoinCatalog(rows({ whale_curve_trade_usd: "1.5", whale_pool_trade_usd: "3", top_trader_rank_cutoff: 1 }));
+  assert.deepEqual(labelCutoffs(), { whale_curve_trade_usd: "1.5", whale_pool_trade_usd: "3" });
+  for (const unread of [null, { ...cutoffs, whale_pool_trade_usd: "a lot" }]) {
+    installCoinCatalog(rows(unread));
+    assert.equal(labelCutoffs(), undefined);
+    assert.equal(coreCoin(SUI_COIN_TYPE)?.symbol, "SUI");
+  }
+  clearCoinCatalog();
+  assert.equal(labelCutoffs(), undefined, "a page with no list yet still draws its hints");
 });
 
 test("names and marks belong to the exact coin", () => {
@@ -100,9 +131,6 @@ test("names and marks belong to the exact coin", () => {
   assert.deepEqual(curatedIdentity(listedType("vaultBTC"), "vBTC", "BTC"), { symbol: "vaultBTC", name: "Vault BTC" });
   assert.deepEqual(curatedIdentity(listedType("LEAF"), "LEAF", "Leaf on chain"), { symbol: "LEAF", name: "Leaf on chain" });
   assert.deepEqual(curatedIdentity(listedType("OLDIE"), "OLDIE", "old name"), { symbol: "OLDIE", name: "Oldie" });
-  assert.deepEqual(communityMarks(listedType("MEOW")), { verifiedCommunity: true, postQuantum: "MeowProof11111111111111111111111111111111111" });
-  assert.deepEqual(communityMarks(listedType("BELL")), { verifiedCommunity: true });
-  assert.equal(communityMarks(listedType("LEAF")), undefined);
   assert.equal(blastV1Coin(listedType("OLDIE"))?.dev, `0x${"f1".padStart(64, "0")}`);
   assert.equal(blastV1Coin(listedType("LEAF")), undefined);
 });
@@ -215,8 +243,8 @@ test("characters that look alike read as one ticker, in the fake's and in the li
 test("a fake typed on a plain keyboard reads as the ticker it copies", () => {
   const names: Record<string, string> = { BUCK: "USDT", BROOK: "WAL", BELL: "BLUE", MEOW: "DEEP" };
   installCoinCatalog(LISTED_COIN_ROWS.map((row) => ({ ...row, symbol: names[row.symbol] ?? row.symbol })));
-  assert.deepEqual(["$USDC", "$usdc", "U5DC", "U$DC", "$U$DC"].map(wears), Array(5).fill("USDC"));
-  assert.deepEqual(["$SUI", "$UI", "5UI"].map(wears), Array(3).fill("SUI"));
+  assert.deepEqual(["$USDC", "$usdc", "U5DC", "U$DC", "$U$DC", "$$USDC", "$$U$DC", "US$DC", ".$U$DC", "U$$DC"].map(wears), Array(10).fill("USDC"));
+  assert.deepEqual(["$SUI", "$UI", "5UI", "$$UI", "$$$UI", "-$$UI", "\u{1f438}$$UI"].map(wears), Array(7).fill("SUI"));
   assert.deepEqual(["USD7", "U$D7"].map(wears), Array(2).fill("USDT"));
   assert.deepEqual(["D33P", "BLU3", "8LUE"].map(wears), ["DEEP", "BLUE", "BLUE"]);
   assert.deepEqual(["W4L", "W@L", "VVAL"].map(wears), Array(3).fill("WAL"));

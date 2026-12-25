@@ -18,7 +18,6 @@ import { DEFAULT_SWAP_MODE, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixt
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { PLAIN_SWAP_PAIR } from "./swap-model";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
@@ -82,7 +81,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
   });
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ competitions: [], as_of_ms: Date.now() }));
   await act(async () => root.render(withQueryClient(client, <CoinSheet
-    first={{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }}
+    first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
@@ -128,7 +127,7 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   });
   const listCoins: CoinSheetTrading["listCoins"] = async (_term, _signal, cursor) => cursor ? { coins: blast.slice(25), nextCursor: null } : { coins: blast.slice(0, 25), nextCursor: "p2" };
   await act(async () => root.render(withQueryClient(client, <CoinSheet
-    first={{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }}
+    first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false, listCoins })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
@@ -317,8 +316,8 @@ test("the swap coin list marks the selected coin with a neutral check", () => {
   assert.doesNotMatch(css, /\.qtick[^{]*\{[^}]*background/, "no circle behind the check, chosen or not");
 });
 
-test("the dock's Swap opens the trade screen on the plain swap's pair: sell USDC, get SUI (the gate's `bxDrawerCoin('trade')`)", () => {
-  const html = render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }]);
+test("the trade screen names both sides with what the wallet holds of each", () => {
+  const html = render([{ kind: "trade", key: "usdc", out: "sui" }]);
   assert.match(text(html), /You pay Balance 860 USDC USDC .*You get Balance 412\.38 SUI — SUI/);
   assert.match(button(html), />Enter an amount<\/span><\/button>$/);
 });
@@ -378,7 +377,7 @@ test("Swap board: the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
+  assert.match(button(render([{ kind: "trade", key: "usdc", out: "sui" }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
 });
 
 test("typing is priced from the browser's route; a press asks the server once", async (t) => {

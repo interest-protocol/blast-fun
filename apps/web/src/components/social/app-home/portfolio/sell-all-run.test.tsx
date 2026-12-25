@@ -43,14 +43,14 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   queue.bindOwner(OWNER);
   if (given.busy) await act(async () => { queue.reserve(saleKey(OWNER, given.busy!)); });
   const asked: SellAllInput[] = [];
-  const kit = { sellAll: async (input: SellAllInput): Promise<SellAllEnd> => {
+  const sellAll = async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
     input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false });
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
-  } };
+  };
   const source = { address: "signer", owner: OWNER, readAt: 100, slippageBps: 100 };
   let result: Awaited<ReturnType<typeof runSellAll>> = null;
-  await act(async () => { result = await runSellAll({ kit, queue, source, payout: "sui", picks: ["one", "two"].map(pick), sameViewer: given.sameViewer ?? (() => true) }); });
+  await act(async () => { result = await runSellAll({ sellAll, queue, source, payout: "sui", picks: ["one", "two"].map(pick), sameViewer: given.sameViewer ?? (() => true) }); });
   const left = (name: string) => unsold("40", queue.spent.get(saleKey(OWNER, own(name))));
   return { result: result as Awaited<ReturnType<typeof runSellAll>>, asked, left, busy: (name: string) => queue.busy.has(saleKey(OWNER, own(name))), running: () => queue.manySale };
 }
@@ -90,9 +90,9 @@ test("another account that signed in meanwhile sees nothing of the sale", async 
   assert.deepEqual(toast.getToasts(), []);
 });
 
-for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/]] as const) {
-  test(`a sale Sui had not shown yet says so, and later that it ${ended}`, async (t) => {
-    const digest = (ended === "failed" ? "g" : "h").repeat(44);
+for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/], ["gone", /2 coins: Couldn’t check the trade. See your activity/]] as const) {
+  test(`a sale Sui had not shown yet says so, and later how it ended: ${ended}`, async (t) => {
+    const digest = { confirmed: "h", failed: "g", gone: "j" }[ended].repeat(44);
     const sale = await press(t, { stopped: { kind: "unsettled", coins: [own("one"), own("two")], digest, check: async () => ended } });
     assert.equal(sale.result?.stopped?.kind, "unsettled");
     await waitFor(() => /Selling 2 coins/.test(words()), "the sale on its way");

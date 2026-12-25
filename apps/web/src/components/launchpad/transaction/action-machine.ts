@@ -74,7 +74,8 @@ export type ReconciliationOutcome =
   | Readonly<{ status: "failed"; explorerUrl: string | null; message: string }>
   | Readonly<{ status: "pending"; reason: Exclude<AmbiguityReason, "submission-unknown">; message: string }>;
 
-export type ActionNotice = Readonly<{ tone: "info" | "caution"; message: string }>;
+/** `unresolved`: about a transaction that was sent and that nobody could say the end of. */
+export type ActionNotice = Readonly<{ tone: "info" | "caution"; message: string; unresolved?: true }>;
 
 type Common<Input> = Readonly<{
   input: Input;
@@ -327,6 +328,7 @@ function acknowledge<Input>(state: ActionState<Input>): ActionState<Input> {
   if (state.phase === "ambiguous") {
     return editing(state, {
       tone: "caution",
+      unresolved: true,
       message: `Transaction ${state.digest} is still unresolved. Check it before you sign again.`,
     });
   }

@@ -405,11 +405,8 @@
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
      already leaves room for the bottom bar (HomeDock.module.css). */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
-  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4.5rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
-    .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
   }
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
@@ -1373,7 +1370,7 @@
     --coin-heading-height: 5.25rem;
   }
   .page[data-coin-page] .headerPrice .quote { align-self: end; }
-  .page[data-coin-page] .headerPrice .quote:has([data-cap-label]) strong { min-inline-size: 5.25rem; }
+  .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { align-self: start; }
   .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-end: .25rem; }
   .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-inline-end: 0; }
@@ -1439,11 +1436,10 @@
   .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange {
     grid-row: 3;
     line-height: 1.25rem;
+    --suffix-line: 1rem;
   }
   /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
-  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange > span {
-    line-height: 1rem;
-  }
+  .page[data-coin-page] .marketPrice .quote .priceChange > span { line-height: var(--suffix-line, inherit); }
   .page[data-coin-page] .marketPrice:has(.quote .priceChange) > [data-chart-last-trade="headline"] { grid-column: 1; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade] time { margin-inline-start: .25rem; }
 
@@ -1558,11 +1554,11 @@
 }
 .page[data-coin-page] .checkRows .top25 > :first-child { color: var(--muted); font-weight: 400; }
 /* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(odd) {
   grid-column: auto;
   display: grid;
 }
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(even) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(even) {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -1570,7 +1566,7 @@
 }
 @media (max-width: 410px) {
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) strong { font-size: 1.375rem; }
+  .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }

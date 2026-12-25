@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -93,7 +93,7 @@ export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ ch
           className={styles.toasts}
           customAriaLabel="Notifications"
           expand
-          gap={8}
+          gap={GAP}
           hotkey={NO_HOTKEY}
           position="bottom-right"
           toastOptions={{ unstyled: true, className: styles.toast, classNames: TOAST_CLASSES }}
@@ -148,6 +148,75 @@ function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
   return null;
 }
 
+/** Between two toasts, and between the lowest one and the button it clears. */
+const GAP = 8;
+
+/**
+ * The messages keep their corner on a coin page, where Buy or Sell can stand in it: while they would cover that
+ * button they stand right over it. Measured, since the card's height and the window's decide where the button is.
+ */
+function clearTradeButton(list: HTMLElement): void {
+  list.style.removeProperty("--over-button");
+  const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
+  const stack = list.getBoundingClientRect();
+  const top = stack.bottom - toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
+  for (const button of document.querySelectorAll("#coin-trade [data-trade]")) {
+    const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
+    if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
+      list.style.setProperty("--over-button", `${Math.ceil(window.innerHeight - above) + GAP}px`);
+      return;
+    }
+  }
+}
+
+/**
+ * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, or the
+ * trader opens another page. Looked at once a frame. Returns how to stop.
+ */
+function keepClear(list: HTMLElement): () => void {
+  let frame = 0;
+  let card: HTMLElement | null = null;
+  const look = () => {
+    clearTradeButton(list);
+    const now = document.getElementById("coin-trade");
+    if (now === card) return;
+    if (card) sizes.unobserve(card);
+    if (now) sizes.observe(now);
+    card = now;
+  };
+  const moved = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(look);
+  };
+  // A card that leaves with its page is a new size too, and the page says when the next one has its own.
+  const sizes = new ResizeObserver(moved);
+  sizes.observe(document.body);
+  window.addEventListener("scroll", moved, { capture: true, passive: true });
+  window.addEventListener("resize", moved);
+  return () => {
+    cancelAnimationFrame(frame);
+    sizes.disconnect();
+    window.removeEventListener("scroll", moved, { capture: true });
+    window.removeEventListener("resize", moved);
+  };
+}
+
+const listOf = (words: HTMLElement | null) => words?.closest<HTMLElement>("[data-sonner-toaster]") ?? null;
+
+/** A message's words. On every render of them: a message that grows, or a second one, can reach the trade button too. */
+function ToastWords(props: ComponentPropsWithRef<"span">) {
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const list = listOf(words.current);
+    if (list) clearTradeButton(list);
+  });
+  useEffect(() => {
+    const list = listOf(words.current);
+    return list ? keepClear(list) : undefined;
+  }, []);
+  return <span {...props} className={styles.text} ref={words} />;
+}
+
 /** Shared feedback with an error icon and recovery action when requested. */
 export function ToastBody({
   id,
@@ -164,18 +233,18 @@ export function ToastBody({
     return <>
       {report}
       <LoadingIndicator label={title} />
-      <span aria-hidden="true" className={styles.text}><b>{title}</b></span>
+      <ToastWords aria-hidden="true"><b>{title}</b></ToastWords>
     </>;
   }
   return (
     <>
       {report}
       <ToastGlyph {...options} />
-      <span className={styles.text}>
+      <ToastWords>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
         <ToastFoot {...options} dismiss={dismiss} />
-      </span>
+      </ToastWords>
       {options.action ? (
         <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">
           {options.action.label}

@@ -39,7 +39,7 @@
     .wrap .phoneMenu nav a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
   }
   /* Only the phone layout replaces the cover and identity with the active tool. */
-  .identity .doors, .wrap:has(.phoneMenu):has([aria-label="Profile tools"]) > :is(.identity, img) { display: none; }
+  .identity .doors, .wrap > .phoneMenu ~ :is(.identity, img):has(~ .content [aria-label="Profile tools"]) { display: none; }
   .identity { grid-template-columns: auto minmax(0,1fr); column-gap: .75rem; align-items: center; }
   .portrait { align-self: center; }
   .identity .who { grid-area: 1 / 2; margin: 0; }
@@ -63,7 +63,7 @@
     }
     .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-s); }
     .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--home-control-on); }
-    .wrap:has(> .phoneMenu) :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
+    .wrap > .phoneMenu ~ :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
       scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4.5rem);
     }
   }
