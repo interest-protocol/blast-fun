@@ -1,7 +1,7 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
 
 const dom = installTestDom();
@@ -50,5 +50,5 @@ test("the real commit host retains the sale through dismissal, then releases it 
   await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   await act(async () => motion.finishAll());
   assert.equal(container.querySelector('[role="dialog"]'), null);
-  assert.equal(dom.document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 });

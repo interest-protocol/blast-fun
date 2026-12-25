@@ -38,6 +38,15 @@
     --sheet-px: 0.75rem;
   }
 
+  /* Held at its top, where its usual height puts it in the middle: a message or an open row grows it downward, and the
+     button stays under the pointer. `translate` takes back the kit's own centering. Named three times to outrank the sheet's height. */
+  [data-blast-ui] .dialog.dialog.dialog {
+    --dialog-top: max(var(--blast-space-4), 50% - 17.75rem);
+    top: var(--dialog-top);
+    translate: 0 50%;
+    max-height: calc(100% - var(--dialog-top) - var(--blast-space-4));
+  }
+
   [data-blast-ui] .dialog > :global(.k-head) { padding: 0 0.5rem; }
 
   /* Keep the receive panel still while the 28px shortcuts finish loading. */

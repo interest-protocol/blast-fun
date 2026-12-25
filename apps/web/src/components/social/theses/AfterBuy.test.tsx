@@ -51,7 +51,7 @@ test("nobody has to write: a confirmed buy has one link, and only a press on it 
   assert.equal(thesisWindow.getState().open, false);
   await act(async () => container.querySelector("button")!.click());
   assert.equal(dismiss.mock.callCount(), 1, "the message makes room");
-  assert.deepEqual(thesisWindow.getState(), { open: true, coin, viewer: "did:jose" });
+  assert.deepEqual(thesisWindow.getState(), { open: true, coin, Picker: null, viewer: "did:jose" });
 });
 
 test("within 6 hours of the last thesis, and for somebody else than the buyer, a buy offers nothing", async (t) => {
@@ -117,7 +117,7 @@ test("of the messages of trades only a buy that went through has the link, and t
   const bought = link()!.closest("[data-sonner-toast]")!;
   assert.match(bought.textContent, /Bought\s+MANIFEST/);
   await act(async () => link()!.click());
-  assert.deepEqual(thesisWindow.getState(), { open: true, coin, viewer: "did:jose" });
+  assert.deepEqual(thesisWindow.getState(), { open: true, coin, Picker: null, viewer: "did:jose" });
   await waitFor(() => !bought.isConnected, "the message to close");
   assert.equal(messages().length, 3, "the others stay");
 });

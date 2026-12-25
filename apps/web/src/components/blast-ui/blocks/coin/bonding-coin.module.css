@@ -405,11 +405,8 @@
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
      already leaves room for the bottom bar (HomeDock.module.css). */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
-  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4.5rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
-    .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
   }
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */

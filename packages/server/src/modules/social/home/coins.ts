@@ -71,7 +71,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import { hasDexVolumeRead, readDexVolumes, recentVolumeOf, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { POOL_SIDES_BUDGET_MS, POOL_SIDES_COLD_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_COLD_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type TraderStatsFields, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -171,6 +171,8 @@ export type FactsRow = Readonly<{
   raise_target: string;
   raised: string;
   participants: string;
+  /** Whether a presale has an allowlist (then it has no wallet cap); null for any other coin, absent on rows cached before it. */
+  allowlisted?: boolean | null;
   opened_ms: string | null;
   /** When it started trading: a sale's migration, a curve coin's launch. */
   launched_ms: string | null;
@@ -263,6 +265,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     p.sale_decimals::int AS sale_decimals, p.lifecycle, p.venue, p.pool_id, p.quote_type, p.quote_symbol, p.quote_decimals::int AS quote_decimals,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target, p.total_commitments::text AS raised,
     p.participants::text AS participants,
+    CASE WHEN p.presale_id IS NOT NULL THEN (SELECT listed.wallet_cap IS NULL FROM chain_read_v1.presales listed WHERE listed.presale_id = p.presale_id) END AS allowlisted,
     lc.opened_ms::text AS opened_ms, coalesce(lc.migrated_ms, lp.created_at_ms)::text AS launched_ms,
     lp.pool_id AS launch_id, cs.supply::text AS supply, coalesce(cs.total_supply, ${saleSupply.total})::text AS total_supply,
     trim_scale(${price})::text AS price_usd, (${priceTime})::text AS price_as_of_ms,
@@ -850,17 +853,22 @@ export function raiseUsdOf(facts: RaiseFacts): number | null {
   return atoms === null ? null : quoteUsd(atoms, facts);
 }
 
+type DustCandidate = Pick<Candidate, "marketCapUsd" | "fdvUsd"> & Readonly<{ facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only" | "curve_lifecycle"> }>;
+
 /**
  * Blast dust: a coin whose raise (a sale's, or a curve's graduation target)
  * is under `HOME_DUST_USD`, or whose market cap is under `marketCapFloorUsd`
  * (`HOME_DUST_USD` unless given; a graduated coin's is
- * `HOME_GRADUATED_DUST_USD`). Catalog coins are never dust, and a value we
- * cannot compute does not count: unknown is not small.
+ * `HOME_GRADUATED_DUST_USD`). A coin still on its curve is held to its FDV: its
+ * market cap leaves out what the curve can never sell, so a new coin would start
+ * at the line. Catalog coins are never dust, and a value we cannot compute does
+ * not count: unknown is not small.
  */
-export function isBlastDust(facts: RaiseFacts & Pick<FactsRow, "tracked_pool_only">, marketCapUsd: number | null, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
+export function isBlastDust({ facts, marketCapUsd, fdvUsd }: DustCandidate, marketCapFloorUsd: number = HOME_DUST_USD): boolean {
   if (facts.tracked_pool_only) return false;
   const raiseUsd = raiseUsdOf(facts);
-  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (marketCapUsd !== null && marketCapUsd < marketCapFloorUsd);
+  const valueUsd = isFillingCurve(facts) ? fdvUsd : marketCapUsd;
+  return (raiseUsd !== null && raiseUsd < HOME_DUST_USD) || (valueUsd != null && valueUsd < marketCapFloorUsd);
 }
 
 /** A quote amount (atoms) in USD at the quote's price now; null without a price. */
@@ -987,9 +995,12 @@ export type HomeReadContext = Readonly<{
   includeDexSides?: boolean;
   /** With `includeDexSwaps`, a 24h read also returns `dex_swaps_1h`. */
   includeDexHour?: boolean;
+  /** Carry `HomeCoin.volume_5m` on trading coins (`HOME_RECENT_VOLUME_PARAM`). */
+  includeRecentVolume?: boolean;
   /**
-   * Runs the hour count with the database cancelling it past `HOUR_COUNT_STATEMENT_TIMEOUT_MS`, so a count the
-   * page stopped waiting for frees its replica connection. Without it the hour count is not read.
+   * Runs the hour count and the five-minute volume with the database cancelling each past
+   * `HOUR_COUNT_STATEMENT_TIMEOUT_MS`, so one the page stopped waiting for frees its replica connection. Without
+   * it neither is read.
    */
   boundedRead?: BoundedRead;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
@@ -1150,11 +1161,9 @@ export async function assembleCoins(
   // beside them, never on top of them. None of them rejects.
   const optional = Promise.all([
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
-    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
-      && hasDexVolumeRead(onDex(markets), "1h", bounds, kinds)
-      // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => oneHourCount(() => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(markets), "1h", bounds, kinds), lapsed))), undefined), HOUR_COUNT_BUDGET_MS, undefined)
-      : null,
+    asksHourSwaps(context, span.window) ? shortVolumes(context, onDex(markets), "1h", bounds, kinds, step) : null,
+    // Live curves too: a short volume is their curve trades, as on the app Home.
+    context.includeRecentVolume ? shortVolumes(context, markets, "5m", bounds, kinds, step) : null,
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
     withTraderStats && context.boundedRead && markets.length > 0
@@ -1177,7 +1186,7 @@ export async function assembleCoins(
     context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeWindowOpen ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
-  const [hourSwaps, holderHealth, poolNets] = await optional;
+  const [hourSwaps, recentVolumes, holderHealth, poolNets] = await optional;
   const candidateIds = new Set(ids);
   const sides = input.sides.filter((row) => candidateIds.has(row.sale));
   const perSale = participantsBySale(grouped, sides, people);
@@ -1222,35 +1231,62 @@ export async function assembleCoins(
     const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
     const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
     const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets, { top25: context.includeTop25 === true, launcher: context.includeLauncher === true });
-    if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
-    return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
+    const recent = recentVolumes?.get(candidate.coinType);
+    return {
+      ...coin,
+      ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)),
+      ...(recent && { volume_5m: recentVolumeOf(recent) }),
+      ...(traderStats && { trader_stats: traderStats }),
+    };
   });
 }
 
 /**
  * Ours, not the database's: how long a Discover page (an autocommit read, one connection per query) waits for the
- * optional hour count, which runs beside its other reads. Never set inside one transaction, where queries run in
- * turn and a late count would still hold the rest. The
+ * optional hour count, and for the five-minute volume; both run beside its other reads. Never set inside one
+ * transaction, where queries run in turn and a late count would still hold the rest. The
  * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
  * column then shows nothing for those coins) rather than holding Trending back. Nothing is held for it, and at 250 ms
  * 12 of 29 sampled counts were cut off (2026-12-23), each a blank hour column for that page's 10 s and more.
  */
 export const HOUR_COUNT_BUDGET_MS = 1_000;
 
-/** Ours: the database cancels a running hour count here. One that started late in its page's wait can outlast it by that long, so only one runs at a time (`oneHourCount`). */
+/** Ours: the database cancels a running hour count here. One that started late in its page's wait can outlast it by that long, so only one runs at a time (`shortVolumes`). The five-minute volume's too. */
 export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 1_050;
 
-const hourCountSlot = createSemaphore(1);
-/** `read` once no other hour count runs in this process, so slow ones never hold more than one of the replica's connections. */
-async function oneHourCount<Value>(read: () => Promise<Value>): Promise<Value> {
-  const release = await hourCountSlot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
-    throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed("home_dex_swaps_1h: waited out its budget behind another count") : error;
-  });
-  try {
-    return await read();
-  } finally {
-    release();
-  }
+/** The volumes a page asks for beside its own window's. One read of each runs at a time in this process, so slow ones hold at most one of the replica's connections each. */
+const SHORT_VOLUMES = {
+  "1h": { source: "home_dex_swaps_1h", step: "dex_swaps_1h", slot: createSemaphore(1) },
+  "5m": { source: "home_volume_5m", step: "volume_5m", slot: createSemaphore(1) },
+} as const;
+
+/** Whether the page asks for each coin's swaps of the last hour, beside its day's. */
+function asksHourSwaps(context: HomeReadContext, window: HomeSpan["window"]): boolean {
+  return window === "24h" && Boolean(context.includeDexSwaps && context.includeDexHour && context.includeDexVolume);
+}
+
+/** Optional: a failed or slow read gives `undefined`, which drops its field (the figure then says nothing), never the page. */
+async function shortVolumes(
+  { boundedRead }: Pick<HomeReadContext, "boundedRead">,
+  coins: Parameters<typeof readDexVolumes>[1],
+  window: keyof typeof SHORT_VOLUMES,
+  bounds: HomeBounds,
+  kinds: readonly string[],
+  step: ReadSteps,
+): Promise<ReadonlyMap<string, HomeDexRead> | undefined> {
+  if (!boundedRead || !hasDexVolumeRead(coins, window, bounds, kinds)) return undefined;
+  const { source, step: name, slot } = SHORT_VOLUMES[window];
+  const read = async (lapsed: AbortSignal) => {
+    const release = await slot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
+      throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed(`${source}: waited out its budget behind another read`) : error;
+    });
+    try {
+      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (db) => readDexVolumes(db, coins, window, bounds, kinds), lapsed);
+    } finally {
+      release();
+    }
+  };
+  return withinBudget(source, (lapsed) => optionalSource(source, () => step(name, () => read(lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined);
 }
 
 /**
@@ -1507,7 +1543,7 @@ export async function readHomeDiscoverBase(
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
     .filter((candidate) => ((stage === "new" || isFillingBase(stage)) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
-      || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
+      || !isBlastDust(candidate, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
@@ -1616,7 +1652,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promotions } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const eligible = eligibleForPage({ candidates, bounds, dexVolumes, promotions }, query);
   // The dust line a coin had to pass to be sold a spot holds while it runs, for a graduated coin too: under it, the coin keeps only the place it earns.
-  const seatable = promotions.length === 0 ? [] : eligible.filter(({ facts, marketCapUsd }) => !isBlastDust(facts, marketCapUsd));
+  const seatable = promotions.length === 0 ? [] : eligible.filter((candidate) => !isBlastDust(candidate));
   const coinTypes = new Map(seatable.map((candidate) => [coinKeyOf(candidate), candidate.coinType]));
   // Earliest payer first, the order the spots are filled in.
   const paidUntil = new Map(promotions.flatMap(({ coinKey, endsAtMs }) => {

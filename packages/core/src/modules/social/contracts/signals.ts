@@ -26,11 +26,22 @@ import { socialCountSchema } from "./primitives.ts";
  * - `moves`: what else a followed person or coin's dev did (vesting, airdrops,
  *   creator claims).
  *
+ * With `&list=` the page starts at the newest event before the cursor that
+ * gives that list a row the pages before do not have, and `next_cursor` is set
+ * only when an older one does. Trades under `SIGNAL_MIN_USD` that are a row only
+ * together show on a page that another one opens, and set no cursor. The page
+ * still holds the whole window: a bonding row's people are its buys, and a coin
+ * of an earlier page can be on it again with an older note.
+ *
  * One signal is one row. `new` and the bell (`?signals=1` on the unread and
  * mark-read routes) count rows, never trades.
  */
 export const SOCIAL_SIGNALS_ROUTE = "GET /api/social/me/signals";
 export const SOCIAL_SIGNALS_PATH = "/api/social/me/signals";
+/** The page's lists, and the query parameter that reads on for one of them. */
+export const SIGNAL_LISTS = ["buy", "sell", "bonding", "presale", "payout", "move"] as const;
+export type SignalList = (typeof SIGNAL_LISTS)[number];
+export const SIGNAL_LIST_PARAMETER = "list";
 /** The query parameter that makes the unread count and the mark-read answers count signals. */
 export const NOTIFICATION_SIGNALS_PARAMETER = "signals";
 
