@@ -52,6 +52,11 @@ test("bonding and graduated coins omit Promote while sales are deferred", () => 
   }
 });
 
+/** The row under the chart as a desktop shows it: the stylesheet hides there the figures its header carries. */
+function desktopRow(overview: Element): string {
+  return [...overview.querySelectorAll("[data-market-fact]:not([data-in-header])")].map((cell) => cell.textContent).join("");
+}
+
 test("graduated page leads with venue economics instead of the emptied curve", () => {
   const page = coinScreenFixture();
   const doc = render(page);
@@ -61,8 +66,10 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   // Volume and holders ride the desktop header beside the cap and the price; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
   assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^24h volume.*Holders.*USD high/);
-  assert.match(overview.textContent!, /^Liquidity.*Buyers.*Top.*FDV/);
-  assert.doesNotMatch(overview.textContent!, /24h volume|Holders/);
+  assert.match(desktopRow(overview), /^Liquidity.*Buyers.*Top.*FDV/);
+  assert.doesNotMatch(desktopRow(overview), /24h volume|Holders/);
+  // The server cannot know it draws for a phone, whose row has all six from the first frame.
+  assert.match(overview.textContent!, /^Liquidity.*24h volume.*Holders.*Buyers.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;
@@ -421,7 +428,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
   assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
-  assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
+  assert.equal(desktopRow(overview), "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
