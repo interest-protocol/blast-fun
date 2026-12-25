@@ -6,7 +6,7 @@ import { saveSignInDraft, takeSignInDraft, useSignInDraft } from "../sign-in-dra
 import { parseSavedCoinScreen, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { decodeTradeAction, encodeTradeAction, tradableCoinView } from "./swap-model";
 
-export type WalletActionDraft = Readonly<{ amount: string; recipient?: string; detail?: boolean; slippageBps?: number; address: string }>;
+export type WalletActionDraft = Readonly<{ amount: string; detail?: boolean; slippageBps?: number; address: string }>;
 export type WalletActionInput = Omit<WalletActionDraft, "address"> & Readonly<{ screen: CoinScreen; coins: readonly WalletCoinView[] }>;
 
 function key(surface: string, session: AccountSession) {
@@ -27,7 +27,6 @@ export function switchWithWalletDraft(surface: string, session: AccountSession, 
         icon_url: coin.iconUrl, usd_price: null, presale_id: coin.presale?.presaleId ?? null,
       } })])),
       amount: input.amount,
-      recipient: input.recipient ?? "",
       detail: String(input.detail ?? false),
       slippageBps: String(input.slippageBps ?? ""),
     });
@@ -43,7 +42,7 @@ export function switchWithWalletDraft(surface: string, session: AccountSession, 
 export function useWalletActionDraft(surface: string, session: AccountSession, restore: (opening: CoinOpening) => void, enabled: boolean) {
   useSignInDraft(key(surface, session), null, saved => {
     const screen = parseSavedCoinScreen(saved.screen);
-    if (!screen || (screen.kind !== "trade" && screen.kind !== "wd") || !saved.address || !isValidSuiAddress(saved.address)) return;
+    if (screen?.kind !== "trade" || !saved.address || !isValidSuiAddress(saved.address)) return;
     try {
       const encoded: unknown = JSON.parse(saved.coins ?? "");
       if (!Array.isArray(encoded) || encoded.length > 2) return;
@@ -58,7 +57,7 @@ export function useWalletActionDraft(surface: string, session: AccountSession, r
       }
       const slippage = Number(saved.slippageBps);
       const slippageBps = Number.isInteger(slippage) && slippage >= SOCIAL_TRADE_MIN_SLIPPAGE_BPS && slippage <= SOCIAL_TRADE_MAX_SLIPPAGE_BPS ? slippage : undefined;
-      restore({ screen, coins, walletDraft: { address: saved.address, amount: saved.amount ?? "", recipient: saved.recipient, detail: saved.detail === "true", slippageBps } });
+      restore({ screen, coins, walletDraft: { address: saved.address, amount: saved.amount ?? "", detail: saved.detail === "true", slippageBps } });
     } catch { /* Ignore an unreadable draft. */ }
   }, enabled);
 }

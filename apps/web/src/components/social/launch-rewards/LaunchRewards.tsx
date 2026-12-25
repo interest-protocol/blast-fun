@@ -1,7 +1,6 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
 import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
 import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
@@ -25,6 +24,7 @@ import { browserMarketDependencies } from "../../launchpad/blast-infra-browser";
 import { shiftDecimal } from "../../launchpad/coin/coin-format";
 import { describeReason } from "../../launchpad/coin/coin-view";
 import { LIFECYCLE_LABELS, quoteSymbol } from "../../launchpad/discovery/discovery-model";
+import { openWallet } from "../app-home/wallet";
 import { creatorCapsClaimTarget, type ClaimTarget } from "../claim/claims";
 import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -323,12 +323,11 @@ export type CreatorWalletRead =
 
 /** One launch whose creator rights the reader can claim: its identity, and the claim. */
 function CreatorRight({ row, claims, wallet }: Readonly<{ row: CreatorRow; claims: Claims | null; wallet: string | null }>) {
-  const action = useShellActions();
   const symbol = row.symbol ?? typeName(row.coin);
   const target = creatorCapsClaimTarget({ launchId: row.launchId, name: symbol }, wallet ?? undefined);
   return <CreatorCapRow row={row} wallet={wallet} action={wallet
     ? claims && <ClaimButton small claims={claims} target={target} label="Claim caps" ariaLabel={`Claim ${symbol} creator caps`} />
-    : <KitButton size="lg" variant="primary" onClick={() => action("openFund")}>Set up wallet</KitButton>} />;
+    : <KitButton size="lg" variant="primary" onClick={() => openWallet("deposit")}>Set up wallet</KitButton>} />;
 }
 
 /** The creator-rights claims of `listed` launches that have answered, as one value that changes when another answers. */

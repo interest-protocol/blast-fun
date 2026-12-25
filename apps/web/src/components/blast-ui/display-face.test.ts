@@ -24,8 +24,6 @@ const PAGE_TITLE = { weight: "650", spacing: "-.04em", tabular: false };
 const FIGURE = { weight: "700", spacing: "-.02em", tabular: true };
 /** The 2026-10-27 boards' card figures: 650 at -.03em, tabular (Profile's 26px tiles, Create's 28px target, Rewards' and Settings' 30px totals). */
 const CARD_FIGURE = { weight: "650", spacing: "-.03em", tabular: true };
-/** R3-33: the coin sheet's header title is `.sheet h2`'s face at the gate's `.sheet .coin-top h2` weight (650), as the gate computes it. */
-const COIN_TITLE = { weight: "650", spacing: "-.025em", tabular: false };
 
 /** Each role's rule in the app, with the gate selector it stands for. */
 const ROLES = [
@@ -43,8 +41,6 @@ const ROLES = [
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
-  ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
-  ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
   // The Sale and Coin boards (2026-10-27): the coin title, and the raise and price figures.
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   // The upcoming sale's allowlist answer (2026-11-20): the viewer's amount, set like the raise above.

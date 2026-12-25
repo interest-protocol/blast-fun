@@ -17,13 +17,19 @@ export type WalletView = MoneyView | WalletPage;
 /** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
 export type WalletPlace = "sheet" | "drawer";
 
-type WalletState = Readonly<{ view: WalletView; place: WalletPlace }>;
+type WalletState = Readonly<{
+  view: WalletView;
+  place: WalletPlace;
+  /** Opened as the wallet itself, so on a phone its flows go back to the wallet sheet. "Set up wallet" opens Deposit alone. */
+  fromWallet: boolean;
+}>;
 
-let state: WalletState = { view: null, place: "sheet" };
+const CLOSED: WalletState = { view: null, place: "sheet", fromWallet: false };
+let state = CLOSED;
 const listeners = new Set<() => void>();
 
 function set(next: WalletState) {
-  if (next.view === state.view && next.place === state.place) return;
+  if (next.view === state.view && next.place === state.place && next.fromWallet === state.fromWallet) return;
   state = next;
   for (const listener of listeners) listener();
 }
@@ -34,7 +40,6 @@ function subscribe(listener: () => void) {
 }
 
 const read = () => state;
-const CLOSED: WalletState = { view: null, place: "sheet" };
 const readServer = (): WalletState => CLOSED;
 
 /**
@@ -42,17 +47,17 @@ const readServer = (): WalletState => CLOSED;
  * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
  */
 export function openWallet(page?: WalletPage, place: WalletPlace = "sheet"): void {
-  set({ view: page ?? "wallet", place });
+  set({ view: page ?? "wallet", place, fromWallet: page === undefined });
 }
 
-/** Shows another part of the open wallet, where it already is, or closes it (`null`). */
+/** Shows another part of the open wallet, where it already is, or closes it (`null`). A closing window keeps its header. */
 export function showWallet(next: WalletView): void {
-  set({ view: next, place: next === null ? "sheet" : state.place });
+  set({ ...state, view: next, place: next === null ? "sheet" : state.place });
 }
 
 /** Close a wallet only if it still belongs to the surface that is closing. */
 export function closeWallet(place: WalletPlace): void {
-  if (state.place === place) set(CLOSED);
+  if (state.place === place) showWallet(null);
 }
 
 /** The open part of the wallet and where it shows. */

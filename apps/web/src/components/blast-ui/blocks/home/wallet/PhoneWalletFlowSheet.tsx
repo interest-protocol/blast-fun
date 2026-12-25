@@ -19,7 +19,7 @@ const focusFirst = () => document.querySelector<HTMLElement>("#ws-sheet .ws-pn :
 
 export type PhoneWalletFlowSheetProps = Readonly<{
   open: boolean;
-  /** Closing (Back, the scrim, Escape, a pull down, Done) returns to the wallet sheet. */
+  /** Closing (Back, the scrim, Escape, a pull down, Done) returns to the wallet sheet, or to the page when it stands `alone`. */
   onOpenChange: (open: boolean) => void;
   tab: WalletTab;
   /** Named above the panel. Null while it is read: its line keeps its place. */
@@ -28,17 +28,19 @@ export type PhoneWalletFlowSheetProps = Readonly<{
   children: ReactNode;
   /** Deposit ends with Done, as the board draws it; Withdraw and Bridge carry their own main button. */
   done?: boolean;
+  /** Opened without the wallet sheet ("Set up wallet"): the button on the left says Close. */
+  alone?: boolean;
 }>;
 
 /**
  * The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wallet sheet's Deposit,
  * Withdraw or Bridge, with "Back to wallet" and the flow's glyph in the title.
  */
-export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false }: PhoneWalletFlowSheetProps) {
+export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false, alone = false }: PhoneWalletFlowSheetProps) {
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup className={clsx(!done && styles.docked, tab === "bridge" && styles.bridge)} id="ws-sheet" initialFocus={focusFirst}>
-        <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
+        <KitSheetHeader back={!alone} closeLabel={alone ? "Close" : "Back to wallet"} icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
           {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
           {children}

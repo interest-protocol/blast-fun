@@ -20,7 +20,8 @@ const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof c
   await act(async () => settleQueries(client));
 };
 const { CoinSheet } = await import("./CoinSheet");
-const { WalletFundingSwitch } = await import("./WalletFundingSwitch");
+const { useWalletFundingSwitch } = await import("./WalletFundingSwitch");
+const { MainAction } = await import("#web/components/blast-ui/kit/MainAction.tsx");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
@@ -204,7 +205,7 @@ test("sign-in keeps the swap amount and pair, asks for a fresh quote, and never 
       <SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} callsign={signedIn ? "pilot" : null}>
         <CoinSheet
           first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
-          onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
+          onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined}
           wallet={signedIn && !sessionPending ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: sessionPending ? "loading" : "visitor" }}
           trading={{
             signedIn, sessionPending, balanceKnown: signedIn && !sessionPending,
@@ -540,7 +541,7 @@ test("selecting a different coin restores focus to the same picker trigger on bo
       <CoinSheet first={{ kind: "trade", key: "usdc", out: "sui" }} session={1} open
         wallet={{ status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS }}
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "traded" }) }}
-        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} />
     </SocialViewerProvider>,
   )));
   for (const { side, symbol } of [{ side: "in", symbol: "KSTL" }, { side: "out", symbol: "LUMN" }]) {
@@ -572,7 +573,7 @@ test("a press on a reason goes where it is solved, comes back to that control, a
             const quote = fixtureQuote(request, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
             return { status: "ok", httpStatus: 200, body: { ...quote, quote_id: null, amount_out: null, min_out: null, unavailable_reason: "no_pool" } };
           } }}
-        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} />
     </SocialViewerProvider>,
   )));
   const action = () => dom.document.querySelector<HTMLButtonElement>("[data-trade]")!;
@@ -654,11 +655,15 @@ test("an amount over the balance is said once, on the button: the price server's
 test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
   const { container, root, client } = keyboardPage(t);
   const switchAccount = t.mock.fn(async () => true);
-  await act(async () => root.render(withQueryClient(client,
-    <WalletFundingSwitch reason="Not enough USDC" surface="test" fallback={null} qualifies={({ atoms }) => atoms >= 5n}
-      funding={{ funds: { address: "0x" + "b".repeat(64), atoms: 5n }, name: "savings.sui", switchAccount }}
-      draft={{ screen: { kind: "trade", key: "usdc", out: "sui" }, coins: [], amount: "5" }} />,
-  )));
+  function Offer() {
+    const { action, sheet } = useWalletFundingSwitch({
+      reason: "Not enough USDC", surface: "test", qualifies: ({ atoms }) => atoms >= 5n,
+      funding: { funds: { address: "0x" + "b".repeat(64), atoms: 5n }, name: "savings.sui", switchAccount },
+      draft: { screen: { kind: "trade", key: "usdc", out: "sui" }, coins: [], amount: "5" },
+    });
+    return <>{action && <MainAction {...action} />}{sheet}</>;
+  }
+  await act(async () => root.render(withQueryClient(client, <Offer />)));
   const button = container.querySelector("button")!;
   assert.equal(button.textContent, "Not enough USDC. Switch account");
   assert.deepEqual([button.getAttribute("aria-haspopup"), button.getAttribute("aria-expanded")], ["dialog", "false"]);
@@ -685,7 +690,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
         wallet={open ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: "loading" }}
         trading={{ signedIn: true, walletAddress: open ? "0x1" : null, onSignIn: () => undefined, listCoins: async () => [],
           requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending" }) }}
-        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+        onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} />
     </SocialViewerProvider>,
   )));
   const input = () => container.querySelector<HTMLInputElement>("[data-coin-focus]")!;

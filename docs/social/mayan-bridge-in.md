@@ -79,20 +79,11 @@ Jose, 2026-11-26: its own **Bridge** button, beside Deposit and Withdraw.
 - Order everywhere (Jose, 2026-11-26): Deposit, Withdraw, Bridge. Deposit
   stays primary; Bridge is a secondary button with an arrow-into-wallet icon,
   label "Bridge".
-- Places, all opening the coin sheet on the new `bridge` screen through a
-  new shell action `openBridge` (`firstScreen("bridge")` in `coin-model.ts`):
-  - Header wallet controls on desktop and mobile.
-  - A coin's screen in the sheet (`CoinSheet.tsx` `quietActs`), beside
-    Deposit and Withdraw.
-  - The Fund screen (`depositScreen(true)`, opened by `openFund`): today it is
-    the address plus a Withdraw button. It becomes the address, then
-    Withdraw, then Bridge, so Fund offers all three ways.
+- Place: the wallet (`apps/web/src/components/social/app-home/wallet/`), on
+  Home and on every other page, opened by `openWallet("bridge")`.
 - Deposit stays as it is: address, QR, "Send coins on the Sui network only."
   That note is right for Deposit, because Deposit is only for coins already on
   Sui. No bridge row inside Deposit.
-- `bridge` is a new `CoinScreen` kind (`parseCoinScreen`, `SCREEN_LABEL`
-  "Bridge to Sui"), so it survives the OAuth restore like the others. Back
-  from the screen closes the sheet when it was opened by the Bridge button.
 - With the flag off, no Bridge button anywhere.
 - Check the phone row with three large buttons at 320 px wide; if labels
   wrap, the phone row uses icon-over-label buttons for all three.

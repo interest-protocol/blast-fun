@@ -62,7 +62,6 @@ async function mount(t: TestContext, first: CoinScreen) {
           onClose={() => undefined}
           onCopy={() => undefined}
           onRetry={() => undefined}
-          onWithdraw={async () => false}
           open
           session={1}
           trading={trading}
@@ -206,12 +205,4 @@ test("OA-48: a trade with no coin in focus stays `Swap`, flipped or not", async 
   assert.match(plain.cta()!, /^Swap$/);
   await click(plain.$("[data-flip]"));
   assert.equal(plain.title(), "Swap");
-});
-
-test("OA-48: a coin's own Trade (the coin screen) has no coin in focus: `Swap`", async (t) => {
-  const h = await mount(t, { kind: "coin", key: KSTL.key });
-  await click([...document.querySelectorAll("button")].find((button) => button.textContent === "Trade") ?? null);
-  await settle(0);
-  assert.equal(h.title(), "Swap");
-  assert.ok(h.$("[data-trade]") !== null, "on the trade screen");
 });

@@ -68,6 +68,13 @@ test("presets cut to the board's places and Max sends the exact balance", () => 
   assert.equal(presetText(AUG, 3n, 25), "0");
 });
 
+test("a wallet that pays its own fee is offered its SUI less the 0.02 it keeps for the fee", () => {
+  assert.equal(form({}).available, "Available 140.1\u00a0SUI");
+  assert.equal(form({ fee: "wallet" }).available, "Available 140.08\u00a0SUI");
+  assert.deepEqual(reason({ fee: "wallet", amount: "140.09", to: FRIEND }), ["Not enough SUI", "wrong", "amount"]);
+  assert.equal(form({ fee: "wallet", amount: "140.08", to: FRIEND }).ready?.atoms, SUI.atoms - 20_000_000n);
+});
+
 test("the button asks for an amount, then an address, then names the send", () => {
   assert.deepEqual(reason({}), ["Enter an amount", "amount"]);
   assert.deepEqual(reason({ amount: "2" }), ["Enter an address", "to"]);
