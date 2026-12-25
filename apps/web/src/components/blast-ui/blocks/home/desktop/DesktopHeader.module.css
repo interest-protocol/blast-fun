@@ -173,18 +173,22 @@
   }
 }
 
-/* At large text sizes the rail leaves less room than a viewport query predicts.
-   Keep the account reachable even with a long wallet balance. */
-[data-home] .bar { container: home-header / inline-size; }
+/* At large text sizes the rail leaves less room than a viewport query predicts. The logo, a page's way back, the bell
+   and the account keep theirs; the balance gives way (DesktopPortfolio.module.css). */
+.bar { container: home-header / inline-size; }
 @container home-header (width < 32rem) {
   [data-blast-ui] .bar .in {
     padding-inline: .25rem;
     column-gap: 0;
-    grid-template-columns: minmax(0, 1fr) 0 auto;
+    grid-template-columns: minmax(min-content, 1fr) 0 minmax(0, auto);
   }
+  .lead { min-inline-size: 2.25rem; }
+  .lead:has(> :nth-child(2)) { min-inline-size: 5.75rem; }
   .trigger [data-ui-label]:has(.suffix) .label { display: none; }
   .trigger .suffix { display: block; }
-  [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; }
+  [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; justify-self: stretch; justify-content: flex-end; }
+  .money, .money > * { min-inline-size: 0; }
+  .money [data-header-wallet] { flex: none; }
 }
 
 /* Keep the trade and amount visible beside wallet controls on smaller desktops.
