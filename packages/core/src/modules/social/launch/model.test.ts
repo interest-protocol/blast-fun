@@ -251,7 +251,9 @@ test("pool fee shares must add up to 100%, with distinct fee recipients", () => 
 test("a draft needs its logo, name, ticker and amounts", () => {
   const issues = launchIssues(blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), { rules: RULES, logoUrl: null });
   assert.deepEqual(issues.map((issue) => issue.path), ["logo", "name", "symbol", "virtual_quote", "graduation_target"]);
-  assert.deepEqual(launchIssues(finished({ symbol: "1PIP" }), { rules: RULES, logoUrl: LOGO }).map((issue) => issue.path), ["symbol"]);
+  for (const symbol of ["1PIP", "NEW", "TX_CONTEXT"]) {
+    assert.deepEqual(launchIssues(finished({ symbol }), { rules: RULES, logoUrl: LOGO }).map((issue) => issue.path), ["symbol"], symbol);
+  }
 });
 
 test("parsing is strict: exact keys, bounded values", () => {

@@ -22,6 +22,22 @@ export function isReservedCoinIdentity(value: string): boolean {
 }
 
 /**
+ * Names the coin's own Move package already uses. Its module is named after the ticker, so the SDK
+ * cannot build a coin called one of these. `coin-template.test.ts` reads them from the packages.
+ */
+const COIN_PACKAGE_WORDS = new Set([
+  "address", "creator_authority", "dummy_field", "finalize", "from_bytes", "init", "launch_ticket", "new", "new_account",
+  "new_address", "public_transfer", "sealed_treasury_cap", "sender", "string", "transfer", "tx_context", "utf8",
+]);
+
+export function isCoinPackageWord(ticker: string): boolean {
+  return COIN_PACKAGE_WORDS.has(ticker.toLowerCase());
+}
+
+/** What the ticker's field says for one of those words. */
+export const COIN_PACKAGE_WORD_ISSUE = "Sui uses this word itself";
+
+/**
  * Names nobody can buy for a coin (`contracts/coin-names.ts`): major coins and
  * brands, Sui projects people would mistake for the real one, and Blast's own
  * words. A coin whose ticker is one of these cannot buy a name at all.

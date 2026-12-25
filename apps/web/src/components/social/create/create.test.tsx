@@ -291,6 +291,13 @@ test("reserved coin names and tickers show actionable errors in the form and rev
   assert.match(view(ready({ draft: filledSample() })), /<span class="[^"]*cr-ok[^"]*"><svg[^>]*>.*?<\/svg>Available<\/span>/);
 });
 
+test("a ticker the coin's package cannot carry says so at the field, before Publish", () => {
+  const said = (symbol: string) => errors(view(ready({ draft: { ...filledSample(), symbol }, touched: new Set(["symbol"]) })));
+  assert.deepEqual(said("100X"), ["symbol:Start with a letter"]);
+  assert.deepEqual(said("NEW"), ["symbol:Sui uses this word itself"]);
+  assert.deepEqual(said("X100"), []);
+});
+
 test("UI-20: a left field shows its error; after Review every error shows (the design's crTouched / crTried)", () => {
   const touched = view(ready({ touched: new Set(["name"]) }));
   assert.deepEqual(errors(touched), ["name:Add a name"]);
