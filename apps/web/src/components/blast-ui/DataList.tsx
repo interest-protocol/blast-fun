@@ -223,7 +223,7 @@ function RowName({ name, title, label, href, onOpen, onSelect, selected = false 
 /** The result's two parts. On a narrow list the second is a pill with the share mark when it opens the card. */
 function RowResult({ usd, pct, missing, card }: Pick<NonNullable<DataRowProps["result"]>, "usd" | "pct" | "missing"> & Readonly<{ card: boolean }>) {
   return <>
-    <span className={missing ? styles.missing : styles.usd}>{usd}</span>
+    <span className={missing ? undefined : styles.usd}>{usd}</span>
     {pct ? <span className={styles.roomy}>{" · "}</span> : null}
     {pct || card ? <span className={clsx(card && styles.pill)}>
       {card ? <ShareIcon className={styles.tight} /> : null}

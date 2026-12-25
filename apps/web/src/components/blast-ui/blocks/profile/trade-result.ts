@@ -82,12 +82,11 @@ export function withTotal(row: Position, coin: PortfolioCoin, asset: PnlAsset | 
   // Under a cent the record says $0.00, and the gain on what is left is the whole and more exact.
   if (unsold && asset.total_usd === "0.00" && Math.abs(Number(coin.pnl_usd)) < 0.01) return row;
   const { text, tone } = rowFigure(asset.total_usd);
-  const dir = tone ?? "flat";
   return {
     ...row,
     // A coin sold for a gain or a loss is not dust, however little of it is left.
     small: row.small && (unsold !== null || tone === null),
-    gain: { amount: text.replace(/^[+−]/, ""), dir, pct: assetReturn(asset) ?? (unsold?.dir === dir ? unsold.pct : undefined) },
+    gain: { amount: text.replace(/^[+−]/, ""), dir: tone ?? "flat", pct: assetReturn(asset) ?? undefined },
     gainMissing: undefined,
   };
 }

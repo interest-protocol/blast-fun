@@ -70,6 +70,7 @@
   [data-blast-ui] .list .beside > button { inline-size: 100%; block-size: 100%; padding: 0; background: none; box-shadow: none; }
   [data-blast-ui] .list .beside > button::before { display: none; }
   .beside > button > * { display: none; }
+  .list .figure[data-result] { max-inline-size: none; flex: none; }
   .figure[data-result] .note { display: flex; flex-direction: column; align-items: flex-end; }
   .usd { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
   .pill { display: inline-flex; align-items: center; gap: .25rem; padding-inline: .375rem; border-radius: var(--rd-s); background: var(--board-tint-10); }
