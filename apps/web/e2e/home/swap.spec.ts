@@ -369,6 +369,7 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   assert.equal(home.wallet.requests().length, 0, "a reason never asks the wallet");
   await amount.fill("10");
   await leastOut(dialog, CURVE_COIN).waitFor();
+  await passDoubleTap(page);
   await action.click();
   await dialog.getByRole("button", { name: "Buying…", exact: true }).waitFor();
   assert.deepEqual(await geometry(), ready, "signing leaves the action in place");
