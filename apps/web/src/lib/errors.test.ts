@@ -26,21 +26,16 @@ test("known failures carry safe codes and validated support references", () => {
 test("unknown public codes use the caller's safe recovery copy", () => {
   assert.equal(publicErrorCopy("secret_provider_code", "Prices could not load. Try again."), "Prices could not load. Try again.");
   assert.equal(publicErrorCopy(null, "Prices could not load. Try again."), "Prices could not load. Try again.");
-  // The paused sheet's banner says only what failed, with its code line; the note under the steps says "saved", the button says retry.
+  // The paused sheet's banner says only what failed; the note under the steps says "saved", the button says retry.
   assert.deepEqual(splitDiagnostic(diagnosticMessage(publicErrorCopy("publish_failed"), { code: "publish_failed" })), { text: "Publishing could not finish.", detail: "Code: publish_failed." });
 });
 
-test("a diagnostic message splits into its sentence and the code line it keeps visible", () => {
+test("a diagnostic message splits into its sentence and the code it keeps for support", () => {
   assert.deepEqual(splitDiagnostic(diagnosticMessage("Prices are unavailable. Try again shortly.", { httpStatus: 503, requestId: "ref-1" })), {
     text: "Prices are unavailable. Try again shortly.",
     detail: "Code: service_unavailable. Reference: ref-1.",
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
-  // A cancel and an unanswered send are said in full by their sentence; with a server's reference the line stays, for support.
-  for (const code of ["rejected", "wallet_rejected", "request_cancelled", "execution_unconfirmed"]) {
-    assert.deepEqual(splitDiagnostic(diagnosticMessage("Nothing was sent.", { code })), { text: "Nothing was sent.", detail: null });
-  }
-  assert.equal(splitDiagnostic(diagnosticMessage("Not confirmed yet.", { code: "execution_unconfirmed", requestId: "ref-1" })).detail, "Code: execution_unconfirmed. Reference: ref-1.");
   // Signing preflight codes are kebab-case; a toast drops them like any other code.
   assert.equal(withoutDiagnostic("Nothing was signed. Try again shortly. Code: fresh-read-unavailable."), "Nothing was signed. Try again shortly.");
 });

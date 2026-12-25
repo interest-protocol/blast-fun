@@ -199,7 +199,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(deposits, 1);
   assert.deepEqual(launchStore.get().draft, base.draft);
   await show({ ...complete, publishing: true, receiptError: "Couldn’t check launch progress. Code: request_failed. Reference: launch-12." });
-  assert.equal(container.querySelector('[role="alert"] .err-code')?.textContent?.trim(), "Code: request_failed. Reference: launch-12.");
+  assert.equal(container.querySelector('[role="alert"] [data-diagnostic]')?.getAttribute("data-diagnostic")?.trim(), "Code: request_failed. Reference: launch-12.");
   assert.equal(button().textContent, "Retry progress");
   await press("Retry progress");
   assert.equal(launches, 0);
@@ -286,7 +286,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(button().textContent, "Add 75 USDC");
   await show(complete);
   await fund(null);
-  assert.match(container.textContent!, /Reference: balance-test/);
+  assert.match(container.innerHTML, /Reference: balance-test/);
   atoms = "5000000000";
   await press(BALANCE_FAILED);
   await act(async () => settleQueries(client));

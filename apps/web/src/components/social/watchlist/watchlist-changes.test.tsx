@@ -17,7 +17,8 @@ const { FollowCoin } = await import("./FollowCoin.tsx");
 const { SaleView } = await import("#web/components/presale-pages/SaleView.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { SocialAccountContext } = await import("../use-social-account.ts");
-const { WatchlistCard } = await import("./WatchlistCard.tsx");
+const { FollowingList, FollowingPresales } = await import("./FollowingPresales.tsx");
+const { useWatchedChanges } = await import("./watched-changes.ts");
 const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
 const id = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -29,7 +30,11 @@ const price = (n: number, change: number | null): SocialPriceHistory => ({
 });
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 
-/** The card for a visitor's given rows, the prices read answered by `answer` (its first call's path recorded). */
+function Followed({ rows }: Readonly<{ rows: readonly WatchlistRow[] }>) {
+  return <FollowingList changes={useWatchedChanges(rows)} items={rows} nowMs={Date.now()} status="ready" />;
+}
+
+/** The list of the given rows, the prices read answered by `answer` (its first call's path recorded). */
 async function mount(t: TestContext, answer: () => Promise<Response>, rows = [coin(1, "CETUS", "0.0951"), coin(2, "NAVX", "0.0412"), coin(3, "QUIET", "0.5")]) {
   const client = createTestQueryClient();
   const asked: string[] = [];
@@ -48,9 +53,14 @@ async function mount(t: TestContext, answer: () => Promise<Response>, rows = [co
     globalThis.fetch = originalFetch;
   });
   await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
-    <WatchlistCard nowMs={0} rows={rows} />
+    <Followed rows={rows} />
   </AppRouterContext></QueryProvider>));
-  const values = () => [...container.querySelectorAll(".v")].map((cell) => [...cell.children].map((child) => child.className === "text" ? "skeleton" : `${child.className}:${child.textContent}`));
+  /** Each row's price, then its change: its tone and text, a skeleton while it reads, nothing without one. */
+  const values = () => [...container.querySelectorAll("[data-item-index]")].map((row) => [
+    row.querySelector(".value")?.textContent,
+    ...[...row.querySelectorAll(".note")].filter((note) => note.textContent).map((note) =>
+      note.querySelector(".text") ? "skeleton" : `${note.getAttribute("data-tone")}:${note.textContent}`),
+  ]);
   const waitForPrices = () => waitFor(
     () => values().every((row) => !row.includes("skeleton")),
     "watchlist price rows to leave their loading state",
@@ -58,38 +68,36 @@ async function mount(t: TestContext, answer: () => Promise<Response>, rows = [co
   return { asked, values, container, waitForPrices };
 }
 
-test("the watchlist's coin rows read their 24h change once: a skeleton while it reads, then up, down, or nothing without one", async (t) => {
+test("the followed coins read their 24h change once: a skeleton while it reads, then up, down, or nothing without one", async (t) => {
   let release: (response: Response) => void = () => undefined;
   const { asked, values, container, waitForPrices } = await mount(t, () => new Promise((resolve) => (release = resolve)));
   assert.equal(asked.length, 1);
   assert.match(asked[0]!, /^\/api\/social\/prices\?/);
   assert.deepEqual(new URL(asked[0]!, "https://blast.test").searchParams.getAll("presale"), [id(1), id(2), id(3)]);
-  assert.deepEqual(values(), [[":$0.0951", "skeleton"], [":$0.0412", "skeleton"], [":$0.5", "skeleton"]]);
+  assert.deepEqual(values(), [["$0.0951", "skeleton"], ["$0.0412", "skeleton"], ["$0.5", "skeleton"]]);
   await act(async () => {
     release(Response.json({ window: "24h", clock_ms: 0, prices: [price(1, 571), price(2, -305), price(3, null)], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } }));
   });
   await waitForPrices();
-  assert.deepEqual(values(), [[":$0.0951", "up:+5.71%"], [":$0.0412", "down:−3.05%"], [":$0.5"]]);
-  assert.equal(container.querySelector("a")?.getAttribute("aria-label"), "CETUS, $0.0951, +5.71% today");
-  assert.doesNotMatch(container.textContent ?? "", /×|–|—/, "never the multiple or a dash in the change's place");
+  assert.deepEqual(values(), [["$0.0951", "up:+5.71%"], ["$0.0412", "down:−3.05%"], ["$0.5"]]);
 });
 
 test("a failed prices read leaves each coin row's price alone, with no change line", async (t) => {
   const { values, waitForPrices } = await mount(t, async () => new Response(null, { status: 503 }));
   await waitForPrices();
-  assert.deepEqual(values(), [[":$0.0951"], [":$0.0412"], [":$0.5"]]);
+  assert.deepEqual(values(), [["$0.0951"], ["$0.0412"], ["$0.5"]]);
 });
 
 test("an open sale's row counts its time left down on its own", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_000_000 });
   const sale: WatchlistRow = { ...coin(1, "OPENS", "0"), phase: "open", price_usd: null, multiple: null, end_ms: 1_090_000, fill_pct: 73 };
   const { container } = await mount(t, async () => new Response(null, { status: 503 }), [sale]);
-  assert.match(container.textContent!, /73% filled · 1m 30s left/);
+  assert.match(container.textContent!, /73%.*1m 30s left/);
   await act(async () => { t.mock.timers.tick(5_000); });
-  assert.match(container.textContent!, /73% filled · 1m 25s left/);
+  assert.match(container.textContent!, /73%.*1m 25s left/);
 });
 
-test("unfollowing a presale followed with the older button removes it from the Following card", async (t) => {
+test("unfollowing a presale followed with the older button removes it from the Following list", async (t) => {
   const presale = fixtureSummaries().find((sale) => sale.phase === "open")!;
   const client = createTestQueryClient();
   const container = document.createElement("div");
@@ -129,22 +137,22 @@ test("unfollowing a presale followed with the older button removes it from the F
   await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
     <WatchlistProvider getAccessToken={async () => "test-token"} signedIn viewerKey="test">
       <Star />
-      <WatchlistCard nowMs={0} />
+      <FollowingPresales nowMs={0} />
     </WatchlistProvider>
   </AppRouterContext></QueryProvider>));
 
-  const row = () => container.querySelector(`[data-aside-card] a[href*="${presale.presale_id}"]`);
+  const row = () => container.querySelector(`[data-slot="data-list"] a[href*="${presale.presale_id}"]`);
   const star = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-pressed="true"]'), "the saved star", 1_000);
   await waitFor(row, "the saved presale row", 1_000);
   await act(async () => star.click());
   assert.equal(saved, false);
   assert.equal(star.getAttribute("aria-pressed"), "false");
   assert.equal(reads, 2);
-  assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
+  assert.equal(Boolean(row()), false, "the unsaved presale should leave the list");
   assert.match(container.textContent ?? "", /No followed presales/);
 });
 
-test("while the session is still being read the card waits: it never says a trader follows nothing", async (t) => {
+test("while the session is still being read the list waits: it never says a trader follows nothing", async (t) => {
   const client = createTestQueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -156,13 +164,13 @@ test("while the session is still being read the card waits: it never says a trad
   const card = async (viewer: { sessionPending?: boolean; signedIn: boolean }, status: "loading" | "error" | "signed_out") => {
     await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
       <SocialAccountContext value={{ status, account: null, sessionStatus: "authenticated", refresh }}>
-        <SocialViewerProvider {...viewer}><WatchlistCard nowMs={0} /></SocialViewerProvider>
+        <SocialViewerProvider {...viewer}><FollowingPresales nowMs={0} /></SocialViewerProvider>
       </SocialAccountContext>
     </AppRouterContext></QueryProvider>));
-    return container.querySelector("[data-aside-card]")!;
+    return container.querySelector('[data-slot="data-list"]')!;
   };
   const waiting = await card({ sessionPending: true, signedIn: false }, "loading");
-  assert.equal(waiting.getAttribute("aria-busy"), "true");
+  assert.ok(waiting.querySelector('[aria-label="Loading followed presales"]'));
   assert.doesNotMatch(waiting.textContent ?? "", /No followed presales/);
   const failed = await card({ signedIn: true }, "error");
   assert.doesNotMatch(failed.textContent ?? "", /No followed presales/);

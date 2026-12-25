@@ -54,7 +54,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   return <>
     <BackBar href={profilePath(callsign)} label={`@${callsign}`} />
     <PageHeader title={CONNECTIONS[activeTab]} sub={personName(profile, "@")}
-      actions={!gone && counts.isError ? <KitButton onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null} />
+      actions={!gone && counts.isError && !query.isError ? <KitButton onClick={() => void counts.refetch()} aria-label="Try again: follower counts" size="sm" variant="text">Try again</KitButton> : null} />
     <ConnectionTabs callsign={callsign} tab={activeTab} counts={gone ? undefined : counts.data} countsLoading={!gone && counts.isLoading} prefetch={prefetch} select={selected => {
       setSelection({ route: tab, selected });
       setVisit(count => count + 1);
@@ -63,6 +63,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
     {gone ? <DataList {...list} itemKey={() => ""} items={[]} row={() => null}
       empty={<EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState>} />
       : <ConnectionList own={own} q={q} query={query} search={search} setSearch={setSearch} clear={() => look("")} tab={activeTab}
+        reread={() => { void readAgain(query); if (counts.isError) void counts.refetch(); }}
         visit={[callsign, viewer.signedIn ? viewer.callsign : "visitor", activeTab, visit].join(":")} />}
   </>;
 }
@@ -113,8 +114,8 @@ function useHeldRows(visit: string, watched: boolean, accounts: ReadonlyMap<stri
   return { rows, isRemoved: (callsign: string) => held.get(callsign)?.removed ?? false };
 }
 
-function ConnectionList({ query, tab, q, search, setSearch, clear, own, visit }: Readonly<{
-  query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; search: string; setSearch: (text: string) => void; clear: () => void; own: boolean;
+function ConnectionList({ query, tab, q, search, setSearch, clear, own, visit, reread }: Readonly<{
+  query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; search: string; setSearch: (text: string) => void; clear: () => void; own: boolean; reread: () => void;
   /** Names this look at the list: whose it is, who reads it, which tab, and how often it was opened. */
   visit: string;
 }>) {
@@ -124,7 +125,6 @@ function ConnectionList({ query, tab, q, search, setSearch, clear, own, visit }:
   const { rows, isRemoved } = useHeldRows(visit, ownFollowing, accounts, q);
   // A page that failed at the end has its own retry there.
   const stale = query.isError && !query.isFetchNextPageError && rows.length > 0;
-  const reread = () => readAgain(query);
   let empty = <EmptyState icon={<PeopleIcon />} title={tab === "followers" ? "No followers yet" : "Not following anyone yet"} />;
   if (query.isError) empty = <ActivityError title="This list couldn’t load" retry={reread}>
     {diagnosticMessage("Check your connection and try again.", query.error instanceof PublicError ? query.error : { code: "network_unavailable" })}

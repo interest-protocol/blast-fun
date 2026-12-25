@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
@@ -392,7 +393,7 @@ function useEditSheetViewControls({
 }
 
 function SheetError({ message }: Readonly<{ message: string | null | undefined }>) {
-  return message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null;
+  return message ? <p className={styles.msg} data-tone="bad" role="alert"><DiagnosticText message={message} /></p> : null;
 }
 
 /** The whole line turns the switch. An account without X has nothing to hide. */

@@ -825,14 +825,14 @@ pink active tab underline, neutral focus and meaningful live feedback.
     reads "Sign in". A fee the wallet pays is a fact row
     ("Network fee", "≈ 0.002 SUI"), never in the button label. Labels carry no
     "+" or "↑" glyphs ("Add recipient", "Upload").
-19. Every error shown carries its code (and reference when there is one,
-    `docs/errors.md`), as a smaller muted second line under the plain
-    sentence: build it with `diagnosticMessage`/`publicErrorMessage` and
-    render it with `DiagnosticText` (`.err-code`). Load errors, publish
-    errors and sheet errors alike; never a bare sentence. A load error is its
-    title plus the code line only (`DiagnosticCode`), never a body that
-    repeats the title; a sentence that says more than the title (“Your
-    account could not load.”) stays above the code. A failure toast passes `tone: "error"`, so it stays
+19. An error is a plain sentence and its retry, never a code or a reference
+    on screen (Jose, 2026-12-25: errors were "too technical"). Build it with
+    `diagnosticMessage`/`publicErrorMessage` and render it with
+    `DiagnosticText`, which keeps the code on the element as
+    `data-diagnostic` for support (`docs/errors.md`). A load error is its
+    title and "Try again" (`DiagnosticCode`), never a body that repeats the
+    title; a sentence that says more than the title (“Your account could not
+    load.”) stays. A failure toast passes `tone: "error"`, so it stays
     until dismissed; info toasts time out. Say what was kept
     exactly once per screen: a paused signing sheet has one muted line under
     its steps ("Your progress is saved."), the error banner says only what

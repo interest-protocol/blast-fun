@@ -336,7 +336,7 @@ test("Mayan's refusal reads as one plain line, with its code on a quieter line b
   try {
     await panel.type("ws-br-amt", "0.0001");
     const line = await waitFor(() => (panel.q("#ws-br-line[data-err=true]")?.textContent ? panel.q("#ws-br-line") : null), "the error line");
-    assert.match(line.querySelector(".err-code")?.textContent ?? "", /Code: \w+\./);
+    assert.match(line.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /Code: \w+\./);
     assert.equal(panel.q("output")?.textContent, "0");
     assert.ok(asked.quotes.length >= 1);
   } finally {
@@ -429,7 +429,7 @@ test("inbound: a moved rate never outlives its amount, and never hides a failure
   await panel.click(panel.primary());
   await says("Try again");
   assert.doesNotMatch(line(), /Rate moved/);
-  assert.match(line(), /Code: /, "the failure and its code");
+  assert.ok(panel.q("#ws-br-line [data-diagnostic]"), "the failure keeps its code");
 
   answer = quoted(suiRoute(23));
   await panel.click(panel.primary());
@@ -444,7 +444,8 @@ test("inbound: a moved rate never outlives its amount, and never hides a failure
     window.dispatchEvent(new window.StorageEvent("storage", { key: `blast:evm-bridge-submission:${SOURCE}` }));
   });
   await says("I checked, start over");
-  assert.match(line(), /Base.*bridge_send_unconfirmed/s);
+  assert.match(line(), /Base/);
+  assert.ok(panel.q("#ws-br-line [data-diagnostic*=bridge_send_unconfirmed]"));
 });
 
 test("inbound: an earlier send that is not settled is told before a short balance", async (t) => {
@@ -544,7 +545,7 @@ test("outbound: no route explains how to recover and blocks signing", async (t) 
   const { panel, signatures } = await outbound(t, { quote: () => rates() });
   await panel.type("ws-br-amt", "1");
   await waitFor(() => panel.text().includes("Try a different amount."), "no route guidance");
-  assert.match(panel.q("#ws-br-line .err-code")?.textContent ?? "", /bridge_no_route/);
+  assert.match(panel.q("#ws-br-line [data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /bridge_no_route/);
   await panel.click(panel.primary());
   await waitFor(() => dom.document.activeElement === panel.q("#ws-br-amt"), "a press leads to the amount");
   assert.deepEqual(signatures, []);
@@ -713,7 +714,7 @@ test("outbound: a reservation that ends while the Sui wallet reconnects is never
     t.mock.method(Date, "now", () => later);
   };
   await panel.click(panel.primary());
-  await waitFor(() => /bridge_quote_expired/.test(panel.text()), "the quote expired");
+  await waitFor(() => !!panel.q('[data-diagnostic*="bridge_quote_expired"]'), "the quote expired");
   assert.deepEqual(signed, []);
 });
 

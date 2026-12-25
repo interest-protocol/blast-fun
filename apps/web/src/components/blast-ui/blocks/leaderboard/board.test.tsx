@@ -346,7 +346,7 @@ test("a failure belongs to its query: first load, refresh and a new page", async
     return page(board.traders, { total: 120, global_total: 120 });
   });
   await waitFor(() => alerts(host).length, "first-load failure");
-  assert.match(alerts(host)[0]!, /Can’t load rankings/);
+  assert.match(alerts(host)[0]!, /Rankings couldn’t load/);
 
   mode = "ok";
   await click(host.querySelector('[role="alert"] button')!);
@@ -375,7 +375,7 @@ test("a failure belongs to its query: first load, refresh and a new page", async
   mode = "fail";
   await type(host, "kai", true);
   await waitFor(() => alerts(host).length, "failed search");
-  assert.match(alerts(host)[0]!, /Can’t load accounts/);
+  assert.match(alerts(host)[0]!, /Accounts couldn’t load/);
   assert.equal(host.querySelector('[data-stat="c:mira"]'), null);
 });
 

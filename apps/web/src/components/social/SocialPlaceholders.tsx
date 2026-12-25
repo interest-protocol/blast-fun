@@ -2,7 +2,6 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { MissingPageMarker } from "#web/components/blast-ui/shell-missing-page.tsx";
 import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import styles from "./SocialPlaceholder.module.css";
 
@@ -29,7 +28,7 @@ export function SocialProfileUnavailable({ callsign }: Readonly<{ callsign: stri
       role="alert"
       title="This profile couldn’t load"
     >
-      {diagnosticMessage("Nothing changed. Check your connection and try again.", { code: "service_unavailable" })}
+      Check your connection and try again.
     </EmptyState>
   );
 }

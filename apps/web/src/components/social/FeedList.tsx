@@ -6,6 +6,7 @@ import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { ProfileActivity } from "./post/own-profile-activity.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
@@ -286,7 +287,7 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
   }
   return <>
     <p role="alert">
-      {diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)}
+      <DiagnosticText message={diagnosticMessage(hasRows ? "Couldn’t load more theses." : "Couldn’t load theses. Check your connection and try again.", details)} />
     </p>
     <KitButton onClick={retry}>Try again</KitButton>
   </>;

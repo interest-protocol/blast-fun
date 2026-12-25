@@ -295,7 +295,7 @@ test("OA-45: the page's states — signed out, loading, failed, empty", () => {
   assert.match(page({ status: "error" }), /role="alert"/);
   assert.match(
     text(page({ status: "error" })),
-    /Couldn’t load your rewards Your payouts are safe in your wallet\. This page could not read them right now\. Try again\. Code: request_failed\./,
+    /Couldn’t load your rewards Your payouts are safe in your wallet\. This page could not read them right now\. Try again\./,
   );
   assert.match(text(page({}, rewardsFixture("empty"))), /No rewards yet/);
   assert.doesNotMatch(text(page({}, rewardsFixture("empty"))), /first payout will appear/, "the title says it");

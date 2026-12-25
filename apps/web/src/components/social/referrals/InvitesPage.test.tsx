@@ -178,7 +178,7 @@ test("Invites shares the owner’s referral link and lists people and payments l
   await press("Payments");
   assert.equal(list().getAttribute("aria-label"), "Referral payments");
   assert.match(list().querySelector('[role="alert"]')!.textContent!, /Referral payments couldn’t load/);
-  assert.match(list().querySelector(".err-code")!.textContent!, /service_unavailable/);
+  assert.match(list().querySelector("[data-diagnostic]")!.getAttribute("data-diagnostic")!, /service_unavailable/);
   failed = false;
   await press("Try again");
   assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 20261.74", "MEOWNovember 20260.000175", "SUIOctober 20260.5"]);

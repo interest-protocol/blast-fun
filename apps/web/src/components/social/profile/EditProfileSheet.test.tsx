@@ -400,8 +400,8 @@ test("while its read loads, the sheet holds every row's place", async (t) => {
 
 test("a failed profile read shows its diagnostic without enabling a save", async (t) => {
   await mount(t, null, null, undefined, "Your profile could not load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
-  assert.match(sheet().textContent, /Code: service_unavailable/);
-  assert.match(sheet().textContent, /Reference: profile-read-213/);
+  assert.match(sheet().innerHTML, /Code: service_unavailable/);
+  assert.match(sheet().innerHTML, /Reference: profile-read-213/);
   blockedBy("Your profile can’t be edited here");
   assert.ok(isOff(main()));
 });

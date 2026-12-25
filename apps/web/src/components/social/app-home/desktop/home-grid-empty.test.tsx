@@ -125,7 +125,7 @@ test("the phone's loading rows and Retry stand inside the lane, so a swipe on th
   const { document } = installTestDom();
   document.body.innerHTML = html;
   const lane = document.querySelector('.ln-pg > [aria-label="Bonding"]')!;
-  assert.ok(lane.querySelector('[aria-label="Loading more coins"]'));
+  assert.ok(lane.querySelector('[aria-label="Loading coins"]'));
   assert.ok(lane.querySelector("button"));
   assert.equal(html.match(/<button>/g)!.length, 1, "Retry stands once, in the shown lane");
 });

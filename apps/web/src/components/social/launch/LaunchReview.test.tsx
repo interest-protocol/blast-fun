@@ -80,7 +80,7 @@ test("the gas sheet copies the full launching address and resumes the same draft
   assert.equal(container.querySelector("h2")?.textContent, "Deposit 1.98 SUI");
   assert.match(container.textContent ?? "", /Scan to deposit SUI on the Sui network/);
   // Every error shown keeps its code, on its own quieter line.
-  assert.match(container.querySelector(".err-code")?.textContent ?? "", /insufficient_gas/);
+  assert.match(container.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /insufficient_gas/);
   assert.ok(container.querySelector('svg[aria-label="Deposit address QR code"]'));
   const copy = container.querySelector<HTMLButtonElement>('[title="Copy deposit address"]');
   assert.ok(copy);

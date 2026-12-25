@@ -132,8 +132,8 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   const button = () => container.querySelector<HTMLButtonElement>('button[id$="-go"]')!;
   const text = () => container.textContent ?? "";
   const summary = () => container.querySelector<HTMLElement>("[aria-label='Quote terms']") ?? undefined;
-  /** Muted diagnostics rendered beside the public error messages. */
-  const codes = () => [...container.querySelectorAll(".err-code")].map((line) => line.textContent?.trim()).join(" ");
+  /** The codes the public error messages keep for support. */
+  const codes = () => [...container.querySelectorAll("[data-diagnostic]")].map((line) => line.getAttribute("data-diagnostic")).join(" ");
   return {
     container,
     client,
@@ -647,7 +647,7 @@ test("a failed balance can be retried and blocks signing until it loads", async 
     await waitFor(() => /bridge_balance_failed/.test(form.codes()), "the balance error");
     assert.doesNotMatch(form.text(), /Balance [\d—]/, "a failed read shows no balance line, so no dash stands in for one");
     assert.equal(form.button().textContent, "Balance didn’t load. Try again");
-    assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.querySelector(".err-code")?.textContent ?? "", /bridge_balance_failed/);
+    assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /bridge_balance_failed/);
     failed = false;
     await act(async () => form.button().click());
     assert.equal(calls.sends + calls.approves, 0, "the press only reads the balance again");
@@ -741,7 +741,7 @@ test("after a failed send, the first press only clears it, so the press that sen
     await form.type("20");
     await form.press();
     assert.equal(form.button().textContent, "Try again");
-    assert.equal(form.container.querySelector("[role=alert]")?.textContent, "Didn’t start. Check your wallet first. Code: bridge_send_failed.", "the failure is announced");
+    assert.equal(form.container.querySelector("[role=alert]")?.textContent, "Didn’t start. Check your wallet first.", "the failure is announced");
     assert.equal(form.summary(), undefined);
     await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the failure is cleared");
@@ -811,7 +811,7 @@ test("a held send's warning keeps its line when the balance read fails too", asy
   const form = await mount(fakeSdk(calls, [QUOTE], { balance: async () => { throw new Error("RPC down"); } }), calls);
   try {
     await waitFor(() => form.container.querySelector("[aria-label='Try again, balance']") !== null, "the balance read fails");
-    assert.equal(form.container.querySelector("[role=alert]")!.textContent, "Maybe sent. Check Base, cancel what’s pending. Code: bridge_send_unconfirmed.");
+    assert.equal(form.container.querySelector("[role=alert]")!.textContent, "Maybe sent. Check Base, cancel what’s pending.");
     assert.equal(form.codes(), "Code: bridge_send_unconfirmed.");
   } finally {
     await form.unmount();
@@ -962,7 +962,7 @@ test("a send error after the price shows the send copy, not a price error", asyn
     await form.press();
     await waitFor(() => /Code: bridge_send_failed\./.test(form.codes()), "the send line");
     assert.doesNotMatch(form.codes(), /bridge_quote_failed/);
-    assert.match(form.text(), /Code: bridge_send_failed\./, "the code is visible");
+    assert.match(form.text(), /Didn’t start\./, "the send copy shows");
   } finally {
     await form.unmount();
   }
@@ -1348,10 +1348,10 @@ test("a send held after a failure is told instead of that failure", async (t) =>
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
     fails = true;
     await form.press();
-    await waitFor(() => /bridge_quote_failed/.test(alert()), "the failure");
+    await waitFor(() => /bridge_quote_failed/.test(form.codes()), "the failure");
     await holds(`base:${Date.now()}`);
     await waitFor(() => form.button().textContent === "I checked, start over", "another tab's send");
-    assert.match(alert(), /bridge_send_unconfirmed/);
+    assert.match(form.codes(), /bridge_send_unconfirmed/);
     await holds(null);
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the other tab's send settled");
     assert.equal(alert(), "", "the old failure does not come back");
@@ -1385,8 +1385,8 @@ for (const kind of ["EVM", "Solana"] as const) {
       fails = true;
       await form.press();
       await waitFor(() => form.button().textContent === (kind === "EVM" ? "I checked, start over" : "Check Solana transfer"), "the other tab's send");
-      assert.doesNotMatch(form.text(), /bridge_quote_failed/);
-      assert.match(form.text(), kind === "EVM" ? /bridge_send_unconfirmed/ : /Last Solana send is pending/);
+      assert.doesNotMatch(form.codes(), /bridge_quote_failed/);
+      assert.match(form.text(), kind === "EVM" ? /Maybe sent\./ : /Last Solana send is pending/);
     } finally {
       await form.unmount();
     }
@@ -1404,7 +1404,7 @@ test("a balance that fails to load never hides a pending Solana send", async (t)
     await waitFor(() => form.container.querySelector("[aria-label='Try again, balance']"), "the failed read is on screen");
     assert.equal(form.button().textContent, "Check Solana transfer");
     assert.match(form.text(), /Last Solana send is pending/);
-    assert.doesNotMatch(form.text(), /bridge_balance_failed/);
+    assert.doesNotMatch(form.codes(), /bridge_balance_failed/);
   } finally {
     await form.unmount();
   }
@@ -1457,14 +1457,14 @@ for (const failsFirst of [true, false]) {
       const change = () => form.rerender(evm(), "first", true, "Test wallet", `0x${"cd".repeat(32)}`);
       if (failsFirst) {
         await fail();
-        await waitFor(() => /bridge_quote_failed/.test(form.text()), "the first account's failure");
+        await waitFor(() => /bridge_quote_failed/.test(form.codes()), "the first account's failure");
         await change();
       } else {
         await change();
         await fail();
       }
       await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the new account's own quote");
-      assert.doesNotMatch(form.text(), /bridge_quote_failed/);
+      assert.doesNotMatch(form.codes(), /bridge_quote_failed/);
       assert.equal(calls.sends, 0);
     } finally {
       await form.unmount();
@@ -1535,8 +1535,8 @@ test("an EVM send with no clear answer holds the next one, also after reopening,
     await form.type("20");
     await form.press();
     await waitFor(() => form.button().textContent === "I checked, start over", "the send is held");
-    assert.equal(alert().textContent, "Maybe sent. Check Base, cancel what’s pending. Code: bridge_send_unconfirmed.");
-    assert.equal(alert().querySelector(".err-code")?.textContent?.trim(), "Code: bridge_send_unconfirmed.");
+    assert.equal(alert().textContent, "Maybe sent. Check Base, cancel what’s pending.");
+    assert.equal(alert().querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic")?.trim(), "Code: bridge_send_unconfirmed.");
     assert.equal(input().disabled, true);
 
     await act(async () => form.button().click());

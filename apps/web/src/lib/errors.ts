@@ -67,7 +67,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   network_unavailable: "Blast could not be reached. Check your connection and try again.",
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
   request_cancelled: "The request was cancelled.",
-  invalid_response: "Blast returned an unreadable response. Try again.",
+  invalid_response: "Something went wrong. Try again.",
   page_unavailable: "This page could not load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
@@ -168,8 +168,6 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
-/** Outcomes the sentence already says in full. Their code tells nobody more, unless it comes with a server's reference. */
-const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed)\.$/;
 const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
@@ -185,8 +183,7 @@ export function withoutDiagnostic(message: string): string {
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
   const at = message.search(DIAGNOSTIC);
   if (at < 0) return { text: message, detail: null };
-  const detail = message.slice(at + 1);
-  return { text: message.slice(0, at), detail: SAID_IN_FULL.test(detail) ? null : detail };
+  return { text: message.slice(0, at), detail: message.slice(at + 1) };
 }
 
 /** Marks fixed local text as safe to show after an async flow throws. */
