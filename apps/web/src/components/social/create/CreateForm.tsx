@@ -426,7 +426,7 @@ export function LaunchFacts({ state }: Readonly<{ state: Pick<CreateState, "draf
     <dl className={cx("cr-kv")}>
       <div>
         <dt>Pool opens with</dt>
-        <dd className="num"><CoinAmount amount={terms.poolTokens} state={state} /> + <RaiseAmount amount={terms.poolQuote} draft={state.draft} /></dd>
+        <dd className="num"><CoinAmount amount={terms.poolTokens} state={state} /> <span>+ <RaiseAmount amount={terms.poolQuote} draft={state.draft} /></span></dd>
       </div>
     </dl>
   );

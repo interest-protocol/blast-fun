@@ -113,6 +113,8 @@
 /* The coin being made after an amount: its logo and ticker, drawn as the raise coin's (`LaunchUnit`). An amount never parts from its coin. */
 :global([data-blast-ui]) .cr-coin { display: inline-flex; align-items: center; gap: 0.25rem; vertical-align: middle; }
 :global([data-blast-ui]) .cr-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A coin's mark is taller than a note's line. It takes no room there, or the note would be shorter whenever it names no coin. */
+:global([data-blast-ui]) .cr-help .cr-amount > span { margin-block: -0.25rem; }
 /* A disclosure row (Advanced, Links): the shared trigger across the card, its note quieter. */
 /* Fill or border, never both: the Advanced row keeps the control fill and drops its edge (kept for more contrast). */
 :global([data-blast-ui]) .cr-disclosure { width: 100%; --control-edge: transparent; }
@@ -372,6 +374,13 @@
   /* Only the words go to the edge: a field fills its column, or its input has no width left to type in. */
   :global([data-blast-ui]) .cr-tile > .cr-tile-value { justify-self: end; }
   :global([data-blast-ui]) .cr-tile > .cr-msg { grid-column: 1 / -1; }
+  /* Each amount has its line from the start: with only the larger ones on two, typing a target would move what is below. */
+  :global([data-blast-ui]) .cr-kv dd > span { display: block; }
+}
+/* The narrowest phones: beside the longest amount the label would run onto a third line. */
+@container (max-width: 20rem) {
+  :global([data-blast-ui]) .cr-kv > div { flex-direction: column; gap: 0.25rem; }
+  :global([data-blast-ui]) .cr-kv dd { text-align: start; }
 }
 /* Phones (no Mobile board for Create): the same column, 18px in. */
 @media (max-width: 760px) {

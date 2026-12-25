@@ -1093,6 +1093,27 @@ test("a market cap next to nothing never reads 0", () => {
   assert.equal(words(renderToStaticMarkup(<>{valuation(0.00003333, "hashiBTC")}</>)).trim(), "&lt;0.0001 hashiBTC");
 });
 
+/** On 2026-12-25 a target of 250,000 took a second line on phones, and a share left empty a pixel less: both moved the page. */
+test("an amount that grows or goes keeps its line's height", () => {
+  const { document } = new JSDOM(view(ready({ draft: filledSample(), step: "raise" }))).window;
+  const css = postcss.parse(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"));
+  const set = (node: Element, prop: string, container?: string) => {
+    const values: string[] = [];
+    css.walkDecls(prop, ({ parent, value }) => {
+      const at = parent?.parent;
+      const inside = at?.type === "atrule" ? (at as postcss.AtRule).params : undefined;
+      if (inside === container && node.matches((parent as postcss.Rule).selector.replace(/:global\(\[data-blast-ui\]\) /g, ""))) values.push(value);
+    });
+    return values.at(-1);
+  };
+  const amounts = [...document.querySelectorAll(".cr-kv dd > *")];
+  assert.deepEqual(amounts.map((amount) => amount.textContent), ["300,000,000 MRDN", "+ 187,500 USDC"]);
+  assert.deepEqual(amounts.map((amount) => set(amount, "display", "(max-width: 480px)")), ["block", "block"]);
+  const coins = [...document.querySelectorAll(".cr-rec .cr-help .cr-amount > *")];
+  assert.ok(coins.length > 1);
+  for (const coin of coins) assert.equal(set(coin, "margin-block"), "-4px", "a coin's mark stretches no line");
+});
+
 /** On 2026-12-25 the buyers' and the pool's share had a box as wide as its "%" on phones: an input asks for no width of its own. */
 test("a share's field fills its column at every width, so its figure can be read and typed", () => {
   const { document } = new JSDOM(view(ready({ draft: filledSample(), step: "raise" }))).window;

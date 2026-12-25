@@ -862,7 +862,7 @@ test("checklist fixes open the field's step, focus it and expose its error, incl
   try {
     for (const reduced of [false, true]) {
       dom.window.reducedMotion = reduced;
-      createStore.reset({ phase: "ready", draft: { ...filledSample(), name: "", symbol: "", site: "invalid" }, step: "details" });
+      createStore.reset({ phase: "ready", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, draft: { ...filledSample(), name: "", symbol: "", site: "invalid" }, step: "details" });
       await act(async () => root.render(<Draft />));
       await act(async () => fix("Coin: Add a name").click());
       assert.equal(createStore.get().step, "token");
@@ -876,7 +876,11 @@ test("checklist fixes open the field's step, focus it and expose its error, incl
       assert.equal(toggle().getAttribute("aria-expanded"), "true", "a shown link error opens the links");
       await act(async () => toggle().click());
       assert.equal(toggle().getAttribute("aria-expanded"), "false");
-      await act(async () => fix("Links: Website isn't a web address").click());
+      // What is wrong on Details is said at its field and never above the buttons, where the line would push them down.
+      assert.equal(container.querySelector("[data-test-readiness]")!.textContent, "Complete required fieldsCoinAdd a nameAdd a ticker");
+      await act(async () => createStore.edit((draft) => ({ ...draft, name: "Meridian", symbol: "MRDN" })));
+      assert.equal(container.querySelector("[data-test-readiness]")!.textContent, "", "nor is a step with a wrong link announced as finished");
+      await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Continue to review")!.click());
       assert.equal(toggle().getAttribute("aria-expanded"), "true");
       assert.equal(dom.document.activeElement, container.querySelector('[data-f="site"]'));
     }
