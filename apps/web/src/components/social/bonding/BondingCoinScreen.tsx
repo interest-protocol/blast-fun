@@ -440,12 +440,12 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const { cells, moved } = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
-  if (cells.length === 0 && !venue) return null;
-  return <dl className={styles.stats} data-moved-facts={moved}>
-    {cells.map(({ label, value, timing, note }) => (
-      <Fact key={label} label={label} note={note} timing={timing}>
-        {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
+  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  if (cells.every((fact) => fact.inHeader) && !venue) return null;
+  return <dl className={styles.stats}>
+    {cells.map(({ value, ...fact }) => (
+      <Fact key={fact.label} {...fact}>
+        {value === undefined ? ABSENT : fact.label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
     ))}
     {venue ? <Fact label={lifecycle === "migrated" ? "Trading on" : "Graduates to"}><DexIdentity venue={venue} size={18} /></Fact> : null}
@@ -1048,7 +1048,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     <CoinPositionSlot preview={!phone} />
     {chart && <CoinPressure view={view} streamed={streamed} />}
   </>;
-  // A desktop chart's header carries liquidity, volume and holders (`CoinHeaderFacts`); the row under the chart keeps the rest.
+  // A desktop chart's header carries volume and holders (`CoinHeaderFacts`); the row under the chart hides them there.
   const inHeader = useHeaderFactsShown(chart);
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
@@ -1274,7 +1274,6 @@ function marketFacts(
   holders: number | null | undefined,
   pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
   fdvUsd: string | null,
-  holdersFirst = false,
 ): readonly MarketFact[] {
   const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
   // Liquidity, Buyers and Top have no answer in the page's own read, so on first paint they are a
@@ -1292,7 +1291,7 @@ function marketFacts(
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
   return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
-    topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
+    topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming });
 }
 
 /** What the page's own read can say about the coin's pool, for the cells Home has not answered yet. */
@@ -1316,9 +1315,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
   const holders = useHoldersCell(view, streamed);
-  // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
-  const phone = usePhoneLayout();
-  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv, phone)} inHeader={inHeader}
+  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1530,9 +1527,9 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
 type ListedMarket = Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>;
 
 /** A listed coin's figures, for its desktop header and the row under its chart. */
-function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phone: boolean): readonly MarketFact[] {
+function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket): readonly MarketFact[] {
   return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending && !untracked ? undefined : null), { exists: true, dayVolumeUsd: null, untracked },
-    major ? null : homeMarket.fdvUsd ?? null, phone)
+    major ? null : homeMarket.fdvUsd ?? null)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
     // Keep the venue in its column if the pool read finishes without one of the primary figures.
     .filter(fact => (untracked && venue && (fact.label === "24h volume" || fact.label === "FDV"))
@@ -1542,13 +1539,13 @@ function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phon
 /** Without a USD high: a listed coin's chart starts when we began to follow it, so its highest can be older. */
 function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tradeId: string | null }>) {
   const { launchPending, figurePending } = listed.homeMarket;
-  return <CoinHeaderFactRow facts={listedFacts(listed, false)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
+  return <CoinHeaderFactRow facts={listedFacts(listed)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
 }
 
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
   const phone = usePhoneLayout();
   const { homeMarket, venue } = listed;
-  const facts = listedFacts(listed, phone);
+  const facts = listedFacts(listed);
   return <>
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />

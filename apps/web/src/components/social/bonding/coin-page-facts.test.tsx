@@ -221,7 +221,8 @@ test("a coin still on its curve draws the progress block, not the market row", (
 test("the header reads volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
   assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
-  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
+  const row = [...doc.querySelectorAll('[aria-label="Market overview"] [data-market-fact]:not([data-in-header])')];
+  assert.equal(row.map((one) => one.textContent).join(""), "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
 });
 
 // Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its

@@ -182,3 +182,41 @@ test("a phone's copy icons stand in one column, with or without a tag", () => {
   // Last in the name's column and against its end, so whatever stands before it takes its room from the name.
   assert.deepEqual(copy, ["[data-blast-ui] .holderGrid .holderCopy order: 1", "[data-blast-ui] .holderGrid .holderCopy margin-inline-start: auto"]);
 });
+
+const mediaOf = (rule: postcss.Rule) => (rule.parent as postcss.AtRule).params;
+
+/** On 2026-12-25 the 24h move beside the price made the header 1px taller, "Delayed" 4px, and the chart under it moved. */
+test("the price's line has one height, whatever stands beside the price", () => {
+  const lines: string[] = [];
+  css.walkRules(/\.capPrice:not\(:empty\)$/, (rule) => rule.walkDecls(/^(grid-template|block-size)$/, ({ prop, value }) => { lines.push(`${mediaOf(rule)} ${prop}: ${value}`); }));
+  assert.deepEqual(lines, ["(min-width: 761px) grid-template: 1rem 1.5rem / auto 1fr", "(max-width: 760px) block-size: 1.25rem"]);
+});
+
+/** The server's page sizes a tablet's plot before anything is measured: 1rem too much below it, and the plot grew 15px on waking. */
+test("a tablet's plot leaves room for what stands around it, and no more", () => {
+  const estimates: string[] = [];
+  css.walkRules(".marketChart", (rule) => {
+    if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
+  });
+  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  assert.equal(estimates.length, 1);
+  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+});
+
+/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the desktop header shows. */
+test("the row under the chart hides the header's figures on a desktop only", () => {
+  const hidden: string[] = [];
+  css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => { hidden.push(`${mediaOf(rule)} ${value}`); }));
+  assert.deepEqual(hidden, ["(width > 1024px) none"]);
+});
+
+/** On 2026-12-25 the Risk card outgrew its place by 20px while a check was on its way, and pushed Holders and Trades down and back. */
+test("on a phone the Risk card and the place kept for it have one height, with room for its usual checks", () => {
+  const heights: string[] = [];
+  css.walkRules((rule) => {
+    if (!rule.selectors.includes(".market .phoneChecksPreview") || rule.selectors.length !== 2) return;
+    assert.equal(rule.selectors[1], ".page[data-coin-page] .market .checks");
+    rule.walkDecls("min-block-size", ({ value }) => { heights.push(`${mediaOf(rule)} ${value}`); });
+  });
+  assert.deepEqual(heights, ["(max-width: 760px) 19.5rem", "(width < 23rem) 21rem"]);
+});

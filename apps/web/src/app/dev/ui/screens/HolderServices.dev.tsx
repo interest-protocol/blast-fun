@@ -46,7 +46,7 @@ function checks(excluded: boolean, services: boolean) {
 
 /** The coin page's facts row, Checks and Holders, with or without service wallets and the read's flag. */
 export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: boolean; services: boolean }>) {
-  const facts = coinMarketFacts({ liquidity: "$22K", volume: "$8.4K", buyers: 37, holders: 412, top: excluded ? 1_060 : 5_160, topExcludesServices: excluded, fdv: "$50K", holdersFirst: false });
+  const facts = coinMarketFacts({ liquidity: "$22K", volume: "$8.4K", buyers: 37, holders: 412, top: excluded ? 1_060 : 5_160, topExcludesServices: excluded, fdv: "$50K" });
   return <div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={styles.activity}>
       <MarketOverview facts={facts} />

@@ -5,7 +5,7 @@ import { TOP10_NOTE, TOP10_SERVICES_NOTE, TOP10_SERVICES_WORD } from "#web/compo
 import { coinMarketFacts, rowFacts } from "./coin-market-facts.ts";
 
 const facts = (topExcludesServices?: boolean) =>
-  coinMarketFacts({ liquidity: "$11K", volume: "$4K", buyers: 3, holders: 7, top: 1_234, topExcludesServices, fdv: "$22K", holdersFirst: false });
+  coinMarketFacts({ liquidity: "$11K", volume: "$4K", buyers: 3, holders: 7, top: 1_234, topExcludesServices, fdv: "$22K" });
 
 test("the facts row's Top 10 states the service-wallet rule only when the read sends it", () => {
   const plain = facts().find((fact) => fact.label === "Top 10");
@@ -16,16 +16,16 @@ test("the facts row's Top 10 states the service-wallet rule only when the read s
   assert.notEqual(TOP10_SERVICES_NOTE, TOP10_NOTE);
 });
 
-/** On 2026-12-24 a phone kept room for three cells where two or fewer came down from the header, and the page jumped when it woke. */
-test("the row keeps room for exactly the cells a desktop header took from it", () => {
+/** On 2026-12-25 a phone's page came with four figures and got the other two when it woke, and Holders and Buyers changed places. */
+test("the row has every figure from the server's first frame, in one order, and marks the two a desktop header shows", () => {
+  const marked = (row: Parameters<typeof rowFacts>[0], inHeader: boolean) => rowFacts(row, inHeader).map((fact) => fact.label + (fact.inHeader ? " *" : ""));
+  const labels = ["Liquidity", "24h volume", "Holders", "Buyers", "Top 10", "FDV"];
+  assert.deepEqual(marked(facts(), false), labels, "a phone's first three are Liquidity, volume and holders");
+  assert.deepEqual(marked(facts(), true), ["Liquidity", "24h volume *", "Holders *", "Buyers", "Top 10", "FDV"]);
+  // A figure still on its way has its cell; one nobody counts has none, at any width.
   const cell = (label: string, value: string | null | undefined) => ({ label, value });
-  const labels = (facts: Parameters<typeof rowFacts>[0], inHeader: boolean) => {
-    const { cells, moved } = rowFacts(facts, inHeader);
-    return [cells.map(({ label }) => label).join(", "), moved];
-  };
-  const full = [cell("Liquidity", "$11K"), cell("24h volume", "$4K"), cell("Holders", undefined), cell("FDV", "$22K")];
-  assert.deepEqual(labels(full, true), ["Liquidity, FDV", 2], "a figure still on its way has a cell too");
-  assert.deepEqual(labels(full, false), ["Liquidity, 24h volume, Holders, FDV", undefined]);
-  // A listed coin whose holders nobody counts has no such cell to come down.
-  assert.deepEqual(labels([cell("24h volume", "$4K"), cell("Holders", null), cell("FDV", "$22K")], true), ["FDV", 1]);
+  for (const inHeader of [true, false]) {
+    assert.equal(rowFacts([cell("24h volume", "$4K"), cell("Holders", undefined), cell("FDV", "$22K")], inHeader).length, 3);
+    assert.equal(rowFacts([cell("24h volume", "$4K"), cell("Holders", null), cell("FDV", "$22K")], inHeader).length, 2);
+  }
 });

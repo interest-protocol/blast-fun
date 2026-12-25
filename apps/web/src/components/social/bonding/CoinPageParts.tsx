@@ -45,18 +45,24 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
   </a>;
 }
 
-export function Fact({ label, children, timing, linkHolders, note }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string }>) {
+export function Fact({ label, children, timing, linkHolders, note, inHeader }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string; inHeader?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
   const explained = note ?? (label === "Top 10" ? TOP10_NOTE : undefined);
   const ruled = label === TOP10_SERVICES_WORD;
   const name = explained ? <Explained note={explained} rule={ruled ? SERVICES_RULE : undefined}>{ruled ? STAT_WORD.top10 : label}</Explained> : label;
-  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
+  return <div data-market-fact={label} data-in-header={inHeader || undefined} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
 }
 
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
-export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming; /** What the label means, opened from it. */ note?: string }>;
+export type MarketFact = Readonly<{
+  label: string; value: ReactNode; timing?: NumberTiming;
+  /** What the label means, opened from it. */
+  note?: string;
+  /** A desktop coin header shows this one, so the row hides it there (`rowFacts`). */
+  inHeader?: boolean;
+}>;
 
 /** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
@@ -76,7 +82,7 @@ export function MarketOverview({
    * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
    */
   facts?: readonly MarketFact[];
-  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so they leave the row. */
+  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so the row hides them there. */
   inHeader?: boolean;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
@@ -95,11 +101,11 @@ export function MarketOverview({
   // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
   // goes. The default row keeps dropping both, which is what a sale's row has always done with a
   // DEX it has no venue for, and what the screens built on it are written against.
-  const { cells, moved } = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
-  if (cells.length === 0) return null;
+  const cells = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
+  if (cells.every((fact) => fact.inHeader)) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
-    <dl className={styles.stats} data-moved-facts={moved}>
-      {cells.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
+    <dl className={styles.stats}>
+      {cells.map(({ value, ...fact }) => <Fact key={fact.label} {...fact} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }

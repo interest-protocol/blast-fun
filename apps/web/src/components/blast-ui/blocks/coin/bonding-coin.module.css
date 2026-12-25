@@ -411,6 +411,8 @@
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
 @media (width > 1024px) {
+  /* The header shows these two here. Doubled to outrank a card that lays its cells out itself. */
+  .stats.stats > div[data-in-header] { display: none; }
   .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
   .marketChart {
     /* History, identity and figures (144px) plus the chart toolbar (40px). */
@@ -1299,7 +1301,8 @@
   .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { order: 1; }
   .page[data-coin-page] .headerPrice .priceChange { order: 2; font-size: .75rem; line-height: 1.5rem; }
   .page[data-coin-page] .headerPrice .capPrice:not(:empty) {
-    display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 .5rem; min-block-size: 0;
+    /* Two fixed lines: a move beside the price is set smaller on its baseline, which would make the second 1px taller. */
+    display: grid; grid-template: 1rem 1.5rem / auto 1fr; align-items: baseline; gap: 0 .5rem; min-block-size: 0;
   }
   .page[data-coin-page] .headerPrice .capPrice > span:first-child { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .quoteLabel { position: relative; block-size: 1rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
@@ -1348,9 +1351,9 @@
     margin: 0;
     gap: 1rem .75rem;
   }
-  /* Keep six figures in two even rows when the market pane narrows beside Trade. */
+  /* Keep six figures in two even rows when the market pane narrows beside Trade. Without the header's two, four keep one. */
   @container (width < 44rem) {
-    .page[data-coin-page] .marketChart .marketStats .stats:has(> :nth-child(6):last-child) {
+    .page[data-coin-page] .marketChart .marketStats .stats:not(:has(> [data-in-header])):has(> :nth-child(6):last-child) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
@@ -1399,7 +1402,8 @@
   }
   .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
-    display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; white-space: nowrap;
+    /* One fixed line: the move and "Delayed" are set in other sizes on its baseline, which would push the chart down. */
+    display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; block-size: 1.25rem; white-space: nowrap;
   }
   .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }
   /* A dollar figure under the cap needs no "Price": the word is still read out, and comes back to say "Delayed",
@@ -1821,9 +1825,14 @@
     padding-block: .75rem 1rem;
     border-block-start: 1px solid var(--hair);
   }
-  /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
+  /* One height from the first frame, before the phone layout, the figures and the late reads: the heading, Top 10 with its
+     Top 25, a pair with the dev's sale on a second line, and one more pair. With fewer checks the tiles share the room. */
   .market .phoneChecksPreview { display: block; }
-  .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 16.5rem; }
+  .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 19.5rem; }
+  /* From here down the dev's sale takes a third line. */
+  @media (width < 23rem) {
+    .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 21rem; }
+  }
   .page[data-coin-page] .market .checks {
     background: transparent;
     padding: 1rem 0 .75rem;
@@ -2091,15 +2100,9 @@
   @media (width > 760px) {
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }
-  /* The figures a desktop header holds come down into this row on hydration: it keeps the room of as many cells. */
-  .page[data-coin-page] .marketChart .stats[data-moved-facts] {
-    grid-auto-rows: 1fr;
-    &::before { content: ""; }
-    &[data-moved-facts="2"]::before { grid-column: span 2; }
-  }
   @container (width < 44rem) {
-    /* Six with those two, so the same two even rows. */
-    .page[data-coin-page] .marketChart .marketStats .stats[data-moved-facts="2"]:has(> :nth-child(4):last-child) {
+    /* The server's page marks the desktop header's two, and this width shows them: six, so the same two even rows. */
+    .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header]):has(> :nth-child(6):last-child) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
@@ -2179,7 +2182,7 @@
 @media (761px <= width <= 1024px) {
   /* Identity, price status, returns, disclosures, the trade buttons and their clearance above the shell dock. */
   .marketChart {
-    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 14.25rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 13.25rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
   }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;

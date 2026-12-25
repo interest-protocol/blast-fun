@@ -4,7 +4,9 @@ import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
+import { HeaderFacts } from "./HeaderFacts.tsx";
 import { PlotSkeleton } from "./PlotSkeleton.tsx";
+import { WaitingFigure } from "./WaitingFigure.tsx";
 import styles from "./bonding-coin.module.css";
 import pending from "./CoinLoading.module.css";
 
@@ -28,7 +30,7 @@ export function CoinLoading({ identity, price, cover = false }: Readonly<{ ident
                   <SkeletonBox className={pending.name} />
                 </>}
                 <SkeletonBox className={pending.metadata} />
-                {price ? <div className={styles.headerPrice}>{price}</div> : <SkeletonBox className={pending.price} />}
+                <div className={styles.headerPrice}>{price ?? <FiguresLoading />}</div>
               </div>
               <PlotSkeleton className={pending.chart} />
             </div>
@@ -45,6 +47,16 @@ export function CoinLoading({ identity, price, cover = false }: Readonly<{ ident
       {identity && <TradeDockLoading checks />}
     </div>
   );
+}
+
+/** The header's figures on their way, in their own places: the page's type sizes them, so the chart under them stays put. */
+function FiguresLoading() {
+  const figure = <strong><WaitingFigure sample="00.0K" /></strong>;
+  return <div className={styles.marketPrice} aria-hidden="true">
+    <div className={styles.quote}><div className={styles.quoteLead}><span className={styles.quoteLabel} data-cap-label="" />{figure}</div></div>
+    <span className={styles.capPrice}><span>Price </span>{figure}</span>
+    <HeaderFacts waiting facts={[{ label: "24h volume", value: undefined }, { label: "Holders", value: undefined }]} />
+  </div>;
 }
 
 /** Hold the trade ticket's height while its code and quote load, so the cards under it stay put. */

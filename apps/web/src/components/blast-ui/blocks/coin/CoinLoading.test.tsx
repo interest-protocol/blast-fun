@@ -10,6 +10,16 @@ test("the coin skeleton carries the coin page marker, so the shell keeps one lay
   assert.match(html, /^<div class="[^"]*" data-coin-page=""><div aria-busy="true" aria-label="Opening coin"/);
 });
 
+/** On 2026-12-25 the loading price was 12px taller than the page's, so every reload pulled the chart up 10px. */
+test("a reload draws the header's figures in the page's own places", () => {
+  const html = renderToStaticMarkup(<CoinLoading />);
+  const figures = /<div class="headerPrice">(.*?)<div aria-hidden="true" data-chart-skeleton/.exec(html)![1]!;
+  assert.match(figures, /^<div class="marketPrice" aria-hidden="true"><div class="quote"><div class="quoteLead"><span class="quoteLabel" data-cap-label="">/);
+  assert.match(figures, /<span class="capPrice"><span>Price <\/span><strong>.*data-market-fact="24h volume".*data-market-fact="Holders"/);
+  // A row pressed on Home brings its own figures to the same place.
+  assert.match(renderToStaticMarkup(<CoinLoading price={<b>$1</b>} />), /<div class="headerPrice"><b>\$1<\/b><\/div>/);
+});
+
 test("the trade ticket and Checks hold their own space while they load, named for assistive technology", () => {
   assert.match(renderToStaticMarkup(<TradeLoading />), /^<div aria-busy="true" aria-label="Loading trading"[^>]*ticket[^>]*><span aria-hidden="true" class="[^"]*direction/);
   const checks = renderToStaticMarkup(<ChecksLoading />);

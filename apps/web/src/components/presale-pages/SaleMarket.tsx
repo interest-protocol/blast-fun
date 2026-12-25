@@ -309,8 +309,8 @@ function saleHolders(coin: HomeCoin | null, latest: LiveCoinStats | null): numbe
   return newestHolders(latest?.holderRead, coin && holderReadOf(coin)) ?? coin?.holders;
 }
 
-function poolMarketFacts({ coin, market, live, holders, volume, phone, loading, marketLoading }: Readonly<{
-  coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; holders: number | null | undefined; volume: ReactNode; phone: boolean;
+function poolMarketFacts({ coin, market, live, holders, volume, loading, marketLoading }: Readonly<{
+  coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; holders: number | null | undefined; volume: ReactNode;
   /** The first read of the coin, and of its pool, is still out. */
   loading: boolean; marketLoading: boolean;
 }>): readonly MarketFact[] {
@@ -322,11 +322,11 @@ function poolMarketFacts({ coin, market, live, holders, volume, phone, loading, 
     volume, buyers: coin?.activity?.buyers, holders,
     top: live?.health?.top10Bps ?? coin?.trader_stats?.top10_bps,
     topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
-    fdv: fdv == null ? wait(marketLoading) : readableUsd(fdv), holdersFirst: phone,
+    fdv: fdv == null ? wait(marketLoading) : readableUsd(fdv),
   });
 }
 
-/** The pool's facts under the chart. When the header shows the day's volume and the holders, as on a coin page, they leave this row. */
+/** The pool's facts under the chart. When a desktop header shows the day's volume and the holders, as on a coin page, this row hides them there. */
 function PoolOverview({ claim, coin, facts, inHeader, timing, tradeId }: Readonly<{
   claim: ReactNode; coin: HomeCoin | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
@@ -424,9 +424,8 @@ export function SaleMarketView({
 }>) {
   const tradeId = market?.price_as_of_ms == null ? null : String(market.price_as_of_ms);
   const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
-  const phone = usePhoneLayout();
   const holderCount = saleHolders(coin, latest);
-  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone, loading, marketLoading });
+  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), loading, marketLoading });
   const narrow = useNarrowCoin();
   const inHeader = headerFactsShown(header, chart, narrow);
   const overview = header ? <PoolOverview claim={header.claim} coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
