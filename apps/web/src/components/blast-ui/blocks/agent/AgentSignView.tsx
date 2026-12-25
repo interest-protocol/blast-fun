@@ -24,7 +24,7 @@ export type AgentSignStep =
 
 const DONE_TITLE = {
   success: "Successful",
-  failure: "It didn’t go through",
+  failure: "It failed on Sui",
   unknown: "Sui hasn’t shown it yet",
 } as const;
 
@@ -72,7 +72,7 @@ function AgentSignDone({ step }: Readonly<{ step: Extract<AgentSignStep, { phase
     title={DONE_TITLE[step.executed]}
     role={step.executed === "success" ? undefined : "alert"}
     action={step.explorer ? <KitButtonLink href={step.explorer} target="_blank" rel="noreferrer">View transaction</KitButtonLink> : undefined}
-  />;
+  >{step.executed === "failure" ? "The network fee was spent." : null}</EmptyState>;
 }
 
 function AgentSignAct({ action, step, signInHref, onSignIn, onApprove }: Props) {
