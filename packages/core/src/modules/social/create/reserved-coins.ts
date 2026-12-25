@@ -23,15 +23,20 @@ export function isReservedCoinIdentity(value: string): boolean {
 
 /**
  * Names the coin's own Move package already uses. Its module is named after the ticker, so the SDK
- * cannot build a coin called one of these. `coin-template.test.ts` reads them from the packages.
+ * cannot build a coin called one of these. A presale's coin and a launch's are two packages with
+ * their own words: a word of the other one builds, and a coin already published with it must be able
+ * to finish. `coin-template.test.ts` holds each list equal to what its package refuses.
  */
-const COIN_PACKAGE_WORDS = new Set([
-  "address", "creator_authority", "dummy_field", "finalize", "from_bytes", "init", "launch_ticket", "new", "new_account",
-  "new_address", "public_transfer", "sealed_treasury_cap", "sender", "string", "transfer", "tx_context", "utf8",
-]);
+export const COIN_PACKAGE_WORDS: Readonly<Record<"presale" | "launch", ReadonlySet<string>>> = {
+  presale: new Set(["finalize", "init", "new", "sender", "string", "transfer", "utf8"]),
+  launch: new Set([
+    "address", "creator_authority", "dummy_field", "from_bytes", "init", "launch_ticket", "new", "new_account",
+    "new_address", "public_transfer", "sealed_treasury_cap", "sender", "string", "transfer", "tx_context", "utf8",
+  ]),
+};
 
-export function isCoinPackageWord(ticker: string): boolean {
-  return COIN_PACKAGE_WORDS.has(ticker.toLowerCase());
+export function isCoinPackageWord(coin: keyof typeof COIN_PACKAGE_WORDS, ticker: string): boolean {
+  return COIN_PACKAGE_WORDS[coin].has(ticker.toLowerCase());
 }
 
 /** What the ticker's field says for one of those words. */
