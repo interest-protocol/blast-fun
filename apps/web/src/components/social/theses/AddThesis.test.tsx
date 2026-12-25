@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import postcss from "postcss";
 
 import { LISTED_COIN, thesisEligibility } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { marketAnswer } from "../../../../test/fixtures/social/home/market-answer.ts";
@@ -99,4 +101,36 @@ test("a thesis on a coin held: its list has only coins that take one, and Back k
   await act(async () => { field()!.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
   await waitFor(() => /For holders and past traders\./.test(document.querySelector('[role="dialog"]')!.textContent), "the refusal in its own words");
   assert.deepEqual(posts, [{ coin_type: LISTED_COIN, text: "Adding here.", card: true }], "asked once: no buy is on its way");
+});
+
+/** The page with the styles that hide a desktop window, and as in a browser, nothing hidden takes the focus. */
+function hideAsOnScreen(t: TestContext) {
+  const rules: string[] = [];
+  for (const path of ["../../blast-ui/kit/kit.css", "../../blast-ui/blast-ui.css"]) {
+    postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8")).walkDecls("visibility", (line) => {
+      const { selector } = line.parent as postcss.Rule;
+      if (/\.k-dialog\b/.test(selector)) rules.push(`${selector} { visibility: ${line.value}; }`);
+    });
+  }
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = rules.join("\n");
+  t.after(() => style.remove());
+  const { focus } = window.HTMLElement.prototype;
+  t.mock.method(window.HTMLElement.prototype, "focus", function (this: HTMLElement, options?: FocusOptions) {
+    if (window.getComputedStyle(this).visibility !== "hidden") focus.call(this, options);
+  });
+}
+
+test("opened a second time, the window takes the keyboard again, and closing it gives the button back", async (t) => {
+  const { button, press } = await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")]);
+  hideAsOnScreen(t);
+  const search = () => document.querySelector('[role="dialog"] input');
+  for (const time of ["first", "second"]) {
+    await act(async () => button(/^Add thesis$/)!.focus());
+    await press(/^Add thesis$/);
+    await waitFor(() => search() !== null && document.activeElement === search(), `the ${time} opening's focus`);
+    await press(/^Close$/);
+    await waitFor(() => document.querySelector('[role="dialog"]') === null, `the ${time} closing`);
+    assert.ok(document.activeElement === button(/^Add thesis$/), `the ${time} closing`);
+  }
 });
