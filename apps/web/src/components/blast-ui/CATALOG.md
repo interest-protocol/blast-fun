@@ -705,6 +705,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
+
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`

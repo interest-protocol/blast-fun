@@ -37,7 +37,7 @@ import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowP
 import { LAUNCHES_WINDOW, liveFigures, memoizeFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { homeTickerCoin } from "./ticker-coin.ts";
-import { useOwnWallets } from "./use-own-wallets.ts";
+import { useHidesOwn, useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
 import { useHomeFreshness } from "./use-home-freshness.ts";
 import { paidCoins, withPaidCoins } from "./paid-places";
@@ -427,8 +427,9 @@ export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean)
 export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, history?: HomeTradeHistory, tickerOnly = false) {
   const localHistory = useHomeTradeHistory();
   const tapeHistory = history ?? localHistory;
-  const { latestTrade, mine, seen, groups } = tapeHistory;
+  const { latestTrade, seen, groups } = tapeHistory;
   const { amountsHidden } = useShellPrefs();
+  const hidesOwn = useHidesOwn();
   const [state, setState] = useState(NO_POPS);
   const { returns } = useTapeNames();
   const shownPops = useMemo(() => {
@@ -436,7 +437,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const updated = new Map<string, TradePop>(state.pops);
     for (const [key, pop] of state.pops) {
       // While the viewer hides their money, a trade that is or may be theirs says only "Buy" or "Sell".
-      if (amountsHidden && (pop.actor === null || mine(pop))) {
+      if (hidesOwn(pop.actor)) {
         updated.set(key, { id: pop.id, side: pop.side, usd: null, quote: null });
         continue;
       }
@@ -444,7 +445,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       if (sellReturn) updated.set(key, { ...pop, sellReturn });
     }
     return updated;
-  }, [amountsHidden, mine, returns, state.pops]);
+  }, [amountsHidden, hidesOwn, returns, state.pops]);
   const nextAccent = useRef(0);
   const nextExpiry = Math.min(...Array.from(state.pops.values(), (pop) => pop.expiresAt ?? Infinity));
   useEffect(() => {

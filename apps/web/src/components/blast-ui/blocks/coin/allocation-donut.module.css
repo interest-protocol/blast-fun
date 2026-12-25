@@ -29,15 +29,15 @@
  * pitch stays even within a ring and between rings on one page. Its words start on the other labels'
  * line and the glyph trails them.
  */
-.legend > div { display: flex; gap: .5rem; align-items: center; justify-content: space-between; min-block-size: 2rem; font-size: .9375rem; }
+.legend > div { display: flex; gap: .5rem; align-items: center; justify-content: space-between; min-block-size: var(--legend-row, 2rem); font-size: .9375rem; }
 .legend dt { --address-outset: calc(-1 * var(--row-inset)) 0; display: flex; flex: 1 1 0; gap: .5rem; align-items: center; min-inline-size: 0; color: var(--ink-2); }
 .legend dt button > span[aria-hidden="true"] { order: 1; }
 .legend dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (pointer: coarse), (max-width: 760px) {
-  .legend > div { min-block-size: 2.75rem; }
+  .legend > div { min-block-size: var(--legend-row, 2.75rem); }
 }
-.legend:not(:has(button)) > div { min-block-size: 1.75rem; }
+.legend:not(:has(button)) { --legend-row: 1.75rem; }
 @media (prefers-reduced-motion: no-preference) {
   .ring .share { transition: stroke-dasharray 240ms var(--ease-std), stroke-dashoffset 240ms var(--ease-std); }
 }

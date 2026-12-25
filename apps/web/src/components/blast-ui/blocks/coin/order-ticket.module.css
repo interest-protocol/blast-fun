@@ -13,7 +13,7 @@
   box-shadow: 0 1px 0 var(--board-tint-40);
 }
 /* No dollars under a market cap, so its picks never leave the line empty beside them. */
-[data-blast-ui] [data-trade-panel]:has(.target) > :last-child > :first-child { flex-basis: 0; }
+[data-blast-ui] [data-trade-panel]:has(.target) { --dollars-basis: 0px; }
 .target:hover { box-shadow: 0 1px 0 var(--muted); }
 .target:focus-within { box-shadow: 0 1px 0 var(--ink); }
 /* Locked while the wallet signs, like the amount above it. */

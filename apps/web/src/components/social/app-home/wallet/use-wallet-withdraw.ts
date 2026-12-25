@@ -4,15 +4,14 @@ import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-de
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, coinWords, kfmt, nameToLookUp, presetText, rowAria, shortUsd, withdrawForm, withdrawRows, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
+import { cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, nameToLookUp, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
@@ -56,18 +55,6 @@ function failureOf(result: Exclude<WithdrawSendResult, { status: "sent" }>): Wit
   return { message: result.message, cancelled: result.status === "failed" && result.cancelled === true };
 }
 
-export function coinMark(coin: WalletCoinView): WalletCoinMark {
-  const pay = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
-  return { symbol: coin.symbol, pay, src: coin.iconUrl, toneKey: coin.coinType };
-}
-
-function rowOf(coin: WalletCoinView, hidden: boolean): WalletWithdrawRow {
-  const marks = coinMarks(coin.coinType, coin.verifiedTeam);
-  const face = { key: coin.key, mark: coinMark(coin), name: coin.name, verified: marks.verified, verifiedCommunity: marks.verifiedCommunity };
-  if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${coinWords(coin)}. Withdraw` };
-  return { ...face, usd: coin.value === null ? "" : shortUsd(coin.value), amount: `${kfmt(coin.amount)} ${coin.symbol}`, aria: rowAria(coin) };
-}
-
 type Ready = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
 type Done = WithdrawSent & Readonly<{ usdText: string | null }>;
 
@@ -83,12 +70,6 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
     onDone,
     announce: `Sent ${done.amountText}.`,
   };
-}
-
-/** The list's line when no row shows: a search with no match, or a wallet with nothing in it yet. */
-function listNote(rows: readonly unknown[] | null, held: boolean): string | null {
-  if (rows === null || rows.length > 0) return null;
-  return held ? "No coin matches. Try the ticker." : "No coins yet";
 }
 
 /** A form that is ready still waits for the account's Undo choice: sending without it would skip an Undo the trader asked for. */
@@ -174,13 +155,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDon
 
   const coin = coinKey === null ? null : (coins?.find((each) => each.key === coinKey) ?? null);
   if (coin === null) {
-    const rows = coins === null ? null : withdrawRows(coins, query);
+    const rows = coins === null ? null : heldCoins(coins, query);
     const held = coins !== null && coins.some((each) => each.atoms > 0n);
     return {
       step: "list",
       query,
       onQuery: setQuery,
-      rows: rows?.map((coin) => rowOf(coin, amountsHidden)) ?? null,
+      rows: rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Withdraw")) ?? null,
       onPick: (key) => {
         setCoinKey(key);
         setAmount("");
@@ -188,7 +169,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDon
         setFailure(null);
         focusWithdrawField("amount");
       },
-      note: listNote(rows, held),
+      note: heldCoinNote(rows, held, "No coins yet"),
     };
   }
 
@@ -255,7 +236,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, onDon
 
   return {
     step: "form",
-    mark: coinMark(coin),
+    mark: heldCoinMark(coin),
     available: amountsHidden ? `Available ${HIDDEN_AMOUNT}` : form.available,
     amount,
     onAmount: (text) => {

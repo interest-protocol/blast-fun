@@ -787,7 +787,6 @@ html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 @media (prefers-reduced-motion:no-preference){[data-blast-ui] #ws-sheet .ws-cht:active{transform:scale(.97)}}
 @media (prefers-reduced-motion:reduce){[data-blast-ui] #ws-sheet .ws-cht{transition:none}[data-blast-ui] #ws-sheet .ws-cht:active{transform:none;opacity:.7}}
 [data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg){position:relative;flex:0 0 auto;display:inline-flex}
-[data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg)>img{border-radius:999px;object-fit:contain}
 [data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:32px;--k-r:999px;font-size:14px}
 [data-blast-ui] #ws-sheet .ws-tk .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:28px;font-size:13px}
 [data-blast-ui] #ws-sheet .ws-ic>.ws-bdg{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px}

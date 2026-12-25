@@ -48,6 +48,8 @@ test("allocation styles remain scoped and update when shares change after hydrat
     assert.deepEqual(shares(), [6000, 4000, 2500, 7500]);
     assert.deepEqual(errors, []);
     for (const sheet of container.querySelectorAll("style")) assert.equal(sheet.nonce, NONCE);
+    for (const sheet of container.querySelectorAll("style")) sheet.textContent = "";
+    assert.deepEqual(shares(), [6000, 4000, 2500, 7500], "the shares hold where the browser refuses the page's style tag");
   } finally {
     if (root) await act(async () => root!.unmount());
     container.remove();

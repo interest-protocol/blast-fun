@@ -405,11 +405,8 @@
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
      already leaves room for the bottom bar (HomeDock.module.css). */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
-  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4.5rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
-    .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
   }
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
@@ -1400,7 +1397,7 @@
     display: flex; align-items: center; justify-content: flex-end; column-gap: .5rem;
     text-align: end;
   }
-  .page[data-coin-page] .headerPrice .quote:has([data-cap-label]) strong { min-inline-size: 5.25rem; }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
     display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; white-space: nowrap;
   }
@@ -1584,11 +1581,11 @@
 }
 .page[data-coin-page] .checkRows .top25 > :first-child { color: var(--muted); font-weight: 400; }
 /* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(odd) {
   grid-column: auto;
   display: grid;
 }
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(even) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(even) {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -1596,7 +1593,7 @@
 }
 @media (max-width: 410px) {
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) strong { font-size: 1.375rem; }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }

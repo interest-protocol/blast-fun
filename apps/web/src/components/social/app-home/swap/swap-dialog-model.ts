@@ -326,10 +326,12 @@ export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
+  /** The sent trade is being looked for on Sui, and the form is free again soon. */
+  checking?: string | null;
   waiting: boolean;
   review: Review | null;
   quoteError: string | null;
-  /** `quoteError` is the trader's own no in the wallet, which is no error. */
+  /** `quoteError` is no error: the trader's own no in the wallet, or a last trade that may still go through. */
   cancelled?: boolean;
   /** What the trade gives and costs. */
   rows: QuoteRows;
@@ -369,6 +371,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   const quiet = { error: null, notice: null };
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
+  if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
   if (controls.pending) return {
     error: null, notice: "Check your wallet or explorer before submitting again.",
     action: { verb, block: { reason: "Status unknown", tone: "wrong" } },

@@ -17,8 +17,8 @@ export type HomeSearchProps = Readonly<{
   external?: { opener: HTMLElement | null; onClosed: () => void };
   /** The key that jumps to the field ("/"); its chip sits in the field. */
   hotkey?: string;
-  /** Home's coin views with live figures (every lane and Trending). */
-  coins: readonly HomeCoinView[];
+  /** Reads Home's coin views with live figures (every lane and Trending), asked only while the panel is open. */
+  coins: () => readonly HomeCoinView[];
   /** The page clock, for post ages. */
   nowMs: number;
 }>;

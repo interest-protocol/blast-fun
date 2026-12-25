@@ -23,7 +23,7 @@ export const KEEPER_GAS_ATOMS = 50_000_000n;
 /** Aftermath refuses a limit order worth less than this (`limit-orders/min-order-size-usd`). */
 export const LIMIT_MIN_USD = 5;
 // DCA has no such minimum: Aftermath publishes none (no `dca/min-order-size-usd`, none in its SDK's dca
-// package, checked 2026-12-18), so a DCA only needs each trade above zero atoms and its keeper gas.
+// package, checked 2026-12-18); ours is `DCA_TRADE_MIN_USD` (order-math.ts).
 /** The slippage Blast lets Aftermath's router take on a swap into the quote coin (1%). */
 export const SWAP_SLIPPAGE_BPS = 100;
 

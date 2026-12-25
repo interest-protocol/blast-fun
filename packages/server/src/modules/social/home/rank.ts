@@ -39,14 +39,15 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  * newest `HOME_NEW_LIMIT` coins launched in the last 14 days, live curves
  * included (`homeNewCoinSources`), dust kept. The others less the
  * Blast dust (`HOME_DUST_USD`): a Blast coin whose raise (a presale's, or a
- * curve's graduation target) or market cap is under $1,000; a graduated
- * coin's market cap line is $500 (`HOME_GRADUATED_DUST_USD`). Catalog coins
- * are never dust. Trending with `presales=1` also ranks presales not trading
- * yet (upcoming, live, ended or funded; never cancelled or test-SUI) on the
- * same 0–100 score through `saleSlots`; their dust test reads the raise
- * target, and a target of 0 is never dust. It also lists the live bonding
- * curves with a buy or sell in the window (`homeTrendingCoinSources`),
- * scored and dust-tested like every other coin.
+ * curve's graduation target) or market cap is under $1,000; a coin still on
+ * its curve is held to its FDV instead, and a graduated coin's market cap
+ * line is $500 (`HOME_GRADUATED_DUST_USD`). Catalog coins are never dust.
+ * Trending with `presales=1` also ranks presales not trading yet (upcoming,
+ * live, ended or funded; never cancelled or test-SUI) on the same 0–100 score
+ * through `saleSlots`; their dust test reads the raise target, and a target of
+ * 0 is never dust. It also lists the live bonding curves with a buy or sell in
+ * the window (`homeTrendingCoinSources`), scored and dust-tested like every
+ * other coin.
  *
  * **Inputs**, all over the chosen window:
  * - `breadth`: distinct participants (accounts and unlinked wallets, each
@@ -146,7 +147,7 @@ export function rankInputs(activity: Pick<HomeActivity, "participants" | "events
   };
 }
 
-/** A Blast coin whose raise (a presale's, or a curve's graduation target) or market cap is under this, in USD, stays off Home. */
+/** A Blast coin whose raise (a presale's, or a curve's graduation target) or market cap (on its curve: FDV) is under this, in USD, stays off Home. */
 export const HOME_DUST_USD = 1_000;
 /** A coin that graduated on Blast stays on Home down to this market cap instead, so the Graduated list keeps its small graduates (Jose, 2026-12-18); its raise still needs `HOME_DUST_USD`. */
 export const HOME_GRADUATED_DUST_USD = 500;

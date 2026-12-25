@@ -45,6 +45,7 @@ import {
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
   numIn,
+  PUBLIC_BASE_COINS,
   publicPreferredCoins,
   rowMarks,
   withPreferredCoins,
@@ -64,6 +65,7 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
@@ -83,6 +85,8 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
+import { spendableAtoms } from "./pay-route.ts";
+import { useSettledPayDefault } from "./use-settled-pay-default.ts";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
 import { useAccountWallets } from "../account-wallets";
@@ -200,7 +204,28 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
   return screen;
 }
 
-function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
+/** The coin a wallet's Buy starts on once its balances are read: SUI to spend beside no USDC, null for USDC, undefined while unread. */
+function buyStartCoin(usdc: WalletCoinBalance, sui: WalletCoinBalance): WalletCoinView | null | undefined {
+  if (usdc.status !== "ready") return undefined;
+  if (usdc.atoms !== ZERO_ATOMS) return null;
+  if (sui.status !== "ready") return undefined;
+  const coin = { ...PUBLIC_BASE_COINS.find((base) => base.key === "sui")!, atoms: sui.atoms };
+  return spendableAtoms(coin) > ZERO_ATOMS ? coin : null;
+}
+
+/**
+ * A coin page's Buy opens on USDC. A wallet with none, and SUI to spend, starts on SUI, as Limit and DCA do. Decided
+ * once, and never under an amount or a coin the trader chose. A presale's ticket (`purchase`) picks its own coin.
+ */
+function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | "open" | "trading">, opening: SwapPair, chosen: boolean, purchase: boolean): string | null {
+  const asks = Boolean(inline && open && trading.signedIn && !trading.sessionPending && !purchase) && opening.in === "usdc" && opening.out !== "sui";
+  const usdc = useWalletCoinBalance(trading.walletAddress, USDC_COIN_TYPE, asks);
+  const none = usdc.status === "ready" && usdc.atoms === ZERO_ATOMS;
+  const sui = useWalletCoinBalance(trading.walletAddress, SUI_COIN_TYPE, asks && none);
+  return useSettledPayDefault(buyStartCoin(usdc, sui), chosen, trading.walletAddress ?? "").coin?.key ?? null;
+}
+
+function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
   const { swap } = useSheet();
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
@@ -215,6 +240,10 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       ? { ...initial, detail: props.walletDraft.detail === true, field: { typed: props.walletDraft.amount, mode: "typed", unit: "token" } }
       : initial;
   });
+  const [opening] = useState(trade.pair);
+  const start = useBuyStart(props, opening, trade.pair !== opening || trade.field.typed !== "", firstIsPurchase);
+  const startPair = (pair: SwapPair): SwapPair => start !== null && pair.in === opening.in ? { ...pair, in: start } : pair;
+  if (start !== null && trade.pair === opening) setTrade({ ...trade, pair: startPair(opening) });
   /** Coins picked from the picker's list that the wallet does not hold: the trade names them by key. */
   const [picked, setPicked] = useState<readonly WalletCoinView[]>([]);
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
@@ -261,7 +290,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (!props.inline || !initial.focus) return;
     const { pair, focus } = initial;
     const reverse = (pair.in === focus) !== (side === "sell");
-    setTrade({ ...initial, pair: reverse ? { in: pair.out, out: pair.in } : pair, field: EMPTY_TRADE_AMOUNT });
+    setTrade({ ...initial, pair: startPair(reverse ? { in: pair.out, out: pair.in } : pair), field: EMPTY_TRADE_AMOUNT });
     if (canBack) {
       setStack(current => current.slice(0, 1));
       setReturnFocus(null);
@@ -1023,8 +1052,12 @@ function WithdrawForm({
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
-      <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
-        funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+      <TradeDock docked>
+        <div className={styles.withdrawEnd}>
+          <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
+            funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+        </div>
+      </TradeDock>
     </>
   );
 }

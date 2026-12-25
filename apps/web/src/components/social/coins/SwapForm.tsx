@@ -710,7 +710,7 @@ export function SwapForm(props: SwapFormProps) {
   return (
     <div ref={scope}>
       {form(<SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels} short={controls.payShort}
-        presets={presets} />)}
+        presets={presets} />, props.persistent ? undefined : (end) => <TradeDock docked>{end}</TradeDock>)}
     </div>
   );
 }

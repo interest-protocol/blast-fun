@@ -72,7 +72,7 @@ async function heldEnter(answer: readonly object[]): Promise<string[]> {
   };
   await act(async () => root.render(withQueryClient(queries,
     <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[homeCoin("CAT", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => [homeCoin("CAT", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
     </SocialViewerProvider></AppRouterContext>)));
   const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
   const rows = () => [...document.querySelectorAll("[role=option]")].map((row) => row.textContent ?? "");
@@ -129,7 +129,7 @@ test("without Trending the panel never offers the screen's own coins as it, and 
     };
     const draw = (open: boolean) => act(async () => root.render(withQueryClient(queries,
       <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-        <HomeSearch key={String(open)} {...(open && { external: { opener: null, onClosed: () => undefined } })} coins={[homeCoin("DEAD", 1)]} nowMs={0} />
+        <HomeSearch key={String(open)} {...(open && { external: { opener: null, onClosed: () => undefined } })} coins={() => [homeCoin("DEAD", 1)]} nowMs={0} />
       </SocialViewerProvider></AppRouterContext>)));
     if (answer !== "empty") {
       await draw(false);
@@ -147,6 +147,38 @@ test("without Trending the panel never offers the screen's own coins as it, and 
     await close();
     close = undefined;
   }
+});
+
+test("a closed Search asks for no coins, however often Home's figures change", async () => {
+  globalThis.fetch = (async () => Response.json({}, { status: 503 })) as typeof fetch;
+  const queries = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  close = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    queries.clear();
+  };
+  let asked = 0;
+  /** A live figure on Home: the screen hands over a new way to read its coins. */
+  const news = () => act(async () => root.render(withQueryClient(queries,
+    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+      <HomeSearch coins={() => { asked += 1; return [homeCoin("CAT", 1)]; }} nowMs={0} />
+    </SocialViewerProvider></AppRouterContext>)));
+  await news();
+  await news();
+  assert.equal(asked, 0, "not opened yet");
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-home-search-trigger]")!.click());
+  const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
+  const open = asked;
+  await news();
+  assert.ok(asked > open, "open, each change is read");
+  await act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  const closed = asked;
+  await news();
+  await news();
+  assert.equal(asked, closed, "closed again");
 });
 
 test("Hot is the day's Trending order on every screen, not the lanes the screen itself lists", async () => {
@@ -170,7 +202,7 @@ test("Hot is the day's Trending order on every screen, not the lanes the screen 
   };
   await act(async () => root.render(withQueryClient(queries,
     <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[homeCoin("DEAD", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => [homeCoin("DEAD", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
     </SocialViewerProvider></AppRouterContext>)));
   const cards = await waitFor(() => {
     const options = [...document.querySelectorAll("[role=option]")].map((option) => option.textContent ?? "");
@@ -202,7 +234,7 @@ test("Theses lists the posts someone wrote on, with their words, and leaves plai
   };
   await act(async () => root.render(withQueryClient(queries,
     <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[]} nowMs={FIXTURE_NOW} />
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => []} nowMs={FIXTURE_NOW} />
     </SocialViewerProvider></AppRouterContext>)));
   const theses = await waitFor(() => [...document.querySelectorAll("[role=group]")].find((group) => group.textContent?.startsWith("Theses")), "the Theses group");
   const rows = theses.querySelectorAll("[role=option]");
@@ -235,7 +267,7 @@ test("Search leads to Hotkeys from the header and from the left menu", async () 
       <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
         <HeaderExtrasProvider settings={from === "header" ? undefined : settings}>
           {from === "header" && <HomeKeys />}
-          <HomeSearch {...(from === "left menu" && { external: { opener: null, onClosed: () => undefined } })} coins={[]} nowMs={0} />
+          <HomeSearch {...(from === "left menu" && { external: { opener: null, onClosed: () => undefined } })} coins={() => []} nowMs={0} />
         </HeaderExtrasProvider>
       </SocialViewerProvider></AppRouterContext>)));
     if (from === "header") await act(async () => document.querySelector<HTMLButtonElement>("[data-home-search-trigger]")!.click());

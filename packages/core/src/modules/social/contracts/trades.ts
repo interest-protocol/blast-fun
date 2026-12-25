@@ -466,7 +466,7 @@ export const socialTradeCoinSchema = z.strictObject({
     .optional(),
   in_presale: z
     .boolean()
-    .describe("An open presale, purchased through the commit flow.")
+    .describe("True for an open presale, purchased through the commit flow. False for one that has not opened yet or is over: its coin has no market. Left out for every coin that can trade.")
     .optional(),
   quote_symbol: financialTextSchema({ minLength: 1, maxLength: 64 }).optional(),
   quote_type: financialCoinTypeSchema.optional(),

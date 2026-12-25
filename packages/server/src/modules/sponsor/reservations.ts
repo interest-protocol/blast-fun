@@ -11,6 +11,7 @@ import {
   type ReplaceableSponsorIntent,
   type SponsorIntent,
 } from "@blast/core/modules/sponsor/intents.ts";
+import { readUnansweredBuys, type UnansweredBuy, type UnansweredBuysStore } from "./unanswered-buys.ts";
 
 /** Unexpired, unexecuted reservations one Privy account may hold at once. */
 export const MAX_OPEN_SPONSOR_RESERVATIONS = 2;
@@ -165,7 +166,7 @@ export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sp
   return expireUnsubmittedReservation(sponsor, request, at, "create");
 }
 
-export type SponsorReservationStore = Readonly<{
+export type SponsorReservationStore = UnansweredBuysStore & Readonly<{
   /** Exact retained bytes, including after expiry/execution, for a server-owned idempotency key. */
   completed?(id: string): Promise<CompletedSponsorReservation | null>;
   /** Durable once-only permission to attempt shared budget consumption. Never automatically reset. */
@@ -296,6 +297,10 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
     );
     const row = result.rows[0];
     return { count: row?.count ?? 0, nextExpiry: row?.next_expiry ?? null };
+  }
+
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly UnansweredBuy[]> {
+    return readUnansweredBuys(this.#pool, sender, presaleId, now);
   }
 
   async claim(

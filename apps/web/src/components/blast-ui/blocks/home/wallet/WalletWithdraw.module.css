@@ -1,17 +1,3 @@
-/* The query, loading rows and empty message share a single reserved list area. */
-.results {
-  block-size: min(21.25rem, 45dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-[data-blast-ui] .results :global(.ws-cl) {
-  max-block-size: none;
-  margin-inline: 0;
-  overflow: visible;
-}
-
 /* The sending wallet, on the amount's left edge. */
 .from { justify-self: start; align-self: start; }
 /*
