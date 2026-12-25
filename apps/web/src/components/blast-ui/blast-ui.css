@@ -1181,6 +1181,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
   --c-fill: var(--c-selection);
+  /* A button's fill and a skeleton's tint are worked out at the page root, so in a light theme they were light here too. */
+  --c-btn-hi: var(--c-selection);
+  --c-btn-lo: var(--c-seg-edge);
+  --ink-tint-10: rgba(255, 255, 255, 0.1);
   --board-tint-8: rgba(255, 255, 255, 0.08);
   --board-violet-ink: #c9beff;
   --board-cyan-ink: #9be5f7;
