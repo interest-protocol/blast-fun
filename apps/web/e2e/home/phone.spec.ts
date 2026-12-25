@@ -606,8 +606,8 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
 });
 
-// A bonding coin's one-tap buy: the curve runner builds the sponsored curve buy (the stub's curve-buy route), waits
-// for the trade wallet, and asks it once. No swap quote is read for a coin on its curve.
+// A bonding coin's one-tap buy: it is priced on its curve and leaves in a batch, for which the wallet is
+// asked once. No swap quote is read for a coin on its curve.
 for (const frame of ["phone", "desktop"] as const) {
   test(`${frame}: a bonding coin's one-tap buy takes its curve, never the swap route`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -625,7 +625,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(request.kind, "signTransaction");
     await home.expectNoDialog();
     assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
-    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
+    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["batch MOON"], "one build for MOON");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
     assert.equal(await home.page.getByText(/No market|no_pool|did not connect/).count(), 0);
     await home.wallet.reject();
@@ -642,7 +642,7 @@ for (const frame of ["phone", "desktop"] as const) {
     let reads = 0;
     home.page.on("request", (request) => {
       if (!request.url().endsWith(".LedgerService/BatchGetObjects")) return;
-      if (Buffer.from(request.postData() ?? "", "base64").includes(launchId)) reads += 1;
+      if (request.postDataBuffer()?.includes(launchId)) reads += 1;
     });
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
@@ -656,7 +656,7 @@ for (const frame of ["phone", "desktop"] as const) {
       if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
       await home.page.waitForTimeout(200);
     }
-    assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
+    assert.deepEqual(kinds, ["batch MOON", "execute MOON"], "the signed curve buy executed on the stub node");
     assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
   });

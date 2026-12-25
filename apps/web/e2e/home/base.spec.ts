@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { heard, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -1228,7 +1228,7 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+AUG/ });
+    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought .*AUG/ });
     await Promise.all([
       home.wallet.approve(),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
@@ -1240,7 +1240,7 @@ for (const frame of FRAMES) {
       assert.ok(box);
       await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
-    const fill = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+    const fill = await expectTradeReceipt(home.page, /Bought .*AUG/, request);
     assert.equal(await receipt.filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
@@ -1251,8 +1251,8 @@ for (const frame of FRAMES) {
     const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
     await ticker.waitFor();
     assert.equal(await fill.isVisible(), true, "the receipt and public ticker can appear together");
-    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
+    assert.ok((await fill.evaluate(heard)).startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch", "execute"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
   });
 
@@ -1288,7 +1288,7 @@ for (const frame of FRAMES) {
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await expectTradeReceipt(home.page, /Bought\s+MOON/, request, "suivision");
+    await expectTradeReceipt(home.page, /Bought .*MOON/, request, "suivision");
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
@@ -1362,7 +1362,7 @@ for (const frame of FRAMES) {
     await home.wallet.next(15_000);
     await home.wallet.reject();
     await waitForToast(home.page, /didn.t confirm it/i, 10_000);
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create"]);
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch"]);
   });
 }
 

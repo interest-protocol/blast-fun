@@ -645,7 +645,7 @@ for (const side of ["buy", "sell"] as const) {
       }
       const request = await wallet.next(15_000);
       await wallet.approve();
-      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought\s+AUG/ : /Sold .*AUG/, request);
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought .*AUG/ : /Sold .*AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
       await assertEventually(() => waiting, "the balance is on its way");
       assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
@@ -711,7 +711,7 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
     await sellPreset(page, 25).click();
   };
   await sellQuarter();
-  await page.getByText("Could not read your balance in time. Nothing was sold. Try again.").waitFor();
+  await page.getByText("AUG not sold. Could not read your balance in time. Try again.").waitFor();
   await assertEventually(() => august.isEnabled(), "Sell is free again after the failed read");
   assert.equal(quotes.length, 0, "nothing is quoted without a balance");
 
@@ -810,26 +810,20 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "4" })) },
   });
   const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
-  await page.route(/\/api\/social\/trades\/curve-buy$/, route => route.fulfill({
-    status: 503,
-    json: { error: { code: "service_unavailable", message: "Payout is unavailable." } },
-  }));
   await openSheet(page);
   const moon = holding(page, "MOON");
   await moon.getByRole("button", { name: "Quick buy 4 USDC of Paper Moon" }).click();
-  await waitForToast(page, /Couldn.t buy/);
+  await waitForToast(page, /MOON not bought\. No market for this trade yet/);
   assert.equal(quotes[0]?.postDataJSON().in_coin, USDC_COIN_TYPE);
   assert.equal(quotes[0]?.postDataJSON().out_coin, SUI_COIN_TYPE);
   assert.equal(quotes[0]?.postDataJSON().amount_in, "4000000");
 
   await moon.getByRole("button", { name: "Sell Paper Moon" }).click();
-  const sale = page.waitForRequest(/\/api\/social\/trades\/curve-buy$/, { timeout: 15_000 });
   await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To USDC/ }).click();
-  const request = (await sale).postDataJSON();
-  assert.equal(request.direction, "sell");
-  assert.equal(request.payout, "usdc");
-  assert.equal(request.amount, "500000000000000");
-  await waitForToast(page, /could not.*|nothing was signed/i);
+  await assertEventually(() => quotes.length === 2, "what the curve's SUI is worth in USDC");
+  assert.equal(quotes[1]?.postDataJSON().in_coin, SUI_COIN_TYPE);
+  assert.equal(quotes[1]?.postDataJSON().out_coin, USDC_COIN_TYPE);
+  await waitForToast(page, /MOON not sold\./);
   assert.equal(wallet.requests().length, 0);
 
   await page.keyboard.press("Escape");
@@ -979,7 +973,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   const request = await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   await home.wallet.approve();
-  const receipt = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+  const receipt = await expectTradeReceipt(home.page, /Bought .*AUG/, request);
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 
