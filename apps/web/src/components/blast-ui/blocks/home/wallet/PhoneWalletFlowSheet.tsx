@@ -37,7 +37,7 @@ export type PhoneWalletFlowSheetProps = Readonly<{
 export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false }: PhoneWalletFlowSheetProps) {
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup className={clsx(styles.sheet, tab === "bridge" && styles.bridge)} id="ws-sheet" initialFocus={focusFirst}>
+      <KitSheetPopup className={clsx(!done && styles.docked, tab === "bridge" && styles.bridge)} id="ws-sheet" initialFocus={focusFirst}>
         <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
           {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}

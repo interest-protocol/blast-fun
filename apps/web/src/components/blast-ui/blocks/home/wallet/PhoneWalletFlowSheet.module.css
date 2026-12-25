@@ -1,5 +1,5 @@
-/* The kit sheet's own sides, in its unit, which the docked button's ground reaches. One rem is wider on a large phone. */
-.sheet { --sheet-px: 16px; }
+/* Withdraw's and Bridge's sides and foot, in the unit their docked button's ground counts in: on a large phone the kit's 16px is less. */
+[data-blast-ui] .docked.docked { padding-inline: 1rem; padding-block-end: 1rem; }
 
 /*
  * Bridge keeps one height: the form with its rate, a picker, a bridge on its way and Recent landing late
