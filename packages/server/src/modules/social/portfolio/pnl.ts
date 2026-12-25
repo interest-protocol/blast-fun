@@ -77,7 +77,7 @@ export type PnlHistory = Readonly<{
 type HistoryGap = "opening" | "claim" | "movement" | "trade";
 
 function hasGap(coin: CoinLedgerState | undefined): boolean {
-  return coin !== undefined && (coin.unknown || coin.realised === null);
+  return coin !== undefined && (coin.unknown || coin.locked.unknown || coin.realised === null);
 }
 
 /** The gap the row opened. Coins that left at an unknown cost bring back the gap they had. */
