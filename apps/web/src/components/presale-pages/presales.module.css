@@ -238,7 +238,7 @@
 /* A date that copies keeps its touch height without making its row taller than the others. */
 :global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dd > span > button { margin-block: -0.25rem; }
 :global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dt { color: var(--muted); }
-:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dd { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dd { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem; margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .sale-card .plain { margin: 0; color: var(--muted); font-size: 0.875rem; }
 :global([data-blast-ui]) .sale-card .row-retry { align-self: flex-start; }
 /* On a very wide screen the four cards share one row, so a label keeps its figure near. */
