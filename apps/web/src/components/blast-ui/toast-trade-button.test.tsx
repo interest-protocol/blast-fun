@@ -7,6 +7,8 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ToastBody } = await import("./Toasts.tsx");
+// Not `t.mock.property`: on jsdom's window it stops every later render.
+Object.defineProperty(window, "innerHeight", { value: 900, configurable: true, writable: true });
 
 /** The top and left of a 48px Buy button in a 1440x900 window, whose messages are 112px tall and end at 820. */
 type Button = Readonly<{ top: number; left?: number }>;
@@ -18,7 +20,6 @@ async function shown(t: TestContext, messages: number, button: Button) {
     return this.matches("[data-trade]") ? new window.DOMRect(place.button.left ?? 1090, place.button.top, 320, 48) : new window.DOMRect(1080, 708, 344, 112);
   });
   t.mock.getter(window.HTMLElement.prototype, "offsetHeight", () => 112);
-  t.mock.property(window, "innerHeight", 900);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
