@@ -294,7 +294,7 @@
   line-height: 1;
   font-weight: 700;
   font-style: normal;
-  box-shadow: 0 0 0 0.125rem var(--bg);
+  box-shadow: 0 0 0 min(0.125rem, 2px) var(--bg);
   transition: opacity var(--t2) var(--ease), visibility 0s;
 }
 .badgeDot[data-empty] { opacity: 0; visibility: hidden; transition-delay: 0s, var(--t2); }
