@@ -184,7 +184,7 @@ test("Sign in again goes to the sign-in page where no sign-in window is there to
     tap!(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA" });
     return words().includes("Your Blast account has no wallet yet. Sign in again to trade.");
   }, "a reconnect that did not help", 5_000);
-  assert.deepEqual(opened, []);
+  assert.equal(opened.length, 0);
   const signIn = [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].find((button) => button.textContent === "Sign in")!;
   await act(async () => signIn.click());
   await waitFor(() => opened.length > 0, "the sign-in page", 5_000);

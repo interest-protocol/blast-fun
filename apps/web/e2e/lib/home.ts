@@ -472,6 +472,11 @@ export async function expectNoDialog(page: Page): Promise<void> {
   assert.deepEqual(labels, [], "no dialog should be open");
 }
 
+/** The server draws Home for both frames; once the page runs it keeps one of them. A press before that does nothing. */
+export async function waitForPress(page: Page) {
+  await page.waitForFunction(() => document.querySelectorAll("[data-phone-home], [data-desktop-home]").length === 1, undefined, { timeout: 30_000 });
+}
+
 /** The server paints the toolbar before it handles input. Its ref measures the row on mount. */
 export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });

@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, readLeastOut, typeSlippage, type Home } from "../lib/home.ts";
+import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, readLeastOut, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
@@ -18,6 +18,7 @@ test("phone: the tab bar's Swap opens the swap sheet on V2 Home", async (t) => {
   await home.row("MOON").waitFor();
   await home.expectNoDialog();
 
+  await waitForPress(home.page);
   await swapTab(home.page).click();
   const sheet = home.page.getByRole("dialog").filter({ visible: true }).first();
   await sheet.waitFor({ timeout: 15_000 });
@@ -41,6 +42,7 @@ async function aggregatorDown(home: Home): Promise<void> {
 async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: ReturnType<typeof swapDialog>) => Promise<void>): Promise<Page> {
   const { page } = home;
   await home.row(symbol).waitFor();
+  await waitForPress(page);
   const desktopSwap = rail(page).getByRole("button", { name: /^Swap/ });
   await (await desktopSwap.isVisible() ? desktopSwap : swapTab(page)).click();
   const dialog = swapDialog(page);
@@ -62,6 +64,7 @@ test("desktop: Swap opens from the rail, a cash row in the portfolio and key S",
   const { page } = home;
   await aggregatorDown(home);
   await home.row("AUG").waitFor();
+  await waitForPress(page);
   const heading = () => swapDialog(page).getByRole("heading", { name: "Swap" });
 
   // The dialog animates out after Escape: wait for it to leave before checking nothing else is open.
