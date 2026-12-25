@@ -1,13 +1,14 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useRef, type MouseEvent } from "react";
 
 import type { OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CheckIcon, CloseIcon } from "../../../Icons.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
-import { roundFace, type roundsSize, type Round, type RoundCoin, type Rounds, type TradesEnd } from "./blast-mode-rounds.ts";
+import { countedOf, GATHERED_SHOWN, gatheringPlace, roundFace, type roundsSize, type Round, type RoundCoin, type Rounds, type TradesEnd } from "./blast-mode-rounds.ts";
 import styles from "./BlastModeTrades.module.css";
+import { SETTLE_MS } from "./buy-mode.ts";
 import { TradeLight } from "./BuyMode.tsx";
 
 export type BlastModeTradesProps = Readonly<{
@@ -21,12 +22,29 @@ export type BlastModeTradesProps = Readonly<{
   onTakeOut: (id: number) => void;
 }>;
 
+/** A press on a coin that gathers. */
+type TakeOut = (press: MouseEvent<HTMLButtonElement>, id: number) => void;
+
 /** The trades on their way: a coin alone with its own light, several as the transaction they leave in, and behind those the coins that gather for the next one. */
 export function BlastModeTrades({ trades, rounds, size, onTakeOut }: BlastModeTradesProps) {
+  const place = gatheringPlace(rounds);
+  /** When the coins that gather last moved, on the clock of the browser's events. */
+  const movedAt = useRef(0);
+  useLayoutEffect(() => { movedAt.current = performance.now(); }, [place]);
+  const takeOut: TakeOut = ({ currentTarget, detail, timeStamp }, id) => {
+    if (detail === 0) {
+      // From the keyboard (no click count) the next coin is one press away. After a click, Space must not take out another.
+      beside(currentTarget)?.focus();
+    } else if (detail > 1 || timeStamp - movedAt.current < SETTLE_MS) {
+      // At the second click of a double click, and right after the coins moved, another one may stand under the mouse.
+      return;
+    }
+    onTakeOut(id);
+  };
   if (size) {
     const { out, next } = rounds;
     return <span className={styles.trades} data-rounds={size}>
-      {[out, next].map((round) => round && <RoundView behind={round === next && out !== null} key={round.id} onTakeOut={onTakeOut} round={round} />)}
+      {[out, next].map((round) => round && <RoundView behind={round === next && out !== null} key={round.id} onTakeOut={takeOut} round={round} />)}
     </span>;
   }
   const shown = trades.length > 3 ? trades.slice(-2) : trades;
@@ -37,23 +55,24 @@ export function BlastModeTrades({ trades, rounds, size, onTakeOut }: BlastModeTr
 }
 
 /** One transaction: its coins, and beside them in two or three words what it is doing. The coins `behind` another only wait. */
-function RoundView({ round, behind, onTakeOut }: Pick<BlastModeTradesProps, "onTakeOut"> & Readonly<{ round: Round; behind: boolean }>) {
-  const { end, side, words } = roundFace(round);
+function RoundView({ round, behind, onTakeOut }: Readonly<{ round: Round; behind: boolean; onTakeOut: TakeOut }>) {
+  const { coins, end, side, words } = roundFace(round);
   return <span className={styles.round} data-behind={behind ? "" : undefined}>
-    <Coins coins={round.coins} end={end} onTakeOut={onTakeOut} side={side} />
-    {!behind && round.coins.length > 1 && <span aria-hidden="true" className={styles.words}>{words}</span>}
+    <Coins coins={coins} end={end} onTakeOut={onTakeOut} side={side} />
+    {!behind && coins.length > 1 && <span aria-hidden="true" className={styles.words}>{words}</span>}
   </span>;
 }
 
 type Coin = Pick<RoundCoin, "id" | "coin" | "symbol" | "iconUrl"> & Partial<Pick<RoundCoin, "state">>;
-type CoinsProps = Partial<Pick<BlastModeTradesProps, "onTakeOut">> & Readonly<{ coins: readonly Coin[]; end: TradesEnd; side: "buy" | "sell" }>;
+type CoinsProps = Readonly<{ coins: readonly Coin[]; end: TradesEnd; side: "buy" | "sell"; onTakeOut?: TakeOut }>;
 
 /** Coins side by side. Those that gather are buttons, each of them as long as there is room; the others have one light round them all, then one check or cross. */
 function Coins({ coins, end, side, onTakeOut }: CoinsProps) {
-  // The first of many: "+5" stands for them where they have no room, and once they are on their way.
-  const counted = coins.length > 4 ? coins.length - 3 : 0;
+  const counted = countedOf(coins.length);
   const take = end === "gather" ? onTakeOut : undefined;
-  return <span aria-hidden={take ? undefined : true} className={styles.coins} data-end={end} data-side={side}>
+  // On their way, and when too many gather, "+5" stands for the first ones at every width.
+  const short = !take || coins.length > GATHERED_SHOWN;
+  return <span aria-hidden={take ? undefined : true} className={styles.coins} data-end={end} data-short={short ? "" : undefined} data-side={side}>
     {counted > 0 && <b aria-hidden="true">+{counted}</b>}
     {coins.map((coin, at) => {
       // When none of them was traded, one cross says it for all.
@@ -77,14 +96,7 @@ function CoinPicture({ coin: { id, coin, symbol, iconUrl }, onTakeOut }: Pick<Co
   const picture = <Tile className={styles.picture} decorative face src={iconUrl} symbol={symbol} toneKey={coin} />;
   if (!onTakeOut) return picture;
   const name = `Take ${symbol} out`;
-  const takeOut = ({ currentTarget, detail }: MouseEvent<HTMLButtonElement>) => {
-    // The second click of a double click would hit the coin that moved up.
-    if (detail > 1) return;
-    // From the keyboard (no click count) the next coin is one press away. After a click, Space must not take out another.
-    if (detail === 0) beside(currentTarget)?.focus();
-    onTakeOut(id);
-  };
-  return <IconButton aria-label={name} className={styles.take} onClick={takeOut} title={name}>{picture}</IconButton>;
+  return <IconButton aria-label={name} className={styles.take} onClick={(press) => onTakeOut(press, id)} title={name}>{picture}</IconButton>;
 }
 
 function Ring({ end }: Readonly<{ end: TradesEnd }>) {

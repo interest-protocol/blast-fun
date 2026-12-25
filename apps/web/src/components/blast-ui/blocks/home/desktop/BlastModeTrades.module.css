@@ -16,7 +16,7 @@
 .closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 1rem; }
 
 .coin { position: relative; display: grid; border-radius: 50%; animation: enter .25s var(--ease-std); }
-.coins:not([data-end="gather"]) > [data-counted], .coins[data-end="gather"] > b { display: none; }
+.coins[data-short] > [data-counted], .coins:not([data-short]) > b { display: none; }
 .coin[data-not] .picture { opacity: .4; }
 .picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
 .cross { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink); opacity: 0; transition: opacity .12s; pointer-events: none; }

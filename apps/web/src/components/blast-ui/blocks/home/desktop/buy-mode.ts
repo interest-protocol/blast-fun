@@ -7,6 +7,9 @@ import { forgetTrade, TRADE_VERBS, type OwnTrade } from "#web/components/blast-f
 import type { PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
+/** A coin that just came or moved, in the list or on the bar, and a window just clicked back to life, take no press this long. */
+export const SETTLE_MS = 500;
+
 /** What one mouse button does on a coin. */
 export type BuyModeSide = Readonly<{
   /** What each step of the hold sends, smallest first, in the words the coin shows: "Buy 2 SUI". */

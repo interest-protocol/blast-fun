@@ -27,12 +27,18 @@ const NAMES = {
 /** `gather`: nothing has left yet, and each coin can still be taken out. `wait`: on their way. */
 export type TradesEnd = "gather" | "wait" | TradeEnd;
 
+/** "+5" stands for the first five of eight: how many of the first coins it counts. The last three always stand there. */
+export const countedOf = (count: number) => count > 4 ? count - 3 : 0;
+
+/** Those that gather have a picture each up to here, so each can be taken out. The first of more are counted at every width. */
+export const GATHERED_SHOWN = 8;
+
 /** How much room several trades take, by their pictures ("+5" is one): up to 3, up to 5, up to 8, or more. Null for a coin alone, which shows its own trade. */
 export function roundsSize({ out, next }: Rounds): "few" | "some" | "many" | "most" | null {
   const [going, gathering] = [out?.coins.length ?? 0, next?.coins.length ?? 0];
   if (going + gathering < 2) return null;
   // The count stands in the place of a fourth picture.
-  const pictures = Math.min(going, 4) + gathering;
+  const pictures = Math.min(going, 4) + Math.min(gathering, GATHERED_SHOWN);
   if (pictures <= 3) return "few";
   if (pictures <= 5) return "some";
   return pictures <= 8 ? "many" : "most";
@@ -66,9 +72,21 @@ function roundWords({ phase, asks, walletName, coins }: Round, end: TradesEnd): 
   }
 }
 
-export function roundFace(round: Round): Readonly<{ end: TradesEnd; side: "buy" | "sell"; words: string }> {
+/** The coins as they stand. Where the first of them are counted, those that were not traded stand last, in sight. */
+function standing(coins: readonly RoundCoin[]): readonly RoundCoin[] {
+  const left = inState(coins, "not_bought");
+  if (left.length === 0 || countedOf(coins.length) === 0) return coins;
+  return [...coins.filter(({ state }) => state !== "not_bought"), ...left];
+}
+
+export function roundFace(round: Round): Readonly<{ end: TradesEnd; side: "buy" | "sell"; words: string; coins: readonly RoundCoin[] }> {
   const end = roundEnd(round);
-  return { end, side: round.coins.every(({ side }) => side === "sell") ? "sell" : "buy", words: roundWords(round, end) };
+  return { end, side: round.coins.every(({ side }) => side === "sell") ? "sell" : "buy", words: roundWords(round, end), coins: standing(round.coins) };
+}
+
+/** Changes when a coin that gathers may stand somewhere else: another coin came or left, or the round before it. */
+export function gatheringPlace(rounds: Rounds): string {
+  return [roundsSize(rounds), rounds.out === null, ...rounds.next?.coins.map(({ id }) => id) ?? []].join(" ");
 }
 
 const symbols = (coins: readonly RoundCoin[]) => coins.map(({ symbol }) => symbol).join(", ");

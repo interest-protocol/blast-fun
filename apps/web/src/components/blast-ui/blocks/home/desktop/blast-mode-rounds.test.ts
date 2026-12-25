@@ -36,6 +36,15 @@ test("buys and sells in one round are trades, in the colour of a buy, and a wall
   assert.deepEqual(words.map((face) => `${face.side} ${face.words}`), ["buy 3 trades", "buy Trading 3", "buy Traded 3", "buy Not traded", "buy Approve in your wallet"]);
 });
 
+test("a coin that was not bought stands among the last three where the first ones are only counted, and else keeps its place", () => {
+  const stand = (out: Round) => {
+    const coins = out.coins.map((coin, at): RoundCoin => at === 0 ? { ...coin, state: "not_bought" } : coin);
+    return roundFace({ ...out, coins }).coins.map(({ symbol }) => symbol).join(" ");
+  };
+  assert.equal(stand(EXAMPLE_ROUNDS.eight.out), "KOALA TURBO PEPE BONK JOEY MANIFEST NOGAS WHEELS");
+  assert.equal(stand(EXAMPLE_ROUNDS.buying.out), "JOEY MANIFEST NOGAS");
+});
+
 test("who hears the bar hears each coin by name, those left out apart, and what comes next", () => {
   const { buying, failed, gathering, more, partly, unknown } = EXAMPLE_ROUNDS;
   const without = ({ out }: Readonly<{ out: Round }>): Rounds => ({ out: { ...out, coins: out.coins.map((coin, at) => at === 0 ? { ...coin, state: "not_bought" } : coin) }, next: null });
