@@ -288,6 +288,43 @@ for (const [name, maximum, path, method] of [
   });
 }
 
+test("a picture that finds no place waits for one, sixteen at a time, and a visitor who leaves makes room", async () => {
+  let work = deferred();
+  let owners = 0;
+  const { backend, relay } = fixture({
+    privateApi: {
+      siteOrigin,
+      async handle() {
+        owners++;
+        trackRequestWork(work.promise);
+        return new Response("picture");
+      },
+    },
+  });
+  const picture = async (signal?: AbortSignal) =>
+    consumed(await relay(new Request(siteOrigin + "/presale/synthetic/share-image", { signal })));
+  try {
+    assert.deepEqual([await picture(), await picture()], [200, 200]);
+    const visitor = new AbortController();
+    const gone = picture(visitor.signal).catch(() => "gone");
+    const waiting = Array.from({ length: 15 }, () => picture());
+    await pause(50);
+    assert.equal(await picture(), 503, "one more than may wait is refused at once");
+    assert.equal(owners, 2, "a waiting picture is not drawn");
+    visitor.abort();
+    await gone;
+    waiting.push(picture());
+    work.resolve();
+    assert.deepEqual(new Set(await Promise.all(waiting)), new Set([200]));
+    assert.equal(owners, 18, "nothing is drawn for the visitor who left");
+    work = deferred();
+    assert.deepEqual([await picture(), await picture()], [200, 200], "both places are free again");
+  } finally {
+    work.resolve();
+    await backend.drain();
+  }
+});
+
 test("private replay uses its own Redis connection while retaining the exact nonce identity", async () => {
   const keys: string[] = [];
   let nonce: string | undefined;

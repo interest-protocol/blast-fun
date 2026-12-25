@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { PrivateRouteContract } from "@blast/core/modules/backend-api/private-routes.ts";
 import { SOCIAL_ERROR_MESSAGES } from "@blast/core/modules/social/contracts/errors.ts";
 import {
@@ -15,6 +17,13 @@ const limits = {
   allowlist: 1,
   "long-work": 4,
 } satisfies Record<PrivateResourceLane, number>;
+
+/**
+ * Whoever asks for the picture of a shared link never asks again, and one that is already drawn leaves in
+ * milliseconds. So a picture that finds no place waits for one, a few of them at a time.
+ */
+const PICTURE_WAIT_MS = 3_000;
+const MAX_WAITING_PICTURES = 16;
 
 function privateResourceLane(route: PrivateRouteContract): PrivateResourceLane | undefined {
   switch (route.id) {
@@ -37,6 +46,7 @@ function privateResourceLane(route: PrivateRouteContract): PrivateResourceLane |
 export function createPrivateAdmission(ordinaryCapacity: number) {
   const inflight = { quote: 0, trade: 0, upload: 0, render: 0, allowlist: 0, "long-work": 0 };
   let total = 0;
+  let waitingPictures = 0;
   const capacity = Math.min(8, Math.max(2, Math.floor(ordinaryCapacity / 2)));
   // Leave two permits for other work. Allocate the rest to quotes and trades alternately,
   // quotes first, until their reservations (one per worker and two trades) fill.
@@ -47,22 +57,43 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
   );
   const trades = Math.min(2, available - quotes);
 
-  return (route: PrivateRouteContract) => {
+  function fullness(name: PrivateResourceLane): "lane" | "aggregate" | undefined {
+    if (inflight[name] >= limits[name]) {
+      return "lane";
+    }
+    const reservedForOthers =
+      (name === "quote" ? 0 : Math.max(0, quotes - inflight.quote)) +
+      (name === "trade" ? 0 : Math.max(0, trades - inflight.trade));
+    return total + reservedForOthers >= capacity ? "aggregate" : undefined;
+  }
+
+  async function waitForPicturePlace(signal: AbortSignal): Promise<void> {
+    if (waitingPictures >= MAX_WAITING_PICTURES) {
+      return;
+    }
+    const until = performance.now() + PICTURE_WAIT_MS;
+    waitingPictures++;
+    try {
+      while (fullness("render") && performance.now() < until) {
+        await delay(25, undefined, { signal });
+      }
+    } finally {
+      waitingPictures--;
+    }
+  }
+
+  return async (route: PrivateRouteContract, signal: AbortSignal) => {
     const name = privateResourceLane(route);
     if (!name) {
       return;
     }
-    const maximum = limits[name];
-    const count = inflight[name];
+    if (name === "render") {
+      await waitForPicturePlace(signal);
+    }
     const work = name === "quote" ? "quote" : "other";
-    const reservedForOthers =
-      (name === "quote" ? 0 : Math.max(0, quotes - inflight.quote)) +
-      (name === "trade" ? 0 : Math.max(0, trades - inflight.trade));
-    if (count >= maximum || total + reservedForOthers >= capacity) {
-      observeAdmission(name, "busy", {
-        work,
-        cause: count >= maximum ? "lane" : "aggregate",
-      });
+    const cause = fullness(name);
+    if (cause) {
+      observeAdmission(name, "busy", { work, cause });
       throw name === "quote"
         ? refusal(
             503,

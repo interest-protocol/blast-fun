@@ -131,8 +131,8 @@ export async function executeOrdinaryRequest(
               ...options,
               redis: options.privateReplayRedis ?? options.redis,
               privateApi: target.api,
-              onAuthenticated(proof) {
-                releasePrivateLane = admission.reservePrivate(proof.route);
+              async onAuthenticated(proof) {
+                releasePrivateLane = await admission.reservePrivate(proof.route, lifetime.signal);
                 transportContext.authenticatedWork?.({
                   workBudgetMs: target.budget,
                 });

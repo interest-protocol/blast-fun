@@ -28,7 +28,7 @@ export async function privateRequest(
     namespace: string;
     gatewaySecret: string;
     privateApi: PrivateApi;
-    onAuthenticated?: (proof: VerifiedPrivateProof) => void;
+    onAuthenticated?: (proof: VerifiedPrivateProof) => Promise<void>;
   }>,
   signal: AbortSignal,
 ): Promise<Response> {
@@ -53,7 +53,7 @@ export async function privateRequest(
   if (!proof || !client || proof.route.id !== contract.id || foreignOrigin) {
     return refuse(403, "private_gateway_forbidden");
   }
-  options.onAuthenticated?.(proof);
+  await options.onAuthenticated?.(proof);
   const body = await boundedPrivateBody(request, contract.maxBodyBytes, signal);
   if (!verifyPrivateBody(body, proof)) {
     return refuse(403, "private_gateway_forbidden");
