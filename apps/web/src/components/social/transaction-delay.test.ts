@@ -61,6 +61,31 @@ for (const reason of ["abort", "account", "unmount", "hidden", "pagehide"] as co
   });
 }
 
+test("Escape stops the countdown before the form behind it hears the key", async (t) => {
+  const { shown } = install(t, true);
+  const behind: string[] = [];
+  const hear = (event: Event) => { behind.push((event as KeyboardEvent).key); };
+  document.body.addEventListener("keydown", hear);
+  t.after(() => document.body.removeEventListener("keydown", hear));
+  const press = (key: string) => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+
+  const result = beforeTransaction("Swap");
+  press("Tab");
+  assert.deepEqual(shown.slice(1), [], "another key leaves the countdown running");
+  press("Escape");
+  shown[0]!.proceed();
+  assert.equal(await result, false);
+  assert.deepEqual(behind, ["Tab"]);
+  press("Escape");
+  assert.deepEqual(behind, ["Tab", "Escape"], "the next Escape is the form's");
+
+  const sent = beforeTransaction("Swap");
+  shown.at(-1)!.proceed();
+  assert.equal(await sent, true);
+  press("Escape");
+  assert.deepEqual(behind, ["Tab", "Escape", "Escape"], "a trade that went out leaves Escape alone");
+});
+
 test("changing wallets during a quick buy cannot sign with the replacement wallet", async (t) => {
   const { createActionController } = await import("../launchpad/transaction/controller.ts");
   const { createFixtureChain, fixtureBuyAdapter, fixturePrivySigner, fixtureWalletSigner, FIXTURE_LAUNCH_ID, NON_PRODUCTION_MANIFEST } =
