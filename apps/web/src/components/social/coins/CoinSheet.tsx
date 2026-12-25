@@ -72,8 +72,6 @@ import { TokenPicker } from "./TokenPicker";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSignInDraft } from "../sign-in-draft";
 import { decodeTradeAction, ecosystemCoinViews, encodeTradeAction, tradableCoinView } from "./swap-model";
-import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
-import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
@@ -349,10 +347,6 @@ function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridge
   return isSwap ? styles.swapDialog : undefined;
 }
 
-function swapPromotionEnabled(open: boolean, screen: CoinScreen): boolean {
-  return open && (screen.kind === "trade" || screen.kind === "pickt");
-}
-
 /** The check after the coin's name, with the space before it: our coin list's, or the one the wallet read sent. */
 function WalletCoinCheck({ coin }: Readonly<{ coin: WalletCoinView }>) {
   const { community, verified } = rowMarks(coin);
@@ -421,7 +415,6 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
   const pins = storedPins;
   const coins = pinSort(withPreferredCoins(wallet.coins), pins);
-  const promotions = useSwapCompetitions(swapPromotionEnabled(props.open, screen), [...coins, ...picked, ...extraCoins]);
   const coinOf = (key: string): WalletCoinView =>
     coins.find((coin) => coin.key === key) ?? picked.find((coin) => coin.key === key) ??
     extraCoins.find((coin) => coin.key === key) ??
@@ -589,7 +582,6 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
           onSlippage={props.inline ? setChosenSlippage : undefined}
           walletCoins={props.inline ? [...coins, ...picked, ...extraCoins] : undefined}
         />
-        <SwapCompetitionNotice competitions={promotions.competitions} coinTypes={[inCoin.coinType, outCoin.coinType]} onNavigate={props.onClose} />
       </>
     );
   };
@@ -603,16 +595,13 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
           allowPresales={side === "out"}
           catalogCoins={ecosystemCoinViews()}
           current={side === "in" ? inCoin : outCoin}
-          featuredCoins={promotions.coins}
           hidden={hidden}
           listCoins={props.trading.listCoins}
           listHoldings={props.listHoldings}
           onPick={(coin) => pickCoin(coin, side)}
           pins={pins}
           wallet={coins}
-        >
-          <SwapCompetitionNotice competitions={promotions.competitions} coinTypes={promotions.coins.slice(0, 1).map(coin => coin.coinType)} onNavigate={props.onClose} />
-        </TokenPicker>
+        />
       </>
     );
   };
