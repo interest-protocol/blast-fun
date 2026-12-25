@@ -120,9 +120,13 @@ const ROUND_SLOW = "The trades before it took too long.";
 const TAKEN_OUT = "You took it out.";
 /** The words of `trade-flow.ts`, whose code is loaded only once a round leaves. */
 const STOPPED: PressEnd = { kind: "cancelled", message: "You didn’t confirm it. Nothing was sent." };
+/** A buy taken out before it left: one message says it for all of them. */
+const BUY_TAKEN_OUT: PressEnd = { kind: "cancelled", message: "Waiting buys canceled", together: true };
 const NOT_STARTED = "Nothing was sent. Try again.";
 
 const failed = (message: string): PressEnd => ({ kind: "failed", message });
+/** Escape stopped a press that had not left. */
+const stoppedWaiting = ({ shown }: RoundPress): PressEnd => shown.side === "buy" ? BUY_TAKEN_OUT : STOPPED;
 
 /** What is kept of a press that is sent, for whoever looks for it later. */
 function sentCoin({ shown: { side, coin, symbol, amount, iconUrl }, priced }: Press): SentTrade["coins"][number] {
@@ -153,6 +157,8 @@ function walletRounds(wallet: string) {
   let asks = true;
   /** This tab holds the wallet's turn, or stands in line for it. */
   let leaving = false;
+  /** Buys that waited behind the round on its way were stopped: one message says it for them and for its own. */
+  let buysStopped = false;
   let closing: ReturnType<typeof setTimeout> | undefined;
   let clearing: ReturnType<typeof setTimeout> | undefined;
 
@@ -192,12 +198,19 @@ function walletRounds(wallet: string) {
     consider();
   }
 
+  /** Takes out every buy that still waits. False when there is none. */
+  function dropBuys(): boolean {
+    const buys = waiting.filter(({ shown }) => shown.side === "buy");
+    for (const press of buys) leave(press, BUY_TAKEN_OUT);
+    return buys.length > 0;
+  }
+
   /** Lets presses wait, in the order they were made, until each is `LONGEST_PRESS_MS` old. One stopped meanwhile ends. */
   function gather(presses: readonly Press[]) {
     for (const press of presses) press.expiry = setTimeout(() => leave(press, failed(read().out?.phase === "signing" ? WALLET_OPEN : ROUND_SLOW)), press.at + LONGEST_PRESS_MS - Date.now());
     waiting = [...waiting, ...presses].sort((a, b) => a.id - b.id);
     showNext();
-    for (const press of presses) if (press.stop.signal.aborted) leave(press, STOPPED);
+    for (const press of presses) if (press.stop.signal.aborted) leave(press, stoppedWaiting(press));
   }
 
   /** The presses that stand behind trades on their way hear it. */
@@ -239,6 +252,7 @@ function walletRounds(wallet: string) {
   async function go() {
     for (const press of waiting) if (!press.isCurrentViewer()) leave(press, failed("Your account changed. Nothing was sent."));
     const round = nextId;
+    buysStopped = false;
     let going = takePriced();
     if (going.length === 0) return;
     nextId = ++ids;
@@ -280,8 +294,8 @@ function walletRounds(wallet: string) {
 
   function finishStopped(round: number, inside: readonly Press[], stopped: BatchStopped | null, sent: boolean) {
     // A no to the countdown is a no to every buy behind it: each would count down and buy by itself.
-    const together = stopped?.delayed === true && dropBuys();
-    for (const press of inside) finish(round, press, together && press.shown.side === "buy" ? BUY_TAKEN_OUT : stoppedEnd(stopped, sent));
+    if (stopped?.delayed && dropBuys()) buysStopped = true;
+    for (const press of inside) finish(round, press, buysStopped && press.stop.signal.aborted && press.shown.side === "buy" ? BUY_TAKEN_OUT : stoppedEnd(press, stopped, sent));
   }
 
   /** Builds, signs and sends these presses as one transaction. Returns those to build once more. */
@@ -307,7 +321,7 @@ function walletRounds(wallet: string) {
     } catch (error) {
       const stopped = isStopped(error) ? error : null;
       if (stopped?.why === "unused" && !asks && !again) return inside;
-      for (const press of inside) finish(round, press, stoppedEnd(press, stopped, sent));
+      finishStopped(round, inside, stopped, sent);
     }
     return [];
   }
@@ -353,8 +367,12 @@ function walletRounds(wallet: string) {
   return {
     press(input: RoundPress, stop: TransactionPress) {
       const press: Press = { ...input, stop, id: ++ids, at: Date.now() };
-      // One in the round on its way ends with it.
-      stop.signal.addEventListener("abort", () => { if (waiting.includes(press)) leave(press, STOPPED); });
+      stop.signal.addEventListener("abort", () => {
+        // One in the round on its way ends with it.
+        if (!waiting.includes(press)) return;
+        if (press.shown.side === "buy") buysStopped = true;
+        leave(press, stoppedWaiting(press));
+      });
       if (waiting.length === 0) void knowWallet(input.kit).catch(() => undefined);
       gather([press]);
       void pressPrice(input.price, PRICE_WITHIN_MS).then((answer) => {
