@@ -7,4 +7,4 @@
 .rewards > h2 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 650; letter-spacing: -.01em; }
 
 /* One width for every button, as tall as the list's place for it. */
-[data-blast-ui] .do.do { inline-size: 5rem; padding-inline: 0; }
+[data-blast-ui] .do.do { inline-size: 4.5rem; padding-inline: 0; gap: .25rem; }

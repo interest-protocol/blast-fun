@@ -417,7 +417,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
     json: { error: { code: "service_unavailable" } },
   }), { times: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
-  const retry = page.getByRole("button", { name: "Retry loading account" });
+  const retry = page.getByRole("button", { name: "Try again: your account" });
   await retry.waitFor();
   const failure = page.locator('[data-header-wallet][role="status"]').filter({ hasText: "Your account couldn’t load" });
   await failure.locator('[data-diagnostic*="Code: service_unavailable"]').waitFor();
@@ -439,7 +439,7 @@ test("Signals: Retry and the phone portfolio share one slot", async (t) => {
     json: { error: { code: "service_unavailable" } },
   }), { times: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
-  const retry = page.getByRole("button", { name: "Retry loading account" });
+  const retry = page.getByRole("button", { name: "Try again: your account" });
   await retry.waitFor();
   assertBox(await retry.boundingBox(), settled, "Retry account");
   await retry.click();

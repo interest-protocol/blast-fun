@@ -74,7 +74,7 @@ type HeaderAccountProps = Pick<PhoneHeaderProps, "accountState" | "wallet" | "sw
 
 function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = false, onWallet, onSignIn, onRetryAccount }: HeaderAccountProps) {
   if (onRetryAccount && !switchingWallet) {
-    return <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
+    return <BoardAction surface="account" {...touchPress} aria-label="Try again: your account" onClick={onRetryAccount}>
       <span className="mp-v">Try again</span>
     </BoardAction>;
   }

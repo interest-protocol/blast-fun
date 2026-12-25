@@ -33,7 +33,7 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   const home = await openHome(t, { frame: "desktop", homeHttpUnavailable: true, laneMode: "new-only" });
   await home.row("MOON").waitFor();
   await home.page.getByText("Home couldn’t load", { exact: true }).first().waitFor();
-  const retry = home.page.getByRole("button", { name: "Retry Launches", exact: true });
+  const retry = home.page.getByRole("button", { name: "Try again: Launches", exact: true });
   await retry.waitFor();
   const newRead = home.page.waitForRequest((request) => new URL(request.url()).pathname === "/api/app/home");
   await retry.click();
@@ -865,7 +865,7 @@ for (const frame of FRAMES) {
     await page.getByRole("button", { name: "Service status: Trending couldn’t load" }).waitFor();
     assert.equal(await list.count(), 0);
     recover = true;
-    await page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" }).click();
+    await page.getByRole("button", { name: frame === "phone" ? /Try again: Trending/ : "Try again" }).click();
     await list.first().waitFor();
     const lag = "Live data is 3 min behind.";
     const dot = page.getByRole("button", { name: /Service status: Trending .*3 min behind/ });
@@ -1590,8 +1590,8 @@ for (const frame of FRAMES) {
 
     rejectFilter = false;
     const retried = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
-    await page.getByRole("button", { name: "Retry New filters (loading)", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters (loading)", exact: true }).waitFor();
     await home.row("PICO").waitFor();
     retryGate.resolve();
     await retried;
@@ -1609,7 +1609,7 @@ for (const frame of FRAMES) {
     assert.equal(await home.row("PICO").count(), 0, "a refresh failure keeps the last filtered result");
     rejectFilter = false;
     const fresh = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
     await fresh;
     await stale.waitFor({ state: "hidden" });
   });

@@ -36,14 +36,14 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   if (mode === "error") return <ClaimsLoadError message={message} retry={refresh} title="Your account couldn’t load" />;
 
   const act = ({ act: press, name, href, mark }: ToDo) => {
-    if (press.kind === "wallet") return <KitButton aria-label={`Set up your wallet to claim: ${name}, ${mark.symbol}`} className={styles.do} onClick={() => { run("openFund"); }} size="lg" variant="primary">Set up</KitButton>;
-    if (press.kind !== "claim") return <KitButtonLink aria-label={`View claim: ${name}, ${mark.symbol}`} className={styles.do} href={href} size="lg">View</KitButtonLink>;
+    if (press.kind === "wallet") return <KitButton aria-label={`Set up your wallet to claim: ${name}, ${mark.symbol}`} className={styles.do} onClick={() => { run("openFund"); }} size="sm" variant="primary">Set up</KitButton>;
+    if (press.kind !== "claim") return <KitButtonLink aria-label={`View claim: ${name}, ${mark.symbol}`} className={styles.do} href={href} size="sm">View</KitButtonLink>;
     const view = claimView(claims, press.target);
     const word = claimWord(view);
     const still = view.state === "claiming" || word === "Claimed" || word === "Sent";
     const said = `${word}: ${name}, ${mark.symbol}`;
     return <KitButton aria-disabled={still || undefined} aria-label={said} className={styles.do} loading={view.state === "claiming"} loadingLabel={said}
-      onClick={still ? undefined : () => claims.run(press.target)} size="lg" variant={word === "Sent" ? "default" : "primary"}>{word}</KitButton>;
+      onClick={still ? undefined : () => claims.run(press.target)} size="sm" variant={word === "Sent" ? "default" : "primary"}>{word}</KitButton>;
   };
   return <>
     {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}

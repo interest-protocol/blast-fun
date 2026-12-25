@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import clsx from "clsx";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -65,8 +66,8 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
           {balances.isError ? (
             <p role="alert">
               Your coins couldn’t load.{" "}
-              <KitButton variant="line" size="sm" onClick={() => void balances.refetch()} type="button">
-                Retry
+              <KitButton size="sm" onClick={() => void balances.refetch()} type="button">
+                Try again
               </KitButton>
             </p>
           ) : null}
@@ -85,7 +86,7 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
             />
           ) : null}
           {selecting ? <SkeletonLine label="Resolving coin details" /> : null}
-          {error ? <p className={styles.error} role="alert">{error}</p> : null}
+          {error ? <p className={styles.error} role="alert"><DiagnosticText message={error} /></p> : null}
         </div>
       </KitWindowPopup>
     </KitWindow>

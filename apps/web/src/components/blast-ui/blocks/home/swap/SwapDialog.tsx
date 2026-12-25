@@ -483,13 +483,13 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
       {onRetry ? (
         <KitButton
           aria-disabled={waiting || undefined}
-          aria-label="Retry Trending"
+          aria-label="Try again: Trending"
           className={retryStyles.delayedSpinner}
           onClick={() => void onRetry()}
           size="sm"
           status={fetching && !waiting ? "busy" : "idle"}
         >
-          Retry
+          Try again
         </KitButton>
       ) : null}
     </div>

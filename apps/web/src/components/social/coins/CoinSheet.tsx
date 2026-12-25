@@ -1063,7 +1063,7 @@ function WithdrawActions({
 }>) {
   return (
     <>
-      {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
+      {retryBalance && !checking ? <KitButton onClick={retryBalance} size="sm">Try again</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
       <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}

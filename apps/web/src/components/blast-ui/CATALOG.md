@@ -3162,7 +3162,7 @@ A public, optional image.
 
 [blocks/profile/ProfileFollowView.tsx](blocks/profile/ProfileFollowView.tsx) · examples [blocks/profile/ProfileFollowView.example.tsx](blocks/profile/ProfileFollowView.example.tsx) · `/dev/ui#blocks/profile/ProfileFollowView`
 
-Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
+Follow's markup for a state (§3.3), without the viewer wiring.
 
 | Example | Title | Frame |
 | --- | --- | --- |

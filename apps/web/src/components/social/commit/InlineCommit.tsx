@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -197,7 +198,7 @@ function CommitReadNotice({ notice, place, coin, held, presaleId, onDetails, onR
     {coin}
     {held}
     <div className={styles.readNotice}>
-      <p role="status">{notice.message}</p>
+      <p role="status"><DiagnosticText message={notice.message} /></p>
       {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton size="sm" onClick={onRetry}>Try again</KitButton>}
     </div>
   </div>;

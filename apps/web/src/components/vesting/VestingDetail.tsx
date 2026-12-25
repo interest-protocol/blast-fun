@@ -1,4 +1,5 @@
 "use client";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import fade from "#web/components/blast-ui/FadeCard.module.css";
@@ -610,7 +611,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
       <ClaimGas view={view} />
       {error && !attempt ? (
         <p className={styles.error} role="alert">
-          {error}
+          <DiagnosticText message={error} />
         </p>
       ) : null}
     </div>
@@ -723,7 +724,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
 
 /** A failure is an alert; a no in the wallet is a calm status on its own node, so it is announced. */
 function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; cancelled: string | null }>) {
-  if (error) return <p className={styles.error} key="error" role="alert">{error}</p>;
+  if (error) return <p className={styles.error} key="error" role="alert"><DiagnosticText message={error} /></p>;
   return cancelled ? <p className={styles.notice} key="cancelled" role="status">{cancelled}</p> : null;
 }
 
