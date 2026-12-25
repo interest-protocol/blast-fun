@@ -74,8 +74,8 @@ export type PressEnd =
   | Readonly<{ kind: "ok"; sent: true; digest: string; paid?: string; recheck: () => Promise<TradeLook> }>
   /** `unsure`: it may have been sent, and nobody could say. */
   | Readonly<{ kind: "failed"; message: string; unsure?: true }>
-  /** The trader said no: nothing was sent. */
-  | Readonly<{ kind: "cancelled"; message: string }>
+  /** The trader said no: nothing was sent. `together`: with every other buy that waited, which one message says. */
+  | Readonly<{ kind: "cancelled"; message: string; together?: true }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. */
   | Readonly<{ kind: "review"; message: string; action: TradeAction }>
   /** One tap cannot do it (a sale to join). */
@@ -116,6 +116,7 @@ const WHY = {
 const WALLET_OPEN = "Your wallet was still open on the trades before it.";
 const ROUND_SLOW = "The trades before it took too long.";
 const TAKEN_OUT = "You took it out.";
+const BUYS_CANCELED = "Waiting buys canceled";
 const NOT_STARTED = "Nothing was sent. Try again.";
 
 const failed = (message: string): PressEnd => ({ kind: "failed", message });
@@ -354,6 +355,11 @@ function walletRounds(wallet: string) {
       if (press) leave(press, { kind: "cancelled", message: TAKEN_OUT });
       return press !== undefined;
     },
+    dropBuys(): boolean {
+      const buys = waiting.filter(({ shown }) => shown.side === "buy");
+      for (const press of buys) leave(press, { kind: "cancelled", message: BUYS_CANCELED, together: true });
+      return buys.length > 0;
+    },
   };
 
   async function knowWallet(kit: RoundPress["kit"]) {
@@ -389,4 +395,9 @@ export function pressTrade(press: RoundPress): void {
 /** Takes a press out that still waits; one on its way stays. */
 export function dropPress(id: number): void {
   for (const rounds of wallets.values()) if (rounds.drop(id)) return;
+}
+
+/** Takes out every buy of a wallet that still waits. False when there is none. */
+export function dropWaitingBuys(wallet: string): boolean {
+  return wallets.get(wallet)?.dropBuys() ?? false;
 }

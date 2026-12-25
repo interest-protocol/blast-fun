@@ -17,7 +17,7 @@ const MOVED_PX = 8;
 export const UNREAD_STEP_MS = 150;
 /** A hold this long lost its release. */
 export const LONGEST_HOLD_MS = 10_000;
-/** A coin just traded takes no press this long, whatever became of the trade. */
+/** A coin just sold takes no press this long, whatever became of the sale. */
 export const SENT_MS = 700;
 const NOTE_MS = 1_600;
 
@@ -134,7 +134,7 @@ export class BuyModePress {
   #calmAt = 0;
   /** Where each coin stands, and since when. */
   #places = new Map<BuyModeFaceHandle, Place>();
-  /** Until when a coin just traded takes no press, by its key: its place can start over meanwhile. */
+  /** Until when a coin just sold takes no press, by its key: its place can start over meanwhile. */
   readonly #sentUntil = new Map<string, number>();
   /** Linux and Windows open the browser's menu at the release, wherever that is. */
   #menuIsOurs = false;
@@ -235,7 +235,7 @@ export class BuyModePress {
     return moved ? { trades, left, top, since: this.#host.now() } : before;
   }
 
-  /** From when the coin takes a press: it stood still long enough, and its last trade was not just now. */
+  /** From when the coin takes a press: it stood still long enough, and its last sale was not just now. */
   #readyAt(face: BuyModeFaceHandle): number {
     const place = this.#place(face);
     this.#places.set(face, place);
@@ -340,10 +340,10 @@ export class BuyModePress {
     if (modified(event, press.control) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff();
   }
 
-  /** The system counts a double click by the trader's own speed: its second click trades nothing, whatever the first one did. */
+  /** The system counts a double click by the trader's own speed: its second click sells nothing, whatever the first one did. A buy goes at every click, however fast (Jose, 2026-12-25). */
   #second(event: MouseEvent): void {
     if (this.#faceOf(event.target)) event.preventDefault();
-    if (event.detail > 1) this.#callOff(CLICK_AGAIN);
+    if (event.detail > 1 && this.#press?.side === "sell") this.#callOff(CLICK_AGAIN);
     this.#notABuy(event);
   }
 
@@ -398,7 +398,7 @@ export class BuyModePress {
     const trade = face.coin()[side];
     const problem = this.#problem(press, step);
     if (problem) return this.#note(face, problem);
-    this.#sentUntil.set(press.key, this.#host.now() + SENT_MS);
+    if (side === "sell") this.#sentUntil.set(press.key, this.#host.now() + SENT_MS);
     trade.send(step);
     // From here the coin shows the trade itself, on its way.
     this.#show(face, null);

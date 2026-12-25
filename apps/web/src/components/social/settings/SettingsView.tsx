@@ -64,12 +64,15 @@ export type SettingsViewProps = Readonly<{
   buyAlerts: boolean;
   /** Whether a light trails the mouse on this device. */
   cursorGlow: boolean;
+  /** Whether a coin in Blast mode takes no second buy on this device while one is on its way. */
+  oneBuy: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;
   onNotification(key: NotificationPreferenceKey, on: boolean): void;
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onCursorGlow(on: boolean): void;
+  onOneBuy(on: boolean): void;
   onTransactionDelay(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
   onLinkWallet(): void;
@@ -347,6 +350,13 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
             {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
           </AccountOnly>
         )}
+      </div>
+      {/* Blast mode needs a mouse. */}
+      <div className={styles.mouse}>
+        <div className={clsx(styles.row, styles.tall)}>
+          <Text sub={COPY.oneBuy.sub} title={COPY.oneBuy.title} />
+          <Switch busy={false} label={COPY.oneBuy.title} on={props.oneBuy} onChange={props.onOneBuy} />
+        </div>
       </div>
     </Group>
   );

@@ -79,7 +79,7 @@ test("desktop: Buy preset toggles Quick Buy Settings without moving or applying 
   assert.equal(await preset.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   await preset.and(page.locator(":focus")).waitFor();
-  await page.keyboard.press("b");
+  await page.keyboard.press("t");
   await settings.waitFor();
   await preset.click();
   await settings.waitFor({ state: "hidden" });
@@ -105,7 +105,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   await dock.getByText("$3.2000", { exact: true }).waitFor();
   await dock.getByRole("img", { name: "SUI" }).waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/dock.png" });
-  assert.equal(await preset.getAttribute("aria-keyshortcuts"), "B");
+  assert.equal(await preset.getAttribute("aria-keyshortcuts"), "T");
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).getAttribute("aria-keyshortcuts"), "P");
   const press = (key: string) => page.keyboard.press(key);
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -120,7 +120,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   assert.ok(await page.locator("#pf-sheet").isVisible());
   await press("Escape");
   await page.locator("#pf-sheet").waitFor({ state: "hidden" });
-  await press("b");
+  await press("t");
   const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
   await settings.waitFor();
   await press("Escape");
@@ -174,7 +174,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   const guide = page.getByRole("dialog", { name: "Hotkeys" });
   await guide.waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/guide.png" });
-  for (const binding of ["Service status hotkey, H", "Account menu hotkey, A", "Leaderboard hotkey, R", "Signals hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
+  for (const binding of ["Service status hotkey, H", "Account menu hotkey, A", "Leaderboard hotkey, R", "Signals hotkey, N", "More menu hotkey, O", "Buy preset hotkey, T", "Blast mode hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
     await guide.getByRole("button", { name: binding }).waitFor();
   }
 });
