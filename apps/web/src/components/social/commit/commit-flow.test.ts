@@ -375,11 +375,11 @@ test("the server builds: every refusal of the commit route is a named line, and 
     [() => json({ error: { code: "not_found", message: "x" } }, 404), `${COMMIT_SALE_NOT_ON_SUI} Code: not_found.`],
     [() => json({ error: { code: "service_unavailable", message: "x" } }, 503), `${COMMIT_SUI_UNREACHABLE} Code: service_unavailable.`],
     [() => json({ error: { code: "blast_wallet_missing", message: "x" } }, 409), `${COMMIT_WALLET_NOT_READY} Code: blast_wallet_missing.`],
-    [() => json({ error: { code: "rate_limited", message: "x" } }, 429), "Too many blasts for now. Nothing was sent. Try again later. Code: rate_limited."],
-    [() => json({ error: { code: "unauthorized", message: "x" } }, 401), "Sign in again to blast. Code: unauthorized."],
+    [() => json({ error: { code: "rate_limited", message: "x" } }, 429), "Too many buys for now. Nothing was sent. Try again later. Code: rate_limited."],
+    [() => json({ error: { code: "unauthorized", message: "x" } }, 401), "Sign in again to buy. Code: unauthorized."],
     [() => json({ error: { code: "invalid_request", message: "x" } }, 400), "That didn’t go through. Nothing was sent. Code: invalid_request."],
-    [() => json({ presale_id: PRESALE }), "The blast could not reach Blast. Nothing was sent. Try again. Code: invalid_response."],
-    [() => Promise.reject(new TypeError("network down")), "The blast could not reach Blast. Nothing was sent. Try again. Code: network_unavailable."],
+    [() => json({ presale_id: PRESALE }), "Your buy could not reach Blast. Nothing was sent. Try again. Code: invalid_response."],
+    [() => Promise.reject(new TypeError("network down")), "Your buy could not reach Blast. Nothing was sent. Try again. Code: network_unavailable."],
   ];
   for (const [answer, message] of cases) {
     const { fetcher, paths } = transport({ [COMMITS]: answer });
@@ -396,7 +396,7 @@ test("the server builds: every refusal of the commit route is a named line, and 
     assert.equal(signed, 0);
   }
   // The route's own codes keep the sentences the browser's build used to say; the rest are the flow's.
-  assert.equal(commitBuildRefusalMessage({ status: "refused", code: "deployment_unavailable", retryAfterSeconds: null }), "Blasting is paused for a moment. Nothing was sent. Try again soon. Code: deployment_unavailable.");
+  assert.equal(commitBuildRefusalMessage({ status: "refused", code: "deployment_unavailable", retryAfterSeconds: null }), "Buying is paused for a moment. Nothing was sent. Try again soon. Code: deployment_unavailable.");
   assert.equal(commitBuildRefusalMessage({ status: "refused", code: "commit_unavailable", retryAfterSeconds: null, reasons: ["swap_unavailable"] }), "A swap into this sale’s coin is unavailable or the quote changed. Refresh the quote or pay with the coin it raises in. Code: commit_unavailable.");
 });
 
@@ -459,12 +459,12 @@ test("T-028: bytes the sponsor or the wallet changed are never sent", async () =
 });
 
 test("T-028: a failed execute says what happened to the money, and every refusal has words", () => {
-  assert.equal(commitRefusalMessage({ status: "error" }), "The blast could not reach Blast. Nothing was sent. Try again. Code: request_failed.");
+  assert.equal(commitRefusalMessage({ status: "error" }), "Your buy could not reach Blast. Nothing was sent. Try again. Code: request_failed.");
   for (const code of ["deployment_unavailable", "deployment_mismatch", "pool_unavailable", "service_unavailable", "identity_unavailable"]) {
-    assert.equal(commitRefusalMessage({ status: "refused", code, retryAfterSeconds: null }), `Blasting is paused for a moment. Nothing was sent. Try again soon. Code: ${code}.`);
+    assert.equal(commitRefusalMessage({ status: "refused", code, retryAfterSeconds: null }), `Buying is paused for a moment. Nothing was sent. Try again soon. Code: ${code}.`);
   }
   assert.equal(commitRefusalMessage({ status: "refused", code: "not_eligible", retryAfterSeconds: null }), "You’re not on this sale’s allowlist. Nothing was sent. Code: not_eligible.");
-  assert.equal(commitRefusalMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 30 }), "Too many blasts for now. Nothing was sent. Try again later. Code: rate_limited.");
+  assert.equal(commitRefusalMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 30 }), "Too many buys for now. Nothing was sent. Try again later. Code: rate_limited.");
   assert.equal(commitRefusalMessage({ status: "refused", code: "who_knows", retryAfterSeconds: null }), "That didn’t go through. Nothing was sent. Code: request_failed.");
 });
 

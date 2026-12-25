@@ -26,6 +26,7 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { toast: sonner } = await import("sonner");
 const { useCommitHost } = await import("./CommitHost");
 const { createRoot } = await import("react-dom/client");
+const { QueryObserver } = await import("@tanstack/react-query");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { useBalances } = await import("../coins/balances");
 const { walletBalanceRevision } = await import("#web/lib/query/invalidate.ts");
@@ -213,4 +214,44 @@ test("with no dialog open, passing time never redraws the host that wraps every 
   const settled = draws;
   for (let second = 0; second < 10; second++) await act(async () => { t.mock.timers.tick(1_000); });
   assert.equal(draws, settled);
+});
+
+test("the window over a post follows the raise while it is open, and keeps the figures it leaves with", async (t) => {
+  t.mock.method(Date, "now", () => ALON_READ.presale.start_ms + 1_000);
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(url), "https://blast.test");
+    if (pathname.endsWith("/viewer")) return Response.json({ presales: {} });
+    if (!pathname.endsWith("/wallet")) return Response.json(ALON_READ);
+    if (searchParams.get("balance_coin")) return Response.json({ address: wallet.address, coin_type: TSUI_TYPE, atoms: "5000000000000", as_of_ms: Date.now() });
+    return Response.json({ ...wallet, coins: null });
+  });
+  const client = createTestQueryClient();
+  let host: CommitHostValue;
+  function Host() {
+    host = useCommitHost({ presaleDeployed: true, balances: { version: 0, changed() {} } });
+    return host.node;
+  }
+  const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
+  await act(async () => root.render(withQueryClient(client,
+    <AppRouterContext value={router}><SocialAccountContext value={{ status: "signed_out", account: null, refresh() {} }}>
+      <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "test-access-token"}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
+    </SocialAccountContext></AppRouterContext>)));
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  const raise = (raised_atoms: string) => act(async () => { client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } }); });
+  await act(async () => host.overlays.openCommitTo?.(ALON_ID, null));
+  const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
+  await act(async () => { setInputValue(amount, "10"); amount.dispatchEvent(testEvent("input")); });
+  assert.equal(filled(), "100%");
+  await raise("200000000000000");
+  await waitFor(() => filled() === "25%, rest refunded", "the raise of the public read");
+  assert.equal(amount.value, "10", "what was typed stays");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  let told = "";
+  t.after(new QueryObserver<typeof ALON_READ>(client, { queryKey: queryKeys.presales.detail(ALON_ID), enabled: false }).subscribe(({ data }) => { told = data?.presale.raised_atoms ?? ""; }));
+  await raise("500000000000000");
+  await waitFor(() => told === "500000000000000", "every reader of the sale to hear of the new raise");
+  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
 });

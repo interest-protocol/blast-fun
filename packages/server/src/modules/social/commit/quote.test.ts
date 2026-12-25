@@ -235,7 +235,7 @@ test("T-028: blasting off keeps the amount's label and turns the button off, wit
   assert.deepEqual(commitPrimary(off), { label: "Blast $50", disabled: true, action: "none" });
   assert.equal(
     commitOffLine(["presale_not_deployed"]),
-    "Blasting opens once the sale contract is live on Sui mainnet. Nothing is sent until then.",
+    "Buying opens once the sale contract is live on Sui mainnet. Nothing is sent until then.",
   );
   assert.equal(commitOffLine(["wallet_missing"]), "Your Blast wallet is still being set up. Try again in a moment.");
   assert.equal(commitOffLine(["swap_unavailable"]), "A swap into this sale’s coin is unavailable or the quote changed. Refresh the quote or pay with the coin it raises in.");

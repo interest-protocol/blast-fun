@@ -48,7 +48,8 @@ import { contributionReceipt, type ContributionReceipt } from "./commit-receipt"
 import type { CommitDialogProps, SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
-import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, type CommitSaleRead } from "./commit-view";
+import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, withRaise, type CommitSaleRead } from "./commit-view";
+import { useSaleAround } from "./use-sale-around.ts";
 import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
 
@@ -312,7 +313,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   };
 
   const blastWith: ReturnType<typeof createCommitSender> = (...args) => {
-    if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A contribution is already pending. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
+    if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A buy is already on its way. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
     sending.current = true;
     return createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
       .finally(() => { sending.current = false; });
@@ -381,7 +382,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       quotePayment: (body, signal) => requestTradeQuote({ ...api, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) }, body),
       async send(cached, input, options) {
         const facts = commitFactsAt(cached, Date.now());
-        if (!viewer.signedIn || viewer.sessionPending) return { status: "refused", message: diagnosticMessage("Sign in before blasting.", { code: "unauthorized" }) };
+        if (!viewer.signedIn || viewer.sessionPending) return { status: "refused", message: diagnosticMessage("Sign in before buying.", { code: "unauthorized" }) };
         if (facts.sale === null) return { status: "refused", message: diagnosticMessage("This sale could not be read. Nothing was sent.", { code: "service_unavailable" }) };
         const source = options?.source ?? null;
         const sent = await blastRef.current(facts.sale, input, source?.entryId ?? null, facts.proof, source?.through ?? null, {
@@ -574,7 +575,10 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
 }
 
 function useCommitReadView(sale: SaleState, wallet: SocialWallet | null, facts: ViewerFacts, presaleDeployed: boolean, dialog: Dialog, callsign: string | null, nowMs: number) {
-  const detail = sale.status === "ready" ? sale.detail : null;
+  // The window over a post has nothing around it that reads the sale, so it asks while it is open.
+  const open = dialog.kind === "commit" || dialog.kind === "sale";
+  const newer = useSaleAround(open ? dialog.presaleId : "", { active: open, reads: open });
+  const detail = useMemo(() => (sale.status === "ready" ? withRaise(sale.detail, newer) : null), [newer, sale]);
   const commitSale = useMemo(() => (detail ? commitSaleOf(detail, { suiUsd: null }, nowMs) : null), [detail, nowMs]);
   const commitViewer = useMemo(
     () => commitViewerOf({ wallet, sale: commitSale, entry: facts.entry, allowlist: facts.allowlist }),
