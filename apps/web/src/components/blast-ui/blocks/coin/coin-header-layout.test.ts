@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import postcss from "postcss";
 
 const read = (path: string) => postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -219,4 +220,26 @@ test("on a phone the Risk card and the place kept for it have one height, with r
     rule.walkDecls("min-block-size", ({ value }) => { heights.push(`${mediaOf(rule)} ${value}`); });
   });
   assert.deepEqual(heights, ["(max-width: 760px) 19.5rem", "(width < 23rem) 21rem"]);
+});
+
+/** Without a chart history the DEX moves up beside the price. On a desktop the header's figures stand hidden in the row, and left a 32px empty card. */
+test("a coin without a chart history has no figures' card when nothing but its DEX is left to show", () => {
+  const shown = (width: "desktop" | "phone", ...cells: string[]): boolean => {
+    const facts = cells.map((cell) => `<div data-market-fact="${cell.replace("*", "")}"${cell.endsWith("*") ? " data-in-header" : ""}></div>`).join("");
+    const card = JSDOM.fragment(`<div class="marketChart"><i data-empty-history></i><i class="emptyVenue"></i><section class="marketStats"><dl class="stats">${facts}</dl></section></div>`).querySelector("section")!;
+    let hidden = false;
+    css.walkDecls("display", ({ value, parent }) => {
+      const rule = parent as postcss.Rule;
+      const media = rule.parent?.type === "atrule" ? mediaOf(rule) : null;
+      if (value !== "none" || (media !== null && !(media === "(width > 1024px)" && width === "desktop"))) return;
+      hidden ||= rule.selectors.some((selector) => selector.includes(".marketStats") && card.matches(selector));
+    });
+    return !hidden;
+  };
+  assert.equal(shown("desktop", "DEX"), false);
+  assert.equal(shown("phone", "DEX"), false);
+  for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("desktop", ...inHeader, "DEX"), false, inHeader.join());
+  assert.equal(shown("desktop", "Holders*", "FDV", "DEX"), true);
+  assert.equal(shown("desktop", "Holders*", "FDV"), true);
+  assert.equal(shown("phone", "Holders", "DEX"), true, "a phone's row shows them");
 });

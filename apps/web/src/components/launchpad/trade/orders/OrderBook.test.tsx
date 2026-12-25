@@ -66,12 +66,11 @@ test("a search finds an order far past the first page, in one press, by a ticker
   assert.equal(rows().length, 10, "reading tickers far down never draws every order");
 });
 
-/** A node's answer to a coin read: its metadata, or the status it refuses with. */
-function nodeAnswer(answer: Readonly<{ symbol: string; decimals: number; iconUrl: string }> | null | "NOT_FOUND" | "UNAVAILABLE"): Response {
+/** A node's answer to a coin read: its metadata, or the gRPC status it refuses with. */
+function nodeAnswer(answer: Readonly<{ symbol: string; decimals: number; iconUrl: string }> | null | number): Response {
   const frame = (kind: number, bytes: Uint8Array) => [kind, 0, 0, bytes.length >> 8, bytes.length & 255, ...bytes];
-  const failed = typeof answer === "string";
-  const body = failed ? [] : frame(0, GrpcTypes.GetCoinInfoResponse.toBinary({ coinType: type(0), metadata: answer ?? undefined }));
-  const status = failed ? { NOT_FOUND: 5, UNAVAILABLE: 14 }[answer] : 0;
+  const body = typeof answer === "number" ? [] : frame(0, GrpcTypes.GetCoinInfoResponse.toBinary({ coinType: type(0), metadata: answer ?? undefined }));
+  const status = typeof answer === "number" ? answer : 0;
   return new Response(new Uint8Array([...body, ...frame(0x80, new TextEncoder().encode(`grpc-status: ${status}\r\n`))]), { headers: { "content-type": "application/grpc-web+proto" } });
 }
 
@@ -134,22 +133,28 @@ test("an order's tile waits for its coin's logo, then has its letter until a slo
   assert.equal(limits.length, 3, "an answer is not asked for again");
 });
 
-test("a coin read is asked again after a node's failure, never after its answer that the coin has no metadata", async (t) => {
+test("a coin read is asked again only after a failure that may pass, never after a definite answer", async (t) => {
   let answer: () => Response | Promise<Response>;
   t.mock.method(globalThis, "fetch", async () => answer());
-  const next = async (node: typeof answer) => {
+  const asksAgain = async (node: typeof answer, coin = type(0)) => {
     answer = node;
     const client = createTestQueryClient();
-    const query = client.getQueryCache().build(client, assetQuery(type(0)));
+    const query = client.getQueryCache().build(client, assetQuery(coin));
     await query.fetch().catch(() => {});
     assert.equal(query.state.status, "error");
-    return assetQuery(type(0)).refetchInterval(query) !== false;
+    return assetQuery(coin).refetchInterval(query) !== false;
   };
-  assert.equal(await next(() => nodeAnswer("UNAVAILABLE")), true);
-  assert.equal(await next(() => new Response("", { status: 503 })), true);
-  assert.equal(await next(() => Promise.reject(new TypeError("Failed to fetch"))), true);
-  assert.equal(await next(() => nodeAnswer("NOT_FOUND")), false);
-  assert.equal(await next(() => nodeAnswer(null)), false);
+  const status = (code: number) => () => nodeAnswer(code);
+  const http = (code: number) => () => new Response("", { status: code });
+  assert.equal(await asksAgain(() => Promise.reject(new TypeError("Failed to fetch"))), true, "the network");
+  for (const code of [4, 8, 13, 14]) assert.equal(await asksAgain(status(code)), true, `gRPC ${code}`);
+  for (const code of [429, 500, 502, 503, 504]) assert.equal(await asksAgain(http(code)), true, `HTTP ${code}`);
+  assert.equal(await asksAgain(status(0)), true, "an answer cut short");
+  // INVALID_ARGUMENT, NOT_FOUND, UNIMPLEMENTED, a coin without metadata, a type that cannot be read.
+  for (const code of [3, 5, 12]) assert.equal(await asksAgain(status(code)), false, `gRPC ${code}`);
+  assert.equal(await asksAgain(http(400)), false, "HTTP 400");
+  assert.equal(await asksAgain(() => nodeAnswer(null)), false, "no metadata");
+  assert.equal(await asksAgain(http(503), "not a type"), false, "an unreadable type");
 });
 
 test("the portfolio's orders are one line from the first frame on, so the coins under it never move", async (t) => {

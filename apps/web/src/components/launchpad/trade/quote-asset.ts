@@ -8,11 +8,6 @@ export type QuoteAsset = Readonly<{ coinType: string; decimals: number; symbol: 
 
 type CoinMetadata = Readonly<{ decimals?: number; symbol?: string; iconUrl?: string | null }>;
 
-/** The coin has no metadata to read amounts by: a definite answer, which asking again does not change. */
-export class NoCoinMetadata extends Error {
-  override readonly name = "NoCoinMetadata";
-}
-
 /** Known canonical assets need no RPC; other quotes require actual metadata, never guessed decimals. */
 export async function readQuoteAsset(quoteType: string, metadataOf: (coinType: string) => Promise<CoinMetadata | null | undefined>): Promise<QuoteAsset> {
   const coinType = normalizeStructTag(quoteType);
@@ -20,7 +15,7 @@ export async function readQuoteAsset(quoteType: string, metadataOf: (coinType: s
   if (known) return { coinType, decimals: known.decimals, symbol: coinDisplay(coinType, known.symbol, known.name).symbol, iconUrl: null };
   const { decimals = NaN, symbol, iconUrl = null } = await metadataOf(coinType) ?? {};
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 19 || !symbol) {
-    throw new NoCoinMetadata("The quote coin's metadata is unavailable. Trading cannot determine its amounts.");
+    throw new Error("The quote coin's metadata is unavailable. Trading cannot determine its amounts.");
   }
   return { coinType, decimals, symbol, iconUrl };
 }

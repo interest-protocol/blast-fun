@@ -3,21 +3,22 @@ import { useQuery } from "@tanstack/react-query";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { NoCoinMetadata, readQuoteAsset } from "../quote-asset.ts";
+import { readQuoteAsset } from "../quote-asset.ts";
 
 /** Ours: a node that takes longer has no answer yet, so a tile that waits for a logo gets its letter. As long as the orders' own read. */
 const ANSWER_MS = 10_000;
 
-/** The node's own answer: the client's `core.getCoinMetadata` says "no metadata" for a node that fails too, and only a failure is asked again. */
+/** The node's own answer: the client's `core.getCoinMetadata` hides a failure as "no metadata", and only a failure is asked again. */
 async function nodeMetadata(coinType: string) {
-  try {
-    const { response } = await createMainnetClient().stateService.getCoinInfo({ coinType }, { abort: AbortSignal.timeout(ANSWER_MS) });
-    return response.metadata;
-  } catch (error) {
-    if (error instanceof RpcError && error.code === "NOT_FOUND") return null;
-    throw error;
-  }
+  const { response } = await createMainnetClient().stateService.getCoinInfo({ coinType }, { abort: AbortSignal.timeout(ANSWER_MS) });
+  return response.metadata;
 }
+
+/** The failures that may pass: the time limit, the network, a busy or broken node. The list the Sui client's own streams repeat by (`retryReason`), which it does not export. */
+const PASSING: ReadonlySet<string> = new Set([
+  "UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNKNOWN", "INTERNAL", "ABORTED", "CANCELLED", "DATA_LOSS",
+]);
+const mayPass = (error: unknown) => error instanceof RpcError && PASSING.has(error.code);
 
 export function assetQuery(type: string) {
   return {
@@ -25,7 +26,7 @@ export function assetQuery(type: string) {
     queryFn: () => readQuoteAsset(type, nodeMetadata),
     staleTime: Infinity, retry: false,
     // A node that was slow or away brings the amounts and the logo later.
-    refetchInterval: (query: Parameters<typeof recheckFailed>[0]) => recheckFailed(query, (error) => !(error instanceof NoCoinMetadata)),
+    refetchInterval: (query: Parameters<typeof recheckFailed>[0]) => recheckFailed(query, mayPass),
   } as const;
 }
 

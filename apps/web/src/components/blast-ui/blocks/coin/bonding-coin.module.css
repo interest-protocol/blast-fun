@@ -2078,6 +2078,10 @@
 .marketChart:has([data-empty-history]):has(.emptyVenue) [data-market-fact="DEX"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
 .marketChart:has([data-empty-history]) ~ .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
+/* The figures a desktop header shows still stand beside the DEX, hidden: nothing else means an empty card. */
+@media (width > 1024px) {
+  .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]):not(:has([data-market-fact]:not([data-market-fact="DEX"], [data-in-header]))) { display: none; }
+}
 
 
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
