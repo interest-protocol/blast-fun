@@ -163,8 +163,8 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
 }>) {
   const paid = usePaidCoin(coin.key);
   const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
-  const face = tileFace(coin.key);
+  const url = coinLogoUrl(coin.logo, coin.address, images.failed);
+  const face = tileFace(coin.address);
   // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another
   // window than the change), else the change's, else the line's own direction.
   const spark = hasSpark(coin.spark) ? coin.spark : null;

@@ -216,7 +216,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
 function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; form: Extract<TileRingForm, "line" | "rich">; verificationId?: string }>) {
   return (
     <span className={styles.tile} data-coin-tile="">
-      <TileRing form={form} progress={coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <TileRing form={form} progress={coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.address ?? coin.key} />
       {verificationId ? (
         <span className={styles.verified} data-coin-check="">
           <VerifiedMark labelled={false} size="s" />

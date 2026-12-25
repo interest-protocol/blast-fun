@@ -146,10 +146,11 @@ function CardActions({ expanded, coin, quickBuy, sell, busy, onQuickBuy }: Reado
 /** The artwork, its price line, the HOT pill and the trade pop. */
 function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
   const images = useCoinImages();
-  const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
-  const face = logo || coin.tone ? null : tileFace(coin.key);
+  const identity = coin.address ?? coin.key;
+  const logo = coinLogoUrl(coin.logo, identity, images.failed);
+  const face = logo || coin.tone ? null : tileFace(identity);
   return (
-    <span aria-hidden="true" className={clsx("lg-img", styles.img, face?.className)} data-face={face?.["data-face"]} data-tone={face ? undefined : (coin.tone ?? tileTone(coin.key))}>
+    <span aria-hidden="true" className={clsx("lg-img", styles.img, face?.className)} data-face={face?.["data-face"]} data-tone={face ? undefined : (coin.tone ?? tileTone(identity))}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
         <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" loading="lazy" key={logo} referrerPolicy="no-referrer" src={logo}

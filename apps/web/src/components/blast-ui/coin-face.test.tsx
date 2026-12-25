@@ -5,9 +5,18 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MetadataIcon } from "#web/components/launchpad/primitives/MetadataIcon.tsx";
+import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { PresaleMark } from "#web/components/social/post/PostMedia.tsx";
 import { ArtworkMark } from "./ArtworkMark.tsx";
 import { CoinMark } from "./CoinMark.tsx";
+import { DesktopCoinCard } from "./blocks/home/desktop/DesktopCoinCard.tsx";
+import { DesktopCoinRow } from "./blocks/home/desktop/DesktopCoinRow.tsx";
+import { DesktopTrending } from "./blocks/home/desktop/DesktopTrending.tsx";
+import { NEW_GRID } from "./blocks/home/desktop/example-coins.ts";
+import { BOARD_TRENDING } from "./blocks/home/desktop/example-trending-data.ts";
+import { PhoneCoinCard } from "./blocks/home/phone/PhoneCoinCard.tsx";
+import { PhoneCoinRow } from "./blocks/home/phone/PhoneCoinRow.tsx";
+import { BOARD_NEW } from "./blocks/home/phone/example-phone-coins.ts";
 import { PostArt } from "./blocks/home/posts/PostArt.tsx";
 import { CardCoin } from "./card-coin.tsx";
 import { Tile, TileRing } from "./kit/Tile.tsx";
@@ -44,6 +53,28 @@ test("a coin without a logo has one picture on every screen: its address's colou
     return first;
   });
   assert.notEqual(pictures[0]!.hue, pictures[1]!.hue);
+});
+
+test("Home and the coin's page draw a sale's coin in its address's colour, not its sale's", () => {
+  const [{ symbol, type, full, saleId }] = COINS;
+  const quick = { quickBuy: null, onQuickBuy: () => {} };
+  // Home's rows go by the sale while a coin raises; its address stands beside that key.
+  const sale = { key: saleId, address: full, logo: null, symbol, tone: undefined };
+  const places: Record<string, ReactNode> = {
+    "a desktop row": <DesktopCoinRow coin={{ ...NEW_GRID[0]!, ...sale }} lane="new" {...quick} />,
+    "a desktop card": <DesktopCoinCard coin={{ ...NEW_GRID[0]!, ...sale }} {...quick} />,
+    "Trending": <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={false} sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[{ ...BOARD_TRENDING[0]!, coin: { ...BOARD_TRENDING[0]!.coin, ...sale } }]} />,
+    "a phone row": <PhoneCoinRow coin={{ ...BOARD_NEW[0]!, ...sale }} lane="new" {...quick} />,
+    "a phone card": <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, ...sale }} {...quick} />,
+    "the coin's page": <CoinIdentityHeader coin={{ key: saleId, coinType: type, iconUrl: null }} graduated={false} name={symbol} status="" symbol={symbol} />,
+  };
+  const { hue } = pictureOf(<Tile symbol={symbol} toneKey={type} />);
+  assert.notEqual(hue, pictureOf(<Tile symbol={symbol} toneKey={saleId} />).hue);
+  for (const [place, node] of Object.entries(places)) {
+    assert.equal(pictureOf(node).hue, hue, place);
+    assert.match(renderToStaticMarkup(node), new RegExp(`>${symbol[0]}</`), `${place}: its letter`);
+  }
 });
 
 test("a tile's stylesheet paints the gradient the other pictures draw", () => {

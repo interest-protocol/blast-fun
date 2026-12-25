@@ -48,7 +48,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 }>) {
   return (
     <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
-      <span className={styles.heroMark}><CoinMark detail coin={coin} size={55} /></span>
+      <span className={styles.heroMark}><CoinMark detail coin={{ ...coin, symbol: symbol ?? undefined }} size={55} /></span>
       <PageHeader
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
