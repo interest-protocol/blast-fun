@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- The pressed coin must be drawn in this paint; a press on a coin starts no view transition.
 import { flushSync } from "react-dom";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";

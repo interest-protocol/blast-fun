@@ -62,8 +62,6 @@ export type PortfolioWalletProps = Readonly<{
   orders?: ReactNode;
 }>;
 
-export const LOADING_WALLET: PortfolioWalletProps = Object.freeze({ total: null, today: null, balances: [], holdingsPending: true, loading: true });
-
 const COINS = [0, 1, 2];
 const CASH_AND_COINS = [...COINS, 3, 4];
 

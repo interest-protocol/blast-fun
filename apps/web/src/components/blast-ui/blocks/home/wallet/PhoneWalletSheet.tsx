@@ -6,7 +6,8 @@ import { useContext } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
-import { LOADING_WALLET, PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
+import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
+import { LOADING_WALLET } from "../portfolio/loading-wallet.ts";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "./wallet-tab.ts";
 

@@ -409,13 +409,12 @@ function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, 
   if (shown.length === 0) {
     return loading ? <SkeletonRows label={`Loading ${label}`} /> : empty;
   }
-  return view === "grid"
+  const list = view === "grid"
     ? <DesktopCoinGrid label={label} ranking={{
       group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), anchor: held.anchor, controls: held.controls,
     }}>{nodes}</DesktopCoinGrid>
-    : <NewestRows value={{ rows: rows.filter((row) => "activity" in row), figuresOf }}>
-      <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>
-    </NewestRows>;
+    : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
+  return <NewestRows value={{ rows: rows.filter((row) => "activity" in row), figuresOf }}>{list}</NewestRows>;
 }
 
 /** The headers that pick a sort, in the table's terms. */
