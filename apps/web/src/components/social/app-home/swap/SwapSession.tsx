@@ -136,6 +136,7 @@ type ViewState = Omit<SwapSessionProps, "markets"> & Readonly<{
   saleDraft: SaleDraft | null;
   setSaleDraft: (draft: SaleDraft) => void;
   /** A buy into a presale is on its way from this session. */
+  buyingSale: boolean;
   setBuyingSale: (buying: boolean) => void;
 }>;
 /** `form`: the presale and the wallet's turn it was typed in. */
@@ -150,7 +151,7 @@ export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
   const { accountId, address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const { pair, changePair, keptField, field, setField, turn, setBuyingSale } = usePair({ request, held, accountId, address, active, amounts: props.amounts, onPair: props.onPair });
+  const { pair, changePair, keptField, field, setField, turn, buyingSale, setBuyingSale } = usePair({ request, held, accountId, address, active, amounts: props.amounts, onPair: props.onPair });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   // Each coin whose curve takes a coin the wallet did not hold, with that coin: once it is held, Swap pays with it.
@@ -178,7 +179,7 @@ export function SwapSession(props: SwapSessionProps) {
     // Kept amounts belong to one pair each: another pair never shows this one's.
     changePair(next.pair, keptField?.(next.pair) ?? (next.clear ? EMPTY_TRADE_AMOUNT : field));
   };
-  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, choosePair: choose, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen, turn, saleDraft, setSaleDraft, setBuyingSale };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, choosePair: choose, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen, turn, saleDraft, setSaleDraft, buyingSale, setBuyingSale };
 
   const sale = presaleOf(pair.get);
   if (sale) return (
@@ -254,7 +255,7 @@ function usePair({ request, held, active, amounts, onPair, ...trader }: Pick<Swa
     kept(next)?.write(next.pay, amount);
     onPair?.(next);
   };
-  return { pair, changePair, keptField, field, setField, turn, setBuyingSale };
+  return { pair, changePair, keptField, field, setField, turn, buyingSale, setBuyingSale };
 }
 
 /** The pair as the bought coin's presale stands. A buy under way keeps the form it was sent from. */
@@ -540,7 +541,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     onDetailsOpen: state.setDetailsOpen,
     onTrendingRetry: state.retryTrending,
     pickerFeedback: pickerFeedbackState,
-  }, choosingLocked && !choosable && !controls.successful);
+  }, state.buyingSale || (choosingLocked && !choosable && !controls.successful));
 }
 
 /** The presale's form in place of Swap's own: its coin still opens Swap's list, and its button keeps Swap's place. */

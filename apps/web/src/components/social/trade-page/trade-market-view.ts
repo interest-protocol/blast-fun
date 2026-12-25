@@ -1,6 +1,5 @@
 /* Where the page's coin trades, in the one shape its chart, its limits and its form read, whatever trades it underneath. */
 import { indexedPoolCoin, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { graduationPrice, type Graduation } from "#web/components/charts/kline/key-levels.ts";
 import type { MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import type { ChartPage } from "#web/components/launchpad/coin/coin-chart-options.ts";
@@ -35,15 +34,14 @@ export function marketView(coinType: string, market: TradeMarket): MarketView | 
   const { memeDecimals, quoteDecimals, quoteType, quoteSymbol } = coinIdentity(page);
   const launch = sectionData(page.curve)?.launch;
   if (memeDecimals === null || quoteDecimals === null || quoteType === null || !launch) return null;
-  const { inputs } = launch.economics;
-  const supply = liveSupplyAtoms(inputs);
+  const { inputs, supply } = launch.economics;
   const filling = onCurve && launch.lifecycle !== "migration_ready";
   const price = filling ? graduationPrice(inputs) : null;
   const target = inputs.graduationTarget;
   return {
     coinType, poolKey: page.source.poolKey, decimals: memeDecimals, launch: page, major: false,
     quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals },
-    supply: supply === null ? null : { atoms: supply, decimals: memeDecimals },
+    supply: !supply ? null : { atoms: supply, decimals: memeDecimals },
     graduation: price === null ? null : { price, target: target == null ? null : raisedText(target, quoteDecimals, quoteSymbol) },
   };
 }

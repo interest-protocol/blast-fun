@@ -4,7 +4,6 @@ import { atomsValue } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
-import type { KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { sameCoin, type LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { orderList, type Order } from "#web/components/launchpad/trade/orders/order-history.ts";
@@ -80,8 +79,11 @@ export function typeNote(kind: Order["kind"], orders: OpenOrders | undefined, no
   return orders.dca.length ? `${orders.dca.length} open` : null;
 }
 
+/** One open limit on the chart. */
+type LimitLine = Readonly<{ id: "orders"; price: string; label: string }>;
+
 /** A coin's open limits as lines on its chart, in the chart's own unit: quote atoms for one coin atom. */
-export function limitLines(limits: readonly LimitOrder[], coin: string, quote: string): readonly KeyLevel[] {
+export function limitLines(limits: readonly LimitOrder[], coin: string, quote: string): readonly LimitLine[] {
   return orderList([], limits, true, coin).flatMap((order) => {
     if (!order.limit || !sameCoin(order.asset, coin) || !sameCoin(order.quote, quote)) return [];
     const asked = order.limit.buyCoin.amount;

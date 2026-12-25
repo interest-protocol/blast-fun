@@ -230,11 +230,12 @@ export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }:
 export function SwapPanel(steps: SwapSteps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const picking = steps.view.picker !== null;
   return (
     <section aria-label={steps.view.title} className={clsx(kitSlots.swapDialog, styles.dialog, styles.panel, picking && styles.picking)}>
       {picking ? <header className={styles.panelHead}><BackButton onClick={steps.onBack} /><h2>{steps.view.title}</h2></header> : null}
-      <SwapStep {...steps} payRef={payRef} queryRef={queryRef} />
+      <SwapStep {...steps} formRef={formRef} payRef={payRef} queryRef={queryRef} />
     </section>
   );
 }

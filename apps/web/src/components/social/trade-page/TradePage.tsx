@@ -57,7 +57,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
   const switching = useAccountSwitchPending();
-  const { portfolio, money, dock, runners } = useShellMoney(trading, true);
+  const { portfolio, money, dock } = useShellMoney(trading, true);
   usePublishHeaderExtras({ buy: null, money, dock });
   const address = signedIn && !switching ? portfolio.address : undefined;
 
@@ -95,7 +95,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         <div className={styles.view}>
           {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
           <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
-            <TradeMarketCard coin={coin} expected={expected} limits={orders?.limit ?? []} onMoved={() => void market.refetch()} retry={retryCoin ?? retryMarket} view={view} />
+            <TradeMarketCard coin={coin} expected={expected} onMoved={() => void market.refetch()} retry={retryCoin ?? retryMarket} view={view} />
           </div>
           {listed ? <>
             <div className={styles.strip}><UnderlineTabs label="Lists" names={BELOW_NAMES} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
@@ -114,7 +114,6 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         </div>
       </div>
     </PositionActions></ActiveWalletAlone></CoinPositionProvider>
-    {runners}
   </div>;
 }
 

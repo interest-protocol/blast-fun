@@ -16,7 +16,8 @@ import { useHeldOrder } from "#web/components/launchpad/trade/orders/OrderModeTa
 import { actionVerb } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 
 import { withRecent } from "../app-home/swap/swap-dialog-model.ts";
-import { SwapSession, warmAggregator } from "../app-home/swap/SwapSession.tsx";
+import { warmAggregator } from "../app-home/swap/swap-aggregator-code.ts";
+import { SwapSession } from "../app-home/swap/SwapSession.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import type { MarketView } from "./trade-market-view.ts";
 import { TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
@@ -82,13 +83,16 @@ const onVisibility = (change: () => void) => {
 /** A tab nobody looks at asks for no prices. */
 const useTabVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState !== "hidden", () => true);
 
+/** The form stands on the page, so nothing closes it. */
+const stay = () => undefined;
+
 function SwapForm({ coin, side, amounts, recent, onRecent, onForm, onHeld }: Pick<FormProps, "onForm" | "onHeld"> & Pick<TradePageState, "side" | "amounts"> & Readonly<{
   coin: WalletCoinView; recent: readonly WalletCoinView[]; onRecent: (coin: WalletCoinView) => void;
 }>) {
   // The pair this form opens on. From there it changes its own.
   const [request] = useState(() => ({ pair: formPair(coin, side, amounts) }));
   const active = useTabVisible();
-  return <SwapSession active={active} amounts={amounts} desktopQuickPicks={false} onPair={(pair) => onForm(pairOn(pair))} onRecent={onRecent} recent={recent} request={request} trendingLimit={HOME_PAGE_DEFAULT}>
+  return <SwapSession active={active} amounts={amounts} desktopQuickPicks={false} onClose={stay} onPair={(pair) => onForm(pairOn(pair))} onRecent={onRecent} recent={recent} request={request} trendingLimit={HOME_PAGE_DEFAULT}>
     {(steps, held) => <>
       <Hold held={held} onHeld={onHeld} />
       {steps.view.picker ? null : <FormTitle type="swap" />}
