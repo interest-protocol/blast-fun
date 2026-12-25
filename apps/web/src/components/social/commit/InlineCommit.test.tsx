@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installTestDom, isOff, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_NOW, ALON_READ, TSUI } from "../../../../test/fixtures/social/commit/alon.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 import { createCommitQuotes } from "./commit-quote";
@@ -190,7 +190,10 @@ test("an unavailable restored payment stays selected with its amount until the u
   const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => factsOf(detail) });
   const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn: () => undefined, deposit: () => undefined, send: async () => assert.fail("no amount") };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = walletReads([sui]).wrap(originalFetch);
+  const reads = walletReads([sui]);
+  const balance = Promise.withResolvers<void>();
+  reads.state.hold = balance.promise;
+  globalThis.fetch = reads.wrap(originalFetch);
   t.after(() => { globalThis.fetch = originalFetch; });
   const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container);
@@ -201,8 +204,12 @@ test("an unavailable restored payment stays selected with its amount until the u
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "10");
   assert.equal(container.querySelector("select"), null);
   assert.ok(container.querySelector('[aria-label="Pay with WAL"]'));
-  assert.equal(goOf(container).textContent, "Not enough WAL");
+  assert.equal(goOf(container).textContent, "Pay with another coin");
   assert.ok(isOff(goOf(container)));
+  reads.state.hold = null;
+  balance.resolve();
+  await waitFor(() => /Balance 0\u00a0WAL/.test(container.textContent!), "the balance");
+  assert.equal(goOf(container).textContent, "Pay with another coin", "the balance does not change what to do");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Pay with WAL"]')!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
   const direct = [...container.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find(option => option.textContent === sui.symbol);

@@ -96,6 +96,8 @@ function offBlock({ input: { blockers }, readingAgain }: CommitButtonState, { re
 /** The swap into the sale's coin. */
 function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmount, pickCoin, refreshQuote }: CommitButtonPaths): Hold | null {
   if (route === null) return null;
+  // A coin that can never pay says so whatever the wallet holds: a smaller amount of it would not help.
+  if (route === "unsupported") return { block: { reason: "Pay with another coin", tone: "wrong", goTo: pickCoin } };
   // The balance does not wait for a route: a known shortfall is the first thing to fix.
   if (short) return { block: notEnough(paySymbol, focusAmount) };
   switch (route) {
@@ -108,8 +110,6 @@ function routeBlock({ route, short, paySymbol }: CommitButtonState, { focusAmoun
       return { waiting: "Finding a route" };
     case "no-route":
       return { block: { reason: "No route. Try another coin", tone: "wrong", goTo: pickCoin } };
-    case "unsupported":
-      return { block: { reason: "Pay with another coin", tone: "wrong", goTo: pickCoin } };
     case "insufficient-balance":
       return { block: notEnough(paySymbol, focusAmount) };
     case "expired":
