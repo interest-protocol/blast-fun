@@ -126,6 +126,31 @@ test("a trade that Escape stopped takes no second Escape on its way out: that on
   assert.deepEqual(behind, ["Escape"]);
 });
 
+test("Escape on one step's countdown ends the whole publish: no countdown for the next step, and the second Escape is the form's", async (t) => {
+  const { shown } = install(t, true);
+  const { behind, press } = keyboard(t);
+  await fromPress(async (publish) => {
+    const register = beforeTransaction("Publish", undefined, publish);
+    press("Escape");
+    assert.equal(await register, false);
+    stoppable(publish);
+    press("Escape");
+    assert.equal(await beforeTransaction("Publish", undefined, publish), false);
+  });
+  assert.deepEqual([shown.map((request) => request?.action), behind], [["Publish", undefined], ["Escape"]]);
+});
+
+test("a press that ended with its form takes no Escape from the next window, though its request is still out", async (t) => {
+  install(t, true);
+  const { behind, press } = keyboard(t);
+  const form = new AbortController();
+  await fromPress(async () => {
+    form.abort();
+    press("Escape");
+  }, form.signal);
+  assert.deepEqual(behind, ["Escape"]);
+});
+
 test("an Escape held down stops one thing and never closes the form: only the next press is the form's", async (t) => {
   const { shown } = install(t, true);
   const { behind, press } = keyboard(t);

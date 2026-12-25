@@ -19,9 +19,13 @@ const building = new Set<TransactionPress>();
 /**
  * Runs a transaction from its press on. With the countdown switched on, Escape while the transaction is still being
  * built stops it as it does during the countdown: `run` hands `press` to `beforeTransaction`, which then says no.
+ * `form` ends the press with the form it was made in, for a flow that does not outlive its form.
  */
-export async function fromPress<Result>(run: (press: TransactionPress) => Promise<Result>): Promise<Result> {
+export async function fromPress<Result>(run: (press: TransactionPress) => Promise<Result>, form?: AbortSignal): Promise<Result> {
   const press = new AbortController();
+  // A stopped press takes no Escape from the next window, though its request may still be out.
+  press.signal.addEventListener("abort", () => pastStopping(press));
+  form?.addEventListener("abort", () => press.abort(), { once: true });
   building.add(press);
   try {
     return await run(press);
@@ -43,8 +47,14 @@ export function stoppable(press: TransactionPress | undefined): void {
 /** Non-React transaction runners share the current document's account. Public wallet-only pages have no account. */
 export function beforeTransaction(action: string, signal?: AbortSignal, ...presses: readonly (TransactionPress | undefined)[]) {
   presses.forEach(pastStopping);
-  if (signal?.aborted || presses.some((press) => press?.signal.aborted)) return false;
-  return check?.(action, signal) ?? true;
+  // A no ends the whole press: a publish that then finds this step done by someone else must not go on to the next by itself.
+  const settle = (goes: boolean) => {
+    if (!goes) presses.forEach((press) => press?.abort());
+    return goes;
+  };
+  if (signal?.aborted || presses.some((press) => press?.signal.aborted)) return settle(false);
+  const answer = check?.(action, signal) ?? true;
+  return typeof answer === "boolean" ? settle(answer) : answer.then(settle);
 }
 
 export type DelayedTransaction = Readonly<{
@@ -103,10 +113,7 @@ export function installTransactionDelay(
     event.stopImmediatePropagation();
     if (repeats) return;
     if (pending) pending.cancel();
-    else {
-      for (const press of building) press.abort();
-      building.clear();
-    }
+    else building.forEach((press) => press.abort());
   };
   if (enabled) window.addEventListener("keydown", stopOnEscape, true);
   check = ask;

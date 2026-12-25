@@ -435,9 +435,8 @@ function useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, note
   /** A press that asks the wallet for a transaction. Until then Escape stops it, as closing the card does. */
   const runTransaction = (work: (press: TransactionPress) => Promise<void>) => run((card) => fromPress((press) => {
     press.signal.addEventListener("abort", () => { ended.current = true; }, { once: true });
-    card.addEventListener("abort", () => press.abort(), { once: true });
     return work(press);
-  }));
+  }, card));
   const walletStep = async <Result,>(work: () => Promise<Result>) => {
     setWalletPending(true);
     try {

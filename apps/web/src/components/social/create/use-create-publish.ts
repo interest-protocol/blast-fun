@@ -59,7 +59,7 @@ export function useCreatePublish(options: PublishOptions): () => void {
       // A refreshed sign-in ends the session it began in, never the presale it made. Another account or draft is not its page.
       if (createStore.get().draftId === publishedDraftId) createStore.published(presaleId);
       void invalidateAfter(client, { kind: "publish" });
-    })).finally(() => {
+    }), controller.signal).finally(() => {
       publishing.current = false;
     });
   }, [options, toast, captureConfirmation, client]);

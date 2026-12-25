@@ -293,6 +293,17 @@ test("Escape while a later step is built stops the publish before its countdown,
   assert.deepEqual(heard, [true, false, true], "a signed step, and a publish with all its steps on Sui, leave Escape to the form");
 });
 
+test("Escape on the countdown of the registration ends the publish, also when Blast's worker registered the coin meanwhile", async (context) => {
+  const flow = fixture(context);
+  const { counted, escape } = countdownOn(context, (nth) => {
+    if (nth !== 2) return;
+    flow.registerExternally();
+    escape();
+  });
+  await assert.rejects(fromPress((press) => publishPresale({ ...flow.input, press })), /cancelled/);
+  assert.deepEqual([counted, flow.signed, flow.executed], [["Publish", "Publish"], [1], [1]]);
+});
+
 test("leaving after broadcast still confirms the submitted step and stops the next one", async (context) => {
   const flow = fixture(context);
   const page = new AbortController();

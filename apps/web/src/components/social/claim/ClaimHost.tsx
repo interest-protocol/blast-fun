@@ -95,7 +95,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
       });
       if (!signal.aborted && outcome.status === "confirmed") play({ kind: "claim" });
       return outcome;
-    });
+    }, signal);
     // Refunds, tokens, vested shares (P-13), presale creator actions, launch creator fees (LP-12) and creator rights (LP-17).
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
     return Object.assign(path, { kinds, requiresWallet: true });
