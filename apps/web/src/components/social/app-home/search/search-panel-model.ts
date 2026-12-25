@@ -74,22 +74,42 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   for (const coin of homeMatches) {
     if (!matches.has(coin.address)) matches.set(coin.address, { home: withMarks(coin) });
   }
-  return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
+  return realCoinsFirst([...matches.values()], term, rankedOf);
 }
 
+const rankedOf = (match: CoinMatch) => rankedListing("found" in match ? match.found : homeListing(match.home));
 const coinOf = (match: CoinMatch) => ("home" in match ? match.home.address : match.found.coinType);
 
 /**
  * The coins on screen for one term: each stays where it first stood, and what the answer or a live change of Home
- * brings comes below, so a tap never lands on a row that has just moved in. The best `limit` always show.
+ * brings comes below, so a tap never lands on a row that has just moved in. The best `limit` always show; past twice
+ * that, the last of the others leave.
  */
-export function standingCoins(standing: readonly CoinMatch[], ranked: readonly CoinMatch[], limit: number): CoinMatch[] {
+export function standingCoins(standing: readonly CoinMatch[], ranked: readonly CoinMatch[], limit: number, term: string): CoinMatch[] {
   const now = new Map(ranked.map((match) => [coinOf(match), match]));
+  const best = new Set(ranked.slice(0, limit).map(coinOf));
   const placed = new Set(standing.map(coinOf));
-  return [
-    ...standing.map((match) => now.get(coinOf(match)) ?? offHome(match)),
+  const others = [...placed].filter((coin) => !best.has(coin)).slice(0, 2 * limit - best.size);
+  const kept = new Set([...best, ...others]);
+  return realTickerFirst([
+    ...standing.filter((match) => kept.has(coinOf(match))).map((match) => now.get(coinOf(match)) ?? offHome(match)),
     ...ranked.slice(0, limit).filter((match) => !placed.has(coinOf(match))),
-  ].slice(0, 2 * limit);
+  ], term);
+}
+
+/** Whether two lists hold the same coins in the same places. */
+export function sameCoins(a: readonly CoinMatch[], b: readonly CoinMatch[]): boolean {
+  return a.length === b.length && a.every((match, at) => coinOf(match) === coinOf(b[at]!));
+}
+
+/**
+ * The one move among rows on screen: the coins whose ticker is the typed word share their places anew, real ones first.
+ * A tap meant for a copy then opens the coin it copies.
+ */
+function realTickerFirst(matches: readonly CoinMatch[], term: string): CoinMatch[] {
+  const named = (match: CoinMatch) => ("home" in match ? match.home : match.found).symbol.toLowerCase() === term;
+  const inOrder = realCoinsFirst(matches.filter(named), term, rankedOf).values();
+  return matches.map((match) => named(match) ? inOrder.next().value! : match);
 }
 
 /** A coin that Home stopped listing: its figures are then read as a found coin's are. */
@@ -301,7 +321,8 @@ export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic)
 
 /**
  * The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. In All,
- * people and theses wait for the answer: whatever stood there before it would be pushed away from under a finger.
+ * people and theses wait for the answer: whatever stood there before it would be pushed away from under a finger. A
+ * pasted wallet is known at once, so its row does not wait.
  */
 export function panelGroups({ raw, topic, recents, coins, people, posts, answered }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
@@ -311,7 +332,7 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, answere
   if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
   if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins });
   const below = answered || !all;
-  if (below && (all || topic === "people")) groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
+  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, below ? people : []).slice(0, all ? 3 : limit) });
   if (below && (all || topic === "posts")) groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }

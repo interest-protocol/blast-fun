@@ -83,19 +83,36 @@ test("Home's coins and the found ones make one list: the service's order, Home's
   assert.deepEqual(coinMatches([homeOnly, home, SNOW], [], "cat").map(nameOf), ["Catnip", "Cat on Home"], "Home's own matches show before the answer");
 });
 
+const named = (...symbols: string[]) => symbols.map((symbol) => ({ home: coin(symbol, symbol) }));
+const symbolsOf = (rows: ReturnType<typeof standingCoins>) => rows.map((row) => ("home" in row ? row.home : row.found).symbol);
+
 test("coins on screen stay where they stand; the best others come below, twice the page at most", () => {
-  const named = (...symbols: string[]) => symbols.map((symbol) => ({ home: coin(symbol, symbol) }));
-  const symbols = (rows: ReturnType<typeof standingCoins>) => rows.map((row) => ("home" in row ? row.home : row.found).symbol);
-  assert.deepEqual(symbols(standingCoins([], named("A", "B", "C"), 2)), ["A", "B"]);
-  assert.deepEqual(symbols(standingCoins(named("A", "B"), named("C", "B", "D", "A"), 2)), ["A", "B", "C"], "D is not among the best two");
-  assert.deepEqual(symbols(standingCoins(named("A", "B", "C"), named("D", "E"), 2)), ["A", "B", "C", "D"]);
-  const [live] = standingCoins(named("A"), [{ home: coin("A", "A", { marketCap: "$60K" }) }], 2);
+  assert.deepEqual(symbolsOf(standingCoins([], named("A", "B", "C"), 2, "zap")), ["A", "B"]);
+  assert.deepEqual(symbolsOf(standingCoins(named("A", "B"), named("C", "B", "D", "A"), 2, "zap")), ["A", "B", "C"], "D is not among the best two");
+  const [live] = standingCoins(named("A"), [{ home: coin("A", "A", { marketCap: "$60K" }) }], 2, "zap");
   assert.equal(live && "home" in live && live.home.marketCap, "$60K", "a row in its place still shows the newest figures");
+});
+
+test("with twice the page on screen, a new best coin takes the place of the last one that is not among the best", () => {
+  assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("E", "F"), 2, "zap")), ["A", "B", "E", "F"]);
+  assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("D", "E"), 2, "zap")), ["A", "B", "D", "E"], "D is one of the best");
+  assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("A", "E"), 2, "zap")), ["A", "B", "C", "E"], "only one leaves for one that comes");
+});
+
+test("a real coin with the typed ticker takes the place of a copy above it; no other row moves", () => {
+  const zap = (address: string, more: Partial<HomeCoinView> = {}) => ({ home: coin("ZAP", address, { address, ...more }) });
+  const [copy, second, real] = [zap("0xc1"), zap("0xc2"), zap("0xaa", { verified: true })];
+  const [other] = named("ZAPPER");
+  const names = (standing: Parameters<typeof standingCoins>[0], ranked: typeof standing, term = "zap") =>
+    standingCoins(standing, ranked, 4, term).map((row) => ("home" in row ? row.home : row.found).name);
+  assert.deepEqual(names([copy, other!, second], [real, copy, second, other!]), ["0xaa", "ZAPPER", "0xc1", "0xc2"]);
+  assert.deepEqual(names([copy], [copy, second]), ["0xc1", "0xc2"], "one unchecked coin never passes another");
+  assert.deepEqual(names([copy], [real, copy], "za"), ["0xc1", "0xaa"], "only the whole ticker is asked for by name");
 });
 
 test("a coin that leaves Home while its row is on screen keeps the row, its page, check and quantum mark", () => {
   const gone = coin("SNOW", "Snowball", { verified: true, postQuantum: "proof" });
-  const [row] = standingCoins([{ home: gone }], [], 4);
+  const [row] = standingCoins([{ home: gone }], [], 4, "snow");
   assert.ok(row && "found" in row);
   assert.equal(row.href, gone.href);
   const drawn = listedCoinRow(row.found, row.href);
@@ -342,6 +359,8 @@ test("a full Sui address opens a public wallet without an account or a saved rec
     assert.deepEqual(filled.rows.filter(option => option.prefetch), [row]);
     assert.equal(filled.rows.length, topic === "all" ? 3 : 8);
   }
+  const early = panelGroups({ ...input, topic: "all", people: rows(2, "p"), posts: rows(1, "q"), answered: false });
+  assert.deepEqual(panelRowIds(early), [`people/w:${address}`], "it does not wait for the coins, as people and theses do");
   for (const topic of ["coins", "posts"] as const) assert.deepEqual(panelGroups({ ...input, topic }), []);
   for (const text of ["0x3c", "kai", `0x${"zz".repeat(32)}`, `${address}::coin::COIN`, `@${address}`, `$${address}`]) {
     assert.deepEqual(panelGroups({ ...input, topic: "all", raw: text }), [], text);

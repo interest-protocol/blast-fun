@@ -25,7 +25,7 @@ import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
@@ -104,12 +104,12 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   return { term, coinQuery, wants, read: read.key === key ? read : EMPTY_READ, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
-/** The coins on screen for `asked`, kept where they stand until something else is asked (`standingCoins`). */
-function useStandingCoins(asked: string, ranked: readonly CoinMatch[], limit: number): readonly CoinMatch[] {
+/** The coins on screen for a topic's `term`, kept where they stand until something else is asked (`standingCoins`). */
+function useStandingCoins(topic: SearchTopic, term: string, ranked: readonly CoinMatch[]): readonly CoinMatch[] {
+  const asked = `${topic}|${term}`;
   const [last, setLast] = useState<Readonly<{ asked: string; coins: readonly CoinMatch[] }>>({ asked, coins: [] });
-  const coins = useMemo(() => standingCoins(last.asked === asked ? last.coins : [], ranked, limit), [last, asked, ranked, limit]);
-  // Coins are only ever added, below the others.
-  if (last.asked !== asked || last.coins.length !== coins.length) setLast({ asked, coins });
+  const coins = useMemo(() => standingCoins(last.asked === asked ? last.coins : [], ranked, coinRowLimit(topic), term.toLowerCase()), [last, asked, ranked, topic, term]);
+  if (last.asked !== asked || !sameCoins(last.coins, coins)) setLast({ asked, coins });
   return coins;
 }
 
@@ -124,7 +124,7 @@ function useCoinResults(coins: readonly HomeCoinView[], { coinQuery, wants, read
     () => wants.coins ? coinMatches(coins, listedCoins(coinQuery, read.coins, SEARCH_COINS_ASKED, answered), coinQuery, answered) : [],
     [coins, wants.coins, coinQuery, read.coins, answered],
   );
-  const shown = useStandingCoins(`${topic}|${coinQuery}`, ranked, coinRowLimit(topic));
+  const shown = useStandingCoins(topic, coinQuery, ranked);
   const listed = useMemo(() => shown.flatMap((match) => ("found" in match ? [match.found] : [])), [shown]);
   const { marketFor } = useListedMarkets(listed, open && settled);
   return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));

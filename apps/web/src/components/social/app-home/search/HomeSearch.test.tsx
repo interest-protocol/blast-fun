@@ -73,10 +73,11 @@ async function typedSearch(home: readonly HomeCoinView[], { coins = [], people =
     container.remove();
     queries.clear();
   };
-  await act(async () => root.render(withQueryClient(queries,
+  const draw = (coins: readonly HomeCoinView[]) => act(async () => root.render(withQueryClient(queries,
     <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => home} nowMs={FIXTURE_NOW} />
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => coins} nowMs={FIXTURE_NOW} />
     </SocialViewerProvider></AppRouterContext>)));
+  await draw(home);
   const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
   const theses = () => queries.getQueryCache().getAll().some(({ queryKey, state }) => JSON.stringify(queryKey).includes("feed") && state.data !== undefined);
   if (posts.length) await waitFor(theses, "the theses in memory");
@@ -86,6 +87,7 @@ async function typedSearch(home: readonly HomeCoinView[], { coins = [], people =
   });
   return {
     opened,
+    draw,
     rows: () => [...document.querySelectorAll("[role=option]")].map((row) => row.getAttribute("href")!),
     press: (key: string, init: KeyboardEventInit = {}) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); }),
     land: () => act(async () => land()),
@@ -124,6 +126,26 @@ test("coins on screen keep their places when the answer lands; the new ones come
   await search.land();
   await waitFor(() => search.rows().length > 1, "the answer");
   assert.deepEqual(search.rows(), ["/coin/ZAPPER", pageOf(4), pageOf(3)]);
+});
+
+test("the checked coin the answer brings takes the place of its copy on Home", async () => {
+  const search = await typedSearch([ZAP, ZAPPER], { coins: [{ ...found("ZAP", 3), verified_team: true }] });
+  assert.deepEqual(search.rows(), ["/coin/ZAP", "/coin/ZAPPER"]);
+  await search.land();
+  await waitFor(() => search.rows().length > 2, "the answer");
+  assert.deepEqual(search.rows(), [pageOf(3), "/coin/ZAPPER", "/coin/ZAP"]);
+});
+
+test("with eight coins on screen, one that came in for another keeps its row like the rest", async () => {
+  const zaps = (letters: string) => [...letters].map((letter) => homeCoin(`ZAP${letter}`, letter.charCodeAt(0)));
+  const pages = (letters: string) => [...letters].map((letter) => `/coin/ZAP${letter}`);
+  const search = await typedSearch(zaps("ABCD"), {});
+  await search.draw(zaps("EFGH"));
+  assert.deepEqual(search.rows(), pages("ABCDEFGH"));
+  await search.draw(zaps("IEFG"));
+  assert.deepEqual(search.rows(), pages("ABCDEFGI"), "the last coin that is not among the best leaves");
+  await search.draw(zaps("AEFG"));
+  assert.deepEqual(search.rows(), pages("ABCDEFGI"));
 });
 
 test("Enter held for a row opens that row, however many coins the answer ranks above it", async () => {
