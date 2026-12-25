@@ -7,10 +7,15 @@
 
 [data-blast-ui] .sheet.sheet:has(> :is([data-coin-screen="fund"], [data-coin-screen="dep"])) { height: auto; }
 
-/* The height is held so nothing jumps; the button of Swap and Withdraw stands on the bottom edge, as Trade's does, and the room goes above it. */
+/* The height is held so nothing jumps; the button of Swap and Withdraw stands on the bottom edge, as Trade's does, and the room goes above it.
+   It is docked there (`TradeDock`), so it stays put when the form is taller than the sheet and a message comes with it. The dock brings the
+   sheet's bottom room and ground; what stands under it, a live competition or a wallet that did not load, brings its own. */
+[data-blast-ui] .sheet.sheet:has(> :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow)) { padding-block-end: 0; background-color: var(--card); scroll-padding-block-end: 6rem; }
+.sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) > :is(aside, [role="alert"]):last-child { margin-block-end: 1rem; }
 .sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) { flex: 1 0 auto; }
 .sheet > [data-coin-screen="trade"] > :has(> [data-transaction-form]) { flex: 1 0 auto; display: grid; }
 .sheet > [data-coin-screen="wd"] > dl { margin-block-end: auto; }
+.withdrawEnd { display: flex; flex-direction: column; gap: 1.0625rem; }
 
 .screen { display: flex; flex-direction: column; gap: 1.0625rem; min-width: 0; }
 [data-blast-ui] .sheet.sheet:has(> .bridgeScreen) { overflow: hidden; }
