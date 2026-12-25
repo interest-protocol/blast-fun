@@ -1109,7 +1109,7 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
       assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
-      assert.equal(await home.page.getByRole("button", { name: /^Sound,/ }).count(), 0);
+      assert.equal(await home.page.getByRole("button", { name: "Sound", exact: true }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
