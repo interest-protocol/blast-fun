@@ -215,7 +215,7 @@ test("quota commands recover when a socket connects after its deadline", { timeo
   assert.equal(sockets.length, 2);
 });
 
-test("a client that reports ready but refuses every command is replaced after backoff", { timeout: 8_000 }, async (t) => {
+test("a client that reports ready but refuses every command is replaced by the next command", { timeout: 8_000 }, async (t) => {
   const sockets: Duplex[] = [];
   const memoryInfo = "maxmemory_policy:noeviction\r\n";
   t.mock.method(net, "createConnection", () => {
@@ -258,7 +258,6 @@ test("a client that reports ready but refuses every command is replaced after ba
   await assert.rejects(replay.execute(["PING"]), /Redis operation unavailable/);
   info.mock.restore();
   assert.ok(metrics.some((metric) => metric.outcome === "unavailable" && metric.errorClass === "ClientClosedError"));
-  await delay(1_100);
 
   assert.equal(await replay.execute(["PING"]), "PONG");
   assert.equal(clients.length, 2);
