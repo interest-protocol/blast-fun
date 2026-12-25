@@ -278,8 +278,9 @@ type Placed = Readonly<{ person: Person; point: BarSpan }>;
 /** Whose mark it is: the viewer's and the dev's trades never hide in another trader's mark. */
 type Kind = "own" | "dev" | "crowd";
 /** `candle` is where the mark's own candle stands; `x` where the mark does, moved in at the plot's edges. */
-type Group = { kind: Kind; side: Person["side"]; candle: number; x: number; members: Placed[] };
-type Spot = Readonly<{ y: number; way: Way }>;
+type Column = Readonly<{ candle: number; x: number }>;
+type Group = Column & { kind: Kind; side: Person["side"]; members: Placed[]; /** The candles it may stand at, its own first. */ columns: readonly Column[] };
+type Spot = Column & Readonly<{ y: number; way: Way }>;
 /** Down the plot is 1, up is -1. */
 type Way = 1 | -1;
 
@@ -371,11 +372,17 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   foldSmallest(dev, Math.max(2, Math.min(Math.floor(most / 4), most - own.length)));
   foldSmallest(crowd, Math.max(2, most - own.length - dev.length));
   // Only the mark moves in from the plot's edge; its trades and their candle stay where they are.
-  for (const group of groups.flat()) group.x = clamp(group.x, edge, width - Math.max(edge, face / 2 + RING + countReach(group)));
+  const standing = (group: Group): Group => {
+    const right = width - Math.max(edge, face / 2 + RING + countReach(group));
+    const candles = new Set(group.members.map(({ point }) => point.x).filter((x) => Math.abs(x - group.candle) < reach));
+    const columns = [group.candle, ...[...candles].filter((x) => x !== group.candle).sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))]
+      .map((candle) => ({ candle, x: clamp(candle, edge, right) }));
+    return { ...group, ...columns[0]!, columns };
+  };
 
   const plot = new Plot(height, size, face, drawn);
   // The viewer's and the dev's marks take the place nearest the candle, then the biggest ones.
-  for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => worth(b) - worth(a)))) plot.add(group, 2 * reach);
+  for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => worth(b) - worth(a)))) plot.add(standing(group), 2 * reach);
   return plot.marks(width);
 }
 
@@ -394,7 +401,7 @@ function gather(people: readonly Placed[], kind: Kind, side: Person["side"], rea
   while (left.length) {
     const { x } = left[0]!.point;
     const { near = [], far = [] } = Object.groupBy(left, ({ point }) => Math.abs(point.x - x) < reach ? "near" : "far");
-    groups.push({ kind, side, candle: x, x, members: near });
+    groups.push({ kind, side, candle: x, x, members: near, columns: [] });
     left = far;
   }
   return groups;
@@ -488,14 +495,17 @@ class Plot {
     return { left: x - half, right: x + half + countReach(mark), top: y - half - BADGE, bottom: y + half };
   }
 
-  /** Next to its candle: on its own side, then on the other; words and event pins give way before a trade does. */
+  /**
+   * Next to its candle: on its own side, there or at another candle its trades stand on, then on the other side; words
+   * and event pins give way before a trade does.
+   */
   #beside(group: Group): Spot | null {
     const home: Way = group.side === "buy" ? 1 : -1;
     const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     for (const blocked of this.#soft.length ? [[...taken, ...this.#soft], taken] : [taken]) {
-      for (const way of [home, -home as Way]) {
-        const y = this.#slide(group, way, blocked);
-        if (y !== null) return { y, way };
+      for (const [way, columns] of [[home, group.columns], [-home as Way, group.columns.slice(0, 1)]] as const) for (const column of columns) {
+        const y = this.#slide({ ...group, ...column }, way, blocked);
+        if (y !== null) return { ...column, y, way };
       }
     }
     return null;
@@ -529,7 +539,7 @@ class Plot {
     const clear = places.filter((y) => !candles.some((box) => boxesTouch(this.#drawn({ ...group, y, way }), box)));
     const free = clear.length ? clear : places;
     if (!free.length) return null;
-    return { y: way > 0 ? Math.max(...free) : Math.min(...free), way };
+    return { candle: group.candle, x: group.x, y: way > 0 ? Math.max(...free) : Math.min(...free), way };
   }
 
   /** The candles on screen, a px of air around each. */

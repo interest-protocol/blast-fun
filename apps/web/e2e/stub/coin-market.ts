@@ -81,8 +81,8 @@ function coinTrades(request: RouteRequest): Response {
   const coin = [...request.live.board.coins.values()].find((one) => one.coinType === request.params.coin);
   if (!coin || coin.symbol !== busyChart) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
   const least = Number(request.url.searchParams.get("min_usd") ?? 0);
-  const body = forCoin(venueTradesBody({ before: null, limit: 1 }, Date.now(), 1_000), coin);
-  const [row] = body.trades as Record<string, unknown>[];
+  const body = forCoin(venueTradesBody({ before: null, limit: 1 }, Date.now(), 1_000), coin) as { provenance: unknown; trades: Record<string, unknown>[] };
+  const [row] = body.trades;
   const trades = Array.from({ length: 120 }, (_, index) => ({
     ...row, cursor: `${1_000 + index}:0:0:0`, checkpoint: 1_000 + index, side: index % 2 ? "sell" : "buy", trader: `0x${(index % 25 + 1).toString(16).padStart(64, "0")}`,
     timestamp_ms: busyFrom() + (index % BUSY_HOURS) * HOUR + 60_000 + index, volume_usd: String(20 + (index * 37) % 2_400),

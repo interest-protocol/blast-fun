@@ -64,7 +64,7 @@ for (const [frame, width, height] of [["desktop", 1_000, 460], ["phone", 390, 34
           </SocialAccountContext>
         </SocialViewerProvider>)));
       // The marks follow a frame after the chart has drawn.
-      await act(async () => { await new Promise((done) => setTimeout(done, 80)); });
+      await act(async () => { for (let frame = 0; frame < 5; frame++) await new Promise((done) => window.requestAnimationFrame(done)); });
     };
     const marks = () => [...container.querySelectorAll<HTMLElement>("[data-traders]")];
     await show({});

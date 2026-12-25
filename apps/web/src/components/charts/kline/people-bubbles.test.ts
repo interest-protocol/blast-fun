@@ -9,7 +9,7 @@ import { COIN_FIXTURE } from "../../../../../../packages/core/test/fixtures/modu
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000;
-const A = `0x${"a".repeat(64)}`, B = `0x${"b".repeat(64)}`, C = `0x${"c".repeat(64)}`, D = `0x${"d".repeat(64)}`, E = `0x${"e".repeat(64)}`, ME = `0x${"f".repeat(64)}`;
+const A = `0x${"a".repeat(64)}`, B = `0x${"b".repeat(64)}`, C = `0x${"c".repeat(64)}`, D = `0x${"d".repeat(64)}`, ME = `0x${"f".repeat(64)}`;
 const bar = (minute: number, low = 1, high = 2): Bar => ({ timestamp: T0 + minute * MINUTE, open: low, high, low, close: high, volume: 1 });
 let nextTradeId = 0;
 const trade = (address: string, minute: number, side: "buy" | "sell", usd: number | null = 10, labels: PersonTrade["labels"] = []): PersonTrade =>
@@ -174,7 +174,7 @@ const manyPeople = (count: number, spacing: number, extra: (index: number) => Pa
 const everyone = (marks: readonly Bubble[]) => marks.flatMap((mark) => mark.people).length;
 
 test("a busy chart shows at most 20 marks on a computer and 10 on a phone, the biggest, and loses nobody", () => {
-  const crowd = manyPeople(60, 6, (index) => index % 2 ? sell : {}).map((one, index) => ({ ...one, ...(index % 2 ? { sold: 100 + index } : {}) }));
+  const crowd = manyPeople(60, 6, (index) => index % 2 ? { ...sell, sold: 100 + index } : {});
   const wide = layoutBubbles(crowd, place, 4_000, 400, 22);
   assert.equal(wide.length, MOST_MARKS.wide);
   assert.equal(everyone(wide), 60);
@@ -183,7 +183,7 @@ test("a busy chart shows at most 20 marks on a computer and 10 on a phone, the b
   assert.equal(narrow.length, MOST_MARKS.narrow);
   assert.equal(everyone(narrow), 60);
   // Own trades count toward the most, and never join someone else's mark.
-  const mine = layoutBubbles([...crowd, ...manyPeople(30, 12).map((one) => ({ ...one, address: ME, own: true }))], place, 4_000, 400, 22);
+  const mine = layoutBubbles([...crowd, ...manyPeople(30, 12, () => ({ address: ME, own: true }))], place, 4_000, 400, 22);
   assert.ok(mine.length <= MOST_MARKS.wide);
   assert.ok(mine.every((mark) => new Set(mark.people.map((one) => one.own)).size === 1));
 });
@@ -267,6 +267,15 @@ test("no mark covers a key level's name, a signal pin or an event pin while ther
   }
   const pinned = layoutBubbles([person(A, 0)], () => ({ x: 100, top: 60, bottom: 100 }), 320, 310, 44, { faceSize: 18, pins: [{ x: 100, y: 122, hit: 44 }], floorPins: [{ x: 100, y: 296, hit: 20 }] })[0]!;
   assert.ok(pinned.y - 22 >= 144 && pinned.y + 22 <= 286, String(pinned.y));
+});
+
+test("a name over the newest candles sends a group's sell to another of its candles, not to the other side", () => {
+  const crowd = [person(A, 97, { ...sell, sold: 900 }), person(B, 94, { ...sell, sold: 300 })];
+  const [free] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150 });
+  assert.equal(free!.x, 970);
+  const [mark] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150, names: [{ left: 956, right: 1_000, top: 175, bottom: 191 }] });
+  assert.equal(mark!.x, 940);
+  assert.ok(gapOver(mark!.y, px(20)) >= CLEAR && gapOver(mark!.y, px(20)) < CLEAR + 1, String(mark!.y));
 });
 
 test("a short touch plot keeps every trade reachable, 44 px apart", () => {
