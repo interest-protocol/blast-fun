@@ -292,7 +292,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
       case "claim": {
         const view = claimView(claims, press.target);
         const word = claimWord(view);
-        return <DoButton busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
+        return <DoButton claim busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
       }
       case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => { run("openFund"); }} />;
       case "open": return <DoButton href={href} label="View" name={say("View claim")} />;
